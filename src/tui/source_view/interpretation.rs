@@ -7,6 +7,8 @@ use super::*;
 pub(in crate::tui) struct SourceInterpretation {
     pub(in crate::tui) diagnostics: crate::mode::runtime::Diagnostics,
     pub(in crate::tui) runtime: crate::mode::runtime::Runtime,
+    /// Buffer-local wrapping override, shared by every window interpretation.
+    pub(in crate::tui) line_wrap: crate::tui::line_wrap::Settings,
     pub(super) service: Arc<super::service::SourceService>,
     pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
     /// The buffer's major mode.
@@ -36,6 +38,7 @@ impl SourceInterpretation {
             && Arc::ptr_eq(&self.service, &other.service)
             && Arc::ptr_eq(&self.visibility, &other.visibility)
             && self.marks.shares_storage(&other.marks)
+            && self.line_wrap.shares_storage(&other.line_wrap)
     }
 }
 

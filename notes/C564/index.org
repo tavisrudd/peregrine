@@ -1,0 +1,152 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C564
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User screenshots show source lines clipped in narrow and split windows; c new/go requests investigation and a shared UX fix.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13bc3-11ac-7158-bbdf-28c293e8be9b
+:ADDED: [2026-10-14 Wed 11:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 11:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → WAITING [2026-10-14 Wed 11:55]
+  Note: Awaiting user choice of programming-buffer default and delivery order after comparing wrapping with horizontal scrolling.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state WAITING → STARTED [2026-10-14 Wed 12:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 13:01]
+  Note: Source wrap styles, horizontal navigation and visual cues verified; code, UI and performance evidence recorded on the card.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C564 — Source long-line navigation and visibility
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13bc3-11ac-7158-bbdf-28c1073f3657
+:ADDED: [2026-10-14 Wed 11:53]
+:END:
+
+The user supplied narrow and split-window source screenshots where long lines
+are silently clipped. The user requested examination of both wrapping and
+horizontal scrolling, with a buffer-local toggle and a global default. The
+user chose a global wrap default with buffer-local toggle and reset, indentation-aware
+wrapping, and an always-visible continuation indicator. Unwrapped lines require
+horizontal scrolling, a colored left gutter for hidden text and a colored right
+ellipsis. The wrapping algorithm must remain replaceable and configurable.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13bc3-11ac-7158-bbdf-28c03e293d35
+:ADDED: [2026-10-14 Wed 11:53]
+:END:
+
+Allowed paths are shared literal projection and its replaceable line-breaking
+interface, buffer-local settings and configuration, source window integration,
+shared cursor viewport continuation, source previews, command metadata, faces,
+regression and terminal observers, README and routed context/design documents.
+The implementation is one coherent delivery of both wrapping and truncation;
+configuration, projection and cursor changes share one acceptance gate.
+
+The acceptance gate covers both policies at unequal split widths; global default,
+local override and reset; exact point preservation across toggles and resize;
+search and marks beyond the right edge; overflow cues; tabs, wide glyphs,
+syntax, transformed links and stale click rejection after horizontal movement.
+The gate also requires warm allocation checks, a retained comparison, real
+terminal screenshots and standard checks.
+
+* DONE Source long-line navigation and visibility
+:PROPERTIES:
+:ID: org:01a13bc3-11ab-755b-8d25-d956a2d67edd
+:ADDED: [2026-10-14 Wed 11:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 13:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Source buffers now default to indented word wrapping. Every continuation has a
+colored marker; the character style uses the same visible continuation contract.
+The single =source.line-wrap-style= setting selects =indented=, =character= or
+=off=. The buffer-local =core/toggle-line-wrap= remembers the active style, and
+=core/line-wrap-reset= returns to the global default. All windows sharing a
+buffer inherit the override while retaining their own width and horizontal
+viewport. Source previews receive the same startup-owned settings.
+
+Truncation reserves a left gutter and a right ellipsis. The gutter gains a
+background when text is hidden to the left; the ellipsis marks hidden text to
+the right. Cell and word movement prepare the next proven viewport before
+continuing. Search, restored point and style changes preserve exact source
+positions. Projection generations reject mouse coordinates from an older pan.
+
+The shared literal projector accepts a replaceable line-breaking trait over
+complete displayed glyph boundaries. Providers select breaks; the projector
+owns source correspondence, syntax and safe cell geometry. This boundary can
+host an external library adapter without moving source proof into that library.
+Mode capabilities select configurable wrapping without file-type branches.
+
+Large projection and large physical-line styling use cancellable workers.
+Truncation reuses fixed-size prepared chunks and caches visible slices instead
+of retaining another per-glyph index. Warm unchanged draws allocate nothing in
+all three styles. Syntax and search highlighting consume the same slice mapping
+as point, links and landing pulses. A frame waits for large-line syntax before
+being declared ready, avoiding a plain-text flash during asynchronous preparation.
+
+Validation covers shared-buffer windows at unequal widths, style inheritance
+and reset, exact point retention, cell and word movement beyond both edges,
+line transitions, Unicode, tabs, transformed text, syntax and search overlays.
+Real-terminal observers pass at widths 100 and 54, including mixed nested
+splits. Opened desktop and phone screenshots confirm continuation markers and
+truncation cues. The existing input observer and Org scroll/narrow observer
+also pass. Workspace tests, formatting and clippy pass with zero warnings.
+
+The [[id:org:01a13be2-afa1-75d8-b98d-41a7e47f9023][source layout contract]] and
+[[id:org:01a13be2-afb0-700a-b19a-a9a5f46513ae][shared projection and cursor contract]]
+describe ownership and cancellation. The
+[[id:org:01a13be8-d8a6-7531-9b23-6fbd871845b4][measurement guidance]] records the startup boundary caveat.
+
+The release comparison uses committed control =f20cb29a7efc= and this delivery,
+Rust 1.99.0, six interleaved candidate/control/null rounds, six corpus layouts,
+CPU 18 and disabled address randomization. Pretty print output is identical for
+the committed Org and Markdown performance corpora at widths 100 and 54.
+Median instruction ratios range from 1.00002 to 1.00091; these are within the
+observed layout variation. All hardware counters ran without multiplexing.
+
+The large source scroll comparison preserves physical-line navigation parity.
+Typical median frames increase by about 1 microsecond. Cold arrow samples have
+about six additional frames over 8 milliseconds per 800 steps, with maxima near
+13 milliseconds. This harness enters scrolling while the new initial reflow
+worker runs on the same pinned CPU; the control completes synchronous initial
+projection before timing. These results include startup contention and do not
+establish equal initial readiness or a steady-state regression.
+
+A supplementary six-round source-scroll comparison on committed
+[[file-rev:f20cb29a7efc:src/tui/mark_ring.rs][mark_ring.rs]] keeps both initial projections
+synchronous. No frame exceeds 8 milliseconds at either width. Warm candidate
+median frames range from 28 to 43 microseconds, versus 18 to 30 for the control;
+the added layout and correspondence work is measurable but remains far below
+the frame budget. Candidate warm maxima stay below 0.31 milliseconds. At phone
+width the new wrapping intentionally changes displayed rows and bytes; the
+100-column arrow and page cases retain output parity, while wheel output has a
+small byte-count difference with the same visited source range. This comparison
+is timing evidence, not a claim of complete terminal-output equivalence.
+
+Reproduce the release comparison with
+[[file-rev:f20cb29a7efc:scripts/bench_ab.py][bench_ab.py]], retaining the control and delivery
+with tests. Use the committed performance corpora, six rounds and layouts, and
+six source-scroll rounds. Repeat the source-scroll workload with =--scroll-file
+src/tui/mark_ring.rs= to separate initial reflow from small-buffer drawing.
+The candidate retention included unrelated planning-only changes owned by other
+worktrees; those files do not enter either executable. The card checker also
+required a bounded fix for status links to cards assigned to another registered
+worktree, committed separately in the workflow tool.

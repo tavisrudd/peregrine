@@ -661,3 +661,21 @@ including inactive split windows. Tree and active search selections retain a
 full-row background. Pulse tests cover spans crossing and following cell one,
 with zero-allocation warm composition. The completed-frame observer recognizes
 current-line color on the first cell rather than requiring a full colored row.
+
+* Source line layout checks
+:PROPERTIES:
+:ID: org:01a13be8-d897-7337-b50c-73a61f17d160
+:ADDED: [2026-10-14 Wed 12:34]
+:END:
+=scripts/source_wrap_check.py= uses completed synchronized frames to inspect
+indented source continuations, their colors, the buffer-local toggle/reset,
+truncation ellipses, left gutters, cursor-driven horizontal movement, offscreen
+search and shared buffers in mixed four-window layouts at desktop and phone
+widths. Its word-motion observation waits for the cursor at the identifier end;
+the assignment following that word may correctly remain clipped.
+
+These observations complement the shared cursor engine's source/presenter tests
+for repeated word and character panning, transitions between long and short
+lines, reverse movement, stale projection authority and final EOF. Private tmux
+screenshots check continuation indentation and the appearance of both overflow
+indicators. Both wrapping and truncation must be viewed at both widths.

@@ -6,7 +6,7 @@ places where a frame waits for a result (document stages and code highlighting h
 Read it before any change that spawns a thread or child process, adds a worker, or makes
 a frame wait for a result.
 Source contents omit the unresolved header while their existing outline worker
-runs. Initial frame readiness still waits only for visible syntax; a large
+runs. Initial frame readiness waits for visible syntax and literal geometry; a large
 outline must not delay the first usable frame. Once its facts arrive, shared
 layout resolves the initial preamble boundary. Headerless picker previews
 continue to defer outline work until acceptance.
@@ -266,8 +266,8 @@ projection receiver -> provenance check -> compact window capture
   reload remains usable.
 - =src/tui/disk_log.rs=: the optional JSON Lines log of =*log*='s error and =PERF= entries
   (=config.toml= =[log]=), fed from =MessageLog=, written by a named thread.
-- =src/tui/config.rs=: the one reader of =config.toml= at start-up (=[log]=, and
-  =windows.min-width=); problems become =*log*= warnings and the setting keeps
+- =src/tui/config.rs=: the one reader of =config.toml= at start-up (=[log]=,
+  =windows.min-width=, and the =[source]= wrapping defaults); problems become =*log*= warnings and the setting keeps
   its default. New settings add a table or key there, never a second reader.
 
 Initial disk opens, CLI source output and fresh file-mark previews capture bytes
@@ -509,3 +509,21 @@ cancel active work; showing retained content requests only visible styling.
 Visible companion readiness is polled before position notices and other idle
 notice timers, and pending preview work bypasses header and pulse deadline waits. Preview worker publication uses its existing result channel;
 notice fades cannot delay a keyboard-selected target until their next phase.
+
+* Source line layout preparation
+:PROPERTIES:
+:ID: org:01a13be8-d8b5-71fc-9d07-cff765c944b6
+:ADDED: [2026-10-14 Wed 12:34]
+:END:
+Source projection requests retain an explicit width, style and wrapping-state
+key separate from the accepted projection, so polling cannot restart a pending
+policy change. Large initial and attached-window projections use the same
+cancellable worker as reflow. The accepted source frame remains authoritative
+until the replacement geometry is ready.
+
+Physical source lines larger than 64 KiB prepare changed syntax styling on a
+window-owned worker. Results carry the layout policy and highlight epoch;
+adoption rejects stale results, and geometry adoption, suspension and theme
+changes cancel outstanding work. Their producer geometry remains unchanged
+while styling is pending. Bounded row styling retains the existing synchronous
+path, and syntax caches remain buffer-owned and independent of wrapping.

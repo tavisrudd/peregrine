@@ -69,6 +69,8 @@ impl App {
 }
 
 pub(super) struct App {
+    /// Session defaults used by lazily created auxiliary source previews.
+    pub(super) source_layout: super::line_wrap::Defaults,
     pub(super) buffer: DocumentInterpretation,
     pub(super) entries: Option<super::entry_view::EntryWindow>,
     /// Window-local companion owner; providers remain provisional until close.
@@ -311,6 +313,7 @@ impl App {
                 .is_ok_and(|text| survey.enabled_on_open(text))
         });
         let mut app = Self {
+            source_layout: super::line_wrap::Defaults::default(),
             entries: None,
             link_preview: None,
             link_preview_space: window::LinkPreviewSpace::Disabled,

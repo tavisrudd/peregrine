@@ -1,6 +1,6 @@
 //! `config.toml` in the configuration directory, read once at start-up:
 //! the `[log]` table (the disk log, see [`super::disk_log`]) and the
-//! `[windows]` table (the window minimum width). A missing file is no
+//! `[windows]` table (the window minimum width), and `[source]` wrapping. A missing file is no
 //! problem and leaves every default; each problem found is reported once in
 //! `*log*` and its setting keeps the default.
 
@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 const LOG_TABLE: &str = "log";
 const WINDOWS_TABLE: &str = "windows";
+const SOURCE_TABLE: &str = "source";
 
 /// What `config.toml` says.
 #[derive(Debug, PartialEq)]
@@ -17,6 +18,8 @@ pub(super) struct Config {
     pub(super) log_dir: Option<PathBuf>,
     /// A content window's minimum width in columns (`windows.min-width`).
     pub(super) windows_min_width: usize,
+    /// The default inherited by source buffers without a local override.
+    pub(super) source_line_wrap_style: super::line_wrap::Style,
     /// Problems found reading the file, for `*log*`.
     pub(super) problems: Vec<String>,
 }
@@ -26,6 +29,7 @@ impl Default for Config {
         Self {
             log_dir: None,
             windows_min_width: DEFAULT_MIN_WINDOW_COLUMNS,
+            source_line_wrap_style: super::line_wrap::Style::default(),
             problems: Vec::new(),
         }
     }
@@ -80,21 +84,22 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
     };
     for (key, value) in &table {
         let Some(section) = value.as_table() else {
-            if matches!(key.as_str(), LOG_TABLE | WINDOWS_TABLE) {
+            if matches!(key.as_str(), LOG_TABLE | WINDOWS_TABLE | SOURCE_TABLE) {
                 config.problems.push(format!("{key}: expected a table"));
             } else {
-                config
-                    .problems
-                    .push(format!("{key}: unknown table (expected log or windows)"));
+                config.problems.push(format!(
+                    "{key}: unknown table (expected log, windows or source)"
+                ));
             }
             continue;
         };
         match key.as_str() {
             LOG_TABLE => parse_log(section, state, &mut config),
             WINDOWS_TABLE => parse_windows(section, &mut config),
-            _ => config
-                .problems
-                .push(format!("{key}: unknown table (expected log or windows)")),
+            SOURCE_TABLE => parse_source(section, &mut config),
+            _ => config.problems.push(format!(
+                "{key}: unknown table (expected log, windows or source)"
+            )),
         }
     }
     if config.log_dir.is_none() && table.contains_key(LOG_TABLE) && state.is_none() {
@@ -138,6 +143,27 @@ fn parse_windows(windows: &toml::Table, config: &mut Config) {
                 "windows.min-width: expected a whole number of at least \
                  {MIN_WINDOW_COLUMNS_FLOOR}; using {DEFAULT_MIN_WINDOW_COLUMNS}"
             )),
+        }
+    }
+}
+
+/// `[source] line-wrap-style = "indented"` selects one wrapping module.
+fn parse_source(source: &toml::Table, config: &mut Config) {
+    use super::line_wrap::Style;
+    for (key, value) in source {
+        if key != "line-wrap-style" {
+            config.problems.push(format!(
+                "source.{key}: unknown key (expected line-wrap-style)"
+            ));
+            continue;
+        }
+        match value.as_str() {
+            Some("indented") => config.source_line_wrap_style = Style::Indented,
+            Some("character") => config.source_line_wrap_style = Style::Character,
+            Some("off") => config.source_line_wrap_style = Style::Off,
+            _ => config
+                .problems
+                .push("source.line-wrap-style: expected indented, character or off".to_owned()),
         }
     }
 }
@@ -188,6 +214,33 @@ mod tests {
         assert_eq!(unknown.windows_min_width, 10);
         assert_eq!(unknown.problems.len(), 1);
         assert_eq!(parse("windows = 3\n", None).problems.len(), 1);
+    }
+
+    #[test]
+    fn source_wrapping_selects_one_module_and_rejects_overlapping_settings() {
+        use super::super::line_wrap::Style;
+        assert_eq!(parse("", None).source_line_wrap_style, Style::Indented);
+        for style in [Style::Indented, Style::Character, Style::Off] {
+            let settings = parse(
+                &format!("[source]\nline-wrap-style = '{}'", style.name()),
+                None,
+            );
+            assert_eq!(settings.source_line_wrap_style, style);
+            assert!(settings.problems.is_empty());
+        }
+        for text in [
+            "source = false",
+            "[source]\nline-wrap-style = 1",
+            "[source]\nline-wrap-style = 'word'",
+            "[source]\nwrap = true",
+            "[source]\nwrap-style = 'character'",
+            "[source]\ncontinuation-indent = 2",
+            "[source]\nmax-continuation-indent = 20",
+        ] {
+            let settings = parse(text, None);
+            assert_eq!(settings.source_line_wrap_style, Style::Indented);
+            assert_eq!(settings.problems.len(), 1, "{text}");
+        }
     }
 
     #[test]

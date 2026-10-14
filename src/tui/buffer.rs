@@ -461,12 +461,21 @@ pub(super) struct LiteralRow {
     pub positions: Vec<crate::render::provenance::Run>,
     pub columns: std::ops::Range<usize>,
     pub continued: bool,
+    /// Synthetic continuation padding; excluded from source and byte ranges.
+    pub indent: usize,
     /// Global byte range in the projected line's plain text.
     pub plain_bytes: std::ops::Range<usize>,
     pub characters: std::ops::Range<usize>,
     /// Plain-to-canvas byte projection after ANSI and producer-hidden text
     /// are removed. Tabs retain one canvas byte while occupying plain cells.
     pub plain_canvas: Vec<PlainCanvasSpan>,
+}
+
+impl LiteralRow {
+    /// Map an unwrapped display column into the padded row's canvas space.
+    pub(super) fn local_column(&self, column: usize) -> usize {
+        self.indent + column.saturating_sub(self.columns.start)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -513,10 +522,29 @@ fn plain_canvas_spans(
     spans
 }
 
+/// Temporary geometry for one horizontal viewport and its adjacent chunks.
+/// No buffer projection retains these per-glyph preparation records.
+struct SliceBacking {
+    text: String,
+    glyphs: Vec<LiteralGlyph>,
+    positions: Vec<crate::render::provenance::Run>,
+    states: Vec<(usize, String)>,
+}
+
+struct LiteralGlyph {
+    bytes: std::ops::Range<usize>,
+    plain: std::ops::Range<usize>,
+    canvas: std::ops::Range<usize>,
+    characters: usize,
+    column: usize,
+    width: usize,
+}
+
 pub(super) struct LiteralLine {
     pub rows: Vec<LiteralRow>,
     pub plain: String,
     source_ends: Vec<usize>,
+    slice_backing: Option<SliceBacking>,
 }
 
 #[derive(Default)]
@@ -804,8 +832,16 @@ impl<'a> LiteralEvidence<'a> {
 
 impl LiteralLine {
     pub(super) fn project(styled: &str, width: usize) -> Self {
-        Self::project_inner::<false, false>(styled, width, None, &mut || Ok(()))
-            .expect("unchecked literal projection")
+        Self::project_inner::<false, false>(
+            styled,
+            width,
+            None,
+            super::line_layout::WrapOptions::CHARACTER,
+            super::line_layout::WrapOptions::CHARACTER.wrapper(),
+            false,
+            &mut || Ok(()),
+        )
+        .expect("unchecked literal projection")
     }
 
     /// Styling may insert SGR, but every visible byte must still match the
@@ -816,10 +852,19 @@ impl LiteralLine {
         raw: &str,
         display: &str,
     ) -> Self {
-        Self::project_inner::<false, true>(styled, width, Some((raw, display)), &mut || Ok(()))
-            .expect("unchecked literal projection")
+        Self::project_inner::<false, true>(
+            styled,
+            width,
+            Some((raw, display)),
+            super::line_layout::WrapOptions::CHARACTER,
+            super::line_layout::WrapOptions::CHARACTER.wrapper(),
+            false,
+            &mut || Ok(()),
+        )
+        .expect("unchecked literal projection")
     }
 
+    #[cfg(test)]
     pub(super) fn project_with_source_checked(
         styled: &str,
         width: usize,
@@ -827,28 +872,89 @@ impl LiteralLine {
         display: &str,
         mut check: impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
-        Self::project_inner::<true, true>(styled, width, Some((raw, display)), &mut check)
+        Self::project_with_options_checked(
+            styled,
+            width,
+            raw,
+            display,
+            super::line_layout::WrapOptions::CHARACTER,
+            &mut check,
+        )
+    }
+
+    pub(super) fn project_with_options_checked(
+        styled: &str,
+        width: usize,
+        raw: &str,
+        display: &str,
+        options: super::line_layout::WrapOptions,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        Self::project_with_wrapper_checked(
+            styled,
+            width,
+            (raw, display),
+            options,
+            options.wrapper(),
+            &mut check,
+        )
+    }
+
+    /// A caller may replace breaking policy without replacing source proof or
+    /// projection. The strategy receives only already measured glyph boundaries.
+    pub(super) fn project_with_wrapper_checked(
+        styled: &str,
+        width: usize,
+        source: (&str, &str),
+        options: super::line_layout::WrapOptions,
+        wrapper: &dyn super::line_layout::LineWrapper,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        Self::project_inner::<true, true>(
+            styled,
+            width,
+            Some(source),
+            options,
+            wrapper,
+            false,
+            &mut check,
+        )
+    }
+
+    /// Prepare source glyphs and bounded style checkpoints for horizontal
+    /// slices. The fixed chunk width bounds prefix style replay when panning.
+    pub(super) fn project_for_slicing_checked(
+        styled: &str,
+        raw: &str,
+        display: &str,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        let options = super::line_layout::WrapOptions::CHARACTER;
+        Self::project_inner::<true, true>(
+            styled,
+            128,
+            Some((raw, display)),
+            options,
+            options.wrapper(),
+            false,
+            &mut check,
+        )
     }
 
     fn project_inner<const CHECKED: bool, const MAPPED: bool>(
         styled: &str,
         width: usize,
         source: Option<(&str, &str)>,
+        options: super::line_layout::WrapOptions,
+        wrapper: &dyn super::line_layout::LineWrapper,
+        retain_slicing: bool,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
-        struct Glyph {
-            bytes: std::ops::Range<usize>,
-            plain: std::ops::Range<usize>,
-            canvas: std::ops::Range<usize>,
-            characters: usize,
-            column: usize,
-            width: usize,
-        }
         let mut text = String::with_capacity(styled.len());
         let mut plain = PlainBuilder::with_capacity(styled.len());
         let mut positions = Vec::new();
         let mut evidence = source.map(LiteralEvidence::new);
-        let mut glyphs: Vec<Glyph> = Vec::new();
+        let mut glyphs: Vec<LiteralGlyph> = Vec::new();
         let mut canvas_bytes = 0;
         let mut chars = styled
             .trim_end_matches(['\r', '\n'])
@@ -887,7 +993,7 @@ impl LiteralLine {
                 canvas_bytes += 1;
                 for byte in span.clone() {
                     text.push(' ');
-                    glyphs.push(Glyph {
+                    glyphs.push(LiteralGlyph {
                         bytes: pending..text.len(),
                         plain: byte..byte + 1,
                         canvas: canvas.clone(),
@@ -938,7 +1044,7 @@ impl LiteralLine {
                 }
             }
             let size = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-            glyphs.push(Glyph {
+            glyphs.push(LiteralGlyph {
                 bytes: pending..text.len(),
                 plain: span,
                 canvas: canvas_start..canvas_bytes,
@@ -957,11 +1063,31 @@ impl LiteralLine {
         {
             positions.clear();
         }
+        let leading_indent = plain.plain.chars().take_while(|ch| *ch == ' ').count();
+        let continuation_indent = options.continuation_indent(leading_indent, width);
+        let mut seen_word = false;
+        let mut opportunities = Vec::with_capacity(glyphs.len());
+        for (index, glyph) in glyphs.iter().enumerate() {
+            if CHECKED && index % 4096 == 0 {
+                check()?;
+            }
+            let whitespace = plain.plain[glyph.plain.clone()]
+                .chars()
+                .all(char::is_whitespace);
+            let word_end = whitespace && seen_word;
+            seen_word |= !whitespace;
+            opportunities.push(super::line_layout::BreakOpportunity {
+                word_end,
+                byte_end: glyph.plain.end,
+            });
+        }
         let mut result = Self {
             rows: Vec::new(),
             plain: plain.plain,
             source_ends: Vec::new(),
+            slice_backing: None,
         };
+        let mut slice_states = Vec::new();
         let mut character = 0;
         let mut first = 0;
         let mut state = super::canvas::SgrState::default();
@@ -969,13 +1095,18 @@ impl LiteralLine {
             if CHECKED {
                 check()?;
             }
+            if retain_slicing {
+                slice_states.push((first, state.prefix().to_owned()));
+            }
             let start_column = glyphs[first].column;
+            let indent = if first == 0 { 0 } else { continuation_indent };
+            let available = width.saturating_sub(indent);
             let remaining = plain.column - start_column;
-            let continued = remaining > width;
+            let continued = remaining > available;
             let limit = if continued {
-                width.saturating_sub(1)
+                available.saturating_sub(1)
             } else {
-                width
+                available
             }
             .max(1);
             let mut end = first;
@@ -991,6 +1122,11 @@ impl LiteralLine {
             let oversized = end == first;
             if oversized {
                 end += 1;
+            } else if continued {
+                // Clamp a replacement strategy to a valid, progressing boundary.
+                end = wrapper
+                    .break_at(&result.plain, &opportunities, first, end)
+                    .clamp(first + 1, end);
             }
             let bytes = glyphs[first].bytes.start..glyphs[end - 1].bytes.end;
             let mut row = String::with_capacity(state.prefix().len() + bytes.len() + 4);
@@ -1061,6 +1197,7 @@ impl LiteralLine {
                 positions: row_positions,
                 columns: start_column..glyphs[end - 1].column + glyphs[end - 1].width,
                 continued: end < glyphs.len(),
+                indent,
                 plain_bytes: glyphs[first].plain.start..glyphs[end - 1].plain.end,
                 characters: character..character_end,
                 plain_canvas: plain_canvas_spans(
@@ -1084,10 +1221,11 @@ impl LiteralLine {
                 result.source_ends.push(0);
             }
             result.rows.push(LiteralRow {
-                text,
-                positions,
+                text: text.clone(),
+                positions: positions.clone(),
                 columns: 0..0,
                 continued: false,
+                indent: 0,
                 plain_bytes: 0..0,
                 characters: 0..0,
                 plain_canvas: Vec::new(),
@@ -1099,7 +1237,251 @@ impl LiteralLine {
         if let Some((raw, _)) = source.filter(|_| MAPPED) {
             result.prove_terminator(raw);
         }
+        if retain_slicing {
+            result.slice_backing = Some(SliceBacking {
+                text,
+                glyphs,
+                positions,
+                states: slice_states,
+            });
+        }
         Ok(result)
+    }
+
+    /// Width in the original, unwrapped display-column space.
+    pub(super) fn display_columns(&self) -> usize {
+        self.rows.last().map_or(0, |row| row.columns.end)
+    }
+
+    /// Resolve an exact raw byte through cached producer records and glyph
+    /// geometry; no source-line prefix is decoded during cursor reveal.
+    pub(super) fn column_for_raw_byte(
+        &self,
+        byte: usize,
+        affinity: crate::document::Affinity,
+    ) -> Option<usize> {
+        if self
+            .rows
+            .last()
+            .and_then(|row| row.positions.last())
+            .is_some_and(|run| {
+                run.kind == crate::render::provenance::Kind::Hidden
+                    && run.source.start <= byte
+                    && byte <= run.source.end
+            })
+            || self.rows.last().is_some_and(|row| {
+                row.positions.iter().any(|run| {
+                    run.kind == crate::render::provenance::Kind::Copied
+                        && run.source.end == byte
+                        && run.rendered.end == row.plain_bytes.len()
+                })
+            })
+            || (self.plain.is_empty() && byte == 0 && !self.rows[0].positions.is_empty())
+        {
+            return Some(self.display_columns());
+        }
+        let plain = self.plain_boundary_for_source(byte, affinity)?;
+        let row = &self.rows[self.row_for_raw_byte(byte, affinity)?];
+        let prefix = self.plain.get(row.plain_bytes.start..plain)?;
+        Some(row.columns.start + crate::render::visible_width(prefix))
+    }
+
+    /// Materialize one bounded horizontal viewport from prepared geometry.
+    /// Partial edge glyphs are omitted, with explicit left padding when a wide
+    /// glyph crossed the requested origin. Padding never supplies source proof.
+    pub(super) fn slice_columns(&self, from: usize, width: usize) -> LiteralRow {
+        let Some(backing) = self.slice_backing.as_ref() else {
+            return self.slice_chunks(from, width);
+        };
+        let first = backing.glyphs.partition_point(|glyph| glyph.column < from);
+        let right = from.saturating_add(width);
+        let end = backing
+            .glyphs
+            .partition_point(|glyph| glyph.column.saturating_add(glyph.width) <= right);
+        if first >= end {
+            let byte = backing
+                .glyphs
+                .get(first)
+                .map_or(self.plain.len(), |glyph| glyph.plain.start);
+            return LiteralRow {
+                text: String::new(),
+                positions: if self.plain.is_empty() {
+                    self.rows[0].positions.clone()
+                } else {
+                    Vec::new()
+                },
+                columns: from..from,
+                continued: from < self.display_columns(),
+                indent: 0,
+                plain_bytes: byte..byte,
+                characters: 0..0,
+                plain_canvas: Vec::new(),
+            };
+        }
+        let state_index = backing
+            .states
+            .partition_point(|(index, _)| *index <= first)
+            .saturating_sub(1);
+        let (state_first, prefix) = &backing.states[state_index];
+        let mut state = super::canvas::SgrState::default();
+        state.update_text(prefix);
+        state.update_text(
+            &backing.text
+                [backing.glyphs[*state_first].bytes.start..backing.glyphs[first].bytes.start],
+        );
+        let bytes = backing.glyphs[first].bytes.start..backing.glyphs[end - 1].bytes.end;
+        let mut text = String::with_capacity(state.prefix().len() + bytes.len() + 4);
+        text.push_str(state.prefix());
+        text.push_str(&backing.text[bytes]);
+        text.push_str("\x1b[0m");
+        let plain_bytes = backing.glyphs[first].plain.start..backing.glyphs[end - 1].plain.end;
+        let first_run = backing
+            .positions
+            .partition_point(|run| run.rendered.end <= plain_bytes.start);
+        let last_run = backing
+            .positions
+            .partition_point(|run| run.rendered.start < plain_bytes.end);
+        let mut positions = Vec::new();
+        crate::render::provenance::compose(
+            &mut positions,
+            &[crate::render::provenance::Run {
+                kind: crate::render::provenance::Kind::Copied,
+                rendered: 0..plain_bytes.len(),
+                source: plain_bytes.clone(),
+            }],
+            &backing.positions[first_run..last_run],
+        );
+        if plain_bytes.end == self.plain.len() {
+            if let Some(terminator) = self
+                .rows
+                .last()
+                .and_then(|row| row.positions.last())
+                .filter(|run| run.kind == crate::render::provenance::Kind::Hidden)
+            {
+                let mut terminator = terminator.clone();
+                terminator.rendered = plain_bytes.len()..plain_bytes.len();
+                positions.push(terminator);
+            }
+        }
+        let character = self.rows[state_index].characters.start
+            + backing.glyphs[*state_first..first]
+                .iter()
+                .map(|glyph| glyph.characters)
+                .sum::<usize>();
+        let character_end = character
+            + backing.glyphs[first..end]
+                .iter()
+                .map(|glyph| glyph.characters)
+                .sum::<usize>();
+        LiteralRow {
+            text,
+            positions,
+            columns: backing.glyphs[first].column
+                ..backing.glyphs[end - 1].column + backing.glyphs[end - 1].width,
+            continued: end < backing.glyphs.len(),
+            indent: backing.glyphs[first].column.saturating_sub(from),
+            plain_bytes,
+            characters: character..character_end,
+            plain_canvas: plain_canvas_spans(
+                backing.glyphs[first..end]
+                    .iter()
+                    .map(|glyph| (glyph.plain.clone(), glyph.canvas.clone())),
+            ),
+        }
+    }
+
+    /// Existing 128-column chunks bound prefix decoding. Only the chunks
+    /// intersecting this viewport acquire a temporary glyph index; the buffer
+    /// retains no per-glyph index, duplicate syntax text or duplicate proof.
+    fn slice_chunks(&self, from: usize, width: usize) -> LiteralRow {
+        use crate::render::provenance::{Kind, Run};
+        let first = self.row_at_column(from);
+        let right = from.saturating_add(width);
+        let end = self
+            .rows
+            .partition_point(|row| row.columns.start < right)
+            .max(first + 1);
+        let chunks = &self.rows[first..end.min(self.rows.len())];
+        let origin = chunks[0].columns.start;
+        let mut text = String::new();
+        let mut positions = Vec::new();
+        let mut plain_map = Vec::new();
+        let mut shown = 0;
+        for row in chunks {
+            text.push_str(&row.text);
+            let length = ov_text::strip_ansi(&row.text).len();
+            for run in &row.positions {
+                let mut run = run.clone();
+                run.rendered.start += shown;
+                run.rendered.end += shown;
+                crate::render::provenance::push(&mut positions, run);
+            }
+            crate::render::provenance::push(
+                &mut plain_map,
+                Run {
+                    kind: if length == row.plain_bytes.len() {
+                        Kind::Copied
+                    } else {
+                        Kind::Replacement
+                    },
+                    rendered: shown..shown + length,
+                    source: row.plain_bytes.clone(),
+                },
+            );
+            shown += length;
+        }
+        let options = super::line_layout::WrapOptions::CHARACTER;
+        let temporary = Self::project_inner::<false, false>(
+            &text,
+            128,
+            None,
+            options,
+            options.wrapper(),
+            true,
+            &mut || Ok(()),
+        )
+        .expect("unchecked bounded slice projection");
+        let mut row = temporary.slice_columns(from.saturating_sub(origin), width);
+        let window = row.plain_bytes.clone();
+        crate::render::provenance::compose(
+            &mut row.positions,
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 0..window.len(),
+                source: window.clone(),
+            }],
+            &positions,
+        );
+        let boundary = |byte: usize, after: bool| {
+            let index = if after {
+                plain_map
+                    .partition_point(|run| run.rendered.start < byte)
+                    .saturating_sub(1)
+            } else {
+                plain_map
+                    .partition_point(|run| run.rendered.end <= byte)
+                    .min(plain_map.len().saturating_sub(1))
+            };
+            plain_map
+                .get(index)
+                .map_or(chunks[0].plain_bytes.start, |run| run.boundary(byte, after))
+        };
+        row.plain_bytes = boundary(window.start, false)..boundary(window.end, true);
+        row.columns.start += origin;
+        row.columns.end += origin;
+        row.continued = row.columns.end < self.display_columns();
+        row.characters.start += chunks[0].characters.start;
+        row.characters.end += chunks[0].characters.start;
+        // These are original canvas-input byte ranges, independent of padding.
+        row.plain_canvas = chunks
+            .iter()
+            .flat_map(|chunk| chunk.plain_canvas.iter())
+            .filter(|span| {
+                span.plain.end > row.plain_bytes.start && span.plain.start < row.plain_bytes.end
+            })
+            .cloned()
+            .collect();
+        row
     }
 
     /// Associate an omitted LF or CRLF with the final proved literal boundary.
@@ -1187,7 +1569,7 @@ impl LiteralLine {
     ) -> Option<(usize, usize)> {
         let row = self.rows.get(row)?;
         if needle.is_empty() {
-            return Some((0, row.columns.end - row.columns.start));
+            return Some((row.indent, row.indent + row.columns.end - row.columns.start));
         }
         let at = super::canvas::needle_at(&self.plain, needle, at)
             .or_else(|| self.plain.find(needle))?;
@@ -1195,7 +1577,7 @@ impl LiteralLine {
         let end = start + crate::render::visible_width(needle);
         let start = start.max(row.columns.start);
         let end = end.min(row.columns.end);
-        (start < end).then(|| (start - row.columns.start, end - row.columns.start))
+        (start < end).then(|| (row.local_column(start), row.local_column(end)))
     }
 
     pub(super) fn row_at_column(&self, column: usize) -> usize {
@@ -1208,6 +1590,209 @@ impl LiteralLine {
 #[cfg(test)]
 mod literal_projection_tests {
     use super::*;
+
+    fn word_project(text: &str, width: usize) -> LiteralLine {
+        LiteralLine::project_with_options_checked(
+            text,
+            width,
+            text,
+            text,
+            super::super::line_layout::WrapOptions::default(),
+            || Ok(()),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn word_wrapping_keeps_indentation_separate_from_source_proof() {
+        let raw = "    alpha beta gamma delta epsilon";
+        let line = word_project(raw, 16);
+        let text: Vec<_> = line
+            .rows
+            .iter()
+            .map(|row| ov_text::strip_ansi(&row.text))
+            .collect();
+        assert_eq!(text, ["    alpha beta ", "gamma ", "delta ", "epsilon"]);
+        assert_eq!(
+            line.rows.iter().map(|row| row.indent).collect::<Vec<_>>(),
+            [0, 5, 5, 5]
+        );
+        let mut original = String::new();
+        for row in &line.rows {
+            original.push_str(&ov_text::strip_ansi(&row.text));
+            assert!(row.indent + crate::render::visible_width(&row.text) <= 16);
+            for run in &row.positions {
+                if run.kind == crate::render::provenance::Kind::Copied {
+                    assert_eq!(
+                        &ov_text::strip_ansi(&row.text)[run.rendered.clone()],
+                        &raw[run.source.clone()]
+                    );
+                }
+            }
+        }
+        assert_eq!(original, raw);
+        assert_eq!(line.rows[1].local_column(15), 5);
+        assert_eq!(line.pulse_columns(1, "gamma", None), Some((5, 10)));
+        assert_eq!(
+            line.source_boundary(15, crate::document::Affinity::Before),
+            Some(15)
+        );
+    }
+
+    #[test]
+    fn replacement_break_strategy_keeps_source_and_glyph_authority() {
+        struct SingleGlyph;
+        impl super::super::line_layout::LineWrapper for SingleGlyph {
+            fn break_at(
+                &self,
+                _: &str,
+                _: &[super::super::line_layout::BreakOpportunity],
+                first: usize,
+                _: usize,
+            ) -> usize {
+                first + 1
+            }
+        }
+        let text = "abcdefgh";
+        let line = LiteralLine::project_with_wrapper_checked(
+            text,
+            4,
+            (text, text),
+            super::super::line_layout::WrapOptions::CHARACTER,
+            &SingleGlyph,
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(
+            line.rows
+                .iter()
+                .map(|row| ov_text::strip_ansi(&row.text))
+                .collect::<Vec<_>>(),
+            ["a", "b", "c", "d", "efgh"]
+        );
+        assert!(line.rows.iter().all(|row| !row.positions.is_empty()));
+    }
+
+    #[test]
+    fn wrapped_indentation_is_capped_and_long_words_make_progress() {
+        for width in [0, 1, 2, 3, 8, 54] {
+            let raw = "                abcdefghijklmnop界e\u{301}👩\u{200d}💻";
+            let line = word_project(raw, width);
+            if width == 54 {
+                assert_eq!(
+                    line.rows
+                        .iter()
+                        .map(|row| ov_text::strip_ansi(&row.text))
+                        .collect::<String>(),
+                    raw
+                );
+            }
+            assert!(line.rows.len() <= raw.chars().count());
+            assert!(line.rows.iter().all(|row| !row.positions.is_empty()));
+            assert!(line.rows.iter().skip(1).all(|row| row.indent <= width / 3));
+            assert!(!line.rows.last().unwrap().continued);
+        }
+    }
+
+    #[test]
+    fn horizontal_slices_preserve_styles_unicode_tabs_and_proof() {
+        use crate::{document::Affinity, render::provenance::Kind};
+        let raw = format!("{}\t界e\u{301}tail\r\n", "0123456789".repeat(30));
+        let styled = format!("\x1b[31m{}\x1b[0m", raw.trim_end_matches(['\r', '\n']));
+        let line =
+            LiteralLine::project_for_slicing_checked(&styled, &raw, &raw, || Ok(())).unwrap();
+        assert_eq!(line.display_columns(), 311);
+        assert!(
+            line.slice_backing.is_none(),
+            "buffer geometry keeps no glyph index"
+        );
+        for (from, width) in [
+            (0, 10),
+            (126, 10),
+            (250, 54),
+            (301, 14),
+            (305, 6),
+            (400, 10),
+            (0, 0),
+        ] {
+            let row = line.slice_columns(from, width);
+            assert!(row.indent + crate::render::visible_width(&row.text) <= width);
+            let shown = ov_text::strip_ansi(&row.text);
+            for run in &row.positions {
+                assert!(raw.is_char_boundary(run.source.start));
+                assert!(raw.is_char_boundary(run.source.end));
+                if run.kind == Kind::Copied {
+                    assert_eq!(&shown[run.rendered.clone()], &raw[run.source.clone()]);
+                }
+            }
+            if !shown.is_empty() {
+                let mut canvas = super::super::canvas::Canvas::new(width, 1);
+                canvas.text(0, row.indent, &row.text, width.saturating_sub(row.indent));
+                let mut control = super::super::canvas::Canvas::new(1, 1);
+                control.text(0, 0, "\x1b[31mx", 1);
+                assert_eq!(canvas.row(0)[row.indent].fg, control.row(0)[0].fg);
+            }
+        }
+        // Column305 is inside the wide glyph at304; skip its trailing half.
+        let wide = line.slice_columns(305, 6);
+        assert_eq!(wide.indent, 1);
+        assert_eq!(wide.columns.start, 306);
+        assert_eq!(ov_text::strip_ansi(&wide.text), "e\u{301}tail");
+        assert_eq!(line.column_for_raw_byte(300, Affinity::Before), Some(300));
+        assert_eq!(line.column_for_raw_byte(301, Affinity::After), Some(304));
+        assert_eq!(
+            line.column_for_raw_byte(raw.len(), Affinity::After),
+            Some(311)
+        );
+        let final_row = line.slice_columns(304, 20);
+        assert_eq!(final_row.positions.last().unwrap().kind, Kind::Hidden);
+        assert_eq!(final_row.positions.last().unwrap().source.end, raw.len());
+    }
+
+    #[test]
+    fn horizontal_slices_replay_style_changes_across_chunk_boundaries() {
+        let raw = format!("{}{}{}", "a".repeat(125), "b".repeat(130), "c".repeat(140));
+        let styled = format!(
+            "\x1b[38;2;11;22;33m{}\x1b[0m\x1b[1;38;2;44;55;66m{}\x1b[0m{}",
+            "a".repeat(125),
+            "b".repeat(130),
+            "c".repeat(140)
+        );
+        let line =
+            LiteralLine::project_for_slicing_checked(&styled, &raw, &raw, || Ok(())).unwrap();
+        let mut reference = super::super::canvas::Canvas::new(raw.len(), 1);
+        reference.text(0, 0, &styled, raw.len());
+        for from in [0, 120, 126, 127, 128, 250, 253, 254, 255, 256, 380] {
+            let row = line.slice_columns(from, 20);
+            let mut actual = super::super::canvas::Canvas::new(20, 1);
+            actual.text(0, 0, &row.text, 20);
+            for (column, cell) in actual
+                .row(0)
+                .iter()
+                .enumerate()
+                .take(raw.len().saturating_sub(from).min(20))
+            {
+                let expected = &reference.row(0)[from + column];
+                assert_eq!(cell.glyph, expected.glyph, "column {}", from + column);
+                assert_eq!(cell.attrs, expected.attrs, "column {}", from + column);
+                assert_eq!(
+                    actual.palette.rgb_of(cell.fg),
+                    reference.palette.rgb_of(expected.fg),
+                    "column {}",
+                    from + column
+                );
+            }
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for byte in [0, 126, 127, 128, 254, 255, 256, 390] {
+                assert_eq!(
+                    line.column_for_raw_byte(byte, crate::document::Affinity::Before),
+                    Some(byte)
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn literal_positions_prove_wrapped_unicode_tabs_and_sanitized_controls() {
@@ -1271,6 +1856,7 @@ mod literal_projection_tests {
                 ],
                 columns: 0..2,
                 continued: false,
+                indent: 0,
                 plain_bytes: 0..2,
                 characters: 0..2,
                 plain_canvas: vec![
@@ -1286,6 +1872,7 @@ mod literal_projection_tests {
             }],
             plain: "ab".to_owned(),
             source_ends: vec![4],
+            slice_backing: None,
         };
         assert_eq!(hidden.source_boundary(1, Affinity::After), Some(1));
         assert_eq!(hidden.source_boundary(1, Affinity::Before), Some(3));

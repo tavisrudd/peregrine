@@ -75,6 +75,8 @@ mod fill_column;
 mod frame_echo;
 mod frame_present;
 mod frame_state;
+mod line_layout;
+mod line_wrap;
 #[cfg(test)]
 use frame_echo::{draw_echo_area, echo_with_right};
 mod frame_timing;
@@ -6709,6 +6711,11 @@ fn run_core(
                     }
                     KeyResolution::Command(command) if command.changes_heading_display() => {
                         run_heading_display_command(&mut runtime.navigation, command);
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(command) if command.changes_line_wrap() => {
+                        line_wrap::dispatch(&mut runtime.navigation, command);
                         runtime.frame.display.redraw = true;
                         continue;
                     }

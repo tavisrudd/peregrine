@@ -333,6 +333,19 @@ impl VisualPoint {
 }
 
 pub(super) trait CursorWindow {
+    /// Reveal a clipped adjacent cell; retain `stop` in the viewport when it fits.
+    /// Return the new horizontal origin minus the old origin, in display cells.
+    /// The cursor engine replays after presentation; this hook never supplies
+    /// an unpresented source stop. Ordinary wrapped windows need no override.
+    fn reveal_horizontal_neighbor(
+        &mut self,
+        _stop: &super::cursor_motion::OwnedStop,
+        _forward: bool,
+    ) -> Option<isize> {
+        None
+    }
+    /// A pending reveal landed or was canceled while this window still owns it.
+    fn horizontal_reveal_finished(&mut self) {}
     fn underlying_point(&self) -> Option<super::cell_map::Hit> {
         self.character_hit()
     }

@@ -465,6 +465,14 @@ impl AuxiliaryPreview {
         }
     }
 
+    pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
+        self.engine.source_layout = defaults;
+    }
+
+    pub(super) fn source_layout(&self) -> super::line_wrap::Defaults {
+        self.engine.source_layout
+    }
+
     pub(super) fn select_in(
         &mut self,
         target: Target,
@@ -807,6 +815,7 @@ struct Interaction {
 }
 
 pub(super) struct Preview {
+    source_layout: super::line_wrap::Defaults,
     placement: Placement,
     painted: Option<Painted>,
     pending_paint: Option<(PaintStamp, super::window::FrameLayout)>,
@@ -850,6 +859,7 @@ pub(super) struct Preview {
 impl Preview {
     pub(super) fn new(options: PreviewOptions, origin_key: BufferKey) -> Self {
         Self {
+            source_layout: super::line_wrap::Defaults::default(),
             placement: Placement::Window,
             painted: None,
             pending_paint: None,
@@ -1186,6 +1196,7 @@ impl Preview {
 
     /// Preview `target`, the picker's new selection.
     pub(super) fn select(&mut self, target: Target, nav: &mut Navigation) {
+        self.source_layout = nav.source_layout;
         self.select_inner(target, Some(nav));
     }
 
@@ -1535,6 +1546,10 @@ impl Preview {
     }
 
     fn pending_for(&self, target: Target, buffer: impl IntoOwnedBuffer, kept: Kept) -> Pending {
+        let mut buffer = buffer.into_owned(&target.key);
+        buffer
+            .payload_mut()
+            .configure_source_layout(self.source_layout);
         prepare_candidate(target, buffer, kept, self.picker())
     }
 
@@ -2254,6 +2269,37 @@ mod auxiliary_tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(preview.error(), None);
+    }
+
+    #[test]
+    fn source_preview_receives_session_defaults_before_first_publication() {
+        use super::super::line_wrap::{Defaults, Style};
+        let scratch = crate::test_fixtures::FixtureDir::new(&[(
+            "wide.rs",
+            b"fn source_preview() { let answer = 42; }\n",
+        )]);
+        let selected = Target {
+            key: (scratch.path().join("wide.rs"), None),
+            landing: Landing::Start,
+            text: None,
+            preparation: None,
+            search: None,
+        };
+        for style in [Style::Off, Style::Character, Style::Indented] {
+            let defaults = Defaults { style };
+            let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+            preview.set_source_layout(defaults);
+            preview.select(selected.clone(), 30, 10);
+            settle(&mut preview);
+            assert!(preview.ready_for(&selected));
+            let super::super::navigation::Buffer::Source(view) =
+                preview.engine.auxiliary_shown().unwrap().buffer.payload()
+            else {
+                panic!("source fixture");
+            };
+            assert_eq!(view.buffer.line_wrap.style(), style);
+            assert_eq!(view.buffer.line_wrap.local(), None);
+        }
     }
 
     #[test]

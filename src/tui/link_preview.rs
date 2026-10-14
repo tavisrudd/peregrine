@@ -77,6 +77,10 @@ struct CachedTarget {
     target: Target,
 }
 impl Companion {
+    pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
+        self.preview.set_source_layout(defaults);
+    }
+
     fn new() -> Self {
         Self {
             preview: AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION),
@@ -339,7 +343,9 @@ impl App {
             self.link_preview = None;
             self.link_preview_space = LinkPreviewSpace::Disabled;
         } else {
-            self.link_preview = Some(Box::new(Companion::new()));
+            let mut companion = Companion::new();
+            companion.set_source_layout(self.source_layout);
+            self.link_preview = Some(Box::new(companion));
         }
     }
     pub(super) fn poll_link_preview(&mut self, covered: bool, interval: Duration) -> bool {

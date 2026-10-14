@@ -17,6 +17,7 @@ pub(super) struct Pending {
     initial: Option<CursorState>,
     continuation: Option<Continuation>,
     refreshed: bool,
+    horizontal_reveal: bool,
 }
 
 fn cursor_command(command: ViewCommand) -> Option<CursorCommand> {
@@ -221,6 +222,32 @@ fn follows(
             && matches!(input.keymap.resolve_single(*key), Resolution::Command(next) if next == command))
 }
 
+fn finish_horizontal_reveal(runtime: &mut SessionRuntime) {
+    if let Some(view) = runtime.navigation.source_view.as_mut() {
+        view.horizontal_reveal_finished();
+    } else {
+        runtime.navigation.app.horizontal_reveal_finished();
+    }
+}
+
+fn move_in(
+    view: &mut impl CursorWindow,
+    cells: &super::cell_map::PresentedCells,
+    witness: &Witness,
+    state: &CursorState,
+    operation: CursorCommand,
+    continuation: Option<&Continuation>,
+) -> Outcome {
+    cursor_motion::move_cursor_with_reveal(
+        cells,
+        witness,
+        state,
+        operation,
+        continuation,
+        &mut |stop, forward| view.reveal_horizontal_neighbor(stop, forward),
+    )
+}
+
 pub(super) fn run(
     runtime: &mut SessionRuntime,
     command: ViewCommand,
@@ -261,15 +288,22 @@ pub(super) fn run(
         |view| view.character_hit(),
     );
     let Some(hit) = hit else {
+        if runtime
+            .frame
+            .input
+            .pending_cursor
+            .as_ref()
+            .is_some_and(|pending| {
+                pending.horizontal_reveal && same_owner(&pending.owner, &witness)
+            })
+        {
+            finish_horizontal_reveal(runtime);
+        }
         runtime.frame.input.pending_cursor = None;
         start_from_nearest_cell(runtime, &witness, operation);
         return;
     };
     let anchor = content_anchor(runtime, &witness, hit);
-    let visual = runtime.navigation.source_view.as_ref().map_or_else(
-        || runtime.navigation.app.visual_point(),
-        |view| view.visual_point(),
-    );
     let mut pending = runtime.frame.input.pending_cursor.take();
     if pending.as_ref().is_some_and(|pending| {
         pending.command != command
@@ -278,10 +312,25 @@ pub(super) fn run(
     }) {
         // A replay belongs to its original owner. Never reinterpret it as a
         // fresh command after a buffer replacement or focus change.
+        if pending.as_ref().is_some_and(|pending| {
+            pending.horizontal_reveal && same_owner(&pending.owner, &witness)
+        }) {
+            finish_horizontal_reveal(runtime);
+        }
         return;
     }
     if let Some(pending) = pending.as_mut() {
-        if !same_projection(&pending.owner, &witness) {
+        let deliberate_pan = pending.horizontal_reveal
+            && same_owner(&pending.owner, &witness)
+            && pending.owner.body == witness.body
+            && pending.owner.top == witness.top
+            && pending.owner.folds == witness.folds
+            && pending.owner.scope == witness.scope;
+        if !same_projection(&pending.owner, &witness) && !deliberate_pan {
+            if pending.horizontal_reveal {
+                finish_horizontal_reveal(runtime);
+                pending.horizontal_reveal = false;
+            }
             pending.continuation = None;
             pending.refreshed = false;
         }
@@ -295,9 +344,14 @@ pub(super) fn run(
             initial: None,
             continuation: None,
             refreshed: false,
+            horizontal_reveal: false,
         }));
         return;
     }
+    let visual = runtime.navigation.source_view.as_ref().map_or_else(
+        || runtime.navigation.app.visual_point(),
+        |view| view.visual_point(),
+    );
     let cells = &runtime.frame.display.canvas.positions;
     let target = current_cell(cells, &witness, hit, visual);
     let initial = target.map(|target| CursorState {
@@ -331,6 +385,12 @@ pub(super) fn run(
             }
         }
         if pending.as_ref().is_some_and(|pending| pending.refreshed) && cells.current(&witness) {
+            if pending
+                .as_ref()
+                .is_some_and(|pending| pending.horizontal_reveal)
+            {
+                finish_horizontal_reveal(runtime);
+            }
             runtime
                 .navigation
                 .echo("Cursor movement is unavailable for this content.".to_owned());
@@ -342,22 +402,36 @@ pub(super) fn run(
             owner: witness,
             anchor,
             initial: state,
+            horizontal_reveal: pending
+                .as_ref()
+                .is_some_and(|pending| pending.horizontal_reveal),
             continuation: pending.and_then(|pending| pending.continuation),
             refreshed: true,
         });
         return;
     }
     let mut state = state.unwrap();
+    let mut horizontal_active = pending
+        .as_ref()
+        .is_some_and(|pending| pending.horizontal_reveal);
     loop {
-        let outcome = cursor_motion::move_cursor(
-            &runtime.frame.display.canvas.positions,
-            &witness,
-            &state,
-            operation,
-            pending
-                .as_ref()
-                .and_then(|pending| pending.continuation.as_ref()),
-        );
+        let cells = &runtime.frame.display.canvas.positions;
+        let continuation = pending
+            .as_ref()
+            .and_then(|pending| pending.continuation.as_ref());
+        // Choose the window adapter once, outside the engine's bounded scan.
+        let outcome = if let Some(view) = runtime.navigation.source_view.as_mut() {
+            move_in(view, cells, &witness, &state, operation, continuation)
+        } else {
+            move_in(
+                &mut runtime.navigation.app,
+                cells,
+                &witness,
+                &state,
+                operation,
+                continuation,
+            )
+        };
         match outcome {
             Outcome::Moved { stop, goal } => {
                 state = CursorState {
@@ -365,6 +439,10 @@ pub(super) fn run(
                     goal_column: goal,
                 };
                 install(runtime, stop, goal);
+                if horizontal_active {
+                    finish_horizontal_reveal(runtime);
+                    horizontal_active = false;
+                }
                 pending = None;
                 let next = key.is_some_and(|key| {
                     runtime
@@ -378,6 +456,19 @@ pub(super) fn run(
                     runtime.frame.input.typeahead.pop_front();
                     continue;
                 }
+            }
+            Outcome::NeedColumns(continuation) => {
+                let anchor = content_anchor(runtime, &witness, state.target.hit);
+                runtime.frame.input.pending_cursor = Some(Pending {
+                    command,
+                    key,
+                    owner: witness,
+                    anchor,
+                    initial: Some(state),
+                    continuation: Some(continuation),
+                    refreshed: true,
+                    horizontal_reveal: true,
+                });
             }
             Outcome::NeedRows(continuation) => {
                 let forward = continuation.forward();
@@ -406,6 +497,7 @@ pub(super) fn run(
                         initial: Some(state),
                         continuation: Some(continuation),
                         refreshed: true,
+                        horizontal_reveal: horizontal_active,
                     });
                 } else if let Some(stop) = continuation.boundary_stop() {
                     let same_cell = stop.target.hit == state.target.hit
@@ -444,6 +536,9 @@ pub(super) fn run(
                     .navigation
                     .echo("Cursor movement is unavailable for this content.".to_owned());
             }
+        }
+        if horizontal_active && runtime.frame.input.pending_cursor.is_none() {
+            finish_horizontal_reveal(runtime);
         }
         break;
     }

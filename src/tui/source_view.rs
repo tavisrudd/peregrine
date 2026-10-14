@@ -2,6 +2,7 @@ use super::async_open::{WorkerJob, WorkerPermit};
 mod highlight;
 pub(crate) use highlight::highlight_excerpt;
 mod interpretation;
+mod line_layout;
 mod projection;
 pub(in crate::tui) mod reload;
 mod service;
@@ -1263,6 +1264,8 @@ pub(super) struct SourceView {
     partial: HashMap<usize, [bool; CHUNK]>,
     typed_cache: HashMap<usize, Arc<SyntaxChunk>>,
     pending: HashSet<usize>,
+    /// Exact row coverage of outstanding viewport-only syntax requests.
+    pending_visible: HashMap<usize, Vec<usize>>,
     request: SourceDemand,
     result: mpsc::Receiver<HighlightResult>,
     /// Results a test's blocking wait took off the channel before `poll`
@@ -1296,10 +1299,20 @@ pub(super) struct SourceView {
     search_projection_cache: Option<(usize, usize, buffer::LiteralLine)>,
     literal_styled: Vec<bool>,
     projection_width: usize,
+    projection_wrapped: bool,
+    projection_options: super::line_layout::WrapOptions,
+    projection_generation: u64,
+    horizontal_offset: usize,
+    horizontal_hold: Option<super::cell_map::Hit>,
+    horizontal_rows: Vec<line_layout::HorizontalRow>,
+    literal_versions: Vec<u64>,
+    literal_style_job: Option<WorkerJob<line_layout::StyledLine>>,
+    literal_style_line: Option<usize>,
     point_part: Option<(usize, usize)>,
     literal_columns: Vec<Vec<usize>>,
     projection_job: Option<WorkerJob<LiteralProjection>>,
     projection_request_width: usize,
+    projection_request_policy: Option<(bool, super::line_layout::WrapOptions)>,
     picker: Option<SymbolPicker>,
     tree: Companion,
     /// The tree companion's width as the window's divider drag left it.
@@ -1480,6 +1493,7 @@ impl SourceView {
     /// Drop highlighted rows; dropping the buffer closes the channel and
     /// releases both the parked worker and its bounded checkpoints.
     pub(super) fn suspend_highlighting(&mut self) {
+        self.literal_style_job = None;
         self.highlighting = false;
         self.highlight_epoch = self.highlight_epoch.wrapping_add(1);
         // An empty viewport request cancels queued chunks and the idle full
@@ -1502,6 +1516,7 @@ impl SourceView {
             self.highlighting = true;
             self.worker_setup.viewport_only = true;
             self.pending.clear();
+            self.pending_visible.clear();
             self.request_visible();
         }
         true
@@ -1525,6 +1540,7 @@ impl SourceView {
             return false;
         }
         self.theme_generation = generation;
+        self.literal_style_job = None;
         self.literal_styled.fill(false);
         let syntax_theme = faces::settings().syntax_theme;
         if self.worker_setup.syntax_theme == syntax_theme {
@@ -1539,6 +1555,7 @@ impl SourceView {
         self.partial.clear();
         self.typed_cache.clear();
         self.pending.clear();
+        self.pending_visible.clear();
         self.results_backlog = false;
         self.fully_cached = false;
         self.full_pending = self.highlighting && self.worker_setup.full_eligible;
@@ -1643,6 +1660,10 @@ impl SourceView {
                 }
             } else if self.results_backlog {
                 continue;
+            } else if self.projection_job.is_some() || self.literal_style_job.is_some() {
+                // Projection and syntax have independent result channels.
+                // Waiting on the syntax service would miss a completed reflow.
+                thread::sleep(Duration::from_millis(1));
             } else if self.waiting() {
                 self.request.wait();
                 match self.result.try_recv() {
@@ -1870,6 +1891,7 @@ impl SourceView {
         let buffer = SourceInterpretation {
             runtime,
             diagnostics,
+            line_wrap: super::line_wrap::Settings::default(),
             service: request_tx.service(),
             resource,
             major_mode,
@@ -1975,6 +1997,7 @@ impl SourceView {
             partial: HashMap::new(),
             typed_cache: HashMap::new(),
             pending: HashSet::new(),
+            pending_visible: HashMap::new(),
             request: request_tx,
             result: result_rx,
             #[cfg(test)]
@@ -1999,10 +2022,20 @@ impl SourceView {
             search_projection_cache: None,
             literal_styled: Vec::new(),
             projection_width: usize::MAX,
+            projection_wrapped: true,
+            projection_options: super::line_layout::WrapOptions::default(),
+            projection_generation: 0,
+            horizontal_offset: 0,
+            horizontal_hold: None,
+            horizontal_rows: Vec::new(),
+            literal_versions: Vec::new(),
+            literal_style_job: None,
+            literal_style_line: None,
             point_part: None,
             literal_columns: Vec::new(),
             projection_job: None,
             projection_request_width: usize::MAX,
+            projection_request_policy: None,
             picker: None,
             tree: Companion::new(0),
             tree_share: None,
@@ -2156,7 +2189,7 @@ impl SourceView {
             },
             body: layout.rects.body,
             top: layout.content_top(self.top),
-            layout: self.projection_width as u64,
+            layout: self.projection_generation,
             folds: self.fold_generation,
             scope: self.zoom,
         }
@@ -2404,6 +2437,9 @@ impl SourceView {
     }
 
     fn visible_row(&self) -> usize {
+        if !self.projection_wrapped {
+            return self.visible.row_of(self.point).unwrap_or(0);
+        }
         let first = self.visible.row_of(self.point).unwrap_or(0);
         first
             + self
@@ -2431,6 +2467,9 @@ impl SourceView {
     /// No text parsing or projection work belongs in layout adoption.
     fn row_for_source_mark(&self, mark: SourceMark) -> Option<usize> {
         let first = self.visible.row_of(mark.line)?;
+        if !self.projection_wrapped {
+            return Some(first);
+        }
         if let Some(position) = mark
             .exact
             .as_ref()
@@ -2455,6 +2494,10 @@ impl SourceView {
     }
 
     fn sync_point_part(&mut self) {
+        if !self.projection_wrapped {
+            self.point_part = None;
+            return;
+        }
         if let Some(position) = self.source_point() {
             let start = self
                 .buffer
@@ -2501,30 +2544,40 @@ impl SourceView {
     }
 
     fn project_rows(&mut self, width: usize) {
-        if !self.buffer.major_mode.row_projection().wrap() {
+        if !self.buffer.major_mode.row_projection().configurable_wrap() {
             return;
         }
-        if self.projection_width == width {
+        let wrapped = self.buffer.line_wrap.effective();
+        let options = self.buffer.line_wrap.options();
+        let width = if wrapped { width } else { 128 };
+        let same_policy = self.projection_wrapped == wrapped && self.projection_options == options;
+        if self.projection_width == width && same_policy {
             self.projection_job = None;
             self.projection_request_width = width;
             return;
         }
-        if self.projection_job.is_some() && self.projection_request_width == width {
+        if self.projection_job.is_some()
+            && self.projection_request_width == width
+            && self.projection_request_policy == Some((wrapped, options))
+        {
             return;
         }
         self.projection_job = None;
         self.projection_request_width = width;
-        if self.projection_width != usize::MAX && self.buffer.source.len() > 64 * 1024 {
+        self.projection_request_policy = Some((wrapped, options));
+        if self.buffer.source.len() > 64 * 1024 {
             let source = Arc::clone(&self.buffer.source);
             let raw = self.buffer.resource.bytes.clone();
             self.projection_job = Some(WorkerJob::spawn("Source reflow", move |permit| {
-                LiteralProjection::prepare(&source, &raw, width, Some(permit))
+                LiteralProjection::prepare(&source, &raw, width, wrapped, options, Some(permit))
             }));
         } else {
             let prepared = LiteralProjection::prepare(
                 &self.buffer.source,
                 &self.buffer.resource.bytes,
                 width,
+                wrapped,
+                options,
                 None,
             )
             .expect("synchronous projection cannot be cancelled");
@@ -2535,13 +2588,31 @@ impl SourceView {
     fn adopt_projection(&mut self, prepared: LiteralProjection) {
         let layout = reload::capture_layout(self);
         self.projection_width = prepared.width;
+        self.projection_wrapped = prepared.wrapped;
+        self.projection_options = prepared.options;
+        self.projection_generation = self.projection_generation.wrapping_add(1);
+        self.horizontal_rows.clear();
+        self.literal_style_job = None;
+        if self.projection_wrapped {
+            self.horizontal_offset = 0;
+        }
         self.search_projection_cache = None;
         self.literal_lines = prepared.lines;
         self.literal_columns = prepared.columns;
         self.comment_links = prepared.links;
         self.literal_styled.clear();
         self.literal_styled.resize(self.buffer.total, false);
-        self.visible.project(&self.literal_lines);
+        self.literal_versions.clear();
+        self.literal_versions.resize(self.buffer.total, 0);
+        self.visible = VisibleLines::rebuild(
+            self.buffer.total,
+            self.buffer.outline.as_ref(),
+            &self.folded,
+            self.zoom,
+        );
+        if self.projection_wrapped {
+            self.visible.project(&self.literal_lines);
+        }
         self.sync_point_part();
         let (_, top) = layout.rows(|mark| self.row_for_source_mark(mark), 0, self.visible_row());
         self.top = top.min(self.max_top());
@@ -2564,6 +2635,10 @@ impl SourceView {
         else {
             return;
         };
+        if styled.len() > 64 * 1024 {
+            self.prepare_large_literal_style(line);
+            return;
+        }
         let text = self
             .comment_links
             .get(&line)
@@ -2589,7 +2664,20 @@ impl SourceView {
             .and_then(|text| text.get(start..end));
         let prepared = match (raw, display) {
             (Some(raw), Some(display)) => {
-                buffer::LiteralLine::project_with_source(&text, self.projection_width, raw, display)
+                if self.projection_wrapped {
+                    buffer::LiteralLine::project_with_options_checked(
+                        &text,
+                        self.projection_width,
+                        raw,
+                        display,
+                        self.projection_options,
+                        || Ok(()),
+                    )
+                    .expect("unchecked styling projection")
+                } else {
+                    buffer::LiteralLine::project_for_slicing_checked(&text, raw, display, || Ok(()))
+                        .expect("unchecked slicing projection")
+                }
             }
             _ => buffer::LiteralLine::project(&text, self.projection_width),
         };
@@ -2597,6 +2685,7 @@ impl SourceView {
         if prepared.rows.len() == self.literal_lines[index].rows.len() {
             self.literal_lines[index] = prepared;
             self.literal_styled[index] = true;
+            self.literal_versions[index] = self.literal_versions[index].wrapping_add(1);
         }
     }
 
@@ -2620,7 +2709,7 @@ impl SourceView {
             &self.folded,
             self.zoom,
         );
-        if !self.literal_lines.is_empty() {
+        if self.projection_wrapped && !self.literal_lines.is_empty() {
             self.visible.project(&self.literal_lines);
         }
         self.point = self.visible.nearest(self.point).unwrap_or(1);
@@ -4305,12 +4394,27 @@ impl SourceView {
                 }
             }
         }
+        let pending_covers_rows = visible.as_ref().is_none_or(|offsets| {
+            needed.iter().zip(offsets).all(|(chunk, wanted)| {
+                self.pending_visible.get(chunk).is_some_and(|pending| {
+                    wanted
+                        .iter()
+                        .all(|offset| pending.binary_search(offset).is_ok())
+                })
+            })
+        });
         if !scope_changed
-            && (needed.is_empty() || needed.iter().all(|chunk| self.pending.contains(chunk)))
+            && (needed.is_empty()
+                || (pending_covers_rows && needed.iter().all(|chunk| self.pending.contains(chunk))))
         {
             return;
         }
         self.pending = needed.iter().copied().collect();
+        self.pending_visible.clear();
+        if let Some(offsets) = &visible {
+            self.pending_visible
+                .extend(needed.iter().copied().zip(offsets.iter().cloned()));
+        }
         self.full_pending = self.worker_setup.full_eligible && !viewport_only && !self.fully_cached;
         let _ = self.request.send(Request {
             epoch: self.highlight_epoch,
@@ -4333,7 +4437,7 @@ impl SourceView {
         (first..end).all(|row| {
             self.visible
                 .line_at(row)
-                .is_none_or(|line| self.row_styled(line))
+                .is_none_or(|line| self.row_styled(line) && self.literal_style_ready(line))
         })
     }
 
@@ -4421,8 +4525,14 @@ impl SourceView {
 
     pub(super) fn poll(&mut self) -> bool {
         self.refresh_buffer_state();
+        let old_projection = self.projection_generation;
+        let layout = self.frame_layout();
+        if !layout.tree {
+            self.project_rows(layout.rects.body.width);
+        }
         self.request.poll();
-        let mut changed = false;
+        let mut changed = old_projection != self.projection_generation;
+        changed |= self.poll_literal_style();
         if let Some(result) = self.projection_job.as_ref().and_then(WorkerJob::poll) {
             self.projection_job = None;
             match result {
@@ -4480,6 +4590,7 @@ impl SourceView {
                                 && self.partial.is_empty() =>
                         {
                             self.pending.clear();
+                            self.pending_visible.clear();
                             self.fully_cached = true;
                         }
                         Ok(()) => {
@@ -4509,7 +4620,7 @@ impl SourceView {
                         // Highlighted in colours the view has left.
                         continue;
                     }
-                    let requested = self.pending.remove(&chunk);
+                    let requested = self.pending.contains(&chunk);
                     let mut visible = visible;
                     let rows = match rows {
                         Ok(rows) => rows,
@@ -4539,6 +4650,17 @@ impl SourceView {
                     } else {
                         self.cache.insert(chunk, rows);
                         self.partial.remove(&chunk);
+                    }
+                    // A result for an older viewport can share this chunk.
+                    // Keep waiting until the current row demand is covered.
+                    let covered = self.pending_visible.get(&chunk).is_none_or(|wanted| {
+                        self.partial
+                            .get(&chunk)
+                            .is_none_or(|ready| wanted.iter().all(|offset| ready[*offset]))
+                    });
+                    if covered {
+                        self.pending.remove(&chunk);
+                        self.pending_visible.remove(&chunk);
                     }
                     if !self.literal_styled.is_empty() {
                         let end = ((chunk + 1) * CHUNK).min(self.buffer.total);
@@ -4583,11 +4705,13 @@ impl SourceView {
             self.partial
                 .retain(|chunk, _| self.cache.contains_key(chunk));
         }
+        self.prepare_visible_large_styles();
         changed
     }
 
     pub(super) fn waiting(&self) -> bool {
         self.projection_job.is_some()
+            || self.literal_style_job.is_some()
             || !self.pending.is_empty()
             || self.results_backlog
             || self.full_pending
@@ -5129,7 +5253,9 @@ impl SourceView {
         // Rows are highlighted without wrapping, so they do not depend on the
         // width: the cache and the full pass survive every resize.
         self.height = frame_height;
-        self.project_rows(body.width);
+        if !self.tree_only() {
+            self.project_rows(body.width);
+        }
         self.top = self
             .top
             .min(super::eof_max_top(0, self.visible.len, body.height));
@@ -5235,6 +5361,10 @@ impl SourceView {
         layout: super::window::FrameLayout,
         now: Instant,
     ) -> io::Result<()> {
+        if !layout.tree {
+            self.project_rows(layout.rects.body.width);
+            self.reveal_horizontal_point(layout.rects.body.width);
+        }
         super::window::draw_windows(self, canvas, layout, now)
     }
 
@@ -5244,7 +5374,6 @@ impl SourceView {
         layout: super::window::FrameLayout,
         now: Instant,
     ) -> io::Result<()> {
-        self.project_rows(layout.rects.body.width);
         self.visible_links.clear();
         let point_row = self.visible_row();
         let current_line = self.current_line_frame_in(layout.active);
@@ -5365,14 +5494,29 @@ impl SourceView {
                 let local_row = body_start + row;
                 let index = line_number - 1;
                 let linked = self.comment_link_line(line_number).is_some();
+                let truncated = self.truncated();
+                let text_width = if truncated {
+                    width.saturating_sub(2)
+                } else {
+                    content_width
+                };
+                if truncated {
+                    self.prepare_horizontal_row(row, line_number, text_width);
+                }
                 let links = linked.then(|| &self.comment_links[&line_number]);
                 let search = self
                     .mode
                     .search()
                     .filter(|_| self.external_picker_rows.is_none());
+                let visible_literal = if truncated {
+                    self.horizontal_rows.get(row).map(|cached| &cached.row)
+                } else {
+                    self.literal_lines.get(index).map(|line| &line.rows[part])
+                };
                 if let Some(links) = links {
-                    if let Some(literal) = self.literal_lines.get(index) {
-                        let columns = &literal.rows[part].columns;
+                    if let Some(literal) = visible_literal {
+                        let columns = &literal.columns;
+                        let origin = literal.indent + usize::from(truncated);
                         self.visible_links
                             .extend(links.hits(local_row, 0).filter_map(|mut hit| {
                                 let start = hit.start.max(columns.start);
@@ -5380,8 +5524,8 @@ impl SourceView {
                                 if start >= end {
                                     return None;
                                 }
-                                hit.start = start - columns.start;
-                                hit.end = end - columns.start;
+                                hit.start = start - columns.start + origin;
+                                hit.end = end - columns.start + origin;
                                 Some(hit)
                             }));
                     } else {
@@ -5400,7 +5544,7 @@ impl SourceView {
                     .get(&chunk)
                     .and_then(|rows| rows.row(offset));
                 let folded = self.fold_markers.contains(&line_number);
-                let width = if folded {
+                let row_width = if folded {
                     width.saturating_sub(3)
                 } else {
                     content_width
@@ -5425,17 +5569,18 @@ impl SourceView {
                 // Linked rows show their links, labels only, over bat's colours; plain
                 // rows use the prepared syntax faces, else bat's colours, else
                 // the plain source while highlighting is pending.
-                let literal = self.literal_lines.get(index).map(|line| &line.rows[part]);
+                let literal = visible_literal;
                 let end = if let Some(literal) = literal {
                     write(
                         canvas,
                         screen_row,
-                        0,
+                        literal.indent + usize::from(truncated),
                         &literal.text,
-                        if literal.continued {
-                            self.projection_width.saturating_sub(1)
+                        if truncated {
+                            text_width.saturating_sub(literal.indent)
                         } else {
                             self.projection_width
+                                .saturating_sub(literal.indent + usize::from(literal.continued))
                         },
                     )
                 } else {
@@ -5451,7 +5596,7 @@ impl SourceView {
                             };
                             visible.clear();
                             links.write_visible(text, &mut visible, false);
-                            let end = write(canvas, screen_row, 0, &visible, width);
+                            let end = write(canvas, screen_row, 0, &visible, row_width);
                             if let Some(syntax) = syntax {
                                 paint_syntax(canvas, screen_row, end, syntax, Some(links));
                             }
@@ -5459,24 +5604,79 @@ impl SourceView {
                             end
                         }
                         (None, Some(syntax), _) => {
-                            let end =
-                                write(canvas, screen_row, 0, self.source_line_bytes(index), width);
+                            let end = write(
+                                canvas,
+                                screen_row,
+                                0,
+                                self.source_line_bytes(index),
+                                row_width,
+                            );
                             paint_syntax(canvas, screen_row, end, syntax, None);
                             end
                         }
-                        (None, None, Some(line)) => write(canvas, screen_row, 0, line, width),
-                        (None, None, None) => {
-                            write(canvas, screen_row, 0, self.source_line_bytes(index), width)
-                        }
+                        (None, None, Some(line)) => write(canvas, screen_row, 0, line, row_width),
+                        (None, None, None) => write(
+                            canvas,
+                            screen_row,
+                            0,
+                            self.source_line_bytes(index),
+                            row_width,
+                        ),
                     };
                     self.link_text = visible;
                     end
                 };
+                if let (Some(literal), Some(syntax)) = (literal, syntax) {
+                    let origin = literal.indent + usize::from(truncated);
+                    paint_syntax_slice(
+                        canvas,
+                        screen_row,
+                        syntax,
+                        links,
+                        literal.columns.clone(),
+                        origin,
+                    );
+                    if let Some(links) = links {
+                        for link in &links.links {
+                            let from = link.columns.start.max(literal.columns.start);
+                            let to = link.columns.end.min(literal.columns.end);
+                            if from < to {
+                                canvas.patch(
+                                    screen_row,
+                                    origin + from - literal.columns.start,
+                                    origin + to - literal.columns.start,
+                                    Patch::face(&faces::LINK),
+                                );
+                            }
+                        }
+                    }
+                }
                 let selected = content_top + row == point_row;
                 if let (Some(_), Some(matcher)) = (matched, &search_matcher) {
-                    let identity_search =
-                        literal.is_none() && self.search_identity_fact(line_number) == Some(true);
-                    if identity_search {
+                    if let (Some(literal), Some(search)) = (literal, search) {
+                        let occurrences = search.occurrences.occurrences_for_row(line_number);
+                        let first = occurrences.partition_point(|occurrence| {
+                            occurrence.end <= literal.plain_bytes.start
+                        });
+                        let end = occurrences.partition_point(|occurrence| {
+                            occurrence.start < literal.plain_bytes.end
+                        });
+                        if let (Some(first), Some(last)) = (
+                            occurrences.get(first).filter(|_| first < end),
+                            occurrences.get(end.saturating_sub(1)),
+                        ) {
+                            let paints =
+                                &search.occurrences.paint_spans[first.paint_start..last.paint_end];
+                            super::search_ui::patch_byte_spans(
+                                canvas,
+                                screen_row,
+                                paints,
+                                0,
+                                Some((literal.plain_bytes.start, literal.plain_bytes.end)),
+                                false,
+                            );
+                        }
+                    } else if self.search_identity_fact(line_number) == Some(true) {
                         if let Some(search) = search {
                             let occurrences = search.occurrences.occurrences_for_row(line_number);
                             let visible = canvas.plain().len();
@@ -5496,24 +5696,7 @@ impl SourceView {
                             }
                         }
                     } else {
-                        let ranges = if let Some(literal) = literal {
-                            matcher
-                                .ranges(&self.literal_lines[index].plain)
-                                .into_iter()
-                                .filter_map(|(start, end)| {
-                                    let start = start.max(literal.characters.start);
-                                    let end = end.min(literal.characters.end);
-                                    (start < end).then(|| {
-                                        (
-                                            start - literal.characters.start,
-                                            end - literal.characters.start,
-                                        )
-                                    })
-                                })
-                                .collect()
-                        } else {
-                            matcher.ranges(canvas.plain())
-                        };
+                        let ranges = matcher.ranges(canvas.plain());
                         canvas.patch_chars(screen_row, &ranges, match_patch(false));
                     }
                     if let (Some(search), Some(occurrence)) = (
@@ -5555,7 +5738,14 @@ impl SourceView {
                     }
                 }
                 let pulse = pulse.and_then(|pulse| {
-                    let columns = if literal.is_some() {
+                    let columns = if truncated {
+                        canvas.pulse_columns_at(
+                            &pulse.needle,
+                            pulse.at.map(|at| {
+                                at.saturating_sub(literal.map_or(0, |row| row.characters.start))
+                            }),
+                        )
+                    } else if literal.is_some() {
                         self.literal_lines[index].pulse_columns(part, &pulse.needle, pulse.at)
                     } else {
                         canvas.pulse_columns_at(&pulse.needle, pulse.at)
@@ -5643,14 +5833,28 @@ impl SourceView {
                     let column = canvas.text(screen_row, end, " ", 1);
                     canvas.text_face(screen_row, column, "…", 1, &faces::FOLD_MARKER);
                 }
-                if literal.is_some_and(|row| row.continued) && self.projection_width > 0 {
+                if !truncated
+                    && literal.is_some_and(|row| row.continued)
+                    && self.projection_width > 0
+                {
                     canvas.text_face(
                         screen_row,
                         self.projection_width - 1,
-                        "\\",
+                        "↩",
                         1,
-                        &faces::WRAP_SIGIL,
+                        &faces::LINE_WRAP_INDICATOR,
                     );
+                }
+                if !truncated {
+                    if let Some(literal) = literal.filter(|row| row.indent > 0) {
+                        canvas.text_face(
+                            screen_row,
+                            literal.indent - 1,
+                            "↪",
+                            1,
+                            &faces::LINE_WRAP_INDICATOR,
+                        );
+                    }
                 }
                 let under = if selected {
                     current_line.draw(
@@ -5668,6 +5872,25 @@ impl SourceView {
                 };
                 if let Some((pulse, columns)) = pulse {
                     super::pulse::paint(canvas, screen_row, pulse, now, under, Some(columns));
+                }
+                if truncated {
+                    if self.horizontal_offset > 0 {
+                        canvas.patch(
+                            screen_row,
+                            0,
+                            1,
+                            Patch::face(&faces::LINE_TRUNCATION_GUTTER),
+                        );
+                    }
+                    if literal.is_some_and(|row| row.continued) && content_width > 0 {
+                        canvas.text_face(
+                            screen_row,
+                            width - 1,
+                            "…",
+                            1,
+                            &faces::LINE_TRUNCATION_INDICATOR,
+                        );
+                    }
                 }
                 if let Some((hover_row, start, end)) = self.hovered_link {
                     if hover_row == local_row
@@ -5878,7 +6101,25 @@ fn paint_syntax<C: canvas::RowCanvas>(
     syntax: SyntaxRow<'_>,
     links: Option<&CommentLinks>,
 ) {
-    for run in syntax.runs {
+    paint_syntax_slice(canvas, row, syntax, links, 0..end, 0);
+}
+
+fn paint_syntax_slice<C: canvas::RowCanvas>(
+    canvas: &mut C,
+    row: usize,
+    syntax: SyntaxRow<'_>,
+    links: Option<&CommentLinks>,
+    columns: Range<usize>,
+    origin: usize,
+) {
+    let shown = |byte| links.map_or(byte, |links| links.shown_column(byte));
+    let first = syntax
+        .runs
+        .partition_point(|run| shown(run.end as usize) <= columns.start);
+    for run in syntax.runs[first..]
+        .iter()
+        .take_while(|run| shown(run.start as usize) < columns.end)
+    {
         // Runs are source bytes; a linked row draws fewer columns.
         let (from, to) = match links {
             Some(links) => (
@@ -5887,7 +6128,8 @@ fn paint_syntax<C: canvas::RowCanvas>(
             ),
             None => (run.start as usize, run.end as usize),
         };
-        let to = to.min(end);
+        let from = from.max(columns.start);
+        let to = to.min(columns.end);
         if from >= to {
             continue;
         }
@@ -5907,7 +6149,12 @@ fn paint_syntax<C: canvas::RowCanvas>(
             bg: color(canvas, face.bg),
             attrs: face.attrs,
         };
-        canvas.set_style(row, from, to, style);
+        canvas.set_style(
+            row,
+            origin + from - columns.start,
+            origin + to - columns.start,
+            style,
+        );
     }
 }
 
@@ -6259,7 +6506,7 @@ impl super::point_information::PointInformation for SourceView {
 
 impl buffer::StyledRows for SourceView {
     fn geometry_pending(&self) -> bool {
-        self.projection_job.is_some()
+        self.projection_job.is_some() || self.literal_style_job.is_some()
     }
 
     fn visible_rows_styled(&mut self) -> bool {
@@ -6316,6 +6563,16 @@ impl CurrentLine for SourceView {
 }
 
 impl super::motion::CursorWindow for SourceView {
+    fn horizontal_reveal_finished(&mut self) {
+        self.horizontal_hold = None;
+    }
+    fn reveal_horizontal_neighbor(
+        &mut self,
+        stop: &super::cursor_motion::OwnedStop,
+        forward: bool,
+    ) -> Option<isize> {
+        self.reveal_horizontal_neighbor_at(stop, forward)
+    }
     fn underlying_point(&self) -> Option<super::cell_map::Hit> {
         self.source_point().map(|point| super::cell_map::Hit {
             byte: point.byte(),
@@ -6374,6 +6631,7 @@ impl super::motion::CursorWindow for SourceView {
             .is_some_and(|line| self.cell_position_valid(line, point.target.hit))
     }
     fn put_cell_point(&mut self, point: super::motion::VisualPoint) {
+        self.horizontal_hold = None;
         if !self.cell_point_valid(&point) {
             return;
         }
@@ -11474,8 +11732,12 @@ mod tests {
     fn clipped_source_same_line_search_steps_scale_without_allocations() {
         let source = format!("fn repeated() {{\n // {}\n}}\n", "needle ".repeat(100_000));
         let (mut view, path) = open_ready("same-line-isearch", "rs", &source, None);
-        assert!(!view.buffer.major_mode.row_projection().wrap());
-        assert!(view.literal_lines.is_empty());
+        view.buffer.line_wrap.toggle();
+        super::super::line_wrap::LineWrapOwner::reconcile_line_wrap(&mut view);
+        view.wait_for_first_viewport(&WorkerPermit::for_test())
+            .unwrap();
+        assert!(!view.projection_wrapped);
+        assert!(!view.literal_lines.is_empty());
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".to_owned();
         view.refresh_search();
@@ -11501,8 +11763,12 @@ mod tests {
             let name = format!("isearch-draw-{count}-{width}");
             let (mut view, path) = open_ready(&name, "rs", &source, None);
             view.resize(width, 24);
-            assert!(!view.buffer.major_mode.row_projection().wrap());
-            assert!(view.literal_lines.is_empty());
+            view.buffer.line_wrap.toggle();
+            super::super::line_wrap::LineWrapOwner::reconcile_line_wrap(&mut view);
+            view.wait_for_first_viewport(&WorkerPermit::for_test())
+                .unwrap();
+            assert!(!view.projection_wrapped);
+            assert!(!view.literal_lines.is_empty());
             view.start_search(false);
             view.search_mut().unwrap().query = "needle".to_owned();
             view.refresh_search();
@@ -11661,7 +11927,7 @@ mod tests {
                             // Expanded tabs retain the shared replacement
                             // endpoint policy: their start proves Before.
                             // Terminator boundaries prove either affinity.
-                            let replacement_start = mode.row_projection().wrap()
+                            let replacement_start = view.projection_wrapped
                                 && raw.as_bytes().get(byte) == Some(&b'\t')
                                 && affinity == crate::document::Affinity::After;
                             assert_eq!(
@@ -11753,7 +12019,8 @@ mod tests {
                         assert_eq!(
                             canvas.cursor(),
                             Some((
-                                layout.rects.body.x + last.columns.end - last.columns.start,
+                                layout.rects.body.x + last.indent + last.columns.end
+                                    - last.columns.start,
                                 layout.rects.body.y + part - view.top,
                             )),
                             "wrapped {width}: {byte}",
@@ -13187,6 +13454,12 @@ mod tests {
     fn fundamental_wrapped_movement_marks_clicks_and_resize_keep_source_columns() {
         let source = "0123456789abcdefghij\nnext line\n";
         let (mut view, path) = open_ready("wrap-position", "txt", source, None);
+        super::super::line_wrap::LineWrapOwner::configure_line_wrap(
+            &mut view,
+            super::super::line_wrap::Defaults {
+                style: super::super::line_wrap::Style::Character,
+            },
+        );
         view.resize(8, 24);
         assert_eq!(view.visible.len, 5);
         let mut first_frame = Canvas::new(8, 24);
@@ -13227,8 +13500,8 @@ mod tests {
         view.draw(&mut Canvas::new(8, 24)).unwrap();
         let mut frame = Canvas::new(8, 24);
         view.draw(&mut frame).unwrap();
-        assert_eq!(frame.row_text(1), "0123456\\");
-        assert_eq!(frame.row_text(2), "789abcd\\");
+        assert_eq!(frame.row_text(1), "0123456↩");
+        assert_eq!(frame.row_text(2), "789abcd↩");
         assert_eq!(frame.row_text(3).trim_end(), "efghij");
         std::fs::remove_file(path).unwrap();
     }
@@ -13238,6 +13511,12 @@ mod tests {
         use crate::tui::current_line::cell_background;
         let source = "0123456789abcdefghij\nlast\n";
         let (mut view, path) = open_ready("wrap-search", "txt", source, None);
+        super::super::line_wrap::LineWrapOwner::configure_line_wrap(
+            &mut view,
+            super::super::line_wrap::Defaults {
+                style: super::super::line_wrap::Style::Character,
+            },
+        );
         view.resize(8, 24);
         view.start_search(false);
         view.search_mut().unwrap().query = "89abc".to_owned();
@@ -13302,6 +13581,8 @@ mod tests {
     fn large_wrapped_resize_adopts_only_the_latest_projection() {
         let source = "0123456789 abcdefghij ".repeat(10) + "\n";
         let (mut view, path) = open_ready("wrap-worker", "txt", &source.repeat(400), None);
+        view.wait_for_first_viewport(&WorkerPermit::for_test())
+            .unwrap();
         view.resize(54, 30);
         assert!(view.projection_job.is_some());
         view.resize(80, 30);
@@ -13319,7 +13600,7 @@ mod tests {
         assert_eq!(view.point, 1);
         let mut frame = Canvas::new(100, 30);
         view.draw(&mut frame).unwrap();
-        assert_eq!(frame.row_text(1).chars().last(), Some('\\'));
+        assert_eq!(frame.row_text(1).chars().last(), Some('↩'));
         std::fs::remove_file(path).unwrap();
     }
     #[test]

@@ -649,7 +649,9 @@ pub(crate) trait Symbols: Sync {
 
 /// A mode's literal-line layout; movement operates on the resulting rows.
 pub(crate) trait RowProjection: Sync {
-    fn wrap(&self) -> bool {
+    /// Whether ordinary buffers may override the session's wrapping default.
+    /// Fixed generated layouts keep their own projection policy.
+    fn configurable_wrap(&self) -> bool {
         false
     }
 }
@@ -658,7 +660,7 @@ struct ClippedRows;
 struct WrappedRows;
 impl RowProjection for ClippedRows {}
 impl RowProjection for WrappedRows {
-    fn wrap(&self) -> bool {
+    fn configurable_wrap(&self) -> bool {
         true
     }
 }
@@ -1116,7 +1118,7 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
     name: Name::core("prog-mode"),
     label: "Prog",
     doc: Some("Raw text as a program in no particular language"),
-    row_projection: Some(&ClippedRows),
+    row_projection: Some(&WrappedRows),
     xref_backends: Some(&[&Locals, &Lsp, &DumbJump, &Ctags]),
     parent: Some(&FUNDAMENTAL_MODE),
     ..MajorMode::BASE
@@ -2066,7 +2068,7 @@ mod tests {
     #[test]
     fn yaml_retains_fundamental_wrapping_and_exposes_literal_regions() {
         assert!(YAML_MODE.derives_from(&FUNDAMENTAL_MODE));
-        assert!(YAML_MODE.row_projection().wrap());
+        assert!(YAML_MODE.row_projection().configurable_wrap());
         let regions = YAML_MODE
             .highlight()
             .embedded_regions(b"run: |\n  echo hello\n", &mut || false)

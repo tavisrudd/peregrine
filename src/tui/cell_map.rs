@@ -950,6 +950,10 @@ mod tests {
             resource.clone(),
         )
         .unwrap();
+        view.wait_until(
+            "source provenance projection",
+            SourceView::first_viewport_ready,
+        );
         let mut store = BufferStore::default();
         let registered = store
             .register(
@@ -974,12 +978,16 @@ mod tests {
         draw(&mut view, &mut canvas);
         let witness = view.position_witness(runtime.buffer, view.frame_layout());
         assert!(canvas.positions.current(&witness));
-        // A replacement inside the first line cannot fabricate raw coordinates.
-        assert!(canvas
+        // A prepared replacement grants its producer-proved endpoints, never
+        // an interior byte of the unsafe UTF-8 control it replaces.
+        let control = text.find('\u{202e}').unwrap();
+        let hit = canvas
             .positions
             .hit(&witness, witness.body.y, witness.body.x + 10)
-            .is_none());
-        // Unchanged Unicode on the next very long clipped line remains exact.
+            .expect("replacement cell retains endpoint authority");
+        assert!(hit.byte == control || hit.byte == control + '\u{202e}'.len_utf8());
+        assert!(resource.text().unwrap().is_char_boundary(hit.byte));
+        // Unchanged Unicode on the next very long projected line remains exact.
         let hit = canvas
             .positions
             .hit(&witness, witness.body.y + 1, witness.body.x + 3)

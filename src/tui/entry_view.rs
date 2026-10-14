@@ -1072,6 +1072,10 @@ impl EntryWindow {
             keep_initial_focus: false,
         }
     }
+    pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
+        self.preview.set_source_layout(defaults);
+    }
+
     pub(super) fn attached(&self) -> Self {
         let mut next = Self::from_snapshot(
             self.buffer.source,
@@ -1080,6 +1084,7 @@ impl EntryWindow {
             self.refresh_policy,
             None,
         );
+        next.set_source_layout(self.preview.source_layout());
         next.buffer = self.buffer.clone();
         next.query = self.query.clone();
         next.search_options = self.search_options;

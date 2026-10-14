@@ -294,8 +294,10 @@ separate allocation cost. Source-worker lifecycle regressions live in
   Presented body/header/tree/preview/link bounds use FrameLayout allocation
   queries. Paint-cache/candidate generations and link-span identity remain
   separate C255/C256 work; geometry is not a data snapshot.
-- The mode's =RowProjection= capability chooses literal wrapping or clipping.
-  Wrapped rows reserve the last body column for a backslash when continued;
+- The mode's =RowProjection= capability declares whether literal layout is
+  configurable. Ordinary source and fundamental modes use the shared
+  buffer-local style; generated special modes keep their fixed layout.
+  Wrapped rows reserve the last body column for a colored =↩= when continued;
   the final row uses the complete width. The shared =LiteralLine= projector
   expands tabs at unwrapped eight-column stops, keeps combining and joined
   glyphs together, and carries SGR faces across row boundaries. A glyph that
@@ -355,7 +357,7 @@ separate allocation cost. Source-worker lifecycle regressions live in
   correspondence cannot supply a guessed source byte. Marks preserve the source
   column across resizing and buffer switches.
   Geometry is prepared on load; resize reprojects it independently of syntax.
-  For buffers over 64 KiB, =WorkerJob= prepares resize geometry with cancellation
+  For buffers over 64 KiB, =WorkerJob= prepares initial, attached-window and resize geometry with cancellation
   checks between source lines and inside checked literal decoding and wrapping.
   Oversized combining-cluster shaping still has inherited unchecked work.
   A newer width drops the older job, and the
@@ -555,3 +557,35 @@ commit previews that request the marker use the same extent. Active search
 results and symbol-tree selections retain full-row backgrounds. Landing pulses
 carry the marker's extent to the shared compositor, preserving the first-cell
 underlay while fading the remaining span to its ordinary background.
+
+* Source line layout
+:PROPERTIES:
+:ID: org:01a13be2-afa1-75d8-b98d-41a7e47f9023
+:ADDED: [2026-10-14 Wed 12:27]
+:END:
+The buffer-local =line-wrap-style= selects a complete shared policy: =indented=
+(the default), =character=, or =off=. The global default is explicit session
+state loaded once; local toggles remember the previous active style, and reset
+inherits the default. Settings follow shared source interpretations through
+attached windows, previews and reload. Syntax remains width-independent.
+
+The measured =LineWrapper= interface owns break selection independently of modes,
+source proof and drawing. The literal producer applies its chosen break and
+capped synthetic indentation without inventing source positions for padding.
+Continuation indicators are always visible: a right =↩= and, when there is
+continuation indentation, a left =↪=. Faces remain configurable.
+
+Truncated windows retain physical-line rows and a window-local horizontal origin.
+Prepared 128-column chunks bound viewport slicing work; cached visible slices
+carry exact source proof, syntax and full-glyph bounds. Horizontal motion asks
+for another slice and resumes only against successfully presented cells. The
+projection witness includes horizontal changes, invalidating stale pointer hits.
+Search and exact mark restoration reveal their source boundary. Warm unchanged
+wrapped and truncated draws reuse storage, including slice caches.
+
+Layout requests are identified by width, style and wrapping state, independently
+of the installed projection. Replacing a request cancels its worker. Large
+physical-line styling also uses a cancellable worker; stale epoch or layout
+results cannot replace current geometry. Viewport-only syntax demand includes
+row offsets within a chunk, so a jump cannot be deduplicated against different
+rows merely because they share the same syntax chunk.

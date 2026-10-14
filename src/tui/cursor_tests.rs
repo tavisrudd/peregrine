@@ -409,6 +409,176 @@ fn source_cells_use_the_same_row_and_column_commands() {
 }
 
 #[test]
+fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
+    use super::{
+        buffer_store::{BufferId, BufferStore, Provisional},
+        cursor_motion::{move_cursor_with_reveal, Continuation},
+        line_wrap::LineWrapOwner,
+        FileLink, SourceView,
+    };
+
+    fn run(
+        view: &mut SourceView,
+        buffer: BufferId,
+        width: usize,
+        command: CursorCommand,
+    ) -> (Hit, usize) {
+        let mut continuation: Option<Continuation> = None;
+        let mut initial = None;
+        let mut pans = 0;
+        for _ in 0..32 {
+            let mut canvas = Canvas::new(width, 30);
+            canvas.positions.buffer = Some(buffer);
+            view.draw(&mut canvas).unwrap();
+            let witness = view.position_witness(buffer, view.frame_layout());
+            ScreenPresenter::default()
+                .present(&mut io::sink(), &mut canvas)
+                .unwrap();
+            let state = *initial.get_or_insert_with(|| CursorState {
+                target: canvas
+                    .positions
+                    .cell_for_hit(&witness, view.character_hit().unwrap())
+                    .unwrap_or_else(|| panic!("starting point {:?} is not proved for {command:?} at width {width}, pan {pans}, top {}", view.character_hit(), witness.top)),
+                goal_column: None,
+            });
+            let outcome = move_cursor_with_reveal(
+                &canvas.positions,
+                &witness,
+                &state,
+                command,
+                continuation.as_ref(),
+                &mut |stop, forward| view.reveal_horizontal_neighbor(stop, forward),
+            );
+            match outcome {
+                Outcome::Moved { stop, goal } => {
+                    let hit = stop.target.hit;
+                    view.put_cell_point(VisualPoint {
+                        witness: stop.witness,
+                        target: stop.target,
+                        goal_column: goal,
+                    });
+                    view.horizontal_reveal_finished();
+                    assert_eq!(view.character_hit(), Some(hit));
+                    return (hit, pans);
+                }
+                Outcome::NeedColumns(next) => {
+                    pans += 1;
+                    continuation = Some(next);
+                }
+                Outcome::NeedRows(next) => {
+                    if !super::motion::reveal_cell_edge(view, next.forward(), 1) {
+                        view.horizontal_reveal_finished();
+                        return (view.character_hit().unwrap(), pans);
+                    }
+                    continuation = Some(next);
+                }
+                Outcome::AtBoundary => {
+                    view.horizontal_reveal_finished();
+                    return (view.character_hit().unwrap(), pans);
+                }
+                Outcome::Unavailable => panic!("proved source cursor became unavailable"),
+            }
+        }
+        panic!("horizontal cursor command failed to land after bounded slices");
+    }
+
+    for width in [100, 54] {
+        let text = format!("{} tail\nshort\n{} END", "x".repeat(240), "y".repeat(180));
+        let path = Path::new("horizontal-cursor.txt");
+        let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+        let link = FileLink {
+            path: path.to_owned(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let mut view = SourceView::from_resource(
+            &link,
+            &crate::mode::TEXT_MODE,
+            width,
+            30,
+            None,
+            resource.clone(),
+        )
+        .unwrap();
+        view.line_wrap_settings().toggle();
+        view.reconcile_line_wrap();
+        let mut store = BufferStore::default();
+        let registered = store
+            .register(
+                Provisional {
+                    key: (path.to_owned(), None).into(),
+                    payload: (),
+                },
+                &crate::mode::TEXT_MODE,
+            )
+            .unwrap();
+        let runtime = registered.lease.runtime();
+        store.admit_resource(runtime, resource).unwrap();
+        store.activate(runtime).unwrap();
+        let (word, pans) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardWord);
+        assert_eq!(word.byte, 240);
+        assert!(
+            pans > 1,
+            "word must span multiple horizontal slices at {width}"
+        );
+        let (next, _) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardCell);
+        assert_eq!(next.byte, 241);
+
+        // Put a cell at the right edge from an unpanned starting slice.
+        view.put_character_point(0);
+        run(&mut view, runtime.buffer, width, CursorCommand::RowStart);
+        view.put_character_point(width - 3);
+        let (edge, pans) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardCell);
+        assert_eq!(edge.byte, width - 2);
+        assert!(
+            pans > 0,
+            "forward-char must reveal a clipped neighboring cell"
+        );
+        let mut left_pans = 0;
+        for expected in (0..edge.byte).rev() {
+            let (previous, pans) = run(
+                &mut view,
+                runtime.buffer,
+                width,
+                CursorCommand::BackwardCell,
+            );
+            assert_eq!(previous.byte, expected);
+            left_pans += pans;
+        }
+        assert!(
+            left_pans > 0,
+            "backward-char must restore the hidden prefix"
+        );
+
+        let eol = text.find('\n').unwrap();
+        view.put_character_point(eol);
+        let (next_line, _) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardCell);
+        assert_eq!(
+            next_line.byte,
+            eol + 1,
+            "EOL reveals the next line's beginning"
+        );
+        let (previous_end, _) = run(
+            &mut view,
+            runtime.buffer,
+            width,
+            CursorCommand::BackwardCell,
+        );
+        assert_eq!(
+            previous_end.byte, eol,
+            "BOL reveals the previous long line's end"
+        );
+
+        view.put_character_point(text.len());
+        let (eof, pans) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardCell);
+        assert_eq!(eof.byte, text.len());
+        assert_eq!(pans, 0, "the final EOF must never cycle horizontal slices");
+    }
+}
+
+#[test]
 fn copied_multiline_link_labels_keep_each_displayed_source_byte() {
     let text = "* Heading\nbefore [[https://hidden.example][first copied\nsecond copied]] after\n";
     let mut nav = document(text, "cursor.org", 54);

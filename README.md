@@ -709,6 +709,34 @@ block, and a block with no `#+end_` line before the next heading shows as plain
 text. Inside a block, the comma Org uses to quote a `*` or `#+` line is not
 shown.
 
+#### Source wrapping settings
+
+Source buffers inherit the global wrapping style until a command sets a
+buffer-local override, as in Emacs. Run these commands with `M-x`; they have no
+default key binding:
+
+| Command                 | Effect                                                       |
+|-------------------------|--------------------------------------------------------------|
+| `core/toggle-line-wrap`  | Toggle wrapping for this buffer, remembering its active style |
+| `core/line-wrap-reset`   | Clear the buffer override and inherit the global style        |
+
+Each command affects every window showing the buffer. Set the global default
+in `config.toml` beside `faces.toml`, in `$XDG_CONFIG_HOME/org-view` or
+`~/.config/org-view`:
+
+```toml
+[source]
+line-wrap-style = "indented"
+```
+
+`line-wrap-style` selects the wrapping implementation. `"indented"` is the
+default: word wrapping with indentation-aware continuation rows. `"character"`
+wraps at the last whole displayed character that fits, without continuation
+indentation. `"off"` uses truncation and horizontal scrolling. These choices also
+apply to source previews. An invalid value keeps the default and reports a
+warning in `*log*`. Org and Markdown paragraph filling uses the separate
+fill-column settings above.
+
 ### Org and Markdown rendering
 
 #### Org inline markup
@@ -1848,13 +1876,21 @@ Space scrolls a whole page and point keeps its screen row. The mouse wheel
 scrolls the view and keeps point on screen. The source view hides line numbers
 and highlights the selected line.
 
-Fundamental-mode and raw text buffers wrap long lines to the body width. A continued row ends
-with a literal backslash; the final row has no marker and can use the full width. Arrows,
-paging and the wheel move through display rows. Search, clicks and marks retain positions
-in the original source line when the window resizes. Programming modes keep clipped lines,
-and CLI output keeps its existing layout.
+Source and raw text buffers wrap long lines by default, at word boundaries with
+capped continuation indentation. A colored `↩` marks a continued row; `↪` marks
+an indented continuation. These are display marks and do not change the file.
+Arrows, paging and the wheel move through display rows. Search, clicks and marks
+retain exact source positions when a window resizes or its wrap style changes.
 
-YAML (`.yaml` and `.yml`) uses `yaml-mode` and keeps wrapped source rows.
+The single `line-wrap-style` setting selects the implementation (see
+[Source wrapping settings](#source-wrapping-settings)). With wrapping off, each
+source line occupies one row. Point, search and restored marks scroll the window
+horizontally as needed. A colored left gutter indicates text hidden to the left;
+a colored right ellipsis indicates text hidden to the right. Each window keeps
+its own horizontal offset, while all windows sharing a buffer use its wrap style.
+CLI output keeps its existing layout.
+
+YAML (`.yaml` and `.yml`) uses `yaml-mode` and follows the selected source wrap style.
 Literal `|` scalars color clear shell or Python bodies in that language, retaining
 indentation and original source positions. Detection samples at most 8 KiB per
 body on the source worker. Ambiguous or mixed bodies use plain text; folded `>`
@@ -2511,6 +2547,9 @@ buffer on screen again; `--print` follows it too.
 | `org-block`                     | on #1a1d24              | Source block backgrounds.                                             |
 | `org-block-border`              | #62686e                 | Source block frames.                                                  |
 | `wrap-sigil`                    | #44484e                 | The sigil that starts a wrapped continuation row.                     |
+| `line-wrap-indicator`           | #5ca5ce                 | A source line's visual continuation indicator.                        |
+| `line-truncation-gutter`        | on #274150              | The left gutter when source text is hidden to the left.               |
+| `line-truncation-indicator`     | #5ca5ce                 | The ellipsis when source text is hidden to the right.                 |
 | `document-header-title`         | #c57bdb bold            | The title in a document header.                                       |
 | `document-header-file`          | dim                     | The file name in a document header.                                   |
 | `org-document-info-keyword`     | #898c91                 | The document title row's label.                                       |

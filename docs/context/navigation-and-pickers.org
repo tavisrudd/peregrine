@@ -313,8 +313,18 @@ window owners.
   shared toggle command.
   =OutlinePresentation= supplies the buffer outline's preamble label (Front Matter
   by default), inherited or overridden by derived modes.
-  =RowProjection= supplies literal-line wrapping. Fundamental, text and YAML modes
-  inherit wrapping; programming and special modes override it with clipping.
+  =RowProjection= supplies literal-line wrapping and whether the buffer may
+  configure it. Fundamental, text, programming and YAML modes inherit configurable
+  wrapping. Special modes retain fixed clipping. Source buffers inherit explicit
+  startup defaults from =Navigation.source_layout=; each interpretation shares
+  one buffer-local style override across its windows. The single
+  =source.line-wrap-style= setting selects =indented=, =character= or =off=.
+  =core/toggle-line-wrap= switches to =off= and back to the previous active
+  implementation; =core/line-wrap-reset= clears the override. The policy and command semantics
+  live in =src/tui/line_wrap.rs=, independently of the wrapping strategies.
+  Picker preview candidates receive the same defaults before publication.
+  Auxiliary entry and link previews carry the explicit session snapshot through
+  their host, including attached windows and replacement document projections.
   Source marks carry a one-based character column through =SourceMark= and
   =Mark::source_column=, independently of a document's saved visual row.
 - =src/import_guard.rs= (test-only): the import-direction guard. Production code

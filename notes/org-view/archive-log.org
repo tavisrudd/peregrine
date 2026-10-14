@@ -440,6 +440,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-14 Wed 10:06] [[file:../C561/index.org][C561]] — Fix redundant-resize screen clears; nested drag and release comparisons pass.
 - [2026-10-14 Wed 10:30] [[file:../C562/index.org][C562]] — Continuous divider and modeline-junction dragging verified; release comparison passed.
 - [2026-10-14 Wed 11:14] [[file:../C563/index.org][C563]] — Headers are unfilled and buffer markers cover one cell; shared selection and pulse behavior verified, with release comparison and terminal checks passing.
+- [2026-10-14 Wed 13:01] [[file:../C564/index.org][C564]] — Source wrap styles, horizontal navigation and visual cues verified; code, UI and performance evidence recorded on the card.
 * meta
 :PROPERTIES:
 :LANE:     org-view

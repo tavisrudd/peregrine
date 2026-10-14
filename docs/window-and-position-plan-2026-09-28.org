@@ -899,6 +899,18 @@ Zoom is per window, including when two windows display the same buffer.
   unused part of the upper modeline resizes a row boundary through the global
   =core/mouse-drag-mode-line= binding; filename cells retain their chrome command.
 
+- <<decision-line-wrap-style>> User decision, 2026-10-14: one =line-wrap-style=
+  property selects the wrapping implementation, with a global default and a
+  buffer-local override, toggle and reset. The default wraps at word boundaries
+  with capped continuation indentation and an explicit visual continuation
+  indicator. Alternative wrapping implementations remain behind a shared
+  measured-line interface; overlapping wrap and indentation settings are not
+  exposed to the user. Turning wrapping off retains one displayed row per
+  source line, automatically scrolls horizontally to reveal point, and uses
+  a colored left gutter and a colored right ellipsis for hidden text. Each
+  window owns its horizontal offset. [[file:../notes/C564/index.org][Source long-line navigation]]
+  owns the implementation and acceptance evidence.
+
 - <<decision-header-marker-style>> User decision, 2026-10-14: headers have no
   background fill by default, separating them visually from modelines in split
   windows. Buffer current-line indicators color only the first displayed cell;

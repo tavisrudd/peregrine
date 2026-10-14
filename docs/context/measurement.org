@@ -814,3 +814,30 @@ Warm terminal writes and idle collection chrome retain allocation regressions.
 The shared marker and landing-pulse regressions cover first-cell and full-row
 extent, inactive-window styling, narrow clipping and pulse spans crossing the
 cell boundary. Repeated warm marker and pulse composition allocate nothing.
+
+* Source line layout
+:PROPERTIES:
+:ID: org:01a13be8-d8a6-7531-9b23-6fbd871845b4
+:ADDED: [2026-10-14 Wed 12:34]
+:END:
+Warm allocation regressions cover all three source styles at desktop and phone
+widths. Source byte-to-column lookup scans only its cached chunk, and horizontal
+slice materialization decodes a bounded prepared prefix plus the visible width.
+The buffer retains no per-glyph slicing index; visible slices are window-local
+caches. Large physical-line styling and large initial or resized projections run
+on cancellable workers. Syntax paint binary-searches the visible run range;
+literal search painting borrows cached occurrence spans for the visible slice
+instead of rematching an entire long physical line on each frame.
+
+The source scroll harness still compares physical source-line counts in cold
+runs. A changed wrap style can legitimately change displayed rows and terminal
+bytes; that intentional layout change must be distinguished from source-content
+parity. The source-wrap PTY observer supplies functional evidence for this path.
+
+For files above the source projection threshold, cold harness timing includes
+asynchronous initial reflow if the first viewport has not settled. A comparison
+against a revision with synchronous construction therefore measures different
+startup boundaries. Use a small committed source fixture as a supplementary
+comparison to isolate drawing, and retain the large-file result as startup
+contention evidence. The real event loop holds an incomplete initial geometry
+rather than presenting it as a completed source frame.

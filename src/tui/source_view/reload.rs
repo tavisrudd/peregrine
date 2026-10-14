@@ -5,6 +5,8 @@ use crate::position::{unique_matches, LineMap};
 #[derive(Clone)]
 pub(in crate::tui) struct State {
     fold_revision: u64,
+    line_wrap: super::super::line_wrap::Settings,
+    horizontal_offset: usize,
     size: (usize, usize),
     search: Option<SearchCapture>,
     tree_search: Option<super::super::state_transfer::TreeSearchCapture>,
@@ -147,6 +149,8 @@ impl State {
         });
         Self {
             fold_revision: view.fold_generation,
+            line_wrap: view.buffer.line_wrap.clone(),
+            horizontal_offset: view.horizontal_offset,
             size: (view.width, view.height),
             search: search_capture,
             tree_search: view.tree_search().map(|search| {
@@ -249,6 +253,9 @@ impl State {
         buffer_state: bool,
     ) -> Result<(), String> {
         permit.check()?;
+        view.buffer.line_wrap = self.line_wrap.clone();
+        view.horizontal_offset = self.horizontal_offset;
+        view.project_rows(view.frame_layout().rects.body.width);
         use super::super::state_transfer::mapped_folds;
         let layout = self.layout.mapped(
             |mark| map.mark(mark, permit),

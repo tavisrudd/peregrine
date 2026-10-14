@@ -467,6 +467,10 @@ pub(super) fn initialize<'a>(
     let file_monitor = file_monitor::FileMonitor::default();
     let mouse_layout = nav.app.frame_layout();
     let config = config::load();
+    nav.source_layout = super::line_wrap::Defaults {
+        style: config.source_line_wrap_style,
+    };
+    nav.app.configure_source_layout(nav.source_layout);
     let input_frame = window::Frame::with_min_columns(
         mouse_layout.frame,
         mouse_layout.window,

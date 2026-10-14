@@ -17,6 +17,9 @@ pub(super) enum CursorCommand {
 pub(super) struct OwnedStop {
     pub witness: Witness,
     pub target: CellTarget,
+    // Signed so a one-cell slice can reveal its neighbor even when the
+    // previous stop falls just outside the new viewport.
+    relative_column: isize,
 }
 
 #[derive(Clone, Copy)]
@@ -73,6 +76,7 @@ pub(super) enum Outcome {
         goal: Option<usize>,
     },
     NeedRows(Continuation),
+    NeedColumns(Continuation),
     AtBoundary,
     Unavailable,
 }
@@ -95,6 +99,7 @@ fn placed(witness: &Witness, target: CellTarget) -> OwnedStop {
     OwnedStop {
         witness: witness.clone(),
         target,
+        relative_column: target.column.saturating_sub(witness.body.x) as isize,
     }
 }
 fn moved(stop: OwnedStop, goal: Option<usize>) -> Outcome {
@@ -104,6 +109,7 @@ fn moved(stop: OwnedStop, goal: Option<usize>) -> Outcome {
 /// Run one command against an authoritative viewport. `state` must identify
 /// the current painted point; a continuation instead enters at the newly
 /// revealed viewport edge, while retaining its previous source owner.
+#[cfg(test)]
 pub(super) fn move_cursor(
     cells: &PresentedCells,
     witness: &Witness,
@@ -111,11 +117,26 @@ pub(super) fn move_cursor(
     command: CursorCommand,
     continuation: Option<&Continuation>,
 ) -> Outcome {
+    move_cursor_with_reveal(cells, witness, state, command, continuation, &mut |_, _| {
+        None
+    })
+}
+
+/// A window may reveal an adjacent horizontal slice without granting source
+/// authority. The next successfully presented image proves the next stop.
+pub(super) fn move_cursor_with_reveal(
+    cells: &PresentedCells,
+    witness: &Witness,
+    state: &CursorState,
+    command: CursorCommand,
+    continuation: Option<&Continuation>,
+    reveal: &mut impl FnMut(&OwnedStop, bool) -> Option<isize>,
+) -> Outcome {
     if !cells.current(witness) {
         return Outcome::Unavailable;
     }
     if let Some(continuation) = continuation {
-        return resume(cells, witness, continuation);
+        return resume(cells, witness, continuation, reveal);
     }
     if cells
         .cell_word(witness, (state.target.column, state.target.row))
@@ -126,6 +147,10 @@ pub(super) fn move_cursor(
     match command {
         CursorCommand::ForwardCell | CursorCommand::BackwardCell => {
             let forward = command == CursorCommand::ForwardCell;
+            let last = placed(witness, state.target);
+            if let Some(delta) = reveal(&last, forward).filter(|delta| *delta != 0) {
+                return columns(Continuation::Cell { forward, last }, delta);
+            }
             cells
                 .next_cell(witness, (state.target.column, state.target.row), forward)
                 .map_or(
@@ -168,6 +193,7 @@ pub(super) fn move_cursor(
                 forward,
                 WordPhase::SkipSeparators,
                 false,
+                reveal,
             )
         }
     }
@@ -185,16 +211,13 @@ fn next_after(
     last: &OwnedStop,
     forward: bool,
 ) -> Option<CellTarget> {
-    let origin = (
-        global_row(&last.witness, last.target),
-        last.target.column.saturating_sub(last.witness.body.x),
-    );
+    let origin = (global_row(&last.witness, last.target), last.relative_column);
     let mut target = cells.edge_cell(witness, forward)?;
     loop {
         examined_cell();
         let at = (
             global_row(witness, target),
-            target.column.saturating_sub(witness.body.x),
+            target.column.saturating_sub(witness.body.x) as isize,
         );
         if (forward && at > origin) || (!forward && at < origin) {
             return Some(target);
@@ -234,7 +257,28 @@ fn row_motion(
     })
 }
 
-fn resume(cells: &PresentedCells, witness: &Witness, continuation: &Continuation) -> Outcome {
+fn columns(mut continuation: Continuation, delta: isize) -> Outcome {
+    let last = match &mut continuation {
+        Continuation::Cell { last, .. } | Continuation::Word { last, .. } => last,
+        Continuation::Row { .. } => unreachable!("row motion never requests columns"),
+    };
+    // Rebase by cells rather than source bytes, so separate cells in a tab
+    // remain separate. A narrow slice may leave the old stop outside it.
+    last.relative_column = last.relative_column.saturating_sub(delta);
+    last.target.column = last
+        .witness
+        .body
+        .x
+        .saturating_add_signed(last.relative_column);
+    Outcome::NeedColumns(continuation)
+}
+
+fn resume(
+    cells: &PresentedCells,
+    witness: &Witness,
+    continuation: &Continuation,
+    reveal: &mut impl FnMut(&OwnedStop, bool) -> Option<isize>,
+) -> Outcome {
     match continuation {
         Continuation::Cell { forward, last } => next_after(cells, witness, last, *forward)
             .map_or_else(
@@ -259,7 +303,18 @@ fn resume(cells: &PresentedCells, witness: &Witness, continuation: &Continuation
                 && *phase == WordPhase::SkipWord
                 && cells.cell_word(witness, (target.column, target.row)) == Some(false)
             {
-                return moved(last.clone(), None);
+                // The last word cell may come from a deliberately shifted
+                // slice. Accept it under the new witness only when this image
+                // proves the same source hit at its rebased display cell.
+                let stop = cells
+                    .nearest_cell(witness, last.target.row, last.target.column)
+                    .filter(|target| {
+                        last.relative_column >= 0
+                            && (last.relative_column as usize) < witness.body.width
+                            && *target == last.target
+                    })
+                    .map_or_else(|| last.clone(), |target| placed(witness, target));
+                return moved(stop, None);
             }
             word(
                 cells,
@@ -268,6 +323,7 @@ fn resume(cells: &PresentedCells, witness: &Witness, continuation: &Continuation
                 *forward,
                 *phase,
                 true,
+                reveal,
             )
         }
     }
@@ -280,6 +336,7 @@ fn word(
     forward: bool,
     mut phase: WordPhase,
     resumed: bool,
+    reveal: &mut impl FnMut(&OwnedStop, bool) -> Option<isize>,
 ) -> Outcome {
     // Backward-word examines the cell before point. On continuation the edge
     // itself is that previously unexamined cell.
@@ -289,6 +346,16 @@ fn word(
         let candidate = if examine_current {
             Some(current.target)
         } else {
+            if let Some(delta) = reveal(&current, false).filter(|delta| *delta != 0) {
+                return columns(
+                    Continuation::Word {
+                        forward,
+                        phase,
+                        last: current,
+                    },
+                    delta,
+                );
+            }
             cells.next_cell(witness, (current.target.column, current.target.row), false)
         };
         let Some(candidate) = candidate else {
@@ -315,6 +382,16 @@ fn word(
         }
         current = placed(witness, candidate);
         if forward {
+            if let Some(delta) = reveal(&current, true).filter(|delta| *delta != 0) {
+                return columns(
+                    Continuation::Word {
+                        forward,
+                        phase,
+                        last: current,
+                    },
+                    delta,
+                );
+            }
             let Some(next) = cells.next_cell(witness, (candidate.column, candidate.row), true)
             else {
                 return Outcome::NeedRows(Continuation::Word {
@@ -323,7 +400,7 @@ fn word(
                     last: current,
                 });
             };
-            current.target = next;
+            current = placed(witness, next);
         }
         examine_current = forward;
     }
@@ -475,6 +552,184 @@ mod tests {
             assert!(EXAMINED.with(|count| count.get()) <= 2 * viewport);
         }
     }
+    fn horizontal_image(witness: &Witness, origin: usize, text: &str) -> PresentedCells {
+        let mut cells = PresentedCells::default();
+        cells.begin(witness.body.width, witness.body.height);
+        let owner = cells.owner(witness);
+        for (column, ch) in text
+            .chars()
+            .skip(origin)
+            .take(witness.body.width)
+            .enumerate()
+        {
+            cells.glyph(
+                owner,
+                0,
+                column..column + 1,
+                origin + column,
+                origin + column + 1,
+                ch.is_alphanumeric(),
+            );
+        }
+        // An unrelated following row must never be reached before the clipped
+        // suffix of this row has been presented and consumed.
+        cells.glyph(owner, 1, 0..1, 100, 101, true);
+        cells.completed();
+        cells
+    }
+
+    fn horizontal_continuation(outcome: Outcome) -> Continuation {
+        match outcome {
+            Outcome::NeedColumns(continuation) => continuation,
+            _ => panic!("expected a horizontal reveal"),
+        }
+    }
+
+    #[test]
+    fn horizontal_cell_replay_keeps_display_cells_and_precedes_the_next_row() {
+        let mut frame = witness(0, 2);
+        frame.body.width = 6;
+        for (origin, column, forward, delta, expected) in [(0, 5, true, 3, 6), (3, 0, false, -3, 2)]
+        {
+            let cells = horizontal_image(&frame, origin, "abcdefghijkl");
+            let current = state(&cells, &frame, 0, column);
+            let command = if forward {
+                CursorCommand::ForwardCell
+            } else {
+                CursorCommand::BackwardCell
+            };
+            let pending = horizontal_continuation(move_cursor_with_reveal(
+                &cells,
+                &frame,
+                &current,
+                command,
+                None,
+                &mut |stop, direction| {
+                    assert_eq!(direction, forward);
+                    assert_eq!(stop.target.column, column);
+                    Some(delta)
+                },
+            ));
+            let next_origin = origin.saturating_add_signed(delta);
+            let mut next_frame = frame.clone();
+            next_frame.layout = frame.layout.wrapping_add(1);
+            let cells = horizontal_image(&next_frame, next_origin, "abcdefghijkl");
+            let (stop, _) = target(move_cursor_with_reveal(
+                &cells,
+                &next_frame,
+                &current,
+                command,
+                Some(&pending),
+                &mut |_, _| None,
+            ));
+            assert_eq!(stop.target.row, 0);
+            assert_eq!(stop.target.hit.byte, expected);
+        }
+    }
+
+    #[test]
+    fn horizontal_replay_keeps_distinct_cells_of_one_tab() {
+        let mut frame = witness(0, 1);
+        frame.body.width = 6;
+        let mut cells = PresentedCells::default();
+        cells.begin(6, 1);
+        let owner = cells.owner(&frame);
+        cells.glyph(owner, 0, 0..6, 0, 1, false);
+        cells.completed();
+        let current = state(&cells, &frame, 0, 5);
+        let pending = horizontal_continuation(move_cursor_with_reveal(
+            &cells,
+            &frame,
+            &current,
+            CursorCommand::ForwardCell,
+            None,
+            &mut |_, _| Some(3),
+        ));
+        frame.layout = frame.layout.wrapping_add(1);
+        cells.begin(6, 1);
+        let owner = cells.owner(&frame);
+        cells.glyph(owner, 0, 0..5, 0, 1, false);
+        cells.glyph(owner, 0, 5..6, 1, 2, true);
+        cells.completed();
+        let (stop, _) = target(move_cursor_with_reveal(
+            &cells,
+            &frame,
+            &current,
+            CursorCommand::ForwardCell,
+            Some(&pending),
+            &mut |_, _| None,
+        ));
+        assert_eq!(stop.target.column, 3);
+        assert_eq!(stop.target.hit.byte, 0);
+    }
+
+    #[test]
+    fn horizontal_word_replay_preserves_scan_phase_in_both_directions() {
+        let mut frame = witness(0, 2);
+        frame.body.width = 6;
+        for (text, origin, column, forward, delta, expected) in [
+            ("abcdefgh ij", 0, 1, true, 3, 8),
+            ("... abcdefgh", 6, 5, false, -3, 4),
+            ("... abcdefgh", 4, 1, false, -3, 4),
+        ] {
+            let cells = horizontal_image(&frame, origin, text);
+            let current = state(&cells, &frame, 0, column);
+            let command = if forward {
+                CursorCommand::ForwardWord
+            } else {
+                CursorCommand::BackwardWord
+            };
+            let mut reveal = |stop: &OwnedStop, direction| {
+                assert_eq!(direction, forward);
+                (stop.target.column == if forward { 5 } else { 0 }).then_some(delta)
+            };
+            let pending = horizontal_continuation(move_cursor_with_reveal(
+                &cells,
+                &frame,
+                &current,
+                command,
+                None,
+                &mut reveal,
+            ));
+            let next_origin = origin.saturating_add_signed(delta);
+            let mut next_frame = frame.clone();
+            next_frame.layout = frame.layout.wrapping_add(1);
+            let cells = horizontal_image(&next_frame, next_origin, text);
+            let (stop, _) = target(move_cursor_with_reveal(
+                &cells,
+                &next_frame,
+                &current,
+                command,
+                Some(&pending),
+                &mut |_, _| None,
+            ));
+            assert_eq!(stop.target.row, 0);
+            assert_eq!(stop.target.hit.byte, expected);
+            assert!(stop.witness == next_frame);
+        }
+    }
+
+    #[test]
+    fn horizontal_reveal_does_not_allocate() {
+        let mut frame = witness(0, 2);
+        frame.body.width = 6;
+        let cells = horizontal_image(&frame, 0, "abcdefghijkl");
+        let current = state(&cells, &frame, 0, 5);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                std::hint::black_box(move_cursor_with_reveal(
+                    &cells,
+                    &frame,
+                    &current,
+                    CursorCommand::ForwardCell,
+                    None,
+                    &mut |_, _| Some(3),
+                ));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
     #[test]
     fn warm_visible_movement_does_not_allocate() {
         let witness = witness(0, 3);

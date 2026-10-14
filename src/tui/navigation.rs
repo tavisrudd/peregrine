@@ -222,6 +222,15 @@ pub(super) fn modified_now(key: &BufferKey) -> io::Result<Option<SystemTime>> {
 }
 
 impl Buffer {
+    pub(super) fn configure_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
+        match self {
+            Self::Document(document) => document.app.configure_source_layout(defaults),
+            Self::Source(view) => {
+                super::line_wrap::LineWrapOwner::configure_line_wrap(&mut **view, defaults)
+            }
+        }
+    }
+
     pub(super) fn position_witness(
         &self,
         buffer: super::buffer_store::BufferId,
@@ -834,6 +843,8 @@ pub(super) struct DisplayedParts {
 }
 
 pub(super) struct Navigation {
+    /// Explicit startup defaults for newly admitted source interpretations.
+    pub(super) source_layout: super::line_wrap::Defaults,
     /// Launch-only source admission, before ordinary navigation is enabled.
     pub(super) pending_initial_source: Option<WorkerJob<SourceView>>,
     /// Extra CLI buffers admitted after the first successful presentation.
@@ -1236,6 +1247,7 @@ impl Navigation {
             (Some(id), ProviderIdentity::Registered(initial.lease))
         };
         let mut nav = Self {
+            source_layout: super::line_wrap::Defaults::default(),
             pending_initial_source: None,
             startup_buffers: None,
             pending_source_open: None,
@@ -1619,7 +1631,10 @@ impl Navigation {
     pub(super) fn admit_provider(&mut self, provider: OwnedBuffer) -> OwnedBuffer {
         let admitted = match provider {
             Provider::Returned(_) => panic!("worker results require installation before return"),
-            Provider::Provisional(provisional) => {
+            Provider::Provisional(mut provisional) => {
+                provisional
+                    .payload
+                    .configure_source_layout(self.source_layout);
                 let mode = provisional.payload.major_mode();
                 Provider::Registered(
                     self.store

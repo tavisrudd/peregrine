@@ -189,6 +189,7 @@ impl App {
             .entries
             .as_ref()
             .map(super::super::entry_view::EntryWindow::attached);
+        view.configure_source_layout(self.source_layout);
         view.buffer.share_state_from(&self.buffer);
         view.buffer.share_marks_from(&self.buffer);
         view.fold_generation = u64::MAX;

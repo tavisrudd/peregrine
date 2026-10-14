@@ -7,6 +7,8 @@ pub(super) struct LiteralProjection {
     pub columns: Vec<Vec<usize>>,
     pub links: HashMap<usize, CommentLinks>,
     pub width: usize,
+    pub wrapped: bool,
+    pub options: crate::tui::line_layout::WrapOptions,
 }
 
 impl LiteralProjection {
@@ -14,6 +16,8 @@ impl LiteralProjection {
         source: &crate::resource::ResourceBytes,
         raw_source: &crate::resource::ResourceBytes,
         width: usize,
+        wrapped: bool,
+        options: crate::tui::line_layout::WrapOptions,
         permit: Option<&WorkerPermit>,
     ) -> Result<Self, String> {
         let mut result = Self {
@@ -21,6 +25,8 @@ impl LiteralProjection {
             columns: Vec::new(),
             links: HashMap::new(),
             width,
+            wrapped,
+            options,
         };
         let mut raw_lines = raw_source.text().unwrap_or("").split_inclusive('\n');
         for (index, raw) in source.text().unwrap_or("").lines().enumerate() {
@@ -34,13 +40,20 @@ impl LiteralProjection {
                 std::borrow::Cow::Owned(links.style(raw))
             };
             let physical = raw_lines.next().unwrap_or("");
-            let projected = buffer::LiteralLine::project_with_source_checked(
-                &text,
-                width,
-                physical,
-                raw,
-                || permit.map_or(Ok(()), WorkerPermit::check),
-            )?;
+            let projected = if wrapped {
+                buffer::LiteralLine::project_with_options_checked(
+                    &text,
+                    width,
+                    physical,
+                    raw,
+                    options,
+                    || permit.map_or(Ok(()), WorkerPermit::check),
+                )?
+            } else {
+                buffer::LiteralLine::project_for_slicing_checked(&text, physical, raw, || {
+                    permit.map_or(Ok(()), WorkerPermit::check)
+                })?
+            };
             let mut columns = Vec::with_capacity(projected.rows.len());
             let mut part = 0;
             let mut column = 0;

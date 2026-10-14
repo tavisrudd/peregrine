@@ -292,6 +292,10 @@ pub(crate) enum Command {
     SetFillColumn,
     /// Give this buffer its mode's fill column again.
     FillColumnReset,
+    /// Toggle this buffer's soft wrapping independently of other buffers.
+    ToggleLineWrap,
+    /// Inherit the global line-wrap default again.
+    LineWrapReset,
     ConfirmYes,
     ConfirmNo,
     /// Toggle `core/survey-mode` in the buffer on screen.
@@ -1481,6 +1485,8 @@ impl Command {
             Self::OutlineToggleIds => "Show or hide each heading's Org ID (the [ID] after its title) in the heading tree, in every buffer of the session. The command-line --tree output always shows them.",
             Self::OrgCycleKeywordMarkers => "Cycle how headings show their TODO keyword, in every buffer of the session: the keyword alone, its marker beside it (☐ TODO, ◧ STARTED, ⧗ WAITING, ☑ DONE, ☒ CANCELLED), or the marker instead of it. A file's own #+TODO: words take the TODO or DONE marker by their side of the |.",
             Self::SetFillColumn => "Ask in the minibuffer for the column this buffer's paragraphs and list items fill to, as Emacs's set-fill-column does, starting from the current column. A number is kept between 20 and 500, and the echo says when it was clamped; anything else changes nothing. Only this buffer changes, in every window that shows it; other buffers keep theirs. Rows still wrap at the window's width.",
+            Self::ToggleLineWrap => "Toggle soft wrapping for this buffer in every window that shows it, remembering the previous wrapping style. Other buffers keep their setting. With wrapping off, the window scrolls horizontally to keep point visible and marks clipped text at its edges.",
+            Self::LineWrapReset => "Clear this buffer's line-wrap override and inherit source.line-wrap-style from config.toml again (indented by default).",
             Self::FillColumnReset => "Give this buffer the fill column of its mode again: 80, or what --fill-column, --org-fill-column or --markdown-fill-column set.",
             Self::ConfirmYes => "Answer yes: do what the confirmation window asks about, such as opening the link in the browser.",
             Self::ConfirmNo => "Answer no and close the confirmation window; with no answer it says no by itself after 5 seconds.",
@@ -1577,6 +1583,8 @@ impl Command {
         Self::OutlineToggleIds,
         Self::SetFillColumn,
         Self::FillColumnReset,
+        Self::ToggleLineWrap,
+        Self::LineWrapReset,
         Self::SurveyMode,
         Self::IsearchReverse,
         Self::IsearchCompleteWord,
@@ -1747,6 +1755,8 @@ impl Command {
             Self::OrgCycleKeywordMarkers => Id::global("org-cycle-keyword-markers"),
             Self::SetFillColumn => Id::global("set-fill-column"),
             Self::FillColumnReset => Id::global("fill-column-reset"),
+            Self::ToggleLineWrap => Id::global("toggle-line-wrap"),
+            Self::LineWrapReset => Id::global("line-wrap-reset"),
             Self::OutlineToggleIds => Id::global("outline-toggle-ids"),
             Self::ForwardChar => Id::global("forward-char"),
             Self::BackwardChar => Id::global("backward-char"),
@@ -1921,6 +1931,10 @@ impl Command {
     /// `fill_column::dispatch`).
     pub(super) fn changes_fill_column(self) -> bool {
         matches!(self, Self::SetFillColumn | Self::FillColumnReset)
+    }
+
+    pub(super) fn changes_line_wrap(self) -> bool {
+        matches!(self, Self::ToggleLineWrap | Self::LineWrapReset)
     }
 
     /// Commands that change what the window shows of its buffer: its folds,
@@ -2181,6 +2195,9 @@ impl Command {
             }
             Self::OrgToggleLevelNumbers => document,
             Self::SetFillColumn | Self::FillColumnReset => document,
+            Self::ToggleLineWrap | Self::LineWrapReset => {
+                ordinary && mode.document().is_none() && mode.row_projection().configurable_wrap()
+            }
             Self::Widen => ordinary && context.narrowed,
             Self::SurveyMode => document && (context.survey_readable || context.survey_active),
             Self::SurveyYes | Self::SurveyNo | Self::SurveyOther | Self::SurveyClear => {

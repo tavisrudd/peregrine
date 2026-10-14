@@ -324,6 +324,12 @@ faces! {
     ORG_BLOCK_BORDER "org-block-border" = fg(98, 104, 110);
     /// The sigil that starts a wrapped continuation row.
     WRAP_SIGIL "wrap-sigil" = fg(68, 72, 78);
+    /// A source line's visual continuation indicator.
+    LINE_WRAP_INDICATOR "line-wrap-indicator" = fg(92, 165, 206);
+    /// The left gutter when source text is hidden to the left.
+    LINE_TRUNCATION_GUTTER "line-truncation-gutter" = bg(39, 65, 80);
+    /// The ellipsis when source text is hidden to the right.
+    LINE_TRUNCATION_INDICATOR "line-truncation-indicator" = fg(92, 165, 206);
     /// The title in a document header.
     DOCUMENT_HEADER_TITLE "document-header-title" = fg(197, 123, 219).bold();
     /// The file name in a document header.

@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs
+#+routes: src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -1572,3 +1572,27 @@ unchanged. =PulseUnderlay= carries row or first-cell coverage to the shared
 landing-pulse compositor, which splits at cell one with at most two span paints.
 It does not extend the marker across a fading pulse. Warm marker and pulse
 composition allocate nothing in regression coverage.
+
+* Line wrapping and horizontal continuation
+:PROPERTIES:
+:ID: org:01a13be2-afb0-700a-b19a-a9a5f46513ae
+:ADDED: [2026-10-14 Wed 12:27]
+:END:
+The shared line-layout strategy is in =src/tui/line_layout.rs=. Its measured
+interface selects breaks during preparation; the painter never dispatches a
+strategy per cell. =src/tui/line_wrap.rs= owns the single user-facing style,
+shared buffer-local override, toggle/reset commands and explicit startup defaults.
+The source adapter in =src/tui/source_view/line_layout.rs= owns cached slices,
+window-local horizontal position, and asynchronous large-line style adoption.
+
+The generic cursor engine can request a horizontal reveal through =CursorWindow=.
+It retains an exact continuation, rebases displayed-cell coordinates and resumes
+only on the newly accepted projection. Owner, snapshot, folds and scope must
+remain valid. A completed or canceled reveal releases its temporary viewport
+hold. Horizontal panning does not guess source bytes or duplicate mode movement.
+
+The source painter reserves a left gutter and a right indicator cell when
+wrapping is off. =line-truncation-gutter= supplies the left background when text
+is hidden, and =line-truncation-indicator= supplies the right ellipsis. Wrapped
+rows use =line-wrap-indicator= for visible continuation marks. Synthetic chrome
+and indentation never claim source correspondence.
