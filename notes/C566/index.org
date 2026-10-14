@@ -14,6 +14,13 @@
 - Card state TODO → STARTED [2026-10-14 Wed 13:09]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+- Card state STARTED → WAITING [2026-10-14 Wed 13:59]
+  Note: Final checks need the portable openpty test argument correction tracked by C570
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
+- Card state WAITING → STARTED [2026-10-14 Wed 14:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
 :END:
 #+title: C566 — Inherit Org link base directories
 #+date: 2026-10-14
@@ -94,6 +101,11 @@ screenshots were inspected at both widths. Missing historical files retain
 revision navigation, and absolute targets remain unchanged. The original
 C1224 report link now opens correctly at both widths; the original card and
 report bytes remain unchanged.
+
+Base declarations use sparse immutable storage: ordinary heading and property
+records retain their previous size. Lookup selects the last declaration for
+each owner and follows canonical ancestry, with duplicate and sibling regression
+coverage. Workspace tests, formatting and strict Clippy pass on this revision.
 
 Cost model before comparison: a declared base adds one bounded immutable
 property fact and cold path preparation. No frame or unchanged-selection work

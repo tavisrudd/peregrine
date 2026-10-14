@@ -16,7 +16,6 @@ pub(crate) struct Heading {
     pub(crate) id: Option<String>,
     pub(crate) custom_id: Option<String>,
     pub(crate) metadata: bool,
-    base_directory: Option<usize>,
 }
 
 pub(crate) struct SourceFacts {
@@ -26,7 +25,7 @@ pub(crate) struct SourceFacts {
     properties: Vec<Property>,
     len: usize,
     card: Option<(usize, Option<usize>)>,
-    file_base_directory: Option<usize>,
+    base_directories: Vec<BaseDirectory>,
 }
 struct Property {
     offset: usize,
@@ -34,7 +33,12 @@ struct Property {
     kind: PropertyKind,
     drawer: usize,
     value: String,
-    directory: Option<Result<std::path::PathBuf, String>>,
+}
+
+/// Sparse declarations keep ordinary headings and properties at their original size.
+struct BaseDirectory {
+    owner: Option<usize>,
+    directory: Result<std::path::PathBuf, String>,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -180,7 +184,6 @@ impl SourceFacts {
                         .map(|range| copy_text(&line.text[range], &mut check))
                         .transpose()?;
                     headings.push(Heading {
-                        base_directory: None,
                         offset: line.offset,
                         level: scanned.level,
                         end: source.len(),
@@ -223,7 +226,6 @@ impl SourceFacts {
                             owner: headings.len().checked_sub(1),
                             kind,
                             drawer: drawer_start,
-                            directory: None,
                             value: if kind == PropertyKind::TodoState {
                                 ov_text::sanitize_label_owned(copy_text(value, &mut check)?)
                             } else {
@@ -282,7 +284,6 @@ impl SourceFacts {
                     &mut check,
                 )?;
                 headings.push(Heading {
-                    base_directory: None,
                     offset: heading.offset,
                     level: heading.level,
                     end: source.len(),
@@ -336,16 +337,16 @@ impl SourceFacts {
             properties = admitted;
         }
         finish_records(&mut headings, &mut check)?;
-        let mut file_base_directory = None;
-        for (index, property) in properties.iter_mut().enumerate() {
+        let mut base_directories = Vec::new();
+        for property in &properties {
             check()?;
             if property.kind == PropertyKind::BaseDirectory {
-                property.directory = Some(prepare_directory(&property.value));
-                if let Some(owner) = property.owner {
-                    headings[owner].base_directory = Some(index);
-                } else {
-                    file_base_directory = Some(index);
-                }
+                // Properties are in source order, hence owner order; duplicates
+                // retain their order so lookup can select the final declaration.
+                base_directories.push(BaseDirectory {
+                    owner: property.owner,
+                    directory: prepare_directory(&property.value),
+                });
             }
         }
         check()?;
@@ -379,7 +380,7 @@ impl SourceFacts {
         }
         Ok(Self {
             headings,
-            file_base_directory,
+            base_directories,
             todo: std::sync::Arc::new(todo.into_owned()),
             properties,
             len: source.len(),
@@ -413,6 +414,9 @@ impl SourceFacts {
         if offset > self.len {
             return Err("Link position is outside its prepared document".to_owned());
         }
+        if self.base_directories.is_empty() {
+            return Ok(None);
+        }
         let mut declarations = Vec::new();
         let mut owner = self
             .headings
@@ -420,23 +424,13 @@ impl SourceFacts {
             .checked_sub(1);
         while let Some(index) = owner {
             let heading = &self.headings[index];
-            if let Some(property) = heading.base_directory {
-                declarations.push(
-                    self.properties[property]
-                        .directory
-                        .as_ref()
-                        .expect("prepared base directory"),
-                );
+            if let Some(directory) = self.declared_base(Some(index)) {
+                declarations.push(directory);
             }
             owner = heading.parent;
         }
-        if let Some(property) = self.file_base_directory {
-            declarations.push(
-                self.properties[property]
-                    .directory
-                    .as_ref()
-                    .expect("prepared base directory"),
-            );
+        if let Some(directory) = self.declared_base(None) {
+            declarations.push(directory);
         }
         if declarations.is_empty() {
             return Ok(None);
@@ -452,6 +446,15 @@ impl SourceFacts {
             );
         }
         Ok(Some(directory))
+    }
+
+    fn declared_base(&self, owner: Option<usize>) -> Option<&Result<std::path::PathBuf, String>> {
+        let index = self
+            .base_directories
+            .partition_point(|declaration| declaration.owner <= owner)
+            .checked_sub(1)?;
+        let declaration = &self.base_directories[index];
+        (declaration.owner == owner).then_some(&declaration.directory)
     }
 
     pub(crate) fn card_metadata(&self) -> Option<CardMetadata<'_>> {
@@ -501,11 +504,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn base_directory_sparse_lookup_keeps_last_declaration_per_owner() {
+        let source = ":PROPERTIES:\n:BASE-DIRECTORY: /wrong-file\n:BASE-DIRECTORY: /file\n:END:\n* Parent\n:PROPERTIES:\n:BASE-DIRECTORY: wrong-parent\n:BASE-DIRECTORY: parent\n:END:\n** Child\n:PROPERTIES:\n:BASE-DIRECTORY: wrong-child\n:BASE-DIRECTORY: ../child\n:END:\nChild body\n* Sibling\nSibling body\n";
+        let facts = SourceFacts::build(source, None).unwrap();
+        assert_eq!(
+            facts
+                .link_base(
+                    source.find("Child body").unwrap(),
+                    std::path::Path::new("/fallback")
+                )
+                .unwrap(),
+            Some("/file/child".into())
+        );
+        assert_eq!(
+            facts
+                .link_base(
+                    source.find("Sibling body").unwrap(),
+                    std::path::Path::new("/fallback")
+                )
+                .unwrap(),
+            Some("/file".into())
+        );
+        let absent = SourceFacts::build(
+            "* Ordinary\n:PROPERTIES:\n:ID: example\n:END:\nbody\n",
+            None,
+        )
+        .unwrap();
+        assert!(absent.base_directories.is_empty());
+        assert_eq!(
+            absent
+                .link_base(0, std::path::Path::new("relative"))
+                .unwrap(),
+            None
+        );
+    }
+
+    #[test]
     fn base_directory_home_expansion_is_retained_in_cold_facts() {
         let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: ~/notes\n:END:\n";
         let facts = SourceFacts::build(source, None).unwrap();
-        let property = &facts.properties[facts.headings[0].base_directory.unwrap()];
-        let captured = property.directory.as_ref().unwrap();
+        let captured = facts.declared_base(Some(0)).unwrap();
         match std::env::var_os("HOME") {
             Some(home) => {
                 assert_eq!(
