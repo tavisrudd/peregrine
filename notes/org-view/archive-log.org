@@ -428,6 +428,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-13 Tue 14:48] [[file:../C544/index.org][C544]] — Verified in the C544 theorem-label commit; desktop and phone outline checks passed.
 - [2026-10-13 Tue 16:25] [[file:../C543/index.org][C543]] — Verified in c5b05961: bounded index lookup, shared UI and search-kind capability.
 - [2026-10-13 Tue 17:06] [[file:../C23/index.org][C23]] — fe4facf1
+- [2026-10-13 Tue 17:55] [[file:../C21/index.org][C21]] — 450d5471
 * meta
 :PROPERTIES:
 :LANE:     org-view

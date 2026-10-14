@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C21
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   Legacy feature request: Highlight shell and Python in YAML block scalars
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-13 Tue 17:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+- Card state STARTED → DONE [2026-10-13 Tue 17:55]
+  Note: 450d5471
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
@@ -42,7 +46,7 @@ cache rules in [[file-rev:d9039791:performance.org][performance.org]].
 :END:
 
 - Allowed paths: the YAML descriptor and generic highlight capability in
-  [[file-rev:d9039791:src/mode.rs][mode.rs]], its mode-owned scalar detector,
+  [[file-rev:d9039791:src/mode.rs][mode.rs]], its [[file-rev:450d5471:src/mode/yaml.rs][mode-owned scalar detector]],
   [[file-rev:d9039791:src/tui/source_view.rs][source worker setup]] and
   [[file-rev:d9039791:src/tui/source_view/highlight.rs][shared highlighter]].
   Their focused tests, README and routed context docs accompany the feature.
@@ -117,7 +121,7 @@ folded: >
 #+end_example
 
 The retained comparison uses clean control =d9039791= and the candidate from
-=f8e14d52= with this patch, built through the retained release recipe using
+[[file-rev:450d5471:src/mode/yaml.rs][the implemented candidate]], built through the retained release recipe using
 Rust 1.99.0. The candidate also contained the foreign C516 card edit, which
 changes no code. Six rotating control/candidate/A-A orders run on core 18
 with ASLR disabled and fully enabled counters at 100 and 54 columns.
