@@ -378,6 +378,7 @@ pub(super) trait PreviewDemand: Highlighting {
 /// Everything a picker preview asks of a view.
 pub(super) trait PreviewView:
     StyledRows
+    + super::modeline::ModelineData
     + super::point_information::PointInformation
     + PickerPanel
     + Fit
@@ -391,6 +392,7 @@ pub(super) trait PreviewView:
 
 impl<
         T: StyledRows
+            + super::modeline::ModelineData
             + super::point_information::PointInformation
             + PickerPanel
             + Fit

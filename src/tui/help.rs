@@ -179,7 +179,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Windows",
-        intro: "Two windows side by side or top and bottom, each with its own buffer, point and outline tree; keys act on the selected window, the mouse on the window under it. A frame too narrow for two windows of the minimum width (10 columns by default, set by `windows.min-width` in `config.toml`) shows the selected one alone and keeps the other. Top and bottom windows need three rows each, plus the frame echo row.",
+        intro: "Windows split side by side or top and bottom, and each can split again. Each has its own buffer, point and outline tree; keys act on the selected window, the mouse on the window under it. A frame too narrow or short for the full layout shows the selected window alone and retains the others. Windows need at least three rows and the minimum width (10 columns by default, set by `windows.min-width` in `config.toml`), plus a separate frame echo row.",
         commands: &[
             Command::SplitWindowBelow,
             Command::SplitWindowRight,
@@ -187,6 +187,12 @@ const AREAS: &[Area] = &[
             Command::DeleteWindow,
             Command::DeleteOtherWindows,
             Command::BalanceWindows,
+            Command::EnlargeWindow,
+            Command::ShrinkWindow,
+            Command::ShrinkWindowHorizontally,
+            Command::EnlargeWindowHorizontally,
+            Command::ShrinkWindowIfLargerThanBuffer,
+            Command::MouseDragModeLine,
             Command::MouseDragVerticalLine,
         ],
         mode: None,

@@ -25,9 +25,10 @@ context docs to read for the area you change.
 - The tree is hidden until summoned. Layout is responsive: tree and contents
   side by side when wide, the focused window alone when the pair does not fit.
   No stacked layout for now.
-- Two live windows side by side (`C-x 3`) or top and bottom (`C-x 2`), with
-  `C-x o`, `C-x 0`, `C-x 1` and column divider resizing; nested splits and
-  keyboard resize commands are not built yet.
+- Live windows split side by side (`C-x 3`) or top and bottom (`C-x 2`),
+  including nesting, with `C-x o`, `C-x 0`, `C-x 1`, Emacs resize commands
+  and divider dragging. Resize bindings belong to the shared global keymap
+  (`Scope::Global`); the frame tree owns split ratios and window minima.
 - Decisions and design: "User decisions" in
   `docs/window-and-position-plan-2026-09-28.org`. Review findings:
   `notes/C1/report--code-review-2026-09-28.org`. Live work order comes from `c next`.

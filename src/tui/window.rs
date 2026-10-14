@@ -265,9 +265,17 @@ impl Frame {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn can_split(&self, axis: Axis, surface: ScreenSize) -> bool {
         let minimum = self.split_minimum(axis);
         surface.width >= minimum.width && surface.height >= minimum.height
+    }
+
+    /// Admission within the selected leaf's allocated rectangle, after the
+    /// frame has reserved its echo and panel rows.
+    pub(super) fn can_split_rect(&self, axis: Axis, rect: Rect) -> bool {
+        let minimum = self.split_minimum(axis);
+        rect.width >= minimum.width && rect.height >= minimum.height.saturating_sub(1)
     }
 
     /// Resolve frame panel reservation and leaf fitting together, without
@@ -350,17 +358,21 @@ impl Frame {
         &self.windows
     }
 
-    /// Move the divider on `window`'s right edge to frame column `column`,
-    /// as `core/mouse-drag-vertical-line` does, keeping each side at least
-    /// its minimum width. False when the divider did not move.
-    pub(super) fn drag_vertical_line(
+    /// Resize the selected window against its nearest parent on `axis`.
+    pub(super) fn resize_selected(&mut self, root: Rect, axis: Axis, delta: isize) -> bool {
+        self.windows.resize(root, self.selected, axis, delta)
+    }
+
+    /// Move the selected boundary using the same split ratios and minimum
+    /// dimensions as keyboard resizing.
+    pub(super) fn drag_line(
         &mut self,
         root: Rect,
         window: WindowId,
-        column: usize,
+        axis: Axis,
+        position: usize,
     ) -> bool {
-        self.windows
-            .set_trailing_edge(root, window, Axis::Columns, column)
+        self.windows.set_trailing_edge(root, window, axis, position)
     }
 
     /// Equal splits and every window's tree at its default width, keeping
@@ -425,6 +437,8 @@ pub(super) enum MouseTarget {
     Window(WindowId),
     Companion(WindowId),
     VerticalLine(WindowId),
+    /// The modeline forming an upper window's bottom boundary.
+    HorizontalLine(WindowId),
     /// The divider between a window's tree companion and its contents.
     CompanionLine(WindowId),
     Frame(FrameId),
@@ -435,7 +449,10 @@ impl MouseTarget {
         match self {
             Self::Window(window) => Some(FocusTarget::Window(window)),
             Self::Companion(window) => Some(FocusTarget::Companion(window)),
-            Self::VerticalLine(_) | Self::CompanionLine(_) | Self::Frame(_) => None,
+            Self::VerticalLine(_)
+            | Self::HorizontalLine(_)
+            | Self::CompanionLine(_)
+            | Self::Frame(_) => None,
         }
     }
 }
@@ -463,6 +480,29 @@ pub(super) fn vertical_line_at(
             rect.x + rect.width == divider.x && (rect.y..rect.y + rect.height).contains(&row)
         })
         .map(|(window, _)| MouseTarget::VerticalLine(*window))
+}
+
+/// A modeline separating an upper leaf from a lower visible leaf. The
+/// final frame modeline has no lower neighbor and cannot start a drag.
+pub(super) fn horizontal_line_at(
+    leaves: &[(WindowId, Rect)],
+    column: usize,
+    row: usize,
+) -> Option<MouseTarget> {
+    let below = row.checked_add(1)?;
+    let (window, upper) = leaves.iter().find(|(_, rect)| {
+        rect.height > 0
+            && rect.y.saturating_add(rect.height) == below
+            && (rect.x..rect.x.saturating_add(rect.width)).contains(&column)
+    })?;
+    leaves
+        .iter()
+        .any(|(_, rect)| {
+            rect.y == below
+                && rect.x < upper.x.saturating_add(upper.width)
+                && upper.x < rect.x.saturating_add(rect.width)
+        })
+        .then_some(MouseTarget::HorizontalLine(*window))
 }
 
 /// Coordinates belong to the target's allocation, with the window header
@@ -702,9 +742,10 @@ impl FrameLayout {
             rect.height = from.height;
         };
         rows(&mut self.rects.total, selected.rects.total);
-        // Chrome belongs to each window; a selected preview must not remove
-        // an ordinary peer's header, or restore a preview peer's header.
-        self.rects.header.y = selected.surface.y;
+        // Chrome belongs to the leaf band: surface remains frame-local even
+        // for side-by-side peers nested below another row of windows. A
+        // selected preview must not change its peer's own header height.
+        self.rects.header.y = selected.rects.total.y;
         // Share the full body band, then resolve this window's own preview.
         // The selected window may already have shortened/narrowed its body.
         self.rects.body.y = self.rects.header.y.saturating_add(self.rects.header.height);
@@ -712,15 +753,19 @@ impl FrameLayout {
         self.rects.body.width = self.rects.header.width;
         rows(&mut self.rects.modeline, selected.rects.modeline);
         if let Some(tree) = &mut self.companion {
-            let height = selected.rects.modeline.y.saturating_sub(selected.surface.y);
-            tree.total.y = selected.surface.y;
+            let height = selected
+                .rects
+                .modeline
+                .y
+                .saturating_sub(selected.rects.total.y);
+            tree.total.y = selected.rects.total.y;
             tree.total.height = height;
-            tree.header.y = selected.surface.y;
-            tree.body.y = selected.surface.y + HEADER_ROWS;
+            tree.header.y = selected.rects.total.y;
+            tree.body.y = selected.rects.total.y + HEADER_ROWS;
             tree.body.height = height.saturating_sub(HEADER_ROWS);
             tree.modeline.y = selected.rects.modeline.y;
             if let Some(divider) = &mut self.divider {
-                divider.y = selected.surface.y;
+                divider.y = selected.rects.total.y;
                 divider.height = height;
             }
         }
@@ -985,6 +1030,7 @@ impl FrameLayout {
             MouseTarget::Window(_) | MouseTarget::Companion(_) => self.rects.total,
             // The layout never routes to a divider; the frame does.
             MouseTarget::VerticalLine(_)
+            | MouseTarget::HorizontalLine(_)
             | MouseTarget::CompanionLine(_)
             | MouseTarget::Frame(_) => surface,
         };
@@ -1926,6 +1972,77 @@ mod tests {
     }
 
     #[test]
+    fn lower_subtree_row_sharing_preserves_independent_chrome_and_preview_origins() {
+        for width in [54, 120] {
+            let size = ScreenSize { width, height: 30 };
+            let frame_size = ScreenSize {
+                width: width * 2 + 1,
+                height: 59,
+            };
+            for selected_preview in [false, true] {
+                for peer_preview in [false, true] {
+                    for headerless in [false, true] {
+                        for tree in [false, true] {
+                            let make = |preview, headerless| {
+                                let mut request = LayoutRequest::for_screen(
+                                    size,
+                                    PanelSpace::exact(false, 0),
+                                    BodyMinimum(1),
+                                    tree,
+                                );
+                                if preview {
+                                    request.link_preview = LinkPreviewSpace::RightOrAbove;
+                                }
+                                ResponsivePolicy::resolve(request).with_preview_chrome(headerless)
+                            };
+                            let selected_local = make(selected_preview, false);
+                            let frame = selected_local.with_frame_surface(frame_size);
+                            let selected = selected_local.placed_window(
+                                Rect {
+                                    x: 0,
+                                    y: 29,
+                                    width,
+                                    height: 29,
+                                },
+                                frame,
+                            );
+                            let peer = make(peer_preview, headerless).placed_window(
+                                Rect {
+                                    x: width + 1,
+                                    y: 29,
+                                    width,
+                                    height: 29,
+                                },
+                                frame,
+                            );
+                            let shared = peer.sharing_rows(selected);
+                            assert_eq!(shared.rects, peer.rects);
+                            assert_eq!(shared.companion, peer.companion);
+                            assert_eq!(shared.divider, peer.divider);
+                            assert_eq!(shared.link_preview, peer.link_preview);
+                            assert_eq!(shared.echo, selected.echo);
+                            assert_eq!(shared.panel.prompt, selected.panel.prompt);
+                            assert_eq!(shared.rects.total.y, 29);
+                            assert!(shared.rects.body.y >= shared.rects.total.y);
+                            assert_eq!(shared.rects.modeline.y, 57);
+                            if let Some(companion) = shared.companion {
+                                assert_eq!(companion.header.y, 29);
+                                assert!(companion.body.y >= shared.rects.total.y);
+                            }
+                            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                                for _ in 0..20 {
+                                    std::hint::black_box(peer.sharing_rows(selected));
+                                }
+                            });
+                            assert_eq!(allocations, 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn preview_chrome_reclaims_header_without_moving_modeline_or_panels() {
         for height in 0..32 {
             let normal = FrameLayout::in_rect(
@@ -2463,6 +2580,135 @@ mod tests {
                 assert_eq!(placed.panel.candidates, frame.panel.candidates);
             }
         }
+    }
+
+    #[test]
+    fn nested_split_admission_uses_the_selected_leaf_allocation() {
+        let mut frame = Frame::new(FrameId(0), WindowId::FIRST);
+        frame.split_selected(Axis::Columns).unwrap();
+        let size = ScreenSize {
+            width: 41,
+            height: 30,
+        };
+        let panel = FrameLayout::single(size, PanelRequest::default(), 1);
+        let (mut leaves, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
+        frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+        let rect = leaves[0].1;
+        assert!(frame.can_split(Axis::Columns, size));
+        assert!(!frame.can_split_rect(Axis::Columns, rect));
+        assert!(frame.can_split_rect(Axis::Rows, rect));
+        assert!(!frame.can_split_rect(Axis::Rows, Rect { height: 5, ..rect }));
+        assert!(frame.can_split_rect(Axis::Rows, Rect { height: 6, ..rect }));
+        assert!(!frame.can_split_rect(
+            Axis::Columns,
+            Rect {
+                height: 2,
+                width: 100,
+                ..rect
+            }
+        ));
+    }
+
+    #[test]
+    fn nested_boundaries_route_to_the_visible_leaf_on_each_segment() {
+        let mut frame = Frame::new(FrameId(0), WindowId::FIRST);
+        let lower = frame.split_selected(Axis::Rows).unwrap();
+        let upper_right = frame.split_selected(Axis::Columns).unwrap();
+        frame.focus(FocusTarget::Window(lower));
+        let lower_right = frame.split_selected(Axis::Columns).unwrap();
+        let size = ScreenSize {
+            width: 101,
+            height: 25,
+        };
+        let panel = FrameLayout::single(size, PanelRequest::default(), 1);
+        let (mut leaves, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
+        frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+        assert_eq!(dividers.len(), 2);
+        assert_eq!(dividers[0].x, dividers[1].x);
+        assert_eq!(
+            vertical_line_at(&dividers, &leaves, 0..24, 50, 3),
+            Some(MouseTarget::VerticalLine(WindowId::FIRST))
+        );
+        assert_eq!(
+            vertical_line_at(&dividers, &leaves, 0..24, 50, 15),
+            Some(MouseTarget::VerticalLine(lower))
+        );
+        assert_eq!(
+            horizontal_line_at(&leaves, 3, 11),
+            Some(MouseTarget::HorizontalLine(WindowId::FIRST))
+        );
+        assert_eq!(
+            horizontal_line_at(&leaves, 70, 11),
+            Some(MouseTarget::HorizontalLine(upper_right))
+        );
+        assert_eq!(horizontal_line_at(&leaves, 70, 23), None);
+        assert_eq!(horizontal_line_at(&leaves, 70, 10), None);
+        assert_eq!(horizontal_line_at(&leaves, 50, 11), None);
+        assert_eq!(leaves[3].0, lower_right);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for row in 0..25 {
+                std::hint::black_box(horizontal_line_at(&leaves, 30, row));
+                std::hint::black_box(vertical_line_at(&dividers, &leaves, 0..24, 50, row));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn panel_rows_reduce_nested_split_admission_and_resize_space() {
+        let mut frame = Frame::new(FrameId(0), WindowId::FIRST);
+        frame.split_selected(Axis::Rows).unwrap();
+        let size = ScreenSize {
+            width: 54,
+            height: 15,
+        };
+        let mut request = LayoutRequest::for_screen(
+            size,
+            PanelSpace {
+                active: true,
+                capacity: CandidateCapacity::Exact(3),
+            },
+            BodyMinimum(1),
+            false,
+        );
+        let panel = ResponsivePolicy::resolve(request);
+        let (mut leaves, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
+        let fit = frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+        request.surface.height = fit.height;
+        let reserved = ResponsivePolicy::resolve(request).panel_rows_for_height(fit.height);
+        assert!(reserved > 0);
+        assert!(!frame.can_split_rect(Axis::Rows, leaves[0].1));
+        let root = Rect {
+            x: 0,
+            y: 0,
+            width: size.width,
+            height: size.height - 1 - reserved,
+        };
+        assert!(frame.resize_selected(root, Axis::Rows, isize::MAX));
+        frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+        assert_eq!(leaves[1].1.height, MIN_WINDOW_ROWS);
+        assert_eq!(leaves[1].1.y + leaves[1].1.height, root.height);
+        assert!(!frame.resize_selected(root, Axis::Rows, 1));
+    }
+
+    #[test]
+    fn horizontal_boundary_spans_a_lower_subtree_divider() {
+        let upper = WindowId::FIRST;
+        let mut frame = Frame::new(FrameId(0), upper);
+        let lower = frame.split_selected(Axis::Rows).unwrap();
+        frame.focus(FocusTarget::Window(lower));
+        frame.split_selected(Axis::Columns).unwrap();
+        let size = ScreenSize {
+            width: 101,
+            height: 25,
+        };
+        let panel = FrameLayout::single(size, PanelRequest::default(), 1);
+        let (mut leaves, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
+        frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+        assert_eq!(
+            horizontal_line_at(&leaves, 50, 11),
+            Some(MouseTarget::HorizontalLine(upper))
+        );
     }
 
     #[test]

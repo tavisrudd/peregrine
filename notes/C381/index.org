@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C381
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Follow-up of C380 (user request 2026-10-06): split-window-below, nesting, resize keys and divider dragging
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,9 @@
   Note: Confirm Emacs resize bindings, including C-x - shrink-to-fit, or defer keys and proceed with nesting and divider dragging.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state WAITING → STARTED [2026-10-14 Wed 09:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C381 — Vertical and nested window splits with resize
 #+date: 2026-10-06
@@ -29,14 +32,13 @@
 :ADDED: [2026-10-06 Tue 08:57]
 :END:
 
-Builds on [[file:../C380/index.org][the two side-by-side windows card]], which
-delivers the live split tree, per-window keymap state and the window commands
-for one horizontal split. This card adds the rest of the Emacs window tree
-from the plan's user direction: =split-window-below= (=C-x 2=), nested
-splits in either orientation, and resizing (=C-x ^=, =C-x {=, =C-x }=,
-=C-x -=; =balance-windows= on =C-x += is on [[file:../C397/index.org][C397]]); mouse divider dragging is on [[file:../C393/index.org][C393]]. The test-only
-=window_model_spike= already covers nested splits, exact-ratio resize and
-recursive minimum sizes; reuse its layout rather than writing another.
+Extends [[file:../C380/index.org][the live frame/window model]] after
+[[file:../C558/index.org][top/bottom splitting]] added the second orientation.
+Basic splitting, balancing and column divider dragging already exist. This card
+adds nested splits in either orientation, Emacs keyboard resize commands and
+horizontal boundary dragging. The production split tree and its test model
+already provide cached recursive minima and exact-ratio geometry; extend those
+shared owners instead of introducing another layout implementation.
 
 * Scope and gate
 :PROPERTIES:
@@ -44,29 +46,160 @@ recursive minimum sizes; reuse its layout rather than writing another.
 :ADDED: [2026-10-06 Tue 08:57]
 :END:
 
-Starts after C380 lands. Resize keys and mouse divider gestures are a user
-decision still open under =decision-window-ops= in the window plan; confirm
-the bindings with the user before implementing them. Gate as on C380:
-regression tests for nesting, resize at minimum sizes and narrow-width
-suspension, a real-terminal check at desktop and phone width, and a release
-comparison of split and resize latency.
+The user approved Emacs resize commands on the global keymap on 2026-10-14.
+Use the existing =Scope::Global= in =Keymap=, with qualified =core/= command
+names. Defaults are =C-x ^= to enlarge height, =C-x {= to shrink width,
+=C-x }= to enlarge width, and =C-x -= to shrink excess height to fit the buffer.
+=balance-windows= on =C-x += already exists. Numeric arguments are not yet
+supported; expose =shrink-window= through =M-x= for height reduction.
 
-* TODO Vertical and nested window splits with resize
+The remaining implementation covers nested splits, keyboard resize and horizontal
+boundary dragging. Reuse frame-owned tree geometry, window-local state, shared
+mode row facts, the keymap resolver and existing asynchronous fit/presentation.
+Gate: mixed-axis nesting, minimum-size resize, narrow/short suspension, pointer
+routing, global rebinding and zero-allocation warm layout/paint regressions;
+desktop/phone terminal checks with opened screenshots; retained release comparison
+of shared split, divider resize and drawing paths; standard checks and deployment.
+
+* DONE Vertical and nested window splits with resize
 :PROPERTIES:
 :ID: org:01a111ee-f259-7750-8658-09de164c2d11
 :ADDED: [2026-10-06 Tue 08:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 09:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
 
-Refine after C380's design task records the live split tree and command
-shape; then split this into tasks for =split-window-below=, nesting, resize
-commands, and dragging of horizontal dividers once C393 lands.
+Implement the accepted remaining scope using the refinement below. The basic
+=C-x 2= slice is delivered by [[file:../C558/index.org][top/bottom window support]].
+Nesting must admit splits against the selected allocated leaf rather than the
+whole terminal; resizing adjusts its nearest containing split on the chosen
+axis and keeps orthogonal ratios. Row dragging uses the upper window's modeline
+boundary and the same frame-coalesced drag/fit path as column dragging.
 
-The user's requested first slice, basic =C-x 2= top/bottom splitting, is now
-owned by [[file:../C558/index.org][top/bottom window support]]. Do not implement
-that slice again here. This card retains horizontal divider gestures, nested-split
-and keyboard
-resize work after that gate passes; refine those tasks against its delivered
-shared orientation and geometry contracts.
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a13b3b-858a-72f9-bc97-ca7e2f1344c3
+:ADDED: [2026-10-14 Wed 09:25]
+:END:
+Nested =C-x 2= and =C-x 3= splits reuse the live frame tree and attached buffer
+views. Admission uses the selected leaf's allocation after frame panel
+reservation. Narrow or short frames retain window identities, views and ratios;
+restoring space restores the complete tree.
+
+The accepted resize defaults live in =Scope::Global= and remain ordinary,
+rebindable =core/= commands, visible in generated help and M-x. Each operation
+adjusts the nearest containing split on its axis and clamps against cached
+subtree minima. =shrink-window-if-larger-than-buffer= uses the shared displayed
+row range, including folding and narrowing, and never enlarges a window.
+
+Horizontal boundary dragging uses the unused part of the upper modeline through
+=core/mouse-drag-mode-line=. Filename cells keep their more specific directory
+command. Row and column dragging share ratio updates, per-frame coalescing,
+background fitting and point/focus retention. Column divider segments retain the
+correct adjacent header and modeline bands in nested layouts. Side-by-side
+peers inside lower subtrees align from their leaf origin, preventing source
+body coordinates from preceding the owning window.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a13b3b-858a-72f9-bc97-ca7d16a5bb05
+:ADDED: [2026-10-14 Wed 09:25]
+:END:
+Standard workspace tests, formatting and Clippy pass. Regression coverage includes
+mixed-axis nesting, nearest-axis resize, subtree minima, short/narrow suspension,
+panel reservation, global rebinding, segment ownership and source peers below a
+nonzero row origin. Warm nested layout, painting, hit routing and tree resize
+allocate nothing in the covered paths.
+
+Completed-frame event checks pass at 100 and 54 columns, including repeated row
+splitting to the minimum, keyboard grow/shrink and source split/resize bursts.
+Private-terminal checks with opened screenshots cover 120-by-36 and 54-by-30
+mixed document/source layouts, row dragging and restoration after a 19-by-6
+terminal suspension. Independent code review findings about divider ownership,
+filename priority and lower-subtree row origins are resolved in the shared
+interfaces.
+
+** Performance comparison
+:PROPERTIES:
+:ID: org:01a13b45-f461-7152-b500-0e811cff37ae
+:ADDED: [2026-10-14 Wed 09:36]
+:END:
+The retained control is =35bfdbefba59=, built clean with
+=retain-bin.sh --tests=. The candidate is the implementation delivered with this
+note, retained from the working tree with =--tree --tests=; its executable
+SHA-256 is =fa1a85d3dac72911c976c87df017f0042c5780cbb8e7c98a7dd53c475394ca14=.
+Both use rustc 1.99.0 (b940084d7), release, thin LTO and one codegen unit.
+The candidate manifest includes the unrelated dirty =notes/C516/index.org=;
+that file is not part of this change.
+
+Six rotating interleaved rounds, with discarded warm-ups and an A/A null, ran on
+CPU 18 with ASLR off. Print counters were fully enabled at user privilege and
+load average was 1.56. At 100 and 54 columns, decorated output hashes match.
+Median candidate/control instruction ratios span 0.99942 to 1.00127; the null
+medians span 0.99988 to 1.00014. These small changes overlap the null and path
+layout variation and establish no speedup. The source scroll sweep has matching
+visited rows and output; median cold p95 values span 27 to 37.5 microseconds on
+the candidate versus 27 to 39 on control. Both retain isolated cold frames over
+8 ms. This is the existing source workload's cold-demand case, not a claim
+that all initial work meets the frame target.
+
+The complete-frame observer measured the first split frame and the first moved
+divider frame, with a three-column drag after the split. These wall observations
+include frame pacing, process scheduling, reflow and terminal replay; they do not
+measure UI-thread time alone. Medians in milliseconds are:
+
+| Buffer | Columns | Split control | Split candidate | Split null | Drag control | Drag candidate | Drag null |
+|--------+---------+---------------+-----------------+------------+--------------+----------------+-----------|
+| Org    |     100 |         71.02 |           71.27 |      72.03 |         6.25 |           6.20 |      6.27 |
+| Org    |      54 |        117.00 |          118.00 |     116.03 |        35.52 |          35.36 |     35.77 |
+| Rust   |     100 |         23.90 |           24.63 |      23.98 |         5.65 |           5.70 |      5.68 |
+| Rust   |      54 |         39.60 |           39.61 |      39.57 |         4.14 |           4.09 |      4.10 |
+
+The candidate remains close to control across these observations; run ranges
+overlap, and no latency improvement is claimed. New nested layouts and resize
+geometry have separate zero-allocation regressions and terminal correctness
+coverage. The retained instruction comparison covers printing; the end-to-end
+split/drag observations and source sweep cover the affected interaction and
+painting boundaries, with the limits above.
+
+Reproduction inputs and tools are committed:
+
+- [[file-rev:35bfdbef:tests/corpus/performance.org][Frozen Org corpus]], SHA-256
+  =31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=.
+- [[file-rev:35bfdbef:tests/corpus/agents-guide.md][Frozen Markdown corpus]], SHA-256
+  =4647d2de7b25d49796c9f72416d80f1af483445f760cd3fc3b2ce3810cb03b06=.
+- [[file-rev:35bfdbef:src/tui/source_view.rs][Source scroll and split corpus]], SHA-256
+  =e6e6f4737a85276ec18b246dba3abdd70e6ba2cd130dd22eefe0e8ec4335cc11=.
+- [[file-rev:35bfdbef:bench.py][source_heavy_fixture]] with 40 blocks generates
+  the Org split corpus, SHA-256
+  =a1520dc881765295169887e389c48256d2dbbbf4863da74578874dac088017f2=.
+- [[file-rev:35bfdbef:scripts/bench_ab.py][The comparison harness]] uses both
+  frozen documents, =--synthetic-blocks 0 --rounds 6 --layouts 6 --cpu 18=,
+  retained test executables and =--scroll-rounds 6= at 100-by-30 and 54-by-30.
+  [[file-rev:35bfdbef:scripts/core_event_check.py][The completed-frame Viewer]]
+  supplies the split/drag observer: wait for the first body, time =C-x 3= until
+  both filename modelines appear, then time a three-column divider drag until
+  its new column appears. Use the same interleaved arms and warm-up policy.
+
+The broader frame checker retains the missing-current-line categories tracked by
+[[file:../C528/index.org][frame finding classification]]. The clean retained
+control reproduces the Rust jump category. These observations are separate from
+C381's split, resize, pointer and allocation gates.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a13b2c-d741-7183-b0bb-81fe187683b3
+:ADDED: [2026-10-14 Wed 09:09]
+:END:
+The changed geometry work depends on live windows and split depth, not document
+length. A resize walks cached parent metadata instead of allocating a path
+vector. A frame paints one divider segment plus each adjacent leaf modeline;
+the existing two-window case should remain within measurement noise. A nested
+frame adds one bounded fit and draw per visible leaf. Split attachment remains
+a cold operation using the existing buffer/view sharing contract.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -85,12 +218,13 @@ The predecessor gates are complete:
 Basic row splitting is delivered; this card's remaining scope is nesting,
 keyboard resize and row boundary dragging.
 
-The binding decision in Scope and gate remains open. The proposed Emacs bindings
+Superseded binding gate: the user accepted the proposed global-map bindings on
+2026-10-14. At refinement time the decision in Scope and gate was open. The proposed Emacs bindings
 are =C-x ^= to enlarge height, =C-x {= to shrink width, =C-x }= to enlarge width,
 and =C-x -= to shrink the window to fit its buffer. The last command requires
 buffer extent facts through the shared mode interface; it is not a one-row
 shrink command. The user can instead choose nesting and divider dragging while
-leaving resize keys for a later decision. No implementation has started.
+leaving resize keys for a later decision. Implementation follows the accepted bindings and route.
 
 The bounded implementation route is:
 

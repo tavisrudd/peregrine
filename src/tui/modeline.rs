@@ -408,7 +408,7 @@ impl ModelineCache {
 }
 
 pub(super) fn modeline_filename_hit(
-    buffer: &impl ModelineData,
+    buffer: &(impl ModelineData + ?Sized),
     columns: usize,
     row: usize,
     column: usize,

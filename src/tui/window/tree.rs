@@ -5,8 +5,6 @@ use std::num::NonZeroUsize;
 
 use super::{Rect, WindowId};
 
-// Both split orientations are live; the spike also exercises nested resize keys.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::tui) enum Axis {
     Rows,
@@ -238,20 +236,6 @@ impl WindowTree {
         windows.next().or(Some(first))
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // resize keys land with C381
-    pub(in crate::tui) fn path_to(&self, window: WindowId, path: &mut Vec<usize>) -> bool {
-        let Some(leaf) = self.leaf_node(window) else {
-            return false;
-        };
-        let mut node = Some(leaf);
-        while let Some(index) = node {
-            path.push(index);
-            node = self.parents[index];
-        }
-        path.reverse();
-        path.first() == Some(&self.root)
-    }
-
     fn refresh_minima_from(&mut self, start: usize) {
         let mut node = Some(start);
         while let Some(index) = node {
@@ -338,7 +322,7 @@ impl WindowTree {
     }
 
     /// Positive delta grows `selected` against its nearest split on this axis.
-    #[cfg_attr(not(test), allow(dead_code))] // resize keys land with C381
+    /// Parent metadata and rectangle lookup reuse the tree's existing storage.
     pub(in crate::tui) fn resize(
         &mut self,
         root: Rect,
@@ -346,43 +330,41 @@ impl WindowTree {
         axis: Axis,
         delta_cells: isize,
     ) -> bool {
-        let mut path = Vec::new();
-        if !self.path_to(selected, &mut path) {
+        let Some(mut child) = self.leaf_node(selected) else {
+            return false;
+        };
+        // Suspended splits must not acquire new ratios from their expanded
+        // fallback leaf rectangle.
+        if self.node_rect(root, child).is_none() {
             return false;
         }
-        let mut rect = root;
-        let mut target = None;
-        for pair in path.windows(2) {
+        while let Some(parent) = self.parents[child] {
             let Node::Split {
-                axis: current_axis,
+                axis: split_axis,
                 first,
                 ..
-            } = self.nodes[pair[0]]
+            } = self.nodes[parent]
             else {
                 return false;
             };
-            if current_axis == axis {
-                target = Some((pair[0], rect, pair[1] == first));
+            if split_axis == axis {
+                let Some(rect) = self.node_rect(root, parent) else {
+                    return false;
+                };
+                let Some(first_size) = self.first_size(parent, rect) else {
+                    return false;
+                };
+                let shift = if first == child {
+                    delta_cells
+                } else {
+                    delta_cells.saturating_neg()
+                };
+                let size = first_size.saturating_add_signed(shift);
+                return self.set_first_size(parent, rect, size);
             }
-            let Some((a, b)) = self.split_rects(pair[0], rect) else {
-                return false;
-            };
-            rect = if pair[1] == first { a } else { b };
+            child = parent;
         }
-        let Some((node, rect, selected_first)) = target else {
-            return false;
-        };
-        let Some(first_size) = self.first_size(node, rect) else {
-            return false;
-        };
-        let shift = if selected_first {
-            delta_cells
-        } else {
-            delta_cells.saturating_neg()
-        };
-        let size = (first_size as isize).saturating_add(shift).max(0) as usize;
-        self.set_first_size(node, rect, size);
-        true
+        false
     }
 
     /// Move the divider on `window`'s trailing edge (its right edge for
@@ -836,6 +818,78 @@ mod tests {
                     Axis::Columns,
                     column,
                 ));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn nested_resize_uses_nearest_axis_parent_and_clamps_each_subtree() {
+        let first = WindowId::FIRST;
+        let mut tree = WindowTree::new(first, MINIMUM);
+        let right = tree.split(first, Axis::Columns).unwrap();
+        let lower = tree.split(first, Axis::Rows).unwrap();
+        let lower_right = tree.split(lower, Axis::Columns).unwrap();
+        let rect = root(101, 24);
+        let before = layout(&tree, rect, lower).0;
+        assert!(tree.resize(rect, lower, Axis::Columns, 3));
+        let after = layout(&tree, rect, lower).0;
+        assert_eq!(after[0], before[0], "upper sibling keeps its geometry");
+        assert_eq!(after[3].0, right);
+        assert_eq!(after[3], before[3], "outer column split stays fixed");
+        assert_eq!(after[1].1.width, before[1].1.width + 3);
+        assert_eq!(after[2].0, lower_right);
+        assert_eq!(after[2].1.width, before[2].1.width - 3);
+        assert!(tree.resize(rect, lower_right, Axis::Columns, isize::MAX));
+        assert_eq!(layout(&tree, rect, lower).0[1].1.width, MINIMUM.0);
+        assert!(!tree.resize(rect, lower_right, Axis::Columns, 1));
+        assert!(!tree.resize(rect, lower_right, Axis::Columns, 0));
+        assert!(tree.resize(rect, lower, Axis::Rows, isize::MIN));
+        assert_eq!(layout(&tree, rect, lower).0[1].1.height, MINIMUM.1);
+        assert!(!tree.resize(rect, lower, Axis::Rows, -1));
+        assert!(tree.resize(rect, lower, Axis::Rows, 1));
+        assert_eq!(layout(&tree, rect, lower).0[0].1.height, 20);
+    }
+
+    #[test]
+    fn row_drag_tracks_the_upper_subtree_edge_and_preserves_suspended_ratios() {
+        let first = WindowId::FIRST;
+        let mut tree = WindowTree::new(first, MINIMUM);
+        let lower = tree.split(first, Axis::Rows).unwrap();
+        let upper_right = tree.split(first, Axis::Columns).unwrap();
+        let rect = root(101, 24);
+        assert!(tree.set_trailing_edge(rect, upper_right, Axis::Rows, 17));
+        let expected = layout(&tree, rect, first).0;
+        assert_eq!(expected[0].1.height, 17);
+        assert_eq!(expected[1].1.height, 17);
+        assert_eq!(expected[2].0, lower);
+        assert_eq!(expected[2].1.y, 17);
+        assert!(!tree.set_trailing_edge(rect, lower, Axis::Rows, 8));
+        assert!(!tree.resize(root(20, 24), first, Axis::Rows, 1));
+        assert!(!tree.resize(root(101, 5), first, Axis::Rows, 1));
+        assert_eq!(layout(&tree, rect, first).0, expected);
+        assert!(tree.set_trailing_edge(rect, first, Axis::Rows, usize::MAX));
+        assert_eq!(layout(&tree, rect, first).0[2].1.height, MINIMUM.1);
+        assert!(!tree.set_trailing_edge(rect, first, Axis::Rows, usize::MAX));
+        assert!(tree.set_trailing_edge(rect, first, Axis::Rows, 0));
+        assert_eq!(layout(&tree, rect, first).0[0].1.height, MINIMUM.1);
+    }
+
+    #[test]
+    fn warm_nested_keyboard_resize_and_both_axis_drags_do_not_allocate() {
+        let first = WindowId::FIRST;
+        let mut tree = WindowTree::new(first, MINIMUM);
+        tree.split(first, Axis::Rows).unwrap();
+        tree.split(first, Axis::Columns).unwrap();
+        let rect = root(101, 24);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                for axis in [Axis::Rows, Axis::Columns] {
+                    std::hint::black_box(tree.resize(rect, first, axis, 1));
+                    std::hint::black_box(tree.resize(rect, first, axis, -1));
+                    std::hint::black_box(tree.set_trailing_edge(rect, first, axis, 10));
+                    std::hint::black_box(tree.set_trailing_edge(rect, first, axis, 15));
+                }
             }
         });
         assert_eq!(allocations, 0);

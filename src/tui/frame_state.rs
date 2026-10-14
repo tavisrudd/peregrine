@@ -47,9 +47,9 @@ pub(super) struct FrameInput {
     pub wheel_ramp: WheelRamp,
     pub wheel_window: Option<window::MouseTarget>,
     pub page_ramp: PageRamp,
-    /// A divider drag in progress (`core/mouse-drag-vertical-line`).
+    /// A row, column or companion boundary drag in progress.
     pub divider_drag: Option<DividerDrag>,
-    /// The divider the pointer is on: `VerticalLine` or `CompanionLine`.
+    /// The window or companion boundary under the pointer.
     pub divider_hover: Option<window::MouseTarget>,
     /// The window other than the selected one whose link the pointer
     /// hovers; the echo area shows that link's target.
@@ -175,13 +175,12 @@ impl FrameInput {
     }
 }
 
-/// The divider being dragged (`VerticalLine`, a window's right edge, or
-/// `CompanionLine`, its tree's), and the pointer's latest column, which the
+/// The boundary being dragged and its latest axis coordinate, which the
 /// frame applies at most once per drawn frame.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct DividerDrag {
     pub line: window::MouseTarget,
-    pub column: Option<usize>,
+    pub position: Option<usize>,
 }
 /// A frame must not present its provisional buffer while its initial resource
 /// is still being admitted. The buffer ID proves replacement, independently
@@ -471,7 +470,7 @@ impl SessionRuntime {
     /// the keymap binds there (`<vertical-line> <down-mouse-1>` runs
     /// `core/mouse-drag-vertical-line`), and goes on as usual when nothing
     /// is bound; drag motion records the pointer's
-    /// column for the next frame; the release moves the divider there and
+    /// axis coordinate for the next frame; the release moves the boundary there and
     /// ends the drag. True when the input was used here.
     pub(super) fn divider_input(&mut self, mouse: MouseEvent) -> bool {
         let column = mouse.column as usize;
@@ -495,12 +494,18 @@ impl SessionRuntime {
         if let Some(drag) = self.frame.input.divider_drag.as_mut() {
             match mouse.kind {
                 MouseEventKind::Drag(MouseButton::Left) => {
-                    drag.column = Some(column);
+                    drag.position = Some(match drag.line {
+                        window::MouseTarget::HorizontalLine(_) => mouse.row as usize,
+                        _ => column,
+                    });
                     self.frame.display.redraw = true;
                     return true;
                 }
                 MouseEventKind::Up(MouseButton::Left) => {
-                    drag.column = Some(column);
+                    drag.position = Some(match drag.line {
+                        window::MouseTarget::HorizontalLine(_) => mouse.row as usize,
+                        _ => column,
+                    });
                     self.apply_divider_drag();
                     self.frame.input.divider_drag = None;
                     self.frame.input.divider_hover = None;
@@ -526,6 +531,33 @@ impl SessionRuntime {
             }
             return false;
         };
+        // Filename chrome keeps its existing, more specific pointer binding.
+        // The remaining modeline cells expose the resize boundary.
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+            if let window::MouseTarget::HorizontalLine(owner) = line {
+                let placed = std::iter::once(&self.frame.display.presented)
+                    .chain(self.frame.display.others.iter())
+                    .find(|layout| layout.window == owner);
+                let view = if owner == self.frame.selection.selected() {
+                    Some(self.navigation.window())
+                } else {
+                    self.navigation
+                        .parked_view(self.reference(owner))
+                        .map(|view| view.view())
+                };
+                if let (Some(layout), Some(view)) = (placed, view) {
+                    if modeline_filename_hit(
+                        view,
+                        layout.rects.modeline.width,
+                        mouse.row as usize,
+                        column.saturating_sub(layout.rects.modeline.x),
+                        layout.rects.modeline.y,
+                    ) {
+                        return false;
+                    }
+                }
+            }
+        }
         match mouse.kind {
             MouseEventKind::Down(_) => {
                 // The pointer is on the divider, over no link.
@@ -535,14 +567,19 @@ impl SessionRuntime {
                     return true;
                 }
                 self.activate_key_modes();
-                match self
-                    .frame
-                    .input
-                    .keymap
-                    .mouse_command(keymap::PointerArea::VerticalLine, mouse)
-                {
-                    Some(ViewCommand::MouseDragVerticalLine) => {
-                        self.frame.input.divider_drag = Some(DividerDrag { line, column: None });
+                match self.frame.input.keymap.mouse_command(
+                    if matches!(line, window::MouseTarget::HorizontalLine(_)) {
+                        keymap::PointerArea::ModeLine
+                    } else {
+                        keymap::PointerArea::VerticalLine
+                    },
+                    mouse,
+                ) {
+                    Some(ViewCommand::MouseDragVerticalLine | ViewCommand::MouseDragModeLine) => {
+                        self.frame.input.divider_drag = Some(DividerDrag {
+                            line,
+                            position: None,
+                        });
                         true
                     }
                     // Another command bound there runs as a key bound to
@@ -568,7 +605,7 @@ impl SessionRuntime {
         }
     }
 
-    /// Move the dragged divider to the pointer's latest column and lay the
+    /// Move the dragged boundary to the pointer's latest coordinate and lay the
     /// windows out for it, as a resize of the frame does: the drawing path
     /// calls this once per frame. True when the windows changed.
     pub(super) fn apply_divider_drag(&mut self) -> bool {
@@ -578,29 +615,22 @@ impl SessionRuntime {
         let Some(drag) = self.frame.input.divider_drag.as_mut() else {
             return false;
         };
-        let (line, Some(column)) = (drag.line, drag.column.take()) else {
+        let (line, Some(position)) = (drag.line, drag.position.take()) else {
             return false;
         };
         let surface = self.frame.display.surface;
-        let content_height = self
-            .frame
-            .display
-            .leaves
-            .iter()
-            .map(|(_, rect)| rect.y + rect.height)
-            .max()
-            .unwrap_or(surface.height.saturating_sub(1));
+        let root = self.window_root();
         let moved = match line {
-            window::MouseTarget::VerticalLine(window) => {
-                let root = canvas::Rect {
-                    x: 0,
-                    y: 0,
-                    width: surface.width,
-                    height: content_height,
+            window::MouseTarget::VerticalLine(window)
+            | window::MouseTarget::HorizontalLine(window) => {
+                let axis = if matches!(line, window::MouseTarget::HorizontalLine(_)) {
+                    window::Axis::Rows
+                } else {
+                    window::Axis::Columns
                 };
-                self.frame
-                    .selection
-                    .drag_vertical_line(root, window, column)
+                // Row boundaries occupy the upper window's last modeline row.
+                let edge = position.saturating_add(usize::from(axis == window::Axis::Rows));
+                self.frame.selection.drag_line(root, window, axis, edge)
             }
             window::MouseTarget::CompanionLine(window) => {
                 let Some(&(_, rect)) = self
@@ -614,7 +644,7 @@ impl SessionRuntime {
                 };
                 let columns = window::ResponsivePolicy::tree_columns(
                     rect.width,
-                    column.saturating_sub(rect.x),
+                    position.saturating_sub(rect.x),
                 );
                 window::TreeShare::new(columns, rect.width)
                     .is_some_and(|share| self.frame.selection.set_tree_share(window, share))
@@ -636,33 +666,34 @@ impl SessionRuntime {
     fn divider_at(&self, column: usize, row: usize) -> Option<window::MouseTarget> {
         let display = &self.frame.display;
         let presented = display.presented;
-        display
-            .leaves
-            .iter()
-            .find_map(|(id, rect)| {
-                let modeline = std::iter::once(&presented)
-                    .chain(display.others.iter())
-                    .find(|layout| layout.window == *id)
-                    .map(|layout| layout.rects.modeline)?;
-                window::vertical_line_at(
-                    &display.dividers,
-                    &display.leaves,
-                    rect.y..modeline.y,
-                    column,
-                    row,
-                )
-            })
-            .or_else(|| {
-                std::iter::once(&presented)
-                    .chain(display.others.iter())
-                    .find(|layout| {
-                        layout.divider.is_some_and(|divider| {
-                            (divider.x..divider.x + divider.width).contains(&column)
-                                && (divider.y..divider.y + divider.height).contains(&row)
-                        })
+        window::vertical_line_at(
+            &display.dividers,
+            &display.leaves,
+            0..display.surface.height,
+            column,
+            row,
+        )
+        .filter(|target| {
+            let window::MouseTarget::VerticalLine(owner) = target else {
+                return false;
+            };
+            std::iter::once(&presented)
+                .chain(display.others.iter())
+                .find(|layout| layout.window == *owner)
+                .is_some_and(|layout| row < layout.rects.modeline.y)
+        })
+        .or_else(|| window::horizontal_line_at(&display.leaves, column, row))
+        .or_else(|| {
+            std::iter::once(&presented)
+                .chain(display.others.iter())
+                .find(|layout| {
+                    layout.divider.is_some_and(|divider| {
+                        (divider.x..divider.x + divider.width).contains(&column)
+                            && (divider.y..divider.y + divider.height).contains(&row)
                     })
-                    .map(|layout| window::MouseTarget::CompanionLine(layout.window))
-            })
+                })
+                .map(|layout| window::MouseTarget::CompanionLine(layout.window))
+        })
     }
 
     /// Whether `mouse` presses another visible window.
@@ -1464,7 +1495,12 @@ impl SessionRuntime {
                     true
                 }
             }
-            ViewCommand::MouseDragVerticalLine => {
+            ViewCommand::EnlargeWindow => self.resize_window(window::Axis::Rows, 1),
+            ViewCommand::ShrinkWindow => self.resize_window(window::Axis::Rows, -1),
+            ViewCommand::ShrinkWindowHorizontally => self.resize_window(window::Axis::Columns, -1),
+            ViewCommand::EnlargeWindowHorizontally => self.resize_window(window::Axis::Columns, 1),
+            ViewCommand::ShrinkWindowIfLargerThanBuffer => self.shrink_window_to_buffer(),
+            ViewCommand::MouseDragVerticalLine | ViewCommand::MouseDragModeLine => {
                 // From `M-x` or a key there is no divider to drag.
                 self.navigation
                     .echo("Drag the divider between two windows with the mouse".to_owned());
@@ -1497,6 +1533,51 @@ impl SessionRuntime {
         }
     }
 
+    /// Resize the selected window against its nearest containing split.
+    /// Tree geometry owns ratios and clamps; the ordinary fit path preserves views.
+    fn resize_window(&mut self, axis: window::Axis, delta: isize) -> bool {
+        let root = self.window_root();
+        if !self.frame.selection.resize_selected(root, axis, delta) {
+            self.navigation
+                .echo("Window cannot resize further in that direction".to_owned());
+            return false;
+        }
+        self.lay_out_windows(self.frame.display.surface);
+        self.frame.display.canvas.positions.failed();
+        true
+    }
+
+    fn window_root(&self) -> canvas::Rect {
+        canvas::Rect {
+            x: 0,
+            y: 0,
+            width: self.frame.display.surface.width,
+            height: self
+                .frame
+                .display
+                .leaves
+                .iter()
+                .map(|(_, rect)| rect.y + rect.height)
+                .max()
+                .unwrap_or(0),
+        }
+    }
+
+    fn shrink_window_to_buffer(&mut self) -> bool {
+        let view = self.navigation.window();
+        let rows = view.window_rows();
+        let unused = rows
+            .height
+            .saturating_sub(rows.end.saturating_sub(rows.start).max(1));
+        if unused == 0 {
+            return false;
+        }
+        self.resize_window(
+            window::Axis::Rows,
+            -(unused.min(isize::MAX as usize) as isize),
+        )
+    }
+
     fn split_window_right(&mut self) -> bool {
         self.split_window(window::Axis::Columns)
     }
@@ -1508,13 +1589,25 @@ impl SessionRuntime {
                 .echo("This launcher cannot be split into another window".to_owned());
             return false;
         }
-        if self.frame.selection.windows().len() >= 2 {
-            self.navigation.echo("Only two windows for now".to_owned());
+        let Some((_, rect)) = self
+            .frame
+            .display
+            .leaves
+            .iter()
+            .find(|(id, _)| *id == self.frame.selection.selected())
+            .copied()
+        else {
+            return false;
+        };
+        // A suspended subtree must be restored before adding another leaf.
+        if self.frame.display.leaves.len() != self.frame.selection.windows().len() {
+            self.navigation
+                .echo("Frame too small to split hidden windows".to_owned());
             return false;
         }
-        if !self.frame.selection.can_split(axis, surface) {
+        if !self.frame.selection.can_split_rect(axis, rect) {
             self.navigation.echo(
-                if surface.width < self.frame.selection.split_minimum(axis).width {
+                if rect.width < self.frame.selection.split_minimum(axis).width {
                     "Window too narrow to split"
                 } else {
                     "Window too short to split"
@@ -1713,58 +1806,88 @@ impl FrameRuntime {
             .divider_drag
             .map(|drag| drag.line)
             .or(self.input.divider_hover);
-        let hot = match hot_line {
-            Some(window::MouseTarget::VerticalLine(hot)) => self
-                .display
-                .leaves
-                .iter()
-                .find(|(id, _)| *id == hot)
-                .map(|(_, rect)| rect.x + rect.width),
-            _ => None,
-        };
         for index in 0..self.display.dividers.len() {
-            let raw = self.display.dividers[index];
-            let owner = self
-                .display
-                .leaves
-                .iter()
-                .find(|(_, rect)| rect.x + rect.width == raw.x);
-            let owner_layout = owner.and_then(|(id, _)| {
-                std::iter::once(&layout)
-                    .chain(self.display.others.iter())
-                    .find(|placed| placed.window == *id)
-            });
-            let bottom = owner_layout.map_or(raw.y + raw.height, |placed| placed.rects.modeline.y);
-            let divider = canvas::Rect {
-                height: bottom.saturating_sub(raw.y),
-                ..raw
+            let divider = self.display.dividers[index];
+            let hot = match hot_line {
+                Some(window::MouseTarget::VerticalLine(id)) => {
+                    self.display.leaves.iter().any(|(owner, rect)| {
+                        *owner == id
+                            && rect.x + rect.width == divider.x
+                            && rect.y < divider.y + divider.height
+                            && divider.y < rect.y + rect.height
+                    })
+                }
+                _ => false,
             };
             window::draw_vertical_line(
                 &mut self.display.canvas,
                 divider,
-                if hot != Some(divider.x) {
-                    &faces::VERTICAL_BORDER
-                } else {
+                if hot {
                     &faces::VERTICAL_BORDER_HIGHLIGHT
+                } else {
+                    &faces::VERTICAL_BORDER
                 },
             );
-            // On the modeline row the divider column belongs to the window
-            // on its left: its mode line band runs on to the next window's.
-            let left_active = self
-                .display
-                .leaves
-                .iter()
-                .find(|(_, rect)| rect.x + rect.width == divider.x)
-                .is_some_and(|(id, _)| *id == selected);
-            let mut region = self.display.canvas.region(canvas::Rect {
-                y: bottom,
-                height: layout.rects.modeline.height.min(1),
-                ..divider
-            });
-            region.text(0, 0, " ", 1);
-            region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_BAR));
-            if !left_active {
-                region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_INACTIVE));
+            // Each adjacent leaf owns its modeline's divider cell, including
+            // internal rows where another leaf continues below that modeline.
+            for (id, rect) in &self.display.leaves {
+                if rect.x + rect.width != divider.x
+                    || rect.y >= divider.y + divider.height
+                    || rect.y + rect.height <= divider.y
+                {
+                    continue;
+                }
+                let Some(placed) = std::iter::once(&layout)
+                    .chain(self.display.others.iter())
+                    .find(|placed| placed.window == *id)
+                else {
+                    continue;
+                };
+                let header = placed.rects.header;
+                if header.height > 0
+                    && header.y >= divider.y
+                    && header.y < divider.y + divider.height
+                {
+                    self.display
+                        .canvas
+                        .region(canvas::Rect {
+                            x: divider.x,
+                            y: header.y,
+                            width: divider.width,
+                            height: header.height,
+                        })
+                        .patch(0, 0, divider.width, canvas::Patch::face(&faces::HEADER));
+                }
+                let row = placed.rects.modeline.y;
+                if row < divider.y || row >= divider.y + divider.height {
+                    continue;
+                }
+                let mut region = self.display.canvas.region(canvas::Rect {
+                    x: divider.x,
+                    y: row,
+                    width: divider.width,
+                    height: placed.rects.modeline.height.min(1),
+                });
+                region.text(0, 0, " ", 1);
+                region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_BAR));
+                if *id != selected {
+                    region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_INACTIVE));
+                }
+            }
+        }
+        if let Some(window::MouseTarget::HorizontalLine(id)) = hot_line {
+            if let Some(placed) = std::iter::once(&layout)
+                .chain(self.display.others.iter())
+                .find(|placed| placed.window == id)
+            {
+                let rect = placed.rects.modeline;
+                let mut region = self.display.canvas.region(rect);
+                region.patch(
+                    0,
+                    0,
+                    rect.width,
+                    canvas::Patch::face(&faces::VERTICAL_BORDER_HIGHLIGHT),
+                );
             }
         }
         // A tree's divider is painted with its window; a hot one is lit here.
@@ -3535,9 +3658,6 @@ mod tests {
                 session.navigation.app.window_id, second,
                 "the view installed on selection keeps its window's identity"
             );
-            // A third window waits for nested splits.
-            assert_eq!(session.run_window_command(command), WindowChange::None);
-            assert_eq!(echo(&session), "Only two windows for now");
             if session.navigation.staging() {
                 land_stage(&mut session);
             }
@@ -6242,6 +6362,312 @@ mod tests {
             refit(&mut runtime);
             assert_eq!(runtime.frame.display.leaves, plain);
         }
+    }
+
+    #[test]
+    fn nested_commands_resize_nearest_axis_and_restore_hidden_windows() {
+        let fixture = Fixture::new("nested-commands");
+        let mut runtime = session_with_minimum(&fixture, 101, 10);
+        let first = runtime.frame.selection.selected();
+        runtime.run_window_command(ViewCommand::SplitWindowBelow);
+        refit(&mut runtime);
+        let lower = runtime.frame.selection.windows().next(first).unwrap();
+        runtime.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut runtime);
+        let upper_right = runtime.frame.selection.windows().next(first).unwrap();
+        assert_eq!(runtime.frame.selection.windows().len(), 3);
+        let before = runtime.frame.display.leaves.clone();
+        let point = runtime.navigation.app.source_point().cloned();
+        runtime.run_window_command(ViewCommand::EnlargeWindow);
+        refit(&mut runtime);
+        assert_eq!(
+            runtime.frame.display.leaves[0].1.height,
+            before[0].1.height + 1
+        );
+        assert_eq!(
+            runtime.frame.display.leaves[1].1.height,
+            before[1].1.height + 1
+        );
+        runtime.run_window_command(ViewCommand::EnlargeWindowHorizontally);
+        refit(&mut runtime);
+        assert_eq!(
+            runtime.frame.display.leaves[0].1.width,
+            before[0].1.width + 1
+        );
+        assert_eq!(runtime.frame.display.leaves[2].1.width, before[2].1.width);
+        runtime.run_window_command(ViewCommand::ShrinkWindowHorizontally);
+        refit(&mut runtime);
+        runtime.run_window_command(ViewCommand::ShrinkWindow);
+        refit(&mut runtime);
+        assert_eq!(runtime.frame.display.leaves, before);
+        assert_eq!(runtime.navigation.app.source_point(), point.as_ref());
+        assert!(runtime.select_window(lower));
+        refit(&mut runtime);
+        runtime.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut runtime);
+        assert_eq!(runtime.frame.selection.windows().len(), 4);
+        let full = runtime.frame.display.leaves.clone();
+        runtime.lay_out_windows(ScreenSize {
+            width: 19,
+            height: 6,
+        });
+        refit(&mut runtime);
+        assert_eq!(runtime.frame.display.leaves.len(), 1);
+        runtime.run_window_command(ViewCommand::EnlargeWindow);
+        assert_eq!(runtime.frame.selection.windows().len(), 4);
+        runtime.run_window_command(ViewCommand::SplitWindowBelow);
+        assert_eq!(
+            runtime.frame.selection.windows().len(),
+            4,
+            "hidden windows prevent a new split"
+        );
+        runtime.lay_out_windows(ScreenSize {
+            width: 101,
+            height: 30,
+        });
+        refit(&mut runtime);
+        assert_eq!(runtime.frame.display.leaves, full);
+        if runtime.navigation.staging() {
+            land_stage(&mut runtime);
+        }
+        assert!(runtime.select_window(upper_right));
+        refit(&mut runtime);
+        if runtime.navigation.staging() {
+            land_stage(&mut runtime);
+        }
+        runtime.run_window_command(ViewCommand::DeleteWindow);
+        refit(&mut runtime);
+        assert_eq!(runtime.frame.selection.windows().len(), 3);
+        assert!(!runtime.frame.selection.windows().contains(upper_right));
+        runtime.run_window_command(ViewCommand::DeleteOtherWindows);
+        refit(&mut runtime);
+        assert_eq!(runtime.frame.selection.windows().len(), 1);
+        assert_eq!(runtime.frame.display.requested.width, 101);
+    }
+
+    #[test]
+    fn shrink_to_buffer_uses_shared_visible_rows_and_keeps_point() {
+        let fixture = Fixture::new("fit-buffer");
+        fs::write(fixture.path("a.org"), "* Tiny\nTwo short rows.\n").unwrap();
+        let mut runtime = session_with_minimum(&fixture, 101, 10);
+        runtime.run_window_command(ViewCommand::SplitWindowBelow);
+        refit(&mut runtime);
+        let point = runtime.navigation.app.source_point().cloned();
+        let before = runtime.frame.display.leaves[0].1.height;
+        assert_eq!(
+            runtime.run_window_command(ViewCommand::ShrinkWindowIfLargerThanBuffer),
+            WindowChange::Refit
+        );
+        refit(&mut runtime);
+        assert!(runtime.frame.display.leaves[0].1.height < before);
+        assert_eq!(runtime.navigation.app.source_point(), point.as_ref());
+        let fitted = runtime.frame.display.leaves.clone();
+        runtime.run_window_command(ViewCommand::ShrinkWindowIfLargerThanBuffer);
+        assert_eq!(
+            runtime.frame.display.leaves, fitted,
+            "fitting never enlarges a window"
+        );
+    }
+
+    #[test]
+    fn row_boundary_drag_preserves_focus_point_and_filename_input() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("row-drag");
+        let mut runtime = session_with_minimum(&fixture, 101, 10);
+        runtime.run_window_command(ViewCommand::SplitWindowBelow);
+        refit(&mut runtime);
+        let first = runtime.frame.selection.selected();
+        let second = runtime.frame.selection.windows().next(first).unwrap();
+        let point = runtime.navigation.app.source_point().cloned();
+        let layout = draw_frame(&mut runtime, 101);
+        runtime.frame.display.presented = layout;
+        let row = layout.rects.modeline.y as u16;
+        assert!(
+            !runtime.divider_input(mouse(MouseEventKind::Down(Left), 1, row)),
+            "filename keeps ordinary input"
+        );
+        assert!(runtime.divider_input(mouse(MouseEventKind::Down(Left), 95, row)));
+        assert!(runtime.divider_input(mouse(MouseEventKind::Drag(Left), 95, row + 2)));
+        assert!(runtime.apply_divider_drag());
+        assert_eq!(runtime.frame.display.leaves[0].1.height, row as usize + 3);
+        assert_eq!(runtime.frame.selection.selected(), first);
+        assert_eq!(runtime.navigation.app.source_point(), point.as_ref());
+        assert!(runtime.divider_input(mouse(MouseEventKind::Up(Left), 95, 1000)));
+        assert!(runtime.frame.input.divider_drag.is_none());
+        assert_eq!(
+            runtime.frame.display.leaves[1].1.height,
+            window::MIN_WINDOW_ROWS
+        );
+        refit(&mut runtime);
+        assert!(runtime.select_window(second));
+        refit(&mut runtime);
+        let layout = draw_frame(&mut runtime, 101);
+        runtime.frame.display.presented = layout;
+        let upper = runtime
+            .frame
+            .display
+            .others
+            .iter()
+            .find(|layout| layout.window == first)
+            .unwrap();
+        let row = upper.rects.modeline.y as u16;
+        assert!(runtime.divider_input(mouse(MouseEventKind::Down(Left), 95, row)));
+        runtime.divider_input(mouse(MouseEventKind::Up(Left), 95, row - 1));
+        assert_eq!(
+            runtime.frame.selection.selected(),
+            second,
+            "dragging another modeline does not select it"
+        );
+    }
+
+    #[test]
+    fn lower_source_subtree_keeps_side_by_side_bodies_inside_their_leaves() {
+        let fixture = Fixture::new("lower-source-subtree");
+        for width in [54, 101] {
+            let mut runtime = session_with_minimum(&fixture, width, 10);
+            runtime.run_window_command(ViewCommand::SplitWindowBelow);
+            refit(&mut runtime);
+            runtime.run_window_command(ViewCommand::OtherWindow);
+            refit(&mut runtime);
+            show_source(&mut runtime, &fixture, "nested.rs", width);
+            refit(&mut runtime);
+            runtime.run_window_command(ViewCommand::EnlargeWindow);
+            refit(&mut runtime);
+            runtime.run_window_command(ViewCommand::SplitWindowRight);
+            refit(&mut runtime);
+            assert_eq!(runtime.frame.display.leaves.len(), 3);
+            let selected = runtime.frame.selection.selected();
+            let peer = runtime.frame.selection.windows().next(selected).unwrap();
+            wait_parked_source(&mut runtime, peer);
+            let layout = runtime
+                .frame
+                .place_selected_layout(runtime.navigation.window().frame_layout());
+            runtime.frame.display.canvas = Canvas::new(width, 30);
+            runtime
+                .navigation
+                .source_view
+                .as_mut()
+                .unwrap()
+                .draw_in(&mut runtime.frame.display.canvas, layout, Instant::now())
+                .unwrap();
+            runtime.draw_other_windows(layout).unwrap();
+            let other = runtime
+                .frame
+                .display
+                .others
+                .iter()
+                .find(|layout| layout.window == peer)
+                .unwrap();
+            assert!(other.rects.total.y > 0);
+            assert!(other.rects.body.y >= other.rects.total.y);
+            assert_eq!(other.rects.body.y, layout.rects.body.y);
+            assert_eq!(other.rects.modeline.y, layout.rects.modeline.y);
+            assert!(runtime
+                .frame
+                .display
+                .canvas
+                .row_text(other.rects.body.y)
+                .contains("theme_probe"));
+        }
+    }
+
+    #[test]
+    fn outer_divider_continues_beside_a_row_split_subtree() {
+        let fixture = Fixture::new("outer-divider");
+        let mut runtime = session_with_minimum(&fixture, 101, 10);
+        runtime.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut runtime);
+        runtime.run_window_command(ViewCommand::SplitWindowBelow);
+        refit(&mut runtime);
+        let layout = draw_frame(&mut runtime, 101);
+        runtime.frame.display.presented = layout;
+        let lower = runtime.frame.display.leaves[1].1;
+        assert_eq!(
+            runtime
+                .frame
+                .display
+                .canvas
+                .row_text(lower.y + 2)
+                .chars()
+                .nth(50),
+            Some('│')
+        );
+        assert_eq!(
+            runtime
+                .frame
+                .display
+                .canvas
+                .row_text(layout.rects.modeline.y)
+                .chars()
+                .nth(50),
+            Some(' ')
+        );
+        assert!(
+            runtime.divider_at(50, layout.rects.modeline.y).is_none(),
+            "another leaf's height cannot enable a divider on a modeline"
+        );
+    }
+
+    #[test]
+    fn nested_divider_composition_and_hit_routing_allocate_nothing_when_warm() {
+        let fixture = Fixture::new("nested-paint");
+        let mut runtime = session_with_minimum(&fixture, 101, 10);
+        runtime.run_window_command(ViewCommand::SplitWindowBelow);
+        refit(&mut runtime);
+        let first = runtime.frame.selection.selected();
+        let lower = runtime.frame.selection.windows().next(first).unwrap();
+        runtime.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut runtime);
+        assert!(runtime.select_window(lower));
+        refit(&mut runtime);
+        runtime.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut runtime);
+        let draw = |runtime: &mut SessionRuntime| {
+            runtime.lay_out_windows(ScreenSize {
+                width: 101,
+                height: 30,
+            });
+            let layout = runtime
+                .frame
+                .place_selected_layout(runtime.navigation.app.frame_layout());
+            runtime.frame.display.canvas.begin_frame(101, 30);
+            runtime
+                .navigation
+                .app
+                .draw_in(&mut runtime.frame.display.canvas, layout)
+                .unwrap();
+            runtime.draw_other_windows(layout).unwrap();
+            runtime.frame.display.presented = layout;
+        };
+        runtime.frame.display.canvas = Canvas::new(101, 30);
+        for _ in 0..4 {
+            draw(&mut runtime);
+        }
+        let upper = runtime.frame.display.leaves[0].1;
+        let lower_rect = runtime.frame.display.leaves[2].1;
+        assert_eq!(
+            runtime.divider_at(50, 2),
+            Some(window::MouseTarget::VerticalLine(first))
+        );
+        assert_eq!(
+            runtime.divider_at(50, lower_rect.y + 1),
+            Some(window::MouseTarget::VerticalLine(lower))
+        );
+        assert_ne!(
+            runtime.divider_at(50, upper.height - 1),
+            Some(window::MouseTarget::VerticalLine(first)),
+            "another leaf cannot lend modeline bounds"
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                draw(&mut runtime);
+                assert_eq!(
+                    runtime.divider_at(50, 2),
+                    Some(window::MouseTarget::VerticalLine(first))
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     #[test]

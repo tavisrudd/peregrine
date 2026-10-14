@@ -496,7 +496,12 @@ window owners.
   entry previews and every picker (=x f=, =x b=, =*log*=,
   =r=, =g m=), with per-picker knobs in =PreviewOptions=; =src/tui/buffer.rs=: the small traits
   a view implements for it (styled rows, picker panel, fit, landing on a mark,
-  highlighting), and =LinkHover=, the link under the pointer in any window. The shared loader that picks a view for a file is =navigation::load_buffer=;
+  highlighting), and =LinkHover=, the link under the pointer in any window.
+  =PreviewView= includes =ModelineData= so selected and parked windows expose
+  one generic filename hit query; row-divider gestures preserve filename chrome
+  priority without a provider-specific branch. Its inherited motion capabilities
+  also supply =WindowRows= to the shared shrink-to-buffer command, independently
+  of major mode. The shared loader that picks a view for a file is =navigation::load_buffer=;
   =load_preview= adapts a picker request to it.
   Candidate capacity comes from the frame's =ResponsivePolicy=, with distinct
   half-frame and fixed-maximum request purposes. Query, selection, preview

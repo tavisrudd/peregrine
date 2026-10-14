@@ -79,6 +79,8 @@ pub(super) enum PointerArea {
     OutlineTree,
     /// The divider between two side-by-side windows.
     VerticalLine,
+    /// A modeline separating top and bottom windows.
+    ModeLine,
     /// A selectable row in a generated directory tree.
     DirectoryRow,
     /// The filename cells in a window's modeline.
@@ -142,6 +144,13 @@ pub(crate) enum Command {
     DeleteOtherWindows,
     /// Give the windows equal sizes.
     BalanceWindows,
+    EnlargeWindow,
+    ShrinkWindow,
+    ShrinkWindowHorizontally,
+    EnlargeWindowHorizontally,
+    ShrinkWindowIfLargerThanBuffer,
+    /// Resize top and bottom windows by dragging their separating modeline.
+    MouseDragModeLine,
     /// Resize side-by-side windows by dragging the divider between them.
     MouseDragVerticalLine,
     ShowLog,
@@ -587,6 +596,15 @@ impl Keymap {
         ] {
             map.bind_kbd(&format!("C-x {key}"), command).unwrap();
             map.bind_kbd(&format!("x {key}"), command).unwrap();
+        }
+        for (keys, command) in [
+            ("C-x ^", Command::EnlargeWindow),
+            ("C-x {", Command::ShrinkWindowHorizontally),
+            ("C-x }", Command::EnlargeWindowHorizontally),
+            ("C-x -", Command::ShrinkWindowIfLargerThanBuffer),
+            ("<mode-line> <down-mouse-1>", Command::MouseDragModeLine),
+        ] {
+            map.bind_kbd_in(Scope::Global, keys, command).unwrap();
         }
         map.bind_kbd(
             "<vertical-line> <down-mouse-1>",
@@ -1328,10 +1346,16 @@ impl Command {
             Self::OpenMarkedBuffer => "Switch among the files in the global mark ring.",
             Self::SplitWindowBelow => "Split the window into top and bottom windows, showing the same buffer at the same point; the top one stays selected.",
             Self::SplitWindowRight => "Split the window into two side by side, showing the same buffer at the same point; the left one stays selected.",
-            Self::OtherWindow => "Select the next window; on a frame too narrow or short for both, it fills the frame.",
-            Self::DeleteWindow => "Delete the selected window and select the one left; its buffer stays loaded.",
+            Self::OtherWindow => "Select the next window; on a frame too narrow or short for the full layout, it fills the frame.",
+            Self::DeleteWindow => "Delete the selected window and select a remaining window; its buffer stays loaded.",
             Self::DeleteOtherWindows => "Delete every other window, keeping the selected one.",
             Self::BalanceWindows => "Give the windows equal sizes and every window's outline tree its default width, keeping each window's point and the selected window; with one window it says so.",
+            Self::EnlargeWindow => "Grow the selected window by one row, taking space from a neighboring window without moving point.",
+            Self::ShrinkWindow => "Shrink the selected window by one row, giving space to a neighboring window without moving point.",
+            Self::ShrinkWindowHorizontally => "Shrink the selected window by one column, giving space to a neighboring window without moving point.",
+            Self::EnlargeWindowHorizontally => "Grow the selected window by one column, taking space from a neighboring window without moving point.",
+            Self::ShrinkWindowIfLargerThanBuffer => "Shrink the selected window's height to fit its displayed buffer when it has excess rows; never enlarge it.",
+            Self::MouseDragModeLine => "Drag a modeline separating top and bottom windows to resize them, keeping each at least three rows; the selected window stays selected.",
             Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
@@ -1507,6 +1531,12 @@ impl Command {
         Self::DeleteWindow,
         Self::DeleteOtherWindows,
         Self::BalanceWindows,
+        Self::EnlargeWindow,
+        Self::ShrinkWindow,
+        Self::ShrinkWindowHorizontally,
+        Self::EnlargeWindowHorizontally,
+        Self::ShrinkWindowIfLargerThanBuffer,
+        Self::MouseDragModeLine,
         Self::MouseDragVerticalLine,
         Self::ShowLog,
         Self::Help,
@@ -1683,6 +1713,14 @@ impl Command {
             Self::DeleteWindow => Id::global("delete-window"),
             Self::DeleteOtherWindows => Id::global("delete-other-windows"),
             Self::BalanceWindows => Id::global("balance-windows"),
+            Self::EnlargeWindow => Id::global("enlarge-window"),
+            Self::ShrinkWindow => Id::global("shrink-window"),
+            Self::ShrinkWindowHorizontally => Id::global("shrink-window-horizontally"),
+            Self::EnlargeWindowHorizontally => Id::global("enlarge-window-horizontally"),
+            Self::ShrinkWindowIfLargerThanBuffer => {
+                Id::global("shrink-window-if-larger-than-buffer")
+            }
+            Self::MouseDragModeLine => Id::global("mouse-drag-mode-line"),
             Self::MouseDragVerticalLine => Id::global("mouse-drag-vertical-line"),
             Self::ShowLog => Id::global("messages"),
             Self::Help => Id::global("describe-bindings"),
@@ -1839,8 +1877,7 @@ impl Command {
         )
     }
 
-    /// `C-x 2`, `C-x 3`, `C-x o`, `C-x 0`, `C-x 1`, `C-x +` and the divider drag: commands on
-    /// the frame's windows.
+    /// Commands that arrange, select or resize the frame's windows.
     pub(super) fn is_window_command(self) -> bool {
         matches!(
             self,
@@ -1850,6 +1887,12 @@ impl Command {
                 | Self::DeleteWindow
                 | Self::DeleteOtherWindows
                 | Self::BalanceWindows
+                | Self::EnlargeWindow
+                | Self::ShrinkWindow
+                | Self::ShrinkWindowHorizontally
+                | Self::EnlargeWindowHorizontally
+                | Self::ShrinkWindowIfLargerThanBuffer
+                | Self::MouseDragModeLine
                 | Self::MouseDragVerticalLine
         )
     }
@@ -2186,7 +2229,14 @@ impl Command {
             Self::OtherWindow
             | Self::DeleteWindow
             | Self::DeleteOtherWindows
-            | Self::BalanceWindows => context.window_input && context.multiple_windows,
+            | Self::BalanceWindows
+            | Self::EnlargeWindow
+            | Self::ShrinkWindow
+            | Self::ShrinkWindowHorizontally
+            | Self::EnlargeWindowHorizontally
+            | Self::ShrinkWindowIfLargerThanBuffer => {
+                context.window_input && context.multiple_windows
+            }
             Self::MenuCancel
             | Self::InputStart
             | Self::InputEnd
@@ -2207,6 +2257,7 @@ impl Command {
             // M-x cannot restore an overlay it replaces, nor invent that input.
             Self::MouseFollowLink
             | Self::MouseDragVerticalLine
+            | Self::MouseDragModeLine
             | Self::WhichKeyPreviousPage
             | Self::WhichKeyNextPage
             | Self::WhichKeyHelp
@@ -2267,6 +2318,10 @@ impl KeyChord {
             }
             ChordKey::Area(PointerArea::VerticalLine) => {
                 out.push_str("<vertical-line>");
+                return out;
+            }
+            ChordKey::Area(PointerArea::ModeLine) => {
+                out.push_str("<mode-line>");
                 return out;
             }
             ChordKey::Area(PointerArea::PreviewContent) => {
@@ -2418,6 +2473,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
     if lower == "vertical-line" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::VerticalLine),
+            modifiers,
+        });
+    }
+    if lower == "mode-line" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::ModeLine),
             modifiers,
         });
     }
@@ -3865,6 +3926,126 @@ mod tests {
             map.feed(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT)),
             Resolution::Unbound
         );
+    }
+
+    #[test]
+    fn resize_defaults_resolve_through_the_global_map_and_can_be_rebound() {
+        for (binding, command, name) in [
+            ("C-x ^", Command::EnlargeWindow, "core/enlarge-window"),
+            (
+                "C-x {",
+                Command::ShrinkWindowHorizontally,
+                "core/shrink-window-horizontally",
+            ),
+            (
+                "C-x }",
+                Command::EnlargeWindowHorizontally,
+                "core/enlarge-window-horizontally",
+            ),
+            (
+                "C-x -",
+                Command::ShrinkWindowIfLargerThanBuffer,
+                "core/shrink-window-if-larger-than-buffer",
+            ),
+        ] {
+            let mut map = Keymap::document_defaults();
+            assert_eq!(map.where_is(Scope::Global, command), [binding]);
+            assert_eq!(command.identity().render(NameDisplay::Qualified), name);
+            for (major, minors) in [
+                (&ORG_MODE, &[][..]),
+                (&MARKDOWN_MODE, &[][..]),
+                (&RUST_MODE, &[][..]),
+                (&LOG_MODE, &[][..]),
+                (&crate::mode::DIRECTORY_MODE, &[Mode::EntrySearch][..]),
+                (&ORG_MODE, &[Mode::Tree][..]),
+            ] {
+                map.set_modes(major, minors, &[]);
+                let keys = kbd(binding).unwrap();
+                assert_eq!(map.feed(keys[0].key_event()), Resolution::Prefix);
+                assert_eq!(map.feed(keys[1].key_event()), Resolution::Command(command));
+            }
+            map.bind_kbd_in(Scope::Global, binding, Command::BalanceWindows)
+                .unwrap();
+            map.set_modes(&crate::mode::DIRECTORY_MODE, &[Mode::EntrySearch], &[]);
+            let keys = kbd(binding).unwrap();
+            assert_eq!(map.feed(keys[0].key_event()), Resolution::Prefix);
+            assert_eq!(
+                map.feed(keys[1].key_event()),
+                Resolution::Command(Command::BalanceWindows)
+            );
+        }
+        let map = Keymap::document_defaults();
+        assert!(map
+            .where_is(Scope::Global, Command::ShrinkWindow)
+            .is_empty());
+        assert_eq!(
+            Command::ShrinkWindow
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/shrink-window"
+        );
+    }
+
+    #[test]
+    fn resize_command_availability_requires_multiple_windows_and_window_input() {
+        for command in [
+            Command::EnlargeWindow,
+            Command::ShrinkWindow,
+            Command::ShrinkWindowHorizontally,
+            Command::EnlargeWindowHorizontally,
+            Command::ShrinkWindowIfLargerThanBuffer,
+        ] {
+            let mut context = CommandContext::for_mode(&ORG_MODE);
+            assert!(!command.available(&context));
+            context.multiple_windows = true;
+            assert!(command.available(&context));
+            context.window_input = false;
+            assert!(!command.available(&context));
+        }
+    }
+
+    #[test]
+    fn modeline_drag_uses_a_rebindable_global_pointer_binding() {
+        let mut map = Keymap::document_defaults();
+        let press = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(
+            map.where_is(Scope::Global, Command::MouseDragModeLine),
+            ["<mode-line> <down-mouse-1>"]
+        );
+        assert_eq!(parse_chord("<mode-line>").unwrap().label(), "<mode-line>");
+        map.set_modes(&ORG_MODE, &[], &[]);
+        assert_eq!(
+            map.mouse_command(PointerArea::ModeLine, press),
+            Some(Command::MouseDragModeLine)
+        );
+        assert_eq!(
+            map.mouse_command(
+                PointerArea::ModeLine,
+                MouseEvent {
+                    modifiers: KeyModifiers::CONTROL,
+                    ..press
+                }
+            ),
+            None
+        );
+        map.bind_kbd_in(
+            Scope::Global,
+            "<mode-line> <down-mouse-1>",
+            Command::MouseDragVerticalLine,
+        )
+        .unwrap();
+        assert_eq!(
+            map.mouse_command(PointerArea::ModeLine, press),
+            Some(Command::MouseDragVerticalLine)
+        );
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer], &[]);
+        assert_eq!(map.mouse_command(PointerArea::ModeLine, press), None);
+        assert!(!Command::MouseDragModeLine.available(&CommandContext::for_mode(&ORG_MODE)));
     }
 
     #[test]

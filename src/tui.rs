@@ -6103,25 +6103,12 @@ fn run_core(
                     {
                         let modeline_row = runtime.frame.display.presented.rects.modeline.y
                             - runtime.frame.display.presented.rects.total.y;
-                        let hit = runtime.navigation.source_view.as_ref().map_or_else(
-                            || {
-                                modeline_filename_hit(
-                                    &runtime.navigation.app,
-                                    runtime.frame.display.presented.rects.modeline.width,
-                                    mouse.row as usize,
-                                    mouse.column as usize,
-                                    modeline_row,
-                                )
-                            },
-                            |view| {
-                                modeline_filename_hit(
-                                    view,
-                                    runtime.frame.display.presented.rects.modeline.width,
-                                    mouse.row as usize,
-                                    mouse.column as usize,
-                                    modeline_row,
-                                )
-                            },
+                        let hit = modeline_filename_hit(
+                            runtime.navigation.window(),
+                            runtime.frame.display.presented.rects.modeline.width,
+                            mouse.row as usize,
+                            mouse.column as usize,
+                            modeline_row,
                         );
                         if hit {
                             // Chrome belongs to the clicked window, outside its

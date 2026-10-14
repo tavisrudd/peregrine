@@ -456,6 +456,11 @@ wake. Tree-only views and viewport previews always answer with point.
   (=<down-mouse-1>=). =Keymap::mouse_command= looks a press up through the
   active maps in =feed='s order, so a minibuffer map shadows the global
   =<vertical-line> <down-mouse-1>= binding of =core/mouse-drag-vertical-line=.
+  Row boundaries use =<mode-line> <down-mouse-1>= and
+  =core/mouse-drag-mode-line= in the same =Scope::Global= map. Emacs resize
+  defaults =C-x ^=, =C-x {=, =C-x }= and =C-x -= resolve named global commands;
+  =core/shrink-window= is available through M-x without a default binding.
+  Numeric prefix arguments are not supported.
   Terminal paste is a synthetic =<paste>= chord resolved through those same
   scopes, override map and prefix state; directory search binds it to the named
   =EntrySelfInsert= command.
@@ -501,9 +506,18 @@ wake. Tree-only views and viewport previews always answer with point.
   =SessionRuntime::draw_other_windows= paints each other visible window into
   its leaf rectangle, retaining independent header/body/modeline geometry
   (=FrameLayout::placed_window=) and frame-wide prompt/candidate/echo rows;
-  side-by-side peers additionally share row budgets (=FrameLayout::sharing_rows=).
+  side-by-side peers additionally share row budgets (=FrameLayout::sharing_rows=)
+  from their selected leaf origin, including inside a lower row subtree; the
+  frame surface remains independent of those leaf coordinates.
   =FrameDisplay::others=
-  keeps their presented layouts for routing. The divider column belongs to the
+  keeps their presented layouts for routing. Nested splits use the same frame
+  tree and shared placement path. =Frame::resize_selected= changes the nearest
+  containing split on the requested axis, clamping to cached subtree minima;
+  the tree owns exact ratios for keyboard resizing and pointer dragging.
+  =core/shrink-window-if-larger-than-buffer= reads the shared =WindowRows=
+  capability and gives up excess displayed body rows without enlarging a window.
+  Warm nested layout and resize use retained storage without allocations.
+  The divider column belongs to the
   window on its left (=MouseTarget::VerticalLine=, hit by
   =window::vertical_line_at= above the modelines); =SessionRuntime::divider_input=
   sees every mouse event after the confirmation window and the file
@@ -511,12 +525,16 @@ wake. Tree-only views and viewport previews always answer with point.
   and drags its window's tree width the same way. A press there runs the command the keymap
   binds, as a key bound to it would, and goes on as usual when nothing is
   bound; nothing runs while a picker or prompt is open, and opening one ends a
-  drag. =core/mouse-drag-vertical-line= starts =FrameInput::divider_drag=;
-  Drag motion records the pointer column, and
+  drag. =core/mouse-drag-vertical-line= and =core/mouse-drag-mode-line=
+  start =FrameInput::divider_drag= for column and row boundaries respectively.
+  A row boundary is the unused part of its upper modeline; filename cells retain
+  their ordinary named chrome binding. Both selected and parked views answer
+  this hit through =PreviewView= and its =ModelineData= capability.
+  Drag motion records the pointer coordinate, and
   =apply_divider_drag= moves the divider (=WindowTree::set_trailing_edge=, an
   exact ratio clamped to both minima) and lays the windows out at most once per
   drawn frame, after the pacing wait, before the loop fits the views; the
-  release applies the last column and ends the drag. =draw_other_windows= paints
+  release applies the last coordinate and ends the drag. =draw_other_windows= paints
   the dragged divider, or else the hovered one (=FrameInput::divider_hover=), in
   =vertical-border-highlight=. A press in another window selects
   it through =SessionRuntime::select_window=, the one focus transition, and is
@@ -572,9 +590,11 @@ wake. Tree-only views and viewport previews always answer with point.
   modeline row =draw_other_windows= paints the divider column with the band
   of the window on its left (=mode-line=, plus =mode-line-inactive= when that
   window is not selected), so the modelines meet with no gap, as in Emacs.
-  Every divider, between windows or beside a tree, is drawn by
-  =window::draw_vertical_line=, which lays the =header-line= band under it
-  on the header row, so the header bands meet the same way.
+  Every column divider, between windows or beside a tree, is drawn by
+  =window::draw_vertical_line=. Nested column segments follow their owning split
+  rectangle; adjacent leaves supply their own header and modeline bands at
+  internal chrome rows, so short panes meet taller neighbors without extending
+  a header or modeline across unrelated content.
   Last, =draw_windows= dims every window but the selected one (=dim_body=),
   but only when a theme gives =auto-dim-other-buffers= a background: the
   built-in face sets none, so by default the pass returns before touching a
@@ -815,6 +835,8 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/modeline.rs=: shared buffer/path label formatting, =ModelineData=,
   =ModelineCache= and modeline filename hit testing. App and SourceView retain
   their cache fields and expose resource freshness through the data trait.
+  =PreviewView= includes =ModelineData=, so filename hit testing accepts the
+  shared window interface without branching on document or source providers.
   Cache keys include stale status; responsive fitting reserves =(stale)= after
   the filename before the optional mode label. Minor-mode lighters (today the
   survey's =Survey 3/51=) follow the mode name inside its parentheses when they
@@ -1030,7 +1052,10 @@ places independent chrome at the leaf origin and replaces local allowances
 with shared frame prompts, candidates and echo. A leaf needs three rows;
 insufficient height shows only the selected window and retains the split ratio.
 Both modelines retain filename input through their presented row allocations.
-Horizontal divider gestures remain on [[file:../../notes/C381/index.org][the later window card]].
+[[file:../../notes/C381/index.org][Nested window operations]] add keyboard resizing and
+row-boundary dragging through the same frame tree, split ratios and shared
+placement path. The unused part of the upper modeline starts a row drag;
+filename cells keep their chrome binding.
 Warm row-split layout and composition allocate nothing in regression coverage.
 Resize coalescing starts with terminal frame dimensions: the dispatched resize
 event already holds a leaf fit, while queued terminal resizes retain full-frame

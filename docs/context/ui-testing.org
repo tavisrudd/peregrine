@@ -89,8 +89,12 @@ $T kill-server                             # always stop the private server
 The PTY event check drives the real event loop and checks buffer switching,
 source return, external-link dispatch, picker acceptance, message-log routing,
 tree focus and resize at widths 100 and 54. Its row-split resize case
-checks that repeated resizes retain two modelines and keep refusal notices on
-the terminal bottom row rather than the selected leaf bottom. Its outline Ctrl-click cases visit
+checks that repeated terminal resizes retain both modelines, then nests row
+splits to the selected leaf minimum, checks height growth and named shrink,
+and keeps refusal notices on the terminal bottom row rather than the selected
+leaf bottom. A mixed document/source case splits and resizes lower source
+subtrees before adding side-by-side peers, checking that leaf origins survive
+the shared row-budget path. Its outline Ctrl-click cases visit
 painted labels after tree scrolling and resize in Org and source views, from
 both focused and inactive trees. It needs Python with =pyte=:
 

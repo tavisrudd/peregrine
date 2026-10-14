@@ -23,7 +23,9 @@ canonical title preparation through the usual output-parity comparison.
 
 Complete-frame allocation coverage enters the real presentation transaction with
 retained canvas, echo and output storage at desktop and phone widths, including
-parked split-window drawing. Failure injection checks write and flush rejection,
+parked split-window drawing. Nested mixed-axis geometry and divider composition
+retain zero-allocation warm coverage; keyboard resize walks existing parent
+metadata and reuses the frame layout workspace. Failure injection checks write and flush rejection,
 layout and replay retention, captured-link validation and the later pointer-write
 failure boundary. The transport facet retains ordinary inline-region authority;
 real inline picker checks cover its physical origin, resize and restoration.

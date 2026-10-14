@@ -522,10 +522,43 @@ def run_checks(binary: Path, width: int) -> None:
                 view.resize(54 if width == 100 else 100,
                             lambda screen: screen.count("alpha.org") == 2)
                 view.resize(width, lambda screen: screen.count("alpha.org") == 2)
+            for count in (3, 4):
+                view.send(b"\x182")
+                view.wait_for(lambda screen: screen.count("alpha.org") == count,
+                              f"nested row split with {count} windows")
             view.send(b"\x182")
-            view.wait_text("Only two windows for now")
-            assert "Only two windows for now" in view.rows()[-1], view.text()
-            assert view.text().count("alpha.org") == 2, view.text()
+            view.wait_text("Window too short to split")
+            assert "Window too short to split" in view.rows()[-1], view.text()
+            assert view.text().count("alpha.org") == 4, view.text()
+            before = [row for row, text in enumerate(view.rows()) if "alpha.org" in text]
+            view.send(b"\x18^")
+            view.wait_for(lambda _screen: [row for row, text in enumerate(view.rows())
+                                          if "alpha.org" in text][0] == before[0] + 1,
+                          "grow selected nested window by one row")
+            view.execute("shrink-window")
+            view.wait_for(lambda _screen: [row for row, text in enumerate(view.rows())
+                                          if "alpha.org" in text] == before,
+                          "restore nested row sizes")
+            view.send(b"\x181")
+            view.wait_for(lambda screen: screen.count("alpha.org") == 1,
+                          "delete all other nested windows")
+
+        # Side-by-side source peers inside a lower subtree must retain its
+        # nonzero origin when sharing row budgets, including resize bursts.
+        with Viewer(binary, [alpha, source], width, root) as view:
+            view.wait_text("Alpha heading")
+            view.send(b"\x182\x18o")
+            view.execute("consult-buffers")
+            view.wait_text("Buffers:")
+            view.send(b"source.rs\r")
+            view.wait_text("fn source_marker")
+            view.send(b"\x182")
+            view.wait_for(lambda screen: screen.count("source.rs") == 2,
+                          "lower source row split")
+            view.send(b"\x18^\x183")
+            view.wait_for(lambda screen: screen.count("source.rs") == 3,
+                          "side-by-side source peers in lower subtree")
+            assert view.process.poll() is None
 
         # q and x q both terminate the viewer from the initial document.
         for quit_key in (b"q", b"xq"):

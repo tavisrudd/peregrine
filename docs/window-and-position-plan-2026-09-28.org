@@ -882,16 +882,31 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-window-below>> User direction, 2026-10-14: add =C-x 2= top/bottom
   splitting immediately after [[file:../notes/C557/index.org][source type faces]].
   [[file:../notes/C558/index.org][The first slice]] extends the existing two-window
-  frame with row orientation; nested splits and keyboard resize retain their
-  separate gate on [[file:../notes/C381/index.org][the remaining window operations]].
+  frame with row orientation. [[decision-window-resize][The resize decision]] extends this
+  same tree with nesting and keyboard resizing.
+
+- <<decision-window-resize>> User approval, 2026-10-14: use Emacs's resize defaults
+  on the existing shared global keymap (=Scope::Global=), so rebinding changes
+  ordinary command lookup: =C-x ^= for =core/enlarge-window=, =C-x {= for
+  =core/shrink-window-horizontally=, =C-x }= for
+  =core/enlarge-window-horizontally=, =C-x -= for
+  =core/shrink-window-if-larger-than-buffer= and the existing =C-x += for
+  =core/balance-windows=. =core/shrink-window= is available by name through M-x;
+  numeric prefix arguments are not supported. [[file:../notes/C381/index.org][Nested window operations]]
+  implement these commands and splitting an existing leaf again. The frame tree
+  owns ratios and subtree minima; resizing uses the nearest containing split on
+  the requested axis and preserves window point and selection. Dragging the
+  unused part of the upper modeline resizes a row boundary through the global
+  =core/mouse-drag-mode-line= binding; filename cells retain their chrome command.
 
 - <<decision-window-min-width>> A content window's minimum width beside another is the =windows.min-width= setting of
   =config.toml=, default 10 columns as in Emacs's =window-min-width=, never below
   4, read at start-up. One value governs the divider drag clamp, whether =C-x 3=
   can split (two minimums and the divider: 21 columns by default) and when a
-  narrower frame shows the selected window alone, keeping the other's state;
-  =C-x 2= and =C-x 3= refuse a third window until nested splits land. The
-  outline tree keeps its own rules (user decision 2026-10-06, replacing the
+  narrower frame shows the selected window alone, keeping the others' state.
+  Splitting checks the selected allocation against both children's minima;
+  nested layout and resizing use the whole subtree minimum. The outline tree
+  keeps its own rules (user decision 2026-10-06, replacing the
   40-column rule of card C380; card C397).
 - <<decision-window-companion>> Every window keeps its own summoned outline
   tree, shown under the companion width rule applied to that window's own
@@ -1381,9 +1396,15 @@ header/body/modeline geometry; only prompts, candidates and echo belong to the
 whole frame. Both modelines retain their ordinary input. A row split needs
 three rows per leaf plus the echo row; a shorter frame retains the tree and
 shows the selected window alone. Buffer folds and window point, viewport and
-zoom retain their existing owners. Nesting, keyboard resize and horizontal divider
-gestures remain on
-[[file:../notes/C381/index.org][the remaining window operations]].
+zoom retain their existing owners.
+[[file:../notes/C381/index.org][Nested window operations]] extend these same owners with repeated leaf splits,
+nearest-axis keyboard resizing and row-boundary modeline dragging. The frame tree
+retains each split ratio, clamps against cached subtree minima and falls back to
+the selected leaf when the whole tree cannot fit. Column divider segments use
+the owning split rectangle; adjacent leaves paint their own header and modeline
+bands. Generic =PreviewView= and =ModelineData= queries preserve filename clicks
+while unused upper-modeline cells route the named row-drag command. Warm layout
+and geometry changes reuse retained storage without allocation.
 
 Zoom belongs to the window facade and its retained view state. =Navigation=
 keeps remembered narrowing and source zoom with that window's retained views;
@@ -1426,6 +1447,9 @@ owners rather than adding zoom to shared buffer state.
   Carry that representation into the live compositor.
 
 ** Findings from adversarial spike review
+
+The historical live-integration limits below are superseded for nested layout and
+resizing by [[file:../notes/C381/index.org][nested window operations]].
 
 | Severity | Finding                                                                                                                                                | Disposition                                                                                                                                                                                                                               |
 |----------+--------------------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

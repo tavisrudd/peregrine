@@ -820,7 +820,7 @@ mod tests {
     fn resizing_a_nested_split_respects_the_whole_subtree_minimum() {
         let buffer = BufferId(1);
         let point = SourcePos::at(buffer, "abc", 0).unwrap();
-        let mut frame = FrameModel::new(buffer, point, 80, 13);
+        let mut frame = FrameModel::new(buffer, point, 80, 17);
         frame.split_selected(Axis::Rows).unwrap();
         frame.split_selected(Axis::Rows).unwrap();
         assert_eq!(frame.tree.root_minimum(), (FrameModel::MIN_WIDTH, 9));

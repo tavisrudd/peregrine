@@ -1516,10 +1516,9 @@ and `*log*` say so.
 
 ### Windows
 
-The frame holds up to two windows, side by side or top and bottom. Each shows
-its own buffer, with its own point, scroll, narrowing, search and outline tree;
-buffers are
-shared, so two windows on one file show the same folds without parsing it
+The frame holds a tree of windows, split side by side or top and bottom. Each
+window can split again and shows its own buffer, point, scroll, narrowing, search
+and outline tree. Buffers are shared, so two windows on one file show the same folds without parsing it
 twice. Keys act on the selected window. Pickers, prompts and the echo area
 span the whole frame and act on the window that opened them.
 
@@ -1533,14 +1532,18 @@ default background of the other window's body and tree, blank cells included.
 A source block's background mixes halfway toward it; the current line, search
 matches and link hover keep their own, and text keeps its colours.
 
-| Key                | Action                                                       |
-| ------------------ | ------------------------------------------------------------ |
-| `C-x 2`, `x 2`     | Split into top and bottom windows; the top stays selected    |
-| `C-x 3`, `x 3`     | Split the window in two side by side; the left one stays     |
-| `C-x o`, `x o`     | Select the other window                                      |
-| `C-x 0`, `x 0`     | Delete the selected window; its buffer stays loaded          |
-| `C-x 1`, `x 1`     | Delete the other window                                      |
-| `C-x +`, `x +`     | Balance window sizes and restore default tree widths         |
+| Key              | Action                                                     |
+| ---------------- | ---------------------------------------------------------- |
+| `C-x 2`, `x 2`   | Split top and bottom; the top stays selected               |
+| `C-x 3`, `x 3`   | Split side by side; the left stays selected                |
+| `C-x o`, `x o`   | Select the next window                                     |
+| `C-x 0`, `x 0`   | Delete the selected window; its buffer stays loaded        |
+| `C-x 1`, `x 1`   | Delete every other window                                  |
+| `C-x ^`          | Grow the selected window's height by one row               |
+| `C-x {`          | Shrink the selected window's width by one column           |
+| `C-x }`          | Grow the selected window's width by one column             |
+| `C-x -`          | Shrink excess height to fit the displayed buffer           |
+| `C-x +`, `x +`   | Balance window sizes and restore default tree widths       |
 
 A click in the other window selects it and lands there; the wheel scrolls the
 window under the pointer without selecting it. Hovering a link highlights it and
@@ -1562,6 +1565,17 @@ window lays its rows out again for its new width in the background, a drag shows
 its old rows clipped into its new place, in their own colours, and the real rows
 replace them as soon as they are ready.
 
+The resize keys are bindings in the global keymap (`Scope::Global`), shared by
+all major modes, and dispatch named commands: `core/enlarge-window`,
+`core/shrink-window-horizontally`, `core/enlarge-window-horizontally` and
+`core/shrink-window-if-larger-than-buffer`. `M-x shrink-window` shrinks height
+by one row; numeric prefix arguments are not supported. Resizing preserves point
+and selection, takes space from a neighboring window and stops at window minima.
+Dragging the unused part of the upper modeline between top and bottom windows
+resizes their heights with `core/mouse-drag-mode-line`, bound globally to
+`<mode-line> <down-mouse-1>`. Clicking the filename keeps its ordinary directory-mode
+binding.
+
 `C-x +` (`core/balance-windows`) gives the windows equal sizes and every
 window's outline tree its default width again, as Emacs's `balance-windows`; each
 window keeps its point and the selected window stays selected. With one window it
@@ -1571,9 +1585,10 @@ Top and bottom windows need at least three rows each (header, body and modeline)
 plus the frame echo row: seven terminal rows in total. A shorter frame shows only
 the selected window, retains the other, and restores both when they fit again.
 `C-x 2` refuses a split when there are too few rows or the width is below
-`windows.min-width`. Both split commands refuse
-a third window; nested splits, keyboard resizing and horizontal divider gestures
-are planned in C381.
+`windows.min-width`. A split acts on the selected window and refuses when its
+allocation cannot fit both children. Nested splits retain their proportions; a
+frame that cannot fit the full layout shows the selected window alone until it
+fits again.
 
 A window is at least 10 columns wide beside another, as Emacs's
 `window-min-width`, so a pair needs 21 columns and a 54-column phone can split:
@@ -1590,8 +1605,9 @@ min-width = 10
 It governs the divider drag, whether `C-x 3` can split, and when a narrow frame
 shows one window. A `windows.min-width` below 4, or not a whole number, is
 reported once in `*log*` and the default applies. It is read at start-up. `C-x 3`
-on a narrow frame, or with two windows already open, says why it does nothing. In a split, `q` on a
-window's last buffer deletes that window, as Emacs's `quit-window` does; it ends
+when the selected window cannot fit two children says why it does nothing. In a
+split, `q` on a window's last buffer deletes that window, as Emacs's
+`quit-window` does; it ends
 the viewer only when one window remains. Killing a buffer that the other window
 also shows moves that window to the buffer the killing window shows next.
 
