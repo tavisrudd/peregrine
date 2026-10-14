@@ -112,6 +112,13 @@ pub(super) fn tick(slot: &mut Option<LinkPulse>, now: Instant) -> bool {
     pulse.advance(now)
 }
 
+/// The extent of a row's current-line background beneath a landing pulse.
+#[derive(Clone, Copy)]
+pub(super) enum PulseUnderlay {
+    Row([u8; 3]),
+    FirstCell([u8; 3]),
+}
+
 /// Composite a pulse over a caller-proved cell span. Callers retain the
 /// geometry policy for their own rendered text.
 pub(super) fn paint(
@@ -119,20 +126,32 @@ pub(super) fn paint(
     row: usize,
     pulse: &LinkPulse,
     now: Instant,
-    under: Option<[u8; 3]>,
+    under: Option<PulseUnderlay>,
     span: Option<(usize, usize)>,
 ) {
     if let Some((from, to)) = span {
         let to = pulse
             .max_columns
             .map_or(to, |limit| to.min(from.saturating_add(limit)));
-        canvas.pulse(
-            row,
-            from,
-            to,
-            pulse.background_rgb(now, under),
-            pulse.strength(now),
-        );
+        let mut paint_span = |from, to, background| {
+            if from < to {
+                canvas.pulse(
+                    row,
+                    from,
+                    to,
+                    pulse.background_rgb(now, background),
+                    pulse.strength(now),
+                );
+            }
+        };
+        match under {
+            Some(PulseUnderlay::FirstCell(background)) => {
+                paint_span(from, to.min(1), Some(background));
+                paint_span(from.max(1), to, None);
+            }
+            Some(PulseUnderlay::Row(background)) => paint_span(from, to, Some(background)),
+            None => paint_span(from, to, None),
+        }
     }
 }
 
@@ -146,5 +165,5 @@ pub(super) fn draw_link_pulse(
     under: Option<[u8; 3]>,
 ) {
     let span = canvas.pulse_columns(&pulse.needle);
-    paint(canvas, row, pulse, now, under, span);
+    paint(canvas, row, pulse, now, under.map(PulseUnderlay::Row), span);
 }

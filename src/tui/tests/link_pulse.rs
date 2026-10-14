@@ -197,9 +197,23 @@ fn shared_painter_uses_the_callers_cell_span_and_under_color_without_allocation(
     let mut canvas = Canvas::new(40, 1);
     canvas.text_mapped(0, 0, "before target after", 40);
     let under = Some([12, 34, 56]);
-    crate::tui::pulse::paint(&mut canvas, 0, &pulse, now, under, Some((7, 13)));
+    crate::tui::pulse::paint(
+        &mut canvas,
+        0,
+        &pulse,
+        now,
+        under.map(crate::tui::pulse::PulseUnderlay::Row),
+        Some((7, 13)),
+    );
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        crate::tui::pulse::paint(&mut canvas, 0, &pulse, now, under, Some((7, 13)));
+        crate::tui::pulse::paint(
+            &mut canvas,
+            0,
+            &pulse,
+            now,
+            under.map(crate::tui::pulse::PulseUnderlay::Row),
+            Some((7, 13)),
+        );
     });
     assert_eq!(allocations, 0);
     assert_eq!(canvas.row_text(0).trim_end(), "before target after");
@@ -244,4 +258,48 @@ fn line_fallback_pulses_text_without_padding() {
     assert_eq!(rgb(&painted, row[1].bg), None);
     assert!((2..14).all(|column| rgb(&painted, row[column].bg) == Some([44, 93, 164])));
     assert_eq!(rgb(&painted, row[14].bg), None);
+}
+
+#[test]
+fn first_cell_underlay_does_not_spread_across_the_landing_pulse() {
+    use crate::tui::pulse::{paint, PulseUnderlay};
+    let mut pulse = LinkPulse::new(1, "target".into());
+    let now = pulse.started + Duration::from_millis(550);
+    let color = [38, 38, 38];
+    for (span, limit) in [
+        (Some((0, 6)), None),
+        (Some((2, 6)), None),
+        (Some((0, 6)), Some(1)),
+        (Some((0, 0)), None),
+        (None, None),
+    ] {
+        pulse.max_columns = limit;
+        let mut canvas = Canvas::new(8, 1);
+        canvas.text_mapped(0, 0, "target", 8);
+        canvas.fill_background(0, 0, 1, color);
+        let under = Some(PulseUnderlay::FirstCell(color));
+        paint(&mut canvas, 0, &pulse, now, under, span);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                paint(&mut canvas, 0, &pulse, now, under, span);
+            }
+        });
+        assert_eq!(allocations, 0);
+        for column in 0..8 {
+            let painted = span.is_some_and(|(from, to)| {
+                let to = limit.map_or(to, |limit| to.min(from + limit));
+                (from..to).contains(&column)
+            });
+            let expected = if painted {
+                Some(pulse.background_rgb(now, (column == 0).then_some(color)))
+            } else {
+                (column == 0).then_some(color)
+            };
+            assert_eq!(
+                rgb(&canvas, canvas.row(0)[column].bg),
+                expected,
+                "column {column}"
+            );
+        }
+    }
 }

@@ -438,7 +438,64 @@ def other_window_links(binary: Path, width: int) -> None:
                     assert view.process.poll() is None
 
 
+def buffer_style_checks(binary: Path, width: int) -> None:
+    """Inspect real buffer markers, unfilled headers and the terminal cursor."""
+    cache = Path.home() / ".cache/org-view"
+    with tempfile.TemporaryDirectory(prefix="buffer-style-", dir=cache) as directory:
+        root = Path(directory)
+        for suffix in ("org", "md", "rs"):
+            path = root / f"marker.{suffix}"
+            path.write_text("".join(
+                f"* Heading_{index:02d}\nbody row\n\n" if suffix == "org" else
+                f"# Heading_{index:02d}\n\nbody row\n\n" if suffix == "md" else
+                f"fn marker_{index:02d}() {{\n" + "    // body row\n" * 60 + "}\n\n"
+                for index in range(80)))
+            with Viewer(binary, [path], width, root) as view:
+                view.wait_text("marker_00" if suffix == "rs" else "Heading_00")
+                view.send(b"\x1b[B")
+                for _ in range(3):
+                    view.send(b"\x1b[6~")
+
+                def markers(column, color):
+                    return [row for row in range(1, view.height - 2)
+                            if view.screen.buffer[row][column].bg == color]
+
+                view.wait_for(lambda _screen: len(markers(0, "262626")) == 1
+                              and not view.screen.cursor.hidden,
+                              f"{suffix} first-cell marker and real cursor")
+                view.wait_for(lambda _screen: ("marker_" if suffix == "rs" else "Heading_")
+                              in view.rows()[0], f"{suffix} visible breadcrumb header")
+                assert all(view.screen.buffer[0][column].bg == "default"
+                           for column in range(width)), view.text()
+                row = markers(0, "262626")[0]
+                assert all(view.screen.buffer[row][column].bg != "262626"
+                           for column in range(1, width)), view.text()
+                view.send(b"\x183")
+                view.wait_for(lambda screen: screen.count("(Org)" if suffix == "org" else
+                                                         "(Markdown)" if suffix == "md" else
+                                                         "(Rust)") == 2, "split modelines")
+                view.send(b"\x18o")
+                view.wait_for(lambda _screen: view.screen.cursor.x >= width // 2,
+                              "right window selected")
+                view.send(b"\x1b[B")
+                view.wait_for(lambda _screen: any(view.screen.buffer[row][(width - 1) // 2 + 1].bg
+                                                 == "262626" for row in range(1, view.height - 2)),
+                              "right marker activated")
+                view.send(b"\x18o")
+                right = (width - 1) // 2 + 1
+                view.wait_for(lambda screen: screen.count(path.name) == 2
+                              and len(markers(0, "262626")) == 1
+                              and len(markers(right, "1e1e1e")) == 1,
+                              f"{suffix} active and inactive split markers")
+                for column, color, end in ((0, "262626", right - 1),
+                                           (right, "1e1e1e", width)):
+                    row = markers(column, color)[0]
+                    assert all(view.screen.buffer[row][x].bg != color
+                               for x in range(column + 1, end)), view.text()
+
+
 def run_checks(binary: Path, width: int) -> None:
+    buffer_style_checks(binary, width)
     file_location_startup(binary, width)
     other_window_links(binary, width)
     tree_ctrl_click(binary, width)

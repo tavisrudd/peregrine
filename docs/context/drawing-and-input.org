@@ -644,7 +644,7 @@ wake. Tree-only views and viewport previews always answer with point.
   =WindowPaint= supplies one leaf painter;
   =draw_windows= composes tree and contents with one shared modeline and a
   =vertical-border= divider. A companion has a one-row =Outline= header,
-  painted by the shared compositor with the fixed =header-line= background.
+  painted by the shared compositor with the configurable =header-line= face, unfilled by default.
   Its text uses bold =header-line-active= while focused and DIM
   =outline-inactive= otherwise. The shared tree painter takes explicit
   keyboard focus: =outline-selected-active= makes the selected text bold, while =outline-inactive= dims inactive tree text. Attribute
@@ -856,7 +856,7 @@ wake. Tree-only views and viewport previews always answer with point.
   on FrameEcho, whose compositor paints them.
 - =src/tui/current_line.rs=: the one current-line highlight every view and preview
   draws (=hl-line=): when the line first shows, whether a picker's preview shows it,
-  its face (=CurrentLineOptions=, including the face while searching) and the row fill,
+  its face (=CurrentLineOptions=, including the face while searching) and the highlight extent,
   and the tree's selected row. =LineContext::Companion= keeps the paired
   contents highlight active through focus changes. A view answers point's line, what the window is doing
   and whether a search is active through =CurrentLine=.
@@ -1255,7 +1255,7 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   - Canvas text and style effects through a non-zero-origin region, including
     mapped Unicode text, character patches, backgrounds and pulses.
   - The current-line highlight (=src/tui/current_line.rs=), decided once per
-    frame and filled on point's row.
+    frame and painted at the requested extent on point's row.
   - =App::draw_in= (through the test wrapper) plus =present= on an Org document with tables and source
     blocks, for unchanged frames and for half-page frames at 100×30 and
     54×30: rows are decoded into the warm canvas; the modeline
@@ -1553,3 +1553,22 @@ allocations also compensate the parked modeline in the fit budget and reclaim it
 with =FrameLayout::without_modeline= for paint and pointer staging. Shared frame rows
 preserve each window's own header height, so a preview does
 not hide ordinary peers' headers. Accepting or cancelling restores normal chrome.
+
+* Header and current-line styling
+:PROPERTIES:
+:ID: org:01a13b94-0c7c-7630-b89a-e779c04a408b
+:ADDED: [2026-10-14 Wed 11:02]
+:END:
+=header-line= has no background by default. Breadcrumb and companion headers
+retain their text and focus attributes, with the face still available for user
+overrides. Ordinary buffer contents use a first-cell =hl-line= marker after
+navigation; inactive buffers use =hl-line-inactive= on the same cell. Tree,
+picker and active search-result selections retain their full-row policy.
+
+=CurrentLineOptions= selects the shared extent once per frame. Document, source
+and generated buffers use the same =CurrentLineFrame= marker; preview contents
+that request it do likewise. Text, glyph geometry and the real cursor stay
+unchanged. =PulseUnderlay= carries row or first-cell coverage to the shared
+landing-pulse compositor, which splits at cell one with at most two span paints.
+It does not extend the marker across a fading pulse. Warm marker and pulse
+composition allocate nothing in regression coverage.

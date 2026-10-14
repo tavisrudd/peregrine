@@ -1236,7 +1236,7 @@ fn companion_header_marks_focus_without_changing_selected_line_faces() {
                         cell_background(
                             &frame,
                             layout.rects.body.y + app.cursor - app.top,
-                            layout.rects.body.x + 1
+                            layout.rects.body.x
                         ),
                         faces::SELECTED_LINE.bg
                     );

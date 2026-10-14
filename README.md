@@ -1522,9 +1522,14 @@ and outline tree. Buffers are shared, so two windows on one file show the same f
 twice. Keys act on the selected window. Pickers, prompts and the echo area
 span the whole frame and act on the window that opened them.
 
+Headers have no background fill by default. The buffer's current-line indicator
+colors only the first displayed cell of the line; the real cursor shows point.
+Tree, picker and search-result selections retain full-row styling. The
+`header-line`, `hl-line` and `hl-line-inactive` faces remain configurable.
+
 The other window keeps its normal background; only its modeline changes, taking
-`mode-line-inactive`, and its current line and its outline tree's selected row
-take `hl-line-inactive`. Dimming the whole other window, as Emacs's
+`mode-line-inactive`, and its current-line marker and its outline tree's selected
+row take `hl-line-inactive`. Dimming the whole other window, as Emacs's
 auto-dim-other-buffers does, is off by default. A theme or `faces.toml` turns it
 on by giving the `auto-dim-other-buffers` face a background, for example
 `auto-dim-other-buffers = { bg = "#0c0c0c" }`: that colour then replaces the
@@ -2529,7 +2534,7 @@ buffer on screen again; `--print` follows it too.
 | `mode-line-icon-toml`           | #aeaeae                 | The TOML mode icon in the mode line.                                  |
 | `mode-line-icon-elisp`          | #9d74c6                 | The Emacs Lisp mode icon in the mode line.                            |
 | `mode-line-icon-other`          | #a4a4a4                 | Every other mode's icon in the mode line.                             |
-| `header-line`                   | on #111111              | The breadcrumb header band.                                           |
+| `header-line`                  | terminal default        | The breadcrumb header, unfilled by default.                                  |
 | `header-line-active`            | bold                    | A companion header while its window has keyboard focus.                      |
 | `outline-selected-active`      | bold                    | The selected companion row while its window has keyboard focus.       |
 | `outline-inactive`             | dim                     | The text of an outline companion without keyboard focus.              |
@@ -2539,8 +2544,8 @@ buffer on screen again; `--print` follows it too.
 | `file-picker-directory-middle`  | #b5b5b5                 | The second directory of a file picker path.                           |
 | `file-picker-directory-far`     | #a3a3a3                 | The third directory of a file picker path.                            |
 | `file-picker-directory-distant` | #9a9a9a                 | Directories further out in a file picker path.                        |
-| `hl-line`                       | on #262626              | The current line's background.                                        |
-| `hl-line-inactive`              | on #1e1e1e              | The current line and tree selection of every unselected window.       |
+| `hl-line`                      | on #262626              | The current-line marker and selected tree row background.                    |
+| `hl-line-inactive`             | on #1e1e1e              | The current-line marker and tree selection of every unselected window.       |
 | `link-hover`                    | on #403d39              | The background under a hovered link; the link keeps its foreground.   |
 | `lazy-highlight`                | #dfdfdf on #387aa7 bold | Search matches.                                                       |
 | `isearch`                       | #ffffff on #8b0000      | The current search match.                                             |

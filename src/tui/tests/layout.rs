@@ -64,7 +64,7 @@ fn an_unselected_window_draws_an_inactive_modeline_and_current_line() {
         let line = cell_background(
             &canvas,
             layout.rects.body.y + 3 - app.top,
-            layout.rects.body.x + 1,
+            layout.rects.body.x,
         );
         let expected = if active {
             faces::SELECTED_LINE.bg
@@ -72,6 +72,15 @@ fn an_unselected_window_draws_an_inactive_modeline_and_current_line() {
             faces::SELECTED_LINE_INACTIVE.bg
         };
         assert_eq!(line, expected, "active {active}");
+        assert_ne!(
+            cell_background(
+                &canvas,
+                layout.rects.body.y + 3 - app.top,
+                layout.rects.body.x + 1
+            ),
+            expected,
+            "the inactive marker stays in the first cell"
+        );
     }
 }
 

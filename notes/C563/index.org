@@ -1,0 +1,112 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C563
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request after C562: remove header background and limit buffer hl-line background to first cell because real cursor now shows point
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13b90-1673-75fe-81da-d0a8f078ef54
+:ADDED: [2026-10-14 Wed 10:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 10:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 11:14]
+  Note: Headers are unfilled and buffer markers cover one cell; shared selection and pulse behavior verified, with release comparison and terminal checks passing.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C563 — Unfilled headers and one-cell current-line highlight
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13b90-1673-75fe-81da-d0a7594d722f
+:ADDED: [2026-10-14 Wed 10:57]
+:END:
+
+The user wants headers without a background band and the buffer current-line
+indicator confined to the first displayed cell, since the real cursor now
+shows point. The user confirmed that tree, picker and search-result selections
+retain full-row styling. The same shared marker applies to Org, Markdown,
+source and generated buffer contents, including previews that request it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13b90-1673-75fe-81da-d0a6c94809cc
+:ADDED: [2026-10-14 Wed 10:57]
+:END:
+
+Allowed paths: shared faces, current-line and pulse behavior, their document
+and source adapters, affected tests and observers, README, relevant context and
+design documents, this card, and the user's configured header background
+settings in =~/.config/org-view/faces.toml=.
+
+Gate: first-cell active/inactive buffer indicators with unchanged text and
+cursor; full-row tree/list/search selections; correct pulse fade underlay;
+transparent default and configured headers; zero-allocation warm coverage;
+desktop and phone terminal checks with inspected screenshots; retained release
+comparison, standard checks, commit and deployment.
+
+* DONE Unfilled headers and one-cell current-line highlight
+:PROPERTIES:
+:ID: org:01a13b90-1673-75fe-81da-d0a5d9f2df43
+:ADDED: [2026-10-14 Wed 10:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 11:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Extend the shared current-line frame with an explicit extent, keeping mode
+adapters small and selection policies in the common owner. Carry that extent
+through inactive-window styling and landing-pulse composition. Header color
+remains a configurable face with an unfilled default; clear the user's existing
+header background overrides so the requested appearance is visible.
+
+The cost estimate removes approximately one viewport row's background writes
+per ordinary buffer frame. The marker becomes one bounded cell write, and a
+pulse crossing it needs at most two spans rather than a new per-cell decision.
+No formatting, allocation or mode branch belongs in the warm row loop.
+
+The shared current-line frame now carries its background extent. Ordinary
+buffer contents mark the first displayed cell, including inactive windows and
+previews; tree and incremental-search selections retain their row extent.
+Landing pulses compose the first cell separately so their fade restores the
+marker without extending its background. Headers use an unfilled default face,
+and the user's five configured header backgrounds have been cleared.
+
+Workspace tests, formatting and clippy pass. Warm marker and pulse coverage
+asserts zero allocations, including clipped and absent spans. Real event-loop
+checks cover Org, Markdown and source headers, visible cursors, and active and
+inactive split markers at desktop and phone widths. Private-terminal screen
+captures and opened screenshots confirm the appearance at both widths. The
+retained control fails the new header assertion, while the candidate passes.
+Independent review found no blocking issue. A wide glyph at the first cell
+retains normal terminal glyph geometry; the canvas changes only its lead cell.
+
+The Org frame observer reports no findings during scrolling and narrowing at
+100 and 54 columns. Header retention remains valid during viewport movement;
+no rows fall outside the reference projection.
+
+The release comparison uses committed main =85f3c9ea8123= as control and this
+card's implementation as candidate, both built with Rust 1.99.0, thin LTO and
+one codegen unit. Candidate provenance includes the unrelated, preserved
+[[file:../C516/index.org][C516]] edit; it changes no executable code. Six interleaved
+rounds include an A/A null, six corpus path layouts, CPU 18 and disabled ASLR.
+The committed Org and Markdown performance corpora have identical output at
+100 and 54 columns. Median instruction ratios range from 0.99936 to 1.00035,
+with no material regression. Cold source arrow, page and wheel frames retain
+line parity, with median frame times of 24–31 microseconds and no failed runs.
+This source workload remains cold, so it does not establish warm worker-ready
+latency; dedicated warm marker and pulse tests cover allocation behavior.
+
+The comparison is reproducible with =scripts/bench_ab.py= against the control
+revision and this implementation commit, using the committed performance Org
+and agent-guide Markdown corpora, six rounds and layouts, no synthetic blocks,
+and retained test binaries for six source-scroll rounds at both widths.

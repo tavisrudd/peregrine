@@ -5662,7 +5662,7 @@ impl SourceView {
                             content_width
                         },
                     );
-                    current_line.background()
+                    current_line.pulse_underlay()
                 } else {
                     None
                 };
@@ -7867,7 +7867,7 @@ mod tests {
                     );
                     let row = view.visible.row_of(view.point).unwrap() - view.top;
                     assert_eq!(
-                        cell_background(&frame, layout.rects.body.y + row, layout.rects.body.x + 1),
+                        cell_background(&frame, layout.rects.body.y + row, layout.rects.body.x),
                         faces::SELECTED_LINE.bg
                     );
                 } else if focused {
@@ -10571,7 +10571,7 @@ mod tests {
     }
 
     /// Rust and plain text source views draw point's row through the one
-    /// highlight: the whole content width takes the line face once point
+    /// highlight: the first content cell takes the line face once point
     /// moves, the row's text is unchanged, and a search swaps in the source
     /// search face.
     #[test]
@@ -10597,22 +10597,14 @@ mod tests {
             view.go_to(2);
             let frame = draw(&mut view);
             assert_eq!(frame.row_text(2), before, "{extension}: text unchanged");
-            for x in [0, 78] {
+            assert_eq!(cell_background(&frame, 2, 0), faces::SELECTED_LINE.bg);
+            for x in [1, 78, 79] {
                 assert_eq!(
                     cell_background(&frame, 2, x),
-                    faces::SELECTED_LINE.bg,
+                    None,
                     "{extension}: column {x}"
                 );
             }
-            assert_eq!(
-                cell_background(&frame, 2, 79),
-                if view.major_mode.row_projection().wrap() {
-                    faces::SELECTED_LINE.bg
-                } else {
-                    None
-                },
-                "{extension}"
-            );
             assert_eq!(cell_background(&frame, 1, 0), None, "{extension}");
             key(&mut view, KeyCode::Char('/'), KeyModifiers::NONE);
             assert!(view.search().is_some(), "{extension}");
@@ -10621,6 +10613,10 @@ mod tests {
                 cell_background(&frame, 2, 0),
                 faces::SEARCH_SELECTED_RESULT.bg,
                 "{extension}: searching"
+            );
+            assert_eq!(
+                cell_background(&frame, 2, 78),
+                faces::SEARCH_SELECTED_RESULT.bg
             );
             std::fs::remove_file(path).unwrap();
         }

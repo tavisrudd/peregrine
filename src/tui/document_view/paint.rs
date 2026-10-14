@@ -209,7 +209,7 @@ impl App {
                     let pulse_columns = pulse.and_then(|pulse| canvas.pulse_columns(&pulse.needle));
                     let under = if selected {
                         current_line.draw(canvas, y, content_width);
-                        current_line.background()
+                        current_line.pulse_underlay()
                     } else {
                         None
                     };

@@ -4,12 +4,12 @@
 //! the window is doing (viewing, previewed by a picker, a stand-in render,
 //! the tree), and whether an incremental search is active. The highlight
 //! owns everything else: when the line first appears, whether a picker's
-//! preview shows it, which face it takes, and the fill of the row.
+//! preview shows it, which face it takes, and the extent of its background.
 //!
 //! Where uses differ they set [`CurrentLineOptions`] instead of copying the
-//! code: the face while searching differs between document and source
-//! windows (C60 is open; see [`CurrentLineOptions::SOURCE`]), and each
-//! picker's `PreviewOptions` says whether its preview shows the line.
+//! code: ordinary buffers mark their first cell, while tree and search
+//! selections fill their row. Each picker's `PreviewOptions` says whether
+//! its preview shows the marker.
 
 use super::buffer::PickerRows;
 #[cfg(test)]
@@ -24,6 +24,14 @@ pub(super) struct CurrentLineOptions {
     face: FaceId,
     /// The line's face while an incremental search in the window is active.
     search_face: FaceId,
+    /// Ordinary buffer point marks one cell; list selection fills its row.
+    extent: HighlightExtent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HighlightExtent {
+    FirstCell,
+    Row,
 }
 
 impl CurrentLineOptions {
@@ -33,16 +41,19 @@ impl CurrentLineOptions {
     pub(super) const DOCUMENT: Self = Self {
         face: faces::SELECTED_LINE,
         search_face: faces::SEARCH_SELECTED_RESULT,
+        extent: HighlightExtent::FirstCell,
     };
     /// Source and commit views, with the same search line as documents.
     pub(super) const SOURCE: Self = Self {
         face: faces::SELECTED_LINE,
         search_face: faces::SEARCH_SELECTED_RESULT,
+        extent: HighlightExtent::FirstCell,
     };
     /// The heading and symbol tree: its selected row, always shown.
     pub(super) const TREE: Self = Self {
         face: faces::SELECTED_LINE,
         search_face: faces::SEARCH_SELECTED_RESULT,
+        extent: HighlightExtent::Row,
     };
 }
 
@@ -82,6 +93,7 @@ pub(super) struct CurrentLineHighlight {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct CurrentLineFrame {
     background: Option<[u8; 3]>,
+    extent: HighlightExtent,
 }
 
 /// The questions the highlight asks the view that holds it.
@@ -171,6 +183,11 @@ impl CurrentLineHighlight {
         };
         CurrentLineFrame {
             background: face.and_then(|face| face.bg),
+            extent: if searching {
+                HighlightExtent::Row
+            } else {
+                self.options.extent
+            },
         }
     }
 
@@ -206,6 +223,11 @@ impl CurrentLineFrame {
         };
         Self {
             background: face.bg,
+            extent: if searching {
+                HighlightExtent::Row
+            } else {
+                options.extent
+            },
         }
     }
 
@@ -218,21 +240,38 @@ impl CurrentLineFrame {
         } else {
             Self {
                 background: self.background.and(faces::SELECTED_LINE_INACTIVE.bg),
+                ..self
             }
         }
     }
 
-    /// The background point's row takes, if the line is drawn; a landing
-    /// pulse on that row fades into it.
+    /// The marker background, if it is drawn.
+    #[cfg(test)]
     pub(super) fn background(self) -> Option<[u8; 3]> {
         self.background
     }
 
-    /// Fills point's row `y` of `canvas`, columns `0..width`, once its text
+    /// The pulse compositor needs the same background extent as the marker.
+    pub(super) fn pulse_underlay(self) -> Option<super::pulse::PulseUnderlay> {
+        self.background.map(|background| match self.extent {
+            HighlightExtent::FirstCell => super::pulse::PulseUnderlay::FirstCell(background),
+            HighlightExtent::Row => super::pulse::PulseUnderlay::Row(background),
+        })
+    }
+
+    /// Paints the first cell or full row, clipped to `width`, after its text
     /// and matches are written.
     pub(super) fn draw(self, canvas: &mut impl RowCanvas, y: usize, width: usize) {
         if let Some(background) = self.background {
-            canvas.fill_background(y, 0, width, background);
+            canvas.fill_background(
+                y,
+                0,
+                match self.extent {
+                    HighlightExtent::FirstCell => width.min(1),
+                    HighlightExtent::Row => width,
+                },
+                background,
+            );
         }
     }
 }
@@ -343,6 +382,49 @@ mod tests {
             background(untouched.frame(9, LineContext::Normal, false)),
             None
         );
+    }
+
+    #[test]
+    fn buffer_marker_fills_only_first_cell_and_keeps_its_extent_when_inactive() {
+        for options in [CurrentLineOptions::DOCUMENT, CurrentLineOptions::SOURCE] {
+            let mut highlight = CurrentLineHighlight::new(options);
+            highlight.frame(0, LineContext::Normal, false);
+            for active in [true, false] {
+                let marker = highlight
+                    .frame(1, LineContext::Normal, false)
+                    .in_window(active);
+                let expected = if active {
+                    faces::SELECTED_LINE.bg
+                } else {
+                    faces::SELECTED_LINE_INACTIVE.bg
+                };
+                let mut canvas = Canvas::new(8, 1);
+                canvas.text(0, 0, "first", 8);
+                marker.draw(&mut canvas, 0, 0);
+                assert_eq!(cell_background(&canvas, 0, 0), None);
+                marker.draw(&mut canvas, 0, 8);
+                assert_eq!(cell_background(&canvas, 0, 0), expected);
+                for column in 1..8 {
+                    assert_eq!(cell_background(&canvas, 0, column), None);
+                }
+                assert_eq!(canvas.row_text(0).trim_end(), "first");
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..32 {
+                        marker.draw(&mut canvas, 0, 8);
+                    }
+                });
+                assert_eq!(allocations, 0);
+            }
+            let search = highlight.frame(1, LineContext::Normal, true);
+            let mut canvas = Canvas::new(8, 1);
+            search.draw(&mut canvas, 0, 8);
+            for column in 0..8 {
+                assert_eq!(
+                    cell_background(&canvas, 0, column),
+                    faces::SEARCH_SELECTED_RESULT.bg
+                );
+            }
+        }
     }
 
     #[test]

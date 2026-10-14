@@ -544,3 +544,14 @@ modeline for entry previews and narrow above-content link companions.
 Acceptance restores the ordinary header; shared frame rows
 preserve each window's own chrome. The shared policy is documented in
 [[id:org:01a0f3ca-75e6-7fef-932d-3b1426d31acf][drawing and input]].
+
+* Current-line marker
+:PROPERTIES:
+:ID: org:01a13b94-0c8a-7287-a2ab-6c4d35d8501c
+:ADDED: [2026-10-14 Wed 11:02]
+:END:
+Source contents use the shared first-cell current-line marker. Source and
+commit previews that request the marker use the same extent. Active search
+results and symbol-tree selections retain full-row backgrounds. Landing pulses
+carry the marker's extent to the shared compositor, preserving the first-cell
+underlay while fading the remaining span to its ordinary background.

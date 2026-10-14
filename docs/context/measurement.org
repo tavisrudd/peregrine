@@ -805,3 +805,12 @@ PTY checker separately verifies initial content occurrence queries, collection,
 validation and result transport, including command substitution and cleanup.
 These functional observations are not a physical input or SSH latency floor.
 Warm terminal writes and idle collection chrome retain allocation regressions.
+
+* Marker composition
+:PROPERTIES:
+:ID: org:01a13b94-0ca6-76c8-9f03-680d7568b987
+:ADDED: [2026-10-14 Wed 11:02]
+:END:
+The shared marker and landing-pulse regressions cover first-cell and full-row
+extent, inactive-window styling, narrow clipping and pulse spans crossing the
+cell boundary. Repeated warm marker and pulse composition allocate nothing.

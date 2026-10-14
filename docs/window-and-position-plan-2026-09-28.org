@@ -899,6 +899,13 @@ Zoom is per window, including when two windows display the same buffer.
   unused part of the upper modeline resizes a row boundary through the global
   =core/mouse-drag-mode-line= binding; filename cells retain their chrome command.
 
+- <<decision-header-marker-style>> User decision, 2026-10-14: headers have no
+  background fill by default, separating them visually from modelines in split
+  windows. Buffer current-line indicators color only the first displayed cell;
+  the real cursor shows point. Tree, picker and search-result selections retain
+  full-row styling. [[file:../notes/C563/index.org][Header and marker styling]] applies this through
+  shared faces, current-line extent and landing-pulse composition.
+
 - <<decision-divider-modeline-precedence>> User decision, 2026-10-14: vertical
   window dividers take precedence over modelines. A modeline stays within the
   area bounded by its vertical divider; the divider remains continuous and

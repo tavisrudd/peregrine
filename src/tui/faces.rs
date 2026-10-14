@@ -372,8 +372,8 @@ faces! {
     MODELINE_ICON_ELISP "mode-line-icon-elisp" = fg(157, 116, 198);
     /// Every other mode's icon in the mode line.
     MODELINE_ICON_OTHER "mode-line-icon-other" = fg(164, 164, 164);
-    /// The breadcrumb header band.
-    HEADER "header-line" = bg(17, 17, 17);
+    /// The breadcrumb header, unfilled by default.
+    HEADER "header-line" = FaceStyle::plain();
     /// A companion header while its window has keyboard focus.
     HEADER_ACTIVE "header-line-active" = attrs(Face::BOLD);
     /// The selected companion row while its window has keyboard focus.
@@ -392,9 +392,9 @@ faces! {
     FILE_PICKER_DIRECTORY_FAR "file-picker-directory-far" = fg(163, 163, 163);
     /// Directories further out in a file picker path.
     FILE_PICKER_DIRECTORY_DISTANT "file-picker-directory-distant" = fg(154, 154, 154);
-    /// The current line's background.
+    /// The current-line marker and selected tree row background.
     SELECTED_LINE "hl-line" = bg(38, 38, 38);
-    /// The current line and tree selection of every unselected window.
+    /// The current-line marker and tree selection of every unselected window.
     SELECTED_LINE_INACTIVE "hl-line-inactive" = bg(30, 30, 30);
     /// The background under a hovered link; the link keeps its foreground.
     LINK_HOVER "link-hover" = bg(64, 61, 57);

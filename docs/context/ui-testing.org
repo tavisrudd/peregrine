@@ -648,3 +648,16 @@ choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org
 
 The link preview observer also accepts =--short= to check right-hand content
 at 100 and 180 columns with ten rows, scrolling and resizing to top placement.
+
+* Header and marker checks
+:PROPERTIES:
+:ID: org:01a13b94-0c98-7673-b72f-6352d23aaba0
+:ADDED: [2026-10-14 Wed 11:02]
+:END:
+Header styling checks inspect the actual cell backgrounds and real cursor in
+Org, Markdown, source and generated buffers at desktop and phone widths. The
+current-line background occupies only cell zero of an ordinary selected row,
+including inactive split windows. Tree and active search selections retain a
+full-row background. Pulse tests cover spans crossing and following cell one,
+with zero-allocation warm composition. The completed-frame observer recognizes
+current-line color on the first cell rather than requiring a full colored row.

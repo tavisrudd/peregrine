@@ -100,7 +100,7 @@ fn current_line_highlight_starts_after_navigation_and_stays_off_in_preview() {
 }
 
 /// Org, Markdown, `*log*` and `*help*` draw point's row through the one
-/// highlight: the whole content width takes the line face, the row's
+/// highlight: the first content cell takes the line face, the row's
 /// text is unchanged, and a search swaps in the document search face.
 #[test]
 fn every_document_buffer_draws_one_current_line() {
@@ -144,13 +144,12 @@ fn every_document_buffer_draws_one_current_line() {
         let frame = draw(&mut app);
         let row = y(&app);
         assert_eq!(frame.row_text(row), before, "{path}: text unchanged");
-        for x in [0, width - 2] {
-            assert_eq!(
-                cell_background(&frame, row, x),
-                crate::tui::faces::SELECTED_LINE.bg,
-                "{path}: column {x}"
-            );
-        }
+        assert_eq!(
+            cell_background(&frame, row, 0),
+            crate::tui::faces::SELECTED_LINE.bg
+        );
+        assert_eq!(cell_background(&frame, row, 1), None, "{path}");
+        assert_eq!(cell_background(&frame, row, width - 2), None, "{path}");
         assert_eq!(cell_background(&frame, row, width - 1), None, "{path}");
         app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
         assert!(app.search().is_some(), "{path}");
@@ -159,6 +158,10 @@ fn every_document_buffer_draws_one_current_line() {
             cell_background(&frame, y(&app), 0),
             crate::tui::faces::SEARCH_SELECTED_RESULT.bg,
             "{path}: searching"
+        );
+        assert_eq!(
+            cell_background(&frame, y(&app), width - 2),
+            crate::tui::faces::SEARCH_SELECTED_RESULT.bg
         );
     }
 }
