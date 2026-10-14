@@ -417,3 +417,5 @@ impl App {
         }
     }
 }
+
+impl super::point_information::PointInformation for App {}

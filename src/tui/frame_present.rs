@@ -155,6 +155,9 @@ pub(super) fn present(
             .as_ref()
             .and_then(SourceView::echo_message),
         document: navigation.app.echo_message.as_deref(),
+        point_information: frame
+            .point_information
+            .echo(super::point_information::target(navigation)),
         overlay_menu_active: menu_active,
     };
     let prompt = frame_echo::PromptDisplay {

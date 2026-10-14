@@ -950,6 +950,13 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   =Content-Length= codec rather than an LSP crate. On a warm instance a lookup
   answers in a few milliseconds; the first one after opening a large file can
   take about a second while the server analyses it.
+  Compact point information uses the same connection, document synchronization
+  and UTF-8/UTF-16 position conversion for =textDocument/hover=. Hover has a
+  two-second request budget. The worker bounds markup scanning, keeps a concise
+  code signature and sanitizes controls; full Markdown prose is not echoed.
+  An exact sent document version guards hover admission independently of the
+  UI's point and resource proof. Rust requires an already warm =ra-multiplex=
+  workspace, as definition lookup does; opening a viewer does not start indexing.
 - The picker takes the symbol at point using =MajorMode::symbol_char= (the
   mode's extra symbol characters: =-= and friends for Emacs Lisp, =$= for
   JavaScript and TypeScript), and passes the buffer's text and point's byte in

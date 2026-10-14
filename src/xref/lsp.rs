@@ -36,6 +36,8 @@ const INITIALIZE_BUDGET: Duration = Duration::from_secs(2);
 /// How long a definition request may take. The first request after a file
 /// opens can wait for the server to analyse it.
 const DEFINITION_BUDGET: Duration = Duration::from_secs(3);
+/// A compact echo hint has a shorter budget than an explicit definition jump.
+const HOVER_BUDGET: Duration = Duration::from_secs(2);
 /// How long a launcher's readiness check may take.
 const PROBE_BUDGET: Duration = Duration::from_secs(1);
 /// How long a root with no warm server is not probed again.
@@ -44,6 +46,8 @@ const NOT_SERVING_RETRY: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(20);
 /// A target file larger than this is not read for its snippet.
 const SNIPPET_FILE_LIMIT: u64 = 4 << 20;
+const HOVER_SOURCE_LIMIT: usize = 16 << 10;
+const HOVER_LABEL_LIMIT: usize = 180;
 
 /// What a mode tells the backend about its language server.
 pub(crate) struct LanguageServer {
@@ -165,6 +169,35 @@ fn locate(search: Search, query: &XrefQuery, permit: &WorkerPermit) -> Result<An
     })
 }
 
+/// Compact point information from the same warm connection used by xref.
+/// A missing or cold server and an empty response leave the frame echo alone.
+pub(crate) fn hover(
+    mode: &'static MajorMode,
+    root: &Path,
+    origin: &Path,
+    source: &[u8],
+    point: usize,
+    permit: &WorkerPermit,
+) -> Result<Option<String>, String> {
+    permit.check()?;
+    let Some(server) = mode.language_server() else {
+        return Ok(None);
+    };
+    let Ok(text) = std::str::from_utf8(source) else {
+        return Ok(None);
+    };
+    if !text.is_char_boundary(point) {
+        return Ok(None);
+    }
+    let Some(session) = session(server, root, permit) else {
+        permit.check()?;
+        return Ok(None);
+    };
+    let answer = session.hover(server, origin, text, point, permit);
+    permit.check()?;
+    Ok(answer)
+}
+
 /// Live connections by project root and language.
 type Sessions = HashMap<(PathBuf, &'static str), Arc<Session>>;
 
@@ -173,6 +206,19 @@ static SESSIONS: Mutex<Option<Sessions>> = Mutex::new(None);
 /// When each root was last found to have no warm server.
 static NOT_SERVING: Mutex<Option<HashMap<(PathBuf, &'static str), Instant>>> = Mutex::new(None);
 
+fn live_session(key: &(PathBuf, &'static str)) -> Option<Arc<Session>> {
+    let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let sessions = sessions.get_or_insert_with(HashMap::new);
+    match sessions.get(key) {
+        Some(session) if session.alive() => Some(Arc::clone(session)),
+        Some(_) => {
+            sessions.remove(key);
+            None
+        }
+        None => None,
+    }
+}
+
 /// The live connection for `root`, made if a server is warm for it.
 fn session(
     server: &'static LanguageServer,
@@ -180,34 +226,35 @@ fn session(
     permit: &WorkerPermit,
 ) -> Option<Arc<Session>> {
     let key = (root.to_owned(), server.language_id);
-    {
-        let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
-        let sessions = sessions.get_or_insert_with(HashMap::new);
-        match sessions.get(&key) {
-            Some(session) if session.alive() => return Some(Arc::clone(session)),
-            Some(_) => {
-                sessions.remove(&key);
-            }
-            None => {}
-        }
+    if let Some(session) = live_session(&key) {
+        return Some(session);
     }
+    // Cold starts are rare and run only on workers. Keep this lock through
+    // publication so two requests cannot initialize separate clients for the
+    // same root. Warm clients still use the fast lookup above.
+    let mut idle = NOT_SERVING.lock().unwrap_or_else(PoisonError::into_inner);
+    permit.check().ok()?;
+    if let Some(session) = live_session(&key) {
+        return Some(session);
+    }
+    let idle = idle.get_or_insert_with(HashMap::new);
+    if idle
+        .get(&key)
+        .is_some_and(|checked| checked.elapsed() < NOT_SERVING_RETRY)
     {
-        let mut idle = NOT_SERVING.lock().unwrap_or_else(PoisonError::into_inner);
-        let idle = idle.get_or_insert_with(HashMap::new);
-        if idle
-            .get(&key)
-            .is_some_and(|checked| checked.elapsed() < NOT_SERVING_RETRY)
-        {
-            return None;
-        }
-        if !server.launcher.serving(root, permit) {
+        return None;
+    }
+    if !server.launcher.serving(root, permit) {
+        if permit.check().is_ok() {
             idle.insert(key, Instant::now());
-            return None;
         }
-        idle.remove(&key);
+        return None;
     }
+    permit.check().ok()?;
+    idle.remove(&key);
     let (child, stdin, stdout) = ServiceChild::spawn(&mut server.launcher.command()).ok()?;
     let session = Session::start(Some(child), stdin, stdout, root, permit)?;
+    permit.check().ok()?;
     SESSIONS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -355,14 +402,14 @@ impl Session {
 
     /// Opens `path` with `text` in the server, or sends the new text if it
     /// changed since it was last sent.
-    fn sync(&self, server: &LanguageServer, path: &Path, text: &str) -> String {
+    fn sync(&self, server: &LanguageServer, path: &Path, text: &str) -> (String, i64) {
         let uri = file_uri(path);
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         text.hash(&mut hasher);
         let hash = hasher.finish();
         let mut opened = self.opened.lock().unwrap_or_else(PoisonError::into_inner);
-        match opened.get(&uri).copied() {
-            Some((_, sent)) if sent == hash => {}
+        let version = match opened.get(&uri).copied() {
+            Some((version, sent)) if sent == hash => version,
             Some((version, _)) => {
                 opened.insert(uri.clone(), (version + 1, hash));
                 self.notify(
@@ -372,6 +419,7 @@ impl Session {
                         "contentChanges": [{"text": text}],
                     }),
                 );
+                version + 1
             }
             None => {
                 opened.insert(uri.clone(), (1, hash));
@@ -384,9 +432,10 @@ impl Session {
                         "text": text,
                     }}),
                 );
+                1
             }
-        }
-        uri
+        };
+        (uri, version)
     }
 
     /// The (path, 1-based line, start column in the server's unit) of each
@@ -401,7 +450,7 @@ impl Session {
         point: usize,
         permit: &WorkerPermit,
     ) -> Option<Vec<(PathBuf, usize, usize)>> {
-        let uri = self.sync(server, path, text);
+        let (uri, _) = self.sync(server, path, text);
         let (line, character) = position(text, point, self.encoding)?;
         let mut params = json!({
             "textDocument": {"uri": uri},
@@ -417,6 +466,112 @@ impl Session {
         let reply = self.request(method, params, DEFINITION_BUDGET, permit)?;
         Some(definition_targets(reply.get("result")?))
     }
+
+    fn hover(
+        &self,
+        server: &LanguageServer,
+        path: &Path,
+        text: &str,
+        point: usize,
+        permit: &WorkerPermit,
+    ) -> Option<String> {
+        let (uri, version) = self.sync(server, path, text);
+        let (line, character) = position(text, point, self.encoding)?;
+        let reply = self.request(
+            "textDocument/hover",
+            json!({
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            }),
+            HOVER_BUDGET,
+            permit,
+        )?;
+        // Another request can sync the same URI while this one is in flight.
+        // A hover has no document-version field, so never publish a reply
+        // after our sent version was superseded, even if bytes later match.
+        if self
+            .opened
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&uri)
+            .is_none_or(|(current, _)| *current != version)
+        {
+            return None;
+        }
+        compact_hover(reply.get("result")?)
+    }
+}
+
+/// LSP Hover contents may be markup, marked strings or a list of either.
+/// Prefer the first code signature; prose and full documentation stay out of
+/// the single-row echo. All scanning and output are bounded on the worker.
+fn compact_hover(result: &Value) -> Option<String> {
+    let contents = result.get("contents").unwrap_or(result);
+    let items = contents
+        .as_array()
+        .map_or(std::slice::from_ref(contents), Vec::as_slice);
+    for item in items.iter().take(8) {
+        let text = item
+            .as_str()
+            .or_else(|| item.get("value").and_then(Value::as_str));
+        if let Some(text) = text {
+            if let Some(line) = hover_line(text, true) {
+                return Some(line);
+            }
+            if item.get("language").is_some() {
+                if let Some(line) = hover_line(text, false) {
+                    return Some(line);
+                }
+            }
+        }
+    }
+    for item in items.iter().take(8) {
+        if item.is_string() || item.get("kind").and_then(Value::as_str) == Some("plaintext") {
+            let text = item
+                .as_str()
+                .or_else(|| item.get("value").and_then(Value::as_str));
+            if let Some(line) = text.and_then(|text| hover_line(text, false)) {
+                return Some(line);
+            }
+        }
+    }
+    None
+}
+
+fn hover_line(text: &str, code_only: bool) -> Option<String> {
+    let mut end = text.len().min(HOVER_SOURCE_LIMIT);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut fenced = false;
+    for line in text[..end].lines().take(64) {
+        let line = line.trim();
+        if line.starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if code_only != fenced
+            || line.is_empty()
+            || line.starts_with("//")
+            || line.starts_with("/*")
+            || line.starts_with("---")
+            || line.starts_with("# ")
+            || line.starts_with('>')
+        {
+            continue;
+        }
+        let clean = ov_text::sanitize_label(line);
+        let mut chars = clean.chars();
+        let mut line: String = chars.by_ref().take(HOVER_LABEL_LIMIT).collect();
+        if chars.next().is_some() {
+            line.pop();
+            line.push('…');
+        }
+        if !line.is_empty() {
+            return Some(line);
+        }
+    }
+    None
 }
 
 /// Reads messages until the stream ends: responses go to their waiting
@@ -611,6 +766,68 @@ mod tests {
     use super::*;
     use std::os::unix::net::UnixStream;
 
+    struct CancelledProbe;
+
+    static PROBE_ENTERED: Mutex<Option<mpsc::Sender<()>>> = Mutex::new(None);
+    static PROBE_RELEASE: Mutex<Option<mpsc::Receiver<()>>> = Mutex::new(None);
+    static PROBE_CALLS: AtomicU64 = AtomicU64::new(0);
+
+    impl Launcher for CancelledProbe {
+        fn command(&self) -> Command {
+            panic!("a failed readiness probe must not launch a client")
+        }
+
+        fn serving(&self, _root: &Path, _permit: &WorkerPermit) -> bool {
+            PROBE_CALLS.fetch_add(1, Ordering::Relaxed);
+            if let Some(entered) = PROBE_ENTERED.lock().unwrap().take() {
+                entered.send(()).unwrap();
+                PROBE_RELEASE
+                    .lock()
+                    .unwrap()
+                    .take()
+                    .unwrap()
+                    .recv()
+                    .unwrap();
+            }
+            false
+        }
+    }
+
+    #[test]
+    fn cancelled_readiness_probe_does_not_cache_a_negative_result() {
+        static LAUNCHER: CancelledProbe = CancelledProbe;
+        static SERVER: LanguageServer = LanguageServer {
+            language_id: "cancelled-probe-fixture",
+            launcher: &LAUNCHER,
+        };
+        let root = PathBuf::from("/c556/cancelled-probe");
+        let key = (root.clone(), SERVER.language_id);
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        *PROBE_ENTERED.lock().unwrap() = Some(entered_tx);
+        *PROBE_RELEASE.lock().unwrap() = Some(release_rx);
+        PROBE_CALLS.store(0, Ordering::Relaxed);
+        let (done_tx, done_rx) = mpsc::channel();
+        let job = crate::worker::WorkerJob::spawn_service("Cancelled LSP probe", move |permit| {
+            done_tx
+                .send(session(&SERVER, &root, permit).is_none())
+                .unwrap();
+            Ok(())
+        });
+        entered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        drop(job);
+        release_tx.send(()).unwrap();
+        assert!(done_rx.recv_timeout(Duration::from_secs(2)).unwrap());
+        assert!(!NOT_SERVING
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|idle| idle.contains_key(&key)));
+        assert!(session(&SERVER, &key.0, &WorkerPermit::for_test()).is_none());
+        assert_eq!(PROBE_CALLS.load(Ordering::Relaxed), 2);
+        NOT_SERVING.lock().unwrap().as_mut().unwrap().remove(&key);
+    }
+
     #[test]
     fn multiplex_status_lists_instance_paths() {
         let status = "- Instance\n  pid: 1\n  server: \"rust-analyzer\" []\n  path: \"/home/u/src/a b\"\n  clients:\n- Instance\n  path: \"/srv/c\"\n";
@@ -677,9 +894,48 @@ mod tests {
         assert!(definition_targets(&Value::Null).is_empty());
     }
 
+    #[test]
+    fn compact_hover_prefers_a_sanitized_signature_across_lsp_shapes() {
+        let markdown = json!({"contents": {
+            "kind": "markdown",
+            "value": "Documentation first.\n\n```rust\n// implementation note\nlet index: usize\n```\n\nMore documentation."
+        }});
+        assert_eq!(
+            compact_hover(&markdown).as_deref(),
+            Some("let index: usize")
+        );
+        assert_eq!(
+            compact_hover(
+                &json!({"contents": {"kind": "markdown", "value": "Only documentation here."}})
+            ),
+            None,
+            "prose-only Markdown does not become type information"
+        );
+        let marked = json!({"contents": [
+            "A prose paragraph",
+            {"language": "rust", "value": "fn find(needle: &str) -> Option<usize>"}
+        ]});
+        assert_eq!(
+            compact_hover(&marked).as_deref(),
+            Some("fn find(needle: &str) -> Option<usize>"),
+            "a marked code value takes precedence over prose"
+        );
+        assert_eq!(
+            compact_hover(&json!({"contents": "let n: u8\u{1b}[31m"})).as_deref(),
+            Some("let n: u8?[31m")
+        );
+        assert_eq!(compact_hover(&json!({"contents": null})), None);
+        let long = "λ".repeat(HOVER_SOURCE_LIMIT);
+        let compact = compact_hover(&json!({"contents": long})).unwrap();
+        assert_eq!(compact.chars().count(), HOVER_LABEL_LIMIT);
+        assert!(compact.ends_with('…'));
+        let exact = "λ".repeat(HOVER_LABEL_LIMIT);
+        assert_eq!(compact_hover(&json!({"contents": exact})), Some(exact));
+    }
+
     /// A fake server on the other end of a socket: it answers `initialize`
     /// with `encoding`, asks for configuration once, and answers each
-    /// definition request with `answer`, recording what it received.
+    /// definition, reference or hover request with `answer`, recording input.
     fn fake_server(
         stream: UnixStream,
         encoding: &'static str,
@@ -694,7 +950,11 @@ mod tests {
                     Some("initialize") => {
                         Some(json!({"capabilities": {"positionEncoding": encoding}}))
                     }
-                    Some("textDocument/definition" | "textDocument/references") => {
+                    Some(
+                        "textDocument/definition"
+                        | "textDocument/references"
+                        | "textDocument/hover",
+                    ) => {
                         let ask = json!({"jsonrpc": "2.0", "id": 900, "method": "workspace/configuration", "params": {"items": [{}, {}]}});
                         write_message(&mut writer, &ask).unwrap();
                         Some(answer.clone())
@@ -793,6 +1053,155 @@ mod tests {
             seen[9].pointer("/params/textDocument/version"),
             Some(&json!(2))
         );
+    }
+
+    #[test]
+    fn a_hover_uses_the_same_session_document_and_utf16_position() {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let server = fake_server(
+            theirs,
+            "utf-16",
+            json!({"contents": {"kind": "markdown", "value": "```rust\nlet index: usize\n```\nLonger docs"}}),
+        );
+        let permit = WorkerPermit::for_test();
+        let session = Session::start(
+            None,
+            ours.try_clone().unwrap(),
+            ours.try_clone().unwrap(),
+            Path::new("/r"),
+            &permit,
+        )
+        .unwrap();
+        static RUST: LanguageServer = LanguageServer {
+            language_id: "rust",
+            launcher: &RaMultiplex,
+        };
+        let path = Path::new("/r/src/main.rs");
+        let text = "fn main() {\n    let λ𝄞 index: usize = 2;\n}\n";
+        let point = text.find("index").unwrap();
+        assert_eq!(
+            session.hover(&RUST, path, text, point, &permit).as_deref(),
+            Some("let index: usize")
+        );
+        assert_eq!(
+            session.hover(&RUST, path, text, point, &permit).as_deref(),
+            Some("let index: usize")
+        );
+        session.notify("exit", json!({}));
+        ours.shutdown(std::net::Shutdown::Write).unwrap();
+        let seen = server.join().unwrap();
+        let methods: Vec<_> = seen
+            .iter()
+            .filter_map(|message| message.get("method").and_then(Value::as_str))
+            .collect();
+        assert_eq!(
+            methods,
+            [
+                "initialize",
+                "initialized",
+                "textDocument/didOpen",
+                "textDocument/hover",
+                "textDocument/hover",
+                "exit",
+            ]
+        );
+        assert_eq!(
+            seen[3].pointer("/params/position"),
+            Some(&json!({"line": 1, "character": 12}))
+        );
+    }
+
+    #[test]
+    fn a_hover_reply_for_a_superseded_document_version_is_discarded() {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let (hover_sent, hover_seen) = mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let mut reader = BufReader::new(theirs.try_clone().unwrap());
+            let mut writer = theirs;
+            let mut delayed = None;
+            let mut delayed_once = false;
+            let mut changes = 0;
+            while let Ok(Some(message)) = read_message(&mut reader) {
+                let method = message.get("method").and_then(Value::as_str);
+                let reply = match method {
+                    Some("initialize") => Some(json!({"capabilities": {}})),
+                    Some("textDocument/hover") if !delayed_once => {
+                        delayed = message.get("id").cloned();
+                        delayed_once = true;
+                        hover_sent.send(()).unwrap();
+                        None
+                    }
+                    Some("textDocument/hover") => Some(json!({"contents": "let index: usize"})),
+                    _ => None,
+                };
+                if method == Some("textDocument/didChange") {
+                    changes += 1;
+                    if changes == 2 {
+                        let id = delayed.take().expect("the first hover is pending");
+                        write_message(
+                            &mut writer,
+                            &json!({"jsonrpc": "2.0", "id": id,
+                                "result": {"contents": "let stale: usize"}}),
+                        )
+                        .unwrap();
+                    }
+                }
+                if let (Some(result), Some(id)) = (reply, message.get("id")) {
+                    write_message(
+                        &mut writer,
+                        &json!({"jsonrpc": "2.0", "id": id, "result": result}),
+                    )
+                    .unwrap();
+                }
+                if method == Some("exit") {
+                    break;
+                }
+            }
+        });
+        let permit = WorkerPermit::for_test();
+        let session = Session::start(
+            None,
+            ours.try_clone().unwrap(),
+            ours.try_clone().unwrap(),
+            Path::new("/r"),
+            &permit,
+        )
+        .unwrap();
+        static RUST: LanguageServer = LanguageServer {
+            language_id: "rust",
+            launcher: &RaMultiplex,
+        };
+        let path = Path::new("/r/src/main.rs");
+        let first = "let index: usize = 1;\n";
+        let changed = "let index: usize = 2;\n";
+        let waiting = Arc::clone(&session);
+        let hover = std::thread::spawn(move || {
+            waiting.hover(&RUST, path, first, 4, &WorkerPermit::for_test())
+        });
+        hover_seen.recv_timeout(Duration::from_secs(2)).unwrap();
+        let (uri, changed_version) = session.sync(&RUST, path, changed);
+        assert_eq!(changed_version, 2);
+        let (restored_uri, restored_version) = session.sync(&RUST, path, first);
+        assert_eq!(restored_uri, uri);
+        assert_eq!(
+            restored_version, 3,
+            "restoring bytes still advances the version"
+        );
+        assert!(session
+            .opened
+            .lock()
+            .unwrap()
+            .get(&uri)
+            .is_some_and(|(version, _)| *version == restored_version));
+        assert_eq!(hover.join().unwrap(), None);
+        assert_eq!(
+            session.hover(&RUST, path, first, 4, &permit).as_deref(),
+            Some("let index: usize"),
+            "the current version still publishes a hover"
+        );
+        session.notify("exit", json!({}));
+        ours.shutdown(std::net::Shutdown::Write).unwrap();
+        server.join().unwrap();
     }
 
     #[test]

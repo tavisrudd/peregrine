@@ -1848,6 +1848,21 @@ LaTeX outlines include sections, labels, macros and environments. The new query-
 outlines support files up to 2 MiB. Other source files still open with bat highlighting.
 On a file without an outline, `t` and `M-t` say "No outline for this file" and open nothing.
 
+#### Type information at point
+
+In a live Rust source file, pausing on a symbol for half a second shows its
+available type or signature in the echo area, such as `let index: usize`.
+This uses the same warm rust-analyzer connection as LSP definition lookup:
+`ra-multiplex status` must list the file's project. Opening `ov` does not start
+a cold server or index the project. Unsupported modes and unavailable or empty
+hover responses keep ordinary echo behavior; unavailable information retries
+quietly after ten seconds.
+
+Moving point or changing windows cancels stale information. Prompts, notices
+and link hover take priority. The hint uses the shared echo row and fits its
+width; full hover documentation is omitted. Historical views do not request
+live language-server information.
+
 #### Header and modeline
 
 In source buffers, the header shows the current enclosing symbol and its parents,

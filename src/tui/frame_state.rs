@@ -20,6 +20,7 @@ pub(super) struct FrameRuntime {
     pub input: FrameInput,
     pub display: FrameDisplay,
     pub echo: FrameEcho,
+    pub point_information: super::point_information::Controller,
 }
 pub(super) struct FrameInput {
     pub overlay: Overlay,
@@ -1569,6 +1570,7 @@ impl FrameRuntime {
                 .then(|| navigation.mode_update_due())
                 .flatten(),
             self.input.overlay.due(),
+            self.point_information.due(),
         ]
         .into_iter()
         .flatten()
@@ -2123,6 +2125,7 @@ mod tests {
         let mut keymap = Keymap::document_defaults();
         keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         FrameRuntime {
+            point_information: Default::default(),
             selection: window::Frame::with_min_columns(FrameId(id), WindowId::FIRST, minimum),
             input: FrameInput {
                 overlay: Overlay::None,

@@ -547,6 +547,7 @@ pub(super) fn initialize<'a>(
         messages,
         file_monitor,
         frame: frame_state::FrameRuntime {
+            point_information: Default::default(),
             selection: input_frame,
             input: frame_state::FrameInput {
                 overlay,

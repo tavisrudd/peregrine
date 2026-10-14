@@ -460,6 +460,7 @@ fn ordinary_echo_sources() -> crate::tui::frame_echo::EchoSources<'static> {
         other_hover: Some("parked hover"),
         source: Some("source echo"),
         document: Some("document echo"),
+        point_information: Some("let index: usize"),
         overlay_menu_active: false,
     }
 }
@@ -490,6 +491,7 @@ fn composed_frame_echo_preserves_overlay_and_view_priority() {
         "parked hover",
         "source echo",
         "document echo",
+        "let index: usize",
         "position",
     ] {
         echo.paint(&mut frame, rect, now, sources, empty_prompt());
@@ -499,6 +501,7 @@ fn composed_frame_echo_preserves_overlay_and_view_priority() {
             "parked hover" => sources.other_hover = None,
             "source echo" => sources.source = None,
             "document echo" => sources.document = None,
+            "let index: usize" => sources.point_information = None,
             _ => {}
         }
     }
@@ -511,6 +514,92 @@ fn composed_frame_echo_preserves_overlay_and_view_priority() {
         echo.paint(&mut frame, rect, now, sources, empty_prompt());
         assert_eq!(frame.row_text(2).trim_end(), expected);
     }
+}
+
+#[test]
+fn point_information_fits_the_phone_echo_row_as_unicode_text() {
+    use crate::tui::frame_echo::{EchoSources, OverlayEcho};
+
+    let now = Instant::now();
+    let mut echo = composed_echo(now);
+    echo.notice = None;
+    echo.position_notice = None;
+    let sources = EchoSources {
+        overlay: OverlayEcho::Ordinary,
+        other_hover: None,
+        source: None,
+        document: None,
+        point_information: Some(
+            "let café: Result<λ, Error> = compute_value(); with additional details",
+        ),
+        overlay_menu_active: false,
+    };
+    let mut frame = Canvas::new(54, 3);
+    let rect = canvas::Rect {
+        x: 0,
+        y: 2,
+        width: 54,
+        height: 1,
+    };
+
+    echo.paint(&mut frame, rect, now, sources, empty_prompt());
+
+    let row = ov_text::strip_ansi(&frame.row_text(2));
+    let visible = row.trim_end();
+    assert!(visible.starts_with("let café: Result<λ, Error>"));
+    assert!(
+        visible.ends_with('…'),
+        "the long signature is elided: {visible:?}"
+    );
+    assert!(unicode_width::UnicodeWidthStr::width(visible) <= 54);
+}
+
+#[test]
+fn point_information_yields_to_query_prefix_and_exclusive_overlay() {
+    use crate::tui::{faces, frame_echo::OverlayEcho};
+
+    let now = Instant::now();
+    let mut echo = composed_echo(now);
+    echo.notice = None;
+    echo.position_notice = None;
+    let mut sources = ordinary_echo_sources();
+    sources.other_hover = None;
+    sources.source = None;
+    sources.document = None;
+    let mut frame = Canvas::new(54, 3);
+    let rect = canvas::Rect {
+        x: 0,
+        y: 2,
+        width: 54,
+        height: 1,
+    };
+
+    let mut prompt = empty_prompt();
+    prompt.prompt = Some(crate::tui::window::MinibufferPrompt {
+        label: "Find: ",
+        query: "café",
+        cursor_byte: "café".len(),
+        label_face: faces::DIRECTORY_SEARCH_PROMPT,
+        suppressed_attrs: 0,
+    });
+    echo.paint(&mut frame, rect, now, sources, prompt);
+    let row = ov_text::strip_ansi(&frame.row_text(2));
+    assert!(row.contains("Find: café"));
+    assert!(!row.contains("let index: usize"));
+
+    prompt.prompt = None;
+    prompt.prefix_footer = Some("C-x (1 of 2) [C-h help]");
+    echo.paint(&mut frame, rect, now, sources, prompt);
+    let row = ov_text::strip_ansi(&frame.row_text(2));
+    assert!(row.contains("C-x (1 of 2)"));
+    assert!(!row.contains("let index: usize"));
+
+    prompt.prefix_footer = None;
+    sources.overlay = OverlayEcho::Exclusive(Some("picker message"));
+    echo.paint(&mut frame, rect, now, sources, prompt);
+    let row = ov_text::strip_ansi(&frame.row_text(2));
+    assert!(row.contains("picker message"));
+    assert!(!row.contains("let index: usize"));
 }
 
 #[test]

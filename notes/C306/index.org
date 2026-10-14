@@ -142,6 +142,13 @@ same snapshot + declaration ranges -> exact locations -> guarded xref UI
 loaded source snapshot -> shared query traversal -> generic outline builder
 #+end_example
 
+[[file:../C556/index.org][Type information at point]] borrows exact literal source
+facts from a mode view. The frame owns its idle request, cancellable worker and
+compact reply; the existing echo painter borrows that reply below notices and
+link hover. Closing or replacing the frame drops the job. The LSP session
+retains its existing shared connection and document version authority; a hover
+can publish only for the exact version sent with its request.
+
 The session registry is the sole authority for generational BufferIds, runtime
 identities, canonical resource membership and live attachments. A provider's
 noncopyable lease moves between UI and worker ownership. Admission checks the
@@ -175,6 +182,7 @@ derived-content updates instead preserve the installed runtime and loaded host.
 | Standalone picker policy and validation request          | WindowState's optional picker invocation        | Exact window/runtime, collection and query/focus authority gate completion; teardown cancels its worker.            |
 | Picker startup location and candidate                    | Entry window                                    | Worker preparation stamps coordinates; query edits, movement and disposal revoke preview and acceptance intent.     |
 | Zoxide menu and suspended caller                         | Frame overlay with initiating WindowRef         | Guards reject stale work; cancellation restores caller. Standalone policy and collection stay on the window.        |
+| Idle type-information request and compact reply          | FrameRuntime                                    | Captured WindowRef, runtime and literal resource/point guard publication; motion, replacement and closure cancel work. |
 | Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                    | Input, display and echo state belong to the explicit frame.                                                         |
 | Prefix menu text, measured layout, page and help state   | FrameDisplay                                    | Keymap generation, WindowRef, dimensions and faces invalidate the cache; cancellation revokes panel eligibility.    |
 | Pending file-link resolution and editor handoff          | Navigation through its owned OpenJob            | Immutable window/runtime/content guards admit effects; input, replacement and close cancel owned work.              |

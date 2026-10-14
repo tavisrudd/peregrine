@@ -244,6 +244,14 @@ separate allocation cost. Source-worker lifecycle regressions live in
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- Source windows expose borrowed point-information facts through their major
+  mode's language-server capability. The fact requires a retained validated
+  literal point in the current physical source snapshot; it never guesses a
+  column or uses the coarse line-start fallback. Rust supports compact type
+  information in the echo area after 500 ms at point. Whitespace, native
+  queries, tree focus, historical snapshots and unsupported modes supply no
+  fact. The generic frame controller owns requests and echo publication.
+
 - Source layout requests use the frame's =ResponsivePolicy=, with an explicit
   zero-body minimum for contents and one for tree focus. Native outline capacity
   retains =(height-3)/2= with saturating subtraction; line matches use their

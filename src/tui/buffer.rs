@@ -376,6 +376,7 @@ pub(super) trait PreviewDemand: Highlighting {
 /// Everything a picker preview asks of a view.
 pub(super) trait PreviewView:
     StyledRows
+    + super::point_information::PointInformation
     + PickerPanel
     + Fit
     + LandOnMark
@@ -388,6 +389,7 @@ pub(super) trait PreviewView:
 
 impl<
         T: StyledRows
+            + super::point_information::PointInformation
             + PickerPanel
             + Fit
             + LandOnMark

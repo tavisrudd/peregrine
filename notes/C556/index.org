@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C556
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request after C555: eldoc/lsp-ui style symbol type information in the echo area, starting with Rust; follow the existing Emacs presentation.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13890-d20c-7714-a264-2903e66cd767
 :ADDED: [2026-10-13 Tue 20:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 21:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C556 — Show Rust type information at point in the echo area
 #+date: 2026-10-13
@@ -19,6 +24,11 @@
 :ID: org:01a13890-d20c-7714-a264-29024f38a462
 :ADDED: [2026-10-13 Tue 20:59]
 :END:
+Live Rust source windows show a compact type or signature after point settles
+for half a second, using the existing warm LSP session and shared echo row.
+The frame owns one debounced, cancellable request; movement stays independent
+of server readiness. Unsupported and unavailable servers leave normal echo
+behavior intact. Rust is the initial supported language.
 
 The user requests eldoc/LSP-UI style type information in the echo area for
 the symbol at point, starting with Rust, immediately after
@@ -44,6 +54,10 @@ routed source, navigation, background and drawing context. Reuse the existing
 LSP connection, worker permit and echo painter. No second server, per-language
 painter or synchronous hover request in the input loop.
 
+The user explicitly requires movement to remain unblocked, with debouncing and
+coalescing. Type-information readiness must never hold a frame or delay a
+movement command; only stable point starts work, and superseded work is cancelled.
+
 Gate: after point settles on an available Rust symbol, show its compact type
 or signature in the echo row with existing theme faces and width fitting.
 Point movement, buffer/window replacement and newer requests revoke stale
@@ -53,10 +67,15 @@ usable. Idle polling is allocation-free, and rapid motion coalesces requests.
 Rust language support comes from the mode capability, with a generic route
 for future supported languages.
 
-* TODO Show Rust type information at point in the echo area
+* DONE Show Rust type information at point in the echo area
 :PROPERTIES:
 :ID: org:01a13890-d20c-7714-a264-290064565adc
 :ADDED: [2026-10-13 Tue 20:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 21:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 
 Read the user's running Emacs eldoc implementation and Rust hover response,
@@ -72,3 +91,68 @@ priority, Unicode source positions and phone-width fitting. Run the standard
 checks, real-terminal color/text and opened screenshot checks at 100 and 54,
 and a retained affected-path comparison with an A/A null. Document actual
 server availability requirements and any limits.
+
+
+The implementation uses borrowed exact source-point facts and one frame-owned
+request; it adds no source parser, server connection or echo painter. Warm
+reconciliation compares window/runtime identity and the literal snapshot/byte,
+with cached UTF-8 validity and a bounded line-index check. Path copying,
+project discovery, source position conversion and hover parsing happen only
+after the idle deadline, with blocking work on the existing worker. One extra
+borrowed source-fact check at echo composition prevents stale text after input
+moves point later in the same loop turn. Measure that warm cost separately from
+necessary server latency; no speedup is expected.
+
+
+The LSP adapter accepts the protocol's Hover contents forms and uses the
+existing document position encoding and connection. The
+[[https://raw.githubusercontent.com/microsoft/language-server-protocol/gh-pages/_specifications/lsp/3.17/language/hover.md][official Hover contract]] supplies the response shapes; compact rendering
+follows the observed Emacs signature behavior. Concurrent lookups are guarded
+by the exact document version sent with hover, so an intervening update and
+restoration of the original bytes cannot admit a stale answer.
+
+Controlled-server terminal checks pass at widths 100 and 54 for compact types,
+Unicode UTF-16 positions, prompt priority, split focus, delayed stale replies,
+rapid-motion coalescing and cold-server fallback. A long type fits the phone
+echo row with elision, and full Markdown documentation remains absent. Opened
+private-terminal screenshots verify both widths. These are protocol and UI
+correctness checks; their idle-to-frame timings include the configured delay,
+initialization and observer scheduling.
+
+
+A real already warm rust-analyzer also passes: opening the live Rust =index=
+binding in [[file-rev:aa8671d6:src/pick.rs][the picker implementation]] produces =let index: usize= in the echo
+row. Its existing Emacs client and server remain connected after the private
+viewer closes. No cold server was started or editor state changed.
+
+
+Regressions cover exact source facts and allocation-free idle polling through
+a real loaded Rust view, debounce and stale point/window/resource rejection,
+empty-answer retry scheduling, Unicode positions, signature sanitization and
+elision, echo priority and phone-width fitting. A controlled LSP exchange
+proves that document version changes invalidate hover even if the original
+bytes are restored before the answer arrives. Formatting, workspace tests and
+warnings-denied all-target Clippy pass on the combined implementation.
+
+The retained comparison against =aa8671d6= passes output and scroll parity at
+widths 100 and 54. Warm source-scroll medians remain 24–31 microseconds;
+print instruction differences stay within the control/layout spread. Picker
+key and preview timings overlap the A/A noise, so this establishes no clear
+regression rather than a speedup. The measured UI paths are unchanged by the
+final worker-only connection-startup guard; canceled-probe cache behavior has separate deterministic regression coverage.
+Independent review verifies that the existing cold-start lock spans client
+initialization and publication, with a second live-session lookup after lock
+acquisition. Warm lookups bypass that lock; different cold roots serialize only
+on workers, within the existing probe and initialization budgets.
+
+Movement never waits for type readiness or joins a canceled worker. In the
+delayed-server terminal fixture, rapid movement produces only the final stable
+requests and never publishes an old symbol's type. An empty answer retries
+after ten seconds rather than leaving an expired deadline in the input loop.
+
+A final terminal cancellation check holds the first readiness probe, moves
+point, and verifies that the worker kills the held child. The next stable
+symbol receives its warm type after about 575 ms, including the 500 ms idle
+delay, rather than the unavailable-server cooldown. Two status probes produce
+one client initialization; the opened screenshot confirms the new symbol's
+type. All owned terminal processes are stopped.

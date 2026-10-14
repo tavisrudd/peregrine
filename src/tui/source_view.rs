@@ -6219,6 +6219,44 @@ impl buffer::StorePoint for SourceView {
     }
 }
 
+impl super::point_information::PointInformation for SourceView {
+    fn point_information(&self) -> Option<super::point_information::Source<'_>> {
+        self.major_mode.language_server()?;
+        if self.input_mode().is_some() || self.tree_only() {
+            return None;
+        }
+        let position = self.point_position.as_ref().filter(|position| {
+            position.belongs_to(&self.buffer.resource)
+                && self
+                    .buffer
+                    .line_starts
+                    .partition_point(|start| *start <= position.byte())
+                    .max(1)
+                    == self.point
+        })?;
+        let resource = position.resource();
+        if resource.revision.is_some() {
+            return None;
+        }
+        let path = resource.backing_path.as_deref()?;
+        if resource
+            .text()
+            .ok()?
+            .get(position.byte()..)?
+            .chars()
+            .next()?
+            .is_whitespace()
+        {
+            return None;
+        }
+        Some(super::point_information::Source {
+            mode: self.major_mode,
+            path,
+            position,
+        })
+    }
+}
+
 impl buffer::StyledRows for SourceView {
     fn geometry_pending(&self) -> bool {
         self.projection_job.is_some()

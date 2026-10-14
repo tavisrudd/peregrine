@@ -38,6 +38,7 @@ pub(super) struct EchoSources<'a> {
     pub other_hover: Option<&'a str>,
     pub source: Option<&'a str>,
     pub document: Option<&'a str>,
+    pub point_information: Option<&'a str>,
     pub overlay_menu_active: bool,
 }
 
@@ -72,6 +73,9 @@ impl FrameEcho {
                 .or(sources.other_hover)
                 .or(sources.source)
                 .or(sources.document)
+                .or(sources
+                    .point_information
+                    .filter(|_| prompt.prompt.is_none()))
                 .or(position_visible.then_some(self.position.as_str())),
         }
         .or(notice);

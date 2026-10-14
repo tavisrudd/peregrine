@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs
+#+routes: src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -73,6 +73,19 @@ there is no detached editor-link waiter or synchronous UI fallback.
 :ID:       org:01a0f3ca-737e-7fe5-9374-1ad6ed99f93f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+
+Point-information requests use one cancellable =WorkerJob::spawn_waking= owned
+by the initiating frame. Immutable point and resource facts are captured before
+worker-side project-root discovery; hover reuses the existing LSP session and
+its bounded initialization, status probe and request deadlines. Dropping the job
+cancels the request through the existing =$/cancelRequest= route. UI publication
+revalidates window, interpretation and literal source identity. Concurrent
+requests cannot admit a hover for a replaced server document: the shared session
+checks its exact sent document version after the reply, including changes that
+restore earlier bytes. The document-version mutex is released before waiting
+for a hover reply. Connection initialization is serialized on the existing
+cold-start mutex, entirely on workers; warm connection lookups bypass it.
+Canceled probes do not populate the unavailable-server cooldown.
 - =src/tui/file_picker/release.rs=: a shared lifetime ticket fences a project
   picker's storage and every scan generation. Destruction runs before final
   page release on a finite worker; cancellation never skips that disposal.

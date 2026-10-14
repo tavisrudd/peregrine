@@ -111,6 +111,7 @@ mod pulse;
 #[cfg(test)]
 use pulse::draw_link_pulse;
 use pulse::LinkPulse;
+mod point_information;
 mod position_notice;
 mod preparation;
 mod presenter;
@@ -4221,6 +4222,20 @@ fn run_core(
         // The other windows' reflows land here too, so a frame held for
         // their geometry is released without waiting for input.
         if runtime.poll_other_window_geometry() {
+            runtime.frame.display.redraw = true;
+        }
+        let point_target = runtime
+            .frame
+            .input
+            .overlay
+            .is_none()
+            .then(|| point_information::target(&runtime.navigation))
+            .flatten();
+        if runtime
+            .frame
+            .point_information
+            .poll(point_target, Instant::now())
+        {
             runtime.frame.display.redraw = true;
         }
         let diagnostics = runtime.navigation.source_view.as_ref().map_or_else(
