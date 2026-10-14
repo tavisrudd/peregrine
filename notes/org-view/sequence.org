@@ -115,6 +115,7 @@ parked ownership redesigns retain their current status.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C555/index.org][C555]] — Apply theme changes to every split window (user-selected next after C553).
 - [[file:../C172/index.org][C172]] — Cache matchers and search prompts.
 - [[file:../C546/index.org][C546]] — Shared completion list and layered maps.
 - [[file:../C152/index.org][C152]] — Shared file-picker row drawing.

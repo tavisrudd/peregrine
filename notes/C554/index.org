@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C554
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C553 terminal validation observed a blank peer when mouse input preceded the C-x o focus frame; settled clicks and shared ownership regression pass, so the queued boundary needs separate investigation
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a1386c-e93a-70dd-8eb9-837c4d01b8ed
+:ADDED: [2026-10-13 Tue 20:20]
+:END:
+#+title: C554 — Audit queued focus and filename-click admission
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1386c-e93a-70dd-8eb9-837bb86c1c5b
+:ADDED: [2026-10-13 Tue 20:20]
+:END:
+During [[file:../C553/index.org][default directory-picker validation]], a
+private-terminal run queued a filename click immediately after =C-x o=,
+without waiting for its new focus frame. The resulting directory view showed
+a blank peer, and cancellation did not restore its painted content. Waiting
+for the actual focus styling before clicking preserves both panes. The
+focused ownership regression also passes. A complete-frame burst sends C-x o and the filename press/release in one
+PTY write. Clean retained control dfb3fdbe61b3 and the C553 candidate each
+reproduce one remaining body/modeline after cancellation in three attempts.
+The defect predates the C553 routing change. This observation does not yet
+prove attachment loss rather than painting or isolate the precise admission
+owner; the investigation remains open.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1386c-e93a-70dd-8eb9-837a9e5749b1
+:ADDED: [2026-10-13 Tue 20:20]
+:END:
+Allowed paths: existing input/presentation observers and focused frame
+focus/replay/navigation regressions; this card records investigation evidence.
+Runtime fixes are admitted only after a controlled reproduction names the
+faulty owner and a bounded path/gate is recorded here. No painter workaround
+or duplicate mouse-focus implementation.
+
+Gate: distinguish old-frame pointer admission, queued selection/resize and
+observer synchronization. Compare rapid body/filename presses and the existing
+named directory path against committed control. Prove whether the peer is
+missing from the registry, inapplicable, temporarily unpainted or merely absent
+from an intermediate capture. An established viewer defect gets a bounded
+shared-owner fix and regression, with complete-frame, UI and cost checks.
+
+* TODO Audit queued focus and filename-click admission
+:PROPERTIES:
+:ID: org:01a1386c-e93a-70dd-8eb9-8379614384a7
+:ADDED: [2026-10-13 Tue 20:20]
+:END:
+Drive a deterministic input burst through the existing real event loop,
+record completed frame boundaries and focus/owner witnesses, and assert the
+peer state after all queued work settles. Use source locations and presented
+identity instead of waiting for unchanged plain body text. Retain stale presses
+as stale input; they cannot gain authority from new geometry. Check the current
+named directory opener and retained C553 control before assigning blame to the
+new default binding. Keep useful conclusions on this card and disposable
+captures in session scratch; stop owned viewers/private terminal servers.
