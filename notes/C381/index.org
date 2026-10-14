@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C381
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Follow-up of C380 (user request 2026-10-06): split-window-below, nesting, resize keys and divider dragging
 :CREATED_BY: opus-5.5-medium
@@ -19,6 +19,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 - Card state WAITING → STARTED [2026-10-14 Wed 09:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 09:37]
+  Note: Implemented and verified in 267b1919; existing frame-observer findings remain on C528.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -128,8 +132,8 @@ interfaces.
 :ADDED: [2026-10-14 Wed 09:36]
 :END:
 The retained control is =35bfdbefba59=, built clean with
-=retain-bin.sh --tests=. The candidate is the implementation delivered with this
-note, retained from the working tree with =--tree --tests=; its executable
+=retain-bin.sh --tests=. The candidate implementation is =267b1919=, retained from the working tree
+before commit with =--tree --tests=; its executable
 SHA-256 is =fa1a85d3dac72911c976c87df017f0042c5780cbb8e7c98a7dd53c475394ca14=.
 Both use rustc 1.99.0 (b940084d7), release, thin LTO and one codegen unit.
 The candidate manifest includes the unrelated dirty =notes/C516/index.org=;
@@ -184,10 +188,14 @@ Reproduction inputs and tools are committed:
   both filename modelines appear, then time a three-column divider drag until
   its new column appears. Use the same interleaved arms and warm-up policy.
 
-The broader frame checker retains the missing-current-line categories tracked by
+The desktop frame checker retains the missing-current-line categories tracked by
 [[file:../C528/index.org][frame finding classification]]. The clean retained
-control reproduces the Rust jump category. These observations are separate from
-C381's split, resize, pointer and allocation gates.
+control reproduces the Rust jump category. Desktop scroll checks in source,
+Org and Markdown report no findings. The broad run was bounded after confirming
+these existing categories; it is not a green full-sweep result. Phone coverage
+comes from the completed-frame event checks, private-terminal window checks and
+retained source sweep. These observations are separate from C381's split,
+resize, pointer and allocation gates.
 
 ** Cost model
 :PROPERTIES:

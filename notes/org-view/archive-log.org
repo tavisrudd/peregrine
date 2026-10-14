@@ -435,6 +435,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-13 Tue 21:53] [[file:../C556/index.org][C556]] — Implemented in d102e9e8; code, terminal, cancellation and comparison gates pass.
 - [2026-10-13 Tue 22:16] [[file:../C557/index.org][C557]] — Implemented in b50d9e5f; color, theme, allocation, terminal and comparison gates pass.
 - [2026-10-14 Wed 08:25] [[file:../C558/index.org][C558]] — Implemented and verified in a698634b; C381 retains nesting and resize gestures.
+- [2026-10-14 Wed 09:37] [[file:../C381/index.org][C381]] — Implemented and verified in 267b1919; existing frame-observer findings remain on C528.
 * meta
 :PROPERTIES:
 :LANE:     org-view
