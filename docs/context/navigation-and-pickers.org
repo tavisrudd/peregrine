@@ -773,10 +773,10 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   and companion state. Explicit mode commands invalidate the alternate;
   killing a buffer releases both providers. A second toggle cancels a pending
   first toggle, leaving the original provider visible.
-- Every picker that previews a buffer in the window (=x f=, =x b=, the
+- Every picker that previews a buffer in the window (=find-project-file=, =x b=, the
   =*log*=, =r= and =g m=) goes through the one pipeline in =src/tui/preview.rs=,
   with per-picker knobs (=PreviewOptions=; today only the current-line
-  highlight, off in =x f= and on in =x b=, =r= and =g m=). A selection is
+  highlight, off in =find-project-file= and on in =x b=, =r= and =g m=). A selection is
   the window's own buffer (shown at once), the buffer already previewed
   (point moves in place), a load the preview kept (up to four), a buried
   buffer as it was left (its highlighting resumed) or else a load on one
@@ -1083,12 +1083,13 @@ regression covers warm stage, commit and idle polling; release comparisons on
 :ADDED: [2026-10-07 Wed 20:55]
 :END:
 
-=core/directory-mode= is a temporary generated entry buffer opened from =M-x=
-or the global =x d= binding. The loader supplies the named mode-command
+=core/directory-mode= is the default temporary generated entry buffer opened
+by =x f=, =C-x C-f=, =x d=, a modeline filename click or =M-x=. The loader supplies the named mode-command
 binding as startup data. Keys and the command palette share the same major-mode
 opening dispatch, including generated entry providers.
 It starts at the resolved project root, falling back to the invocation directory;
-=M-.= toggles between those retained endpoints. After Enter descends, the
+=M-.= and =C-x C-f= in the directory input map invoke the same root-toggle
+command between those retained endpoints. After Enter descends, the
 window's =root_zoomed= flag changes that command to project-root return. The
 flag survives parent movement until the project root and is copied for window
 attachments. Ordinary endpoint toggles keep their existing query reset; file

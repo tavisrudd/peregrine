@@ -1555,7 +1555,12 @@ impl Generator for TallyBuffer {
 
 /// The named directory command and its startup key binding are loader data.
 pub(crate) const OPEN_DIRECTORY: Command = Command::SetMajorMode(&DIRECTORY_MODE);
-pub(crate) const COMMAND_BINDINGS: &[(&str, Command)] = &[("x d", OPEN_DIRECTORY)];
+pub(crate) const COMMAND_BINDINGS: &[(&str, Command)] = &[
+    ("x f", OPEN_DIRECTORY),
+    ("C-x C-f", OPEN_DIRECTORY),
+    ("x d", OPEN_DIRECTORY),
+    ("<modeline-filename> <down-mouse-1>", OPEN_DIRECTORY),
+];
 
 /// Every major mode, as the keymap binds their maps.
 pub(crate) static MODES: &[&MajorMode] = &[

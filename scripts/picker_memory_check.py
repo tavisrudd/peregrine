@@ -221,7 +221,7 @@ def exercise(binary: Path, root: Path, manifest: dict, width: int, scratch: Path
         for name in ("cancel", "reopen-cancel", "accept-existing-and-narrow"):
             before = observe_memory(view)
             started = time.monotonic()
-            view.send(b"xf")
+            view.execute("find-project-file")
             view.wait_for(lambda _text: picker_state(view.rows()) is not None
                           and picker_state(view.rows())[1:] == (manifest["accepted_files"], ""),
                           "complete full-count picker listing", timeout=180)

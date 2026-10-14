@@ -40,7 +40,7 @@ each response, and reports observed selection latency percentiles, previews
 published during the run, and final preview latency. ``--picker-query`` also
 types a query at the same pace and reports each observed query-prefix frame,
 coalesced edits, and the final preview frame. Coalesced inputs have no latency
-sample. Picker listing readiness starts immediately before ``x f`` after an
+sample. Picker listing readiness starts immediately before ``M-x find-project-file`` after an
 explicit source body is presented; it ends at the full-listing-plus-initial-
 preview frame. ``source_ready_ms`` separately measures process launch to that
 body frame. The control, candidate and A/A null use the same arm rotation.
@@ -110,7 +110,7 @@ ARMS = ("control", "candidate", "control-null")
 ORDERS = list(itertools.permutations(ARMS))
 SCROLL_LINE = re.compile(r"^(arrow|page|wheel) (cold|warm)( sweep)? size=(\S+) .*$")
 FRAME_END = b"\x1b[?2026l"
-PICKER_START_KEYS = b"xf"
+PICKER_START_KEYS = b"\x1bxfind-project-file\r"
 
 
 def picker_observation(display: list[str]) -> tuple[int, int, set[int], str] | None:
@@ -139,7 +139,7 @@ def picker_ready(frame: dict, selected: int, total: int, preview: int, query: st
 
 
 def picker_source_presented(display: list[str], marker: str) -> bool:
-    """Require the explicit startup file's body before invoking x f."""
+    """Require the explicit startup file's body before invoking find-project-file."""
     return (any(marker in line for line in display)
             and picker_observation(display) is None)
 
@@ -643,7 +643,7 @@ class PickerTests(unittest.TestCase):
         self.assertFalse(picker_source_presented(
             ["OV_PREVIEW_000000", "1/20 Find file: "], "OV_PREVIEW_000000"))
         self.assertFalse(picker_source_presented(["source body"], "OV_PREVIEW_000000"))
-        self.assertEqual(PICKER_START_KEYS, b"xf")
+        self.assertEqual(PICKER_START_KEYS, b"\x1bxfind-project-file\r")
 
     def test_startup_readiness_keeps_surfaces_distinct_and_requires_fixture(self):
         names = ["startup-00.org", "startup-01.org"]
@@ -1323,7 +1323,7 @@ def main() -> int:
             if args.rounds == 1:
                 lines.append("one-round picker smoke only; not comparative performance evidence")
         lines.append("picker PTY arrival latency_ms (p50/p95/p99), observed selections only; "
-                     "source readiness is from process launch and listing readiness from x f; "
+                     "source readiness is from process launch and listing readiness from find-project-file; "
                      "the latter includes scan/merge and initial preview; "
                      "preview counts exclude initial/final settling:")
         if args.picker_query:

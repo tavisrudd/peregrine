@@ -9,7 +9,7 @@ use std::path::Path;
 
 #[test]
 fn release_and_modifier_events_are_dropped_before_dispatch() {
-    use crate::tui::{ignored_input, KeyEventKind, KeyResolution, Keymap, ViewCommand};
+    use crate::tui::{ignored_input, KeyEventKind, KeyResolution, Keymap};
     use crossterm::event::{Event, ModifierKeyCode};
     let press = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
     let release = |code, modifiers| {
@@ -58,10 +58,10 @@ fn release_and_modifier_events_are_dropped_before_dispatch() {
         };
         last = Some(keymap.feed(key));
     }
-    assert!(matches!(
+    assert_eq!(
         last,
-        Some(KeyResolution::Command(ViewCommand::OpenProjectFile))
-    ));
+        Some(KeyResolution::Command(crate::mode::OPEN_DIRECTORY))
+    );
 }
 
 #[test]

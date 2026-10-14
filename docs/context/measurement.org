@@ -361,13 +361,15 @@ its hash, dimensions, key schedule, binary provenance and per-round load.
 Generated files live in a short =f/= root inside the digest directory, keeping
 the picker prompt wide enough for query input at phone width.
 Each arm opens the first corpus file explicitly, waits for its body marker in a
-complete PTY frame, then invokes =x f= with the ordinary key sequence. This keeps
+complete PTY frame, then invokes =M-x find-project-file= explicitly. This keeps
 the measured workload a find-file picker even when directory-mode becomes the
-default for directory arguments. =source_ready_ms= records process launch to
+default for directory arguments and the ordinary file-opening bindings.
+=source_ready_ms= records process launch to
 that source frame as a diagnostic. =listing_ready_ms= starts immediately before
-=x f= and ends at the first complete picker frame with the full candidate count
-and the first file's body marker. It covers the find-file scan/merge and initial
-preview together, not sort cost in isolation.
+=M-x find-project-file= and ends at the first complete picker frame with the full candidate count
+and the first file's body marker. It covers named palette invocation, the
+find-file scan/merge and initial preview together, not sort cost in isolation.
+Older x-f invocation intervals have a different opening boundary.
 
 =--startup-only= measures the independent no-argument startup boundary using a
 small project with four visible files. At 100 and 54 columns, each arm records
@@ -386,7 +388,7 @@ query-prompt, full-match-list and preview-body readiness, along with blank-query
 pre-listing, pre-preview and complete-frame observations of selected-label and
 preview-body columns and their transitions. A missing body column is recorded
 as unpainted content, not as evidence that the reserved preview rectangle moved.
-Final screen hashes must match. This isolates =ov pick DIR --query= from the warm =x f=
+Final screen hashes must match. This isolates =ov pick DIR --query= from the warm named project-file picker
 interaction measured below; it is a PTY timing comparison and does not collect
 hardware counters or replace the runtime instruction-count comparison for
 changes whose hot-path cost needs one.

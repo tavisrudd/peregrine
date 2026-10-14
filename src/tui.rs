@@ -5341,7 +5341,7 @@ fn run_core(
         } else {
             None
         };
-        let (mut event_input, from_deferred, deferred_named) =
+        let (mut event_input, from_deferred, mut deferred_named) =
             match runtime.frame.input.take_input(early_event, named_resize) {
                 input_orchestration::InputChoice::Event {
                     event,
@@ -6114,17 +6114,15 @@ fn run_core(
                             },
                         );
                         if hit {
-                            if let Some(opened) = command_overlay(
-                                ViewCommand::OpenProjectFile,
-                                &mut runtime.navigation,
-                                &root_path,
-                                &recent_files,
-                                runtime.frame.display.requested.height,
-                            ) {
-                                runtime.frame.input.overlay = opened;
-                            }
-                            runtime.frame.display.redraw = true;
-                            continue;
+                            // Chrome belongs to the clicked window, outside its
+                            // query's minibuffer map. Use ordinary named dispatch.
+                            runtime.frame.input.keymap.cancel();
+                            deferred_named = runtime.frame.input.keymap.mouse_command_for(
+                                runtime.navigation.major_mode(),
+                                &[],
+                                keymap::PointerArea::ModelineFilename,
+                                mouse,
+                            );
                         }
                     }
                 }

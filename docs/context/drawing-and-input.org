@@ -817,7 +817,11 @@ wake. Tree-only views and viewport previews always answer with point.
   survey's =Survey 3/51=) follow the mode name inside its parentheses when they
   fit, and are part of the cache key. Filename hits exclude the suffix. The event loop tests filename clicks with the last-presented
   shared modeline width, matching both painters rather than the narrower beside
-  contents allocation. Its current path/mode lookup is not a snapshot of the
+  contents allocation. A validated filename hit resolves the rebindable
+  =<modeline-filename> <down-mouse-1>= chrome binding against that window's
+  major/global maps, outside the query minibuffer map, and enters ordinary named
+  dispatch. Its default is =core/directory-mode=; no picker-specific opening
+  shortcut or modeline painter change is required. Its current path/mode lookup is not a snapshot of the
   previously painted buffer identity (C255/C306). Unicode label fitting stays
   shared in =src/tui/label.rs=.
 - =src/tui/position_notice.rs=: =PositionData=, =PositionNotice= and =NoticeFade=

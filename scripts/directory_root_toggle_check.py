@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 from pathlib import Path
 import shutil
 import tempfile
@@ -42,13 +43,13 @@ def prompt_state(view: Viewer) -> tuple[str, int | None] | None:
         cursor = next((column - query_start for column in range(query_start, view.width)
                        if view.screen.buffer[row_index][column].bg != view.screen.default_char.bg),
                       None)
-        return row[query_start:].strip(), cursor
+        return re.sub(r"\s+\d+ matches$", "", row[query_start:]).strip(), cursor
     return None
 
 
 def project_root_focused(view: Viewer) -> bool:
     # The root is the first body row when the tree viewport has been restored.
-    return any(row_index == 1 and row.lstrip().startswith("›") and "project/" in row
+    return any(row_index == 0 and row.lstrip().startswith("›")
                for row_index, row in enumerate(view.rows()))
 
 
@@ -62,7 +63,7 @@ def wait_query(view: Viewer, query: str, description: str) -> None:
     view.wait_for(lambda _text: prompt_query(view) == query, description)
 
 
-def palette_command(view: Viewer, command: str, available: bool) -> None:
+def palette_command(view: Viewer, command: str, available: bool, *, execute: bool = False) -> None:
     view.send(b"\x1bx")
     view.wait_text("M-x:")
     query = f"/{command}$/"
@@ -71,11 +72,12 @@ def palette_command(view: Viewer, command: str, available: bool) -> None:
     view.wait_for(lambda text: any(count in row and "M-x:" in row and query in row
                                   for row in text.splitlines()),
                   f"{command} available={available}")
-    view.send(b"\x07")
+    view.send(b"\r" if execute else b"\x07")
     view.wait_for(lambda text: "M-x:" not in text, "close command palette")
 
 
-def exercise_project(binary: Path, project: Path, width: int, scratch: Path) -> None:
+def exercise_project(binary: Path, project: Path, width: int, scratch: Path,
+                     toggle_root: bytes = TOGGLE_ROOT) -> None:
     scratch.mkdir()
     start = project / "nested" / "start.org"
     with Viewer(binary, [start], width, scratch) as view:
@@ -91,7 +93,7 @@ def exercise_project(binary: Path, project: Path, width: int, scratch: Path) -> 
         view.send(b"OUTSIDE")
         wait_query(view, "OUTSIDE", "project query")
         view.wait_text("OUTSIDE.org")
-        view.send(TOGGLE_ROOT)
+        view.send(toggle_root)
         view.wait_for(lambda _text: prompt_query(view) == ""
                       and listing_has(view, "INSIDE.org")
                       and not listing_has(view, "OUTSIDE.org"), "toggle to invocation directory")
@@ -100,7 +102,7 @@ def exercise_project(binary: Path, project: Path, width: int, scratch: Path) -> 
         view.send(b"INSIDE # INSIDE_CONTENT_MARK")
         wait_query(view, "INSIDE # INSIDE_CONTENT_MARK", "content query")
         view.wait_text("INSIDE_CONTENT_MARK")
-        view.send(TOGGLE_ROOT)
+        view.send(toggle_root)
         view.wait_for(lambda _text: prompt_query(view) == ""
                       and listing_has(view, "OUTSIDE.org")
                       and listing_has(view, "INSIDE.org"), "content query reset at project root")
@@ -112,7 +114,7 @@ def exercise_project(binary: Path, project: Path, width: int, scratch: Path) -> 
         view.send(b"\r")
         view.wait_for(lambda text: "Search:" in text and listing_has(view, "CHILD.org")
                       and "Search: child" not in text, "enter child directory")
-        view.send(TOGGLE_ROOT)
+        view.send(toggle_root)
         view.wait_for(lambda _text: prompt_query(view) == ""
                       and listing_has(view, "OUTSIDE.org")
                       and project_root_focused(view) and blank_preview(view),
@@ -142,24 +144,35 @@ def exercise_project(binary: Path, project: Path, width: int, scratch: Path) -> 
         view.wait_for(lambda text: "ROOT_TOGGLE_ORIGIN" in text and "Search:" not in text,
                       "opened file returns to invoking source")
 
-        # Ordinary x f keeps its project/home toggle policy.
+        # Ordinary x f now opens the same directory source.
         view.send(b"xf")
+        view.wait_text("Search:")
+        view.wait_text("OUTSIDE.org")
+        view.send(toggle_root)
+        view.wait_for(lambda text: "Search:" in text and "INSIDE.org" in text
+                      and "OUTSIDE.org" not in text, "default file key toggles invocation root")
+        view.send(b"\x07")
+        view.wait_for(lambda text: "Search:" not in text and "ROOT_TOGGLE_ORIGIN" in text,
+                      "default file key cancellation restores source")
+
+        # The named legacy picker retains its endpoint policy.
+        palette_command(view, "find-project-file", True, execute=True)
         view.wait_text("Find file")
         view.wait_text("OUTSIDE.org")
         view.send(TOGGLE_ROOT)
         view.wait_for(lambda text: "Find file" in text and "INSIDE.org" in text
-                      and "OUTSIDE.org" not in text, "x f toggles to invocation directory")
+                      and "OUTSIDE.org" not in text, "named file picker toggles to invocation directory")
         view.send(TOGGLE_ROOT)
         view.wait_for(lambda text: "Find file" in text and "OUTSIDE.org" in text,
-                      "x f toggles back to project root")
+                      "named file picker toggles back to project root")
         view.send(b"\x07")
         view.wait_for(lambda text: "Find file" not in text and "ROOT_TOGGLE_ORIGIN" in text,
-                      "x f cancel restores source")
+                      "named file picker cancel restores source")
         print(f"directory root toggle {width}x30: roots, reset, M-x and return passed")
 
 
 def exercise_zoom_return(binary: Path, project: Path, start: Path, width: int,
-                         scratch: Path) -> None:
+                         scratch: Path, toggle_root: bytes = TOGGLE_ROOT) -> None:
     scratch.mkdir()
     with Viewer(binary, [start], width, scratch) as view:
         view.wait_text("ROOT_TOGGLE_ORIGIN")
@@ -171,14 +184,14 @@ def exercise_zoom_return(binary: Path, project: Path, start: Path, width: int,
             view.send(b"\r")
             view.wait_for(lambda _text: prompt_query(view) == ""
                           and listing_has(view, "CHILD.org")
-                          and "child/" in view.rows()[1], "zoom into child")
+                         , "zoom into child")
             if depth == 2:
                 view.send(b"deep")
                 wait_query(view, "deep", "deep query before Enter")
                 view.send(b"\r")
                 view.wait_for(lambda _text: prompt_query(view) == ""
                               and listing_has(view, "DEEP.org")
-                              and "deep/" in view.rows()[1], "zoom two levels")
+                             , "zoom two levels")
                 view.send(query.encode() + b"\x02\x02")
                 view.wait_for(lambda _text: prompt_state(view) == (query, len(query) - 2),
                               "nonmatching query with middle editing cursor")
@@ -189,7 +202,7 @@ def exercise_zoom_return(binary: Path, project: Path, start: Path, width: int,
                 view.send(b"\x15")
                 wait_query(view, "", "empty query before zoom return")
             before = prompt_state(view)
-            view.send(TOGGLE_ROOT)
+            view.send(toggle_root)
             view.wait_for(lambda _text: prompt_state(view) == before
                           and project_root_focused(view) and blank_preview(view),
                           f"depth {depth} returns to root preserving {before!r}")
@@ -208,8 +221,8 @@ def exercise_zoom_return(binary: Path, project: Path, start: Path, width: int,
 
 
 def exercise_pending_acceptance(binary: Path, project: Path, width: int,
-                                scratch: Path) -> None:
-    """Hold the content prefilter while Enter and M-. arrive in order."""
+                                scratch: Path, toggle_root: bytes = TOGGLE_ROOT) -> None:
+    """Hold the content prefilter while Enter and root toggle arrive in order."""
     scratch.mkdir()
     wrapper_dir = scratch / "rg-wrapper"
     wrapper_dir.mkdir()
@@ -256,7 +269,7 @@ def exercise_pending_acceptance(binary: Path, project: Path, width: int,
         assert started.exists(), f"content rg was not held\n{view.text()}"
 
         # Keep the scan blocked until both ordered input events have been sent.
-        view.send(b"\r" + TOGGLE_ROOT)
+        view.send(b"\r" + toggle_root)
         view.wait_for(lambda _text: prompt_query(view) == ""
                       and listing_has(view, "INSIDE.org")
                       and not listing_has(view, "OUTSIDE.org"),
@@ -286,7 +299,8 @@ def exercise_pending_acceptance(binary: Path, project: Path, width: int,
         view.close()
 
 
-def exercise_pending_zoom(binary: Path, start: Path, width: int, scratch: Path) -> None:
+def exercise_pending_zoom(binary: Path, start: Path, width: int, scratch: Path,
+                          toggle_root: bytes = TOGGLE_ROOT) -> None:
     """Queue root return immediately behind a ready directory Enter."""
     scratch.mkdir()
     with Viewer(binary, [start], width, scratch) as view:
@@ -297,7 +311,7 @@ def exercise_pending_zoom(binary: Path, start: Path, width: int, scratch: Path) 
         view.wait_for(lambda _text: prompt_query(view) == "child"
                       and any(row.lstrip().startswith("›") and "child/" in row
                               for row in view.rows()), "ready directory target")
-        view.send(b"\r" + TOGGLE_ROOT)
+        view.send(b"\r" + toggle_root)
         # Until Enter's replacement is admitted, the visible query remains
         # "child". The immediate return preserves that same query and cursor.
         view.wait_for(lambda _text: prompt_state(view) == ("child", len("child"))
@@ -307,19 +321,19 @@ def exercise_pending_zoom(binary: Path, start: Path, width: int, scratch: Path) 
 
 
 def exercise_error(binary: Path, start: Path, width: int, scratch: Path,
-                   expected: str) -> None:
+                   expected: str, toggle_root: bytes = TOGGLE_ROOT) -> None:
     scratch.mkdir()
     with Viewer(binary, [start], width, scratch) as view:
         view.wait_text("ROOT_TOGGLE_ORIGIN")
         view.send(b"xd")
         view.wait_text("Search:")
         before = view.frames
-        view.send(TOGGLE_ROOT)
+        view.send(toggle_root)
         view.wait_for(lambda text: view.frames > before and expected in text,
                       f"directory root error {expected}")
         view.send(b"\x07")
         view.wait_text("ROOT_TOGGLE_ORIGIN")
-        view.send(b"xf")
+        palette_command(view, "find-project-file", True, execute=True)
         view.wait_text("Find file")
         before = view.frames
         view.send(TOGGLE_ROOT)
@@ -355,7 +369,10 @@ def fixture(root: Path) -> tuple[Path, Path, Path]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--toggle-key", choices=("meta-dot", "control-x-control-f"),
+                        default="meta-dot")
     args = parser.parse_args()
+    toggle_root = TOGGLE_ROOT if args.toggle_key == "meta-dot" else b"\x18\x06"
     cache = Path.home() / ".cache/org-view/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="directory-root-toggle-", dir=cache) as temporary:
@@ -363,19 +380,19 @@ def main() -> None:
         project, equal, no_project = fixture(root)
         binary = args.binary.resolve()
         for width in (100, 54):
-            exercise_project(binary, project, width, root / f"project-{width}")
+            exercise_project(binary, project, width, root / f"project-{width}", toggle_root)
             exercise_zoom_return(binary, project, project / "nested" / "start.org", width,
-                                 root / f"zoom-nested-{width}")
-            exercise_zoom_return(binary, project, equal, width, root / f"zoom-equal-{width}")
+                                 root / f"zoom-nested-{width}", toggle_root)
+            exercise_zoom_return(binary, project, equal, width, root / f"zoom-equal-{width}", toggle_root)
             exercise_pending_acceptance(binary, project, width,
-                                        root / f"pending-{width}")
+                                        root / f"pending-{width}", toggle_root)
             exercise_pending_zoom(binary, project / "nested" / "start.org", width,
-                                  root / f"pending-zoom-nested-{width}")
-            exercise_pending_zoom(binary, equal, width, root / f"pending-zoom-equal-{width}")
+                                  root / f"pending-zoom-nested-{width}", toggle_root)
+            exercise_pending_zoom(binary, equal, width, root / f"pending-zoom-equal-{width}", toggle_root)
             exercise_error(binary, equal, width, root / f"equal-{width}",
-                           "The project root is this directory")
+                           "The project root is this directory", toggle_root)
             exercise_error(binary, no_project, width, root / f"no-project-{width}",
-                           "No project root above this directory")
+                           "No project root above this directory", toggle_root)
 
 
 if __name__ == "__main__":

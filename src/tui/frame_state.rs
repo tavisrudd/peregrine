@@ -6118,6 +6118,95 @@ mod tests {
     }
 
     #[test]
+    fn inactive_filename_open_keeps_the_previous_selected_window_attached() {
+        let fixture = Fixture::new("inactive-filename-peer");
+        let mut session = session(&fixture, 101);
+        let left = session.frame.selection.selected();
+        assert!(session.split_window_right());
+        refit(&mut session);
+        let right = session.frame.selection.windows().next(left).unwrap();
+        assert!(session.select_window(right));
+        refit(&mut session);
+        let layout = draw_frame(&mut session, 101);
+        let inactive = session
+            .frame
+            .display
+            .others
+            .iter()
+            .find(|other| other.window == left)
+            .copied()
+            .unwrap();
+        assert_eq!(inactive.rects.modeline.y, layout.rects.modeline.y);
+        let press = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: (inactive.rects.modeline.x + 4) as u16,
+            row: inactive.rects.modeline.y as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(matches!(
+            session.other_window_input(press),
+            OtherWindowInput::Selected
+        ));
+        assert_eq!(session.frame.selection.selected(), left);
+        assert!(session
+            .navigation
+            .parked_runtime(session.reference(right))
+            .is_some());
+
+        // The focus transition presents before the accepted press is replayed.
+        refit(&mut session);
+        draw_frame(&mut session, 101);
+        assert!(session
+            .frame
+            .display
+            .others
+            .iter()
+            .any(|other| other.window == right));
+        assert!(matches!(
+            session.frame.input.replay_after_present.take(),
+            Some(ReplayAfterPresent::Press(Event::Mouse(replayed))) if replayed == press
+        ));
+
+        let mut pending_entries = None;
+        let mut pending_visit = None;
+        let size = session.frame.display.requested;
+        super::super::run_major_mode_command(
+            &mut session.navigation,
+            &crate::mode::DIRECTORY_MODE,
+            size,
+            &mut pending_entries,
+            &mut pending_visit,
+        );
+        let due = Instant::now() + Duration::from_secs(3);
+        loop {
+            if entry_view::Opening::poll_or_cancel(
+                &mut pending_entries,
+                &mut session.navigation,
+                false,
+            ) {
+                break;
+            }
+            assert!(Instant::now() < due, "directory opening did not complete");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(session.navigation.app.entries.is_some());
+        assert!(session
+            .navigation
+            .parked_runtime(session.reference(right))
+            .is_some());
+        refit(&mut session);
+        draw_frame(&mut session, 101);
+        assert!(session
+            .frame
+            .display
+            .others
+            .iter()
+            .any(|other| other.window == right));
+        assert!(session.select_window(right));
+        assert_eq!(session.navigation.current_path, fixture.path("a.org"));
+    }
+
+    #[test]
     fn only_the_unselected_window_body_and_tree_take_the_dim_background() {
         use super::super::current_line::cell_background;
         let fixture = Fixture::new("dim");

@@ -143,6 +143,11 @@ Zoom is per window, including when two windows display the same buffer.
   permissions and modification time. The frame minibuffer and echo stay in their
   usual position; M-x owns the cursor while active and hides the directory query
   cursor. [[file:../notes/C426/index.org][Directory window chrome]] records this boundary.
+- <<decision-directory-default>> User direction, 2026-10-13: =x f=,
+  =C-x C-f= and modeline filename clicks open the existing directory mode.
+  Within its input map, =C-x C-f= invokes the same named root-toggle and
+  directory-zoom return action as =M-.=. The flat project file picker remains
+  available through =M-x find-project-file=.
 - <<decision-directory-minibuffer>> User direction, 2026-10-07: move the
   directory query to the standard frame minibuffer while retaining the ordinary
   directory window and metadata modeline. M-x temporarily replaces the prompt;
@@ -1257,7 +1262,7 @@ search matching and preview from the panel's geometry and painting.
 For the current TTY UI, reserve one frame-bottom panel *before* laying out
 that frame's header/body/modeline leaves. Its vertical order is input row,
 visible candidate rows, then the echo row at the bottom. The input row is
-above the candidates as requested for =M-x=, =x f=, =x b=, heading search,
+above the candidates as requested for =M-x=, =find-project-file=, =x b=, heading search,
 isearch, and mark search. When the echo row fits, candidates never overwrite it.
 The focused minibuffer host owns this panel; the menu session retains an
 immutable origin =WindowRef= and buffer generation for previews and accept.
@@ -1296,7 +1301,7 @@ The frame reserves bottom rows for the minibuffer and echo area before laying
 out the root split tree. Every visible leaf gets its own rectangle with a
 header at the top, body in the middle, and modeline at the bottom. The
 minibuffer stays at the bottom across splits and while its completion panel
-grows. =M-x= and =x f= operate from the selected window and never borrow a
+grows. =M-x= and =find-project-file= operate from the selected window and never borrow a
 leaf's modeline as input space.
 
 Split below/right should keep the old leaf selected and clone its view state

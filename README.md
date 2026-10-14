@@ -31,18 +31,18 @@ to open the viewer through that alias.
 `delta` and, on Linux, `xdg-open` on the viewer's runtime path; the others
 come from the user's environment. `ov` enforces the deadlines on `rg`, `git`
 and `delta` runs itself, and stops a run whose result is no longer wanted,
-such as the `x f` scan after `C-l` or `ESC`.
+such as a directory content search cancelled by a new query or `ESC`.
 
-| Program                     | Used for                                                         | When it is missing                          |
-| --------------------------- | ---------------------------------------------------------------- | ------------------------------------------- |
-| `rg`                        | Directory ID lookup, the `x f` project file list, `M-.`, `M-k`   | Those features report an error              |
-| `git`                       | `file-rev:` fallback and repair, commit views, file info history            | Those features report an error              |
-| `delta`                     | Coloring commit views                                            | Commit views show plain `git show` output   |
-| `xdg-open` (`open` macOS)   | Opening `http` and `https` links after the confirmation window   | The echo area reports the error             |
-| `emacsclient`               | Alt-click links, and the default `M-RET` editor                  | The echo area reports the error             |
-| `OV_EDITOR` and fallbacks   | `M-RET`                                                          | The echo area reports the error             |
-| `zoxide`                    | Directory choices for `M-z`                                      | The menu reports the error                  |
-| `tmux`                      | Refreshing tmux clients on focus and `C-l` inside tmux           | Nothing; the refresh is skipped             |
+| Program                   | Used for                                                                                      | When it is missing                        |
+| ------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `rg`                      | Directory ID lookup, the named project file picker and directory content search, `M-.`, `M-k` | Those features report an error            |
+| `git`                     | `file-rev:` fallback and repair, commit views, file info history                              | Those features report an error            |
+| `delta`                   | Coloring commit views                                                                         | Commit views show plain `git show` output |
+| `xdg-open` (`open` macOS) | Opening `http` and `https` links after the confirmation window                                | The echo area reports the error           |
+| `emacsclient`             | Alt-click links, and the default `M-RET` editor                                               | The echo area reports the error           |
+| `OV_EDITOR` and fallbacks | `M-RET`                                                                                       | The echo area reports the error           |
+| `zoxide`                  | Directory choices for `M-z`                                                                   | The menu reports the error                |
+| `tmux`                    | Refreshing tmux clients on focus and `C-l` inside tmux                                        | Nothing; the refresh is skipped           |
 
 ## Use
 
@@ -1030,15 +1030,15 @@ backreferences require PCRE2 and are not supported by this syntax.
 
 Only `&` conditions inspect annotations; other conditions inspect text:
 
-| Search             | Text                               | Annotation (`&`)                  |
-|--------------------|------------------------------------|-----------------------------------|
-| `M-x`              | the command name (and `core/name`) | its doc string                    |
-| directory search   | the root-relative path             | none                              |
-| `x f`, `x b`       | the path                           | none                              |
-| `r`, `g m`         | the marked line                    | the file location and the heading |
-| `M-t`, tree search | the heading or symbol path         | none                              |
-| `M-x load-theme`   | the theme name                     | its description                   |
-| `/`, `C-s`, `C-r`  | each line                          | none                              |
+| Search                     | Text                               | Annotation (`&`)                  |
+| -------------------------- | ---------------------------------- | --------------------------------- |
+| `M-x`                      | the command name (and `core/name`) | its doc string                    |
+| directory search           | the root-relative path             | none                              |
+| `find-project-file`, `x b` | the path                           | none                              |
+| `r`, `g m`                 | the marked line                    | the file location and the heading |
+| `M-t`, tree search         | the heading or symbol path         | none                              |
+| `M-x load-theme`           | the theme name                     | its description                   |
+| `/`, `C-s`, `C-r`          | each line                          | none                              |
 
 A term with no annotation to match (a search that has none) is ignored. A `/`
 search finds displayed text in lines matching every term. `C-s` and `C-r` step
@@ -1064,9 +1064,11 @@ and link labels.
 
 ### Directory search prototype
 
-`x d` or `M-x directory-mode` opens a temporary directory tree at the project
-root, or at the invocation directory when there is no project. `M-.` switches
-between those remembered roots. After `RET` enters a directory, `M-.` returns
+`x f`, `C-x C-f`, `x d`, or clicking a modeline filename opens directory mode
+at the project root, or at the invocation directory when there is no project.
+`M-x directory-mode` invokes the same command. Inside directory mode,
+`C-x C-f` and `M-.` perform the same action: switch
+between those remembered roots. After `RET` enters a directory, either key returns
 to the project root and selects it at the top with a blank preview, preserving
 the query and its editing cursor. Parent movement retains this zoom state until
 it reaches the project root. Ordinary endpoint toggles start a fresh empty query.
@@ -1121,26 +1123,26 @@ Opening a file closes the directory view too; `q` from that file returns directl
 to the invoking buffer. A new `x d` starts a fresh search. A split window showing
 the directory keeps its own view until it leaves.
 
-| Key                       | Action                                                               |
-| ------------------------- | -------------------------------------------------------------------- |
-| `x d`                     | Open directory-mode at the project root or invocation directory      |
-| `RET`                     | Open the selected file or reroot at the selected directory           |
-| Left click                | Select a tree row and update its preview                             |
-| Wheel over the tree       | Previous/next row, like Up/Down; skip the cwd row                    |
-| Wheel over preview        | Scroll preview content without changing the result                   |
-| Left click in preview     | Open the displayed file at the clicked source position               |
-| `ESC`, `C-g`              | Close the directory view and return to the invoking buffer           |
-| `C-u`                     | Clear the query                                                      |
-| `C-s`, `C-r`              | Next/previous match, skipping connecting directory rows              |
-| `C-l`                     | Move to the parent directory                                         |
-| `M-.`                     | Return from directory zoom; otherwise toggle project/invocation root |
-| `M-z`                     | Choose a cwd from zoxide in ov’s directory menu                      |
-| `M-h`                     | Toggle hidden entries and refresh                                    |
-| `M-i`                     | Toggle ignore rules and refresh                                      |
-| `M-s`                     | Toggle content conditions between one line and the whole file        |
-| `M-t`                     | Toggle content results between tree and occurrence list              |
-| `M-x directory-refresh`   | Refresh directory discovery                                          |
-| `C-h`                     | Show help                                                            |
+| Key                     | Action                                                               |
+| ----------------------- | -------------------------------------------------------------------- |
+| `x f`, `C-x C-f`, `x d` | Open directory mode at the project root or invocation directory      |
+| `RET`                   | Open the selected file or reroot at the selected directory           |
+| Left click              | Select a tree row and update its preview                             |
+| Wheel over the tree     | Previous/next row, like Up/Down; skip the cwd row                    |
+| Wheel over preview      | Scroll preview content without changing the result                   |
+| Left click in preview   | Open the displayed file at the clicked source position               |
+| `ESC`, `C-g`            | Close the directory view and return to the invoking buffer           |
+| `C-u`                   | Clear the query                                                      |
+| `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows              |
+| `C-l`                   | Move to the parent directory                                         |
+| `M-.`, `C-x C-f`        | Return from directory zoom; otherwise toggle project/invocation root |
+| `M-z`                   | Choose a cwd from zoxide in ov’s directory menu                      |
+| `M-h`                   | Toggle hidden entries and refresh                                    |
+| `M-i`                   | Toggle ignore rules and refresh                                      |
+| `M-s`                   | Toggle content conditions between one line and the whole file        |
+| `M-t`                   | Toggle content results between tree and occurrence list              |
+| `M-x directory-refresh` | Refresh directory discovery                                          |
+| `C-h`                   | Show help                                                            |
 
 
 Add `#` to search file contents: `src rs # WorkerPermit !cancelled` first
@@ -1193,7 +1195,7 @@ Its `directory-search-prompt` face has the M-x prompt defaults. Directory-mode
 suppresses underlines throughout its window, including the contents preview.
 There is no separate document isearch or browsing state; `/` is query text.
 Preview uses the same selection, retained-buffer cache, readiness and publication
-pipeline as `x f`; moving selection keeps the previous preview until its replacement
+pipeline as the named project file picker; moving selection keeps the previous preview until its replacement
 is ready. Files and directories preview above the tree on phone widths and to its right
 on wider screens. Directory previews show a bounded contents tree through three
 levels. Connected branches, mode icons and dimmed omission rows keep the tree
@@ -1468,7 +1470,7 @@ When its last window leaves, the service retains bounded syntax checkpoints whil
 its worker waits without parsing; highlighted rows are released and regenerated
 when shown again. Dropping the last interpretation releases the service and its
 checkpoints. Returning to a retained buffer by `b`, a
-link, an `M-.` result, the `r` mark picker or `x f` shows it exactly as you left
+link, an `M-.` result, the `r` mark picker or the named project file picker shows it exactly as you left
 it, with the same folds, point, scroll position, narrowing, drawer visibility
 and search. `b` and the mark picker then move point to the mark, and a link to
 its target. A file changed on disk since ov read it, such as one saved from
@@ -1615,7 +1617,7 @@ none, it says "No marks in this buffer" in the echo area.
 
 ### Pickers and the minibuffer
 
-In every picker and minibuffer menu (`x f`, `x b`, `r`, `g m`, `M-.`, `M-k`, `M-x`,
+In every picker and minibuffer menu (`find-project-file`, `x b`, `r`, `g m`, `M-.`, `M-k`, `M-x`,
 the theme commands, text search and `M-t`), PageDown moves the selection down
 half a page of the list on screen; PageUp moves it up.
 Both stop at the ends. Home and End select the first and last result; `C-a` and
@@ -1647,13 +1649,13 @@ through the menu and directory change.
 
 #### Project files
 
-`x f` or `C-x C-f` opens a project file picker. Recently viewed files appear first; `rg`
+`M-x find-project-file` opens the separate flat project file picker. Recently viewed files appear first; `rg`
 fills in the other project files in the background, honoring Git ignore rules.
 Closing the picker releases its listing in the background; on GNU/Linux, it also
 returns free allocator pages to the system after outstanding scans finish.
 
 Generated controller buffers can supply a filesystem navigation context. For
-`cards:` packets, `x f` and `x d` start at the application project selected by `c`,
+`cards:` packets, both the project file picker and directory mode start at the application project selected by `c`,
 including an explicit `c --root`; the notes directory and packet link directory
 do not change that root. File-picker root toggles use the supplied directory and
 project root. Explicit provider resources and links retain their addresses.
@@ -1703,10 +1705,10 @@ Type [search terms](#searching) to filter paths. These keys work in the picker, 
 | `PageDown`             | Move half a page down the list, stopping at the end                                                                             |
 | `PageUp`               | Move half a page up the list, stopping at the start                                                                             |
 | `RET`                  | Keep the previewed file                                                                                                         |
-| `C-l` (within `x f`)   | Move to the parent directory (`find-file-parent-directory`)                                                                     |
+| `C-l`   | Move to the parent directory (`find-file-parent-directory`)                                                                     |
 | `M-o`, `M-1` to `M-4`  | Move one directory, or that many, toward the selected file, keeping the query (`find-file-child-directory`)                     |
 | `C-o`                  | Start a new search in the selected file's directory (`find-file-file-directory`)                                                |
-| `M-.`                  | Search from the directory `x f` was opened in, or the start directory; again, from the project root (`find-file-toggle-root`)   |
+| `M-.`                  | Search from the directory this picker was opened in, or the start directory; again, from the project root (`find-file-toggle-root`)   |
 | `M-h`                  | List and match hidden files and folders, or hide them again (`find-file-toggle-hidden`)                                         |
 | `C-<up>`, `C-<down>`   | Step back or forward through the directories searched from (`find-file-previous-root`, `find-file-next-root`)                   |
 | Wheel over preview     | Scroll preview content without changing the selection                                                                          |
@@ -1745,7 +1747,7 @@ retaining the filename modeline. Previews of other buffers show contents only,
 preserving their tree state for acceptance. Fresh source previews defer outline parsing until acceptance and
 prepare no companion tree rows.
 
-Previews of a location (`x b`, `r`, `g m`) highlight the previewed line; `x f`
+Previews of a location (`x b`, `r`, `g m`) highlight the previewed line; the project file picker
 previews a file in general and does not. When a query matches nothing, the
 picker says "No match", the window shows its own buffer again, and `Enter` does
 nothing.
@@ -2120,7 +2122,7 @@ alt-root: ../../main-project
 ```
 
 The original path is tried first; each mapping is a path-prefix rewrite.
-`alt-root:` sets the initial `x f` search root for files under the map file's
+`alt-root:` sets the named project file picker's initial search root for files under the map file's
 directory. `C-l` then moves upward from that root.
 
 #### Commit views

@@ -81,6 +81,8 @@ pub(super) enum PointerArea {
     VerticalLine,
     /// A selectable row in a generated directory tree.
     DirectoryRow,
+    /// The filename cells in a window's modeline.
+    ModelineFilename,
     PreviewContent,
 }
 
@@ -567,11 +569,9 @@ impl Keymap {
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-RET", Command::OpenLinkOtherWindow).unwrap();
         map.bind_kbd("C-z", Command::Suspend).unwrap();
-        map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
         for &(keys, command) in crate::mode::COMMAND_BINDINGS {
             map.bind_kbd(keys, command).unwrap();
         }
-        map.bind_kbd("C-x C-f", Command::OpenProjectFile).unwrap();
         map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("C-x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("<f7> m", Command::OpenMarkedBuffer).unwrap();
@@ -787,7 +787,7 @@ impl Keymap {
             ("C-s", Command::EntryNextMatch),
             ("M-x", Command::Execute),
             ("C-h", Command::Help),
-            ("C-x C-f", Command::OpenProjectFile),
+            ("C-x C-f", Command::EntryToggleRoot),
             ("C-x b", Command::OpenMarkedBuffer),
             ("C-x 3", Command::SplitWindowRight),
             ("C-x o", Command::OtherWindow),
@@ -2267,6 +2267,10 @@ impl KeyChord {
                 out.push_str("<directory-row>");
                 return out;
             }
+            ChordKey::Area(PointerArea::ModelineFilename) => {
+                out.push_str("<modeline-filename>");
+                return out;
+            }
             ChordKey::WheelUp => {
                 out.push_str("<wheel-up>");
                 return out;
@@ -2416,6 +2420,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
     if lower == "directory-row" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::DirectoryRow),
+            modifiers,
+        });
+    }
+    if lower == "modeline-filename" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::ModelineFilename),
             modifiers,
         });
     }
@@ -3003,7 +3013,7 @@ mod tests {
         assert_eq!(allocations, 0);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
-            Resolution::Command(Command::OpenProjectFile)
+            Resolution::Command(crate::mode::OPEN_DIRECTORY)
         );
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL)),
@@ -3077,7 +3087,7 @@ mod tests {
         );
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
-            Resolution::Command(Command::OpenProjectFile)
+            Resolution::Command(crate::mode::OPEN_DIRECTORY)
         );
     }
 
@@ -3237,10 +3247,63 @@ mod tests {
             &[],
         );
         assert_eq!(map.feed(key), Resolution::Command(Command::EntryToggleRoot));
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL)),
+            Resolution::Prefix
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::EntryToggleRoot)
+        );
         assert!(Command::named().any(|command| command == Command::EntryToggleRoot));
         assert_eq!(
             Command::EntryToggleRoot.identity().mode,
             Some(Mode::EntrySearch)
+        );
+    }
+
+    #[test]
+    fn default_file_navigation_and_modeline_use_the_named_directory_command() {
+        let mut map = Keymap::document_defaults();
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 4,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        };
+        for mode in [
+            &crate::mode::ORG_MODE,
+            &crate::mode::MARKDOWN_MODE,
+            &crate::mode::RUST_MODE,
+            &crate::mode::FUNDAMENTAL_MODE,
+        ] {
+            map.set_modes(mode, &[], &[]);
+            for binding in ["x f", "C-x C-f"] {
+                map.cancel();
+                let chords = kbd(binding).unwrap();
+                assert_eq!(map.feed_chord(chords[0]), Resolution::Prefix);
+                assert_eq!(
+                    map.feed_chord(chords[1]),
+                    Resolution::Command(crate::mode::OPEN_DIRECTORY)
+                );
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                assert_eq!(
+                    map.mouse_command_for(mode, &[], PointerArea::ModelineFilename, click),
+                    Some(crate::mode::OPEN_DIRECTORY)
+                );
+            });
+            assert_eq!(allocations, 0);
+        }
+        map.bind_kbd_in(
+            Scope::Global,
+            "<modeline-filename> <down-mouse-1>",
+            Command::FileInfo,
+        )
+        .unwrap();
+        assert_eq!(
+            map.mouse_command_for(&ORG_MODE, &[], PointerArea::ModelineFilename, click),
+            Some(Command::FileInfo)
         );
     }
 
@@ -4397,13 +4460,16 @@ mod tests {
             .entries
             .iter()
             .any(|choice| choice.key == "z" && choice.command == Some(Command::Quit)));
-        assert!(choices
-            .entries
-            .iter()
-            .any(|choice| choice.key == "f" && choice.command == Some(Command::OpenProjectFile)));
+        assert!(
+            choices
+                .entries
+                .iter()
+                .any(|choice| choice.key == "f"
+                    && choice.command == Some(crate::mode::OPEN_DIRECTORY))
+        );
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE)),
-            Resolution::Command(Command::OpenProjectFile)
+            Resolution::Command(crate::mode::OPEN_DIRECTORY)
         );
     }
 

@@ -13,6 +13,7 @@ import tempfile
 import time
 
 from core_event_check import Viewer
+from directory_root_toggle_check import palette_command, prompt_query
 
 
 class StartupViewer(Viewer):
@@ -30,19 +31,6 @@ class StartupViewer(Viewer):
             assert "Find file" not in self.first_frame and "*files*" not in self.first_frame, (
                 "startup showed the legacy empty file picker\n" + self.first_frame)
         return complete
-
-
-def prompt_query(view: Viewer) -> str | None:
-    """Read only input before the minibuffer cursor, excluding optional echo text."""
-    for row_index, row in enumerate(view.rows()):
-        start = row.find("Search:")
-        if start < 0:
-            continue
-        query_start = start + len("Search: ")
-        if view.screen.cursor.y == row_index:
-            return row[query_start:min(view.screen.cursor.x, len(row))].strip()
-        return row[query_start:].strip()
-    return None
 
 
 def contains(view: Viewer, *labels: str) -> bool:
@@ -112,16 +100,24 @@ def exercise_no_arguments(binary: Path, project: Path, nested: Path,
         wait_project_listing(view)
         assert "*files*" not in view.text(), view.text()
 
-        # x f is an overlay from the launcher: C-x C-f opens it, and C-g restores
-        # the directory query and selected root. Plain x/f letters are query text.
+        # C-x C-f uses the existing directory root toggle and resets its query.
         view.send(b"INSIDE")
-        wait_query(view, "INSIDE", "launcher query before find-file")
+        wait_query(view, "INSIDE", "launcher query before root toggle")
         view.wait_text("INSIDE_STARTUP_CONTENT")
         view.send(b"\x18\x06")
+        view.wait_for(lambda text: prompt_query(view) == "" and "INSIDE.org" in text
+                      and "OUTSIDE.org" not in text, "default file key toggles to invocation")
+        view.send(b"\x1b.")
+        wait_project_listing(view)
+
+        # The legacy picker is still available explicitly from the launcher.
+        view.send(b"INSIDE")
+        wait_query(view, "INSIDE", "launcher query before named file picker")
+        palette_command(view, "find-project-file", True, execute=True)
         view.wait_text("Find file")
         view.send(b"\x07")
         view.wait_for(lambda text: "Find file" not in text and prompt_query(view) == "INSIDE",
-                      "cancel find-file overlay back to retained directory query")
+                      "cancel named find-file overlay back to retained directory query")
         assert "*files*" not in view.text(), view.text()
 
         # A startup launcher has no invoking source window to split against.
@@ -246,7 +242,7 @@ def exercise_picker_preview_click(binary: Path, nested: Path,
     try:
         view.wait_text("Search:")
         wait_project_listing(view)
-        view.send(b"\x18\x06")
+        palette_command(view, "find-project-file", True, execute=True)
         view.wait_text("Find file")
         view.send(b"OUTSIDE")
         view.wait_for(lambda text: "Find file" in text and "OUTSIDE_STARTUP_CONTENT" in text,

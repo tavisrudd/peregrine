@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C553
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: x f, C-x C-f and modeline filename clicks open directory mode; C-x C-f inside that mode uses the M-. action
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a1384b-0dea-7258-8160-f1edf808e68e
 :ADDED: [2026-10-13 Tue 19:43]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-13 Tue 19:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 #+title: C553 — Directory mode as the default file picker
 #+date: 2026-10-13
@@ -47,10 +52,15 @@ Directory-mode =C-x C-f= and =M-.= resolve to the same command and share
 query, cursor, selection, directory-zoom return and root-toggle semantics.
 No duplicate picker, scanner, root policy or special per-view handler.
 
-* TODO Directory mode as the default file picker
+* DONE Directory mode as the default file picker
 :PROPERTIES:
 :ID: org:01a1384b-0dea-7258-8160-f1ea59bdb289
 :ADDED: [2026-10-13 Tue 19:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-13 Tue 20:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :END:
 Change the ordinary bindings and filename-click dispatch to the existing
 directory-mode opening path. Bind =C-x C-f= in directory input to the current
@@ -74,3 +84,52 @@ documentation searches and c check before landing. Input and drawing changes
 receive the standard retained control/candidate comparison and warm allocation
 coverage. Preserve the existing worker cancellation, deadline and stale-result
 rules; do not broaden this card into completion or directory reconstruction.
+
+The default entry points share the loader's existing directory command. A
+modeline filename hit resolves a rebindable chrome keymap command and enters
+the ordinary named executor after the existing focus/presentation barrier.
+The directory input map binds C-x C-f directly to M-.'s root-toggle command.
+No opener, scanner, provider, preview or painter implementation is duplicated;
+window/buffer identities and existing cancellation owners are unchanged.
+
+The event-cost estimate is a fixed chrome-map lookup for a filename click,
+with no added row/frame loop or cache. Opening now uses the existing worker
+owned by directory mode. The warm chrome lookup regression allocates nothing;
+opening/discovery remains cold preparation rather than a warmed redraw claim.
+
+Private-terminal checks at 100 and 54 columns exercise all three entry points
+from Org, Markdown and source, file acceptance and direct history return,
+resizing, generated-resource project metadata and cancellation. Both root-key
+encodings pass the same pending acceptance, pending zoom, query/cursor, no-project
+and equal-root cases. A filename click during native isearch opens directory
+mode and restores the active source query on cancellation. Presented inactive
+filename clicks retain both panes, with a focused attachment/paint regression.
+The separate early-click/focus observation is recorded on
+[[file:../C554/index.org][its investigation card]].
+
+The retained flat-picker and memory observers invoke find-project-file by name
+so default-key changes do not silently change their measured workload. The
+listing interval includes palette invocation as well as scan and first preview;
+it must not be compared as an isolated scan cost with older x-f receipts.
+
+The retained comparison uses clean control dfb3fdbe61b3 and the implemented
+runtime patch, built with Rust 1.99.0 through the release retention recipe.
+The candidate contains the foreign C516 card edit, which changes no code;
+the later peer-attachment regression adds test coverage without changing the
+measured runtime. Six interleaved orders on core 18 use ASLR disabled and
+100 percent enabled counters at 100 and 54 columns. Performance.org and the
+100-block synthetic corpus preserve print parity. Their hashes are
+=2af9d7613569c72a27aaf84bc4d9809847f69258878ceb8d4f6bc0a8cb9b6110=
+and =f7211321c73d6af85206e538e56b71d0d1a461d0bb14c12d0feb5d1109dbfaa6=.
+Instruction medians range from 0.99842 to 1.00046, within parser/layout spread:
+this is a wash, not a speed improvement.
+
+The source scroll comparison preserves movement parity. Median frame times
+remain 24 to 31 microseconds, with cold outliers in candidate and control/null
+arms. The explicitly named flat-picker workload preserves final selection,
+query and preview, with identical coalescing counts. Its candidate key-arrival
+p95 is 22.34 ms at desktop width and 24.22 ms at phone width; paired ranges
+overlap the A/A timing spread. These observations cover shared draw/input and
+the unchanged flat picker, not cold directory discovery or complete default
+opening latency. Formatting, workspace tests, warning-free clippy, Python
+observer regressions and card validation pass.
