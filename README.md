@@ -363,7 +363,31 @@ selects the executable (default `ov`), and `OV_PICK_PYTHON` selects Python.
 The Nix package installs the sourced wrapper under
 `share/org-view/shell/bash-completion.bash` and supplies its Python default.
 Normal outcomes remove private temporary result files; forcibly terminating the
-shell can leave its private temporary directory. Tmux popup integration is later work.
+shell can leave its private temporary directory.
+
+#### Tmux file insertion
+
+`ov-tmux-pick` opens `ov pick` in a tmux popup and inserts accepted paths into
+the captured pane without pressing Enter. Bind it with:
+
+```tmux
+bind-key "@" run-shell -b 'ov-tmux-pick --pane "#{pane_id}"'
+```
+
+The wrapper uses the pane directory by default; `--cwd DIR` supplies an
+application-aware directory. It seeds the picker from a simple partial path
+before the cursor, replaces that whole token and inserts quoted arguments.
+`Tab` collects multiple results; typed source locations retain `:line:column`.
+It adds `@` for Claude, Codex and Gemini processes on the pane TTY, or when
+the original token starts with `@`. Copy-mode exits only after acceptance.
+Cancellation, invalid results, a missing pane or a changed pane snapshot insert
+nothing. Control characters and payloads over 32 KiB are rejected. The popup
+fills clients below 220 columns and uses 90% of larger clients.
+
+Use this at a simple word boundary in a shell or AI prompt. Arbitrary quoted
+commands and application-specific editing syntax are not parsed. It requires
+tmux and Python 3 with `wcwidth`; `OV_PICK_COMMAND` selects the picker executable. The Nix
+package installs `ov-tmux-pick` alongside `ov`.
 
 #### Multiple files
 

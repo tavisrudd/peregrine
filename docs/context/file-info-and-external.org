@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/headless.rs src/main.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py
+#+routes: src/headless.rs src/main.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -316,3 +316,24 @@ Packaging installs the files under =share/org-view/shell= with a Nix Python
 default. Picker status and helper errors gate insertion, with private temporary
 files removed on normal outcomes; abrupt shell termination can retain them.
 No user configuration or tmux pane is modified by installation.
+
+* Tmux picker insertion
+:PROPERTIES:
+:ID: org:01a13cad-a070-70c6-bd32-4c4705895f14
+:ADDED: [2026-10-14 Wed 16:09]
+:END:
+The packaged =ov-tmux-pick= wrapper in =shell/tmux-pick.py= captures an explicit
+pane ID, directory, cursor and line before opening a popup. The popup child
+runs the existing picker and shared typed result decoder, preserving location
+coordinates. It validates the complete batch and unchanged target snapshot
+before replacing the typed token and delivering bracketed paste without Enter.
+The directory can be supplied by an application-aware launcher. Copy-mode
+exits only after acceptance. Automatic @ prefixes inspect the target TTY for
+Claude, Codex or Gemini, or retain an explicit typed @. No shell evaluation is
+used for path seeds. Unknown quoted editing contexts remain outside its scope.
+
+The wrapper owns popup lifetime and private context/result cleanup. It rejects
+control characters, invalid UTF-8 and insertion payloads over 32 KiB before
+any pane mutation. Delivery uses one tmux command queue; concurrent target
+changes after validation are not locked against unrelated clients. These
+operations run outside the viewer and do not change its event loop or workers.

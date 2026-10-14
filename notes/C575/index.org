@@ -1,0 +1,89 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C575
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User c new/go: replace fzfx in tmux prefix+@ workflow with ov.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13caa-9814-7715-b71a-b6d88913146f
+:ADDED: [2026-10-14 Wed 16:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 16:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C575 — Use ov for tmux file insertion popup
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13caa-9814-7715-b71a-b6d7351fb9ad
+:ADDED: [2026-10-14 Wed 16:06]
+:END:
+
+The user requests replacing fzfx in the existing tmux prefix+@ file insertion
+workflow. The binding calls =tmux-insert-files-popup= from the tavis-nix checkout.
+It captures the original pane, an Emacs-aware directory and the partial path
+before the cursor, then opens a responsive popup and inserts accepted results.
+The shared picker and typed result consumer already exist.
+
+The general tmux integration proposal is [[file:notes/C460/index.org][C460]].
+This card implements the specifically requested existing binding, including its
+copy-mode exit and automatic AI-prompt @ prefix behavior. That user-selected
+workflow supersedes the earlier proposal to restrict delivery to Bash prompts.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13caa-9814-7715-b71a-b6d6905fa905
+:ADDED: [2026-10-14 Wed 16:06]
+:END:
+
+Allowed paths: shell tmux wrapper, wrapper tests, packaging, README and external
+context; the existing tavis-nix popup launcher and its focused tests. Preserve
+unrelated uncommitted changes in both repositories. No core viewer changes.
+
+Gate: prefix+@ opens ov, accepted multiple typed results replace the captured
+partial token in the captured pane without Enter; cancellation and errors
+insert nothing. Preserve directory seeds, source locations, AI @ prefixes,
+copy-mode exit and responsive popup sizing. Validate quoting, hostile filenames,
+missing targets and changed input; exercise a private tmux server at desktop
+and phone widths and inspect screenshots.
+
+* DONE Use ov for tmux file insertion popup
+:PROPERTIES:
+:ID: org:01a13caa-9813-7344-84b6-dea6bdf56f76
+:ADDED: [2026-10-14 Wed 16:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 16:15] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Use the shared typed result decoder. Keep tmux delivery and quoting outside
+the viewer, preflight the entire batch before modifying the pane, and remove
+private results after every ordinary outcome. The installed tavis-nix launcher
+is an out-of-store symlink, so its edit takes effect without reloading tmux.
+
+The wrapper retains automatic @ prefixes and source coordinates, shares typed
+result decoding, and replaces a captured token once for the entire selection.
+Shell command evaluation from the old launcher's variable expansion is removed.
+Terminal cell widths use Python wcwidth rather than GNU wc or codepoint slicing.
+A changed pane snapshot rejects delivery; this is a best-effort guard, not a lock
+against concurrent clients after validation.
+
+Validation: workspace tests, strict Clippy and formatting pass. Python adapter
+and existing shell tests cover result validation, complete multi-selection
+replacement, quoting, source coordinates, prefix expansion, cancellation,
+changed/missing targets, AI detection and copy-mode behavior. A private tmux
+client at desktop and phone widths opened the actual popup, accepted two files
+with spaces as quoted arguments without execution, and preserved typed input
+on cancellation. Both popup screenshots were opened. Independent review found
+no remaining blockers after seed/resume and Unicode width corrections.
+
+The Rust viewer, picker controller and hot paths are unchanged; no renderer or
+picker performance comparison is claimed for this external wrapper integration.
