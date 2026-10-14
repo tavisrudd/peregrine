@@ -294,17 +294,16 @@ impl Buffer {
 
     /// Collect finished background styling for a parked window; true when
     /// its rows changed.
-    pub(super) fn poll_background(&mut self) -> bool {
+    pub(super) fn poll_background(&mut self, interval: std::time::Duration) -> bool {
         match self {
             Buffer::Document(document) => {
                 let layout = document.app.frame_layout();
                 let entries_changed = document.app.entries.as_mut().is_some_and(|entries| {
+                    entries.set_preview_frame_interval(interval);
                     entries.fit(layout);
                     entries.poll()
                 });
-                let companion_changed = document
-                    .app
-                    .poll_link_preview(false, super::frame_interval(document.app.width));
+                let companion_changed = document.app.poll_link_preview(false, interval);
                 document.app.poll_code_highlighting() | entries_changed | companion_changed
             }
             Buffer::Source(view) => view.poll(),
@@ -352,7 +351,7 @@ impl Buffer {
 
     /// Collect a finished reflow for a window other than the selected one;
     /// true when its rows changed.
-    pub(super) fn poll_geometry(&mut self) -> bool {
+    pub(super) fn poll_geometry(&mut self, interval: std::time::Duration) -> bool {
         use super::preparation::{advance_stage, release_failed_stage, StageStep};
         match self {
             Buffer::Document(document) => {
@@ -365,14 +364,11 @@ impl Buffer {
                 // Auxiliary previews hold the frame while their visible rows
                 // are readied. Advance that owner before the frame hold; the
                 // ordinary background poll runs only after a frame is drawn.
-                let companion_changed = document
-                    .app
-                    .poll_link_preview(false, super::frame_interval(document.app.width));
-                let preview_changed = document
-                    .app
-                    .entries
-                    .as_mut()
-                    .is_some_and(|entries| entries.holding_preview_frame() && entries.poll());
+                let companion_changed = document.app.poll_link_preview(false, interval);
+                let preview_changed = document.app.entries.as_mut().is_some_and(|entries| {
+                    entries.set_preview_frame_interval(interval);
+                    entries.holding_preview_frame() && entries.poll()
+                });
                 let stage_changed = match advance_stage(&mut document.stage_rx, &mut document.app) {
                     StageStep::Installed { .. } => {
                         if document.app.theme_generation == super::faces::generation() {
@@ -3850,7 +3846,7 @@ mod tests {
         assert_ne!(old_generation, generation);
         let mut buffer = Buffer::Document(Box::new(DocumentBuffer::new(app, document)));
         assert!(!buffer.geometry_pending());
-        buffer.poll_geometry();
+        buffer.poll_geometry(std::time::Duration::ZERO);
         assert!(
             buffer.geometry_pending(),
             "old rows wait for the themed stage"
@@ -3890,11 +3886,11 @@ mod tests {
         let mut buffer = Buffer::Document(Box::new(document));
         assert!(buffer.geometry_pending());
         assert!(
-            buffer.poll_geometry(),
+            buffer.poll_geometry(std::time::Duration::ZERO),
             "failed stage reports its existing notice"
         );
         assert!(!buffer.geometry_pending());
-        assert!(!buffer.poll_geometry());
+        assert!(!buffer.poll_geometry(std::time::Duration::ZERO));
         let Buffer::Document(document) = &buffer else {
             unreachable!()
         };

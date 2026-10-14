@@ -1,0 +1,167 @@
+#+title: Cursor transport and frame-rate acceptance
+
+* Outcome
+:PROPERTIES:
+:ID: org:01a13c8d-0397-771c-8d36-0ea46b54d57d
+:ADDED: [2026-10-14 Wed 15:33]
+:END:
+The presenter builds one complete synchronized update before submitting cursor
+controls, changed cells and final point together. A dirty frame hides its native
+cursor before any painting move and restores it at the end. Cursor-only motion
+does not hide it. The retained scratch buffer allocates nothing after warming.
+Failures revoke admitted image and cursor knowledge, so retry paints a complete
+coherent frame.
+
+The frame owns a closed rate of 30, 60 or 120 FPS. Startup defaults to 30 at
+phone width (60 columns or fewer) and 60 otherwise. Explicit configuration and
+interactive cycling select the rate directly. This replaces hidden per-pane and
+fast-preview rate choices. Preview engines borrow the resolved frame interval.
+Cadence is anchored at the beginning of the last successful frame, including
+drawing and output time. Failed output retains the previous anchor; an overrun
+adds no wait or extra catch-up frames.
+
+The implementation and final deployment belong to the
+[[id:org:01a13c21-d961-7134-95ce-c0c97fc1c218][cursor transport task]].
+The user's remote sluggishness remains unconfirmed and is retained on
+[[file:../C572/index.org][the SSH investigation]]. This acceptance does not claim
+that an unknown remote latency or client-visible flicker cause is corrected.
+
+* Failure boundary
+:PROPERTIES:
+:ID: org:01a13c8d-0397-771c-8d36-0ea36f826740
+:ADDED: [2026-10-14 Wed 15:33]
+:END:
+The failing control leaves the real cursor visible while row output moves it to
+paint positions. Byte-prefix replay exposes cursor/marker disagreement even
+though completed synchronized frames agree. The candidate hides before painting
+and restores point in the same encoded payload. A registered buffer's row,
+marker and cursor continue to come from one canvas snapshot.
+
+One write_all call may still require several kernel writes. SSH and unsupported
+terminals can expose the hidden interval during fragmented delivery. Batching
+reduces submission gaps; it does not make the network atomic or make synchronous
+output nonblocking. [[file:../C569/index.org][The broader boundary work]] owns
+nonblocking terminal submission, consumed movement authority and restricted
+animation permits. The current change introduces no alternate animation
+publisher.
+
+The old cadence anchor follows output completion, adding a full interval after
+drawing and writing. With 14 ms of work at 60 FPS this permits only about 33
+frames per second. The candidate counts that work inside the interval. Controlled
+clock regressions establish the remaining wait and zero extra wait after an
+overrun, including failure retention. They are not an SSH latency measurement.
+
+* Functional evidence
+:PROPERTIES:
+:ID: org:01a13c8d-0397-771c-8d36-0ea2e63a3082
+:ADDED: [2026-10-14 Wed 15:33]
+:END:
+Workspace tests, formatting and strict clippy pass on the combined tree.
+Independent review found no blocker in cursor ownership, failure recovery,
+frame-start cadence or propagation to every preview placement and parked window.
+
+The cursor/marker observer checks Org, Markdown and source at widths 100 and 54
+for each of 30, 60 and 120 FPS. Completed frames agree, and replay that ignores
+synchronized-update support checks every delivered byte prefix. Isolated
+movement keys produce at most one motion update; bursts may coalesce. The only
+fade exception requires the known position-counter footer footprint, unchanged
+point and marker, and the existing timing window. It cannot excuse changes to
+body, header or modeline. Empty transactions are recorded separately; their
+elimination remains part of the broader publication audit.
+
+Private terminal checks and opened screenshots cover Org at 100 columns and
+source at 54. With no setting, cycling proves initial rates of 60 and 30
+respectively. A configured 60 FPS overrides the phone default. Each frame
+cycles through all three rates, and native cursor visibility remains enabled
+after movement. These observations establish local terminal state, not physical
+remote-client presentation timing.
+
+Earlier local PTY diagnostics did not reproduce a first-cell latency regression.
+A styled in-viewport Org step encoded about 160 bytes with the first-cell marker
+and about 518 with the retained full-row control. At 157 by 87 cells with four
+windows showing the same buffer, both versions delivered one visible step per
+paced input at 20 and 60 keys per second without a growing tail. The README
+raster model could not establish displayed-column latency, so its derived
+backlog and latency fields are excluded. The user also observed slow bat output;
+SSH or client throughput remains a confounding factor.
+
+* Cost and retained comparison
+:PROPERTIES:
+:ID: org:01a13c8d-0397-771c-8d36-0ea1dffd1432
+:ADDED: [2026-10-14 Wed 15:33]
+:END:
+The expected extra transport cost is six bytes for Hide on a dirty frame with a
+visible cursor. One retained full-update buffer replaces row-sized encoding
+scratch and several application submissions; the buffer retains capacity for the
+largest frame. Warm presentation and cursor-only regressions observe zero
+allocations. Fewer submissions are not treated as a measured latency claim.
+
+The control is the isolated C566 remediation subsequently committed as
+=a1392134=, retained from =aaeedd89= with only that remediation and its owning
+tests and documentation. The candidate is =9e67ac55= plus the uncommitted C563
+transport, pacing, frame controls, observers and documentation. Both release
+arms use rustc 1.99.0 and the shared retained target. The C571 label change in
+the candidate is outside these document/source workloads. The later startup-only
+phone-default refinement does not change the measured presenter or source-scroll
+path; its final behavior is covered by the startup and terminal checks above.
+
+The comparison uses six interleaved rounds, an A/A null, six input path layouts,
+core 18 and disabled ASLR. Counters ran fully scheduled; sampled load was
+1.78–1.80. The corpus is the committed performance document and 20 generated
+source-heavy blocks, at widths 100 and 54. The corpus hashes are
+=31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=
+and =943671a3b4226c93ba5577c7be31f476a9b5defab3cf077b4fe01651f4781e05=.
+The frozen source hash is
+=7c252b197605ac4a9cb02284904d3a1abe483cd4b9fe0740c94ae8c676230f89=.
+Decorated print output matches.
+Instruction medians are 0.99918 and 1.00027 for the performance document, and
+0.99998 and 0.99821 for the source-heavy corpus. Null variation and path-layout
+spread include changes of this size; this is a wash. Cycle median ratios span
+0.99269–1.06499, with intervals as wide as 0.80699–1.24369 across these cases;
+those shared-host observations do not establish latency.
+
+Source drawing uses the presenter source frozen from =aaeedd89= as a common
+Rust fixture. Warm arrow, page and wheel p50 medians are 37–45.5 microseconds
+for the candidate, with controls and nulls in the same range. Every warm arm has
+zero frames over 8 ms. The sole cold page outlier is in the control; it does not
+establish a candidate improvement. These are local draw/encode timings into a
+memory sink, excluding SSH and the event loop's cadence wait.
+
+Warm visited-line ranges agree exactly. Warm encoded output increases by 1–5 KiB
+per sweep, consistent with the intentional six-byte cursor hide on dirty visible
+frames. The observer's raw-byte equality therefore requires the declared output
+exception. Logical cell and cursor consistency is checked separately by the PTY
+observer. Cold wheel visited-line ranges vary by one adjacent line in both the
+control and its identical null, as well as the candidate. That case cannot
+establish strict cold navigation parity and remains benchmark debt; it is not
+silently counted as passing. Cold syntax-delivery byte counts also vary.
+
+** Comparison recipe
+:PROPERTIES:
+:ID: org:01a13c8d-0397-771c-8d36-0ea0860c269b
+:ADDED: [2026-10-14 Wed 15:33]
+:END:
+Use the committed observer and retained release executables for the implemented
+presenter. Freeze the common source fixture from Git, then compare with six
+interleaved rounds. The output exception is intentional cursor-control bytes;
+inspect warm visited lines and the A/A cold-wheel variation before accepting.
+
+#+begin_src sh
+# Rebuild the committed control and implementation in the shared retained cache.
+scripts/retain-bin.sh a1392134 --tests
+candidate=$(git log --all -1 --format=%H --grep='^C563 Synchronize cursor painting and expose frame rates$')
+scripts/retain-bin.sh "$candidate" --tests
+# The common source fixture must be identical on both arms.
+mkdir -p "$HOME/.cache/org-view/cursor-comparison"
+git show aaeedd89:src/tui/presenter.rs > "$HOME/.cache/org-view/cursor-comparison/presenter.rs"
+# --allow-diff permits the declared hide bytes, not changed visited lines.
+choom -n 1000 -- python3 scripts/bench_ab.py \
+  "$HOME/.cache/org-view/bin/org-view-a13921344ea8" \
+  "$HOME/.cache/org-view/bin/org-view-$(git rev-parse --short=12 "$candidate")" \
+  --doc tests/corpus/performance.org --synthetic-blocks 20 --widths 100,54 \
+  --rounds 6 --layouts 6 --cpu 18 \
+  --control-tests "$HOME/.cache/org-view/bin/org-view-tests-a13921344ea8" \
+  --candidate-tests "$HOME/.cache/org-view/bin/org-view-tests-$(git rev-parse --short=12 "$candidate")" \
+  --scroll-file "$HOME/.cache/org-view/cursor-comparison/presenter.rs" \
+  --scroll-sizes 100x30,54x30 --scroll-rounds 6 --allow-diff
+#+end_src

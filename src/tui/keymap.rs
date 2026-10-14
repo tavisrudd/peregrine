@@ -294,6 +294,8 @@ pub(crate) enum Command {
     FillColumnReset,
     /// Toggle this buffer's soft wrapping independently of other buffers.
     ToggleLineWrap,
+    /// Cycle this frame's terminal publication rate for live comparison.
+    CycleFrameRate,
     /// Inherit the global line-wrap default again.
     LineWrapReset,
     ConfirmYes,
@@ -1485,6 +1487,7 @@ impl Command {
             Self::OutlineToggleIds => "Show or hide each heading's Org ID (the [ID] after its title) in the heading tree, in every buffer of the session. The command-line --tree output always shows them.",
             Self::OrgCycleKeywordMarkers => "Cycle how headings show their TODO keyword, in every buffer of the session: the keyword alone, its marker beside it (☐ TODO, ◧ STARTED, ⧗ WAITING, ☑ DONE, ☒ CANCELLED), or the marker instead of it. A file's own #+TODO: words take the TODO or DONE marker by their side of the |.",
             Self::SetFillColumn => "Ask in the minibuffer for the column this buffer's paragraphs and list items fill to, as Emacs's set-fill-column does, starting from the current column. A number is kept between 20 and 500, and the echo says when it was clamped; anything else changes nothing. Only this buffer changes, in every window that shows it; other buffers keep theirs. Rows still wrap at the window's width.",
+            Self::CycleFrameRate => "Cycle this frame's publication rate: 30, 60, then 120 frames per second. The rate applies at every terminal width and during previews. The echo reports the new rate.",
             Self::ToggleLineWrap => "Toggle soft wrapping for this buffer in every window that shows it, remembering the previous wrapping style. Other buffers keep their setting. With wrapping off, the window scrolls horizontally to keep point visible and marks clipped text at its edges.",
             Self::LineWrapReset => "Clear this buffer's line-wrap override and inherit source.line-wrap-style from config.toml again (indented by default).",
             Self::FillColumnReset => "Give this buffer the fill column of its mode again: 80, or what --fill-column, --org-fill-column or --markdown-fill-column set.",
@@ -1584,6 +1587,7 @@ impl Command {
         Self::SetFillColumn,
         Self::FillColumnReset,
         Self::ToggleLineWrap,
+        Self::CycleFrameRate,
         Self::LineWrapReset,
         Self::SurveyMode,
         Self::IsearchReverse,
@@ -1755,6 +1759,7 @@ impl Command {
             Self::OrgCycleKeywordMarkers => Id::global("org-cycle-keyword-markers"),
             Self::SetFillColumn => Id::global("set-fill-column"),
             Self::FillColumnReset => Id::global("fill-column-reset"),
+            Self::CycleFrameRate => Id::global("cycle-frame-rate"),
             Self::ToggleLineWrap => Id::global("toggle-line-wrap"),
             Self::LineWrapReset => Id::global("line-wrap-reset"),
             Self::OutlineToggleIds => Id::global("outline-toggle-ids"),
@@ -2131,6 +2136,7 @@ impl Command {
             | Self::LoadTheme
             | Self::EnableTheme
             | Self::DisableTheme
+            | Self::CycleFrameRate
             | Self::Quit => true,
             Self::Execute => context.window_input || search,
             Self::ZoxideJump => context.window_input,
@@ -4289,6 +4295,21 @@ mod tests {
                     Resolution::Command(Command::ShowMarks)
                 );
             }
+        }
+    }
+
+    #[test]
+    fn frame_rate_command_is_global_and_unbound() {
+        let command = Command::CycleFrameRate;
+        assert_eq!(
+            command.identity().render(NameDisplay::Qualified),
+            "core/cycle-frame-rate"
+        );
+        assert!(Command::named().any(|candidate| candidate == command));
+        let map = Keymap::document_defaults();
+        assert!(map.where_is(Scope::Global, command).is_empty());
+        for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE, &FUNDAMENTAL_MODE] {
+            assert!(command.available(&CommandContext::for_mode(mode)));
         }
     }
 

@@ -445,6 +445,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-14 Wed 14:05] [[file:../C570/index.org][C570]] — Portable raw pointer correction committed; workspace tests, formatting and strict Clippy pass
 - [2026-10-14 Wed 15:14] [[file:../C566/index.org][C566]] — a1392134 fixes typed base ownership and selection cost; committed-main deployment and terminal checks pass.
 - [2026-10-14 Wed 15:28] [[file:../C571/index.org][C571]] — 9e67ac55 deployed; installed package shows ? unlisted at100/54 columns; required checks and screenshot review pass.
+- [2026-10-14 Wed 15:31] [[file:../C573/index.org][C573]] — CANCELLED: Duplicate scope; C572 retains the unresolved SSH investigation.
 * meta
 :PROPERTIES:
 :LANE:     org-view

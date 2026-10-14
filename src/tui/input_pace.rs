@@ -3,20 +3,9 @@
 //! each with its kind, direction and time. Everything that asks "is input
 //! arriving fast" asks this tracker with its own threshold: frame pacing's
 //! burst start, resize coalescing, the page and wheel ramps (and the
-//! wheel's tail), the header's fast-scroll hold, and the 30 frames a
-//! second of a fast run in a picker that previews.
+//! wheel's tail), and the header's fast-scroll hold.
 
 use std::time::{Duration, Instant};
-
-/// Scroll motions closer together than this (more than 30 a second: a
-/// fast key repeat or a wheel) make a fast run, which stays fast until this
-/// long after its latest motion.
-pub(super) const FAST_RUN_GAP: Duration = Duration::from_micros(33_334);
-
-/// The frame interval during a fast run in a picker that previews: 30
-/// frames a second, so fewer previews are published and drawn while the
-/// selection races past them (window plan, `decision-fast-scroll-rate`).
-pub(super) const FAST_RUN_FRAME: Duration = Duration::from_micros(33_334);
 
 /// What one input does, as far as its pace is concerned.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -129,12 +118,6 @@ impl InputPace {
         let (before, last) = (self.scroll_before?, self.scroll?);
         (last.saturating_duration_since(before) <= gap).then_some(last + gap)
     }
-
-    /// Whether a fast run is in progress at `now` (`FAST_RUN_GAP`).
-    pub(super) fn in_fast_run(&self, now: Instant) -> bool {
-        self.fast_until(FAST_RUN_GAP)
-            .is_some_and(|until| now < until)
-    }
 }
 
 #[cfg(test)]
@@ -143,20 +126,6 @@ mod tests {
 
     fn at(start: Instant, millis: u64) -> Instant {
         start + Duration::from_millis(millis)
-    }
-
-    #[test]
-    fn a_fast_run_needs_close_motions_and_ends_a_gap_after_the_last() {
-        let start = Instant::now();
-        let mut pace = InputPace::default();
-        pace.motion(Motion::Line(1), start);
-        assert!(!pace.in_fast_run(start), "one motion is no run");
-        pace.motion(Motion::Line(1), at(start, 40));
-        assert!(!pace.in_fast_run(at(start, 40)), "25 a second is not fast");
-        pace.motion(Motion::Wheel(1), at(start, 51));
-        assert!(pace.in_fast_run(at(start, 51)));
-        assert!(pace.in_fast_run(at(start, 84)));
-        assert!(!pace.in_fast_run(at(start, 85)), "the run ended");
     }
 
     #[test]

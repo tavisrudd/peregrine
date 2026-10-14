@@ -1652,6 +1652,26 @@ split, `q` on a window's last buffer deletes that window, as Emacs's
 the viewer only when one window remains. Killing a buffer that the other window
 also shows moves that window to the buffer the killing window shows next.
 
+### Frame rate
+
+`M-x cycle-frame-rate` cycles the current frame through 30, 60 and 120 FPS,
+then back to 30. The startup default is 30 FPS at phone width (60 columns or
+fewer), and 60 FPS otherwise. The echo area shows the selected rate.
+The command has no default key binding and does not change saved configuration.
+
+Set the startup rate in `config.toml`:
+
+```toml
+[display]
+frame-rate = 60
+```
+
+The accepted rates are 30, 60 and 120. An explicit startup value overrides the
+width default. The selected rate applies to the entire frame, including menus
+and previews; splitting or resizing does not replace the selected rate. It limits sustained updates;
+drawing remains demand driven, and the first input after a pause responds
+immediately. The 8 ms work budget is independent of this setting.
+
 ### Marks
 
 | Key   | Action                                        |

@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C573
+:LANE:     org-view
+:TODO_STATE: CANCELLED
+:MODE:     CONTRACT
+:ORIGIN:   Unresolved C563 symptom; do not claim the verified transport/frame-rate changes resolve remote lag.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13c8a-7c7c-724b-85af-01800615bf5c
+:ADDED: [2026-10-14 Wed 15:31]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-14 Wed 15:31]
+  Note: Duplicate scope; C572 retains the unresolved SSH investigation.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C573 — Trace SSH movement latency and cursor visibility
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13c8a-7c7c-724b-85af-017f65022138
+:ADDED: [2026-10-14 Wed 15:31]
+:END:
+
+This duplicate is superseded by [[file:../C572/index.org][C572]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13c8a-7c7c-724b-85af-017e28a93870
+:ADDED: [2026-10-14 Wed 15:31]
+:END:
+
+No implementation scope. The retained investigation and acceptance gate belong
+to [[file:../C572/index.org][C572]].
+
+* CANCELLED Trace SSH movement latency and cursor visibility
+:PROPERTIES:
+:ID: org:01a13c8a-7c7c-724b-85af-017de8d79b11
+:ADDED: [2026-10-14 Wed 15:31]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-14 Wed 15:33] \\
+  Duplicate of C572.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+No work was performed.

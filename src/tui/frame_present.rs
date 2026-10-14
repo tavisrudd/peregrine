@@ -34,6 +34,9 @@ pub(super) fn present(
     menu_active: bool,
     startup: Option<StartupAdmission<'_, '_>>,
 ) -> io::Result<PresentedOutcome> {
+    // Anchor cadence before canvas work and transport, so their elapsed time
+    // belongs to this interval rather than delaying the next one again.
+    let frame_started = Instant::now();
     let PresentFacets {
         navigation,
         frame,
@@ -251,7 +254,7 @@ pub(super) fn present(
         .display
         .presenter
         .set_pointer_shape(output, hand_pointer)?;
-    frame.display.last_frame = Some(Instant::now());
+    frame.display.last_frame = Some(frame_started);
     let startup_buffers = startup.and_then(|startup| {
         startup
             .extras

@@ -239,7 +239,9 @@ pub(super) struct FrameDisplay {
     pub prefix_menu: super::which_key::Menu,
     pub canvas: Canvas,
     pub presenter: ScreenPresenter,
+    /// Start of the last successfully presented frame, including canvas work.
     pub last_frame: Option<Instant>,
+    pub frame_rate: super::frame_rate::FrameRate,
     pub timer: FrameTimer,
     pub redraw: bool,
     /// A divider drag moved the windows and one still waits for rows laid
@@ -1221,6 +1223,7 @@ impl SessionRuntime {
 
     /// Collect finished background styling for every other visible window.
     pub(super) fn poll_other_windows(&mut self) -> bool {
+        let interval = self.frame.display.frame_rate.interval();
         let selected = self.frame.selection.selected();
         let mut changed = false;
         for index in 0..self.frame.display.leaves.len() {
@@ -1230,7 +1233,7 @@ impl SessionRuntime {
             }
             let reference = self.reference(id);
             if let Some(view) = self.navigation.parked_view_mut(reference) {
-                changed |= view.poll_background();
+                changed |= view.poll_background(interval);
             }
             changed |= self.navigation.poll_parked_selection(reference);
         }
@@ -1240,6 +1243,7 @@ impl SessionRuntime {
     /// Collect finished reflows of the other visible windows; true when
     /// rows changed.
     pub(super) fn poll_other_window_geometry(&mut self) -> bool {
+        let interval = self.frame.display.frame_rate.interval();
         let selected = self.frame.selection.selected();
         let mut changed = false;
         for index in 0..self.frame.display.leaves.len() {
@@ -1249,7 +1253,7 @@ impl SessionRuntime {
             }
             let reference = self.reference(id);
             if let Some(view) = self.navigation.parked_view_mut(reference) {
-                changed |= view.poll_geometry();
+                changed |= view.poll_geometry(interval);
             }
         }
         changed
@@ -2340,6 +2344,7 @@ mod tests {
                 canvas: Canvas::new(width, 12),
                 presenter: ScreenPresenter::default(),
                 last_frame: None,
+                frame_rate: super::frame_rate::FrameRate::Fps60,
                 timer: FrameTimer::default(),
                 redraw: false,
                 ghost: false,

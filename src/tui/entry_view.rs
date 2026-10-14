@@ -6036,7 +6036,7 @@ mod tests {
             document.app.frame_layout().rects.body
         );
         buffer.fit_parked(32, 10);
-        buffer.poll_background();
+        buffer.poll_background(std::time::Duration::ZERO);
         // A paused projection result cannot publish, even after unrelated carrier
         // reflow completed. Its existing window-owned job remains the only slot.
         let Buffer::Document(document) = &mut buffer else {
@@ -6048,8 +6048,8 @@ mod tests {
         assert!(buffer.geometry_pending());
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         while buffer.geometry_pending() {
-            buffer.poll_geometry();
-            buffer.poll_background();
+            buffer.poll_geometry(std::time::Duration::ZERO);
+            buffer.poll_background(std::time::Duration::ZERO);
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(1));
         }

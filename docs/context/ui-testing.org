@@ -13,6 +13,13 @@ directory content search, and explicit provider overview retention. Its optional
 producer executable must publish filesystem navigation metadata. Each run uses
 private opener stubs and temporary scratch directories and stops its viewers.
 
+The =scripts/cursor_marker_sync_check.py= observer checks ordinary Org,
+Markdown and source contents at widths 100 and 54. It counts changed movement
+transactions separately from the explicit position-notice fade and checks
+cursor/marker agreement in completed frames and at every delivered byte prefix.
+Run it with =--binary PATH=; =--width= and =--mode= narrow a failing case. Real
+terminal inspection remains necessary to assess visible cursor flicker.
+
 The =scripts/base_directory_check.py= observer follows local links from proven
 Org drawers at desktop and phone widths. Wrong-destination sentinels distinguish
 absolute overrides, a filename containing =::= and a host declaration inherited

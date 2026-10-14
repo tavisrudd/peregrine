@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs
+#+routes: src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -811,8 +811,7 @@ wake. Tree-only views and viewport previews always answer with point.
   timer, scheduler or mutable session context. Warm input choice and idle waits
   allocate nothing.
 - =src/tui/input_pace.rs=: =InputPace=, the window's one input pace tracker: motions
-  (kind, direction, time) that frame pacing (including a previewing picker's
-  30 frames a second during a fast run), resize coalescing, the page and
+  (kind, direction, time) that frame pacing, resize coalescing, the page and
   wheel ramps and the header's hold ask about, each with its own threshold.
 - =src/tui/header_line.rs=: =HeaderLine=, the header minor mode every window runs:
   the breadcrumb, the fast-scroll hold, the header row's layout, drawing and hit
@@ -1190,16 +1189,30 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   Producer-proven zero-output source ranges can select their exact decoded
   boundary without granting mouse-hit authority. Inserted decoration and
   unproved text have no source cursor. Overlay writes
-  erase covered cursor authority. The presenter restores the cursor after cell
-  writes inside the synchronized frame and admits its state only after a
-  successful flush; failure forces both image and cursor state to be repainted.
+  erase covered cursor authority. The presenter hides a visible cursor before
+  painting moves it, then restores point inside the same synchronized update.
+  It encodes the complete update into one reused buffer before submitting it
+  with one =write_all= and one flush. Cursor-only frames need no hide. Supported
+  synchronized-output terminals display the completed visibility state; batching
+  does not make SSH or unsupported terminal delivery atomic. Only a successful
+  flush admits the image and cursor; failure revokes both and requires repaint.
   Cursor-only movement and warm presentation allocate nothing in regression
   coverage. This remains a partial mapping foundation;
   bounded mapping and storage are parked on
   [[file:../../notes/C359/index.org][the bounded position-map card]].
 
-- =run_core= paces terminal frames at 16.7 ms, or 33 ms at 60 columns and
-  below. A key, mouse or resize event that arrives after a frame interval with
+- =src/tui/frame_rate.rs= owns the shared =FrameRate= policy. =FrameDisplay=
+  retains the frame-local selection, initialized from =[display] frame-rate=.
+  =core/cycle-frame-rate= cycles 30, 60 and 120 FPS without writing
+  configuration. Startup defaults to 30 FPS at 60 columns or fewer and 60 FPS
+  otherwise; an explicit startup setting overrides that choice. The selected rate applies at every
+  terminal width and during fast preview runs. All preview placements and
+  readiness polling borrow the resolved whole-frame interval. The cadence anchor
+  is the start of drawing for the last successfully presented frame. Drawing
+  and terminal output consume that interval; they do not precede an additional
+  full pacing wait. An overrun adds no catch-up frames. Failed output leaves
+  the last successful anchor unchanged. A key, mouse or
+  resize event that arrives after a frame interval with
   no input clears the frame deadline and draws at once, even right after a
   background frame such as the position-notice fade; later inputs of the burst
   wait for the deadline. The window's one input pace tracker, =InputPace=

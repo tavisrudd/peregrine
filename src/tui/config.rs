@@ -1,6 +1,7 @@
 //! `config.toml` in the configuration directory, read once at start-up:
 //! the `[log]` table (the disk log, see [`super::disk_log`]) and the
-//! `[windows]` table (the window minimum width), and `[source]` wrapping. A missing file is no
+//! `[windows]` table (the window minimum width), `[source]` wrapping, and
+//! `[display]` frame pacing. A missing file is no
 //! problem and leaves every default; each problem found is reported once in
 //! `*log*` and its setting keeps the default.
 
@@ -9,11 +10,14 @@ use std::path::{Path, PathBuf};
 
 const LOG_TABLE: &str = "log";
 const WINDOWS_TABLE: &str = "windows";
+const DISPLAY_TABLE: &str = "display";
 const SOURCE_TABLE: &str = "source";
 
 /// What `config.toml` says.
 #[derive(Debug, PartialEq)]
 pub(super) struct Config {
+    /// The frame-wide startup publication rate.
+    pub(super) frame_rate: Option<super::frame_rate::FrameRate>,
     /// The directory the disk log writes to, when the log is on.
     pub(super) log_dir: Option<PathBuf>,
     /// A content window's minimum width in columns (`windows.min-width`).
@@ -28,6 +32,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             log_dir: None,
+            frame_rate: None,
             windows_min_width: DEFAULT_MIN_WINDOW_COLUMNS,
             source_line_wrap_style: super::line_wrap::Style::default(),
             problems: Vec::new(),
@@ -84,11 +89,14 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
     };
     for (key, value) in &table {
         let Some(section) = value.as_table() else {
-            if matches!(key.as_str(), LOG_TABLE | WINDOWS_TABLE | SOURCE_TABLE) {
+            if matches!(
+                key.as_str(),
+                LOG_TABLE | WINDOWS_TABLE | SOURCE_TABLE | DISPLAY_TABLE
+            ) {
                 config.problems.push(format!("{key}: expected a table"));
             } else {
                 config.problems.push(format!(
-                    "{key}: unknown table (expected log, windows or source)"
+                    "{key}: unknown table (expected log, windows, source or display)"
                 ));
             }
             continue;
@@ -96,9 +104,10 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
         match key.as_str() {
             LOG_TABLE => parse_log(section, state, &mut config),
             WINDOWS_TABLE => parse_windows(section, &mut config),
+            DISPLAY_TABLE => parse_display(section, &mut config),
             SOURCE_TABLE => parse_source(section, &mut config),
             _ => config.problems.push(format!(
-                "{key}: unknown table (expected log, windows or source)"
+                "{key}: unknown table (expected log, windows, source or display)"
             )),
         }
     }
@@ -147,6 +156,28 @@ fn parse_windows(windows: &toml::Table, config: &mut Config) {
     }
 }
 
+/// An explicit frame-local startup rate; invalid values retain the width default.
+fn parse_display(display: &toml::Table, config: &mut Config) {
+    for (key, value) in display {
+        if key != "frame-rate" {
+            config
+                .problems
+                .push(format!("display.{key}: unknown key (expected frame-rate)"));
+            continue;
+        }
+        if let Some(rate) = value
+            .as_integer()
+            .and_then(super::frame_rate::FrameRate::from_fps)
+        {
+            config.frame_rate = Some(rate);
+        } else {
+            config
+                .problems
+                .push("display.frame-rate: expected 30, 60 or 120".to_owned());
+        }
+    }
+}
+
 /// `[source] line-wrap-style = "indented"` selects one wrapping module.
 fn parse_source(source: &toml::Table, config: &mut Config) {
     use super::line_wrap::Style;
@@ -171,6 +202,29 @@ fn parse_source(source: &toml::Table, config: &mut Config) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_frame_rate_accepts_only_supported_integers() {
+        use super::super::frame_rate::FrameRate;
+        let config = parse("", None);
+        assert_eq!(config.frame_rate, None);
+        assert!(config.problems.is_empty());
+        for rate in [30, 60, 120] {
+            let config = parse(&format!("[display]\nframe-rate={rate}"), None);
+            assert_eq!(config.frame_rate, FrameRate::from_fps(rate));
+            assert!(config.problems.is_empty());
+        }
+        for value in [
+            "0", "1", "5", "10", "15", "240", "241", "-1", "60.0", "true", "'60'", "'auto'",
+            "'fast'", "[]",
+        ] {
+            let config = parse(&format!("[display]\nframe-rate={value}"), None);
+            assert_eq!(config.frame_rate, None);
+            assert_eq!(config.problems.len(), 1);
+        }
+        assert!(!parse("[display]\nunknown=60", None).problems.is_empty());
+        assert!(!parse("display=60", None).problems.is_empty());
+    }
 
     #[test]
     fn the_log_is_off_unless_config_turns_it_on() {

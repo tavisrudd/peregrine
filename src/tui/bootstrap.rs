@@ -443,7 +443,7 @@ pub(super) fn initialize<'a>(
     let input_burst = 0;
     let frame = Canvas::default();
     let presenter = ScreenPresenter::default();
-    // When the latest frame was drawn; the next waits a paced interval.
+    // When the last successfully presented frame started; cadence includes its work.
     let last_frame: Option<Instant> = None;
     let wheel_ramp = WheelRamp::default();
     let wheel_window = None;
@@ -588,6 +588,7 @@ pub(super) fn initialize<'a>(
                 canvas: frame,
                 presenter,
                 last_frame,
+                frame_rate: super::frame_rate::FrameRate::startup(config.frame_rate, screen.width),
                 timer: frame_timer,
                 redraw,
                 ghost: false,

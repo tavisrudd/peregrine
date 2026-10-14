@@ -52,6 +52,10 @@ settings in =~/.config/org-view/faces.toml=.
 
 Reopened scope is the immediate SSH highlight lag and cursor synchronization
 issue: shared presenter/canvas behavior and targeted event/output regressions.
+The user also requests a single configurable frame rate, restricted to 30, 60
+and 120 FPS with a startup default of 30 at phone width (60 columns or fewer) and 60 otherwise,
+and an interactive cycle command for testing sustained motion at different rates.
+Frame pacing, configuration and command registration are included in this bounded scope.
 The user reports the issue even when the viewport does not change. Broader
 publication ownership, type-system enforcement and nonblocking UI cleanup are
 tracked separately on [[file:../C569/index.org][C569]].
@@ -121,32 +125,42 @@ revision and this implementation commit, using the committed performance Org
 and agent-guide Markdown corpora, six rounds and layouts, no synthetic blocks,
 and retained test binaries for six source-scroll rounds at both widths.
 
-* TODO Highlight and cursor synchronization
+* DONE Cursor transport and frame-rate controls
 :PROPERTIES:
 :ID: org:01a13c21-d961-7134-95ce-c0c97fc1c218
 :ADDED: [2026-10-14 Wed 13:36]
 :END:
-The user prioritizes the immediate first-cell highlight lag before the broader
-architecture work. Reproduce movement output under fragmented delivery and
-check both synchronized and synchronization-ignoring terminal replay. Every
-visible content cursor must agree with its marker throughout delivery. One
-in-viewport movement key must produce at most one immediate motion update;
-coalescing is allowed, and registered footer fades remain a separate exception.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 15:35] \\
+  Verified batched cursor painting, successful-frame cadence, startup defaults and 30/60/120 controls; remote uncertainty remains C572.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
 
-The shared presenter currently leaves the real cursor visible while row output
-moves it to paint positions, restoring point only at the transaction end.
-Completed-frame observations cannot expose those intermediate positions. Test
-that boundary before choosing a targeted fix, and retain a failing-before,
-passing-after assertion. Keep cursor-only and already-hidden cursor behavior,
-selections, marker extents, desktop/phone widths and normal scrolling intact.
+Dirty-frame painting hides the native cursor before moving it, then restores
+point inside the same synchronized update. The presenter encodes that whole
+update in one retained buffer before one write_all and flush. Cursor-only
+movement needs no hide, and failed writes or flushes revoke image and cursor
+knowledge before retry.
 
-The historical full-row control and first-cell implementation both emit one
-immediate in-viewport motion frame and the same footer fade sequence. The
-first-cell implementation changes fewer cells. No completed-frame cursor/marker
-mismatch was observed, so an additional marker timer is not an established cause.
+The frame owns one resolved rate: 30, 60 or 120 FPS. Startup defaults to 30 at
+60 columns or fewer and 60 otherwise; an explicit configuration value overrides
+that default. The cycle-frame-rate command selects the current frame's rate.
+Menus, previews and parked windows borrow the same resolved interval. Cadence
+starts before drawing and output, and only successful presentation commits the
+anchor. An overrun adds no further wait or catch-up frames.
 
-Broader audit findings and the accepted ownership/type constraints are preserved
-on [[file:../C569/index.org][C569]] and in its
-[[id:org:01a13c2b-46d2-70c7-9543-dea92985069a][audit report]]. The user authorizes this focused code fix after the pending
-working-tree changes are handled. Full cursor continuation and transport
-ownership redesigns remain on the follow-up card.
+The user requested finalization after C571 deployment. The code, ownership
+review, terminal checks and retained comparison are recorded in the
+[[file:report--cursor-transport-and-frame-rate-2026-10-14.org][cursor transport report]].
+Regression assertions allow at most one motion publication per movement key,
+with coalescing, and constrain the footer-fade exception to its known cells.
+Warm encoding allocates nothing. The final startup defaults and explicit phone
+rate override pass real-terminal checks.
+
+The user's SSH sluggishness has not been reproduced locally and is not claimed
+fixed. [[file:../C572/index.org][The remote latency investigation]] retains that
+observation and unsupported-client visibility questions. The broader typed
+publication and nonblocking-output work remains on
+[[file:../C569/index.org][C569]]. These follow-ups do not change the bounded
+transport and frame-control acceptance described here.

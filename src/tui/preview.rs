@@ -14,8 +14,8 @@
 //! target in the buffer already previewed moves point in place, and the
 //! event loop holds that frame the same way.
 //!
-//! Publishing is paced to the terminal frame interval (60 a second, 30 at
-//! phone width), and only the newest ready candidate is shown. A candidate
+//! Publishing is paced to the frame-selected interval at every terminal width,
+//! and only the newest ready candidate is shown. A candidate
 //! for a selection the picker moved past may still be shown while input
 //! keeps arriving, when the next selection comes, so the preview follows a
 //! held key; once input stops, only the landed selection is ever published.
@@ -383,12 +383,14 @@ fn ready_candidate(
     pending: &mut Pending,
     size: (usize, usize),
     picker: PickerRows,
+    interval: Duration,
 ) -> (bool, bool) {
     pending.buffer.view_mut().set_picker(Some(picker));
     if pending.buffer.view_mut().fitted() != size {
         pending.buffer.fit_parked(size.0, size.1);
     }
-    let mut changed = pending.buffer.poll_geometry() | pending.buffer.poll_background();
+    let mut changed =
+        pending.buffer.poll_geometry(interval) | pending.buffer.poll_background(interval);
     if let Some(result) = pending
         .search_job
         .as_ref()
@@ -422,7 +424,6 @@ impl AuxiliaryPreview {
             size: (0, 0),
             shown: None,
             ready: false,
-            interval: super::frame_interval(80),
         };
         Self {
             engine: Box::new(engine),
@@ -570,9 +571,7 @@ impl AuxiliaryPreview {
 
     /// Use the frame's already resolved timing policy, independently of pane size.
     pub(super) fn set_frame_interval(&mut self, resolved: Duration) {
-        if let Placement::Auxiliary { interval, .. } = &mut self.engine.placement {
-            *interval = resolved;
-        }
+        self.engine.set_frame_interval(resolved);
     }
 
     /// Keep the last complete terminal frame while a displayed provider refits.
@@ -752,7 +751,6 @@ enum Placement {
         size: (usize, usize),
         shown: Option<Box<Pending>>,
         ready: bool,
-        interval: Duration,
     },
 }
 
@@ -816,6 +814,7 @@ struct Interaction {
 
 pub(super) struct Preview {
     source_layout: super::line_wrap::Defaults,
+    frame_interval: Duration,
     placement: Placement,
     painted: Option<Painted>,
     pending_paint: Option<(PaintStamp, super::window::FrameLayout)>,
@@ -860,6 +859,7 @@ impl Preview {
     pub(super) fn new(options: PreviewOptions, origin_key: BufferKey) -> Self {
         Self {
             source_layout: super::line_wrap::Defaults::default(),
+            frame_interval: super::frame_rate::FrameRate::Fps60.interval(),
             placement: Placement::Window,
             painted: None,
             pending_paint: None,
@@ -1433,7 +1433,8 @@ impl Preview {
         } = &mut self.placement
         {
             let old_ready = *ready;
-            let (next_ready, rows_changed) = ready_candidate(shown, *size, picker);
+            let (next_ready, rows_changed) =
+                ready_candidate(shown, *size, picker, self.frame_interval);
             *ready = next_ready;
             changed |= rows_changed || old_ready != *ready;
             if let Some(error) = shown.search_error.take() {
@@ -1473,11 +1474,11 @@ impl Preview {
         let Some(pending) = &mut self.pending else {
             return changed.then_some(false);
         };
-        let (ready, _) = ready_candidate(pending, size, picker);
+        let (ready, _) = ready_candidate(pending, size, picker, self.frame_interval);
         if let Some(error) = pending.search_error.take() {
             self.error = Some(format!("Preview search failed: {error}"));
         }
-        if !ready || !self.frame_allows(nav.as_deref(), size.0) {
+        if !ready || !self.frame_allows() {
             return changed.then_some(false);
         }
         let pending = self.pending.take().unwrap();
@@ -1503,22 +1504,15 @@ impl Preview {
     }
 
     /// Whether a candidate may be published now: at most one per frame
-    /// interval (`paced_frame_interval`: 30 a second during a fast run), so
-    /// a burst of ready results shows only the newest.
-    fn frame_allows(&self, nav: Option<&Navigation>, width: usize) -> bool {
-        self.published.is_none_or(|published| {
-            let now = Instant::now();
-            let interval = match &self.placement {
-                Placement::Window => super::paced_frame_interval(
-                    width,
-                    &nav.expect("window preview host").pace,
-                    true,
-                    now,
-                ),
-                Placement::Auxiliary { interval, .. } => *interval,
-            };
-            now.saturating_duration_since(published) >= interval
-        })
+    /// interval resolved by its frame owner, so a burst of ready results
+    /// shows only the newest.
+    pub(super) fn set_frame_interval(&mut self, resolved: Duration) {
+        self.frame_interval = resolved;
+    }
+
+    fn frame_allows(&self) -> bool {
+        self.published
+            .is_none_or(|published| published.elapsed() >= self.frame_interval)
     }
 
     /// Show the superseded candidate if it is ready and the frame pacing
@@ -1528,14 +1522,14 @@ impl Preview {
             return;
         }
         let size = self.size(nav.as_deref_mut());
-        if !self.frame_allows(nav.as_deref(), size.0) {
+        if !self.frame_allows() {
             return;
         }
         let picker = self.picker();
         let Some(superseded) = &mut self.superseded else {
             return;
         };
-        let (ready, _) = ready_candidate(superseded, size, picker);
+        let (ready, _) = ready_candidate(superseded, size, picker, self.frame_interval);
         if ready && superseded.buffer.view_mut().visible_rows_styled() {
             let superseded = self.superseded.take().unwrap();
             self.install(nav, superseded);
@@ -2640,7 +2634,12 @@ mod auxiliary_tests {
         pending.since = Instant::now() - STYLE_HOLD_LIMIT - Duration::from_secs(1);
         assert!(pending.buffer.geometry_pending());
         assert!(!pending.buffer.view_mut().geometry_pending());
-        let (ready, _) = ready_candidate(&mut pending, (32, 10), preview.engine.picker());
+        let (ready, _) = ready_candidate(
+            &mut pending,
+            (32, 10),
+            preview.engine.picker(),
+            Duration::ZERO,
+        );
         assert!(!ready, "the old document rows must not be published");
         assert!(pending.buffer.geometry_pending());
     }

@@ -3805,7 +3805,7 @@ mod tests {
         let files = notes(&root, 30, 1);
         let mut picker = FilePicker::marked_buffers(&origin, &files, test_origin());
         let mut nav = window(&origin, 24);
-        let interval = crate::tui::frame_interval(80);
+        let interval = crate::tui::frame_rate::FrameRate::default().interval();
         // Small files load in well under a frame; move on each time one is
         // shown, and record when the window changed.
         let mut published = Vec::new();
@@ -3833,8 +3833,8 @@ mod tests {
     }
 
     #[test]
-    fn a_fast_run_publishes_previews_at_most_thirty_a_second() {
-        use crate::tui::input_pace::{Motion, FAST_RUN_FRAME};
+    fn a_fast_run_keeps_the_selected_preview_frame_interval() {
+        use crate::tui::input_pace::Motion;
         let unique = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()
@@ -3866,7 +3866,7 @@ mod tests {
         assert!(published.len() > 5, "{published:?}");
         for pair in published.windows(2) {
             assert!(
-                pair[1] - pair[0] >= FAST_RUN_FRAME,
+                pair[1] - pair[0] >= crate::tui::frame_rate::FrameRate::default().interval(),
                 "two previews {:?} apart during a fast run",
                 pair[1] - pair[0]
             );

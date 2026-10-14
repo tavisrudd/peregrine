@@ -76,6 +76,7 @@ mod file_picker;
 mod fill_column;
 mod frame_echo;
 mod frame_present;
+mod frame_rate;
 mod frame_state;
 mod line_layout;
 mod line_wrap;
@@ -2728,36 +2729,6 @@ fn restore_fold_point(app: &mut App, saved: &FoldReturn) {
     }
 }
 
-fn frame_interval(width: usize) -> Duration {
-    // Narrow terminals commonly run over a phone SSH connection. Limit all
-    // terminal frames, including menus and background updates, to the same
-    // rate so they cannot bypass scroll pacing.
-    if width <= 60 {
-        Duration::from_micros(33_334)
-    } else {
-        Duration::from_micros(16_667)
-    }
-}
-
-/// The frame interval at `now`: the terminal's (`frame_interval`), or
-/// `FAST_RUN_FRAME` while a fast run moves a picker that previews
-/// (`previewing`). It is asked when a frame waits, not when the previous
-/// one was drawn, so the frame after a run ends is not held to the run's
-/// slower rate.
-fn paced_frame_interval(
-    width: usize,
-    pace: &input_pace::InputPace,
-    previewing: bool,
-    now: Instant,
-) -> Duration {
-    let interval = frame_interval(width);
-    if previewing && pace.in_fast_run(now) {
-        interval.max(input_pace::FAST_RUN_FRAME)
-    } else {
-        interval
-    }
-}
-
 fn frame_wait(deadline: Option<Instant>, now: Instant) -> Duration {
     deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
@@ -4059,18 +4030,18 @@ fn run_core(
         if runtime.navigation.source_view.is_none() {
             runtime.frame.display.redraw |= runtime.navigation.app.poll_link_preview(
                 !runtime.frame.input.overlay.is_none(),
-                frame_interval(runtime.frame.display.requested.width),
+                runtime.frame.display.frame_rate.interval(),
             );
         }
+        if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
+            preview.set_frame_interval(runtime.frame.display.frame_rate.interval());
+        }
         let entry_layout = runtime.navigation.app.frame_layout();
-        let entry_frame_interval = paced_frame_interval(
-            runtime.frame.display.requested.width,
-            &runtime.navigation.pace,
-            true,
-            Instant::now(),
-        );
+        let entry_frame_interval = runtime.frame.display.frame_rate.interval();
         if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
             if menu.applicable(&runtime.navigation) {
+                menu.entries_mut()
+                    .set_preview_frame_interval(entry_frame_interval);
                 menu.fit(menu.layout(runtime.frame.display.surface));
                 let changed = menu.poll();
                 let action = menu.take_action();
@@ -4622,21 +4593,11 @@ fn run_core(
                     runtime.frame.echo.position_notice = None;
                 }
             }
-            let previewing = runtime.frame.input.overlay.preview_mut().is_some()
-                || (companion_view(&mut runtime.navigation).tree_focused()
-                    && runtime.navigation.source_view.as_ref().map_or_else(
-                        || runtime.navigation.app.frame_layout().companion.is_some(),
-                        |view| view.frame_layout().companion.is_some(),
-                    ));
-            let frame_deadline = runtime.frame.display.last_frame.map(|drawn| {
-                drawn
-                    + paced_frame_interval(
-                        runtime.frame.display.surface.width,
-                        &runtime.navigation.pace,
-                        previewing,
-                        Instant::now(),
-                    )
-            });
+            let frame_deadline = runtime
+                .frame
+                .display
+                .last_frame
+                .map(|drawn| drawn + runtime.frame.display.frame_rate.interval());
             let remaining = frame_wait(frame_deadline, Instant::now());
             if !remaining.is_zero() {
                 let pacing = Instant::now();
@@ -5564,7 +5525,7 @@ fn run_core(
                     if runtime
                         .navigation
                         .pace
-                        .input(now, frame_interval(runtime.frame.display.surface.width))
+                        .input(now, runtime.frame.display.frame_rate.interval())
                     {
                         // The first input after a pause draws at once, even right
                         // after a background frame; only later inputs are paced.
@@ -6742,6 +6703,15 @@ fn run_core(
                     }
                     KeyResolution::Command(command) if command.changes_heading_display() => {
                         run_heading_display_command(&mut runtime.navigation, command);
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::CycleFrameRate) => {
+                        runtime.frame.display.frame_rate = runtime.frame.display.frame_rate.cycle();
+                        runtime
+                            .navigation
+                            .echo(format!("Frame rate: {}", runtime.frame.display.frame_rate));
+                        runtime.frame.display.last_frame = None;
                         runtime.frame.display.redraw = true;
                         continue;
                     }

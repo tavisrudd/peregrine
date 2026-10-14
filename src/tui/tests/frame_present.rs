@@ -2,7 +2,10 @@ use super::super::{
     frame_present::{self, PresentFacets},
     presenter::FrameOutput,
 };
-use std::io::{self, Write};
+use std::{
+    io::{self, Write},
+    time::Instant,
+};
 
 struct TestOutput {
     bytes: Vec<u8>,
@@ -10,6 +13,7 @@ struct TestOutput {
     fail_after_mark: bool,
     marked: bool,
     marks: usize,
+    first_write: Option<Instant>,
 }
 
 impl TestOutput {
@@ -20,12 +24,14 @@ impl TestOutput {
             fail_after_mark: false,
             marked: false,
             marks: 0,
+            first_write: None,
         }
     }
 }
 
 impl Write for TestOutput {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.first_write.get_or_insert_with(Instant::now);
         if self.fail_after_mark && self.marked {
             return Err(io::Error::other("injected pointer write failure"));
         }
@@ -82,6 +88,8 @@ fn present(
 fn failed_complete_present_keeps_layout_and_press_replay_uncommitted() {
     let fixture = Fixture::new("frame-present-failure");
     let mut session = session(&fixture, 100);
+    let previous_anchor = Some(Instant::now());
+    session.frame.display.last_frame = previous_anchor;
     let previous_layout = session.frame.display.presented;
     let press = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
     let follower = Event::Key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
@@ -91,6 +99,7 @@ fn failed_complete_present_keeps_layout_and_press_replay_uncommitted() {
     output.fail_flush = true;
 
     assert!(present(&mut session, &mut output).is_err());
+    assert_eq!(session.frame.display.last_frame, previous_anchor);
     assert_eq!(
         session.frame.display.presented.rects.total,
         previous_layout.rects.total
@@ -125,7 +134,11 @@ fn successful_present_commits_layout_and_releases_ordinary_press() {
     session.frame.input.typeahead.push_back(follower.clone());
     let mut output = TestOutput::new();
 
+    let call_entry = Instant::now();
     let outcome = present(&mut session, &mut output).unwrap();
+    let frame_started = session.frame.display.last_frame.unwrap();
+    assert!(frame_started >= call_entry);
+    assert!(frame_started <= output.first_write.unwrap());
     assert!(outcome.link.is_none());
     assert!(session.frame.display.presenter.presented_serial().is_some());
     assert_eq!(session.frame.display.presented.rects.total.width, 100);
@@ -214,6 +227,8 @@ fn captured_parked_link_is_consumed_only_after_its_origin_is_presented() {
 fn pointer_write_failure_reports_partial_present_after_geometry_commit() {
     let fixture = Fixture::new("frame-present-pointer-failure");
     let mut session = session(&fixture, 100);
+    let previous_anchor = Some(Instant::now());
+    session.frame.display.last_frame = previous_anchor;
     let mut output = TestOutput::new();
     session
         .frame
@@ -227,6 +242,7 @@ fn pointer_write_failure_reports_partial_present_after_geometry_commit() {
     session.frame.input.replay_after_present = Some(ReplayAfterPresent::Press(press.clone()));
 
     assert!(present(&mut session, &mut output).is_err());
+    assert_eq!(session.frame.display.last_frame, previous_anchor);
     assert!(session.frame.display.presenter.presented_serial().is_some());
     assert_eq!(session.frame.display.presented.rects.total.width, 100);
     assert_eq!(session.frame.input.deferred_event, Some(press));

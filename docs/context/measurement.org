@@ -815,6 +815,16 @@ The shared marker and landing-pulse regressions cover first-cell and full-row
 extent, inactive-window styling, narrow clipping and pulse spans crossing the
 cell boundary. Repeated warm marker and pulse composition allocate nothing.
 
+The marker transport observer, =scripts/cursor_marker_sync_check.py=, checks
+one immediate changed movement update per isolated in-viewport key and no more
+updates than keys in a coalesced burst. It also replays every byte prefix while
+ignoring synchronized output: a visible content cursor must agree with the sole
+first-cell marker. Only a registered position-counter fade confined to its echo
+cells may add updates without another movement input. This is an output protocol
+assertion, not an SSH latency or human-visible flicker measurement. Presenter
+regressions cover a single complete transport submission, short-write failure
+and recovery, and zero allocations for warmed dirty frames.
+
 * Source line layout
 :PROPERTIES:
 :ID: org:01a13be8-d8a6-7531-9b23-6fbd871845b4

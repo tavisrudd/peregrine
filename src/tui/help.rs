@@ -293,6 +293,7 @@ const AREAS: &[Area] = &[
         commands: &[
             Command::Execute,
             Command::Suspend,
+            Command::CycleFrameRate,
             Command::LoadTheme,
             Command::EnableTheme,
             Command::DisableTheme,

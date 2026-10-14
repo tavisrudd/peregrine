@@ -80,8 +80,8 @@ fn directory_provider_profile_harness() {
     // Admission is now a bounded prefix. Observe full completion separately;
     // this thread's sample excludes the discovery and query workers' CPU.
     let (_, discovery_remaining_wait) = sample(|| loop {
-        buffer.poll_geometry();
-        buffer.poll_background();
+        buffer.poll_geometry(std::time::Duration::ZERO);
+        buffer.poll_background(std::time::Duration::ZERO);
         let entries = buffer.entry_window().unwrap();
         let complete = entries.snapshot.discovery_complete()
             && entries.query_job.is_none()
@@ -140,8 +140,8 @@ fn directory_provider_profile_harness() {
     // worker's CPU; it is not end-to-end preview latency.
     let (_, preview_remaining_wait) = sample(|| {
         while !buffer.entry_window().unwrap().preview.ready_for(&selected) {
-            buffer.poll_geometry();
-            buffer.poll_background();
+            buffer.poll_geometry(std::time::Duration::ZERO);
+            buffer.poll_background(std::time::Duration::ZERO);
             let entries = buffer.entry_window().unwrap();
             assert!(entries.preview.error().is_none(), "preview failed");
             assert!(Instant::now() < deadline, "preview readiness deadline");

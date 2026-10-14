@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C572
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unresolved C563 user report: preview still sluggish; bat is also slow. Finish the verified transport/frame-rate changes without claiming the SSH symptom is fixed.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13c87-ddf0-72ec-aa0f-ae4707e8ae99
+:ADDED: [2026-10-14 Wed 15:28]
+:END:
+#+title: C572 — Trace SSH movement latency and cursor visibility
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13c87-ddf0-72ec-aa0f-ae4625220b6d
+:ADDED: [2026-10-14 Wed 15:28]
+:END:
+
+The user reports sluggish movement over SSH after the C563 preview and also
+observes slow output from bat. Local checks have not reproduced that latency.
+C563 ships verified cursor transport and frame-rate controls; it does not
+establish the cause of this remote symptom. Keep the unresolved observation
+separate from the broader publication and nonblocking-output work on
+[[file:../C569/index.org][C569]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13c87-ddf0-72ec-aa0f-ae456a91148e
+:ADDED: [2026-10-14 Wed 15:28]
+:END:
+
+Allowed paths are focused observation scripts, the relevant transport/pacing
+path if a reproducible defect requires a bounded fix, owning context and this
+card. Establish which phase is slow before proposing another architecture change.
+
+Gate: reproduce or explicitly characterize the remote behavior with comparable
+input, terminal capabilities and frame rates. Separate key dispatch, queued
+work, server output, SSH delivery and client-visible cursor state. Compare with
+bat and retained controls on the same connection. Do not infer visible latency
+from local PTY arrival or claim a cause without a discriminating measurement.
+
+* TODO Trace SSH movement latency and cursor visibility
+:PROPERTIES:
+:ID: org:01a13c87-ddef-743a-a365-e2d87234bfac
+:ADDED: [2026-10-14 Wed 15:28]
+:END:
+
+Record terminal/tmux support for synchronized updates and whether partial
+updates are exposed. Native cursor hide and restoration share one encoded
+transaction, but an unsupported client can display the hidden interval during
+fragmented delivery. Measure that interval rather than assuming batching makes
+SSH delivery atomic. Keep coalescing and footer fades distinct from extra motion
+publications. The existing cursor/marker observer supplies server-side consistency
+evidence; it does not prove what the remote client displays.

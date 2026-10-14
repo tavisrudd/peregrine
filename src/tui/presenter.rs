@@ -304,7 +304,7 @@ pub(super) struct ScreenPresenter {
     pointer_hand: bool,
     cursor: Option<(usize, usize)>,
     cursor_known: bool,
-    /// One row's encoded output, reused across frames.
+    /// One complete encoded update, reused across frames.
     bytes: Vec<u8>,
     /// Rows and bytes the last `present` wrote, for frame reports.
     written: Written,
@@ -429,6 +429,7 @@ impl ScreenPresenter {
                 origin: self.origin,
                 inline: self.inline,
                 cursor_changed: !self.cursor_known || self.cursor != canvas.cursor(),
+                cursor_visible: !self.cursor_known || self.cursor.is_some(),
             },
             &mut self.bytes,
             &mut self.written,
@@ -467,6 +468,7 @@ struct FrameControls {
     origin: usize,
     inline: bool,
     cursor_changed: bool,
+    cursor_visible: bool,
 }
 
 fn write_frame(
@@ -481,18 +483,28 @@ fn write_frame(
     // Autowrap stays off while the frame is written: a glyph the terminal
     // draws wider than the canvas counts it (some emoji sequences) then
     // cannot push text onto the next row.
-    output.write_all(b"\x1b[?2026h\x1b[?7l")?;
+    bytes.clear();
+    bytes.extend_from_slice(b"\x1b[?2026h\x1b[?7l");
     if controls.clear {
+        // Inline clearing moves the cursor too. Hide before its first CUP,
+        // even when a terminal does not retain the synchronized update.
+        queue!(bytes, Hide)?;
         if controls.inline {
-            super::terminal_region::clear_rows(output, controls.origin, canvas.height())?;
-            queue!(output, Hide)?;
+            super::terminal_region::clear_rows(bytes, controls.origin, canvas.height())?;
         } else {
-            queue!(output, Clear(ClearType::All), Hide)?;
+            queue!(bytes, Clear(ClearType::All))?;
         }
     }
     let width = canvas.width();
     let mut pending: Option<(usize, usize, usize)> = None;
-    let mut flush = |row: usize, from: usize, to: usize, output: &mut dyn Write| {
+    let mut hide_before_paint = !controls.clear && controls.cursor_visible;
+    let mut flush = |row: usize, from: usize, to: usize| {
+        // A slow transport may expose each row separately. Never let the real
+        // cursor follow painting CUPs before its final point is restored.
+        if hide_before_paint {
+            bytes.extend_from_slice(b"\x1b[?25l");
+            hide_before_paint = false;
+        }
         let whole = canvas.has_cluster(row) || front_clusters.get(row).copied().unwrap_or(false);
         let (from, to) = if whole { (0, width) } else { (from, to) };
         let cells = &composer.row(row)[from..to];
@@ -506,7 +518,7 @@ fn write_frame(
         } else {
             cells.len()
         };
-        bytes.clear();
+        let start = bytes.len();
         push_move(bytes, row.saturating_add(controls.origin), from);
         let mut current = None;
         canvas.encode(&cells[..kept], &mut current, bytes);
@@ -514,8 +526,7 @@ fn write_frame(
             bytes.extend_from_slice(b"\x1b[0m\x1b[K");
         }
         written.rows += 1;
-        written.bytes += bytes.len();
-        output.write_all(bytes)
+        written.bytes += bytes.len() - start;
     };
     for run in composer.diff() {
         let end = run.x + run.cells.len();
@@ -523,14 +534,14 @@ fn write_frame(
             Some((row, _, to)) if *row == run.y => *to = end,
             _ => {
                 if let Some((row, from, to)) = pending.take() {
-                    flush(row, from, to, output)?;
+                    flush(row, from, to);
                 }
                 pending = Some((run.y, run.x, end));
             }
         }
     }
     if let Some((row, from, to)) = pending {
-        flush(row, from, to, output)?;
+        flush(row, from, to);
     }
     // Row encoding moves the terminal cursor too. Restore the frame's point
     // after all cells, inside the same synchronized update, even when point
@@ -538,19 +549,21 @@ fn write_frame(
     if controls.cursor_changed || written.rows != 0 {
         match canvas.cursor() {
             Some((column, row)) => {
-                bytes.clear();
+                let start = bytes.len();
                 push_move(bytes, row.saturating_add(controls.origin), column);
                 bytes.extend_from_slice(b"\x1b[?25h");
-                written.bytes += bytes.len();
-                output.write_all(bytes)?;
+                written.bytes += bytes.len() - start;
             }
             None => {
                 written.bytes += b"\x1b[?25l".len();
-                output.write_all(b"\x1b[?25l")?;
+                bytes.extend_from_slice(b"\x1b[?25l");
             }
         }
     }
-    output.write_all(b"\x1b[0m\x1b[?7h\x1b[?2026l")?;
+    bytes.extend_from_slice(b"\x1b[0m\x1b[?7h\x1b[?2026l");
+    // Submit cursor hide, damage and cursor restoration together. Encoding
+    // never leaves a hidden cursor waiting on another application write.
+    output.write_all(bytes)?;
     output.flush()
 }
 
@@ -794,6 +807,187 @@ mod tests {
         assert_eq!(presenter.presented_serial(), Some(first + 2));
         presenter.invalidate();
         assert_eq!(presenter.presented_serial(), None);
+    }
+
+    #[test]
+    fn dirty_rows_never_move_a_visible_paint_cursor_even_with_split_delivery() {
+        // Deliberately ignore synchronized-update support: SSH/tmux delivery
+        // may expose any prefix. Feed individual bytes, retaining only a CSI
+        // parser's state, and require every painting CUP to run while hidden.
+        fn check(bytes: &[u8], mut visible: bool, final_visible: bool) {
+            let mut sequence = Vec::new();
+            let mut synchronized = false;
+            let mut moves = 0;
+            for &byte in bytes {
+                if sequence.is_empty() {
+                    if byte == 0x1b {
+                        sequence.push(byte);
+                    }
+                    continue;
+                }
+                sequence.push(byte);
+                if sequence.len() < 3 || !(0x40..=0x7e).contains(&byte) {
+                    continue;
+                }
+                match sequence.as_slice() {
+                    b"\x1b[?2026h" => synchronized = true,
+                    b"\x1b[?2026l" => synchronized = false,
+                    b"\x1b[?25l" => {
+                        assert!(synchronized);
+                        visible = false;
+                    }
+                    b"\x1b[?25h" => {
+                        assert!(synchronized);
+                        visible = true;
+                    }
+                    _ if byte == b'H' => {
+                        assert!(synchronized);
+                        assert!(!visible, "painting CUP exposed a visible cursor");
+                        moves += 1;
+                    }
+                    _ => {}
+                }
+                sequence.clear();
+            }
+            assert!(moves > 0);
+            assert!(!synchronized);
+            assert_eq!(visible, final_visible);
+        }
+        for inline in [false, true] {
+            let mut presenter = ScreenPresenter::default();
+            presenter.set_region(if inline { 8 } else { 0 }, inline);
+            let at = |text: &str, cursor| {
+                let mut canvas = frame(&[text, "second row"], 20, 4);
+                canvas.set_cursor(cursor);
+                canvas
+            };
+            check(
+                &present(&mut presenter, at("first row", Some((2, 1)))),
+                true,
+                true,
+            );
+            // Both an old and a new highlight row can change without scrolling.
+            let dirty = present(&mut presenter, at("changed row", Some((4, 1))));
+            check(&dirty, true, true);
+            assert_eq!(
+                dirty
+                    .windows(b"\x1b[?25l".len())
+                    .filter(|s| *s == b"\x1b[?25l")
+                    .count(),
+                1
+            );
+            // An isolated point move has no painting cursor to hide.
+            let cursor_only = present(&mut presenter, at("changed row", Some((6, 1))));
+            assert!(!contains(&cursor_only, b"\x1b[?25l"));
+            assert!(contains(&cursor_only, b"\x1b[?25h"));
+            check(
+                &present(&mut presenter, at("hidden point", None)),
+                true,
+                false,
+            );
+            check(
+                &present(&mut presenter, at("still hidden", None)),
+                false,
+                false,
+            );
+        }
+    }
+
+    #[test]
+    fn dirty_frames_submit_cursor_and_damage_together_without_warm_allocations() {
+        struct CountWrites {
+            writes: usize,
+            flushes: usize,
+        }
+        impl Write for CountWrites {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.writes += 1;
+                // Visibility is changed only inside the complete update.
+                assert!(bytes.starts_with(b"\x1b[?2026h"));
+                assert!(bytes.ends_with(b"\x1b[?2026l"));
+                let hide = bytes.windows(6).position(|s| s == b"\x1b[?25l").unwrap();
+                let show = bytes.windows(6).position(|s| s == b"\x1b[?25h").unwrap();
+                assert!(hide < show);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.flushes += 1;
+                Ok(())
+            }
+        }
+        for inline in [false, true] {
+            let mut presenter = ScreenPresenter::default();
+            presenter.set_region(if inline { 8 } else { 0 }, inline);
+            let mut canvas = Canvas::new(54, 30);
+            let mut output = CountWrites {
+                writes: 0,
+                flushes: 0,
+            };
+            let draw = |canvas: &mut Canvas, row| {
+                canvas.begin_frame(54, 30);
+                for line in 0..28 {
+                    canvas.text(line, 0, "ordinary buffer contents", 54);
+                }
+                canvas.text(row, 0, "changed current row", 54);
+                canvas.set_cursor(Some((4, row)));
+            };
+            // Warm both dirty row alternatives and the full encoded buffer.
+            for row in [1, 2, 1] {
+                draw(&mut canvas, row);
+                presenter.present(&mut output, &mut canvas).unwrap();
+            }
+            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                for row in [2, 1, 2, 1] {
+                    draw(&mut canvas, row);
+                    presenter.present(&mut output, &mut canvas).unwrap();
+                }
+            });
+            assert_eq!(allocations, 0);
+            assert_eq!((output.writes, output.flushes), (7, 7));
+        }
+    }
+
+    #[test]
+    fn failed_paint_after_hiding_cursor_retries_a_complete_frame() {
+        #[derive(Default)]
+        struct FailAfterHide {
+            bytes: Vec<u8>,
+        }
+        impl Write for FailAfterHide {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                if self.bytes.ends_with(b"\x1b[?25l") {
+                    return Err(io::Error::other("disconnected after hiding cursor"));
+                }
+                let end = bytes
+                    .windows(6)
+                    .position(|part| part == b"\x1b[?25l")
+                    .map_or(bytes.len(), |start| start + 6);
+                self.bytes.extend_from_slice(&bytes[..end]);
+                Ok(end)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut presenter = ScreenPresenter::default();
+        let at = |text| {
+            let mut canvas = frame(&[text], 20, 4);
+            canvas.set_cursor(Some((2, 0)));
+            canvas
+        };
+        present(&mut presenter, at("original body"));
+        let mut output = FailAfterHide::default();
+        assert!(presenter
+            .present(&mut output, &mut at("changed body"))
+            .is_err());
+        assert!(output.bytes.ends_with(b"\x1b[?25l"));
+        assert!(!presenter.cursor_known);
+        assert_eq!(presenter.presented_serial(), None);
+        let recovered = present(&mut presenter, at("changed body"));
+        assert!(contains(&recovered, b"changed body"));
+        assert!(contains(&recovered, b"\x1b[1;3H\x1b[?25h"));
+        assert!(presenter.cursor_known);
+        assert!(presenter.presented_serial().is_some());
     }
 
     #[test]

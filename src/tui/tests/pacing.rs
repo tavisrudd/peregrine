@@ -1,10 +1,7 @@
 //! Frame intervals, notices, input, page and wheel ramps, and bursts.
 
 use crate::tui::motion::PointMotion;
-use crate::tui::{
-    frame_interval, frame_wait, half_page, input_pace, paced_frame_interval, App, Canvas,
-    LinkPulse, PageRamp, ScrollBurst, WheelRamp,
-};
+use crate::tui::{frame_wait, half_page, App, Canvas, LinkPulse, PageRamp, ScrollBurst, WheelRamp};
 use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 use std::{
     path::Path,
@@ -52,49 +49,35 @@ fn position_flash_requires_movement_within_buffer_away_from_link_pulse() {
 }
 
 #[test]
-fn all_frames_use_the_width_based_rate_limit() {
-    assert_eq!(frame_interval(40), Duration::from_micros(33_334));
-    assert_eq!(frame_interval(60), Duration::from_micros(33_334));
-    assert_eq!(frame_interval(61), Duration::from_micros(16_667));
+fn frame_deadlines_use_the_selected_interval() {
     let now = Instant::now();
     assert_eq!(frame_wait(None, now), Duration::ZERO);
-    assert_eq!(frame_wait(Some(now), now), Duration::ZERO);
-    assert_eq!(
-        frame_wait(Some(now + frame_interval(40)), now),
-        frame_interval(40)
-    );
-    assert_eq!(
-        frame_wait(Some(now + frame_interval(40)), now + Duration::from_secs(1)),
-        Duration::ZERO
-    );
+    for rate in [
+        crate::tui::frame_rate::FrameRate::Fps30,
+        crate::tui::frame_rate::FrameRate::Fps60,
+        crate::tui::frame_rate::FrameRate::Fps120,
+    ] {
+        let interval = rate.interval();
+        assert_eq!(frame_wait(Some(now + interval), now), interval);
+        assert_eq!(
+            frame_wait(Some(now + interval), now + Duration::from_secs(1)),
+            Duration::ZERO
+        );
+    }
 }
 
 #[test]
-fn a_fast_run_in_a_previewing_picker_draws_thirty_frames_a_second() {
-    use input_pace::{InputPace, Motion, FAST_RUN_FRAME, FAST_RUN_GAP};
-    let now = Instant::now();
-    let mut pace = InputPace::default();
-    pace.motion(Motion::Line(1), now);
-    pace.motion(Motion::Line(1), now + Duration::from_millis(11));
-    let during = now + Duration::from_millis(12);
+fn frame_cadence_includes_drawing_and_transport_time() {
+    let started = Instant::now();
+    let interval = crate::tui::frame_rate::FrameRate::Fps60.interval();
+    let deadline = Some(started + interval);
     assert_eq!(
-        paced_frame_interval(100, &pace, true, during),
-        FAST_RUN_FRAME
-    );
-    // Only pickers that preview are capped; phone width is 30 already.
-    assert_eq!(
-        paced_frame_interval(100, &pace, false, during),
-        frame_interval(100)
+        frame_wait(deadline, started + Duration::from_millis(14)),
+        Duration::from_nanos(2_666_667),
     );
     assert_eq!(
-        paced_frame_interval(54, &pace, true, during),
-        FAST_RUN_FRAME
-    );
-    // The run ends a gap after its last motion: the full rate is back.
-    let after = now + Duration::from_millis(11) + FAST_RUN_GAP;
-    assert_eq!(
-        paced_frame_interval(100, &pace, true, after),
-        frame_interval(100)
+        frame_wait(deadline, started + Duration::from_millis(20)),
+        Duration::ZERO
     );
 }
 
@@ -269,7 +252,7 @@ fn same_direction_scroll_burst_matches_sequential_document_movement() {
 #[test]
 fn first_input_after_a_pause_skips_frame_pacing() {
     let now = Instant::now();
-    let interval = frame_interval(100);
+    let interval = crate::tui::frame_rate::FrameRate::default().interval();
     let mut pace = crate::tui::InputPace::default();
     assert!(pace.input(now, interval));
     assert!(pace.input(now + interval, interval));
