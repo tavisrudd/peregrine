@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C575
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User c new/go: replace fzfx in tmux prefix+@ workflow with ov.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-14 Wed 16:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 16:20]
+  Note: Deployed 039ca13b; live tmux launcher committed in tavis-nix 1e31ea51 and verified at both widths.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -87,3 +91,13 @@ no remaining blockers after seed/resume and Unicode width corrections.
 
 The Rust viewer, picker controller and hot paths are unchanged; no renderer or
 picker performance comparison is claimed for this external wrapper integration.
+
+Deployment passed. The installed wrapper was exercised through the actual
+tavis-nix launcher at both widths, including acceptance from copy-mode and
+normal cancellation. The installed Python environment also retains wcwidth
+when the popup child respawns.
+
+- Shared wrapper: [[file-rev:039ca13b:shell/tmux-pick.py][tmux adapter]].
+- Live launcher: [[file-rev:1e31ea51:~/src/tavis-nix/bin/tmux-insert-files-popup][tavis-nix launcher]].
+- org-view-Commit :: 039ca13b382799a880f9ff0fd878d1595f81f815
+- tavis-nix-Commit :: 1e31ea51d63acbf3933dceacd9c794e87a02058c

@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C460
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Deferred tmux slice from C458; user requested direct shell completion first
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a11ead-ef15-77a8-a1c2-60b9b04eb722
 :ADDED: [2026-10-08 Thu 20:21]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-14 Wed 16:20]
+  Note: Superseded by user-requested, deployed C575 tmux workflow.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C460 — Tmux picker insertion wrapper
 #+date: 2026-10-08
@@ -40,13 +46,23 @@ nothing. Refuse vanished targets and copy-mode panes. The caller must supply
 a Bash prompt at a supported word boundary; do not infer arbitrary pane syntax.
 Test on a private tmux server only.
 
-* TODO Tmux picker insertion wrapper
+* CANCELLED Tmux picker insertion wrapper
 :PROPERTIES:
 :ID: org:01a11ead-ef15-77a8-a1c2-60b6b0da9a3f
 :ADDED: [2026-10-08 Thu 20:21]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-14 Wed 16:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Use a private result file and clean up every outcome. Reuse the direct shell
 result consumer and quoting behavior. Verify tmux buffer/paste and bracketed
 paste support during implementation. Include desktop and phone screenshots,
 missing-target and copy-mode checks, and proof that no command executes.
+
+The user explicitly requested the existing prefix+@ workflow under
+[[file:notes/C575/index.org][C575]], which delivers the shared packaged tmux
+adapter and the live launcher. That accepted workflow includes AI prompts and
+copy-mode exit, superseding this earlier Bash-only proposal.

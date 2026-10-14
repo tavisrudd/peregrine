@@ -322,7 +322,7 @@ No user configuration or tmux pane is modified by installation.
 :ID: org:01a13cad-a070-70c6-bd32-4c4705895f14
 :ADDED: [2026-10-14 Wed 16:09]
 :END:
-The packaged =ov-tmux-pick= wrapper in =shell/tmux-pick.py= captures an explicit
+The packaged =ov-tmux-pick= wrapper in [[file-rev:039ca13b:shell/tmux-pick.py][shell/tmux-pick.py]] captures an explicit
 pane ID, directory, cursor and line before opening a popup. The popup child
 runs the existing picker and shared typed result decoder, preserving location
 coordinates. It validates the complete batch and unchanged target snapshot
