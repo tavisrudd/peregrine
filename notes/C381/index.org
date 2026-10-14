@@ -25,6 +25,14 @@
   Note: Implemented and verified in 267b1919; existing frame-observer findings remain on C528.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state DONE → STARTED [2026-10-14 Wed 09:40]
+  Note: User requests a visible draggable horizontal border for x 2 splits, matching x 3.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 09:46]
+  Note: 267b1919 implemented; 1a86c883 deployed and accepted as-is with filename-click precedence.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C381 — Vertical and nested window splits with resize
 #+date: 2026-10-06
@@ -72,6 +80,12 @@ of shared split, divider resize and drawing paths; standard checks and deploymen
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO" [2026-10-14 Wed 09:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- State "TODO"       from "DONE" [2026-10-14 Wed 09:40] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- State "DONE"       from "TODO" [2026-10-14 Wed 09:46] \\
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -196,6 +210,22 @@ these existing categories; it is not a green full-sweep result. Phone coverage
 comes from the completed-frame event checks, private-terminal window checks and
 retained source sweep. These observations are separate from C381's split,
 resize, pointer and allocation gates.
+
+** Modeline boundary
+:PROPERTIES:
+:ID: org:01a13b4d-160d-723a-911a-1428d9f236e8
+:ADDED: [2026-10-14 Wed 09:44]
+:END:
+The user confirmed on 2026-10-14 that the modeline itself is the horizontal
+resize boundary, following Emacs, and requested deployment of the existing
+implementation first. The row split keeps its current geometry without an
+additional separator row.
+
+Committed main =1a86c883= is deployed. The installed modeline press/drag/release
+check passes at 100 columns. At 54 columns, a long filename can cover the
+modeline: its more specific directory-click binding then takes precedence over
+dragging. The user accepted the deployed behavior as-is after this limitation
+was identified; no further pointer-disambiguation change is included.
 
 ** Cost model
 :PROPERTIES:
