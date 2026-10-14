@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C553
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: x f, C-x C-f and modeline filename clicks open directory mode; C-x C-f inside that mode uses the M-. action
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
+:ID: org:01a1384b-0dea-7258-8160-f1edf808e68e
+:ADDED: [2026-10-13 Tue 19:43]
+:END:
+#+title: C553 — Directory mode as the default file picker
+#+date: 2026-10-13
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1384b-0dea-7258-8160-f1ec574f2b61
+:ADDED: [2026-10-13 Tue 19:43]
+:END:
+The user wants the existing directory-mode picker to be the default for
+=x f=, =C-x C-f= and clicking the filename in a modeline. Inside directory
+mode, =C-x C-f= must invoke exactly the same named action as =M-.=.
+
+The current [[file-rev:39f15a44:src/tui/keymap.rs][keymap]] routes both global
+keys to =core/find-project-file=. Directory input also binds =C-x C-f= to
+that command, while =M-.= invokes its existing root-toggle action. Reuse
+that action, including return from directory zoom, rather than introducing
+another root or query policy.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1384b-0dea-7258-8160-f1eb67c6f68e
+:ADDED: [2026-10-13 Tue 19:43]
+:END:
+Allowed paths: shared keymap and command availability/help, named directory
+opening and entry input dispatch, the existing modeline filename pointer
+route, focused regressions, README, the window plan and routed navigation,
+drawing/input and UI-testing context. Follow the actual filename hit route
+before choosing any painter changes; ordinary modeline drawing should need
+no new behavior owner.
+
+Gate: all three ordinary entry points open existing directory mode through
+one named opening command and preserve invocation/project root precedence.
+Directory-mode =C-x C-f= and =M-.= resolve to the same command and share
+query, cursor, selection, directory-zoom return and root-toggle semantics.
+No duplicate picker, scanner, root policy or special per-view handler.
+
+* TODO Directory mode as the default file picker
+:PROPERTIES:
+:ID: org:01a1384b-0dea-7258-8160-f1ea59bdb289
+:ADDED: [2026-10-13 Tue 19:43]
+:END:
+Change the ordinary bindings and filename-click dispatch to the existing
+directory-mode opening path. Bind =C-x C-f= in directory input to the current
+=M-.= action, without synthesizing keys or reopening a second picker.
+Record the named-command/help behavior and update stale file-picker defaults
+in user-facing documentation. Keep this change bounded to the requested
+entry points; unrelated completion-display work remains on
+[[file:../C255/index.org][the shared completion design]].
+
+Regressions cover named invocation and rebinding, Org/Markdown/source origins,
+filename clicks in focused and inactive windows, generated resources with
+navigation context, project/invocation roots, no project and equal roots.
+Within directory mode, compare both keys after descent/zoom and while root
+work or acceptance is pending; verify exact query/cursor and selection policy.
+Acceptance/cancellation restores the invoking window and leaves other windows
+intact. Verify desktop and phone screen text and opened screenshots on a
+private terminal with opener stubs, including resize and filename hit bounds.
+
+Run formatting, guarded workspace tests, warnings-denied all-target clippy,
+documentation searches and c check before landing. Input and drawing changes
+receive the standard retained control/candidate comparison and warm allocation
+coverage. Preserve the existing worker cancellation, deadline and stale-result
+rules; do not broaden this card into completion or directory reconstruction.
