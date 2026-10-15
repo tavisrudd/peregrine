@@ -117,14 +117,17 @@ pub(super) struct Startup<'a> {
     pick: Option<crate::pick::Options>,
     terminal_height: Option<terminal_region::Height>,
     fps: Option<super::FpsPolicy>,
+    initial_zoxide_query: Option<String>,
 }
 
 pub(crate) fn run_pick(
     launch: entry_view::EntryLaunch,
-    options: crate::pick::Options,
+    mut options: crate::pick::Options,
     terminal_height: Option<terminal_region::Height>,
     fps: Option<super::FpsPolicy>,
+    zoxide: bool,
 ) -> io::Result<crate::pick::Outcome> {
+    let initial_zoxide_query = zoxide.then(|| std::mem::take(&mut options.initial_query));
     let launch = launch.with_pick_options(&options);
     let path = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_projection(
@@ -142,6 +145,7 @@ pub(crate) fn run_pick(
             pick: Some(options),
             terminal_height,
             fps,
+            initial_zoxide_query,
             ..Startup::default()
         },
     )
@@ -350,6 +354,7 @@ pub(super) fn initialize<'a>(
         pick,
         terminal_height,
         fps,
+        initial_zoxide_query,
     } = startup;
     // Before the first size query, so a resize from here on is never lost.
     let winch = WinchFlag::register();
@@ -651,7 +656,14 @@ pub(super) fn initialize<'a>(
         },
     };
     let pending_entries = if let Some(launch) = entry_launch.take() {
-        match launch.admit(&mut runtime.navigation, runtime.frame.display.requested) {
+        let admission = if initial_zoxide_query.is_some() {
+            launch
+                .admit_seed(&mut runtime.navigation, runtime.frame.display.requested)
+                .map(|()| None)
+        } else {
+            launch.admit(&mut runtime.navigation, runtime.frame.display.requested)
+        };
+        match admission {
             Ok(opening) => opening,
             Err(error) if pick.is_some() => return Err(io::Error::other(error)),
             Err(error) => {
@@ -666,6 +678,9 @@ pub(super) fn initialize<'a>(
         runtime.navigation.primary.pick_invocation =
             Some(pick_invocation::Invocation::new(options));
         pick_invocation::configure(&mut runtime.navigation);
+    }
+    if let Some(query) = initial_zoxide_query {
+        super::open_zoxide_menu(&mut runtime, query, true);
     }
     Ok(Initialized {
         runtime,

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C588
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: replace Bash zi / M-z integration with ov pick and the planned zoxide tree view; selecting a directory target and Enter must return that target for cd.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-15 Thu 11:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+- Card state STARTED → DONE [2026-10-15 Thu 12:14]
+  Note: Reviewed shared zoxide startup and Bash integration; workspace, shell and release terminal checks pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
 :END:
@@ -40,15 +44,19 @@ result contract, with zoxide directory choices as the initial view. Bind =M-z=
 through Readline and provide the requested =zi= replacement. Reuse the shared
 zoxide view and picker acceptance behavior.
 
-Depend on [[file:notes/C584/index.org][the zoxide tree UX]] and
-[[file:notes/C587/index.org][general focused-root acceptance]]. Define allowed
+Build on [[file:../C587/index.org][general focused-root acceptance]]. Define allowed
 paths after inspecting the existing shell completion integration and reading
 its file-information, navigation and UI-testing context documents.
 
-* TODO Use the ov zoxide picker for Bash M-z directory jumps
+* DONE Use the ov zoxide picker for Bash M-z directory jumps
 :PROPERTIES:
 :ID: org:01a140d0-fade-70d7-bb9c-867ce96213ae
 :ADDED: [2026-10-15 Thu 11:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 12:14] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
 :END:
 
 Picking a zoxide target and accepting the focused directory must return that
@@ -62,3 +70,47 @@ Consume a single directory target through the existing structured result
 contract; preserve spaces and shell metacharacters without evaluating path
 text. Verify interactive Bash =M-z= and =zi= at desktop and phone widths, exact
 cwd after acceptance, cancellation, and repeated invocation.
+
+The user selected this card immediately after the focused-root fix. This slice
+uses the existing implemented zoxide view; the separate tree redesign will
+update that shared view later. Allowed paths cover CLI and bootstrap startup,
+the shared zoxide opener and launcher seed admission, Bash transport and result
+decoding, packaging, existing regressions and their documentation.
+
+The same zoxide opener handles interactive and direct startup. Initial query
+text belongs to the menu, and startup defers unrelated directory discovery.
+The initial menu has explicit cancellation policy that ends standalone picking;
+ordinary later menu cancellation continues to restore its caller.
+
+Review confirms that startup and interactive invocation share one menu opener
+and one entry controller. The launcher seed provides existing window/runtime
+authority without an initial project scan. Overlay input takes precedence over
+an unfinished underlying launcher, and initial-menu cancellation returns the
+standalone cancellation outcome directly. Replacing the menu preserves that
+cancellation policy. No root acceptance workaround is present in the shell.
+
+The Bash wrappers share one transport and one typed decoder. The directory mode
+requires exactly one directory target before emitting bytes. Readline state is
+restored after acceptance and failure, and directory paths are passed directly
+to Bash's cd builtin without shell evaluation. Packaging installs the shared
+helper alongside both sourced wrappers.
+
+Validation covers direct startup with an initial query, JSONL and NUL output,
+empty results and one-key cancellation at desktop and phone widths. Real Bash
+terminal checks verify M-z acceptance and cancellation, exact retained command
+line/cursor and repeated zi directory changes. Shell tests also cover malformed,
+multiple, wrong-type and unavailable targets and shell metacharacters.
+
+Formatting, workspace tests, warning-free workspace clippy, shell tests, shellcheck
+and Nix syntax checks pass. Private Bash screenshots were inspected at both
+widths. The full release standalone picker observer passes at both widths.
+A broader legacy file-menu observer still expects a Find file prompt where the
+current command opens a Search listing; it is not included in the passing gate.
+
+A six-round interleaved release comparison against the focused-root fix uses
+Rust 1.99.0, CPU 18, widths 100 and 54, output parity and A/A nulls. Median print
+instruction ratios stay approximately 1.000; picker latency changes stay within
+null variation. This measures the shared renderer and picker, not the new
+--zoxide launch path, which is verified through terminal acceptance cases.
+The new path avoids initial project discovery and adds no per-frame preparation
+or allocations. No performance improvement is claimed.

@@ -18,7 +18,7 @@ def unique_object(pairs):
     return result
 
 
-def convert(data, preserve_locations=False):
+def convert(data, preserve_locations=False, directory_only=False):
     if len(data) > MAX_BYTES:
         raise ValueError("picker output exceeds the byte limit")
     lines = data.splitlines()
@@ -32,6 +32,8 @@ def convert(data, preserve_locations=False):
             raise ValueError("unsupported picker record version")
         if record.get("kind") not in ("file", "directory", "location"):
             raise ValueError("unsupported picker result kind")
+        if directory_only and record["kind"] != "directory":
+            raise ValueError("directory jumping requires a directory result")
         encoded = record.get("path_bytes_base64")
         if not isinstance(encoded, str):
             raise ValueError("picker record lacks authoritative path bytes")
@@ -57,17 +59,20 @@ def convert(data, preserve_locations=False):
         # Default path mode deliberately converts locations to containing files;
         # location-preserving callers append coordinates only to typed locations.
         paths.append(path)
+    if directory_only and len(paths) != 1:
+        raise ValueError("directory jumping requires exactly one result")
     return b"\0".join(paths) + b"\0"
 
 
 def main():
     try:
-        if sys.argv[1:] in ([], ["--preserve-locations"]):
+        if sys.argv[1:] in ([], ["--preserve-locations"], ["--directory"]):
             preserve_locations = sys.argv[1:] == ["--preserve-locations"]
         else:
             raise ValueError("unknown decoder option")
         data = sys.stdin.buffer.read(MAX_BYTES + 1)
-        result = convert(data, preserve_locations=preserve_locations)
+        result = convert(data, preserve_locations=preserve_locations,
+                         directory_only=sys.argv[1:] == ["--directory"])
         sys.stdout.buffer.write(result)
         sys.stdout.buffer.flush()
     except (ValueError, UnicodeError, OSError) as error:

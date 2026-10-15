@@ -129,6 +129,59 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback"
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout[:-1].split(b"\0")
 
+    def run_jump(self, results, *, status=0, callback=False):
+        self.result_file.write_bytes(records(results))
+        env = dict(os.environ, OV_PICK_COMMAND=str(self.stub),
+                   OV_TEST_RESULTS=str(self.result_file), OV_TEST_ARGS=str(self.args_file),
+                   OV_TEST_STATUS=str(status))
+        script = '''source "$1"
+READLINE_LINE='printf untouched suffix'
+READLINE_POINT=7
+''' + ("_ov_zoxide_jump" if callback else "zi space target") + '''
+status=$?
+printf '%s\\0' "$status" "$PWD" "$READLINE_LINE" "$READLINE_POINT"
+'''
+        result = subprocess.run(["bash", "--noprofile", "--norc", "-c", script, "test",
+                                 str(ROOT / "shell/bash-zoxide.bash")],
+                                env=env, cwd=self.base, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout[:-1].split(b"\0")
+
+    def test_directory_jump_uses_exact_target_without_shell_evaluation(self):
+        target = self.base / "space ';touch sentinel;$(false)"
+        target.mkdir()
+        state = self.run_jump([record(os.fsencode(target), "directory")])
+        self.assertEqual(state[:2], [b"0", os.fsencode(target)])
+        self.assertEqual(state[2:], [b"printf untouched suffix", b"7"])
+        self.assertFalse((self.base / "sentinel").exists())
+        self.assertEqual(json.loads(self.args_file.read_text()),
+                         ["pick", "--format", "jsonl", "--types", "directory",
+                          "--single", "--zoxide", "--query", "space target"])
+
+    def test_directory_jump_callback_preserves_readline_on_accept_and_cancel(self):
+        target = self.base / "target"
+        target.mkdir()
+        for status in (0, 1, 2):
+            with self.subTest(status=status):
+                state = self.run_jump([record(os.fsencode(target), "directory")],
+                                      status=status, callback=True)
+                self.assertEqual(state, [str(status).encode(),
+                                        os.fsencode(target if status == 0 else self.base),
+                                        b"printf untouched suffix", b"7"])
+
+    def test_directory_jump_rejects_wrong_types_batches_and_missing_targets(self):
+        target = self.base / "target"
+        target.mkdir()
+        invalid = [[record(os.fsencode(target), "file")],
+                   [record(os.fsencode(target), "directory")] * 2,
+                   [record(os.fsencode(self.base / "missing"), "directory")], []]
+        for results in invalid:
+            with self.subTest(results=results):
+                state = self.run_jump(results, callback=True)
+                self.assertNotEqual(state[0], b"0")
+                self.assertEqual(state[1:], [os.fsencode(self.base),
+                                            b"printf untouched suffix", b"7"])
+
     def test_ov_pick_files_keeps_path_only_location_results(self):
         selected = [b"/tmp/a:3:7", b"/tmp/raw-\xff"]
         self.result_file.write_bytes(records([record(selected[0], "location"),

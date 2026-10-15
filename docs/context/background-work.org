@@ -594,6 +594,11 @@ The suspended project-file picker is retained for cancellation; its scan is
 not used as a source of zoxide choices.
 
 
+Standalone zoxide startup installs only the normal launcher seed and starts the
+same zoxide refresh worker. Initial project discovery is deferred until the user
+chooses a destination. Cancellation drops the overlay jobs and invocation; it
+cannot emit results from the retained seed.
+
 * Passive link preparation
 :PROPERTIES:
 :ID: org:01a12169-673a-756b-8c84-69879e170221

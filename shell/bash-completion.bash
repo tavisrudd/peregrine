@@ -2,49 +2,8 @@
 # OV_PICK_COMMAND may name a built ov executable. No tmux integration is used.
 # Directory/command/flag completion delegates to fzf_bash_completion when present.
 
-_OV_PICK_SHELL_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-
-# Decode one picker result batch into the caller's named array. In locations
-# mode, typed locations retain their line and column after the raw path.
-_ov_pick_results() {
-    local mode=$1 array_name=$2
-    shift 2
-    # The nameref writes the result into the caller's array.
-    # shellcheck disable=SC2034
-    local -n picked=$array_name
-    picked=()
-    local scratch status
-    local -a decoder_args=()
-    case $mode in
-        paths) ;;
-        locations) decoder_args=(--preserve-locations) ;;
-        *) return 2 ;;
-    esac
-    scratch=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/ov-pick.XXXXXXXX") || return 2
-    if ! (umask 077; : > "$scratch/results"; : > "$scratch/arguments"); then
-        command rm -rf -- "$scratch"
-        return 2
-    fi
-    if command "${OV_PICK_COMMAND:-ov}" pick --format jsonl --types file,directory,location "$@" > "$scratch/results"; then
-        if "${OV_PICK_PYTHON:-python3}" "$_OV_PICK_SHELL_DIR/pick-files.py" "${decoder_args[@]}" \
-            < "$scratch/results" > "$scratch/arguments"; then
-            if mapfile -d '' -t picked < "$scratch/arguments"; then
-                status=0
-            else
-                status=2
-            fi
-        else
-            status=2
-        fi
-    else
-        status=$?
-    fi
-    command rm -rf -- "$scratch"
-    # Clear the caller's array through its nameref on any failure.
-    # shellcheck disable=SC2034
-    (( status == 0 )) || picked=()
-    return "$status"
-}
+# shellcheck source=shell/pick-common.bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/pick-common.bash"
 
 # Explicit path-array action. Content locations become their containing files;
 # directories pass through with exact path bytes, order and duplicates.
@@ -56,12 +15,6 @@ _ov_completion_fallback() {
     if declare -F fzf_bash_completion >/dev/null; then
         fzf_bash_completion
     fi
-}
-
-_ov_completion_clear_display() {
-    [[ -t 1 ]] || return 0
-    printf '\r'
-    command tput el 2>/dev/null || printf '\033[K'
 }
 
 # Readline offsets count bytes; Bash substring operations follow LC_CTYPE.
@@ -299,7 +252,7 @@ _ov_smart_completion() {
     # The separate array action retains ov pick's ordinary project-root default.
     # Match fzfx's terminal handoff around the picker. Readline redraws its
     # prompt and editable line when the callback returns.
-    _ov_completion_clear_display
+    _ov_pick_clear_display
     # The array is populated by the nameref in _ov_pick_results.
     # shellcheck disable=SC2034
     local -a tokens=()
@@ -311,7 +264,7 @@ _ov_smart_completion() {
             _ov_completion_splice "$_ov_before" "$_ov_after" "$_ov_cur" "$prefix" "$path_root" '' "$invocation_cwd" tokens
         fi
     fi
-    _ov_completion_clear_display
+    _ov_pick_clear_display
 }
 
 if [[ $- == *i* ]]; then

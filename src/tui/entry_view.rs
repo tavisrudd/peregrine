@@ -202,11 +202,7 @@ impl EntryLaunch {
         self
     }
 
-    pub(super) fn admit(
-        self,
-        nav: &mut Navigation,
-        size: ScreenSize,
-    ) -> Result<Option<Opening>, String> {
+    pub(super) fn admit_seed(&self, nav: &mut Navigation, size: ScreenSize) -> Result<(), String> {
         let source = self
             .mode
             .entries()
@@ -230,6 +226,15 @@ impl EntryLaunch {
                 entries.launch_retry = Some(self.clone());
             }
         }
+        Ok(())
+    }
+
+    pub(super) fn admit(
+        self,
+        nav: &mut Navigation,
+        size: ScreenSize,
+    ) -> Result<Option<Opening>, String> {
+        self.admit_seed(nav, size)?;
         Ok(Opening::start_launcher(
             nav,
             self,
@@ -1160,6 +1165,13 @@ impl EntryWindow {
             root_zoomed: false,
             keep_initial_focus: false,
         }
+    }
+    /// Seed a fresh generated menu before its first preparation is scheduled.
+    pub(super) fn with_initial_query(mut self, query: String) -> Self {
+        debug_assert!(self.job.is_none() && self.query_job.is_none());
+        self.input_cursor = query.len();
+        self.query = query;
+        self
     }
     pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
         self.preview.set_source_layout(defaults);

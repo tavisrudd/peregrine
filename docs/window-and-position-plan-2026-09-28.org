@@ -140,6 +140,10 @@ Zoom is per window, including when two windows display the same buffer.
   zoxide jump and at startup. Enter on a child directory still descends first.
   The shared picker owns acceptance; shell integration uses the same behavior.
   [[file:../notes/C587/index.org][Focused root acceptance]] records the implementation.
+  Bash =M-z= and =zi= use the standalone zoxide picker, preserve the editable
+  command line, and change the calling shell directory only for one validated
+  directory result. [[file:../notes/C588/index.org][Bash directory jumps]] records
+  the shared shell integration.
 - <<decision-interaction-telemetry>> User direction, 2026-10-14: collect
   process-local latency for all event origins through completed-result frame
   flush, including explicit coalescing and cancellation. Collect immediate

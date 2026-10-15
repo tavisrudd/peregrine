@@ -200,7 +200,7 @@ enum PickType {
     bin_name = "ov pick",
     styles = HELP_STYLES,
     about = "Pick files, directories or content-search locations; accepted results go to stdout",
-    after_help = "The UI uses the controlling terminal, including when stdout is redirected; standard input is left unread. Tab toggles eligible selections. Enter descends a focused directory, accepts the focused root directory; M-x picker-accept accepts explicitly. Escape cancels. Use ./pick or -- pick to view a literal file named pick."
+    after_help = "The UI uses the controlling terminal, including when stdout is redirected; standard input is left unread. Tab toggles eligible selections. Enter descends a child directory or accepts the focused root directory; M-x picker-accept accepts explicitly. Escape cancels. Use ./pick or -- pick to view a literal file named pick."
 )]
 struct PickCli {
     /// Local directory to search (default: the current project or invocation directory)
@@ -209,6 +209,9 @@ struct PickCli {
     /// Initial directory query; content queries start with individual matching lines
     #[arg(long, value_name = "QUERY", default_value = "")]
     query: String,
+    /// Start in the zoxide directory menu; --query filters its directory choices
+    #[arg(long, conflicts_with = "resume")]
+    zoxide: bool,
     /// Resume a file or physical source location from a shell completion token
     #[arg(long, value_name = "PATH[:LINE[:COLUMN]]")]
     resume: Option<PathBuf>,
@@ -320,7 +323,7 @@ impl PickCli {
             }),
         };
         tui::faces::load_user_faces();
-        match tui::run_pick(launch, options, self.height, self.fps)? {
+        match tui::run_pick(launch, options, self.height, self.fps, self.zoxide)? {
             crate::pick::Outcome::Accepted(accepted) => {
                 // run_pick has completed terminal cleanup and encoding preflight.
                 let mut stdout = io::stdout().lock();

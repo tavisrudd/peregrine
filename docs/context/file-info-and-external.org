@@ -332,6 +332,22 @@ default. Picker status and helper errors gate insertion, with private temporary
 files removed on normal outcomes; abrupt shell termination can retain them.
 No user configuration or tmux pane is modified by installation.
 
+* Bash directory jumps
+=shell/bash-zoxide.bash= defines =zi= and binds =M-z= in the Emacs Readline map.
+It uses =ov pick --zoxide --single --types directory= and changes the calling
+shell directory only after one directory result passes the existing JSONL byte
+validation. =zi= joins its arguments as the initial menu query. The Readline
+callback preserves the line and byte cursor, clearing the display before and
+after the picker. Cancellation, malformed output and failed directory changes
+leave the shell cwd and editable command line unchanged.
+
+=shell/pick-common.bash= owns the shared picker subprocess, private result files,
+status gating, decoder invocation and display clearing for both Bash wrappers.
+The decoder's =--directory= mode rejects non-directory or multiple results before
+writing any arguments. Completion retains its existing path and location modes.
+Packaging installs both wrappers and the common helper, with the Python default
+substituted in the common helper. No shell configuration is modified.
+
 * Tmux picker insertion
 :PROPERTIES:
 :ID: org:01a13cad-a070-70c6-bd32-4c4705895f14

@@ -222,6 +222,10 @@ sanitation and export formatting run only on the statistics worker.
   fullscreen entry follows initial target validation. The terminal guard finishes
   before an outcome returns to CLI output. Core errors retain precedence over
   cleanup failures; unwinding retains the guard's retry cleanup.
+  Direct zoxide picking installs the ordinary launcher seed and opens the shared
+  menu during cold construction, before the first frame. It defers directory
+  discovery until a destination is chosen and uses explicit initial-menu
+  cancellation policy; no startup flag is polled in the frame loop.
   Deferred extra-file admission remains at the successful-presentation site,
   after pointer-shape writes succeed. Pending initial source preparation retains
   its admission token; subsequent successful frames cannot launch it twice.

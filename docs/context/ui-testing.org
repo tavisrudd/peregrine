@@ -652,6 +652,12 @@ choom -n 1000 -- python3 scripts/zoxide_check.py --binary target/debug/org-view
 #+end_src
 
 
+The =standalone_launch= cases cover direct =--zoxide= startup, initial query,
+JSONL and NUL-delimited directory acceptance, empty matches and one-key initial
+menu cancellation at desktop and phone widths. Bash directory-jump checks cover
+exact paths, malformed or multiple results, cancellation and preserved Readline
+state through the shared transport.
+
 * Link companion
 :PROPERTIES:
 :ID: org:01a12170-2c79-75ee-9556-2415c2ce6d5e

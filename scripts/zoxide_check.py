@@ -438,6 +438,39 @@ def standalone_root_acceptance(binary: Path, start: Path, target: Path, width: i
                 assert output == os.fsencode(target) + b"\0", output
 
 
+def standalone_launch(binary: Path, start: Path, target: Path, width: int,
+                      scratch: Path, environment: dict[str, str]) -> None:
+    for output_format in ("jsonl", "paths0"):
+        with Picker(binary, ["--zoxide", "--query", "space target", "--single",
+                             "--types", "directory", "--format", output_format], width,
+                    scratch / output_format, start.parent, extra_env=environment) as view:
+            wait_menu(view)
+            view.wait_text("space target")
+            view.quiet()
+            view.send(b"\r")
+            wait_listing(view)
+            view.send(b"\r")
+            output = view.finish()
+            if output_format == "jsonl":
+                record = json.loads(output)
+                assert record["kind"] == "directory", record
+                assert record["path"] == str(target), record
+            else:
+                assert output == os.fsencode(target) + b"\0", output
+    for name, key in (("escape", b"\x1b"), ("cancel", b"\x07"),
+                      ("empty", b"\x07")):
+        query = "no-such-zoxide-target" if name == "empty" else ""
+        with Picker(binary, ["--zoxide", "--single", "--query", query], width,
+                    scratch / name, start.parent, extra_env=environment) as view:
+            wait_menu(view)
+            if name == "empty":
+                view.send(b"\r")
+                view.quiet()
+                assert view.process.poll() is None
+            view.send(key)
+            assert view.finish(status=1) == b""
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
@@ -455,6 +488,8 @@ def main() -> None:
             standalone_menu(args.binary.resolve(), start, target, width, root / f"standalone-{width}", environment)
             standalone_root_acceptance(args.binary.resolve(), start, target, width,
                                        root / f"root-{width}", environment)
+            standalone_launch(args.binary.resolve(), start, target, width,
+                              root / f"launch-{width}", environment)
             print(f"zoxide {width}x30: native preview, source/directory/file menus, fresh roots and cancellation passed")
         requests = [json.loads(line) for line in log.read_text().splitlines()]
         assert requests and all(request == ["query", "--list"] for request in requests), requests

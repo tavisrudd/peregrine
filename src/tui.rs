@@ -3908,12 +3908,58 @@ fn run_major_mode_command(
     navigation.settle(visit, Return::ModeSwitch, pending_visit);
 }
 
+fn open_zoxide_menu(runtime: &mut frame_state::SessionRuntime, query: String, cancel_pick: bool) {
+    if !matches!(
+        &runtime.frame.input.overlay,
+        Overlay::None | Overlay::Zoxide(_)
+    ) && !matches!(&runtime.frame.input.overlay, Overlay::FilePicker(picker) if picker.is_project_files())
+    {
+        runtime
+            .navigation
+            .echo("Close the current menu before jumping to a directory".to_owned());
+        runtime.frame.display.redraw = true;
+        return;
+    }
+    runtime.cancel_entry_acceptance();
+    let (previous, cancel_pick) = if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide()
+    {
+        (menu.previous.take(), cancel_pick || menu.cancel_pick)
+    } else {
+        (runtime.frame.input.overlay.take_file_picker(), cancel_pick)
+    };
+    let cwd = previous
+        .as_ref()
+        .map(|picker| picker.root().to_owned())
+        .or_else(|| {
+            runtime
+                .navigation
+                .app
+                .entries
+                .as_ref()
+                .map(|entries| entries.root().to_owned())
+        })
+        .unwrap_or_else(|| PathBuf::from("."));
+    let mut menu = zoxide::Menu::new(
+        cwd,
+        runtime.navigation.key(),
+        runtime.navigation.selected_window_ref(),
+        previous,
+        runtime.frame.display.surface,
+        query,
+    );
+    menu.cancel_pick = cancel_pick;
+    runtime.frame.input.overlay = Overlay::Zoxide(Box::new(menu));
+    runtime.frame.display.redraw = true;
+}
+
+/// Apply menu effects; return true when dismissing the initial menu cancels picking.
 fn finish_zoxide_menu(
     mut menu: Box<zoxide::Menu>,
     action: zoxide::Action,
     runtime: &mut frame_state::SessionRuntime,
     pending_entries: &mut Option<entry_view::Opening>,
-) {
+) -> bool {
+    let cancel_pick = menu.cancel_pick && matches!(&action, zoxide::Action::Cancel);
     match action {
         zoxide::Action::Keep => runtime.frame.input.overlay = Overlay::Zoxide(menu),
         zoxide::Action::Cancel => {
@@ -3949,6 +3995,7 @@ fn finish_zoxide_menu(
             }
         }
     }
+    cancel_pick
 }
 
 fn run_core(
@@ -4466,7 +4513,9 @@ fn run_core_loop(
                 let changed = menu.poll();
                 let action = menu.take_action();
                 let completed = !matches!(action, zoxide::Action::Keep);
-                finish_zoxide_menu(menu, action, runtime, &mut pending_entries);
+                if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
+                    return Ok(crate::pick::Outcome::Cancelled);
+                }
                 runtime.frame.display.redraw |= changed || completed;
             } else {
                 runtime.frame.display.redraw = true;
@@ -4573,18 +4622,20 @@ fn run_core_loop(
         {
             runtime.release_window_wait();
         }
-        let launcher_opening = runtime
-            .navigation
-            .app
-            .entries
-            .as_ref()
-            .is_some_and(|entries| entries.launcher_invocation() && entries.opening_pending());
-        let selection_pending = runtime
-            .navigation
-            .app
-            .entries
-            .as_ref()
-            .is_some_and(entry_view::EntryWindow::selection_pending);
+        let launcher_opening = runtime.frame.input.overlay.is_none()
+            && runtime
+                .navigation
+                .app
+                .entries
+                .as_ref()
+                .is_some_and(|entries| entries.launcher_invocation() && entries.opening_pending());
+        let selection_pending = runtime.frame.input.overlay.is_none()
+            && runtime
+                .navigation
+                .app
+                .entries
+                .as_ref()
+                .is_some_and(entry_view::EntryWindow::selection_pending);
         let held_input_ready = !runtime.frame.input.snapshot_refresh_pending
             && !launcher_opening
             && !selection_pending
@@ -6049,13 +6100,15 @@ fn run_core_loop(
                             }
                             _ => zoxide::Action::Keep,
                         };
-                        finish_zoxide_menu(menu, action, runtime, &mut pending_entries);
+                        if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
+                            return Ok(crate::pick::Outcome::Cancelled);
+                        }
                         runtime.frame.display.redraw = true;
                         continue;
                     }
                 }
-                let launcher_opening =
-                    runtime
+                let launcher_opening = runtime.frame.input.overlay.is_none()
+                    && runtime
                         .navigation
                         .app
                         .entries
@@ -6841,44 +6894,7 @@ fn run_core_loop(
                 runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
                     .then(|| Instant::now() + WHICH_KEY_DELAY);
                 if resolution == KeyResolution::Command(ViewCommand::ZoxideJump) {
-                    if !matches!(
-                        &runtime.frame.input.overlay,
-                        Overlay::None | Overlay::Zoxide(_)
-                    ) && !matches!(&runtime.frame.input.overlay, Overlay::FilePicker(picker) if picker.is_project_files())
-                    {
-                        runtime.navigation.echo(
-                            "Close the current menu before jumping to a directory".to_owned(),
-                        );
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    runtime.cancel_entry_acceptance();
-                    let previous = if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide()
-                    {
-                        menu.previous.take()
-                    } else {
-                        runtime.frame.input.overlay.take_file_picker()
-                    };
-                    let cwd = previous
-                        .as_ref()
-                        .map(|picker| picker.root().to_owned())
-                        .or_else(|| {
-                            runtime
-                                .navigation
-                                .app
-                                .entries
-                                .as_ref()
-                                .map(|entries| entries.root().to_owned())
-                        })
-                        .unwrap_or_else(|| PathBuf::from("."));
-                    runtime.frame.input.overlay = Overlay::Zoxide(Box::new(zoxide::Menu::new(
-                        cwd,
-                        runtime.navigation.key(),
-                        runtime.navigation.selected_window_ref(),
-                        previous,
-                        runtime.frame.display.surface,
-                    )));
-                    runtime.frame.display.redraw = true;
+                    open_zoxide_menu(runtime, String::new(), false);
                     continue;
                 }
                 if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
@@ -6888,7 +6904,9 @@ fn run_core_loop(
                         }
                         _ => zoxide::Action::Keep,
                     };
-                    finish_zoxide_menu(menu, action, runtime, &mut pending_entries);
+                    if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
+                        return Ok(crate::pick::Outcome::Cancelled);
+                    }
                     runtime.frame.display.redraw = true;
                     continue;
                 }

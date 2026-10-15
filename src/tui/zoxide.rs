@@ -237,6 +237,7 @@ struct Destination {
 }
 pub(super) struct Menu {
     pub(super) previous: Option<Box<FilePicker>>,
+    pub(super) cancel_pick: bool,
     origin: BufferKey,
     owner: WindowRef,
     entries: EntryWindow,
@@ -251,6 +252,7 @@ impl Menu {
         window: WindowRef,
         previous: Option<Box<FilePicker>>,
         screen: ScreenSize,
+        query: String,
     ) -> Self {
         let snapshot = OwnedSnapshot::new(Arc::new(Snapshot::empty(cwd)));
         let mut entries = EntryWindow::from_snapshot(
@@ -259,10 +261,12 @@ impl Menu {
             snapshot,
             EntryPolicy::default(),
             None,
-        );
+        )
+        .with_initial_query(query);
         entries.show_root_preview();
         let mut menu = Self {
             previous,
+            cancel_pick: false,
             origin,
             owner: window,
             entries,
@@ -555,6 +559,7 @@ mod tests {
         entries.show_root_preview();
         Menu {
             previous: None,
+            cancel_pick: false,
             origin: ("/origin".into(), None),
             owner: WindowRef {
                 frame: super::super::window::FrameId(0),

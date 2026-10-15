@@ -230,6 +230,12 @@ in order and preserving `--types` and the output format. The chosen directory
 is navigation; it is not added to the collection. Cancelling this menu restores
 the picker query, cursor and selection. Results are emitted only when picking finishes.
 
+`ov pick --zoxide` starts directly in the zoxide directory menu without scanning
+an initial project. `--query` seeds that menu's filter. Enter chooses a directory
+and opens its listing; Enter on the focused root then accepts that exact directory.
+`Esc` or `C-g` in the initial menu cancels picking. `--zoxide` cannot combine with
+`--resume`.
+
 Click a result row to focus it. Click a proved position in the preview to add
 that exact line and column to the collection and keep picking; repeated clicks
 at the same position keep one pick. Preview collection needs multi-select and
@@ -364,6 +370,29 @@ The Nix package installs the sourced wrapper under
 `share/org-view/shell/bash-completion.bash` and supplies its Python default.
 Normal outcomes remove private temporary result files; forcibly terminating the
 shell can leave its private temporary directory.
+
+#### Bash directory jumps
+
+Source the directory-jump integration after `zoxide init` to replace `zi` and
+bind `M-z` in Bash's Emacs Readline map:
+
+```sh
+source "$HOME/src/org-view/shell/bash-zoxide.bash"
+```
+
+`zi [QUERY ...]` starts `ov pick --zoxide --single --types directory`; query
+words filter the zoxide choices. Enter opens the selected directory, and Enter
+on its focused root accepts it and changes the calling shell's directory.
+`M-z` opens the same picker while preserving the current command line and cursor.
+Cancellation leaves the command line and shell directory unchanged. Missing or
+unavailable destinations report an error without changing directory.
+
+The wrapper shares the completion integration's typed result decoder and
+`OV_PICK_COMMAND` / `OV_PICK_PYTHON` settings. It accepts exactly one directory
+result, including paths containing spaces or shell metacharacters. Paths are
+passed directly to `cd`, without evaluating shell text. The Nix package installs
+this wrapper under `share/org-view/shell/bash-zoxide.bash`; source that installed
+path when using the package. Installation does not edit your shell configuration.
 
 #### Tmux file insertion
 

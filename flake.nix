@@ -40,8 +40,10 @@
               wrapProgram "$out/bin/org-view" --prefix PATH : "${lib.makeBinPath runtimeTools}"
               install -Dm644 README.md "$out/share/doc/org-view/README.md"
               install -Dm644 shell/bash-completion.bash "$out/share/org-view/shell/bash-completion.bash"
+              install -Dm644 shell/pick-common.bash "$out/share/org-view/shell/pick-common.bash"
+              install -Dm644 shell/bash-zoxide.bash "$out/share/org-view/shell/bash-zoxide.bash"
               install -Dm644 shell/pick-files.py "$out/share/org-view/shell/pick-files.py"
-              substituteInPlace "$out/share/org-view/shell/bash-completion.bash" \
+              substituteInPlace "$out/share/org-view/shell/pick-common.bash" \
                 --replace-fail ':-python3}' ':-${pkgs.python3}/bin/python3}'
               install -Dm644 shell/tmux-pick.py "$out/share/org-view/shell/tmux-pick.py"
               makeWrapper "${pkgs.python3.withPackages (p: [ p.wcwidth ])}/bin/python3" "$out/bin/ov-tmux-pick" \

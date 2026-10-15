@@ -1770,6 +1770,15 @@ result when the predicate has only exclusions.
 :ADDED: [2026-10-08 Thu 21:58]
 :END:
 
+Standalone =ov pick --zoxide= installs the normal directory launcher seed and
+opens this same frame overlay before the first frame, without starting initial
+directory discovery. =--query= seeds the menu rather than the underlying listing.
+The seed supplies the retained window and picker invocation; choosing a root
+starts ordinary directory admission and Enter accepts its focused root.
+Cancelling the initial overlay cancels the standalone invocation in the same
+command transaction. Later ordinary =M-z= cancellation retains its existing
+restore behavior. The shared opener owns both startup and interactive opening.
+
 The frame overlay owns a zoxide-backed shared entry window and an optional
 suspended project-file picker. The menu retains its initiating buffer key and
 explicit frame/window identity. The source fetches only noninteractive zoxide
