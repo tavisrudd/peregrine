@@ -7533,11 +7533,28 @@ fn run_core_loop(
                                 &mut runtime.frame.input.interaction_timing.snapshot_ready,
                             )
                         {
+                            if let Some(target) = runtime.navigation.window_showing_resource(
+                                Path::new(crate::mode::INTERACTION_STATS_PATH),
+                                None,
+                            ) {
+                                if target != runtime.navigation.selected_window_ref() {
+                                    if runtime.navigation.staging() {
+                                        runtime.navigation.wait_for_stage(command, original_key);
+                                        continue;
+                                    }
+                                    if !runtime.select_window(target.window) {
+                                        continue;
+                                    }
+                                }
+                                // Reuse the same refresh barrier as C-l so input
+                                // queued after focus sees the requested snapshot.
+                                runtime.frame.input.snapshot_refresh_pending = true;
+                            }
                             let accepted = runtime
                                 .frame
                                 .input
                                 .interaction_timing
-                                .capture(runtime.frame.display.surface.width);
+                                .capture(runtime.frame.display.requested.width);
                             runtime.frame.input.snapshot_refresh_pending &= accepted;
                             continue;
                         }

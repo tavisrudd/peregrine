@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C598
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: after committing the current work, g i should select and refresh interaction-stats already displayed in a split window instead of opening another copy.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-15 Thu 13:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-15 Thu 14:18]
+  Note: Existing statistics windows are selected and refreshed; workspace, allocation and desktop/phone terminal checks pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -44,13 +48,31 @@ statistics window, retain ordinary opening behavior. Preserve other window
 contents, points and layout; retain repeated C-l recenter behavior. Verify
 desktop and phone split layouts, refresh invalidation and the single-window case.
 
-* TODO Reuse a visible interaction statistics window
+* DONE Reuse a visible interaction statistics window
 :PROPERTIES:
 :ID: org:01a1413e-a377-71eb-882b-a95c2314b0d7
 :ADDED: [2026-10-15 Thu 13:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 14:18] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Resolve a displayed statistics buffer through the shared window model, select
 its existing owner, and invoke the ordinary refresh behavior. Keep lookup and
 focus separate from worker capture and guarded snapshot publication. Avoid a
 second refresh implementation or filename-based mode detection.
+
+The command now resolves the registered statistics resource among live windows
+in the current frame, selects its existing window, and uses the ordinary
+snapshot refresh barrier. Pending source preparation defers the command rather
+than losing focus or opening another copy. Chart width follows the selected
+window allocation. Lookup borrows resource identities and allocates nothing.
+
+Workspace tests, strict Clippy and formatting checks pass. Desktop and phone
+terminal checks cover first opening, selected and parked statistics windows,
+queued resize input, fresh snapshots and preservation of the source window's
+point and contents. The shared lookup has a zero-allocation regression check.
+Existing generated-buffer refresh preserves the statistics row but can reset
+its column; this also occurs with C-l and is unchanged by window reuse.

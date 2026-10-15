@@ -1750,8 +1750,11 @@ configuration unchanged. The echo area shows the selected rate.
 ### Interaction statistics
 
 `g i` or `M-x interaction-stats` captures the current process's statistics in
-`*interaction-stats*`. The snapshot stays frozen while you inspect its
-compact summary, latency distributions and event-colored timeline.
+`*interaction-stats*`. If a window in the current frame already shows it,
+`g i` selects that window and refreshes its snapshot instead of opening another
+copy. Otherwise it opens in the current window. Charts use the selected window's
+width. The snapshot stays frozen while you inspect its compact summary, latency
+distributions and event-colored timeline.
 The aggregate table and distribution appear first, followed by the timeline.
 **Latency breakdowns** holds event-type and command distributions below them.
 Press `C-l` to capture again or rebuild the chart for a changed window width.

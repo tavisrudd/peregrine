@@ -108,6 +108,15 @@ Below placement reserves half the remaining contents body at desktop and phone
 widths, preserving the origin header, modeline and frame echo. It supplies the
 ordinary inset preview modeline and wheel controls; divider dragging is unchanged.
 
+The interaction statistics command first looks up its registered resource among
+live split windows in the current frame. Lookup prefers the selected window,
+then a stable existing owner, without cloning keys or inferring a major mode
+from a filename. Responsive layout may conceal a live window; selecting it uses
+the ordinary guarded focus transition. A pending selected-window stage finishes
+through the existing command wait before focus moves. The existing snapshot
+refresh barrier then retains input order and captures the selected allocation's
+width. A buried buffer alone does not count as a displayed window.
+
 Interaction charts freeze exact sample membership with their prepared snapshot.
 Timeline glyphs and histogram bars reference packed contributor ranges. A single
 contributor opens its exact event without a return link to the same singleton.

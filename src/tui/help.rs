@@ -674,6 +674,7 @@ mod tests {
         assert!(help.contains("core/interaction-stats"));
         assert!(help.contains("core/interaction-stats-dump"));
         assert!(help.contains("C-l refreshes the frozen snapshot"));
+        assert!(help.contains("Select an existing statistics window"));
         assert!(help.contains("core/interaction-stats-refresh-or-recenter"));
         assert!(help.contains("core/interaction-stats-mode"));
     }

@@ -137,6 +137,32 @@ impl Navigation {
         self.reuse_attached_view(reference, id, None)
     }
 
+    /// Find a live displayed resource in this frame without cloning its key.
+    /// The selected window wins when several windows show the same resource.
+    pub(in crate::tui) fn window_showing_resource(
+        &self,
+        path: &std::path::Path,
+        revision: Option<&str>,
+    ) -> Option<WindowRef> {
+        let matches = |id| {
+            self.store
+                .resource_snapshot(id)
+                .is_some_and(|key| key.0 == path && key.1.as_deref() == revision)
+        };
+        if self.selected_id.is_some_and(matches) {
+            return Some(self.selected);
+        }
+        self.attached_windows
+            .iter()
+            .filter(|(reference, window)| {
+                reference.frame == self.selected.frame
+                    && self.store.window_applicable(&window.attachment)
+                    && window.state.selected_id.is_some_and(matches)
+            })
+            .map(|(reference, _)| *reference)
+            .min_by_key(|reference| reference.window.slot())
+    }
+
     /// Reuse the exact origin window's prepared interpretation, even if
     /// another buffer with the same path and revision has become canonical.
     pub(in crate::tui) fn reuse_parked_document(

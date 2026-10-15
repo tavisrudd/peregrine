@@ -3606,6 +3606,92 @@ mod tests {
         session
     }
 
+    #[test]
+    fn displayed_resource_lookup_reuses_live_windows_and_ignores_buried_buffers() {
+        for width in [54, 100] {
+            let fixture = Fixture::new("displayed-stats-resource");
+            let mut runtime = session_with_minimum(&fixture, width, 10);
+            let source_window = runtime.navigation.selected_window_ref();
+            let source_path = runtime.navigation.current_path.clone();
+            let stats_path = Path::new(crate::mode::INTERACTION_STATS_PATH);
+            assert_eq!(
+                runtime.navigation.window_showing_resource(stats_path, None),
+                None
+            );
+            assert!(runtime.split_window(window::Axis::Rows));
+            let stats_window = runtime
+                .frame
+                .selection
+                .windows()
+                .next(source_window.window)
+                .unwrap();
+            assert!(runtime.select_window(stats_window));
+            let first = super::super::interaction_statistics::Snapshot {
+                version: 1,
+                projection: crate::document::Projection::plain(
+                    "* Interaction latency\nOriginal snapshot\n".into(),
+                ),
+            };
+            let mut data = crate::mode::SessionData::with_log(&runtime.messages);
+            data.interaction_statistics = Some((first.version, &first.projection));
+            runtime.navigation.open_generated(
+                stats_path,
+                &data,
+                runtime.frame.display.requested.width,
+                runtime.frame.display.requested.height,
+            );
+            let stats_reference = runtime.navigation.selected_window_ref();
+            assert_eq!(
+                runtime.navigation.window_showing_resource(stats_path, None),
+                Some(stats_reference)
+            );
+            assert!(runtime.select_window(source_window.window));
+            if runtime.navigation.staging() {
+                land_stage(&mut runtime);
+            }
+            let source_point = runtime.navigation.app.cursor;
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..256 {
+                    assert_eq!(
+                        runtime.navigation.window_showing_resource(stats_path, None),
+                        Some(stats_reference)
+                    );
+                    assert_eq!(
+                        runtime
+                            .navigation
+                            .window_showing_resource(stats_path, Some("other-revision")),
+                        None
+                    );
+                }
+            });
+            assert_eq!(allocations, 0);
+            assert!(runtime.select_window(stats_reference.window));
+            let second = super::super::interaction_statistics::Snapshot {
+                version: 2,
+                projection: crate::document::Projection::plain(
+                    "* Interaction latency\nRefreshed snapshot\n".into(),
+                ),
+            };
+            let mut data = crate::mode::SessionData::with_log(&runtime.messages);
+            data.interaction_statistics = Some((second.version, &second.projection));
+            assert!(runtime.navigation.refresh_generated(&data));
+            assert!(runtime.navigation.app.source.contains("Refreshed snapshot"));
+            assert_eq!(runtime.frame.selection.windows().len(), 2);
+            assert!(runtime.select_window(source_window.window));
+            if runtime.navigation.staging() {
+                land_stage(&mut runtime);
+            }
+            assert_eq!(runtime.navigation.current_path, source_path);
+            assert_eq!(runtime.navigation.app.cursor, source_point);
+            assert!(runtime.select_window(stats_reference.window));
+            runtime.delete_selected_window(false);
+            assert_eq!(
+                runtime.navigation.window_showing_resource(stats_path, None),
+                None
+            );
+        }
+    }
+
     /// What the event loop's resize path does for the selected view.
     fn refit(session: &mut SessionRuntime) {
         let size = session.frame.display.requested;

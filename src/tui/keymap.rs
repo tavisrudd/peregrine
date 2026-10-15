@@ -1394,7 +1394,7 @@ impl Command {
             Self::DumpInteractionStats => "Write the current process's interaction statistics as a new JSON file in the state directory. Statistics stay in memory until this explicit dump; existing files are never replaced.",
             Self::ClosePreview => "Close the explicit companion preview while keeping its host buffer and point.",
             Self::InspectAction => "Inspect the exact prepared action at point in a lower preview pane; chart cells list their frozen contributors, slowest first.",
-            Self::InteractionStats => "Capture and show interaction latency statistics; C-l refreshes the frozen snapshot, then consecutive presses recenter.",
+            Self::InteractionStats => "Select an existing statistics window or open one, and capture its statistics; C-l refreshes the frozen snapshot, then consecutive presses recenter.",
             Self::RefreshInteractionStats => "Refresh interaction statistics on the first invocation; consecutive invocations center the current line, then place it at the top and bottom.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",
