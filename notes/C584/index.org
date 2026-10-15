@@ -129,6 +129,9 @@ must use that shared behavior rather than work around the defect.
 :ADDED: [2026-10-15 Thu 12:50]
 :END:
 
+The Enter policy is clarified by [[file:../C597/index.org][leaf acceptance]]:
+only shared stems need narrowing and a second Enter; leaves are chosen immediately.
+
 Review corrected two rapid-input and identity cases. Editing immediately after
 narrowing must clear the retained ancestor preference before the next query
 publishes. Common ancestors and selected targets must compare tree identities

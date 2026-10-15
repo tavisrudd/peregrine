@@ -662,7 +662,9 @@ The =scripts/zoxide_tree_check.py= observer covers the shared ordered tree at
 100 and 54 columns: first-appearance grouping, synthetic ancestor selection,
 projects-only toggling, full-path filtering, initial common focus, narrowed
 query clearing, =C-l= query/focus restoration, empty matches and exact directory
-output. It repeats standalone startup/root acceptance and ordinary directory
+output. Leaf targets, including projects-only leaves with physical preview
+children, are chosen on the first Enter; shared stems still narrow first and
+require a second Enter to choose the stem itself. It repeats standalone startup/root acceptance and ordinary directory
 root changes using the same menu. Desktop pointer checks locate the presented tree rows before clicking or
 wheeling and distinguish preview files from menu choices.
 

@@ -532,13 +532,15 @@ mod tests {
     #[test]
     fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
         let fixture = crate::test_fixtures::FixtureDir::new(&[
-            ("src/b/one/file.org", b"* One"),
+            ("src/b/one/first/file.org", b"* First"),
+            ("src/b/one/second/file.org", b"* Second"),
             ("src/b/two/file.org", b"* Two"),
             ("src/a/file.org", b"* Other"),
         ]);
         let root = fixture.path();
         let output = format!(
-            "{}/src/b/one\n{}/src/a\n{}/src/b/two\n",
+            "{}/src/b/one/first\n{}/src/a\n{}/src/b/two\n{}/src/b/one/second\n",
+            root.display(),
             root.display(),
             root.display(),
             root.display()
@@ -592,6 +594,88 @@ mod tests {
             unreachable!()
         };
         assert_eq!(accepted, root.join("src/b"));
+    }
+
+    #[test]
+    fn leaf_projects_accept_once_even_with_preview_children() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("src/ergodis-private/.git/config", b""),
+            ("src/ergodis-private/child/file.org", b"* Child"),
+            ("src/ergodis/.git/config", b""),
+            ("src/ergodis-dev/.git/config", b""),
+            ("src/ergodis-public/.git/config", b""),
+        ]);
+        let root = fixture.path();
+        let output: String = [
+            "ergodis-private",
+            "ergodis",
+            "ergodis-dev",
+            "ergodis-public",
+        ]
+        .iter()
+        .map(|name| format!("{}/src/{name}\n", root.display()))
+        .collect();
+        for width in [100, 54] {
+            for projects_only in [false, true] {
+                let snapshot =
+                    Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test())
+                        .unwrap();
+                let mut menu = menu(snapshot, &SOURCE);
+                menu.fit(menu.layout(ScreenSize { width, height: 30 }));
+                wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+                if projects_only {
+                    menu.command(Command::ZoxideProjects, null_key());
+                    wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+                } else {
+                    assert_eq!(menu.entries.selected_target().unwrap().0, root.join("src"));
+                    menu.command(Command::MenuNext, null_key());
+                }
+                assert_eq!(
+                    menu.entries.selected_target().unwrap().0,
+                    root.join("src/ergodis-private")
+                );
+                menu.command(Command::MenuAccept, null_key());
+                wait_for(&mut menu, |menu| {
+                    matches!(menu.ready, Action::Accept { .. })
+                });
+                let Action::Accept { root: accepted, .. } = menu.take_action() else {
+                    unreachable!()
+                };
+                assert_eq!(accepted, root.join("src/ergodis-private"));
+            }
+        }
+    }
+
+    #[test]
+    fn deferred_enter_accepts_a_new_leaf_after_narrowing_a_shared_stem() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("src/one/file.org", b"* One"),
+            ("src/two/file.org", b"* Two"),
+        ]);
+        let root = fixture.path();
+        let output = format!("{}/src/one\n{}/src/two\n", root.display(), root.display());
+        let snapshot =
+            Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+        let mut menu = menu(snapshot, &SOURCE);
+        menu.fit(menu.layout(ScreenSize {
+            width: 100,
+            height: 30,
+        }));
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        menu.command(Command::MenuAccept, null_key());
+        assert!(
+            menu.validation.is_none(),
+            "shared stem narrows on first Enter"
+        );
+        menu.command_text(Command::EntrySelfInsert, "two");
+        menu.command(Command::MenuAccept, null_key());
+        wait_for(&mut menu, |menu| {
+            matches!(menu.ready, Action::Accept { .. })
+        });
+        let Action::Accept { root: accepted, .. } = menu.take_action() else {
+            unreachable!()
+        };
+        assert_eq!(accepted, root.join("src/two"));
     }
 
     #[test]
@@ -650,8 +734,6 @@ mod tests {
             menu.command(Command::MenuAccept, null_key()),
             Action::Keep
         ));
-        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
-        menu.command(Command::MenuAccept, null_key());
         wait_for(&mut menu, |menu| {
             matches!(menu.ready, Action::Accept { .. })
         });
@@ -684,8 +766,6 @@ mod tests {
         wait_for(&mut menu, |menu| {
             menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
         });
-        menu.command(Command::MenuAccept, null_key());
-        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         menu.command(Command::MenuAccept, null_key());
         wait_for(&mut menu, |menu| menu.validation_error.is_some());
         assert!(matches!(menu.take_action(), Action::Keep));

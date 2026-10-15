@@ -990,5 +990,6 @@ phone widths allocate nothing. Flat ranked projections retain the existing
 cancellable worker work; these allocation checks do not measure filesystem
 latency. Shared directory and file-picker A/B comparisons cover the controller
 and connector formatter; the real-terminal tree observer separately checks the
-new output and two-Enter interaction, whose presentation intentionally differs
+new output, immediate leaf acceptance and two-Enter stem interaction, whose
+presentation intentionally differs
 from the flat control.

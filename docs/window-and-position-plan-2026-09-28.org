@@ -1029,9 +1029,11 @@ Zoom is per window, including when two windows display the same buffer.
   one directory tree, with siblings ordered by first ranked appearance. This
   grouping can change the global row order. Git roots are amber, project
   descendants use normal text, and ancestors and connectors are muted. Names
-  have no icons, gutter numbers or bold styling. Enter narrows to any focused
-  folder, including context ancestors; the next consecutive Enter chooses it
-  without a timeout. Editing or navigation resets that sequence. =C-l= restores
+  have no icons, gutter numbers or bold styling. User clarification, 2026-10-15:
+  Enter chooses a leaf immediately. Only a shared stem with displayed
+  descendants narrows first, including context ancestors; the next consecutive
+  Enter chooses the stem itself without a timeout.
+  [[file:../notes/C597/index.org][Leaf acceptance]] records that clarification. Editing or navigation resets that sequence. =C-l= restores
   the previous scope, query and focus. =M-p= filters to Git project roots while
   preserving query and scope. Full-path filtering and exact raw destinations
   survive display clipping. Initial focus is the deepest common matching

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C597
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User clarification after C584: require a second Enter only when the first Enter is on a shared stem; an unambiguous leaf such as ergodis-private/ must be chosen immediately.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-15 Thu 13:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+- Card state STARTED → DONE [2026-10-15 Thu 13:20]
+  Note: Leaf-first Enter and shared-stem narrowing verified on top of C584 6f57c0d7.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
 :END:
@@ -25,7 +29,11 @@
 :ADDED: [2026-10-15 Thu 13:09]
 :END:
 
-Accept zoxide leaf targets on the first Enter
+The user clarified the Enter contract after
+[[file:../C584/index.org][the ordered tree redesign]]: a selected leaf such as
+=ergodis-private/= is an unambiguous target and should be chosen immediately.
+Only Enter on a shared stem narrows first and requires a second Enter to
+choose the stem itself.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +41,75 @@ Accept zoxide leaf targets on the first Enter
 :ADDED: [2026-10-15 Thu 13:09]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths are the shared entry acceptance controller, focused zoxide
+regressions and real-terminal observers, README, help text and affected context
+and design documents. Extend the shared controller rather than adding a
+zoxide-only acceptance workaround. Preserve exact targets, validation workers,
+empty results, scope restoration and existing directory previews. Review before
+committing and deliver a release binary containing C587, C588, C584 and this fix.
 
-* TODO Accept zoxide leaf targets on the first Enter
+* DONE Accept zoxide leaf targets on the first Enter
 :PROPERTIES:
 :ID: org:01a1412e-dd7a-7339-b25c-c8cc6c1156e2
 :ADDED: [2026-10-15 Thu 13:09]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 13:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Choose a focused leaf on its first Enter, including filtered single results,
+sibling project leaves, projects-only results and deferred Enter after query
+preparation. Shared stems with displayed descendants retain first-Enter
+narrowing and consecutive second-Enter acceptance. Classify the current menu
+tree, not the physical children shown in its directory preview.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Verify stem narrowing and scope restoration, navigation/query edits between
+Enters, immediate leaf acceptance, unavailable targets and standalone root
+acceptance at desktop and phone widths. Run the standard checks and shared
+release comparison, update the documented Enter contract and review the diff
+before committing.
+
+** Review
+:PROPERTIES:
+:ID: org:01a14139-423d-765b-be43-67fdc80dfe76
+:ADDED: [2026-10-15 Thu 13:20]
+:END:
+
+The [[file-rev:6f57c0d7:src/tui/entry_view.rs][shared entry controller]] checks the next prepared row's outline
+level to distinguish a shared stem from a leaf. This is constant-time and adds
+no path scanning or filesystem work on input. Immediate leaf acceptance uses
+the same cancellable validation worker and exact target as stem acceptance.
+Deferred Enter goes through the same decision after query preparation.
+
+Regressions cover sibling Git projects, projects-only leaves with physical
+preview children, immediate same-root acceptance, deferred query/Enter,
+validation errors and nested stem scope restoration. The existing narrowing
+regression now uses a genuinely shared descendant stem rather than a leaf.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a14139-423d-765b-be43-67fc20640b35
+:ADDED: [2026-10-15 Thu 13:20]
+:END:
+
+Workspace tests, formatting, Clippy and the card check pass with zero warnings.
+The release tree observer passes at 100 and 54 columns. A real-terminal
+four-project fixture matching the reported case chooses =ergodis-private/=
+on one Enter, then returns that exact directory on picker-root Enter. Opened
+screenshots confirm both widths. Real Bash =M-z= follows this two-Enter leaf
+flow and preserves the command line and cursor after acceptance and cancellation.
+
+The retained C584 control (=6f57c0d7=) and candidate use Rust 1.99.0 release
+builds. Six interleaved rounds include an A/A null, six corpus path layouts,
+CPU 18, disabled ASLR and pretty-output parity at both widths. All outputs agree;
+median per-copy instruction ratios range from 0.99806 to 1.00125, with no
+meaningful regression in the shared paths against null/layout variation.
+The corpus digest uses ordered name/NUL/content-hash records separated by
+newlines, SHA-256 =6b31530a1c84cd0234c62bd4a9c55a80cce81640229a2467f454dbab9ce7960b=.
+Shared picker timing is noisy: paired desktop medians are 1.049 for key p95
+and 1.050 for final preview, against A/A ranges of 0.873–1.080 and 1.005–1.208.
+Phone medians are 0.964 and 1.015, within their A/A ranges. These observations
+do not establish a shared-path latency change. The zoxide observer verifies the
+intentional reduction in Enter presses separately. The draw loop is unchanged.

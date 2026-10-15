@@ -1797,9 +1797,12 @@ The right pane retains the existing directory source and preview styling.
 
 The shared entry controller owns window-local directory scope, query/focus
 checkpoints and consecutive-Enter authority. A provider capability enables
-narrowing; its scoped-query method supplies the projection facts. First Enter
-narrows and clears the query, retaining directory focus. Second consecutive
-Enter chooses that exact target, including synthetic ancestors. Editing,
+narrowing; its scoped-query method supplies the projection facts. A leaf is
+chosen on its first Enter. A shared stem has displayed descendants in the
+current projection, determined by the next row's outline level without scanning
+paths or reading its preview. First Enter on a stem narrows and clears the query,
+retaining directory focus. Second consecutive Enter chooses the stem itself,
+including synthetic ancestors. Editing,
 navigation, clicks and filter toggles revoke that authority. Deferred Enter
 re-enters this same controller path after query preparation. =C-l= restores one
 scope's query, cursor and focus. =M-p= toggles Git roots only, with ordinary

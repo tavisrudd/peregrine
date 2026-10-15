@@ -8,7 +8,7 @@ import tempfile
 from core_event_check import Viewer
 from pick_cli_check import Picker
 from zoxide_check import (fixture, menu_open, menu_query, wait_menu, choose_focused,
-                          standalone_launch, standalone_root_acceptance, directory_menu, settle)
+                          standalone_launch, standalone_root_acceptance, directory_menu, settle, choose_stem)
 
 
 def query(view: Viewer) -> str:
@@ -43,14 +43,17 @@ def tree_menu(binary: Path, start: Path, width: int, scratch: Path, env: dict) -
         view.send(b"\x1bp")
         view.wait_for(lambda text: "Zoxide: " in text and "space target/" in selected(view),
                       "ordinary targets restored")
+        view.send(b"\x15")
+        menu_query(view, "project-")
+        view.wait_for(lambda _: "zoxide-check-" in selected(view), "shared stem focus")
         view.send(b"\r")
-        view.wait_for(lambda _: query(view) == "", "first Enter clears narrowed query")
+        view.wait_for(lambda _: query(view) == "", "shared stem Enter clears narrowed query")
         settle(view)
         assert menu_open(view.text()), view.text()
         view.send(b"\x0c")
-        view.wait_for(lambda _: query(view) == "project-b", "C-l restores query")
+        view.wait_for(lambda _: query(view) == "project-", "C-l restores query")
         settle(view)
-        assert "space target/" in selected(view), view.text()
+        assert "zoxide-check-" in selected(view), view.text()
         view.send(b"\x15")
         menu_query(view, "no-such-target")
         view.wait_text("0 matches")
@@ -90,12 +93,41 @@ def grouped(binary: Path, start: Path, target: Path, width: int, scratch: Path, 
         # Select a synthetic project ancestor, absent from the database.
         view.send(b"\x0e")
         view.wait_for(lambda _: "project-b/" in selected(view), "synthetic ancestor focus")
-        choose_focused(view)
+        choose_stem(view)
         view.wait_for(lambda text: not menu_open(text) and "Search:" in text, "ancestor chosen")
         settle(view)
         view.send(b"\r")
         record = json.loads(view.finish())
         assert record["kind"] == "directory" and record["path"] == str(root / "project-b"), record
+
+
+def leaf_targets(binary: Path, start: Path, width: int, scratch: Path, env: dict) -> None:
+    scratch.mkdir()
+    root = start.parent.parent.parent
+    projects = [root / "project-b", root / "project-a"]
+    choices = scratch / "choices"
+    choices.write_text("".join(f"{path}\n" for path in projects))
+    for projects_only in (False,True):
+        with Picker(binary, ["--zoxide", "--single", "--query", "project-", "--types", "directory",
+                             "--format", "jsonl"], width, scratch / str(projects_only), start.parent,
+                    extra_env={**env,"OV_ZOXIDE_CHOICES":str(choices)}) as view:
+            wait_menu(view)
+            if projects_only:
+                view.send(b"\x1bp")
+                view.wait_text("Zoxide projects:")
+            else:
+                view.wait_for(lambda _: "zoxide-check-" in selected(view), "shared parent initially focused")
+                view.send(b"\x0e")
+            view.wait_for(lambda _: "project-b/" in selected(view), "project leaf focused")
+            # Its physical preview has children, but the ranked tree has no
+            # descendants of this target. One Enter must choose it.
+            choose_focused(view)
+            view.wait_for(lambda text: not menu_open(text) and "Search:" in text and "B_ROOT_ONLY.org" in text,
+                          "one Enter chooses leaf among siblings")
+            settle(view)
+            view.send(b"\r")
+            record = json.loads(view.finish())
+            assert record["kind"] == "directory" and record["path"] == str(projects[0]), record
 
 
 def main() -> None:
@@ -110,6 +142,7 @@ def main() -> None:
         for width in (100,54):
             tree_menu(args.binary.resolve(), start, width, root / f"tree-{width}", env)
             grouped(args.binary.resolve(), start, target, width, root / f"group-{width}", env)
+            leaf_targets(args.binary.resolve(), start, width, root / f"leaves-{width}", env)
             standalone_launch(args.binary.resolve(), start, target, width, root / f"launch-{width}", env)
             standalone_root_acceptance(args.binary.resolve(), start, target, width, root / f"root-{width}", env)
             directory_menu(args.binary.resolve(), start, width, root / f"directory-{width}", env)

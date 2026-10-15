@@ -1654,7 +1654,9 @@ project identity separate from ancestor context. The ordinary selected-row
 style still applies. Directory summaries and generated trees share the
 =directory_prefix= formatter in =directory/summary=; drawing consumes prepared rows.
 The generic entry controller owns narrowed-scope checkpoints and consecutive
-Enter authority. The zoxide minor map binds =C-l= to scope restoration and
+Enter authority. The current projection's outline levels distinguish leaves
+(one Enter) from shared stems (narrow, then a second Enter to choose the stem).
+Preview children do not affect that decision. The zoxide minor map binds =C-l= to scope restoration and
 =M-p= to =core/zoxide-toggle-projects=. Existing preview painting is unchanged.
 
 * Link companion allocation

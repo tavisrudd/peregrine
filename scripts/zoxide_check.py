@@ -65,6 +65,10 @@ def choose_target(view: Viewer) -> None:
 
 def choose_focused(view: Viewer) -> None:
     view.send(b"\r")
+
+
+def choose_stem(view: Viewer) -> None:
+    view.send(b"\r")
     view.wait_for(lambda text: menu_open(text) and any(
         re.fullmatch(r"(?:\d+ matches.*)?", row.partition("Zoxide:")[2].strip()) is not None
         for row in view.rows() if "Zoxide:" in row), "directory narrowing clears query")

@@ -2136,10 +2136,17 @@ impl EntryWindow {
         let Some((path, true)) = self.selected_target().cloned() else {
             return Action::Handled;
         };
-        if self
-            .direct_accept
-            .as_ref()
-            .is_some_and(|armed| armed.as_os_str() == path.as_os_str())
+        let shared_stem = self.selectable.get(self.selected).is_some_and(|&row| {
+            self.projection
+                .rows
+                .get(row + 1)
+                .is_some_and(|next| next.level > self.projection.rows[row].level)
+        });
+        if !shared_stem
+            || self
+                .direct_accept
+                .as_ref()
+                .is_some_and(|armed| armed.as_os_str() == path.as_os_str())
         {
             self.direct_accept = None;
             return Action::EnterDirectory(path);

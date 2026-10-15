@@ -231,9 +231,10 @@ is navigation; it is not added to the collection. Cancelling this menu restores
 the picker query, cursor and selection. Results are emitted only when picking finishes.
 
 `ov pick --zoxide` starts directly in the zoxide directory menu without scanning
-an initial project. `--query` seeds that menu's filter. Enter narrows to the focused
-directory; a second consecutive Enter chooses it and opens its listing. Enter on
-the listing's focused root accepts that exact directory.
+an initial project. `--query` seeds that menu's filter. Enter on a leaf opens its
+listing immediately. On a shared stem, Enter narrows first; a second consecutive
+Enter chooses the stem and opens its listing. Enter on the listing's focused root
+accepts that exact directory.
 `Esc` or `C-g` in the initial menu cancels picking. `--zoxide` cannot combine with
 `--resume`.
 
@@ -382,9 +383,9 @@ source "$HOME/src/org-view/shell/bash-zoxide.bash"
 ```
 
 `zi [QUERY ...]` starts `ov pick --zoxide --single --types directory`; query
-words filter the zoxide choices. Enter narrows to the selected directory; a
-second consecutive Enter opens its listing. Enter on its focused root accepts
-it and changes the calling shell's directory.
+words filter the zoxide choices. Enter on a leaf opens its listing immediately;
+Enter on its focused root accepts it and changes the calling shell's directory.
+A shared stem first narrows the menu; a second consecutive Enter chooses it.
 `M-z` opens the same picker while preserving the current command line and cursor.
 Cancellation leaves the command line and shell directory unchanged. Missing or
 unavailable destinations report an error without changing directory.
@@ -1976,16 +1977,18 @@ is the deepest common directory of the matches, or the first matching target
 when they share only the filesystem root. Ancestor rows are navigation targets.
 The focused directory uses the existing directory preview and responsive layout.
 
-| Key | Action |
-| --- | --- |
-| Up/Down, `C-p`/`C-n` | Move focus |
-| `RET` | Narrow to the focused directory and clear the query |
-| Second consecutive `RET` | Choose that directory |
-| `C-l` | Leave one narrowed scope; restore its query and focus |
-| `M-p` | Toggle Git project roots only (`zoxide-toggle-projects`) |
-| `ESC`, `C-g` | Cancel |
+| Key                      | Action                                                              |
+| ------------------------ | ------------------------------------------------------------------- |
+| Up/Down, `C-p`/`C-n`     | Move focus                                                          |
+| `RET`                    | Choose a leaf immediately; narrow a shared stem and clear the query |
+| Second consecutive `RET` | Choose the narrowed stem itself                                     |
+| `C-l`                    | Leave one narrowed scope; restore its query and focus               |
+| `M-p`                    | Toggle Git project roots only (`zoxide-toggle-projects`)            |
+| `ESC`, `C-g`             | Cancel                                                              |
 
-Query edits or navigation reset the second-Enter sequence; there is no timeout.
+Only shared stems with descendants in the current tree need a second Enter.
+Physical children shown in a leaf's preview do not make it a shared stem. Query
+edits or navigation reset the second-Enter sequence; there is no timeout.
 Projects-only filtering preserves the query and scope, matches project-root
 paths, and retains ordinary ancestors as unselectable context. Empty results
 keep the query and ignore Enter. Unavailable destinations report an error and
