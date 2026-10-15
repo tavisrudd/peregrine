@@ -2593,6 +2593,7 @@
       "sequence": 288
     }
   ],
+  "migrated_to": "_meta_c_state",
   "next_id": 300,
   "schema": "codex-task-id-allocations-v1"
 }
