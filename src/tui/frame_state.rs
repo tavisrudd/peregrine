@@ -9,6 +9,7 @@ use super::frame_echo::draw_minibuffer_prompt;
 pub(super) use super::frame_echo::FrameEcho;
 
 pub(super) struct SessionRuntime {
+    pub editor: super::external::editor::Controller,
     pub navigation_defaults: std::sync::Arc<crate::resource::NavigationContext>,
     pub navigation: Navigation,
     pub frontend: Option<frontend::Service>,
@@ -3590,6 +3591,7 @@ mod tests {
         frame.display.requested.height = 30;
         frame.display.surface = ScreenSize { width, height: 30 };
         let mut session = SessionRuntime {
+            editor: Default::default(),
             navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {
                 directory: fixture.path(""),
                 project_root: None,
@@ -3684,6 +3686,7 @@ mod tests {
         frame.display.requested.height = 30;
         frame.display.surface = ScreenSize { width, height: 30 };
         let mut session = SessionRuntime {
+            editor: Default::default(),
             navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {
                 directory: fixture.path(""),
                 project_root: None,

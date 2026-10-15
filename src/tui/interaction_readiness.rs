@@ -18,6 +18,9 @@ pub(super) fn task_pending(runtime: &SessionRuntime) -> bool {
     let navigation = &runtime.navigation;
     let input = &runtime.frame.input;
     navigation.stage_wait.is_some()
+        || runtime
+            .editor
+            .holds_event(input.interaction_timing.current_context())
         || navigation.pending_initial_source.is_some()
         || navigation.pending_source_open.is_some()
         || runtime.frame.display.initial_resource.pending()

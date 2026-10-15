@@ -178,7 +178,7 @@ fn run_session(
     let _fatal = fatal_signal::FatalSignals::register();
     key_input::watch_for_hangup();
     let result = panic_report::run_capturing(|| {
-        let guard = TerminalGuard::new(&output);
+        let guard = TerminalGuard::new(&output)?;
         let result = run_core(source, path, target, zoom, startup, &mut output);
         let cleanup = guard.finish();
         match result {
@@ -332,6 +332,8 @@ pub(super) fn initialize<'a>(
     output: &mut UiOutput,
 ) -> io::Result<Initialized<'a>> {
     let config = config::load();
+    let editor_provider =
+        external::editor::Provider::capture(|name| std::env::var(name).ok(), config.editor);
     super::key_input::prepare();
     let mut interaction_timing = super::interaction_timing::Tracker::default();
     interaction_timing
@@ -569,6 +571,7 @@ pub(super) fn initialize<'a>(
         project_root: None,
     });
     let mut runtime = frame_state::SessionRuntime {
+        editor: external::editor::Controller::new(editor_provider),
         navigation_defaults,
         navigation: nav,
         frontend: crate::frontend::active().map(frontend::Service::new),

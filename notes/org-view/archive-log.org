@@ -455,6 +455,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-14 Wed 20:03] [[file:../C579/index.org][C579]] — Latency palette, colored legend and cached foreground spans verified; existing Org marker reports tracked on C580.
 - [2026-10-15 Thu 13:44] [[file:../C583/index.org][C583]] — ad064696 and fb29b1c3 plus verified population/resource completion; desktop/phone charts and attribution checked.
 - [2026-10-15 Thu 13:49] [[file:../C585/index.org][C585]] — Exact contributor inspection, lower-pane dismissal, canonical identity and hover verified at desktop and phone widths.
+- [2026-10-15 Thu 13:55] [[file:../C591/index.org][C591]] — Worker-owned editor providers, terminal reclamation and configured tr-edit responsiveness verified.
 * meta
 :PROPERTIES:
 :LANE:     org-view

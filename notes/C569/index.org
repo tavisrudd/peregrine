@@ -142,6 +142,16 @@ built the full unfolded rendering before staged layout began. The
 derived projections there. This card owns the shared boundary that prevents
 equivalent work from returning through another caller.
 
+The [[file:../C591/index.org][asynchronous editor handoff]] moves provider preparation and process execution
+to workers, but its input adapter still calls
+[[file-rev:28efbcad:src/tui/source_view.rs][SourceView::editor_column]] and
+[[file-rev:28efbcad:src/tui/document_view/position.rs][App::editor_origin]]. Physical Unicode-column resolution can scan a long line
+before the worker starts. Capture the retained immutable resource or origin
+snapshot with its validated byte and affinity instead; resolve path and physical
+line/column on the worker under cancellation. Keep the two producer adapters as
+small facts-only capabilities, with shared handoff behavior and no new position
+index. This remaining boundary is not covered by the process-wait fix.
+
 Selected-row word completion remains on the existing UI path. A source row can
 be arbitrarily long, so copying, normalizing or scanning that row is still
 unbounded work. Moving completion to a worker requires preserving Tab followed
@@ -351,3 +361,11 @@ UI wait for a free slot. Serialize the data on demand off UI rather than allocat
 an encoding for every interaction. These are architecture requirements for the
 future shared boundary, not permission to add a new framework to the surgical
 search offload.
+
+
+The editor handoff now uses the owned worker/provider contract, but [[file-rev:28efbcad:src/tui/external.rs][URI/browser openers]]
+still use the separate =spawn_reaped= path, which spawns on the
+UI thread and uses an ad hoc waiter. Consolidate those launches behind the same
+worker-owned process boundary rather than treating the editor correction as
+proof that every external effect is protected. This is remaining architectural
+work, separate from the retained source-coordinate prefix scan.

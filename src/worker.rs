@@ -16,6 +16,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod terminal_session;
+pub(crate) use terminal_session::{ReleasedTerminal, TerminalReclaim, TerminalSnapshot};
+
 /// How long a job may run before its permit reports the deadline.
 pub(crate) const OPEN_DEADLINE: Duration = Duration::from_secs(15);
 /// How long after a job's deadline the UI keeps waiting, so a worker that
@@ -221,10 +224,63 @@ impl WorkerPermit {
         run_command_with_bounds(
             command,
             None,
-            deadline,
+            Some(deadline),
             Some(&self.control.cancelled),
             |_| true,
             Some((max_stdout, max_stderr)),
+        )
+    }
+
+    /// Await a bounded-output program for the owner's lifetime. Persistent
+    /// jobs have cancellation but no arbitrary human interaction timeout.
+    pub(crate) fn run_awaiting(
+        &self,
+        command: &mut Command,
+        max_stdout: usize,
+        max_stderr: usize,
+    ) -> io::Result<ProcessOutput> {
+        run_command_with_bounds(
+            command,
+            None,
+            self.deadline(),
+            Some(&self.control.cancelled),
+            |_| true,
+            Some((max_stdout, max_stderr)),
+        )
+    }
+
+    /// The caller has relinquished terminal input and presentation. This
+    /// worker owns the child and foreground group until reclaim acknowledgement.
+    /// Child stdio uses the controlling terminal, preserving redirected CLI pipes.
+    pub(crate) fn run_terminal(
+        &self,
+        command: &mut Command,
+        terminal: ReleasedTerminal,
+        limit: Option<Duration>,
+    ) -> io::Result<Ended> {
+        terminal_session::run(self, command, terminal, limit)
+    }
+
+    /// A successful launcher hands its surviving descendants to the caller's
+    /// declared detached policy. Cancellation/failure still owns group cleanup.
+    pub(crate) fn run_detached(&self, command: &mut Command, limit: Duration) -> io::Result<Ended> {
+        let requested = Instant::now() + limit;
+        let deadline = self.deadline().map_or(requested, |due| due.min(requested));
+        if self.cancelled() {
+            return Ok(Ended::Cancelled);
+        }
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0);
+        let mut child = OwnedChild::new(command.spawn()?);
+        wait_owned_child(
+            &mut child,
+            Some(deadline),
+            &self.control.cancelled,
+            ExitCleanup::DetachSuccessful,
+            false,
         )
     }
 
@@ -341,6 +397,69 @@ impl OwnedChild {
         }
     }
 
+    fn leader_succeeded(&self) -> bool {
+        let Some(child) = &self.0 else {
+            return false;
+        };
+        // SAFETY: local siginfo storage and this owned, unreaped child.
+        unsafe {
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            libc::waitid(
+                libc::P_PID,
+                child.id() as libc::id_t,
+                &mut info,
+                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+            ) == 0
+                && info.si_pid() != 0
+                && info.si_code == libc::CLD_EXITED
+                && info.si_status() == 0
+        }
+    }
+
+    /// Release a successfully exited detached launcher while leaving its
+    /// surviving descendants running. Never release a still-running leader.
+    fn release_after_exit(&mut self) -> Option<ExitStatus> {
+        if !self.leader_exited() {
+            return None;
+        }
+        let mut child = self.0.take()?;
+        if let Ok(pid) = i32::try_from(child.id()) {
+            live_groups().retain(|group| *group != pid);
+        }
+        child.wait().ok()
+    }
+
+    fn continue_if_stopped(&self) -> io::Result<()> {
+        let Some(child) = &self.0 else {
+            return Ok(());
+        };
+        // SAFETY: this owns the unreaped leader. WSTOPPED consumes only stop
+        // notifications, never the exit status reserving the process group ID.
+        unsafe {
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            if libc::waitid(
+                libc::P_PID,
+                child.id() as libc::id_t,
+                &mut info,
+                libc::WSTOPPED | libc::WNOHANG,
+            ) < 0
+            {
+                let error = io::Error::last_os_error();
+                if error.kind() != io::ErrorKind::Interrupted {
+                    return Err(error);
+                }
+            } else if info.si_pid() != 0
+                && libc::kill(-(child.id() as libc::pid_t), libc::SIGCONT) < 0
+            {
+                let error = io::Error::last_os_error();
+                if error.raw_os_error() != Some(libc::ESRCH) {
+                    return Err(error);
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Kills whatever is left of the group, the leader included, then reaps
     /// the leader and returns its exit status. Processes the child left in
     /// the background die with it, so none can keep an output pipe open.
@@ -356,6 +475,48 @@ impl OwnedChild {
             }
         }
         child.wait().ok()
+    }
+}
+
+enum ExitCleanup {
+    KillGroup,
+    DetachSuccessful,
+}
+
+/// Shared non-piped process wait. Only worker capabilities call this; terminal
+/// programs retain foreground ownership while a stopped group is continued.
+fn wait_owned_child(
+    child: &mut OwnedChild,
+    deadline: Option<Instant>,
+    cancelled: &AtomicBool,
+    cleanup: ExitCleanup,
+    continue_stopped: bool,
+) -> io::Result<Ended> {
+    loop {
+        if child.leader_exited() {
+            // Unsuccessful launchers do not acquire the detached exemption.
+            // Inspect WNOWAIT before deciding whether descendants may survive.
+            let detach =
+                matches!(cleanup, ExitCleanup::DetachSuccessful) && child.leader_succeeded();
+            let status = if detach {
+                child.release_after_exit()
+            } else {
+                child.finish()
+            };
+            return status
+                .map(Ended::Exited)
+                .ok_or_else(|| io::Error::other("lost the child"));
+        }
+        if deadline.is_some_and(|due| Instant::now() >= due) {
+            return Ok(Ended::TimedOut);
+        }
+        if cancelled.load(Ordering::Relaxed) {
+            return Ok(Ended::Cancelled);
+        }
+        if continue_stopped {
+            child.continue_if_stopped()?;
+        }
+        thread::sleep(CHILD_POLL);
     }
 }
 
@@ -499,23 +660,23 @@ pub(crate) fn run_command(
     cancel: Option<&AtomicBool>,
     on_output: impl FnMut(&[u8]) -> bool,
 ) -> io::Result<ProcessOutput> {
-    run_command_with_bounds(command, input, deadline, cancel, on_output, None)
+    run_command_with_bounds(command, input, Some(deadline), cancel, on_output, None)
 }
 
 fn run_command_with_bounds(
     command: &mut Command,
     input: Option<Arc<Vec<u8>>>,
-    deadline: Instant,
+    deadline: Option<Instant>,
     cancel: Option<&AtomicBool>,
     mut on_output: impl FnMut(&[u8]) -> bool,
     bounds: Option<(usize, usize)>,
 ) -> io::Result<ProcessOutput> {
     // On a worker thread the job's own token and deadline apply as well.
     let job = CURRENT_JOB.with(|job| job.borrow().clone());
-    let deadline = job
-        .as_ref()
-        .and_then(|job| job.deadline)
-        .map_or(deadline, |due| deadline.min(due));
+    let deadline = match (deadline, job.as_ref().and_then(|job| job.deadline)) {
+        (Some(left), Some(right)) => Some(left.min(right)),
+        (left, right) => left.or(right),
+    };
     let cancelled = || {
         cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed))
             || job
@@ -590,12 +751,12 @@ fn run_command_with_bounds(
             if !stdout_open || at.elapsed() >= PIPE_GRACE {
                 break Ended::Exited(status);
             }
-        } else if cancelled() || Instant::now() >= deadline {
+        } else if cancelled() || deadline.is_some_and(|due| Instant::now() >= due) {
             // An exit that came first wins: look again before stopping it.
             if child.leader_exited() {
                 continue;
             }
-            break if Instant::now() >= deadline {
+            break if deadline.is_some_and(|due| Instant::now() >= due) {
                 Ended::TimedOut
             } else {
                 Ended::Cancelled
@@ -762,6 +923,21 @@ impl<T: Send + 'static> WorkerJob<T> {
             initiating_context: crate::event_trace::current(),
         });
         Self::spawn_control(label, control, work)
+    }
+
+    /// Finite owner-controlled work may await a human or server without a
+    /// fixed timeout. Completion still publishes before waking the UI.
+    pub(crate) fn spawn_service_waking(
+        label: &'static str,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        let control = Arc::new(JobControl {
+            cancelled: AtomicBool::new(false),
+            generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
+            deadline: None,
+            initiating_context: crate::event_trace::current(),
+        });
+        Self::spawn_notifying(label, control, Some(crate::wake::request), true, work)
     }
 
     fn spawn_control(
@@ -1108,6 +1284,78 @@ impl<R, T> Drop for LatestWorker<R, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn successful_detached_launcher_preserves_its_background_child() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+        std::fs::create_dir_all(fixture.path()).unwrap();
+        let pid_file = fixture.path().join("detached-pids");
+        let child_file = pid_file.clone();
+        let job = WorkerJob::spawn_service("Detached launcher fixture", move |permit| {
+            let mut command = Command::new("sh");
+            command.args([
+                "-c",
+                r#"sleep 30 & printf '%s %s' "$$" "$!" >"$1" || exit 7; exit 0"#,
+                "sh",
+            ]);
+            command.arg(child_file);
+            permit
+                .run_detached(&mut command, Duration::from_secs(2))
+                .map_err(|error| error.to_string())
+        });
+        assert!(matches!(job.wait_result().unwrap(), Ended::Exited(status) if status.success()));
+        let pids = std::fs::read_to_string(pid_file).unwrap();
+        let mut pids = pids
+            .split_whitespace()
+            .map(|pid| pid.parse::<i32>().unwrap());
+        let group = pids.next().unwrap();
+        let child = pids.next().unwrap();
+        // SAFETY: the fixture wrote these identifiers before its leader exited.
+        // The still-live descendant reserves the group until the explicit kill.
+        struct Cleanup(i32, i32);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                // SAFETY: only kill if the disposable descendant still reserves
+                // the same group. Never signal a possibly reused group ID.
+                unsafe {
+                    if libc::getpgid(self.1) == self.0 {
+                        libc::kill(-self.0, libc::SIGKILL);
+                    }
+                }
+            }
+        }
+        let cleanup = Cleanup(group, child);
+        let live_group = unsafe { libc::getpgid(child) };
+        assert_eq!(live_group, group, "successful detached child must survive");
+        assert!(!live_groups().contains(&group));
+        drop(cleanup);
+    }
+
+    #[test]
+    fn service_awaiting_has_no_fixed_deadline_and_remains_cancellable() {
+        let (ready, started) = mpsc::channel();
+        let (done, completed) = mpsc::channel();
+        let job = WorkerJob::spawn_service("Await without editing timeout", move |permit| {
+            assert!(permit.deadline().is_none());
+            ready.send(()).unwrap();
+            let mut command = Command::new("sh");
+            command.args(["-c", "sleep 30"]);
+            let result = permit
+                .run_awaiting(&mut command, 64, 64)
+                .map_err(|error| error.to_string());
+            done.send(result.map(|output| output.ended)).unwrap();
+            Ok(())
+        });
+        started.recv_timeout(Duration::from_secs(2)).unwrap();
+        drop(job);
+        assert_eq!(
+            completed
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+                .unwrap(),
+            Ended::Cancelled
+        );
+    }
 
     #[test]
     fn worker_capability_cannot_cross_threads_or_be_a_spawnable_job_result() {

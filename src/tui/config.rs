@@ -1,7 +1,7 @@
 //! `config.toml` in the configuration directory, read once at start-up:
 //! the `[log]` table (the disk log, see [`super::disk_log`]) and the
 //! `[windows]` table (the window minimum width), `[source]` wrapping, and
-//! `[display]` frame pacing and `[telemetry]` in-memory capacities. A missing file is no
+//! `[display]` frame pacing, `[editor]` provider policy and `[telemetry]` in-memory capacities. A missing file is no
 //! problem and leaves every default; each problem found is reported once in
 //! `*log*` and its setting keeps the default.
 
@@ -13,6 +13,7 @@ const WINDOWS_TABLE: &str = "windows";
 const DISPLAY_TABLE: &str = "display";
 const SOURCE_TABLE: &str = "source";
 const TELEMETRY_TABLE: &str = "telemetry";
+const EDITOR_TABLE: &str = "editor";
 
 /// Validated startup bounds for fixed capture and background-owned retention.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +40,7 @@ impl Default for Telemetry {
 /// What `config.toml` says.
 #[derive(Debug, PartialEq)]
 pub(super) struct Config {
+    pub(super) editor: super::external::editor::Settings,
     /// The frame-wide startup publication rate.
     pub(super) frame_rate: Option<super::frame_rate::FpsPolicy>,
     /// The directory the disk log writes to, when the log is on.
@@ -56,6 +58,7 @@ pub(super) struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            editor: super::external::editor::Settings::default(),
             log_dir: None,
             frame_rate: None,
             windows_min_width: DEFAULT_MIN_WINDOW_COLUMNS,
@@ -117,12 +120,17 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
         let Some(section) = value.as_table() else {
             if matches!(
                 key.as_str(),
-                LOG_TABLE | WINDOWS_TABLE | SOURCE_TABLE | DISPLAY_TABLE | TELEMETRY_TABLE
+                LOG_TABLE
+                    | WINDOWS_TABLE
+                    | SOURCE_TABLE
+                    | DISPLAY_TABLE
+                    | TELEMETRY_TABLE
+                    | EDITOR_TABLE
             ) {
                 config.problems.push(format!("{key}: expected a table"));
             } else {
                 config.problems.push(format!(
-                    "{key}: unknown table (expected log, windows, source, display or telemetry)"
+                    "{key}: unknown table (expected log, windows, source, display, telemetry or editor)"
                 ));
             }
             continue;
@@ -133,8 +141,9 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
             DISPLAY_TABLE => parse_display(section, &mut config),
             SOURCE_TABLE => parse_source(section, &mut config),
             TELEMETRY_TABLE => parse_telemetry(section, &mut config),
+            EDITOR_TABLE => parse_editor(section, &mut config),
             _ => config.problems.push(format!(
-                "{key}: unknown table (expected log, windows, source, display or telemetry)"
+                "{key}: unknown table (expected log, windows, source, display, telemetry or editor)"
             )),
         }
     }
@@ -144,6 +153,46 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
             .push("log: no state directory (set XDG_STATE_HOME or HOME)".to_owned());
     }
     config
+}
+
+fn parse_editor(table: &toml::Table, config: &mut Config) {
+    use super::external::editor::{Completion, TerminalUse};
+    for (key, value) in table {
+        if key == "describe" {
+            match value.as_bool() {
+                Some(value) => config.editor.describe = value,
+                None => config
+                    .problems
+                    .push("editor.describe: expected true or false".into()),
+            }
+            continue;
+        }
+        match (key.as_str(), value.as_str()) {
+            ("terminal", Some("none")) => config.editor.terminal = Some(TerminalUse::None),
+            ("terminal", Some("session")) => config.editor.terminal = Some(TerminalUse::Session),
+            ("completion", Some("detached")) => {
+                config.editor.completion = Some(Completion::Detached)
+            }
+            ("completion", Some("await")) => config.editor.completion = Some(Completion::Await),
+            ("terminal", _) => config
+                .problems
+                .push("editor.terminal: expected none or session".into()),
+            ("completion", _) => config
+                .problems
+                .push("editor.completion: expected detached or await".into()),
+            _ => config.problems.push(format!(
+                "editor.{key}: unknown key (expected terminal, completion or describe)"
+            )),
+        }
+    }
+    if config.editor.terminal == Some(TerminalUse::Session)
+        && config.editor.completion == Some(Completion::Detached)
+    {
+        config
+            .problems
+            .push("editor: terminal=session requires completion=await".into());
+        config.editor = super::external::editor::Settings::default();
+    }
 }
 
 /// `[log] enabled = true`.
@@ -266,6 +315,26 @@ fn parse_telemetry(table: &toml::Table, config: &mut Config) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editor_provider_declarations_validate_independently_and_reject_detached_terminal() {
+        use super::super::external::editor::{Completion, TerminalUse};
+        let configured = parse("[editor]\nterminal='none'\ncompletion='await'", None);
+        assert!(configured.problems.is_empty());
+        assert_eq!(configured.editor.terminal, Some(TerminalUse::None));
+        assert_eq!(configured.editor.completion, Some(Completion::Await));
+        let invalid = parse("[editor]\nterminal='session'\ncompletion='detached'", None);
+        assert_eq!(invalid.editor, Default::default());
+        assert_eq!(invalid.problems.len(), 1);
+        assert!(invalid.problems[0].contains("requires completion=await"));
+        for text in [
+            "[editor]\nterminal='unknown'",
+            "[editor]\ncompletion=true",
+            "[editor]\nwait=true",
+        ] {
+            assert!(!parse(text, None).problems.is_empty());
+        }
+    }
 
     #[test]
     fn telemetry_settings_accept_bounds_and_reject_each_invalid_value() {

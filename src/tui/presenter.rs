@@ -21,7 +21,7 @@ use std::{
     cell::RefCell,
     fs::File,
     io::{self, BufWriter, Write},
-    os::fd::AsRawFd,
+    os::fd::{AsFd, AsRawFd},
     process::{Command, Stdio},
     rc::Rc,
 };
@@ -92,6 +92,14 @@ pub(super) struct UiOutput {
 }
 
 impl UiOutput {
+    fn terminal_snapshot(&self) -> io::Result<crate::worker::TerminalSnapshot> {
+        match &self.transport {
+            Transport::Stdout(stdout) => crate::worker::TerminalSnapshot::capture(stdout.as_fd()),
+            Transport::Tty(tty) => {
+                crate::worker::TerminalSnapshot::capture(tty.borrow().get_ref().as_fd())
+            }
+        }
+    }
     pub(super) fn stdout() -> Self {
         Self {
             transport: Transport::Stdout(io::stdout()),
@@ -201,19 +209,6 @@ impl UiOutput {
         }
         Ok((size.ws_col, size.ws_row))
     }
-
-    /// A terminal editor uses the same device, even when the caller redirects
-    /// stdout and stderr. Detached programs already receive null descriptors.
-    pub(super) fn configure_child(&self, command: &mut Command) -> io::Result<()> {
-        if let Transport::Tty(tty) = &self.transport {
-            let tty = tty.borrow();
-            command
-                .stdin(tty.get_ref().try_clone()?)
-                .stdout(tty.get_ref().try_clone()?)
-                .stderr(tty.get_ref().try_clone()?);
-        }
-        Ok(())
-    }
 }
 
 impl Write for UiOutput {
@@ -258,31 +253,42 @@ impl FrameOutput for UiOutput {
 
 pub(super) struct TerminalGuard {
     output: UiOutput,
+    snapshot: Option<crate::worker::TerminalSnapshot>,
     active: bool,
 }
 
 impl TerminalGuard {
-    pub(super) fn new(output: &UiOutput) -> Self {
-        Self {
+    pub(super) fn new(output: &UiOutput) -> io::Result<Self> {
+        Ok(Self {
             output: output.clone_transport(),
+            snapshot: Some(output.terminal_snapshot()?),
             active: true,
-        }
+        })
     }
 
     /// Complete cleanup before admitting picker output. Drop still covers
     /// unwinding, while this path preserves any restoration/write failure.
     pub(super) fn finish(mut self) -> io::Result<()> {
-        let result = external::leave_terminal(&mut self.output);
-        if result.is_ok() {
-            self.active = false;
+        crate::worker::kill_child_groups();
+        self.active = false;
+        // Reclaim before any cleanup escape writes. A failed foreground
+        // restoration cannot authorize output to a different terminal owner.
+        if let Some(snapshot) = self.snapshot.take() {
+            snapshot.restore()?;
         }
-        result
+        external::leave_terminal(&mut self.output)
     }
 }
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
         if self.active {
+            crate::worker::kill_child_groups();
+            if let Some(snapshot) = self.snapshot.take() {
+                if snapshot.restore().is_err() {
+                    return;
+                }
+            }
             let _ = external::leave_terminal(&mut self.output);
         }
     }
@@ -719,22 +725,6 @@ mod tests {
             master.read_exact(&mut bytes).unwrap();
             assert_eq!(&bytes, b"framecleanup");
         }
-    }
-
-    #[test]
-    fn terminal_children_receive_ui_transport_on_all_descriptors() {
-        use std::io::Read;
-        let (mut master, output) = terminal_pair(100, 30);
-        let mut command = Command::new("sh");
-        command.args([
-            "-c",
-            "test -t 0 && test -t 1 && test -t 2 && printf out && printf err >&2",
-        ]);
-        output.configure_child(&mut command).unwrap();
-        assert!(command.status().unwrap().success());
-        let mut bytes = [0; 6];
-        master.read_exact(&mut bytes).unwrap();
-        assert_eq!(&bytes, b"outerr");
     }
 
     #[test]

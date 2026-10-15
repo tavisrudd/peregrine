@@ -7,6 +7,8 @@
 //! `C-z` share one path. [`with_terminal_released`] restores the shell's
 //! terminal while another program runs; the caller then repaints the UI.
 
+pub(super) mod editor;
+
 use crossterm::{
     cursor::{Hide, Show},
     event::{
@@ -439,9 +441,7 @@ const DEFAULT_EDITOR: &str = "emacsclient --no-wait";
 /// An editor command ready to run.
 pub(super) struct EditorLaunch {
     pub(super) command: Command,
-    /// Whether the editor needs the terminal, so the session must release it
-    /// while the editor runs.
-    pub(super) terminal: bool,
+    pub(super) policy: editor::Policy,
 }
 
 /// Pure source compatibility. File existence remains a launch-time check.
@@ -484,7 +484,7 @@ pub(super) fn editor_launch(
         .to_string_lossy()
         .into_owned();
     let style = set("FZFX_EDITOR_HANDLE_POS_ARGS_LIKE").unwrap_or_else(|| name.clone());
-    let terminal = needs_terminal(&name, arguments);
+    let policy = editor::default_policy(&name, arguments);
     let (line, column) = (line.max(1), column.max(1));
     let mut command = Command::new(program);
     command.args(arguments);
@@ -501,66 +501,12 @@ pub(super) fn editor_launch(
         "code" | "code-insiders" | "codium" | "code-oss" => {
             command.arg("--goto");
             command.arg(format!("{}:{line}:{column}", path.display()));
-            return Ok(EditorLaunch { command, terminal });
+            return Ok(EditorLaunch { command, policy });
         }
         _ => {}
     }
     command.arg(path);
-    Ok(EditorLaunch { command, terminal })
-}
-
-/// Whether an editor draws in the terminal or blocks until it exits. Only
-/// editors known to return at once and draw elsewhere keep the session on
-/// screen: `emacsclient` with `-n`, the VS Code family, and `gvim` or `mvim`
-/// without `-f`.
-fn needs_terminal(program: &str, arguments: &[String]) -> bool {
-    let has = |flags: &[&str]| arguments.iter().any(|arg| flags.contains(&arg.as_str()));
-    match program {
-        "emacsclient" => !has(&["-n", "--no-wait"]) || has(&["-t", "--tty", "-nw"]),
-        "code" | "code-insiders" | "codium" | "code-oss" => false,
-        "gvim" | "mvim" => has(&["-f", "--nofork"]),
-        _ => true,
-    }
-}
-
-/// Run an editor. A terminal editor gets the released UI terminal; any other
-/// editor runs in the background, and a failed exit shows
-/// later as a notice.
-pub(super) fn run_editor(
-    mut launch: EditorLaunch,
-    output: &mut super::presenter::UiOutput,
-) -> io::Result<()> {
-    if launch.terminal {
-        output.configure_child(&mut launch.command)?;
-    }
-    run_editor_configured(launch, |command| {
-        with_terminal_released(output, || command.status())?
-    })
-}
-
-fn run_editor_configured(
-    launch: EditorLaunch,
-    release: impl FnOnce(&mut Command) -> io::Result<ExitStatus>,
-) -> io::Result<()> {
-    let EditorLaunch {
-        mut command,
-        terminal,
-    } = launch;
-    if terminal {
-        let status = release(&mut command)?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(io::Error::other(format!(
-                "editor {}",
-                exit_description(status)
-            )))
-        }
-    } else {
-        // A detached editor may still block (`code --wait`, a slow
-        // `emacsclient -a ''` start), so it never runs on the UI thread.
-        spawn_reaped(command, "Editor").map(drop)
-    }
+    Ok(EditorLaunch { command, policy })
 }
 
 fn exit_description(status: ExitStatus) -> String {
@@ -694,13 +640,13 @@ mod tests {
             argv(&editor),
             ["nvim", "+call cursor(12,3)", "/work/notes.org"]
         );
-        assert!(editor.terminal);
+        assert_eq!(editor.policy, editor::Policy::TerminalSession);
         let default = launch(&[("OV_EDITOR", ""), ("EDITOR", "")]);
         assert_eq!(
             argv(&default),
             ["emacsclient", "--no-wait", "+12:3", "/work/notes.org"]
         );
-        assert!(!default.terminal);
+        assert_eq!(default.policy, editor::Policy::Detached);
         let styled = launch(&[("EDITOR", "nano"), ("FZFX_EDITOR_HANDLE_POS_ARGS_LIKE", "")]);
         assert_eq!(argv(&styled), ["nano", "+12,3", "/work/notes.org"]);
     }
@@ -712,7 +658,7 @@ mod tests {
             argv(&editor),
             ["emacsclient", "-a", "", "-t", "+12:3", "/work/notes.org"]
         );
-        assert!(editor.terminal);
+        assert_eq!(editor.policy, editor::Policy::TerminalSession);
         let quoted = launch(&[("OV_EDITOR", "'/opt/my editors/vim' -u NONE")]);
         assert_eq!(
             argv(&quoted),
@@ -734,24 +680,27 @@ mod tests {
     }
 
     #[test]
-    fn only_detached_editors_keep_the_screen() {
+    fn editor_defaults_separate_terminal_use_from_waiting() {
+        use editor::{default_policy, Policy};
         let words = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
-        assert!(!needs_terminal("emacsclient", &words(&["-n"])));
-        assert!(!needs_terminal("emacsclient", &words(&["-c", "--no-wait"])));
-        assert!(needs_terminal("emacsclient", &words(&["-c"])));
-        assert!(needs_terminal("emacsclient", &words(&["-n", "-nw"])));
-        assert!(!needs_terminal("code", &[]));
-        assert!(!needs_terminal("gvim", &[]));
-        assert!(needs_terminal("gvim", &words(&["-f"])));
-        for editor in ["vim", "nvim", "nano", "hx", "emacs", "my-editor"] {
-            assert!(needs_terminal(editor, &[]), "{editor}");
+        for (program, arguments, policy) in [
+            ("emacsclient", vec!["-n"], Policy::Detached),
+            ("emacsclient", vec!["-c"], Policy::BackgroundAwait),
+            ("emacsclient", vec!["-n", "-nw"], Policy::TerminalSession),
+            ("code", vec![], Policy::Detached),
+            ("code", vec!["--wait"], Policy::BackgroundAwait),
+            ("gvim", vec!["-f"], Policy::BackgroundAwait),
+            ("gvim", vec![], Policy::Detached),
+            ("my-editor", vec![], Policy::TerminalSession),
+        ] {
+            assert_eq!(default_policy(program, &words(&arguments)), policy);
         }
         let code = launch(&[("EDITOR", "code -r")]);
         assert_eq!(
             argv(&code),
             ["code", "-r", "--goto", "/work/notes.org:12:3"]
         );
-        assert!(!code.terminal);
+        assert_eq!(code.policy, Policy::Detached);
     }
 
     #[cfg(unix)]
@@ -1093,27 +1042,6 @@ mod tests {
 
     /// The notice queue is process-wide; tests that read it take turns.
     static NOTICE_QUEUE: Mutex<()> = Mutex::new(());
-
-    #[test]
-    fn detached_editors_run_in_the_background() {
-        let _queue = NOTICE_QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut command = Command::new("sh");
-        command.args(["-c", "sleep 0.3; exit 4"]);
-        let launch = EditorLaunch {
-            command,
-            terminal: false,
-        };
-        let started = std::time::Instant::now();
-        run_editor_configured(launch, |_| panic!("detached editor released terminal")).unwrap();
-        assert!(started.elapsed() < std::time::Duration::from_millis(250));
-        let deadline = started + std::time::Duration::from_secs(10);
-        let mut notices = Vec::new();
-        while !notices.contains(&"Editor exited with status 4".to_owned()) {
-            assert!(std::time::Instant::now() < deadline, "no editor notice");
-            notices.extend(take_notices());
-            thread::sleep(std::time::Duration::from_millis(5));
-        }
-    }
 
     #[test]
     fn spawned_openers_are_reaped() {

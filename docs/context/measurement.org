@@ -16,6 +16,12 @@ from repeated same-snapshot refresh. The linked-heading tree corpus isolates
 canonical title preparation through the usual output-parity comparison.
 
 * Scripts and test support
+- =scripts/editor_handoff_check.py=: actual-PTY editor providers at desktop and
+  phone widths. A barrier keeps nonterminal detached/awaited providers running
+  while source point still moves. It verifies exact source arguments, reported
+  failure, exclusive terminal-child input, restoration, and cancellation/reaping
+  on session shutdown. The observer uses isolated configuration and opener
+  stubs; it does not contact the user's editor or claim SSH/display latency.
 =scripts/interaction_surface_check.py= observes =M-x= and contents isearch
 through actual PTY frames and retained event roots at desktop and phone widths.
 Each edit is one physical key, with immediate feedback and completed-result

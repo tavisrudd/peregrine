@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/search_worker.rs
+#+routes: src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/worker/* src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/search_worker.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -49,6 +49,34 @@ captured generation before installation; superseded work requests the latest
 style through the same buffer readiness path.
 
 * Modules
+=src/worker/terminal_session.rs= runs inherited-stdio programs through a
+=WorkerPermit= after the sole UI terminal owner transfers a move-only
+=ReleasedTerminal=. The worker owns the child's process group, gives it the
+controlling terminal, and resumes a child stopped by an early terminal read.
+It captures exact cooked termios before spawning, then kills and reaps the
+owned group before restoring both the original foreground group and termios.
+Reclaim blocks =SIGTTOU= only on that worker thread and uses =TCSANOW= without
+waiting for output drain, then restores its previous signal mask.
+=TerminalReclaim= acknowledges successful restoration of both, independently of
+a synthesized job timeout; UI modes must not resume before that acknowledgement.
+Panic and cancellation use the same ownership guard. A handoff error can accept
+an already-exited child only after the owned leader's exit is proved with
+=WNOWAIT=; it never guesses that an arbitrary missing process group completed.
+The sole terminal guard also retains a startup =TerminalSnapshot= from its
+actual terminal descriptor before raw mode. Exceptional teardown kills owned
+child groups before consuming this snapshot to restore foreground and termios
+without joining a worker. This emergency path permits process teardown only;
+normal interactive resumption still requires the worker's acknowledgement.
+A stopped foreground editor is continued on its worker instead of killed;
+full shell suspend/resume job management is not supported by this handoff.
+=spawn_service_waking= permits an owner-controlled external interaction without
+an arbitrary human editing timeout. =run_awaiting= shares the bounded pipe
+runner, using cancellation and any existing permit deadline. Ordinary bounded
+commands keep their deadlines. =run_detached= discards standard streams and
+releases surviving descendants only after a successful launcher exit; failure,
+cancellation and deadlines still kill and reap the owned group. No process wait
+moves to the UI thread.
+
 =src/tui/interaction_collector.rs= owns one suppressed persistent
 =WorkerJob::spawn_service=. It aggregates accepted trace batches, prepares
 statistics projections and formats explicit JSON dumps on its worker. A shared
@@ -315,6 +343,7 @@ projection receiver -> provenance check -> compact window capture
   (=config.toml= =[log]=), fed from =MessageLog=, written by a named thread.
 - =src/tui/config.rs=: the one reader of =config.toml= at start-up (=[log]=,
   =windows.min-width=, =[display]= frame rate, =[telemetry]= memory capacities,
+  the =[editor]= provider declarations,
   and the =[source]= wrapping defaults); problems become =*log*= warnings and the setting keeps
   its default. New settings add a table or key there, never a second reader.
 

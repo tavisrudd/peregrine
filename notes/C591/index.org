@@ -1,0 +1,160 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C591
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: core/open-in-editor took 624 ms; make launching Emacs via tmux asynchronous
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a14100-3b91-765a-b255-1c3b06e14d7d
+:ADDED: [2026-10-15 Thu 12:18]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 12:21]
+  Note: User-prioritized async editor handoff with explicit provider completion and terminal-use protocol.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-15 Thu 13:55]
+  Note: Worker-owned editor providers, terminal reclamation and configured tr-edit responsiveness verified.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C591 — Run Emacs tmux editor handoff asynchronously
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14100-3b91-765a-b255-1c3a1d95f759
+:ADDED: [2026-10-15 Thu 12:18]
+:END:
+
+The user observed =core/open-in-editor= taking 624 ms through the Emacs/tmux
+handoff and requested asynchronous execution. Provider implementations may
+block, so the provider contract must declare completion and terminal ownership
+separately. A provider described as nonblocking must still launch away from the
+UI thread.
+
+The reviewed [[file-rev:28efbcad:src/tui/external.rs][editor launch path]]
+combined process waiting with current-terminal use. Unknown wrapper
+programs took the terminal branch, which ran =Command::status= inside the UI
+thread. The detached branch also spawned the process before starting its waiter.
+[[file-rev:28efbcad:src/tui.rs][The named editor command]] performed a filesystem
+check and environment-based launch preparation before either branch. These
+paths permitted the reported stall; the exact contribution of the configured
+wrapper remains to be measured.
+
+Read [[file-rev:28efbcad:docs/context/file-info-and-external.org][external-tool context]],
+[[file-rev:28efbcad:docs/context/background-work.org][worker ownership]], and
+[[file-rev:28efbcad:performance.org][performance requirements]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14100-3b91-765a-b255-1c39f7d024e0
+:ADDED: [2026-10-15 Thu 12:18]
+:END:
+
+Allowed implementation areas are the generic editor/external provider contract,
+its startup configuration, shared worker execution, and the existing named
+command and terminal handoff integration. Update their user and context docs.
+Do not add an Emacs-specific wait branch, feature-local input queue or separate
+command dispatcher.
+
+Acceptance requires delayed detached and completion-waiting provider fixtures
+that leave ordinary UI input responsive, exact source location delivery,
+failure/cancellation/deadline cleanup, and no child-process I/O on the UI thread.
+Current-terminal providers must retain exclusive terminal ownership without the
+viewer consuming child input, and restore presentation on exit or failure.
+Check desktop and phone interaction with logging editor stubs. Preserve named
+command telemetry, distinguish immediate acceptance from provider completion,
+and compare control/candidate interaction latency before deployment.
+
+* DONE Nonblocking editor provider handoff
+:PROPERTIES:
+:ID: org:01a14100-3b91-765a-b255-1c382797b659
+:ADDED: [2026-10-15 Thu 12:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 13:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+The implementation uses independent terminal-use and completion-policy
+fields: no terminal versus a session terminal lease, and detached launch versus
+awaited completion. Every potentially blocking preparation, process spawn and
+wait requires a [[file-rev:28efbcad:src/worker.rs][WorkerPermit]]. The UI captures the requested path and coordinates and owns admission, feedback
+and terminal-mode transitions. Startup captures provider configuration once; optional versioned description
+runs on the worker before each request. Unknown wrappers declare their
+terminal/completion needs explicitly.
+
+A current-terminal lease stays UI-owned and nontransferable. Its child runs on
+the worker; while the lease is active, the event loop must not read or repaint
+the child terminal. Nonterminal awaited providers keep an owned pending result
+without preventing unrelated input. Cancellation and session shutdown must
+settle or reap owned children before releasing their resources.
+
+The session owns one bounded request across preparation and execution. Fixed
+configuration and an optional version-1 provider description choose the
+validated policy. Nonterminal GUI waits retain ordinary input; session terminal
+requests gate all viewer terminal reads and painting while still servicing the
+existing controller transaction. A separate reclaim acknowledgement survives
+worker result errors and authorizes presentation resumption. Successful detached
+launches release their application process group; failure, cancellation and
+deadline paths retain kill/reap ownership.
+
+Combined workspace tests pass apart from a corrected empty-fixture setup; the
+focused rerun passes, and strict Clippy and formatting are clean. Actual desktop
+and phone PTY checks verify independent input during detached and awaited
+nonterminal launches, exact location, failure, exclusive child-terminal input,
+return and shutdown cleanup. A deliberately delayed launcher retains roughly
+650–685 ms of completed-result latency while immediate feedback arrives before
+completion. These are local functional observations, not an SSH latency claim.
+Private tmux inspection also preserves cursor, first-cell marker and source
+layout while a nonterminal provider waits.
+
+The remaining UI location capture uses
+[[file-rev:28efbcad:src/tui/source_view.rs][SourceView::editor_column]] and
+[[file-rev:28efbcad:src/tui/document_view/position.rs][App::editor_origin]], which can scan a physical-line prefix. The process-wait
+fix does not bound this preexisting work. The shared boundary on
+[[file:../C569/index.org][the UI preparation card]] must capture an immutable source snapshot and validated
+byte on UI, then resolve Unicode line and column on the worker. This bounded
+follow-up is deferred until the foundation commits; no new position index or
+feature-local input queue is required.
+
+The actual =tr-edit= source passes isolated private-tmux acceptance with logging
+editor stubs and =describe=true=. Its descriptor selects no terminal and detached
+completion in the tmux context, while preserving session/await for its terminal
+fallback. Every checked invocation delivers the exact spaced filename and
+=+4:3= position to =emacsclient --no-wait=. No real editor is contacted.
+
+Six rotating control/candidate/control-null rounds retain the wrapper's existing
+half-second new-pane delay. A Down key sent during that delay becomes observable
+roughly 491 ms later in the release control and 11 ms later in the worker-handoff
+candidate; the repeated-control median is 489 ms. Wrapper launch acknowledgement
+remains about 571–574 ms in all groups, so the work is not skipped. The phone case
+also responds before acknowledgement. These external tmux observations include
+polling overhead and compare a release control with a debug candidate; they prove
+the blocking boundary change, not CPU instruction parity, a frame-budget
+percentile or SSH performance.
+
+The user configuration remains unchanged. Enabling the verified provider
+description for the installed candidate, release validation and deployment remain
+open.
+
+
+The companion wrapper change is committed in
+[[file-rev:0172d694:~/src/tavis-nix/bin/tr-edit][tr-edit]];
+its owning tavis-nix commit is 0172d694868a6c229dfa1f67f4174cfae624f6ce.
+The descriptor and actual invocation are validated together. The user's other
+configuration changes in that repository were preserved.
+
+
+The final combined source passes the complete workspace test suite, strict
+Clippy and formatting after the corrected detached-child fixture and the final
+inspection hover fix. Both provider policies preserve responsive viewer input
+when they do not own the terminal; terminal sessions retain exclusive input
+until worker-acknowledged reclamation. The configured wrapper acceptance and
+separate completion timing satisfy the implementation gate. Deployment will
+enable descriptor negotiation for the user's tr-edit wrapper.

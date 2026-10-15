@@ -1574,14 +1574,47 @@ command is split into words with shell quoting rules, so
 shell (variables, globs) applies.
 
 The line and column argument follows fzfx's editor conventions, chosen by the
-program name, with Emacs syntax by default for `emacsclient`;
-`FZFX_EDITOR_HANDLE_POS_ARGS_LIKE` sets the style explicitly, for example `vim`
-for a wrapper script. A terminal editor such as `vim` or `nano` takes over the
-terminal: `ov` leaves its screen, waits for the editor to exit, then redraws.
-Editors that return at once and draw elsewhere (`emacsclient` with `-n` or
-`--no-wait`, the VS Code family, and `gvim` or `mvim` without `-f`) run in the
-background with `ov` still on screen; if one exits with an error, the echo area
-and `*log*` say so.
+program name. `FZFX_EDITOR_HANDLE_POS_ARGS_LIKE` sets argument style explicitly,
+for example `emacs` for a wrapper script. Editor configuration and environment
+settings are captured at startup. File validation, provider negotiation,
+process launch and waiting run on owned workers. Slow editor servers and wrappers
+leave normal viewer input responsive.
+
+Terminal use and completion are separate provider declarations. Nonterminal
+providers may launch a detached application or await completion in the
+background. A terminal editor such as `vim` or `nano` receives exclusive input
+and output: `ov` releases its screen while the worker runs the editor, then
+resumes after the worker confirms foreground ownership was restored. The viewer
+does not consume the editor's keys. A session terminal cannot be detached.
+Only one editor request runs per viewer session; another request reports that
+one is already running. Failures appear in the echo area and `*log*`.
+
+Conventional editor defaults distinguish GUI waiting from terminal ownership:
+`emacsclient` without a tty flag, `code --wait` and `gvim -f` wait in the
+background. Unknown wrappers conservatively receive the session terminal.
+A wrapper can instead describe its actual context:
+
+```toml
+[editor]
+describe = true
+```
+
+This invokes the configured program and arguments with
+`--ov-editor-describe` on a worker before launch. Its sole stdout response must
+be a version-1 JSON object, for example
+`{"version":1,"terminal":"none","completion":"detached"}`.
+`terminal` is `none` or `session`; `completion` is `detached` or `await`.
+Description output is limited to 4096 bytes per stream and five seconds.
+The positional argument style does not imply either declaration.
+
+Providers without that protocol can declare a fixed contract through
+`[editor] terminal = "none"` or `"session"`, and
+`completion = "detached"` or `"await"`. These fields override provider defaults;
+only use a fixed nonterminal contract when every invocation obeys it.
+Successful detached launches may leave their application running independently.
+Their launcher has a 15-second limit. Awaited providers have no editing-time
+limit; cancellation and session shutdown terminate and reap owned processes.
+Nonterminal awaited output is bounded to 16 KiB per stream.
 
 ### Windows
 

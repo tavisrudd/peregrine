@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/headless.rs src/main.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
+#+routes: src/headless.rs src/main.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -95,9 +95,24 @@ calling the existing Org-link editor adapter. A base path containing =::= fails
 explicitly at that text-only boundary rather than changing filename/selector
 meaning. Local viewer navigation retains those filename bytes as a path.
 
-- =src/tui/external.rs=: terminal enter/leave, the editor handoff and =C-z= suspend
-  that share it, editor command parsing, and the URL opener.
-  Alt-click link evaluation uses the shared link transaction and permit-bound
+- =src/tui/external.rs=: terminal enter/leave, =C-z= suspend, editor command
+  parsing and the URL opener.
+- =src/tui/external/editor.rs=: the session-owned asynchronous editor request,
+  startup provider configuration and optional versioned provider description.
+  Pure source-position admission precedes worker-only filesystem validation,
+  descriptor queries and process execution. Separate terminal/completion
+  declarations validate into Detached, BackgroundAwait or TerminalSession;
+  Session plus Detached is rejected. Conventional executable defaults live in
+  the provider loader, independently of positional argument style.
+  The UI retains a nontransferable terminal lease and suppresses terminal reads
+  and publication while a worker owns its foreground group. The existing
+  controller transaction still runs; shutdown cancels the child and waits for
+  independent reclaim acknowledgement before restoring presentation. A job
+  timeout or error alone cannot authorize terminal resumption.
+  The one bounded request preserves its exact captured location and initiating
+  trace context through preparation and launch. Ordinary nonterminal requests
+  never hold input or presentation while waiting.
+- Alt-click link evaluation uses the shared link transaction and permit-bound
   canonicalization and emacsclient execution. The child has a five-second limit,
   bounded output and cancellation/reaping through WorkerPermit. Eligible failures
   enter the existing external notice sink; success echoes only for its initiating

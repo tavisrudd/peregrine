@@ -4027,6 +4027,218 @@ fn search_command_needs_results(command: Option<ViewCommand>, key: Option<KeyEve
     )
 }
 
+/// Handle the same bounded controller transaction after publication, or while
+/// an external process owns the terminal and no publication is permitted.
+fn poll_frontend_requests(
+    runtime: &mut frame_state::SessionRuntime,
+    pending_visit: &mut Option<PendingVisit>,
+    frontend_uri: &mut Option<String>,
+) -> bool {
+    if let Some(service) = &mut runtime.frontend {
+        if service.shutdown_ready() {
+            return true;
+        }
+        if !service.client.connected() && service.pending.is_some() {
+            runtime.navigation.pending_source_open = None;
+            *pending_visit = None;
+            runtime.frame.input.deferred_command = None;
+            runtime.frame.input.deferred_event = None;
+            service.cancel();
+        }
+        if service.pending.is_some()
+            && runtime.navigation.pending_source_open.is_none()
+            && pending_visit.is_none()
+            && !runtime.frame.input.has_deferred_input()
+            && runtime.frame.input.deferred_command.is_none()
+        {
+            service.finish(&runtime.navigation, &runtime.frame.selection);
+        }
+        if let Some(queued) = service.client.take() {
+            runtime.frame.input.admit_controller();
+            if let Some(context) = queued.context {
+                runtime
+                    .frame
+                    .input
+                    .interaction_timing
+                    .external_command(context.event_id, queued.started);
+            }
+            let _controller_context = queued.context.map(crate::event_trace::context_guard);
+            let request = queued.request;
+            let mut completed = Some(InteractionOutcome::NoChange);
+            use crate::frontend::Control;
+            match request.control {
+                Control::Initialize(config) => {
+                    let mut snapshot =
+                        service.snapshot(&runtime.navigation, &runtime.frame.selection);
+                    snapshot["version"] = serde_json::json!(1);
+                    snapshot["busy"] = serde_json::json!(true);
+                    snapshot["capabilities"] = serde_json::json!([
+                        "snapshot", "open", "jump", "execute", "cancel", "shutdown"
+                    ]);
+                    match service.client.initialize(config, &request.id, snapshot) {
+                        Ok(()) => {
+                            completed = None;
+                            service.initialized = true;
+                            runtime.frame.display.initial_resource.initialized();
+                        }
+                        Err(error) => {
+                            completed = Some(InteractionOutcome::Failed);
+                            service.reply(&request.id, Err(error));
+                        }
+                    }
+                }
+                Control::Snapshot => {
+                    let mut snapshot =
+                        service.snapshot(&runtime.navigation, &runtime.frame.selection);
+                    snapshot["busy"] = serde_json::json!(
+                        runtime.frame.display.initial_resource.pending()
+                            || runtime.navigation.pending_source_open.is_some()
+                            || pending_visit.is_some()
+                    );
+                    service.reply(&request.id, Ok(snapshot));
+                }
+                Control::Shutdown => {
+                    service.reply(&request.id, Ok(serde_json::json!({"status":"shutdown"})));
+                    service.shutdown_deadline = Some(Instant::now() + Duration::from_secs(2));
+                    if runtime.frame.display.initial_resource.pending() {
+                        runtime.navigation.pending_source_open = None;
+                        *frontend_uri = None;
+                        runtime.frame.display.initial_resource.initialized();
+                    }
+                }
+                Control::Subscribe(names) => {
+                    completed = Some(InteractionOutcome::Failed);
+                    service.reply(
+                        &request.id,
+                        Err(format!(
+                            "subscriptions are not available: {}",
+                            names.join(", ")
+                        )),
+                    );
+                }
+                Control::Cancel(id) => {
+                    if service
+                        .pending
+                        .as_ref()
+                        .is_some_and(|pending| pending.id == id)
+                    {
+                        completed = None;
+                        runtime.navigation.pending_source_open = None;
+                        *pending_visit = None;
+                        runtime.frame.input.deferred_command = None;
+                        runtime.frame.input.deferred_event = None;
+                        service.cancel();
+                    }
+                    service.reply(&request.id, Ok(serde_json::json!({"status":"cancelled"})));
+                }
+                Control::Open {
+                    target,
+                    uri,
+                    revision,
+                    search,
+                    line,
+                } => {
+                    let available = service.initialized
+                        && service.valid(&target, &runtime.navigation, &runtime.frame.selection);
+                    if !available {
+                        completed = Some(InteractionOutcome::Failed);
+                        service.reply(&request.id, Err("stale target".into()));
+                    } else if runtime.frame.display.initial_resource.pending()
+                        || runtime.navigation.pending_source_open.is_some()
+                        || pending_visit.is_some()
+                        || service.pending.is_some()
+                        || runtime.frame.input.overlay.is_menu()
+                        || runtime.navigation.input_mode().is_some()
+                    {
+                        completed = Some(InteractionOutcome::Failed);
+                        service.reply(&request.id, Err("viewer is busy".into()));
+                    } else {
+                        completed = None;
+                        let uri = if uri.is_empty() {
+                            crate::frontend::label(&runtime.navigation.current_path)
+                                .unwrap_or_default()
+                        } else {
+                            uri
+                        };
+                        runtime.navigation.pending_source_open =
+                            Some(runtime.navigation.resolve_resource(
+                                uri,
+                                None,
+                                revision,
+                                search,
+                                line,
+                                runtime.frame.display.requested.width,
+                            ));
+                        service.begin(request.id, true);
+                    }
+                }
+                Control::Execute { target, command } => {
+                    if !service.initialized
+                        || !service.valid(&target, &runtime.navigation, &runtime.frame.selection)
+                    {
+                        completed = Some(InteractionOutcome::Failed);
+                        service.reply(&request.id, Err("stale target".into()));
+                    } else if runtime.frame.display.initial_resource.pending()
+                        || runtime.navigation.pending_source_open.is_some()
+                        || pending_visit.is_some()
+                        || runtime.navigation.input_mode().is_some()
+                        || runtime.frame.input.overlay.is_menu()
+                        || runtime.frame.input.has_deferred_input()
+                    {
+                        completed = Some(InteractionOutcome::Failed);
+                        service.reply(&request.id, Err("viewer is busy".into()));
+                    } else if let Some(command) = keymap::Command::named()
+                        .chain(crate::mode::commands().map(keymap::Command::SetMajorMode))
+                        .find(|candidate| {
+                            candidate.identity().render(NameDisplay::Qualified) == command
+                        })
+                    {
+                        completed = None;
+                        if let Some(context) = queued.context {
+                            runtime
+                                .frame
+                                .input
+                                .interaction_timing
+                                .continue_event(context.event_id);
+                        }
+                        runtime.frame.input.deferred_command = Some(command);
+                        runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
+                            Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+                        ));
+                        service.begin(request.id, false);
+                    } else {
+                        completed = Some(InteractionOutcome::Failed);
+                        service.reply(&request.id, Err("unknown command".into()));
+                    }
+                }
+            }
+            if let (Some(context), Some(outcome)) = (queued.context, completed) {
+                runtime.frame.input.interaction_timing.complete_event(
+                    context.event_id,
+                    outcome,
+                    Instant::now(),
+                );
+            }
+        }
+        if service.initialized
+            && runtime.navigation.pending_source_open.is_none()
+            && service.pending.is_none()
+        {
+            if let Some(uri) = frontend_uri.take() {
+                runtime.navigation.pending_source_open = Some(runtime.navigation.resolve_resource(
+                    uri,
+                    None,
+                    None,
+                    None,
+                    None,
+                    runtime.frame.display.requested.width,
+                ));
+            }
+        }
+    }
+    false
+}
+
 fn run_core_loop(
     source: &OutlineDocument,
     target: Option<InitialTarget>,
@@ -4103,9 +4315,46 @@ fn run_core_loop(
             }
             runtime.frame.display.redraw = true;
         }
+        let exiting = fatal_signal::received().is_some()
+            || runtime
+                .frontend
+                .as_ref()
+                .is_some_and(frontend::Service::shutdown_ready);
+        if exiting {
+            runtime.editor.cancel();
+        }
+        if let Some(update) = runtime.editor.poll(output)? {
+            if update.resumed {
+                resume_screen(
+                    &mut runtime.frame.display.presenter,
+                    runtime.frame.display.surface,
+                    &mut runtime.frame.input.deferred_event,
+                    output,
+                );
+            }
+            let status = match update.result {
+                Ok(()) => "Editor handoff completed".to_owned(),
+                Err(error) => format!("Editor open failed: {error}"),
+            };
+            set_echo(
+                &mut runtime.navigation.app,
+                runtime.navigation.source_view.as_mut(),
+                Some(status),
+            );
+            runtime.frame.display.redraw = true;
+        }
+        if runtime.editor.terminal_owned() {
+            if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
+                runtime.editor.cancel();
+            }
+            // Idle without touching the terminal: its input belongs to the
+            // child. Internal/controller requests are checked on every turn.
+            std::thread::park_timeout(Duration::from_millis(2));
+            continue;
+        }
         // SIGHUP or SIGTERM: return like a quit, which drops every job and
         // restores the terminal; `run_interactive` then kills the children.
-        if fatal_signal::received().is_some() {
+        if exiting {
             return Ok(crate::pick::Outcome::Cancelled);
         }
         runtime
@@ -4952,217 +5201,8 @@ fn run_core_loop(
             }
         }
         crate::event_trace::flush();
-        // Admit at most one controller request after the presentation boundary.
-        if let Some(service) = &mut runtime.frontend {
-            if service.shutdown_ready() {
-                return Ok(crate::pick::Outcome::Cancelled);
-            }
-            if !service.client.connected() && service.pending.is_some() {
-                runtime.navigation.pending_source_open = None;
-                pending_visit = None;
-                runtime.frame.input.deferred_command = None;
-                runtime.frame.input.deferred_event = None;
-                service.cancel();
-            }
-            if service.pending.is_some()
-                && runtime.navigation.pending_source_open.is_none()
-                && pending_visit.is_none()
-                && !runtime.frame.input.has_deferred_input()
-                && runtime.frame.input.deferred_command.is_none()
-            {
-                service.finish(&runtime.navigation, &runtime.frame.selection);
-            }
-            if let Some(queued) = service.client.take() {
-                runtime.frame.input.admit_controller();
-                if let Some(context) = queued.context {
-                    runtime
-                        .frame
-                        .input
-                        .interaction_timing
-                        .external_command(context.event_id, queued.started);
-                }
-                let _controller_context = queued.context.map(crate::event_trace::context_guard);
-                let request = queued.request;
-                let mut completed = Some(InteractionOutcome::NoChange);
-                use crate::frontend::Control;
-                match request.control {
-                    Control::Initialize(config) => {
-                        let mut snapshot =
-                            service.snapshot(&runtime.navigation, &runtime.frame.selection);
-                        snapshot["version"] = serde_json::json!(1);
-                        snapshot["busy"] = serde_json::json!(true);
-                        snapshot["capabilities"] = serde_json::json!([
-                            "snapshot", "open", "jump", "execute", "cancel", "shutdown"
-                        ]);
-                        match service.client.initialize(config, &request.id, snapshot) {
-                            Ok(()) => {
-                                completed = None;
-                                service.initialized = true;
-                                runtime.frame.display.initial_resource.initialized();
-                            }
-                            Err(error) => {
-                                completed = Some(InteractionOutcome::Failed);
-                                service.reply(&request.id, Err(error));
-                            }
-                        }
-                    }
-                    Control::Snapshot => {
-                        let mut snapshot =
-                            service.snapshot(&runtime.navigation, &runtime.frame.selection);
-                        snapshot["busy"] = serde_json::json!(
-                            runtime.frame.display.initial_resource.pending()
-                                || runtime.navigation.pending_source_open.is_some()
-                                || pending_visit.is_some()
-                        );
-                        service.reply(&request.id, Ok(snapshot));
-                    }
-                    Control::Shutdown => {
-                        service.reply(&request.id, Ok(serde_json::json!({"status":"shutdown"})));
-                        service.shutdown_deadline = Some(Instant::now() + Duration::from_secs(2));
-                        if runtime.frame.display.initial_resource.pending() {
-                            runtime.navigation.pending_source_open = None;
-                            frontend_uri = None;
-                            runtime.frame.display.initial_resource.initialized();
-                        }
-                    }
-                    Control::Subscribe(names) => {
-                        completed = Some(InteractionOutcome::Failed);
-                        service.reply(
-                            &request.id,
-                            Err(format!(
-                                "subscriptions are not available: {}",
-                                names.join(", ")
-                            )),
-                        );
-                    }
-                    Control::Cancel(id) => {
-                        if service
-                            .pending
-                            .as_ref()
-                            .is_some_and(|pending| pending.id == id)
-                        {
-                            completed = None;
-                            runtime.navigation.pending_source_open = None;
-                            pending_visit = None;
-                            runtime.frame.input.deferred_command = None;
-                            runtime.frame.input.deferred_event = None;
-                            service.cancel();
-                        }
-                        service.reply(&request.id, Ok(serde_json::json!({"status":"cancelled"})));
-                    }
-                    Control::Open {
-                        target,
-                        uri,
-                        revision,
-                        search,
-                        line,
-                    } => {
-                        let available = service.initialized
-                            && service.valid(
-                                &target,
-                                &runtime.navigation,
-                                &runtime.frame.selection,
-                            );
-                        if !available {
-                            completed = Some(InteractionOutcome::Failed);
-                            service.reply(&request.id, Err("stale target".into()));
-                        } else if runtime.frame.display.initial_resource.pending()
-                            || runtime.navigation.pending_source_open.is_some()
-                            || pending_visit.is_some()
-                            || service.pending.is_some()
-                            || runtime.frame.input.overlay.is_menu()
-                            || runtime.navigation.input_mode().is_some()
-                        {
-                            completed = Some(InteractionOutcome::Failed);
-                            service.reply(&request.id, Err("viewer is busy".into()));
-                        } else {
-                            completed = None;
-                            let uri = if uri.is_empty() {
-                                crate::frontend::label(&runtime.navigation.current_path)
-                                    .unwrap_or_default()
-                            } else {
-                                uri
-                            };
-                            runtime.navigation.pending_source_open =
-                                Some(runtime.navigation.resolve_resource(
-                                    uri,
-                                    None,
-                                    revision,
-                                    search,
-                                    line,
-                                    runtime.frame.display.requested.width,
-                                ));
-                            service.begin(request.id, true);
-                        }
-                    }
-                    Control::Execute { target, command } => {
-                        if !service.initialized
-                            || !service.valid(
-                                &target,
-                                &runtime.navigation,
-                                &runtime.frame.selection,
-                            )
-                        {
-                            completed = Some(InteractionOutcome::Failed);
-                            service.reply(&request.id, Err("stale target".into()));
-                        } else if runtime.frame.display.initial_resource.pending()
-                            || runtime.navigation.pending_source_open.is_some()
-                            || pending_visit.is_some()
-                            || runtime.navigation.input_mode().is_some()
-                            || runtime.frame.input.overlay.is_menu()
-                            || runtime.frame.input.has_deferred_input()
-                        {
-                            completed = Some(InteractionOutcome::Failed);
-                            service.reply(&request.id, Err("viewer is busy".into()));
-                        } else if let Some(command) = keymap::Command::named()
-                            .chain(crate::mode::commands().map(keymap::Command::SetMajorMode))
-                            .find(|candidate| {
-                                candidate.identity().render(NameDisplay::Qualified) == command
-                            })
-                        {
-                            completed = None;
-                            if let Some(context) = queued.context {
-                                runtime
-                                    .frame
-                                    .input
-                                    .interaction_timing
-                                    .continue_event(context.event_id);
-                            }
-                            runtime.frame.input.deferred_command = Some(command);
-                            runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                                Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
-                            ));
-                            service.begin(request.id, false);
-                        } else {
-                            completed = Some(InteractionOutcome::Failed);
-                            service.reply(&request.id, Err("unknown command".into()));
-                        }
-                    }
-                }
-                if let (Some(context), Some(outcome)) = (queued.context, completed) {
-                    runtime.frame.input.interaction_timing.complete_event(
-                        context.event_id,
-                        outcome,
-                        Instant::now(),
-                    );
-                }
-            }
-            if service.initialized
-                && runtime.navigation.pending_source_open.is_none()
-                && service.pending.is_none()
-            {
-                if let Some(uri) = frontend_uri.take() {
-                    runtime.navigation.pending_source_open =
-                        Some(runtime.navigation.resolve_resource(
-                            uri,
-                            None,
-                            None,
-                            None,
-                            None,
-                            runtime.frame.display.requested.width,
-                        ));
-                }
-            }
+        if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
+            return Ok(crate::pick::Outcome::Cancelled);
         }
         let mut mode_updates_allowed = pending_visit.is_none()
             && runtime.frame.input.overlay.is_none()
@@ -7363,48 +7403,24 @@ fn run_core_loop(
                             },
                             |view| (location.mark.source_line, view.editor_column()),
                         );
-                        let launch = if (runtime.navigation.source_view.is_none()
+                        let request = if (runtime.navigation.source_view.is_none()
                             && editor_origin.is_none())
                             || source_resource
                                 .as_ref()
                                 .is_some_and(|resource| !resource.has_physical_origin())
                         {
-                            Err(io::Error::new(
-                                io::ErrorKind::NotFound,
-                                "This row has no source file position",
-                            ))
+                            Err("This row has no source file position".to_owned())
                         } else if crate::paths::is_stdin_buffer(&location.path) {
-                            Err(io::Error::new(
-                                io::ErrorKind::NotFound,
-                                "standard input has no file to edit",
-                            ))
-                        } else if location.path.is_file() {
-                            external::editor_launch(
-                                |name| std::env::var(name).ok(),
-                                &location.path,
+                            Err("standard input has no file to edit".to_owned())
+                        } else {
+                            runtime.editor.start(external::editor::Request {
+                                path: location.path,
                                 line,
                                 column,
-                            )
-                        } else {
-                            Err(io::Error::new(
-                                io::ErrorKind::NotFound,
-                                "file is not available locally",
-                            ))
+                            })
                         };
-                        let status = match launch.and_then(|launch| {
-                            let terminal = launch.terminal;
-                            let result = external::run_editor(launch, output);
-                            if terminal {
-                                resume_screen(
-                                    &mut runtime.frame.display.presenter,
-                                    runtime.frame.display.surface,
-                                    &mut runtime.frame.input.deferred_event,
-                                    output,
-                                );
-                            }
-                            result
-                        }) {
-                            Ok(()) => "Opened in editor".to_owned(),
+                        let status = match request {
+                            Ok(()) => "Opening editor…".to_owned(),
                             Err(error) => format!("Editor open failed: {error}"),
                         };
                         set_echo(
