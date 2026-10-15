@@ -103,6 +103,11 @@ impl PathTree {
         if !matcher.errors().is_empty() {
             return Err(matcher.errors().join("; "));
         }
+        let scope_id = scope.and_then(|scope| {
+            self.nodes
+                .iter()
+                .position(|node| node.path.as_os_str() == scope.as_os_str())
+        });
         let mut matches = vec![false; self.nodes.len()];
         let mut retained = vec![false; self.nodes.len()];
         let mut targets = Vec::new();
@@ -119,7 +124,10 @@ impl PathTree {
                 ranked
             };
             let node = &self.nodes[id];
-            if matches[id] || scope.is_some_and(|scope| !node.path.starts_with(scope)) {
+            if matches[id]
+                || (scope.is_some()
+                    && scope_id.is_none_or(|scope| self.common_ancestor(scope, id) != Some(scope)))
+            {
                 continue;
             }
             if !matcher.matches(&node.label)
@@ -145,13 +153,8 @@ impl PathTree {
         }
         let common = root;
         // A narrowed root remains present even if it is not a ranked result.
-        if !targets.is_empty() {
-            if let Some(scope) = scope {
-                root = self
-                    .nodes
-                    .iter()
-                    .position(|node| node.path.as_os_str() == scope.as_os_str());
-            }
+        if !targets.is_empty() && scope.is_some() {
+            root = scope_id;
         }
         let mut rows = Vec::new();
         let mut stack = Vec::new();
@@ -363,6 +366,38 @@ mod tests {
             )
             .unwrap();
         assert!(empty.rows.is_empty() && empty.selected.is_none());
+    }
+    #[test]
+    fn scoped_queries_keep_raw_path_branches_distinct() {
+        let tree = tree(&["/src/./same/inside", "/src/same/outside"]);
+        let permit = WorkerPermit::for_test();
+        let view = tree
+            .project(
+                "outside",
+                Some(Path::new("/src/./same")),
+                false,
+                (30, 54),
+                None,
+                &permit,
+            )
+            .unwrap();
+        assert_eq!(view.matched, 0);
+        assert!(view.rows.is_empty() && view.selected.is_none());
+        let inside = tree
+            .project(
+                "",
+                Some(Path::new("/src/./same")),
+                false,
+                (30, 54),
+                None,
+                &permit,
+            )
+            .unwrap();
+        assert_eq!(inside.matched, 1);
+        assert_eq!(
+            paths(&inside),
+            ["/src/./same", "/src/./same/inside"].map(Path::new)
+        );
     }
     #[test]
     fn projects_only_matches_project_roots_and_retains_context_without_targets() {

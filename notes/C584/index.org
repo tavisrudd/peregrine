@@ -139,6 +139,18 @@ and exact OS path spellings; component-normalizing path comparisons can otherwis
 merge distinct =/a/./b= and =/a/b= choices. Regression coverage retains both raw
 targets and checks queued Enter after a query change.
 
+Integration review found one remaining normalized-path comparison in scoped
+filtering. It could count a result from a distinct raw branch without displaying
+that result under the narrowed root. Scope membership now follows cached tree
+ancestry, preserving raw identity for both filtering and match counts. A
+regression reproduces the hidden-match defect and verifies that the intended
+branch remains available. The change adds no filesystem work, worker allocations
+or drawing work; scope lookup is shared with projection-root selection.
+Workspace tests, formatting, Clippy, shell contracts and ShellCheck pass.
+The desktop and phone tree observer passes. Private terminal checks and opened
+screenshots also verify raw-branch narrowing, empty-result Enter and restoring
+the previous scope with =C-l= at both widths.
+
 Desktop and phone terminal checks cover grouped order, projects-only filtering,
 synthetic ancestor acceptance, nested scope restoration, empty matches, stale
 destinations, pointer selection, wheel movement and directory root changes.

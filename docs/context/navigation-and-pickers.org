@@ -1809,6 +1809,9 @@ scope's query, cursor and focus. =M-p= toggles Git roots only, with ordinary
 ancestors retained as unselectable context. Initial focus follows the deepest
 common matching directory, falling back to the first ranked match at unrelated
 filesystem roots. Empty results keep the query and ignore Enter.
+Scope membership follows the same raw-path tree identity as grouping and focus;
+component-normalized aliases such as =/src/./same= and =/src/same= remain separate
+branches, including their match counts.
 
 The worker projection retains the =16n + 128= allocation ceiling for flat
 ranked inputs; shared ancestors introduce storage proportional to visible tree
