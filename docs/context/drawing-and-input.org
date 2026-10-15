@@ -101,9 +101,24 @@ bootstrap to a frame-local unpaced rate. Its zero interval skips FPS polling and
 emits no FpsWait span. Configured rates remain 30/60/120; cycling reenables 30.
 
 The named statistics command opens an ordinary generated Org buffer from a
-background-prepared frozen projection. Its =g= refresh and =d= dump bindings
-belong to =core/interaction-stats-mode=; ordinary recording cannot refresh that
+background-prepared frozen projection. Its =C-l= refresh/recenter and =d= dump bindings
+belong to =core/interaction-stats-mode=. The global =g i= command opens it.
+The frame records admitted command identities: the first refresh/recenter
+invocation captures a snapshot, consecutive invocations use the shared recenter
+cycle, and another admitted command restarts the sequence. During refresh the
+existing bounded typeahead retains input until snapshot adoption; the ordinary
+pending-open interrupt cancels immediately. Internal snapshot completion does
+not count as another command. Ordinary recording cannot refresh that
 buffer or create a rendering feedback loop.
+
+=OrgBlock::StyledLiteral= supplies generic unframed typed rows for aligned
+summaries and plots. The shared serializer indents each row, protects Org
+structure with the ordinary zero-width prose escape, and records typed Line literals
+plus validated appearance offsets. The shared row formatter preserves spaces
+and uses the allocated width, without paragraph filling, an example frame,
+language label or block background.
+This representation is available to every generated producer; statistics has
+no private renderer.
 
 Generated chart appearance spans belong to the immutable projected text, with
 UTF-8 byte coordinates validated by canonical document preparation. Cold layout
@@ -114,10 +129,27 @@ again; mode replacement and refresh install the new prepared revision. Large
 viewport stand-ins do not retain these spans; a future large styled provider
 must extend that preview contract before using it.
 
+The timeline uses a logarithmic 45 µs–50 ms viewport. Values outside that
+range remain on its edge; retained samples, quantiles and exported timings keep
+their exact values. Distribution axes retain their independent lower bound.
+Event-type colors belong to the timeline; distribution bars share one grey.
+The rolling percentile backgrounds use distinct dark green shades, exposed
+through the existing =stats-p50=, =stats-p75= and =stats-p95= faces.
+
 =src/tui/interaction_context.rs= captures one atomic static command identity at
 admitted named dispatch boundaries, including replay. Worker child spans carry
 their existing static task labels. Capture copies records without formatting,
 allocation or new event identities; raw key and paste contents are excluded.
+
+Shared command admission also copies at most 64 bytes from its borrowed owner
+path into one independent Resource record. Long paths retain their suffix and
+original byte length, with explicit truncation. Generic resource installation
+records admitted destinations; an entry-opening job retains its initiating
+Copy context through WorkerJob so its validated result can identify that same
+event. Resource evidence is indexed by exact EventId and is not merged into an
+atomic command/path identity. Missing or evicted records stay unavailable;
+collector formatting never consults a later live window. Path decoding,
+sanitation and export formatting run only on the statistics worker.
 
 - [[file-rev:de5f254d:src/tui/frame_present.rs][src/tui/frame_present.rs]]: one complete-frame transaction over borrowed
   Navigation producers, FrameRuntime and the frame-budget message sink. The

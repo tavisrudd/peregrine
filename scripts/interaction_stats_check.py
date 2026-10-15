@@ -36,7 +36,7 @@ def advance(view: Viewer, data: bytes, description: str) -> None:
 
 
 def snapshot_version(view: Viewer) -> int | None:
-    match = re.search(r"Lifetime\s+records:\s*(\d+)", " ".join(view.rows()))
+    match = re.search(r"Snapshot\s+#(\d+)", " ".join(view.rows()))
     return int(match.group(1)) if match else None
 
 
@@ -205,17 +205,44 @@ def check(binary: Path, width: int, root: Path) -> None:
                       and "Asynchronous preview evidence." in text,
                       "asynchronous directory query and preview", timeout=10)
         view.execute("interaction-stats")
-        view.wait_for(lambda text: "Frozen snapshot." in text and snapshot_version(view) is not None,
+        view.wait_for(lambda text: "Recent completed results" in text and snapshot_version(view) is not None,
                       "generated frozen Org statistics", timeout=10)
         version = snapshot_version(view)
         assert version is not None and version > 0
         assert "*interaction-stats*" in view.text(), view.text()
+        header_row = next(y for y, row in enumerate(view.rows())
+                          if "Group" in row and "Count" in row)
+        for token in ["Group", "Count", "min", "p50", "p75", "p95", "p99", "max"]:
+            start = view.rows()[header_row].index(token)
+            assert all(view.screen.buffer[header_row][x].fg == "f5f5f5"
+                       for x in range(start, start + len(token))), view.text()
+        unit_count = 0
+        for y in range(header_row + 1, len(view.rows())):
+            row = view.rows()[y]
+            if not row.strip():
+                break
+            for match in re.finditer(r"(\d+(?:\.\d+)?)(µs|ms|s)\b", row):
+                unit_count += 1
+                unit_color = "aaaaaa" if match[2] == "µs" else "808080"
+                assert all(view.screen.buffer[y][x].fg == unit_color
+                           for x in range(match.start(2), match.end(2))), view.text()
+                assert all(view.screen.buffer[y][x].fg in {"eeeeee", "dddddd", "cccccc", "e0913c", "b34a4a"}
+                           for x in range(match.start(1), match.end(1))), view.text()
+        assert unit_count, view.text()
         advance(view, b"\x06", "motion inside the frozen statistics buffer")
         assert snapshot_version(view) == version, view.text()
-        view.send(b"g")
+        # Repeats may arrive before the asynchronous refresh is ready.
+        view.send(b"\x0c\x0c\x0c")
         view.wait_for(lambda _text: (snapshot_version(view) or 0) > version,
                       "explicit snapshot refresh", timeout=10)
         assert not files_under(state), files_under(state)
+        refreshed_version = snapshot_version(view)
+        drain(view)
+        assert snapshot_version(view) == refreshed_version, view.text()
+        advance(view, b"\x06", "motion resets the refresh/recenter sequence")
+        view.send(b"\x0c")
+        view.wait_for(lambda _text: (snapshot_version(view) or 0) > refreshed_version,
+                      "refresh after an intervening command", timeout=10)
         refreshed_version = snapshot_version(view)
         view.execute("directory-mode")
         view.wait_for(lambda text: "Search:" in text and "*interaction-stats*" not in text,
@@ -227,15 +254,15 @@ def check(binary: Path, width: int, root: Path) -> None:
         assert "Could not reopen file" not in view.text(), view.text()
 
         # Inspect actual Braille sample colors and percentile backgrounds.
-        view.send(b"\x1360fps\r")
-        view.wait_for(lambda text: "60fps" in text, "frame reference and plot", timeout=10)
+        view.send(b"/Recent presented timeline\r")
+        view.wait_for(lambda text: "Recent presented timeline" in text, "frame reference and plot", timeout=10)
         drain(view)
         cells = [cell for row in view.screen.buffer.values() for cell in row.values()]
         dots = [cell for cell in cells if len(cell.data) == 1 and 0x2801 <= ord(cell.data) <= 0x28ff]
         event_colors = {"6dbe77", "dc8bc5", "5ac3d2", "efa65c", "aa94de", "b5ca73",
                         "919aa5", "e7c464", "649fe2", "e1757c", "dcdcdc"}
         assert dots and all(cell.fg in event_colors for cell in dots), view.text()
-        assert any(cell.bg in {"000c00", "000800", "000400"} for cell in cells), view.text()
+        assert any(cell.bg in {"001800", "000e00", "000600"} for cell in cells), view.text()
         view.send(b"/Slowest interaction spans\r")
         view.wait_for(lambda text: "Slowest interaction spans" in text and "With phase evidence" in text,
                       "bottom slow-span report and evidence horizon", timeout=10)
@@ -245,12 +272,31 @@ def check(binary: Path, width: int, root: Path) -> None:
 
         # The presented distribution is drawn at both widths. First response
         # remains retained in JSON without adding a second series to this chart.
-        view.send(b"/Presented distribution\r")
-        view.wait_for(lambda text: "Presented distribution" in text and "█" in text,
+        view.send(b"/Latency breakdowns\r")
+        view.wait_for(lambda text: "Latency breakdowns" in text and any("▁" <= char <= "█" for char in text),
                       "completed-result histogram", timeout=10)
-        # The lifetime histogram aggregates all event types and stays neutral.
-        assert any(cell.data == "█" for row in view.screen.buffer.values()
-                   for cell in row.values()), view.text()
+        # All event and command breakdown bars share the aggregate's grey.
+        drain(view)
+        cells = [cell for row in view.screen.buffer.values() for cell in row.values()]
+        bars = [cell for cell in cells if "▁" <= cell.data <= "█"]
+        assert bars and all(cell.fg == "8c8c8c" for cell in bars), view.text()
+        assert all(cell.bg == "default" for cell in bars), view.text()
+        assert not any(char in view.text() for char in "╭╮╰╯"), view.text()
+
+        def colored_token(token: str, color: str) -> bool:
+            for y, row in enumerate(view.rows()):
+                for match in re.finditer(re.escape(token), row):
+                    if all(view.screen.buffer[y][x].fg == color
+                           for x in range(match.start(), match.end())):
+                        return True
+            return False
+
+        for token, color in [("cnt:", "808080"), ("60fps", "69919b"), ("p50", "87af87")]:
+            assert colored_token(token, color), (token, view.text())
+        # ASG co-located percentile dropdowns retain only their first label.
+        for token, color in [("p75", "87af5f"), ("p95", "d7af87")]:
+            if re.search(rf"\b{token}(?!:)", view.text()):
+                assert colored_token(token, color), (token, view.text())
         assert "First response distribution" not in view.text()
         assert "First-response distribution" not in view.text()
         assert not files_under(state), files_under(state)
@@ -277,7 +323,7 @@ def main() -> None:
     cache = Path.home() / ".cache/org-view/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
-        for width in args.width or [100, 54]:
+        for width in args.width or [100, 54, 200]:
             check(args.binary.resolve(), width, Path(directory) / str(width))
 
 

@@ -155,6 +155,7 @@ pub(crate) enum Command {
     MouseDragVerticalLine,
     ShowLog,
     InteractionStats,
+    RefreshInteractionStats,
     /// Explicitly write a JSON interaction-statistics snapshot to the state directory.
     DumpInteractionStats,
     FileInfo,
@@ -586,6 +587,7 @@ impl Keymap {
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("g m", Command::ShowFileMarks).unwrap();
         map.bind_kbd("g l", Command::ShowLog).unwrap();
+        map.bind_kbd("g i", Command::InteractionStats).unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-RET", Command::OpenLinkOtherWindow).unwrap();
         map.bind_kbd("C-z", Command::Suspend).unwrap();
@@ -1368,7 +1370,8 @@ impl Command {
             Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::DumpInteractionStats => "Write the current process's interaction statistics as a new JSON file in the state directory. Statistics stay in memory until this explicit dump; existing files are never replaced.",
-            Self::InteractionStats => "Capture and show interaction latency statistics; g refreshes the frozen snapshot.",
+            Self::InteractionStats => "Capture and show interaction latency statistics; C-l refreshes the frozen snapshot, then consecutive presses recenter.",
+            Self::RefreshInteractionStats => "Refresh interaction statistics on the first invocation; consecutive invocations center the current line, then place it at the top and bottom.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",
             Self::Execute => "Search for a command by name and run it (M-x).",
@@ -1554,6 +1557,7 @@ impl Command {
         Self::MouseDragVerticalLine,
         Self::ShowLog,
         Self::InteractionStats,
+        Self::RefreshInteractionStats,
         Self::DumpInteractionStats,
         Self::Help,
         Self::PreviousBuffer,
@@ -1743,6 +1747,7 @@ impl Command {
             Self::MouseDragVerticalLine => Id::global("mouse-drag-vertical-line"),
             Self::ShowLog => Id::global("messages"),
             Self::InteractionStats => Id::global("interaction-stats"),
+            Self::RefreshInteractionStats => Id::global("interaction-stats-refresh-or-recenter"),
             Self::DumpInteractionStats => Id::global("interaction-stats-dump"),
             Self::Help => Id::global("describe-bindings"),
             Self::PreviousBuffer => Id::global("previous-buffer"),
@@ -2149,6 +2154,11 @@ impl Command {
             | Self::DisableTheme
             | Self::CycleFrameRate
             | Self::Quit => true,
+            Self::RefreshInteractionStats => {
+                mode.generator()
+                    .and_then(|generator| generator.refresh_command())
+                    == Some(self)
+            }
             Self::Execute => context.window_input || search,
             Self::ZoxideJump => context.window_input,
             Self::PickerMode => context.window_input && context.entries_live,
@@ -2601,14 +2611,25 @@ mod tests {
     #[test]
     fn interaction_statistics_command_has_mode_local_explicit_refresh() {
         let mut map = Keymap::document_defaults();
-        let refresh = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE);
+        let refresh = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
         map.set_modes(&crate::mode::INTERACTION_STATS_MODE, &[], &[]);
         assert_eq!(
             map.feed(refresh),
-            Resolution::Command(Command::InteractionStats)
+            Resolution::Command(Command::RefreshInteractionStats)
         );
         map.set_modes(&ORG_MODE, &[], &[]);
-        assert_eq!(map.feed(refresh), Resolution::Prefix);
+        assert_eq!(
+            map.feed(refresh),
+            Resolution::Command(Command::RecenterOrReload)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)),
+            Resolution::Prefix
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE)),
+            Resolution::Command(Command::InteractionStats)
+        );
         assert_eq!(
             Command::InteractionStats
                 .identity()
@@ -2616,6 +2637,19 @@ mod tests {
             "core/interaction-stats"
         );
         assert!(Command::EXECUTABLE.contains(&Command::InteractionStats));
+        assert!(Command::EXECUTABLE.contains(&Command::RefreshInteractionStats));
+        assert_eq!(
+            Command::RefreshInteractionStats
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/interaction-stats-refresh-or-recenter"
+        );
+        assert!(
+            Command::RefreshInteractionStats.available(&CommandContext::for_mode(
+                &crate::mode::INTERACTION_STATS_MODE
+            ))
+        );
+        assert!(!Command::RefreshInteractionStats.available(&CommandContext::for_mode(&ORG_MODE)));
         for mode in [
             &ORG_MODE,
             &RUST_MODE,

@@ -65,6 +65,14 @@ unmatched records when producer batches arrive out of order. Missing starts do
 not acquire invented zero-latency samples. Capture loss, matching eviction and
 trace retention are reported separately.
 
+The frozen report groups only retained Presented samples for its aligned summary
+and ASG-style log-count/log-latency distributions. Event groups use recorded
+origin; command groups join retained atomic command records by exact EventId.
+No nearby or linked event supplies missing attribution. All command groups
+remain in the summary, while distribution charts show the slowest twelve by p99
+plus Other and Unknown. The collector performs this grouping, sorting and typed
+chart annotation on its existing worker; capture and live recording are unchanged.
+
 =src/tui/interaction_dump.rs= starts filesystem work only for an explicit dump.
 It creates a new state-directory file on the existing cancellable worker path
 and never replaces a previous export. Ordinary capture, chart requests and
@@ -338,6 +346,17 @@ combine a previous mode with a later command name. Slow-span explanations are
 prepared on the suppressed collector worker during explicit capture. They show
 retained correlation and overlapping wall-time intervals; they do not infer
 foreground hold reasons or source ownership from a later live window.
+
+WorkerJob retains its Copy initiating trace context for validated asynchronous
+adoption evidence. Resource metadata is an independent bounded record: exact
+event identity, owner-at-dispatch or destination role, a 64-byte path suffix,
+original byte length and truncation flag. No payload registry, path allocation
+or I/O is added to capture. Byte decoding and presentation stay on the collector
+worker, including escaped non-UTF-8 fragments. Synchronous buffer installation
+and guarded directory completion use the shared admission paths. A continuation
+without an honest initiating context does not acquire an inferred destination.
+Coalesced input followers can carry command identity without a resource record.
+These snapshots have no timestamp and do not define phase intervals.
 
 
 The shared process runner optionally caps stdout and stderr independently.

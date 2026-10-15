@@ -354,12 +354,100 @@ faces! {
     STATS_MIXED "stats-mixed" = fg(220, 220, 220);
     /// Statistics labels and frame reference guides.
     STATS_GUIDE "stats-guide" = fg(105, 145, 155);
+    /// The compact statistics table header.
+    STATS_TABLE_HEADER "stats-table-header" = fg(245, 245, 245).bold();
+    /// Aggregate labels and counts in the statistics table.
+    STATS_TABLE_AGGREGATE "stats-table-aggregate" = fg(238, 238, 238);
+    /// Event-type labels and counts in the statistics table.
+    STATS_TABLE_EVENT "stats-table-event" = fg(221, 221, 221);
+    /// Command labels and counts in the statistics table.
+    STATS_TABLE_COMMAND "stats-table-command" = fg(204, 204, 204);
+    /// Green latency ramp, level 1 of 16 (fast to slow).
+    STATS_TABLE_FAST_00 "stats-table-fast-00" = fg(155, 210, 138);
+    /// Green latency ramp, level 2 of 16 (fast to slow).
+    STATS_TABLE_FAST_01 "stats-table-fast-01" = fg(150, 205, 134);
+    /// Green latency ramp, level 3 of 16 (fast to slow).
+    STATS_TABLE_FAST_02 "stats-table-fast-02" = fg(144, 200, 130);
+    /// Green latency ramp, level 4 of 16 (fast to slow).
+    STATS_TABLE_FAST_03 "stats-table-fast-03" = fg(139, 195, 125);
+    /// Green latency ramp, level 5 of 16 (fast to slow).
+    STATS_TABLE_FAST_04 "stats-table-fast-04" = fg(133, 190, 121);
+    /// Green latency ramp, level 6 of 16 (fast to slow).
+    STATS_TABLE_FAST_05 "stats-table-fast-05" = fg(128, 185, 117);
+    /// Green latency ramp, level 7 of 16 (fast to slow).
+    STATS_TABLE_FAST_06 "stats-table-fast-06" = fg(123, 180, 113);
+    /// Green latency ramp, level 8 of 16 (fast to slow).
+    STATS_TABLE_FAST_07 "stats-table-fast-07" = fg(117, 175, 109);
+    /// Green latency ramp, level 9 of 16 (fast to slow).
+    STATS_TABLE_FAST_08 "stats-table-fast-08" = fg(112, 169, 104);
+    /// Green latency ramp, level 10 of 16 (fast to slow).
+    STATS_TABLE_FAST_09 "stats-table-fast-09" = fg(106, 164, 100);
+    /// Green latency ramp, level 11 of 16 (fast to slow).
+    STATS_TABLE_FAST_10 "stats-table-fast-10" = fg(101, 159, 96);
+    /// Green latency ramp, level 12 of 16 (fast to slow).
+    STATS_TABLE_FAST_11 "stats-table-fast-11" = fg(96, 154, 92);
+    /// Green latency ramp, level 13 of 16 (fast to slow).
+    STATS_TABLE_FAST_12 "stats-table-fast-12" = fg(90, 149, 88);
+    /// Green latency ramp, level 14 of 16 (fast to slow).
+    STATS_TABLE_FAST_13 "stats-table-fast-13" = fg(85, 144, 83);
+    /// Green latency ramp, level 15 of 16 (fast to slow).
+    STATS_TABLE_FAST_14 "stats-table-fast-14" = fg(79, 139, 79);
+    /// Green latency ramp, level 16 of 16 (fast to slow).
+    STATS_TABLE_FAST_15 "stats-table-fast-15" = fg(74, 134, 75);
+    /// Microsecond units in the compact statistics table.
+    STATS_TABLE_MICROSECONDS "stats-table-microseconds" = fg(170, 170, 170);
+    /// Orange-to-red latency ramp, level 1 of 16.
+    STATS_TABLE_OVER_BUDGET "stats-table-over-budget" = fg(224, 145, 60);
+    /// Orange-to-red latency ramp, level 2 of 16.
+    STATS_TABLE_WARM_01 "stats-table-warm-01" = fg(220, 138, 59);
+    /// Orange-to-red latency ramp, level 3 of 16.
+    STATS_TABLE_WARM_02 "stats-table-warm-02" = fg(216, 132, 58);
+    /// Orange-to-red latency ramp, level 4 of 16.
+    STATS_TABLE_WARM_03 "stats-table-warm-03" = fg(212, 125, 57);
+    /// Orange-to-red latency ramp, level 5 of 16.
+    STATS_TABLE_WARM_04 "stats-table-warm-04" = fg(208, 118, 56);
+    /// Orange-to-red latency ramp, level 6 of 16.
+    STATS_TABLE_WARM_05 "stats-table-warm-05" = fg(204, 111, 55);
+    /// Orange-to-red latency ramp, level 7 of 16.
+    STATS_TABLE_WARM_06 "stats-table-warm-06" = fg(200, 105, 54);
+    /// Orange-to-red latency ramp, level 8 of 16.
+    STATS_TABLE_WARM_07 "stats-table-warm-07" = fg(196, 98, 53);
+    /// Orange-to-red latency ramp, level 9 of 16.
+    STATS_TABLE_WARM_08 "stats-table-warm-08" = fg(191, 91, 51);
+    /// Orange-to-red latency ramp, level 10 of 16.
+    STATS_TABLE_WARM_09 "stats-table-warm-09" = fg(187, 84, 50);
+    /// Orange-to-red latency ramp, level 11 of 16.
+    STATS_TABLE_WARM_10 "stats-table-warm-10" = fg(183, 78, 49);
+    /// Orange-to-red latency ramp, level 12 of 16.
+    STATS_TABLE_WARM_11 "stats-table-warm-11" = fg(179, 71, 48);
+    /// Orange-to-red latency ramp, level 13 of 16.
+    STATS_TABLE_WARM_12 "stats-table-warm-12" = fg(175, 64, 47);
+    /// Orange-to-red latency ramp, level 14 of 16.
+    STATS_TABLE_WARM_13 "stats-table-warm-13" = fg(171, 57, 46);
+    /// Orange-to-red latency ramp, level 15 of 16.
+    STATS_TABLE_WARM_14 "stats-table-warm-14" = fg(167, 51, 45);
+    /// Orange-to-red latency ramp, level 16 of 16.
+    STATS_TABLE_OVER_FRAME "stats-table-over-frame" = fg(163, 44, 44);
+    /// Compact distribution numerical summaries.
+    STATS_SUMMARY "stats-summary" = fg(128, 128, 128);
+    /// Aggregate and command distribution bars.
+    STATS_DISTRIBUTION "stats-distribution" = fg(140, 140, 140);
+    /// Distribution axes and count/latency ticks.
+    STATS_AXIS "stats-axis" = fg(208, 208, 208);
+    /// The p50 distribution marker and label.
+    STATS_P50_MARKER "stats-p50-marker" = fg(135, 175, 135);
+    /// The p75 distribution marker and label.
+    STATS_P75_MARKER "stats-p75-marker" = fg(135, 175, 95);
+    /// The p95 distribution marker and label.
+    STATS_P95_MARKER "stats-p95-marker" = fg(215, 175, 135);
+    /// The 30fps distribution reference.
+    STATS_30FPS "stats-30fps" = fg(215, 135, 175);
     /// The rolling p50 latency band background.
-    STATS_P50 "stats-p50" = bg(0, 12, 0);
+    STATS_P50 "stats-p50" = bg(0, 24, 0);
     /// The rolling p75 latency band background.
-    STATS_P75 "stats-p75" = bg(0, 8, 0);
+    STATS_P75 "stats-p75" = bg(0, 14, 0);
     /// The rolling p95 latency band background.
-    STATS_P95 "stats-p95" = bg(0, 4, 0);
+    STATS_P95 "stats-p95" = bg(0, 6, 0);
     /// The title in a document header.
     DOCUMENT_HEADER_TITLE "document-header-title" = fg(197, 123, 219).bold();
     /// The file name in a document header.
@@ -518,6 +606,46 @@ faces! {
     CONFIRM_BUTTON "custom-button" = fg(231, 231, 231).bg(62, 62, 62).bold();
     /// The confirmation window's countdown to its automatic No.
     CONFIRM_COUNTDOWN "confirm-countdown" = fg(219, 181, 89);
+}
+/// Theme-backed duration ramp, indexed by exact microseconds on the statistics worker.
+pub(crate) const STATS_TABLE_LATENCY: [(u64, FaceId); 32] = [
+    (0, STATS_TABLE_FAST_00),
+    (63, STATS_TABLE_FAST_01),
+    (87, STATS_TABLE_FAST_02),
+    (122, STATS_TABLE_FAST_03),
+    (169, STATS_TABLE_FAST_04),
+    (236, STATS_TABLE_FAST_05),
+    (329, STATS_TABLE_FAST_06),
+    (458, STATS_TABLE_FAST_07),
+    (638, STATS_TABLE_FAST_08),
+    (889, STATS_TABLE_FAST_09),
+    (1239, STATS_TABLE_FAST_10),
+    (1726, STATS_TABLE_FAST_11),
+    (2404, STATS_TABLE_FAST_12),
+    (3349, STATS_TABLE_FAST_13),
+    (4666, STATS_TABLE_FAST_14),
+    (6500, STATS_TABLE_FAST_15),
+    (8000, STATS_TABLE_OVER_BUDGET),
+    (9667, STATS_TABLE_WARM_01),
+    (11333, STATS_TABLE_WARM_02),
+    (13000, STATS_TABLE_WARM_03),
+    (14667, STATS_TABLE_WARM_04),
+    (16333, STATS_TABLE_WARM_05),
+    (18000, STATS_TABLE_WARM_06),
+    (19667, STATS_TABLE_WARM_07),
+    (21333, STATS_TABLE_WARM_08),
+    (23000, STATS_TABLE_WARM_09),
+    (24667, STATS_TABLE_WARM_10),
+    (26333, STATS_TABLE_WARM_11),
+    (28000, STATS_TABLE_WARM_12),
+    (29667, STATS_TABLE_WARM_13),
+    (31333, STATS_TABLE_WARM_14),
+    (33000, STATS_TABLE_OVER_FRAME),
+];
+
+pub(crate) fn stats_table_duration(us: u64) -> FaceId {
+    let index = STATS_TABLE_LATENCY.partition_point(|(floor, _)| *floor <= us);
+    STATS_TABLE_LATENCY[index.saturating_sub(1)].1
 }
 
 /// Heading faces by level, deeper levels taking the last.

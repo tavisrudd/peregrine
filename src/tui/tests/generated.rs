@@ -292,6 +292,13 @@ fn statistics_chart_draws_cached_colors_without_warm_allocations() {
             width,
             60,
         );
+        let timeline = app
+            .view
+            .plain_rows()
+            .position(|row| row.contains("Recent presented timeline"))
+            .expect("timeline heading");
+        app.set_point_row(timeline);
+        app.top = timeline;
         let mut canvas = Canvas::new(width, 60);
         app.draw(&mut canvas).unwrap();
         let colors: std::collections::HashSet<_> = (0..60)

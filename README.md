@@ -1717,10 +1717,14 @@ setting. `M-x cycle-frame-rate` restores 30 FPS, then cycles normally.
 
 ### Interaction statistics
 
-`M-x interaction-stats` captures the current process's statistics in
-`*interaction-stats*`. The snapshot stays frozen while you inspect its outcome
-counts, recent percentiles, completed-result histogram and recent timeline.
-Press `g` to capture again or rebuild the chart for a changed window width.
+`g i` or `M-x interaction-stats` captures the current process's statistics in
+`*interaction-stats*`. The snapshot stays frozen while you inspect its
+compact summary, latency distributions and event-colored timeline.
+The aggregate table and distribution appear first, followed by the timeline.
+**Latency breakdowns** holds event-type and command distributions below them.
+Press `C-l` to capture again or rebuild the chart for a changed window width.
+Consecutive `C-l` presses then center the current line, place it at the top,
+and place it at the bottom. Any other command makes the next `C-l` refresh again.
 Cancelled, coalesced, unchanged and dropped events
 remain separate from presented results; telemetry loss is separate from dropped
 input.
@@ -1728,14 +1732,36 @@ input.
 Timeline colors identify event types: keys, mouse, wheel, resize, focus, paste,
 timers, file changes, socket activity and worker completions. The legend shows
 observed types. A Braille cell uses its most frequent type; tied leaders use
-Mixed. Height indicates latency. Green background shades show rolling p50, p75
-and p95 bands; the dashed `60fps` line marks 16.67 ms. The aggregate histogram
-remains neutral. The timeline reports how many retained presented results exceed
-its 50 ms ceiling. Customize the `stats-*` faces to change the palette.
+Mixed. Height indicates latency on a logarithmic scale from 45 µs to 50 ms;
+values outside that range stay on the nearest edge. Exact timings remain in
+the statistics and exports. Green background shades show rolling p50, p75
+and p95 bands; the dashed `60fps` line marks 16.67 ms. Distributions show
+aggregate, event-type and named-command results, with logarithmic latency and
+count axes, percentile markers and a `60fps` reference. A `30fps` guide appears
+when that interval falls within the plotted range. Summary rows and charts
+use the same retained presented results. All command groups appear in the summary;
+charts show the twelve slowest by p99, with remaining commands combined as Other.
+The compact table uses bright labels and counts, grey unit suffixes, and
+indentation with greyscale shades for aggregate, event-type and command rows.
+Microsecond units use a lighter grey than millisecond units. Duration numbers
+use a green gradient below 8 ms, bright for fast microsecond
+results and progressively darker toward 8 ms. From 8 to 33 ms, they shift from
+orange toward dark red; 33 ms and above stay dark red. The 32-step palette uses
+exact recorded timings before display rounding.
+Distribution bars are consistently grey; event-type colors appear only in the
+timeline. Missing command records remain Unknown. Narrow summaries use command IDs whose
+full names are listed under Details. The timeline reports how many retained
+presented results exceed its 50 ms ceiling. Customize the `stats-*` faces to change the palette.
 
 At the bottom, **Slowest interaction spans** shows the longest retained phase
 and worker spans, followed by details for slow recent interactions. It includes
 command or task names, timer reasons, event IDs, phase timing and milestones.
+Resource evidence shows the owner path at dispatch and validated destinations
+when their initiating context is available. These are separate event snapshots,
+not an atomic part of the command name. Long paths retain a marked 64-byte
+suffix and their original length; absent evidence stays unavailable.
+Coalesced burst followers can retain a command name without a resource snapshot.
+Resource evidence has no timestamp and does not imply a timed phase.
 Detailed ranking uses events with retained bounds and phase evidence; a summary
 counts older results whose traces have expired and shows their slowest latency.
 Durations are elapsed wall time; shared frame phases and worker spans can overlap.
@@ -2724,9 +2750,53 @@ buffer on screen again; `--print` follows it too.
 | `stats-worker`                  | #e1757c                 | Worker completion events.                                             |
 | `stats-mixed`                   | #dcdcdc                 | Equal dominant event types in one aggregated chart cell.              |
 | `stats-guide`                   | #69919b                 | Statistics labels and frame reference guides.            |
-| `stats-p50`                     | on #000c00              | The rolling p50 latency band background.                 |
-| `stats-p75`                     | on #000800              | The rolling p75 latency band background.                 |
-| `stats-p95`                     | on #000400              | The rolling p95 latency band background.                 |
+| `stats-table-header`              | #f5f5f5                   | The compact statistics table header.                                    |
+| `stats-table-aggregate`           | #eeeeee                   | Aggregate labels and counts in the statistics table.                    |
+| `stats-table-event`               | #dddddd                   | Event-type labels and counts in the statistics table.                   |
+| `stats-table-command`             | #cccccc                   | Command labels and counts in the statistics table.                      |
+| `stats-table-fast-00`             | #9bd28a                   | Green latency ramp, level 1 of 16 (fast to slow).                       |
+| `stats-table-fast-01`             | #96cd86                   | Green latency ramp, level 2 of 16 (fast to slow).                       |
+| `stats-table-fast-02`             | #90c882                   | Green latency ramp, level 3 of 16 (fast to slow).                       |
+| `stats-table-fast-03`             | #8bc37d                   | Green latency ramp, level 4 of 16 (fast to slow).                       |
+| `stats-table-fast-04`             | #85be79                   | Green latency ramp, level 5 of 16 (fast to slow).                       |
+| `stats-table-fast-05`             | #80b975                   | Green latency ramp, level 6 of 16 (fast to slow).                       |
+| `stats-table-fast-06`             | #7bb471                   | Green latency ramp, level 7 of 16 (fast to slow).                       |
+| `stats-table-fast-07`             | #75af6d                   | Green latency ramp, level 8 of 16 (fast to slow).                       |
+| `stats-table-fast-08`             | #70a968                   | Green latency ramp, level 9 of 16 (fast to slow).                       |
+| `stats-table-fast-09`             | #6aa464                   | Green latency ramp, level 10 of 16 (fast to slow).                      |
+| `stats-table-fast-10`             | #659f60                   | Green latency ramp, level 11 of 16 (fast to slow).                      |
+| `stats-table-fast-11`             | #609a5c                   | Green latency ramp, level 12 of 16 (fast to slow).                      |
+| `stats-table-fast-12`             | #5a9558                   | Green latency ramp, level 13 of 16 (fast to slow).                      |
+| `stats-table-fast-13`             | #559053                   | Green latency ramp, level 14 of 16 (fast to slow).                      |
+| `stats-table-fast-14`             | #4f8b4f                   | Green latency ramp, level 15 of 16 (fast to slow).                      |
+| `stats-table-fast-15`             | #4a864b                   | Green latency ramp, level 16 of 16 (fast to slow).                      |
+| `stats-table-warm-01`             | #dc8a3b                   | Orange-to-red latency ramp, level 2 of 16.                              |
+| `stats-table-warm-02`             | #d8843a                   | Orange-to-red latency ramp, level 3 of 16.                              |
+| `stats-table-warm-03`             | #d47d39                   | Orange-to-red latency ramp, level 4 of 16.                              |
+| `stats-table-warm-04`             | #d07638                   | Orange-to-red latency ramp, level 5 of 16.                              |
+| `stats-table-warm-05`             | #cc6f37                   | Orange-to-red latency ramp, level 6 of 16.                              |
+| `stats-table-warm-06`             | #c86936                   | Orange-to-red latency ramp, level 7 of 16.                              |
+| `stats-table-warm-07`             | #c46235                   | Orange-to-red latency ramp, level 8 of 16.                              |
+| `stats-table-warm-08`             | #bf5b33                   | Orange-to-red latency ramp, level 9 of 16.                              |
+| `stats-table-warm-09`             | #bb5432                   | Orange-to-red latency ramp, level 10 of 16.                             |
+| `stats-table-warm-10`             | #b74e31                   | Orange-to-red latency ramp, level 11 of 16.                             |
+| `stats-table-warm-11`             | #b34730                   | Orange-to-red latency ramp, level 12 of 16.                             |
+| `stats-table-warm-12`             | #af402f                   | Orange-to-red latency ramp, level 13 of 16.                             |
+| `stats-table-warm-13`             | #ab392e                   | Orange-to-red latency ramp, level 14 of 16.                             |
+| `stats-table-warm-14`             | #a7332d                   | Orange-to-red latency ramp, level 15 of 16.                             |
+| `stats-table-microseconds`        | #aaaaaa                   | Microsecond units in the compact statistics table.                      |
+| `stats-table-over-budget`         | #e0913c                   | Orange-to-red latency ramp, level 1 of 16.                              |
+| `stats-table-over-frame`          | #a32c2c                   | Orange-to-red latency ramp, level 16 of 16.                             |
+| `stats-summary`                 | #808080                 | Compact distribution numerical summaries.               |
+| `stats-distribution`            | #8c8c8c                 | Aggregate and command distribution bars.                 |
+| `stats-axis`                    | #d0d0d0                 | Distribution axes and count/latency ticks.               |
+| `stats-p50-marker`              | #87af87                 | The p50 distribution marker and label.                   |
+| `stats-p75-marker`              | #87af5f                 | The p75 distribution marker and label.                   |
+| `stats-p95-marker`              | #d7af87                 | The p95 distribution marker and label.                   |
+| `stats-30fps`                   | #d787af                 | The 30fps distribution reference.                        |
+| `stats-p50`                     | on #001800              | The rolling p50 latency band background.                 |
+| `stats-p75`                     | on #000e00              | The rolling p75 latency band background.                 |
+| `stats-p95`                     | on #000600              | The rolling p95 latency band background.                 |
 | `document-header-title`         | #c57bdb bold            | The title in a document header.                                       |
 | `document-header-file`          | dim                     | The file name in a document header.                                   |
 | `org-document-info-keyword`     | #898c91                 | The document title row's label.                                       |

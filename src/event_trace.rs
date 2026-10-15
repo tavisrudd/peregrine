@@ -114,6 +114,13 @@ pub(crate) enum AttributeValue {
     Text(&'static str),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ResourceRole {
+    OwnerAtDispatch,
+    Destination,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Record {
     EventStarted {
@@ -165,6 +172,15 @@ pub(crate) enum Record {
         namespace: &'static [&'static str],
         mode: Option<&'static str>,
         name: &'static str,
+    },
+    /// An independent retained resource snapshot, not an atomic Command field.
+    /// Long paths keep their suffix so the target filename remains visible.
+    Resource {
+        id: EventId,
+        role: ResourceRole,
+        original_len: u64,
+        bytes: [u8; 64],
+        truncated: bool,
     },
     EventEnded {
         id: EventId,

@@ -1025,6 +1025,11 @@ impl<'a> SessionData<'a> {
 
 /// How the session makes a generated buffer's text from its data.
 pub(crate) trait Generator: Sync {
+    /// An optional named command for explicitly refreshing this generated buffer.
+    fn refresh_command(&self) -> Option<Command> {
+        None
+    }
+
     /// Generated content carries filesystem defaults separately from source proof.
     fn content(&self, session: &SessionData) -> GeneratedContent {
         GeneratedContent {
@@ -1088,6 +1093,10 @@ impl Special for InteractionStatsBuffer {
 }
 
 impl Generator for InteractionStatsBuffer {
+    fn refresh_command(&self) -> Option<Command> {
+        Some(Command::RefreshInteractionStats)
+    }
+
     fn version(&self, session: &SessionData) -> u64 {
         session
             .interaction_statistics
@@ -1561,7 +1570,7 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
     label: "Interaction statistics",
     parent: Some(&ORG_MODE),
     keys: &[
-        ("g", Command::InteractionStats),
+        ("C-l", Command::RefreshInteractionStats),
         ("d", Command::DumpInteractionStats),
         ("ESC", Command::KillBuffer),
         ("C-g", Command::KillBuffer),

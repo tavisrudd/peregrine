@@ -27,6 +27,13 @@ host document from expanded includes or generated content. Survey answer mutatio
 adds local-file metadata requirements separately.
 
 * Modules
+=OrgBlock::StyledLiteral= serializes unframed generated rows through the
+ordinary prepared-appearance path with explicit Line literals. Standard prose escaping
+prevents their contents becoming headings, tables, lists or block delimiters;
+Line literals preserve spaces and use allocated width instead of paragraph
+fill; ordinary Text literals retain their existing prose behavior. The renderer adds no example
+frame or code-block background. =Example= retains framed example semantics.
+
 [[file-rev:fe4facf1:src/render/backlinks.rs][render::backlinks]] is the worker-only, width-independent query for references
 to one prepared =<<name>>= or =\label{name}= sigil. It borrows the canonical
 prepared text and literal spans, uses the renderer's inline classification and
@@ -572,8 +579,9 @@ bases or absolute/home-relative links retain their existing target behavior.
   UTF-8 ranges and rejects annotated text changed by sanitation. The canonical
   =PreparedDocument= owns these immutable annotations; sections and windows share
   its revision rather than retaining live statistics or row-number identities.
-  =OrgBlock::StyledExample= translates safe line-local annotations through its
-  indentation and comma quoting; sanitation changes discard that line's faces.
+  =OrgBlock::StyledLiteral= translates safe line-local annotations through its
+  indentation and structural prose escaping; sanitation changes discard that
+  line's faces.
   Cold document layout maps annotations only through existing copied output runs
   after final row indexing. =RenderOutput= retains separate character spans for
   painting; text, source correspondence, links and synthetic chrome do not change.
@@ -796,6 +804,17 @@ bases or absolute/home-relative links retain their existing target behavior.
   are kept, so a warm index allocates nothing. The one read of the styled
   output remains until the render writes typed runs (the spike's card
   sequence).
+- Document line search prepares an unrendered App shell on its existing worker,
+  resolves the query's final folds, then uses the shared projection installer
+  once. The worker retains one immutable final projection beside its unfolded
+  search corpus. Equal final folds under the prepared revision, section, width,
+  paragraph, drawer and theme key reuse those rows and their existing position
+  indexes. =RenderOutput::copy_prepared= requires a worker permit and copies all
+  correspondence metadata; UI adoption moves the prepared result. Native search
+  state is carried separately, so query preparation does not rebuild occurrences
+  before the shared search engine does so. Different folds render and index a
+  replacement normally; window geometry and selection bookkeeping use the same
+  reflow implementation for both paths.
 - Document hover survives reflow and prepared-stage adoption only when the same
   canonical target span and preparation revision still identify the link under
   the retained window-local pointer. Projection boundaries remap its displayed

@@ -120,8 +120,8 @@ pub(crate) enum OrgBlock {
     Paragraph(Vec<OrgText>),
     /// Lines shown exactly as they are.
     Example(Vec<String>),
-    /// Typed literal lines; faces never carry terminal control sequences.
-    StyledExample(Vec<StyledLine>),
+    /// Unframed, indented literal rows with producer-owned appearance.
+    StyledLiteral(Vec<StyledLine>),
     /// A plain list, one item per string.
     List(Vec<OrgText>),
     /// A table; the first row is the header.
@@ -359,7 +359,7 @@ fn write_block(writer: &mut Writer, block: &OrgBlock) {
             }
         }
         OrgBlock::Example(lines) => write_example(&mut writer.out, lines),
-        OrgBlock::StyledExample(lines) => write_styled_example(writer, lines),
+        OrgBlock::StyledLiteral(lines) => write_styled_literal(writer, lines),
         OrgBlock::List(items) => {
             for item in items {
                 writer.out.push_str("- ");
@@ -541,35 +541,34 @@ fn write_example(out: &mut String, lines: &[String]) {
     out.push_str("#+end_example\n");
 }
 
-fn write_styled_example(writer: &mut Writer, lines: &[StyledLine]) {
-    writer.out.push_str("#+begin_example\n");
+fn write_styled_literal(writer: &mut Writer, lines: &[StyledLine]) {
     for line in lines {
+        // Indentation keeps rows separate in ordinary paragraph layout. The
+        // standard prose escape prevents content from becoming Org structure.
         writer.out.push_str("  ");
+        writer.out.push(crate::document::MARKDOWN_PROSE_ESCAPE);
         let base = writer.out.len();
-        let safe = sanitize_label(&line.text);
-        let lead = safe.len() - safe.trim_start().len();
-        let tail = safe[lead..].trim_start_matches(',');
-        // Quote structural/comma-quoted block text so the renderer removes
-        // exactly our inserted comma and preserves the producer's own bytes.
-        let quoted = tail.starts_with('*') || tail.starts_with("#+");
-        writer.out.push_str(&safe[..lead]);
-        if quoted {
-            writer.out.push(',');
+        let safe = sanitize_label(&line.text.replace(['\n', '\r'], " ")).into_owned();
+        writer.out.push_str(&safe);
+        if writer.out.len() > base {
+            writer.literals.push(LiteralSpan {
+                start: base,
+                end: writer.out.len(),
+                kind: LiteralKind::Line,
+            });
         }
-        writer.out.push_str(&safe[lead..]);
         if safe == line.text && validate_appearance(&safe, &line.faces).is_ok() {
             writer
                 .appearance
                 .extend(line.faces.iter().map(|face| SourceFace {
-                    background: face.background,
-                    start: base + face.start + usize::from(quoted && face.start >= lead),
-                    end: base + face.end + usize::from(quoted && face.end > lead),
+                    start: base + face.start,
+                    end: base + face.end,
                     face: face.face,
+                    background: face.background,
                 }));
         }
         writer.out.push('\n');
     }
-    writer.out.push_str("#+end_example\n");
 }
 
 /// A line Org would read as a heading, keyword, block, drawer or table.
@@ -814,13 +813,78 @@ mod tests {
     }
 
     #[test]
-    fn styled_examples_preserve_canonical_unicode_and_comma_quote_offsets() {
+    fn styled_literal_rows_render_without_a_frame_or_block_background() {
+        use super::{write_blocks, StyledLine};
+        use crate::tui::faces;
+        let lines = [
+            "Count  min  p50",
+            "100 │        ▂█ ⠿界",
+            "    └─┼──┬─",
+            "#+end_example",
+            "* literal heading",
+            "- literal list",
+        ];
+        let projection = write_blocks(
+            &[OrgBlock::StyledLiteral(
+                lines
+                    .iter()
+                    .map(|line| StyledLine {
+                        text: (*line).into(),
+                        faces: vec![crate::mode::SourceFace {
+                            start: 0,
+                            end: line.len(),
+                            face: faces::STATS_KEY,
+                            background: None,
+                        }],
+                    })
+                    .collect(),
+            )],
+            100,
+        );
+        assert!(!projection.contains("#+begin_example"));
+        assert_eq!(projection.appearance.len(), lines.len());
+        for width in [54, 100, 200] {
+            let literals = projection.literals.clone();
+            let rendered = crate::render::render_view_with_layout(
+                &projection,
+                width,
+                true,
+                &crate::folds::Folds::new(),
+                false,
+                crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
+                literals.view(0..projection.len()),
+            );
+            let plain = ov_text::strip_ansi(&rendered.text);
+            for line in lines {
+                assert!(
+                    plain.lines().any(|row| row.contains(line)),
+                    "missing {line}: {plain}"
+                );
+            }
+            assert!(
+                !plain.contains('╭') && !plain.contains('╰'),
+                "unexpected frame: {plain}"
+            );
+            assert!(rendered.code_blocks.is_empty());
+            assert!(projection
+                .appearance
+                .iter()
+                .all(|face| face.background.is_none()));
+            assert!(plain
+                .lines()
+                .all(|row| unicode_width::UnicodeWidthStr::width(row) <= width));
+        }
+        crate::document::validate_appearance(&projection, &projection.appearance).unwrap();
+    }
+
+    #[test]
+    fn styled_literal_preserves_canonical_unicode_and_structural_text() {
         use super::{write_blocks, StyledLine};
         use crate::mode::SourceFace;
         use crate::tui::faces;
         let lines = ["⠿界e\u{301}", "  ,* literal", "#+end_example"];
         let projection = write_blocks(
-            &[OrgBlock::StyledExample(
+            &[OrgBlock::StyledLiteral(
                 lines
                     .iter()
                     .map(|text| StyledLine {
@@ -847,23 +911,23 @@ mod tests {
         );
         assert_eq!(
             &projection[projection.appearance[1].start..projection.appearance[1].end],
-            "  ,,* literal"
+            "  ,* literal"
         );
         assert_eq!(
             &projection[projection.appearance[2].start..projection.appearance[2].end],
             "#+end_example"
         );
-        assert!(projection.contains("  ,#+end_example\n"));
+        assert!(projection.contains("  \u{200b}#+end_example\n"));
         crate::document::validate_appearance(&projection, &projection.appearance).unwrap();
     }
 
     #[test]
-    fn styled_example_discards_faces_when_line_sanitation_or_validation_changes_them() {
+    fn styled_literal_discards_faces_when_line_sanitation_or_validation_changes_them() {
         use super::{write_blocks, StyledLine};
         use crate::mode::SourceFace;
         use crate::tui::faces;
         let projection = write_blocks(
-            &[OrgBlock::StyledExample(vec![
+            &[OrgBlock::StyledLiteral(vec![
                 StyledLine {
                     text: "a\tb".into(),
                     faces: vec![SourceFace {

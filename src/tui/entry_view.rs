@@ -3291,12 +3291,29 @@ impl Opening {
                 } else {
                     Leave::FORWARD
                 };
+                let destination = self
+                    .job
+                    .initiating_context()
+                    .filter(|_| crate::event_trace::enabled())
+                    .map(|context| {
+                        super::interaction_context::resource_record(
+                            context.event_id,
+                            crate::event_trace::ResourceRole::Destination,
+                            document
+                                .app
+                                .entries
+                                .as_ref()
+                                .map_or(key.0.as_path(), |entries| entries.root()),
+                        )
+                    });
                 if !nav.switch_buffer(key, buffer, leave) {
                     if let Some(entries) = &mut nav.app.entries {
                         if entries.opening_pending() {
                             entries.fail_opening("Could not install the directory view".to_owned());
                         }
                     }
+                } else if let Some(record) = destination {
+                    crate::event_trace::emit(record);
                 }
             }
             Err(error) => {
@@ -5707,6 +5724,8 @@ mod tests {
         }
         assert!(opening.is_none());
         assert!(nav.app.entries.is_some());
+        assert_eq!(nav.telemetry_path(), fixture.0.as_path());
+        assert_ne!(nav.telemetry_path(), nav.current_path.as_path());
         assert!(!Opening::poll_or_cancel(&mut opening, &mut nav, false));
     }
 

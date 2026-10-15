@@ -1,0 +1,115 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C583
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: replace verbose interaction-stats prose with asg-style distribution charts, retain timeline, and break aggregates down by event type and command; reference ../sessions/src/daemon/status.rs
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a1408b-dc85-70e9-98d0-ec06cefdb5c5
+:ADDED: [2026-10-15 Thu 10:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 10:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → WAITING [2026-10-15 Thu 10:46]
+  Note: Uncommitted preview deployed; awaiting visual feedback.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state WAITING → STARTED [2026-10-15 Thu 10:51]
+  Note: Preview feedback: timeline floor and percentile contrast.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C583 — Chart-first interaction statistics with event and command distributions
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1408b-dc85-70e9-98d0-ec05e89cc77e
+:ADDED: [2026-10-15 Thu 10:11]
+:END:
+
+The user wants the interaction statistics buffer to show fewer explanations and
+more charts, matching the layout of asg +daemon stats. The existing timeline
+stays, with additional horizontal latency distributions and aggregate
+breakdowns by interaction event type and named command. The reference is
+[[file-rev:cea97b31:~/src/sessions/src/daemon/status.rs][the asg statistics renderer]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1408b-dc85-70e9-98d0-ec04b33cbf02
+:ADDED: [2026-10-15 Thu 10:11]
+:END:
+
+Allowed paths: interaction statistics aggregation/report formatting, worker
+snapshot correlation, chart faces/projection, focused observers and regressions,
+and relevant user/context documentation. Keep interaction admission, span
+capture and background aggregation allocation-free as before.
+
+Gate: match the reference layout of titles, compact summary rows, logarithmic
+distributions, percentile markers/labels and frame reference; retain the
+event-colored timeline and slow-span details. Show aggregate, event-type and
+command distributions with explicit unknown attribution when evidence is absent.
+Use the same sample population for summary, quantiles and charts. Explanations
+belong in a short caption or a separate detail heading. Verify actual colored
+cells and opened desktop/phone screenshots, relevant checks and a report
+preparation cost comparison. Build on [[file:../C582/index.org][the source and directory responsiveness work]];
+keep unrelated pending work outside this batch.
+
+* TODO Distribution charts
+:PROPERTIES:
+:ID: org:01a1408b-dc84-713b-9d41-dce634569e42
+:ADDED: [2026-10-15 Thu 10:11]
+:END:
+
+Study the reference distribution renderer and reproduce its layout through the
+existing generated-buffer styling path. Prepare event and command groupings on
+the statistics worker from retained samples and trace metadata. Missing command
+records must remain unknown rather than being assigned to a nearby event.
+Retain lifecycle outcomes separately from completed-result timing.
+
+The prepared report uses generic unframed typed literal rows, without example
+boxes or block backgrounds. The shared generated-content serializer supplies
+this representation; statistics has no separate renderer. It uses the reference's
+aligned count/min/p50/p75/p95/p99/max summary, vertical logarithmic count bars, logarithmic latency ticks, a hanging
+60fps guide, a 30fps guide when in range, and percentile dropdown labels.
+All summary rows and distributions come from the same retained Presented population; lifecycle counts remain under
+Details. The event-colored timeline and slow-span explanation heading remain.
+
+Command attribution joins atomic command metadata by exact event identity.
+Missing records form an explicit Unknown group. Every named group appears in
+the compact summary; command charts show the twelve slowest groups by p99,
+with the remaining samples preserved in Other commands. This bounds the chart
+section without hiding rare slow commands behind a frequency ranking. Phone
+summaries use command IDs with full names under Details. Grouping and formatting
+stay on the existing statistics worker; they add no formatting to input capture.
+
+The first chart batch includes the compact overview, 45 µs timeline floor,
+percentile background bands, neutral distribution bars, and the =g i= / =C-l=
+command bindings. Numeric table values use the complete 32-stop theme-backed
+latency palette: green below 8 ms and an orange-to-red range from 8 to 33 ms.
+Exact durations choose faces before display rounding; units retain independent
+grey faces. The palette adds no hot-path formatting or per-frame allocation.
+
+The retained chart implementation has desktop, phone and wide prepared-row and
+real-terminal validation. The isolated completed-palette candidate passes full workspace tests, strict
+Clippy and formatting. Desktop and phone terminal checks of the same chart
+layout and complete palette retain the expected grey bars, units and numeric
+colors. Existing
+report-cost comparisons found no material increase under identical movement
+inputs; they do not establish a latency p99 improvement or validate every burst
+ordering.
+
+Slow-event details retain independent resource snapshots for the owner path at
+named dispatch and for validated destinations. Directory-opening jobs retain
+their initiating event through the existing worker owner. Bounded path suffixes
+are copied without allocation or I/O; missing evidence remains unavailable.
+Resource evidence is separate from atomic command names.
+
+Automatic frame pacing and exclusions for autonomous animations and statistics
+commands form a separate shared-policy batch. Inspectable chart actions are a separate follow-up and are absent from this
+first chart batch. The retained report keeps its existing frame-rate API here.

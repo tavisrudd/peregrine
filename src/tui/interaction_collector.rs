@@ -410,6 +410,21 @@ impl Aggregate {
                 continue;
             }
             let (owner, collection, value) = match *record {
+                Record::Resource {
+                    id,
+                    role,
+                    original_len,
+                    bytes,
+                    truncated,
+                } => (
+                    Context::root(id).span_id,
+                    "events",
+                    json!({"name":"resource evidence", "attributes":[
+                        {"key":"ov.resource.role","value":{"stringValue":serde_json::to_value(role).unwrap()}},
+                        {"key":"ov.resource.snapshot","value":{"stringValue":super::interaction_details::resource_label(original_len,&bytes,truncated)}},
+                        {"key":"ov.resource.truncated","value":{"boolValue":truncated}},
+                    ]}),
+                ),
                 Record::Presentation {
                     id,
                     frame,
@@ -524,9 +539,11 @@ fn collect(
                             counters.dropped_count(), aggregate.trace.len(), aggregate.records,
                         )
                             .into()]));
-                        let mut snapshot = aggregate
-                            .statistics
-                            .snapshot_details(width, vec![transport, details]);
+                        let mut snapshot = aggregate.statistics.snapshot_details(
+                            width,
+                            vec![transport, details],
+                            &super::interaction_details::command_names(&aggregate.trace, permit)?,
+                        );
                         snapshot_version = snapshot_version.saturating_add(1);
                         snapshot.version = snapshot_version;
                         Reply::Snapshot(snapshot)
@@ -649,6 +666,18 @@ fn record_json(record: Record, epoch: Instant) -> Value {
         } => json!({
             "type": "attribute", "event_id": context.event_id.0,
             "trace_id": trace_id(context), "span_id": span_id(context), "key": key, "value": value,
+        }),
+        Record::Resource {
+            id,
+            role,
+            original_len,
+            bytes,
+            truncated,
+        } => json!({
+            "type":"resource", "event_id":id.0,"role":role,
+            "original_byte_length":original_len,"path_bytes":&bytes[..original_len.min(64) as usize],
+            "truncated":truncated,"retained":"suffix",
+            "display":super::interaction_details::resource_label(original_len,&bytes,truncated),
         }),
         Record::EventEnded {
             id,

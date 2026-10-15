@@ -3137,7 +3137,7 @@ fn add_literal_spans(
             LITERAL_CODE
         }
         LiteralKind::Escaped => LITERAL_ESCAPED,
-        LiteralKind::Text => LITERAL_TEXT,
+        LiteralKind::Text | LiteralKind::Line => LITERAL_TEXT,
         LiteralKind::Protected => LITERAL_PROTECTED,
     };
     let overlaps = |start: usize, end: usize| literals.overlaps(start, end);
@@ -6627,6 +6627,10 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     let mut drawer_cursor = 0;
     let mut latex_cursor = 0;
     let mut blank_count = 0;
+    let mut preformatted = literals
+        .within(0..source.len())
+        .filter(|span| span.kind == LiteralKind::Line)
+        .peekable();
     let mut in_table = false;
     let mut last_visible_was_table = false;
     let mut table_row_cursor = 0;
@@ -7284,7 +7288,17 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         // Where a heading's title text starts: its rows wrap under it.
         let mut title_offset = None;
         line_provenance.clear();
-        let (mut text, preserve) = if let Some(heading) = heading {
+        while preformatted.peek().is_some_and(|span| span.end <= offset) {
+            preformatted.next();
+        }
+        let literal_row = preformatted
+            .peek()
+            .is_some_and(|span| span.start < offset + line.len());
+        let (mut text, preserve) = if literal_row {
+            let mut text = String::new();
+            provenance::copy_if::<MAPPED>(&mut text, &mut line_provenance, line, offset);
+            (text, true)
+        } else if let Some(heading) = heading {
             let level = heading.level;
             let title = headings.title(heading);
             let keyword = headings.keyword(heading, source);
@@ -7872,7 +7886,11 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 let indented = if is_heading {
                     text
                 } else {
-                    let indent = layout.body_indent(current_level);
+                    let indent = if literal_row {
+                        0
+                    } else {
+                        layout.body_indent(current_level)
+                    };
                     {
                         for run in &mut line_provenance {
                             run.rendered.start += indent;
@@ -7891,7 +7909,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     }
                     " ".repeat(indent) + &text
                 };
-                let line_width = if is_heading || drawer.is_some() || in_latex {
+                let line_width = if literal_row || is_heading || drawer.is_some() || in_latex {
                     width
                 } else {
                     fill_width
@@ -7927,7 +7945,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         Some(FormattedRecipe {
                             joined: &mut paragraph.joined,
                             layout: &mut paragraph.layout,
-                            prefix: if is_heading {
+                            prefix: if literal_row || is_heading {
                                 0
                             } else {
                                 layout.body_indent(current_level)

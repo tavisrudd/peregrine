@@ -1521,6 +1521,14 @@ impl Navigation {
     }
 
     /// The file, revision and point on screen.
+    /// Borrow the displayed resource's actual directory or buffer path.
+    pub(super) fn telemetry_path(&self) -> &Path {
+        self.app
+            .entries
+            .as_ref()
+            .map_or(self.current_path.as_path(), |entries| entries.root())
+    }
+
     pub(super) fn location(&self) -> FileMark {
         file_location(
             &self.app,
@@ -1815,6 +1823,10 @@ impl Navigation {
                 .expect("installed active interpretation");
         }
         self.selected_id = id;
+        super::interaction_context::destination(
+            crate::event_trace::current(),
+            self.telemetry_path(),
+        );
         if let Some(id) = id {
             self.store
                 .set_canonical(id)

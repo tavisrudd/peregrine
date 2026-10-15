@@ -176,6 +176,7 @@ const AREAS: &[Area] = &[
             Command::FileInfo,
             Command::ShowLog,
             Command::InteractionStats,
+            Command::RefreshInteractionStats,
             Command::DumpInteractionStats,
             Command::Help,
         ],
@@ -669,7 +670,8 @@ mod tests {
         let help = help_for(crate::mode::INTERACTION_STATS_PATH);
         assert!(help.contains("core/interaction-stats"));
         assert!(help.contains("core/interaction-stats-dump"));
-        assert!(help.contains("g refreshes the frozen snapshot"));
+        assert!(help.contains("C-l refreshes the frozen snapshot"));
+        assert!(help.contains("core/interaction-stats-refresh-or-recenter"));
         assert!(help.contains("core/interaction-stats-mode"));
     }
 

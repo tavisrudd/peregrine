@@ -582,6 +582,8 @@ pub(super) fn initialize<'a>(
                 overlay,
                 xref_pending: None,
                 keymap,
+                last_admitted_command: None,
+                snapshot_refresh_pending: false,
                 which_key_due,
                 which_key_visible,
                 typeahead,

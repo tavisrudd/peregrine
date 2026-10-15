@@ -4,12 +4,17 @@ use crate::event_trace::{self as trace, Context, Record};
 
 /// Keep the admitted/replayed command on its existing causal context. Names
 /// remain separate static components; qualified-name formatting is cold work.
-pub(super) fn command(command: Command) {
+pub(super) fn command(command: Command, owner: &std::path::Path) {
     if !trace::enabled() {
         return;
     }
     if let Some(context) = trace::current() {
         trace::emit(command_record(context, command.identity()));
+        trace::emit(resource_record(
+            context.event_id,
+            trace::ResourceRole::OwnerAtDispatch,
+            owner,
+        ));
     }
 }
 
@@ -33,6 +38,36 @@ pub(super) fn input_command_record(
         .map(|stamp| command_record(Context::root(trace::EventId(stamp.id)), command.identity()))
 }
 
+pub(super) fn resource_record(
+    id: trace::EventId,
+    role: trace::ResourceRole,
+    path: &std::path::Path,
+) -> Record {
+    let source = path.as_os_str().as_encoded_bytes();
+    let kept = source.len().min(64);
+    let mut bytes = [0; 64];
+    bytes[..kept].copy_from_slice(&source[source.len() - kept..]);
+    Record::Resource {
+        id,
+        role,
+        original_len: source.len() as u64,
+        bytes,
+        truncated: kept < source.len(),
+    }
+}
+
+pub(super) fn destination(context: Option<Context>, path: &std::path::Path) {
+    if trace::enabled() {
+        if let Some(context) = context {
+            trace::emit(resource_record(
+                context.event_id,
+                trace::ResourceRole::Destination,
+                path,
+            ));
+        }
+    }
+}
+
 fn command_record(context: Context, name: CommandName) -> Record {
     Record::Command {
         context,
@@ -46,6 +81,60 @@ fn command_record(context: Context, name: CommandName) -> Record {
 mod tests {
     use super::*;
     use crate::command_name::Namespace;
+
+    #[test]
+    fn resource_capture_is_bounded_allocation_free_and_keeps_the_target_suffix() {
+        let path = std::path::PathBuf::from(format!("/{}target-file.rs", "parent/".repeat(40)));
+        let raw = path.as_os_str().as_encoded_bytes();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                let record =
+                    resource_record(trace::EventId(9), trace::ResourceRole::Destination, &path);
+                assert!(
+                    matches!(record,Record::Resource {id:trace::EventId(9),role:trace::ResourceRole::Destination,original_len,bytes,truncated:true} if original_len==raw.len() as u64 && bytes.as_slice()==&raw[raw.len()-64..])
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(trace::RECORD_BYTES, 96);
+        let short = resource_record(
+            trace::EventId(8),
+            trace::ResourceRole::OwnerAtDispatch,
+            std::path::Path::new("*generated*.org"),
+        );
+        assert!(matches!(
+            short,
+            Record::Resource {
+                original_len: 15,
+                truncated: false,
+                ..
+            }
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resource_capture_preserves_non_utf8_path_bytes_without_conversion() {
+        use std::os::unix::ffi::OsStringExt;
+        let path =
+            std::path::PathBuf::from(std::ffi::OsString::from_vec(b"/root/file-\xff.rs".to_vec()));
+        let record = resource_record(trace::EventId(4), trace::ResourceRole::Destination, &path);
+        let Record::Resource {
+            original_len,
+            bytes,
+            truncated,
+            ..
+        } = record
+        else {
+            panic!("resource snapshot");
+        };
+        assert_eq!(&bytes[..original_len as usize], b"/root/file-\xff.rs");
+        assert!(!truncated);
+        assert!(
+            super::super::interaction_details::resource_label(original_len, &bytes, truncated)
+                .contains("\\xff")
+        );
+    }
 
     #[test]
     fn qualified_command_metadata_is_static_and_replay_preserves_context() {

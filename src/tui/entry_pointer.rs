@@ -186,7 +186,7 @@ fn dispatch_entries(
             .pointer_presentation()
             .current_allocation(current, serial)
         {
-            super::interaction_context::command(command);
+            super::interaction_context::command(command, entries.root());
             entries.command(command, KeyEvent::new(KeyCode::Null, KeyModifiers::NONE));
         }
         return true;
@@ -197,7 +197,7 @@ fn dispatch_entries(
     if !entries.pointer_rows_ready() || !entries.pointer_presentation().current(current, serial) {
         return true;
     }
-    super::interaction_context::command(command);
+    super::interaction_context::command(command, entries.root());
     entries.pointer_select(
         row,
         TreeViewport {

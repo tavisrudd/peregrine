@@ -4055,6 +4055,9 @@ fn run_core_loop(
                             .accept_snapshot(snapshot)
                     {
                         runtime.frame.input.deferred_command = Some(ViewCommand::InteractionStats);
+                    } else {
+                        runtime.frame.input.snapshot_refresh_pending = false;
+                        runtime.frame.input.interaction_timing.cancel_snapshot();
                     }
                 }
                 interaction_collector::Reply::Dump(json) => {
@@ -4062,7 +4065,10 @@ fn run_core_loop(
                         runtime.navigation.echo(error);
                     }
                 }
-                interaction_collector::Reply::Error(error) => runtime.navigation.echo(error),
+                interaction_collector::Reply::Error(error) => {
+                    runtime.frame.input.snapshot_refresh_pending = false;
+                    runtime.navigation.echo(error);
+                }
             }
             runtime.frame.display.redraw = true;
         }
@@ -4309,7 +4315,8 @@ fn run_core_loop(
             .entries
             .as_ref()
             .is_some_and(entry_view::EntryWindow::selection_pending);
-        let held_input_ready = !launcher_opening
+        let held_input_ready = !runtime.frame.input.snapshot_refresh_pending
+            && !launcher_opening
             && !selection_pending
             && !runtime.frame.display.initial_resource.pending()
             && runtime.navigation.pending_initial_source.is_none()
@@ -5632,6 +5639,9 @@ fn run_core_loop(
                         .input(Instant::now(), Trigger::Wake);
                     continue;
                 }
+                let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
+                    continue;
+                };
                 if event.stamp.as_ref().is_some_and(|stamp| {
                     matches!(
                         stamp.kind,
@@ -5706,6 +5716,9 @@ fn run_core_loop(
                         .input(Instant::now(), Trigger::Wake);
                     continue;
                 }
+                let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
+                    continue;
+                };
                 if event.stamp.as_ref().is_some_and(|stamp| {
                     matches!(
                         stamp.kind,
@@ -6159,7 +6172,14 @@ fn run_core_loop(
                                 && mouse.row as usize >= in_body.y
                                 && (mouse.row as usize) < in_body.y.saturating_add(in_body.height)
                             {
-                                interaction_context::command(command);
+                                frame_state::FrameInput::admit_command_to(
+                                    &mut runtime.frame.input.last_admitted_command,
+                                    command,
+                                );
+                                interaction_context::command(
+                                    command,
+                                    runtime.navigation.telemetry_path(),
+                                );
                                 if let Some(mark) = preview.pointer(
                                     &mut runtime.navigation,
                                     command,
@@ -6180,7 +6200,8 @@ fn run_core_loop(
                                     mouse.row as usize,
                                     mouse.column as usize,
                                 ) {
-                                    interaction_context::command(command);
+                                    runtime.frame.input.admit_command(command);
+                                    interaction_context::command(command, entries.root());
                                     if command == ViewCommand::PreviewOpenPoint
                                         && runtime.navigation.primary.pick_invocation.is_some()
                                     {
@@ -6258,7 +6279,14 @@ fn run_core_loop(
                             None
                         };
                         if let Some(binding) = binding {
-                            interaction_context::command(ViewCommand::SelectAndHideTree);
+                            runtime
+                                .frame
+                                .input
+                                .admit_command(ViewCommand::SelectAndHideTree);
+                            interaction_context::command(
+                                ViewCommand::SelectAndHideTree,
+                                runtime.navigation.telemetry_path(),
+                            );
                             select_input_window(
                                 &mut runtime.frame.selection,
                                 window::MouseTarget::Window(runtime.frame.display.presented.window),
@@ -6602,7 +6630,11 @@ fn run_core_loop(
                     if let Some(key) = original_key {
                         if let Some(command) = runtime.frame.input.keymap.which_key_control(key) {
                             if runtime.frame.display.prefix_menu.command(command) {
-                                interaction_context::command(command);
+                                runtime.frame.input.admit_command(command);
+                                interaction_context::command(
+                                    command,
+                                    runtime.navigation.telemetry_path(),
+                                );
                                 runtime.frame.display.redraw = true;
                                 continue;
                             }
@@ -6642,7 +6674,27 @@ fn run_core_loop(
                     }
                 }
                 if let KeyResolution::Command(command) = resolution {
-                    interaction_context::command(command);
+                    // The asynchronous snapshot reply continues the original
+                    // command; it is not a new admitted interaction.
+                    let snapshot_reply = command == ViewCommand::InteractionStats
+                        && runtime.frame.input.interaction_timing.snapshot_ready;
+                    let repeated = !snapshot_reply && runtime.frame.input.admit_command(command);
+                    if !snapshot_reply {
+                        interaction_context::command(command, runtime.navigation.telemetry_path());
+                    }
+                    if command == ViewCommand::RefreshInteractionStats {
+                        if repeated {
+                            runtime.navigation.recenter_current();
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                        runtime.navigation.app.recenter.reset();
+                        if let Some(tree) = runtime.navigation.app.tree_cache.as_mut() {
+                            tree.recenter.reset();
+                        }
+                        runtime.frame.input.snapshot_refresh_pending = true;
+                        resolution = KeyResolution::Command(ViewCommand::InteractionStats);
+                    }
                 }
                 runtime.frame.input.which_key_visible = false;
                 runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
@@ -7421,13 +7473,15 @@ fn run_core_loop(
                                 &mut runtime.frame.input.interaction_timing.snapshot_ready,
                             )
                         {
-                            runtime
+                            let accepted = runtime
                                 .frame
                                 .input
                                 .interaction_timing
                                 .capture(runtime.frame.display.surface.width);
+                            runtime.frame.input.snapshot_refresh_pending &= accepted;
                             continue;
                         }
+                        runtime.frame.input.snapshot_refresh_pending = false;
                         let session = session_data(
                             &runtime.messages,
                             &runtime.frame.input.keymap,
@@ -7811,7 +7865,14 @@ fn run_core_loop(
                         )
                     });
                     if let Some(link) = hit {
-                        interaction_context::command(ViewCommand::OpenLinkOtherWindow);
+                        runtime
+                            .frame
+                            .input
+                            .admit_command(ViewCommand::OpenLinkOtherWindow);
+                        interaction_context::command(
+                            ViewCommand::OpenLinkOtherWindow,
+                            runtime.navigation.telemetry_path(),
+                        );
                         let origin = runtime
                             .navigation
                             .source_view
@@ -7848,7 +7909,14 @@ fn run_core_loop(
                 (close, clicked)
             };
             if let Some((origin, link, external)) = clicked {
-                interaction_context::command(ViewCommand::MouseFollowLink);
+                runtime
+                    .frame
+                    .input
+                    .admit_command(ViewCommand::MouseFollowLink);
+                interaction_context::command(
+                    ViewCommand::MouseFollowLink,
+                    runtime.navigation.telemetry_path(),
+                );
                 if let Some(job) = activate_source_link(
                     &mut runtime.navigation,
                     &mut runtime.messages,
@@ -7999,7 +8067,8 @@ fn run_core_loop(
             if runtime.frame.input.overlay.is_none() {
                 match runtime.frame.input.keymap.feed_paste() {
                     keymap::Resolution::Command(command) => {
-                        interaction_context::command(command);
+                        runtime.frame.input.admit_command(command);
+                        interaction_context::command(command, runtime.navigation.telemetry_path());
                         let action = runtime
                             .navigation
                             .app
@@ -8094,7 +8163,14 @@ fn run_core_loop(
                         };
                         let command = runtime.frame.input.keymap.mouse_command(area, mouse);
                         if command == Some(ViewCommand::OrgAnchorBacklinks) {
-                            interaction_context::command(ViewCommand::OrgAnchorBacklinks);
+                            runtime
+                                .frame
+                                .input
+                                .admit_command(ViewCommand::OrgAnchorBacklinks);
+                            interaction_context::command(
+                                ViewCommand::OrgAnchorBacklinks,
+                                runtime.navigation.telemetry_path(),
+                            );
                             start_anchor_backlinks(runtime, link);
                             runtime.frame.display.redraw = true;
                             continue;
@@ -8105,7 +8181,14 @@ fn run_core_loop(
                         ) {
                             continue;
                         }
-                        interaction_context::command(command.expect("admitted link command"));
+                        runtime
+                            .frame
+                            .input
+                            .admit_command(command.expect("admitted link command"));
+                        interaction_context::command(
+                            command.expect("admitted link command"),
+                            runtime.navigation.telemetry_path(),
+                        );
                         let activation = LinkActivation {
                             link: link.target,
                             prepared_offset: link.prepared_offset,

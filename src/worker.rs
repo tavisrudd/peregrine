@@ -36,6 +36,7 @@ struct JobControl {
     cancelled: AtomicBool,
     generation: u64,
     deadline: Option<Instant>,
+    initiating_context: Option<crate::event_trace::Context>,
 }
 
 impl JobControl {
@@ -44,6 +45,7 @@ impl JobControl {
             cancelled: AtomicBool::new(false),
             generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
             deadline: Some(Instant::now() + limit),
+            initiating_context: crate::event_trace::current(),
         })
     }
 
@@ -681,6 +683,10 @@ pub(crate) struct WorkerJob<T> {
 }
 
 impl<T: Send + 'static> WorkerJob<T> {
+    pub(crate) fn initiating_context(&self) -> Option<crate::event_trace::Context> {
+        self.control.initiating_context
+    }
+
     #[cfg(test)]
     pub(crate) fn expired_for_test() -> (Self, Sender<Result<T, String>>) {
         let (send, result) = mpsc::channel();
@@ -691,6 +697,7 @@ impl<T: Send + 'static> WorkerJob<T> {
                     cancelled: AtomicBool::new(false),
                     generation: 0,
                     deadline: Some(Instant::now() - DEADLINE_GRACE),
+                    initiating_context: None,
                 }),
                 label: "Source preview",
             },
@@ -752,6 +759,7 @@ impl<T: Send + 'static> WorkerJob<T> {
             cancelled: AtomicBool::new(false),
             generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
             deadline: None,
+            initiating_context: crate::event_trace::current(),
         });
         Self::spawn_control(label, control, work)
     }
@@ -1131,6 +1139,7 @@ mod tests {
             cancelled: AtomicBool::new(false),
             generation: 0,
             deadline: Some(Instant::now() - DEADLINE_GRACE),
+            initiating_context: None,
         })
     }
 

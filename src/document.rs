@@ -41,6 +41,9 @@ pub(crate) enum LiteralKind {
     /// `~`, `_`, `*`) that Markdown leaves as text, and the delimiters of
     /// emphasis that Org cannot express.
     Text,
+    /// An unframed preformatted row: preserve spaces and use the allocated
+    /// width rather than paragraph fill. The span stays within one line.
+    Line,
     /// A `|` inside a Markdown link destination in a table row. It is no
     /// cell boundary, and the link around it stays a link: it hides no
     /// object and shows nothing of its own.

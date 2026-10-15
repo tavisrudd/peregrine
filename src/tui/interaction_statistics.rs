@@ -5,7 +5,7 @@ use crate::mode::SourceFace;
 use crate::org_node::{write_document, OrgBlock, OrgNode, OrgText, Spacing, StyledLine};
 use serde::Serialize;
 use serde_json::json;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
@@ -310,27 +310,29 @@ impl Statistics {
 
     #[cfg(test)]
     pub(crate) fn snapshot(&self, width: usize) -> Snapshot {
-        self.snapshot_details(width, Vec::new())
+        self.snapshot_details(width, Vec::new(), &HashMap::new())
     }
 
     /// Formatting is explicit and cold. The resulting buffer never refreshes itself.
-    pub(super) fn snapshot_details(&self, width: usize, details: Vec<OrgNode>) -> Snapshot {
+    pub(super) fn snapshot_details(
+        &self,
+        width: usize,
+        details: Vec<OrgNode>,
+        commands: &HashMap<crate::event_trace::EventId, String>,
+    ) -> Snapshot {
+        let groups = distribution_groups(&self.recent, commands);
         let mut overview = OrgNode::new(None, "Interaction latency");
-        overview.body.push(OrgBlock::Paragraph(vec![
-            "Frozen snapshot. Start: application-observed event origin; end: completed-result frame flush. Hardware keypress, display paint and SSH arrival are excluded.".into(),
-        ]));
         overview.body.push(OrgBlock::Paragraph(vec![format!(
-            "Lifetime records: {}. Recent records: {}. Recent ordinals: {}–{}.",
-            self.version,
+            "Recent completed results · {} presented / {} records · Snapshot #{} · origin → flush.",
+            groups[0].values.len(),
             self.recent.len(),
-            if self.recent.is_empty() {
-                0
-            } else {
-                self.version - self.recent.len() as u64 + 1
-            },
-            self.version,
+            self.version
         )
         .into()]));
+        overview.body.push(OrgBlock::StyledLiteral(summary_rows(
+            &groups,
+            width.saturating_sub(6),
+        )));
 
         let mut counts = OrgNode::new(None, "Lifetime outcomes");
         let mut table: Vec<Vec<OrgText>> = vec![vec!["Outcome".into(), "Count".into()]];
@@ -354,79 +356,41 @@ impl Statistics {
         }
         origins.body.push(OrgBlock::Table(table));
 
-        let mut percentiles = OrgNode::new(None, "Recent presented timings");
-        percentiles.body.push(OrgBlock::Paragraph(vec![
-            "Exact nearest-rank percentiles over retained presented records. Other lifecycle outcomes are excluded.".into(),
-        ]));
-        let mut values: Vec<u64> = self
-            .recent
-            .iter()
-            .filter(|sample| sample.outcome == Outcome::Presented)
-            .map(|sample| sample.elapsed_us)
-            .collect();
-        values.sort_unstable();
-        let mut table: Vec<Vec<OrgText>> = vec![vec!["Metric".into(), "Latency".into()]];
-        for (name, numerator, denominator) in [
-            ("Min", 0, 1),
-            ("p50", 50, 100),
-            ("p75", 75, 100),
-            ("p95", 95, 100),
-            ("p99", 99, 100),
-            ("Max", 1, 1),
-        ] {
-            table.push(vec![
-                name.into(),
-                quantile(&values, numerator, denominator)
-                    .map_or_else(|| "—".to_owned(), format_us)
-                    .into(),
-            ]);
+        let mut distributions = OrgNode::new(None, "Latency breakdowns");
+        let minimum = 4; // Distribution axes retain values below the timeline floor.
+        let maximum = groups[0].values.last().copied().unwrap_or(1);
+        let maximum = if maximum >= 33_333 {
+            maximum
+        } else if maximum >= TIMELINE_FRAME_US {
+            35_000
+        } else {
+            17_500
+        };
+        for (index, group) in chart_groups(&groups).iter().enumerate() {
+            if group.values.is_empty() {
+                continue;
+            }
+            let mut lines = vec![chart_line(group.name.clone(), faces::STATS_MIXED, &[])];
+            lines.extend(distribution_lines(
+                group,
+                width.saturating_sub(12).max(1),
+                minimum,
+                maximum,
+            ));
+            let block = OrgBlock::StyledLiteral(lines);
+            if index == 0 {
+                overview.body.push(block);
+            } else {
+                distributions.body.push(block);
+            }
         }
-        percentiles.body.push(OrgBlock::Paragraph(vec![format!(
-            "Presented records: {}.",
-            values.len()
-        )
-        .into()]));
-        percentiles.body.push(OrgBlock::Table(table));
-
-        // Labels, the count suffix and the rendered example box consume cells
-        // outside the bar. Derive their budget even for extreme lifetime values.
-        let label_width = self
-            .presented
-            .iter()
-            .enumerate()
-            .filter(|(_, count)| **count != 0)
-            .map(|(index, _)| {
-                unicode_width::UnicodeWidthStr::width(histogram_label(index).as_str())
-            })
-            .max()
-            .unwrap_or(0)
-            .max(10);
-        let count_width = self
-            .presented
-            .iter()
-            .copied()
-            .max()
-            .unwrap_or(0)
-            .to_string()
-            .len();
-        let columns = width
-            .saturating_sub(label_width + count_width + 12)
-            .clamp(1, 100);
-        let mut distribution = OrgNode::new(None, "Presented distribution");
-        distribution.body.push(OrgBlock::Paragraph(vec![
-            "Lifetime presented latency: doubling buckets; bar length log₂(count + 1). Reference intervals: 120 FPS ≈ 8.33 ms; 60 FPS ≈ 16.67 ms; 30 FPS ≈ 33.33 ms.".into(),
-        ]));
-        distribution
-            .body
-            .push(OrgBlock::Example(histogram(&self.presented, columns)));
 
         let mut recent = OrgNode::new(None, "Recent presented timeline");
         recent.body.push(OrgBlock::Paragraph(vec![format!(
-            "Above 50 ms: {} recent presented results, pinned to the top row. Exact latencies remain in percentiles and event details when retained.", self.plot_overflow()
-        ).into()]));
-        recent.body.push(OrgBlock::Paragraph(vec![
-            "Presented events by ordinal; gaps retain other outcomes. Height shows latency on a fixed log scale, 4 µs–50 ms (clamped). Color identifies event type. Each Braille cell uses its dominant type; equal leaders use Mixed. Dots retain density; green background shades show rolling p50/p75/p95 bands; ┄ marks 60 FPS.".into(),
-        ]));
+            "Event color · rolling percentile bands · ┄ 60 FPS · Above 50 ms: {} (clamped).",
+            self.plot_overflow()
+        )
+        .into()]));
         let plot = TimelinePlot::new(
             &self.recent,
             self.version,
@@ -434,7 +398,7 @@ impl Statistics {
         );
         recent
             .body
-            .push(OrgBlock::StyledExample(origin_legend(&self.recent, &plot)));
+            .push(OrgBlock::StyledLiteral(origin_legend(&self.recent, &plot)));
         if self
             .recent
             .iter()
@@ -442,22 +406,32 @@ impl Statistics {
         {
             recent
                 .body
-                .push(OrgBlock::StyledExample(plot.styled_lines()));
+                .push(OrgBlock::StyledLiteral(plot.styled_lines()));
         } else {
             recent.body.push(OrgBlock::Example(vec![
                 "No recent presented interactions.".to_owned()
             ]));
         }
+        let mut caveats = OrgNode::new(None, "Details");
+        caveats.body.push(OrgBlock::Paragraph(vec![format!(
+            "Frozen snapshot; {} lifetime records. Summary and distributions use the same retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event; missing metadata is Unknown. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unknown is always separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: ordinal gaps retain other outcomes; latency is log-scaled from 45 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
+        ).into()]));
+        let mut command_names = OrgNode::new(None, "Command names");
+        for (index, group) in groups.iter().filter(|group| group.command).enumerate() {
+            command_names.body.push(OrgBlock::Paragraph(vec![format!(
+                "C{} {}",
+                index + 1,
+                group.name
+            )
+            .into()]));
+        }
+        caveats.children = vec![counts, origins, command_names];
+        overview.children.push(recent);
+        let mut nodes = vec![overview, distributions, caveats];
+        nodes.extend(details);
         Snapshot {
             version: self.version,
-            projection: write_document(
-                "",
-                [overview, recent, counts, origins, percentiles, distribution]
-                    .into_iter()
-                    .chain(details),
-                8192,
-                Spacing::Blank,
-            ),
+            projection: write_document("", nodes, 8192, Spacing::Blank),
         }
     }
 }
@@ -484,35 +458,574 @@ pub(super) fn format_us(us: u64) -> String {
     }
 }
 
-fn histogram_label(index: usize) -> String {
-    if index == 0 {
-        "0 µs".to_owned()
+struct Distribution {
+    name: String,
+    kind: Option<Kind>,
+    command: bool,
+    unknown: bool,
+    values: Vec<u64>,
+}
+
+fn distribution_groups(
+    samples: &VecDeque<Sample>,
+    commands: &HashMap<crate::event_trace::EventId, String>,
+) -> Vec<Distribution> {
+    let mut groups = vec![Distribution {
+        name: "All interactions".into(),
+        kind: None,
+        command: false,
+        unknown: false,
+        values: Vec::new(),
+    }];
+    let mut by_command = BTreeMap::<Option<String>, Vec<u64>>::new();
+    for sample in samples
+        .iter()
+        .filter(|sample| sample.outcome == Outcome::Presented)
+    {
+        groups[0].values.push(sample.elapsed_us);
+        by_command
+            .entry(sample.event_id.and_then(|id| commands.get(&id)).cloned())
+            .or_default()
+            .push(sample.elapsed_us);
+    }
+    for kind in Kind::ALL {
+        let values: Vec<_> = samples
+            .iter()
+            .filter(|sample| sample.outcome == Outcome::Presented && sample.kind == kind)
+            .map(|sample| sample.elapsed_us)
+            .collect();
+        if !values.is_empty() {
+            groups.push(Distribution {
+                name: kind.name().into(),
+                kind: Some(kind),
+                command: false,
+                unknown: false,
+                values,
+            });
+        }
+    }
+    let mut command_groups: Vec<_> = by_command
+        .into_iter()
+        .map(|(name, values)| Distribution {
+            unknown: name.is_none(),
+            name: name.unwrap_or_else(|| "Unknown".into()),
+            kind: None,
+            command: true,
+            values,
+        })
+        .collect();
+    for group in &mut groups {
+        group.values.sort_unstable();
+    }
+    for group in &mut command_groups {
+        group.values.sort_unstable();
+    }
+    command_groups.sort_by(|left, right| {
+        quantile(&right.values, 99, 100)
+            .cmp(&quantile(&left.values, 99, 100))
+            .then_with(|| left.name.cmp(&right.name))
+    });
+    groups.extend(command_groups);
+    groups
+}
+
+fn chart_groups(groups: &[Distribution]) -> Vec<Distribution> {
+    let mut charts = Vec::new();
+    let mut named = 0;
+    let mut others = Vec::new();
+    for group in groups {
+        if !group.command || group.unknown || named < 12 {
+            if group.command && !group.unknown {
+                named += 1;
+            }
+            charts.push(Distribution {
+                name: group.name.clone(),
+                kind: group.kind,
+                command: group.command,
+                unknown: group.unknown,
+                values: group.values.clone(),
+            });
+        } else {
+            others.extend_from_slice(&group.values);
+        }
+    }
+    if !others.is_empty() {
+        others.sort_unstable();
+        charts.push(Distribution {
+            name: "Other commands".into(),
+            kind: None,
+            command: true,
+            unknown: false,
+            values: others,
+        });
+    }
+    charts
+}
+
+fn compact_us(us: u64) -> String {
+    if us < 1000 {
+        format!("{us}µs")
+    } else if us < 9_950 {
+        format!("{:.1}ms", us as f64 / 1000.0)
+    } else if us < 1_000_000 {
+        format!("{}ms", us / 1000)
+    } else if us < 10_000_000 {
+        format!("{:.1}s", us as f64 / 1_000_000.0)
+    } else if us < 10_000_000_000 {
+        format!("{}s", us / 1_000_000)
     } else {
-        format_us(1u64 << (index - 1))
+        format!("{:.0e}s", us as f64 / 1_000_000.0)
     }
 }
 
-fn histogram(counts: &[u64; BUCKETS], columns: usize) -> Vec<String> {
-    let maximum = counts.iter().copied().max().unwrap_or(0);
-    if maximum == 0 {
-        return vec!["No presented interactions recorded.".to_owned()];
+fn clipped_label(text: &str, width: usize) -> String {
+    if unicode_width::UnicodeWidthStr::width(text) <= width {
+        return text.to_owned();
     }
-    let scale = (maximum as f64 + 1.0).log2();
-    counts
+    let mut out = String::new();
+    let mut cells = 0;
+    for c in text.chars() {
+        let next = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+        if cells + next + 1 > width {
+            break;
+        }
+        out.push(c);
+        cells += next;
+    }
+    out.push('…');
+    out
+}
+
+fn summary_rows(groups: &[Distribution], width: usize) -> Vec<StyledLine> {
+    let count_width = groups
         .iter()
-        .enumerate()
-        .filter(|(_, count)| **count != 0)
-        .map(|(index, count)| {
-            let label = histogram_label(index);
-            let length =
-                (((*count as f64 + 1.0).log2() / scale * columns as f64).round() as usize).max(1);
-            format!("{label:>10} │{} {count}", "█".repeat(length))
+        .map(|group| group.values.len().to_string().len())
+        .max()
+        .unwrap_or(1)
+        .max(5);
+    let value_width = groups
+        .iter()
+        .flat_map(|group| {
+            [(0, 1), (50, 100), (75, 100), (95, 100), (99, 100), (1, 1)]
+                .into_iter()
+                .filter_map(|(n, d)| quantile(&group.values, n, d))
         })
-        .collect()
+        .map(|value| compact_us(value).chars().count())
+        .max()
+        .unwrap_or(3)
+        .max(5);
+    let label_width = width
+        .saturating_sub(count_width + 6 * value_width + 7)
+        .clamp(1, 32);
+    let padded_label = |label: &str| {
+        format!(
+            "{}{}",
+            label,
+            " ".repeat(label_width.saturating_sub(unicode_width::UnicodeWidthStr::width(label)))
+        )
+    };
+    let header=format!("{} {:>count_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$}",padded_label("Group"),"Count","min","p50","p75","p95","p99","max");
+    let mut rows = vec![StyledLine {
+        faces: vec![SourceFace {
+            start: 0,
+            end: header.len(),
+            face: faces::STATS_TABLE_HEADER,
+            background: None,
+        }],
+        text: header,
+    }];
+    let mut command_index = 0;
+    for group in groups {
+        let (label, face) = if group.command {
+            command_index += 1;
+            let id = format!("C{command_index}");
+            let indent = 2.min(label_width.saturating_sub(id.len()));
+            let remaining = label_width.saturating_sub(indent + id.len());
+            let label = if remaining >= 2 {
+                format!(
+                    "{}{} {}",
+                    " ".repeat(indent),
+                    id,
+                    clipped_label(&group.name, remaining - 1)
+                )
+            } else {
+                format!("{}{}", " ".repeat(indent), id)
+            };
+            (label, faces::STATS_TABLE_COMMAND)
+        } else if group.kind.is_some() {
+            let indent = usize::from(label_width > 1);
+            (
+                format!(
+                    "{}{}",
+                    " ".repeat(indent),
+                    clipped_label(&group.name, label_width - indent)
+                ),
+                faces::STATS_TABLE_EVENT,
+            )
+        } else {
+            (
+                clipped_label(&group.name, label_width),
+                faces::STATS_TABLE_AGGREGATE,
+            )
+        };
+        let mut text = format!(
+            "{} {:>count_width$}",
+            padded_label(&label),
+            group.values.len()
+        );
+        let mut units = Vec::new();
+        for (numerator, denominator) in [(0, 1), (50, 100), (75, 100), (95, 100), (99, 100), (1, 1)]
+        {
+            let elapsed = quantile(&group.values, numerator, denominator);
+            let value = elapsed.map_or_else(|| "—".into(), compact_us);
+            text.push(' ');
+            text.push_str(&format!("{value:>value_width$}"));
+            let unit = value
+                .strip_suffix("µs")
+                .map(|_| "µs")
+                .or_else(|| value.strip_suffix("ms").map(|_| "ms"))
+                .or_else(|| value.strip_suffix('s').map(|_| "s"));
+            if let Some(unit) = unit {
+                let number_face = elapsed.map_or(face, faces::stats_table_duration);
+                units.push((
+                    text.len() - value.len(),
+                    text.len() - unit.len(),
+                    text.len(),
+                    number_face,
+                    if unit == "µs" {
+                        faces::STATS_TABLE_MICROSECONDS
+                    } else {
+                        faces::STATS_SUMMARY
+                    },
+                ));
+            }
+        }
+        // Typed disjoint byte spans retain bright values and grey suffixes.
+        let mut spans = Vec::new();
+        let mut at = 0;
+        for (number_start, unit_start, end, number_face, unit_face) in units {
+            if at < number_start {
+                spans.push(SourceFace {
+                    start: at,
+                    end: number_start,
+                    face,
+                    background: None,
+                });
+            }
+            spans.push(SourceFace {
+                start: number_start,
+                end: unit_start,
+                face: number_face,
+                background: None,
+            });
+            spans.push(SourceFace {
+                start: unit_start,
+                end,
+                face: unit_face,
+                background: None,
+            });
+            at = end;
+        }
+        if at < text.len() {
+            spans.push(SourceFace {
+                start: at,
+                end: text.len(),
+                face,
+                background: None,
+            });
+        }
+        rows.push(StyledLine { text, faces: spans });
+    }
+    rows
+}
+
+type MarkerRow = (Vec<char>, Vec<(usize, usize, FaceId)>);
+
+fn chart_line(text: String, default: FaceId, overrides: &[(usize, usize, FaceId)]) -> StyledLine {
+    let mut colors = vec![default; text.chars().count()];
+    for (start, end, face) in overrides {
+        let end = (*end).min(colors.len());
+        let start = (*start).min(end);
+        colors[start..end].fill(*face);
+    }
+    let mut spans: Vec<SourceFace> = Vec::new();
+    for ((offset, c), face) in text.char_indices().zip(colors) {
+        if let Some(previous) = spans.last_mut().filter(|span| span.face == face) {
+            previous.end = offset + c.len_utf8();
+        } else {
+            spans.push(SourceFace {
+                start: offset,
+                end: offset + c.len_utf8(),
+                face,
+                background: None,
+            });
+        }
+    }
+    StyledLine { text, faces: spans }
+}
+
+/// ASG's distribution layout: logarithmic count bars over logarithmic latency,
+/// hanging frame wick, baseline percentile crosses and dropdown labels.
+fn distribution_lines(
+    group: &Distribution,
+    columns: usize,
+    minimum: u64,
+    maximum: u64,
+) -> Vec<StyledLine> {
+    let columns = columns.max(1);
+    let low = (minimum.max(1) as f64).log10();
+    let range = ((maximum.max(minimum.saturating_add(1)) as f64).log10() - low).max(f64::EPSILON);
+    let column = |us: u64| {
+        (((us.max(1) as f64).log10() - low) / range * (columns - 1) as f64)
+            .round()
+            .clamp(0.0, (columns - 1) as f64) as usize
+    };
+    let mut buckets = vec![0u64; columns];
+    for value in &group.values {
+        buckets[column(*value)] += 1;
+    }
+    let decades = ((buckets.iter().copied().max().unwrap_or(0) as f64 + 1.0)
+        .log10()
+        .ceil() as usize)
+        .max(2);
+    let blocks = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    let mut grid = vec![vec![' '; columns]; decades];
+    for (x, count) in buckets.iter().enumerate() {
+        let height = (*count as f64 + 1.0).log10();
+        let full = height.floor() as usize;
+        for y in 0..full.min(decades) {
+            grid[decades - 1 - y][x] = '█';
+        }
+        if full < decades {
+            grid[decades - 1 - full][x] = blocks[((height.fract() * 8.0).round() as usize).min(8)];
+        }
+    }
+    let frames: Vec<_> = [
+        (TIMELINE_FRAME_US, "60fps", faces::STATS_GUIDE),
+        (33_333, "30fps", faces::STATS_30FPS),
+    ]
+    .into_iter()
+    .filter(|(value, _, _)| *value <= maximum)
+    .map(|(value, label, face)| (column(value), label, face))
+    .collect();
+    for (x, _, _) in &frames {
+        for row in &mut grid {
+            if row[*x] == ' ' {
+                row[*x] = '┊';
+            }
+        }
+    }
+    let labels: Vec<_> = (1..=decades)
+        .rev()
+        .map(|power| {
+            let count = 10u64.pow(power as u32);
+            if count >= 1000 {
+                format!("{}k", count / 1000)
+            } else {
+                count.to_string()
+            }
+        })
+        .collect();
+    let label_width = labels.iter().map(String::len).max().unwrap_or(1);
+    let prefix = label_width + 2;
+    let face = faces::STATS_DISTRIBUTION;
+    let mut output = Vec::new();
+    let summary = format!(
+        "cnt:{} min:{} p50:{} p75:{} p95:{} p99:{} max:{}",
+        group.values.len(),
+        compact_us(group.values[0]),
+        compact_us(quantile(&group.values, 50, 100).unwrap()),
+        compact_us(quantile(&group.values, 75, 100).unwrap()),
+        compact_us(quantile(&group.values, 95, 100).unwrap()),
+        compact_us(quantile(&group.values, 99, 100).unwrap()),
+        compact_us(*group.values.last().unwrap())
+    );
+    // Split only the small summary when necessary; never wrap the chart grid.
+    let budget = columns + prefix;
+    let mut line = String::new();
+    for token in summary.split_whitespace() {
+        if !line.is_empty() && line.chars().count() + token.chars().count() + 1 > budget {
+            output.push(chart_line(
+                std::mem::take(&mut line),
+                faces::STATS_SUMMARY,
+                &[],
+            ));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(token);
+    }
+    if !line.is_empty() {
+        output.push(chart_line(line, faces::STATS_SUMMARY, &[]));
+    }
+    let mut top_rows: Vec<MarkerRow> = Vec::new();
+    for (x, label, face) in &frames {
+        let length = label.len().min(columns);
+        let start = (*x).min(columns - length);
+        let target = top_rows
+            .iter()
+            .position(|(row, _)| {
+                row[start.saturating_sub(1)..(start + length + 1).min(columns)]
+                    .iter()
+                    .all(|c| *c == ' ')
+            })
+            .unwrap_or_else(|| {
+                top_rows.push((vec![' '; columns], Vec::new()));
+                top_rows.len() - 1
+            });
+        for (i, c) in label.chars().take(length).enumerate() {
+            top_rows[target].0[start + i] = c;
+        }
+        top_rows[target]
+            .1
+            .push((prefix + start, prefix + start + length, *face));
+    }
+    for (row, overrides) in top_rows {
+        output.push(chart_line(
+            format!(
+                "{}{}",
+                " ".repeat(prefix),
+                row.iter().collect::<String>().trim_end()
+            ),
+            faces::STATS_AXIS,
+            &overrides,
+        ));
+    }
+    for (label, row) in labels.iter().zip(grid) {
+        let mut overrides = Vec::new();
+        for (x, c) in row.iter().enumerate() {
+            let ink = if *c == '┊' {
+                frames
+                    .iter()
+                    .find(|(col, _, _)| *col == x)
+                    .map_or(faces::STATS_GUIDE, |(_, _, face)| *face)
+            } else {
+                face
+            };
+            if *c != ' ' {
+                overrides.push((prefix + x, prefix + x + 1, ink));
+            }
+        }
+        output.push(chart_line(
+            format!("{label:>label_width$} │{}", row.iter().collect::<String>()),
+            faces::STATS_AXIS,
+            &overrides,
+        ));
+    }
+    let mut baseline = vec!['─'; columns];
+    let mut ticks = vec![' '; columns];
+    let mut occupied = vec![false; columns];
+    let mut decade = 1u64;
+    while decade <= maximum {
+        for value in [decade, decade.saturating_mul(5)] {
+            if value < minimum || value > maximum || value < 10 {
+                continue;
+            }
+            let x = column(value);
+            let label = if value < 1000 {
+                format!("{value}µs")
+            } else if value < 1_000_000 {
+                format!("{}ms", value / 1000)
+            } else {
+                format!("{}s", value / 1_000_000)
+            };
+            let length = label.chars().count();
+            baseline[x] = '┬';
+            if x + length <= columns && !occupied[x..x + length].iter().any(|v| *v) {
+                for (i, c) in label.chars().enumerate() {
+                    ticks[x + i] = c;
+                    occupied[x + i] = true;
+                }
+                if x + length < columns {
+                    occupied[x + length] = true;
+                }
+            }
+        }
+        let Some(next) = decade.checked_mul(10) else {
+            break;
+        };
+        decade = next;
+    }
+    let mut markers: Vec<(usize, &str, FaceId)> = Vec::new();
+    for (numerator, label, face) in [
+        (50, "p50", faces::STATS_P50_MARKER),
+        (75, "p75", faces::STATS_P75_MARKER),
+        (95, "p95", faces::STATS_P95_MARKER),
+    ] {
+        let x = column(quantile(&group.values, numerator, 100).unwrap());
+        // ASG retains the first marker at each column; numerical summaries
+        // keep every percentile even when their dropdowns coincide.
+        if !markers.iter().any(|(column, _, _)| *column == x) {
+            markers.push((x, label, face));
+        }
+    }
+    let mut baseline_faces = Vec::new();
+    let mut tick_faces = Vec::new();
+    for (x, _, face) in &markers {
+        baseline[*x] = '┼';
+        baseline_faces.push((prefix + *x, prefix + *x + 1, *face));
+        if ticks[*x] == ' ' {
+            ticks[*x] = '┊';
+            tick_faces.push((prefix + *x, prefix + *x + 1, *face));
+        }
+    }
+    output.push(chart_line(
+        format!(
+            "{}└{}",
+            " ".repeat(label_width + 1),
+            baseline.iter().collect::<String>()
+        ),
+        faces::STATS_AXIS,
+        &baseline_faces,
+    ));
+    output.push(chart_line(
+        format!(
+            "{}{}",
+            " ".repeat(prefix),
+            ticks.iter().collect::<String>().trim_end()
+        ),
+        faces::STATS_AXIS,
+        &tick_faces,
+    ));
+    let mut marker_rows: Vec<MarkerRow> = Vec::new();
+    for (x, label, face) in markers {
+        let length = label.len().min(columns);
+        let start = x.min(columns - length);
+        let target = marker_rows
+            .iter()
+            .position(|(row, _)| {
+                row[start.saturating_sub(1)..(start + length + 1).min(columns)]
+                    .iter()
+                    .all(|c| *c == ' ')
+            })
+            .unwrap_or_else(|| {
+                marker_rows.push((vec![' '; columns], Vec::new()));
+                marker_rows.len() - 1
+            });
+        for (i, c) in label.chars().take(length).enumerate() {
+            marker_rows[target].0[start + i] = c;
+        }
+        marker_rows[target]
+            .1
+            .push((prefix + start, prefix + start + length, face));
+    }
+    for (row, overrides) in marker_rows {
+        output.push(chart_line(
+            format!(
+                "{}{}",
+                " ".repeat(prefix),
+                row.iter().collect::<String>().trim_end()
+            ),
+            faces::STATS_AXIS,
+            &overrides,
+        ));
+    }
+    output
 }
 
 const TIMELINE_ROWS: usize = 16;
-const TIMELINE_FLOOR_US: u64 = 4;
+const TIMELINE_FLOOR_US: u64 = 45;
 const TIMELINE_CEILING_US: u64 = 50_000;
 const TIMELINE_FRAME_US: u64 = 16_667;
 
@@ -626,9 +1139,7 @@ impl TimelinePlot {
     pub(super) fn lines(&self) -> Vec<String> {
         let mut labels = vec![String::new(); TIMELINE_ROWS];
         for (us, label) in [
-            (4, "4 µs"),
-            (10, "10 µs"),
-            (50, "50 µs"),
+            (TIMELINE_FLOOR_US, "45 µs"),
             (100, "100 µs"),
             (1000, "1 ms"),
             (10_000, "10 ms"),
@@ -821,6 +1332,312 @@ mod tests {
     }
 
     #[test]
+    fn grouped_distributions_share_retained_presented_population_and_exact_commands() {
+        let samples = VecDeque::from([
+            Sample {
+                event_id: Some(crate::event_trace::EventId(1)),
+                kind: Kind::Key,
+                elapsed_us: 10,
+                first_response_us: None,
+                outcome: Outcome::Presented,
+            },
+            Sample {
+                event_id: Some(crate::event_trace::EventId(2)),
+                kind: Kind::Mouse,
+                elapsed_us: 200,
+                first_response_us: None,
+                outcome: Outcome::Presented,
+            },
+            Sample {
+                event_id: Some(crate::event_trace::EventId(3)),
+                kind: Kind::Key,
+                elapsed_us: 9000,
+                first_response_us: None,
+                outcome: Outcome::Coalesced,
+            },
+        ]);
+        let commands = HashMap::from([
+            (crate::event_trace::EventId(1), "core/forward-char".into()),
+            (crate::event_trace::EventId(3), "core/unrelated".into()),
+        ]);
+        let groups = distribution_groups(&samples, &commands);
+        assert_eq!(groups[0].values, vec![10, 200]);
+        assert_eq!(
+            groups
+                .iter()
+                .filter(|g| g.kind.is_some())
+                .map(|g| g.values.len())
+                .sum::<usize>(),
+            2
+        );
+        assert_eq!(
+            groups
+                .iter()
+                .filter(|g| g.command)
+                .map(|g| g.values.len())
+                .sum::<usize>(),
+            2
+        );
+        assert_eq!(
+            groups.iter().find(|g| g.name == "Unknown").unwrap().values,
+            vec![200]
+        );
+        assert!(!groups.iter().any(|g| g.name == "core/unrelated"));
+    }
+
+    #[test]
+    fn rare_slow_command_keeps_chart_and_other_commands_preserves_population() {
+        let mut groups = vec![Distribution {
+            name: "All".into(),
+            kind: None,
+            command: false,
+            unknown: false,
+            values: vec![1; 20],
+        }];
+        for i in 0..20 {
+            groups.push(Distribution {
+                name: format!("command-{i}"),
+                kind: None,
+                command: true,
+                unknown: false,
+                values: vec![20 - i],
+            });
+        }
+        groups.push(Distribution {
+            name: "Unknown".into(),
+            kind: None,
+            command: true,
+            unknown: true,
+            values: vec![4],
+        });
+        let charts = chart_groups(&groups);
+        assert!(charts.iter().any(|g| g.name == "command-0"));
+        assert!(charts.iter().any(|g| g.name == "Unknown"));
+        assert_eq!(
+            charts
+                .iter()
+                .filter(|g| g.command)
+                .map(|g| g.values.len())
+                .sum::<usize>(),
+            21
+        );
+        assert_eq!(
+            charts
+                .iter()
+                .find(|g| g.name == "Other commands")
+                .unwrap()
+                .values
+                .len(),
+            8
+        );
+        assert_eq!(summary_rows(&groups, 48).len(), groups.len() + 1);
+    }
+
+    #[test]
+    fn summary_table_uses_compact_greyscale_values_and_separate_unicode_unit_faces() {
+        let groups = [
+            Distribution {
+                name: "All interactions".into(),
+                kind: None,
+                command: false,
+                unknown: false,
+                values: vec![10, 1000, 1_000_000],
+            },
+            Distribution {
+                name: "Key".into(),
+                kind: Some(Kind::Key),
+                command: false,
+                unknown: false,
+                values: vec![10, 1000, 1_000_000],
+            },
+            Distribution {
+                name: "ext/δ-source-lookup".into(),
+                kind: None,
+                command: true,
+                unknown: false,
+                values: vec![10, 1000, 1_000_000],
+            },
+        ];
+        for width in [54usize, 100, 200] {
+            let rows = summary_rows(&groups, width - 6);
+            assert_eq!(rows[0].faces.len(), 1);
+            assert_eq!(rows[0].faces[0].face, faces::STATS_TABLE_HEADER);
+            assert!(rows
+                .iter()
+                .all(|row| unicode_width::UnicodeWidthStr::width(row.text.as_str()) <= width - 6));
+            assert!(
+                unicode_width::UnicodeWidthStr::width(rows[0].text.as_str()) <= 74,
+                "wide tables must stay compact"
+            );
+            assert!(rows[1].text.starts_with("All"));
+            assert!(rows[2].text.starts_with(" Key"));
+            assert!(rows[3].text.starts_with("  C1"));
+            for (row, face) in rows.iter().skip(1).zip([
+                faces::STATS_TABLE_AGGREGATE,
+                faces::STATS_TABLE_EVENT,
+                faces::STATS_TABLE_COMMAND,
+            ]) {
+                let mut end = 0;
+                for span in &row.faces {
+                    assert_eq!(span.start, end);
+                    assert!(
+                        row.text.is_char_boundary(span.start)
+                            && row.text.is_char_boundary(span.end)
+                    );
+                    let text = &row.text[span.start..span.end];
+                    if span.face == faces::STATS_SUMMARY {
+                        assert!(matches!(text, "ms" | "s"), "unexpected dim field {text:?}");
+                    } else if span.face == faces::STATS_TABLE_MICROSECONDS {
+                        assert_eq!(text, "µs");
+                    } else if faces::STATS_TABLE_LATENCY
+                        .iter()
+                        .any(|(_, face)| *face == span.face)
+                    {
+                        assert!(text.parse::<f64>().is_ok(), "non-numeric duration {text:?}");
+                    } else {
+                        assert_eq!(span.face, face);
+                    }
+                    assert!(span.background.is_none());
+                    end = span.end;
+                }
+                assert_eq!(end, row.text.len());
+            }
+            let projection = crate::org_node::write_blocks(&[OrgBlock::StyledLiteral(rows)], 100);
+            crate::document::validate_appearance(&projection, &projection.appearance).unwrap();
+        }
+    }
+
+    #[test]
+    fn summary_table_colors_exact_budget_boundaries_and_keeps_units_grey() {
+        let distinct: std::collections::HashSet<_> = (0..=33_000)
+            .step_by(25)
+            .map(faces::stats_table_duration)
+            .collect();
+        assert_eq!(
+            distinct.len(),
+            32,
+            "latencies must use the complete gradient"
+        );
+        for (us, expected) in [
+            (0, faces::STATS_TABLE_FAST_00),
+            (45, faces::STATS_TABLE_FAST_00),
+            (7999, faces::STATS_TABLE_FAST_15),
+            (8000, faces::STATS_TABLE_OVER_BUDGET),
+            (8001, faces::STATS_TABLE_OVER_BUDGET),
+            (33_000, faces::STATS_TABLE_OVER_FRAME),
+            (1_000_000, faces::STATS_TABLE_OVER_FRAME),
+        ] {
+            let groups = [Distribution {
+                name: "All interactions".into(),
+                kind: None,
+                command: false,
+                unknown: false,
+                values: vec![us],
+            }];
+            let rows = summary_rows(&groups, 94);
+            let row = &rows[1];
+            let value = compact_us(us);
+            let unit = if us < 1000 {
+                "µs"
+            } else if us < 1_000_000 {
+                "ms"
+            } else {
+                "s"
+            };
+            for (start, _) in row.text.match_indices(&value) {
+                let numeric = row.faces.iter().find(|span| span.start == start).unwrap();
+                assert_eq!(numeric.face, expected, "{us} µs");
+                let unit_start = start + value.len() - unit.len();
+                let suffix = row
+                    .faces
+                    .iter()
+                    .find(|span| span.start == unit_start)
+                    .unwrap();
+                assert_eq!(
+                    suffix.face,
+                    if unit == "µs" {
+                        faces::STATS_TABLE_MICROSECONDS
+                    } else {
+                        faces::STATS_SUMMARY
+                    }
+                );
+            }
+            let projection = crate::org_node::write_blocks(&[OrgBlock::StyledLiteral(rows)], 100);
+            crate::document::validate_appearance(&projection, &projection.appearance).unwrap();
+        }
+    }
+
+    #[test]
+    fn distribution_matches_reference_axes_markers_and_responsive_widths() {
+        let group = Distribution {
+            name: "Key".into(),
+            kind: Some(Kind::Key),
+            command: false,
+            unknown: false,
+            values: vec![0, 1, 10, 50, 100, 1000, 100_000],
+        };
+        for width in [54usize, 100, 200] {
+            let lines = distribution_lines(&group, width - 12, 1, 100_000);
+            let joined = lines
+                .iter()
+                .map(|line| line.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            for marker in [
+                "60fps",
+                "┊",
+                "└",
+                "┼",
+                "p50",
+                "p75",
+                "p95",
+                "cnt:7",
+                "min:0µs",
+                "max:100ms",
+            ] {
+                assert!(joined.contains(marker), "missing {marker}: {joined}");
+            }
+            assert!(lines
+                .iter()
+                .all(
+                    |line| unicode_width::UnicodeWidthStr::width(line.text.as_str()) <= width - 6
+                ));
+            assert!(lines
+                .iter()
+                .flat_map(|line| &line.faces)
+                .any(|span| span.face == faces::STATS_DISTRIBUTION));
+            assert!(!lines
+                .iter()
+                .flat_map(|line| &line.faces)
+                .any(|span| span.face == faces::STATS_KEY));
+            for (label, face) in [
+                ("60fps", faces::STATS_GUIDE),
+                ("p50", faces::STATS_P50_MARKER),
+                ("p75", faces::STATS_P75_MARKER),
+                ("p95", faces::STATS_P95_MARKER),
+            ] {
+                assert!(
+                    lines
+                        .iter()
+                        .any(|line| line.text.find(label).is_some_and(|start| line
+                            .faces
+                            .iter()
+                            .any(|span| span.start <= start
+                                && span.end >= start + label.len()
+                                && span.face == face))),
+                    "uncolored {label}"
+                );
+            }
+            assert!(lines
+                .iter()
+                .any(
+                    |line| unicode_width::UnicodeWidthStr::width(line.text.as_str()) >= width - 12
+                ));
+            assert!(!joined.contains('\x1b'));
+        }
+    }
+
+    #[test]
     fn bucket_boundaries_cover_zero_and_duration_extremes() {
         for (us, expected) in [(0, 0), (1, 1), (2, 2), (3, 2), (4, 3), (u64::MAX, 64)] {
             assert_eq!(bucket(us), expected);
@@ -872,10 +1689,8 @@ mod tests {
         let snapshot = stats.snapshot(54);
         assert_eq!(snapshot.version, 70);
         assert!(snapshot.projection.contains("Telemetry dropped"));
-        assert!(snapshot
-            .projection
-            .contains("application-observed event origin"));
-        assert!(snapshot.projection.contains("120 FPS"));
+        assert!(snapshot.projection.contains("origin → flush"));
+        assert!(snapshot.projection.contains("60fps"));
         assert!(!snapshot.projection.contains('\x1b'));
     }
 
@@ -890,9 +1705,18 @@ mod tests {
         // Exercise the longest count and latency labels as well as ordinary
         // samples; neither may force an example's bar onto another row.
         stats.presented[64] = u64::MAX;
-        for width in [54, 100] {
+        for width in [54, 100, 200] {
             let snapshot = stats.snapshot(width);
-            let rendered = crate::render::render(&snapshot.projection, width, false);
+            let rendered = crate::render::render_view_with_layout(
+                &snapshot.projection,
+                width,
+                false,
+                &crate::folds::Folds::new(),
+                false,
+                crate::render::ParagraphLayout::for_mode(&crate::mode::INTERACTION_STATS_MODE),
+                snapshot.projection.literal_view(),
+            )
+            .text;
             let plain_rendered = ov_text::strip_ansi(&rendered);
             for line in rendered.lines() {
                 let plain = ov_text::strip_ansi(line);
@@ -907,8 +1731,11 @@ mod tests {
                 .filter(|line| line.contains('█'))
             {
                 assert!(
-                    plain_rendered.lines().any(|line| line.contains(bar.trim())),
-                    "histogram bar wrapped at {width} columns: {bar:?}"
+                    plain_rendered.lines().any(|line| line.contains(
+                        bar.replace(crate::document::MARKDOWN_PROSE_ESCAPE, "")
+                            .trim()
+                    )),
+                    "histogram bar wrapped at {width} columns: {bar:?}\n{plain_rendered}"
                 );
             }
             assert!(
@@ -916,7 +1743,14 @@ mod tests {
                 "chart continuation at {width} columns: {plain_rendered}"
             );
             assert!(snapshot.projection.contains("Lifetime origins"));
-            assert!(snapshot.projection.contains("Recent presented timings"));
+            assert!(snapshot.projection.contains("Latency breakdowns"));
+            let histogram = snapshot.projection.find("cnt:").unwrap();
+            let timeline = snapshot
+                .projection
+                .find("Recent presented timeline")
+                .unwrap();
+            let breakdowns = snapshot.projection.find("Latency breakdowns").unwrap();
+            assert!(histogram < timeline && timeline < breakdowns);
             assert!(snapshot.projection.contains("Telemetry dropped"));
         }
     }
@@ -958,12 +1792,8 @@ mod tests {
         let new = stats.snapshot(1);
         assert_eq!(old.version, 0);
         assert_eq!(new.version, 2);
-        assert!(old
-            .projection
-            .contains("No presented interactions recorded"));
-        assert!(!new
-            .projection
-            .contains("No presented interactions recorded"));
+        assert!(old.projection.contains("No recent presented interactions."));
+        assert!(!new.projection.contains("No recent presented interactions."));
         assert_eq!(
             timeline(&stats.recent, stats.version, 1).len(),
             TIMELINE_ROWS + 2
@@ -974,10 +1804,12 @@ mod tests {
     fn ordinal_plot_clamps_outliers_and_preserves_nonpresented_gaps() {
         assert_eq!(timeline_row(0), TIMELINE_ROWS * 4 - 1);
         assert_eq!(timeline_row(4), timeline_row(0));
+        assert_eq!(timeline_row(45), timeline_row(0));
+        assert!(timeline_row(100) < timeline_row(45));
         assert_eq!(timeline_row(u64::MAX), 0);
         assert_eq!(timeline_row(50_000), 0);
         let mut stats = Statistics::default();
-        stats.record(Kind::Key, Outcome::Presented, Duration::ZERO);
+        stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(17));
         stats.record(Kind::Key, Outcome::Coalesced, Duration::from_millis(1));
         stats.record(Kind::Key, Outcome::Presented, Duration::from_secs(1));
         let plot = TimelinePlot::new(&stats.recent, stats.version, 5);
@@ -993,6 +1825,14 @@ mod tests {
         let reference = timeline_row(TIMELINE_FRAME_US) / 4;
         assert!(plot.lines()[reference].contains("60fps"));
         assert!(plot.lines()[reference].contains("┄┄┄┄┄"));
+        assert!(plot.lines()[TIMELINE_ROWS - 1].contains("45 µs"));
+        let exported: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
+        assert_eq!(exported["recent_plot"]["floor_us"], 45);
+        assert_eq!(exported["recent_samples"][0]["completed_result_us"], 17);
+        assert_eq!(
+            exported["recent_samples"][2]["completed_result_us"],
+            1_000_000
+        );
     }
 
     #[test]
@@ -1162,6 +2002,7 @@ mod tests {
                 OrgNode::new(None, "Trace transport"),
                 OrgNode::new(None, "Slowest interaction spans"),
             ],
+            &HashMap::new(),
         );
         let last = report.projection.text.rsplit_once("\n* ").unwrap().1;
         assert!(last.starts_with("Slowest interaction spans\n"), "{last}");

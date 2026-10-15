@@ -7,6 +7,95 @@ use crate::worker::WorkerPermit;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
+/// Exact event ownership only: record loss remains Unknown in grouped reports.
+pub(super) fn command_names(
+    trace: &VecDeque<Record>,
+    permit: &WorkerPermit,
+) -> Result<HashMap<EventId, String>, String> {
+    let mut names = HashMap::new();
+    for (index, record) in trace.iter().enumerate() {
+        if index % 256 == 0 {
+            permit.check()?;
+        }
+        if let Record::Command {
+            context,
+            namespace,
+            mode,
+            name,
+        } = record
+        {
+            names.insert(context.event_id, command_label(namespace, *mode, name));
+        }
+    }
+    Ok(names)
+}
+
+pub(super) fn resource_label(original_len: u64, bytes: &[u8; 64], truncated: bool) -> String {
+    let bytes = &bytes[..original_len.min(64) as usize];
+    let display = match std::str::from_utf8(bytes) {
+        Ok(text) => ov_text::sanitize_label(text).into_owned(),
+        Err(_) => bytes
+            .iter()
+            .flat_map(|byte| std::ascii::escape_default(*byte))
+            .map(char::from)
+            .collect(),
+    };
+    if truncated {
+        format!(
+            "…{display} [suffix: {} of {original_len} bytes]",
+            bytes.len()
+        )
+    } else {
+        display
+    }
+}
+
+fn resource_context(records: &[&Record], permit: &WorkerPermit) -> Result<OrgNode, String> {
+    let mut section = OrgNode::new(None, "Resource evidence");
+    let mut retained = 0;
+    for (position, record) in records.iter().enumerate() {
+        if position % 256 == 0 {
+            permit.check()?;
+        }
+        if let Record::Resource {
+            role,
+            original_len,
+            bytes,
+            truncated,
+            ..
+        } = **record
+        {
+            retained += 1;
+            if retained <= 8 {
+                let role = match role {
+                    crate::event_trace::ResourceRole::OwnerAtDispatch => "Owner at dispatch",
+                    crate::event_trace::ResourceRole::Destination => "Adopted destination",
+                };
+                section.body.push(OrgBlock::Paragraph(vec![format!(
+                    "{role}: {}",
+                    resource_label(original_len, &bytes, truncated)
+                )
+                .into()]));
+            }
+        }
+    }
+    if retained == 0 {
+        section.body.push(OrgBlock::Paragraph(vec![
+            "Resource context unavailable (not recorded or no longer retained).".into(),
+        ]));
+    } else {
+        section.body.push(OrgBlock::Paragraph(vec!["Resource snapshots belong to this event, separately from its command identity; they do not assert an atomic command/path pairing.".into()]));
+        if retained > 8 {
+            section.body.push(OrgBlock::Paragraph(vec![format!(
+                "{} additional resource snapshots retained.",
+                retained - 8
+            )
+            .into()]));
+        }
+    }
+    Ok(section)
+}
+
 const MAX_EVENTS: usize = 8;
 const MAX_LINKS: usize = 8;
 const MAX_TASKS: usize = 4;
@@ -64,7 +153,8 @@ impl<'a> TraceIndex<'a> {
                 | Record::EventEnded { id, .. }
                 | Record::Span { id, .. }
                 | Record::Milestone { id, .. }
-                | Record::Presentation { id, .. } => id,
+                | Record::Presentation { id, .. }
+                | Record::Resource { id, .. } => id,
                 Record::Attribute { context, .. } | Record::Command { context, .. } => {
                     context.event_id
                 }
@@ -373,6 +463,7 @@ fn event_details(
                 |name| format!("Command: {name}."),
             )
             .into()]));
+    node.children.push(resource_context(records, permit)?);
     let bounds = index.bounds.get(&id).copied();
     let mut phases: Vec<Vec<Interval>> = PHASES.iter().map(|_| Vec::new()).collect();
     if let Some(bounds) = bounds {
@@ -881,6 +972,56 @@ mod tests {
         let mut no_id = sample(1, 2, 100_000);
         no_id.event_id = None;
         assert!(render_event(vec![], no_id).contains("Event ID unavailable"));
+    }
+
+    #[test]
+    fn resource_evidence_never_borrows_another_events_path_or_invents_missing_context() {
+        let path = std::path::Path::new("/retained/project/target.rs");
+        let other = super::super::interaction_context::resource_record(
+            EventId(2),
+            crate::event_trace::ResourceRole::Destination,
+            path,
+        );
+        let text = render_event(vec![other], sample(1, 1, 100_000));
+        assert!(text.contains("Resource context unavailable"));
+        assert!(!text.contains("/retained/project/target.rs"));
+        let own = super::super::interaction_context::resource_record(
+            EventId(1),
+            crate::event_trace::ResourceRole::Destination,
+            path,
+        );
+        let text = render_event(vec![own], sample(1, 1, 100_000));
+        assert!(text.contains("Adopted destination: /retained/project/target.rs"));
+        assert!(text.contains("separately from its command identity"));
+    }
+
+    #[test]
+    fn distribution_commands_keep_exact_event_identity_and_latest_atomic_name() {
+        let trace = VecDeque::from([
+            Record::Command {
+                context: Context::root(EventId(9)),
+                namespace: &["ext"],
+                mode: Some("source"),
+                name: "old",
+            },
+            Record::Command {
+                context: Context::root(EventId(2)),
+                namespace: &["core"],
+                mode: Some("org-mode"),
+                name: "follow-link",
+            },
+            Record::Command {
+                context: Context::root(EventId(9)),
+                namespace: &["core"],
+                mode: None,
+                name: "forward-char",
+            },
+        ]);
+        let names = command_names(&trace, &WorkerPermit::for_test()).unwrap();
+        assert_eq!(names.len(), 2);
+        assert_eq!(names.get(&EventId(9)).unwrap(), "core/forward-char");
+        assert_eq!(names.get(&EventId(2)).unwrap(), "core/org-mode-follow-link");
+        assert!(!names.contains_key(&EventId(8)));
     }
 
     #[test]

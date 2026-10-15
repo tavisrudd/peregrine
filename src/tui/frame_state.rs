@@ -30,6 +30,8 @@ pub(super) struct FrameInput {
     /// result is followed without the picker drawing.
     pub xref_pending: Option<super::XrefPicker>,
     pub keymap: Keymap,
+    pub(super) last_admitted_command: Option<ViewCommand>,
+    pub(super) snapshot_refresh_pending: bool,
     pub which_key_due: Option<Instant>,
     pub which_key_visible: bool,
     pub typeahead: VecDeque<InputEvent>,
@@ -81,6 +83,61 @@ pub(super) struct PendingSearchCommand {
 }
 
 impl FrameInput {
+    /// Keep already observed input behind an explicitly requested snapshot.
+    /// The existing frame typeahead owns both order and ingress authority.
+    pub(super) fn input_after_snapshot(&mut self, input: InputEvent) -> Option<InputEvent> {
+        if !self.snapshot_refresh_pending {
+            return Some(input);
+        }
+        if super::input_orchestration::cancels_pending_open(&input.event)
+            || super::input_orchestration::override_quits(&mut self.keymap, &input.event)
+        {
+            self.snapshot_refresh_pending = false;
+            self.interaction_timing.cancel_snapshot();
+            if self.deferred_command == Some(ViewCommand::InteractionStats) {
+                self.deferred_command = None;
+            }
+            self.cancel_typeahead(interaction_statistics::Outcome::Cancelled);
+            return Some(input);
+        }
+        match super::input_orchestration::typeahead_input(&input.event) {
+            super::input_orchestration::TypeaheadInput::Queue
+            | super::input_orchestration::TypeaheadInput::Quit => {
+                self.interaction_timing.observe(&input);
+                if self.typeahead.len() < MAX_TYPEAHEAD {
+                    self.typeahead.push_back(input);
+                } else {
+                    self.interaction_timing.discard(
+                        input,
+                        super::interaction_statistics::Outcome::InputDropped,
+                        Instant::now(),
+                    );
+                }
+                None
+            }
+            super::input_orchestration::TypeaheadInput::Ignore => {
+                self.interaction_timing.forget_input(&input);
+                None
+            }
+            super::input_orchestration::TypeaheadInput::Resize(..) => Some(input),
+        }
+    }
+
+    /// Command identity, rather than raw keys or timers, owns repeat sequences.
+    pub(super) fn admit_command(&mut self, command: ViewCommand) -> bool {
+        Self::admit_command_to(&mut self.last_admitted_command, command)
+    }
+
+    /// Split field borrowing keeps an overlay's owner borrowed during admission.
+    pub(super) fn admit_command_to(
+        previous: &mut Option<ViewCommand>,
+        command: ViewCommand,
+    ) -> bool {
+        let repeated = *previous == Some(command);
+        *previous = Some(command);
+        repeated
+    }
+
     pub(super) fn hold_search_command(
         &mut self,
         owner: SearchCommandOwner,
@@ -2193,6 +2250,78 @@ impl FrameRuntime {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn stats_refresh_repeats_recenter_and_any_other_command_restarts_refresh() {
+        let fixture = Fixture::new("stats-refresh-sequence");
+        let mut session = session(&fixture, 100);
+        let refresh = ViewCommand::RefreshInteractionStats;
+        let input = &mut session.frame.input;
+        assert!(!input.admit_command(refresh));
+        for _ in 0..3 {
+            assert!(input.admit_command(refresh));
+        }
+        input.admit_command(ViewCommand::ForwardChar);
+        assert!(!input.admit_command(refresh));
+        input.admit_command(ViewCommand::MouseFollowLink);
+        assert!(!input.admit_command(refresh));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(input.admit_command(refresh));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn stats_refresh_holds_original_inputs_until_adoption_and_allows_interrupt() {
+        let fixture = Fixture::new("stats-refresh-typeahead");
+        let mut session = session(&fixture, 100);
+        let input = &mut session.frame.input;
+        assert!(!input.admit_command(ViewCommand::RefreshInteractionStats));
+        input.snapshot_refresh_pending = true;
+        input.typeahead.reserve(MAX_TYPEAHEAD);
+        let event = InputEvent::observed(
+            Event::Key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL)),
+            super::super::interaction_statistics::Kind::Key,
+            Instant::now(),
+        );
+        let id = event.stamp.as_ref().unwrap().id;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            assert!(input.input_after_snapshot(event).is_none());
+            assert!(!input.release_typeahead_if(!input.snapshot_refresh_pending));
+        });
+        assert_eq!(allocations, 0);
+        assert!(!input.has_deferred_input());
+        input.snapshot_refresh_pending = false; // adopted snapshot
+        assert!(input.release_typeahead_if(!input.snapshot_refresh_pending));
+        let mut retained = input.deferred_event.take().unwrap();
+        assert_eq!(retained.stamp.as_ref().unwrap().id, id);
+        assert!(retained.take_cursor_publication().is_some());
+        assert!(input.admit_command(ViewCommand::RefreshInteractionStats));
+
+        input.snapshot_refresh_pending = true;
+        input.interaction_timing.snapshot_ready = true;
+        input.deferred_command = Some(ViewCommand::InteractionStats);
+        let cancel = InputEvent::observed(
+            Event::Key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)),
+            super::super::interaction_statistics::Kind::Key,
+            Instant::now(),
+        );
+        assert!(input.input_after_snapshot(cancel).is_some());
+        assert!(!input.snapshot_refresh_pending);
+        assert!(!input.interaction_timing.snapshot_ready);
+        assert!(input.deferred_command.is_none());
+        input.snapshot_refresh_pending = true;
+        input.deferred_command = Some(ViewCommand::OtherWindow);
+        assert!(input
+            .input_after_snapshot(InputEvent::synthetic(Event::Key(KeyEvent::new(
+                KeyCode::Char('g'),
+                KeyModifiers::CONTROL
+            ),)))
+            .is_some());
+        assert_eq!(input.deferred_command, Some(ViewCommand::OtherWindow));
+    }
+
+    #[test]
     fn native_search_command_context_keeps_the_invoking_owner() {
         for mode in [
             KeyMode::Isearch,
@@ -2569,6 +2698,8 @@ mod tests {
                 overlay: Overlay::None,
                 xref_pending: None,
                 keymap,
+                last_admitted_command: None,
+                snapshot_refresh_pending: false,
                 which_key_due: None,
                 which_key_visible: false,
                 typeahead: VecDeque::new(),
