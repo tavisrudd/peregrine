@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C586
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: bind core/interaction-stats to g i through Scope::Global.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
+:ID: org:01a140c6-595d-769e-a591-58d67b6d2acc
+:ADDED: [2026-10-15 Thu 11:15]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-15 Thu 11:16]
+  Note: Request withdrawn before implementation: wrong window.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+:END:
+#+title: C586 — Bind interaction statistics in the global keymap
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a140c6-595d-769e-a591-58d5ae2edd18
+:ADDED: [2026-10-15 Thu 11:15]
+:END:
+
+The user withdrew this request because it was sent to the wrong window. No
+keybinding or application changes were made.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a140c6-595d-769e-a591-58d448fa754d
+:ADDED: [2026-10-15 Thu 11:15]
+:END:
+
+No implementation: the request was withdrawn.
+
+* DONE Bind interaction statistics in the global keymap
+:PROPERTIES:
+:ID: org:01a140c6-595d-769e-a591-58d3b6584ad5
+:ADDED: [2026-10-15 Thu 11:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 11:16] \\
+  Request withdrawn: wrong window.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+:END:
+
+The request was withdrawn before implementation.

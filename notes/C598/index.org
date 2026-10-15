@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C598
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: after committing the current work, g i should select and refresh interaction-stats already displayed in a split window instead of opening another copy.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a1413e-a378-7776-9084-1698fabe56c2
+:ADDED: [2026-10-15 Thu 13:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 13:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C598 — Reuse a visible interaction statistics window
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1413e-a378-7776-9084-1697889ee983
+:ADDED: [2026-10-15 Thu 13:26]
+:END:
+
+The user wants core/interaction-stats (g i) to reuse an interaction statistics
+view already displayed in another split window. Start this change after the
+current performance, statistics, inspection and editor-handoff commits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1413e-a378-7776-9084-1696683a7fc7
+:ADDED: [2026-10-15 Thu 13:26]
+:END:
+
+Allowed paths: shared frame/window selection, the named interaction statistics
+command and refresh path, focused tests, README and navigation context.
+
+Gate: g i selects the existing visible statistics window in the current frame
+and refreshes its snapshot without creating another copy. With no visible
+statistics window, retain ordinary opening behavior. Preserve other window
+contents, points and layout; retain repeated C-l recenter behavior. Verify
+desktop and phone split layouts, refresh invalidation and the single-window case.
+
+* TODO Reuse a visible interaction statistics window
+:PROPERTIES:
+:ID: org:01a1413e-a377-71eb-882b-a95c2314b0d7
+:ADDED: [2026-10-15 Thu 13:26]
+:END:
+
+Resolve a displayed statistics buffer through the shared window model, select
+its existing owner, and invoke the ordinary refresh behavior. Keep lookup and
+focus separate from worker capture and guarded snapshot publication. Avoid a
+second refresh implementation or filename-based mode detection.

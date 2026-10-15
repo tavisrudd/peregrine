@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C587
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: after navigating ov pick to ~/src/sessions, Enter on the displayed project/root directory must select that directory; fix root acceptance generally and support shell zoxide target picking.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
+:ID: org:01a140d0-fa9b-71e9-91d1-430f8a871426
+:ADDED: [2026-10-15 Thu 11:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 11:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+:END:
+#+title: C587 — Accept the focused root directory in ov pick
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a140d0-fa9b-71e9-91d1-430e53870278
+:ADDED: [2026-10-15 Thu 11:26]
+:END:
+
+The focused root of a standalone directory picker must be a valid directory
+target. The user navigated from another directory to =~/src/sessions/= through
+the zoxide menu in =ov pick=; Enter on the displayed project/root row could not
+select that directory. This is a general picker defect, not a shell-only case.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a140d0-fa9b-71e9-91d1-430d3d9b9020
+:ADDED: [2026-10-15 Thu 11:26]
+:END:
+
+Fix shared standalone directory acceptance so the displayed focused root can be
+accepted when directory targets are allowed. Preserve directory descent and the
+existing first-Enter narrowing / next-Enter acceptance contract. Cover roots
+reached through zoxide, ordinary descent and startup. Do not add a special
+acceptance path for the Bash wrapper.
+
+Read the navigation, file-information, background-work, drawing, measurement and
+UI-testing context documents before defining allowed code paths.
+
+* TODO Accept the focused root directory in ov pick
+:PROPERTIES:
+:ID: org:01a140d0-fa9b-71e9-91d1-430c95b3886e
+:ADDED: [2026-10-15 Thu 11:26]
+:END:
+
+Verify that choosing =~/src/sessions/= through the zoxide menu, followed by Enter
+on its root row, returns that exact directory target and exits successfully.
+Verify the same root acceptance after ordinary descent and at startup, with
+JSONL and path output, allowed target types, existing collections, cancellation
+and unavailable roots. Test desktop and phone widths in a real terminal.
+
+This general fix supports [[file:notes/C588/index.org][Bash directory jumping]];
+the planned tree interaction is on [[file:notes/C584/index.org][the zoxide tree card]].

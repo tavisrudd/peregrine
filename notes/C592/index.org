@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C592
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: after C584, make ov-tmux-pick / tmux-pick.py launch faster without the Python startup penalty.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
+:ID: org:01a14120-e4f4-76de-88ec-c480bc59bd6b
+:ADDED: [2026-10-15 Thu 12:53]
+:END:
+#+title: C592 — Remove Python startup from the tmux picker launcher
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14120-e4f4-76de-88ec-c47f23c3f4bc
+:ADDED: [2026-10-15 Thu 12:53]
+:END:
+
+The user wants a faster =ov-tmux-pick= launcher and implementation, replacing
+the Python entry path in =shell/tmux-pick.py= so interpreter startup is removed
+from interactive popup launch. This follows the ordered zoxide tree delivery on
+[[file:../C584/index.org][C584]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14120-e4f4-76de-88ec-c47ec2f208d5
+:ADDED: [2026-10-15 Thu 12:53]
+:END:
+
+Allowed paths are the native CLI and tmux launcher implementation,
+=shell/tmux-pick.py= and its replacement, package wrappers in =flake.nix=,
+associated tests, README and affected context documents. Preserve the existing
+=ov-tmux-pick= invocation and tmux key integration. The accepted popup launch
+path must not start Python. Do not change directory-picker UX or result policy.
+Measure control/candidate startup through popup readiness, and validate real
+tmux acceptance and cancellation at desktop and phone widths.
+
+* TODO Remove Python startup from the tmux picker launcher
+:PROPERTIES:
+:ID: org:01a14120-e4f4-76de-88ec-c47dfb88ec95
+:ADDED: [2026-10-15 Thu 12:53]
+:END:
+
+Profile the current wrapper and interpreter overhead, then implement a compiled
+launcher using the existing native picker and result protocol. Reuse shared
+command/process, text-width and quoting behavior rather than copying Python
+logic into a second implementation. Remove the Python runtime dependency from
+the tmux launch path and packaging where it is no longer needed.
+
+Preserve target-pane identity, popup sizing and lifetime, shell-safe path
+insertion, multi-selection, Unicode widths, exact filenames, cancellation,
+errors and cleanup. Add regression coverage around the native boundary and
+exercise the actual tmux binding with a private server. Record meaningful
+startup measurements with a retained control and the limits of terminal
+observations. Review before committing; stop after a verified native launcher
+and updated documentation are delivered.

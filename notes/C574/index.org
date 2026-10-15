@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C574
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User observed a macOS TUI freeze after holding a key; initially Globe/Fn, possibly Page Up or Page Down.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13ca7-23e6-7725-9f3f-05ed74d00f34
+:ADDED: [2026-10-14 Wed 16:02]
+:END:
+#+title: C574 — Investigate macOS held-key TUI freeze
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13ca7-23e6-7725-9f3f-05ec9911ce89
+:ADDED: [2026-10-14 Wed 16:02]
+:END:
+
+The user observed a persistent freeze in local ov on macOS in WezTerm while
+paging down through =src/tui.rs=. The initial Globe/Fn guess was corrected to
+possibly Page Up/Down, then specifically paging down. Releasing the key did
+not restore responsiveness; the user killed ov. Input delivery during the
+freeze is unknown, and the user cannot currently reproduce it. This report
+is distinct from SSH latency on [[file:notes/C572/index.org][C572]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13ca7-23e6-7725-9f3f-05eb8da6edfd
+:ADDED: [2026-10-14 Wed 16:02]
+:END:
+
+Investigate repeated paging, source projection/highlight scheduling, terminal
+input decoding and presentation. Start with existing code and disposable PTY
+replays; do not change input handling without a reproduced failure or evidence
+identifying a blocking path. If implementation is warranted, refine allowed
+paths and retain a performance control before editing. Native macOS/WezTerm
+reproduction or a process sample is needed to identify the observed freeze.
+Related platform work is [[file:notes/C565/index.org][C565]]; interaction ownership
+and nonblocking safeguards are [[file:notes/C569/index.org][C569]].
+
+* TODO Investigate macOS held-key TUI freeze
+:PROPERTIES:
+:ID: org:01a13ca7-23e6-7725-9f3f-05eaa14565bc
+:ADDED: [2026-10-14 Wed 16:02]
+:END:
+
+Identify whether input delivery, decoding, movement, source jobs or output
+publication stops making progress. Preserve the distinction between an
+observed freeze and a proven deadlock.
+
+Initial inspection found the scroll burst collector limits matching motion
+keys to 256 but does not charge ignored modifier/release events against that
+limit. This is a starvation safeguard gap, not an established cause of this
+incident. Paging arithmetic itself has no unbounded per-page loop.
+
+The deployed build remained responsive to opening and cancelling M-x after
+500 Page Down followed by 500 Page Up events in generated Org and Rust files
+at desktop and phone widths on a Linux PTY. This does not exercise macOS or
+WezTerm and does not rule out a platform, timing or input-delivery issue.
+
+A second replay opened the actual =src/tui.rs= and sent 500 Page Down events
+at each width using both legacy and enhanced repeat/release encodings. M-x
+opened and cancelled afterward in all cases. No freeze reproduced locally.
+No production code changed.

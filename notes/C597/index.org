@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C597
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User clarification after C584: require a second Enter only when the first Enter is on a shared stem; an unambiguous leaf such as ergodis-private/ must be chosen immediately.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
+:ID: org:01a1412e-dd7b-763d-b792-3e7f80a8265d
+:ADDED: [2026-10-15 Thu 13:09]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 13:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+:END:
+#+title: C597 — Accept zoxide leaf targets on the first Enter
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1412e-dd7b-763d-b792-3e7e66fa4e97
+:ADDED: [2026-10-15 Thu 13:09]
+:END:
+
+Accept zoxide leaf targets on the first Enter
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1412e-dd7b-763d-b792-3e7d82878439
+:ADDED: [2026-10-15 Thu 13:09]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Accept zoxide leaf targets on the first Enter
+:PROPERTIES:
+:ID: org:01a1412e-dd7a-7339-b25c-c8cc6c1156e2
+:ADDED: [2026-10-15 Thu 13:09]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

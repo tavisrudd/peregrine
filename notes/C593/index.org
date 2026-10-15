@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C593
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: add syntax highlighting for .conf files and other common config formats that org-view is missing.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
+:ID: org:01a14122-026f-707f-9bcb-6aa16ae6c4d8
+:ADDED: [2026-10-15 Thu 12:55]
+:END:
+#+title: C593 — Highlight .conf files and missing common config formats
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14122-026f-707f-9bcb-6aa0fda11187
+:ADDED: [2026-10-15 Thu 12:55]
+:END:
+
+The user requests syntax highlighting for =.conf= files and other common
+configuration formats that currently fall back to unhighlighted text. Audit the
+existing mode loader and highlighting registry before identifying gaps.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14122-026f-707f-9bcb-6a9f4ad9f4d1
+:ADDED: [2026-10-15 Thu 12:55]
+:END:
+
+Allowed paths are mode-loading/file-type rules, registered source highlighting
+capabilities and grammars, representative config fixtures and tests, README and
+source-view context documentation. Keep file-type selection in the mode loader;
+drawing, navigation and preview behavior must continue through shared mode
+capabilities. Validate desktop and phone presentation and record a release
+control/candidate comparison for changed source highlighting or projection.
+
+* TODO Highlight .conf files and missing common config formats
+:PROPERTIES:
+:ID: org:01a14122-026f-707f-9bcb-6a9e2e72a781
+:ADDED: [2026-10-15 Thu 12:55]
+:END:
+
+Inventory config formats already supported and identify common missing cases.
+Add highlighting for =.conf= and confirmed gaps through the established source
+mode/highlighting path. Use filename or content rules where generic =.conf=
+covers different syntaxes; do not assume every configuration file shares one
+grammar. Preserve existing format associations and plain-text behavior where
+syntax cannot be determined safely.
+
+Add representative fixtures and regressions for recognition and visible token
+styles, including previews and ordinary source buffers. Document the delivered
+format rules. Review before committing and stop after the requested config
+coverage and checks are complete.

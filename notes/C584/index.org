@@ -1,0 +1,107 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C584
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: reduce repeated directory prefixes in the zoxide jump display using directory-mode broot-style trees while preserving zoxide ranking; prepare an ANSI mockup at current terminal dimensions.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
+:ID: org:01a14093-ad07-737b-a864-932fd4e296d2
+:ADDED: [2026-10-15 Thu 10:19]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 12:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+:END:
+#+title: C584 — Compress zoxide paths into an ordered directory tree
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+
+The zoxide jump menu repeats long parent paths across ranked choices. The user
+requests a directory-mode broot-style tree that reduces this repetition while
+using zoxide ranking to order sibling branches by first appearance.
+
+:PROPERTIES:
+:ID: org:01a14093-ad07-737b-a864-932e3ba8a67b
+:ADDED: [2026-10-15 Thu 10:19]
+:END:
+
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14093-ad07-737b-a864-932d6e72f591
+:ADDED: [2026-10-15 Thu 10:19]
+:END:
+
+Prepare static ANSI mockups at 129 columns by 82 rows. Implementation is
+separate future work. Repeated folders collapse into shared branches. Siblings
+follow their first appearance in zoxide results; grouping can change the global
+row order. Shared ancestor rows provide narrowing and explicit directory navigation;
+they are not additional ranked zoxide results.
+
+Future implementation must extend the shared entry projection and directory tree
+interfaces. Preserve sibling ordering by first appearance, filtering, selection, exact
+destination identity and directory preview behavior. Define allowed code paths before
+implementation and verify desktop and phone layouts.
+
+* TODO Compress zoxide paths into an ordered directory tree
+:PROPERTIES:
+:ID: org:01a14093-ad07-737b-a864-932cdbb8628d
+:ADDED: [2026-10-15 Thu 10:19]
+:END:
+
+The user accepted the static mockup with dim tree connectors, muted ancestors,
+normal foreground for directories inside a project, and amber Git project roots.
+Directory names use normal weight and no folder icons or gutter numbers.
+
+Enter on a directory such as =src/= narrows the search to descendants of that
+directory and retains focus on the directory itself. A second Enter immediately
+afterward, with focus still on that directory, chooses the directory as the jump
+target. Ancestor context rows support this interaction even when the directory
+is not itself a ranked zoxide result. Narrowing retains the same grouping and sibling ordering for descendant choices.
+
+Implement this interaction through the shared directory descent and acceptance
+behavior. Verify first-Enter narrowing, retained focus, second-Enter acceptance
+and exact destination identity. Query edits or selection movement between the
+two Enter presses must not accidentally accept an earlier directory.
+
+The user accepted these additional interaction rules:
+
+- =C-l= leaves a narrowed scope and restores the previous query and focus.
+- Initial focus is the deepest shared directory containing all matches. With
+  unrelated roots, focus the first matching destination.
+- The second Enter has no timing threshold. Query editing or navigation resets
+  the direct-acceptance sequence.
+- Filtering matches full paths, including shared prefixes omitted from child
+  labels. Show enough ancestor context to explain each result.
+- Context directories absent from zoxide are selectable navigation targets.
+- Empty results retain the query, show a clear message, and ignore Enter.
+- Unavailable directories report an error and leave the menu open.
+- Long paths truncate presentation only, preserving exact destination identity
+  and project-root coloring.
+
+Additional static mockups cover a collapsed filtered tree, narrowing into a
+project, empty matches, an unavailable destination and long paths. All mockups
+are five rows shorter than the initial terminal-sized version.
+
+The right pane in every static mockup is illustrative only. Its colors are
+incorrect and are not a design specification. Implementation must reuse the
+existing directory previews, including their established coloring and behavior;
+do not reproduce the mockups' right-pane styling or create a new preview path.
+
+=M-p= toggles a projects-only filter in the zoxide menu. Project choices are
+Git project roots, using the same project identity as the amber root coloring.
+The filter retains the current query and narrowed scope; turning it off restores
+ordinary directory choices. Apply the query and scope to project-root targets,
+exclude their ordinary subdirectories as selectable results, and retain ancestor
+rows only as tree context. Preserve sibling ordering by first appearance.
+
+The user also requested [[file:notes/C588/index.org][Bash directory-jump integration]]
+using this zoxide view through =ov pick=. General acceptance of the focused
+project/root directory is tracked separately on
+[[file:notes/C587/index.org][the picker root acceptance card]]; the shell wrapper
+must use that shared behavior rather than work around the defect.

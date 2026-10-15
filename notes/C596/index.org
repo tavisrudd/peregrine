@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C596
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report: clicking before the left-hand line-wrap sigil should put the cursor on the character immediately after the sigil. Screenshot: /home/tavis/screenshots/2026-10-15-12-59-22.grover.reg.png
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
+:ID: org:01a14126-9c16-75e8-ad66-dc51793f70b3
+:ADDED: [2026-10-15 Thu 13:00]
+:END:
+#+title: C596 — Place clicks before a wrap sigil on the following text character
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14126-9c16-75e8-ad66-dc50d5e6b5bb
+:ADDED: [2026-10-15 Thu 13:00]
+:END:
+
+Clicking in the space before a left-hand continuation sigil currently leaves
+the cursor before the displayed text. The user wants the click to land on the
+first source character after that sigil: the =.= in the supplied example
+=↪.absdata_. Coordinate with [[file:../C595/index.org][wrap-sigil appearance]]
+while keeping cursor placement in the shared position/movement machinery.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14126-9c16-75e8-ad66-dc4fd1170ea9
+:ADDED: [2026-10-15 Thu 13:00]
+:END:
+
+Allowed paths are shared pointer hit testing, wrapped-row position
+correspondence and cursor placement, focused regression fixtures/tests, README
+if documented behavior changes, and affected drawing/source/position context
+documents. Use producer-proved source correspondence and the generic cursor
+engine. Verify real-terminal behavior at desktop and phone widths.
+
+* TODO Place clicks before a wrap sigil on the following text character
+:PROPERTIES:
+:ID: org:01a14126-9c16-75e8-ad66-dc4edc870469
+:ADDED: [2026-10-15 Thu 13:00]
+:END:
+
+Map a click before the left-hand wrap sigil to the first source character
+following the sigil. In the reported screenshot, the landing character is the
+period, not the sigil or indentation before it. Treat the sigil as presentation
+chrome and preserve the exact source byte and cursor affinity of that character.
+
+Exercise clicks in the leading space, on the sigil and on the first text cell,
+including continuation indentation, narrow windows, tabs and wide Unicode
+characters. Extend the existing shared hit-testing/correspondence interface;
+do not add a view-specific cursor workaround or guess source offsets from
+rendered labels. Add meaningful regressions and check actual click placement
+and screenshots in a private terminal. Review before committing and run the
+required checks and release comparison for changed input or drawing paths.

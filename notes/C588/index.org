@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C588
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: replace Bash zi / M-z integration with ov pick and the planned zoxide tree view; selecting a directory target and Enter must return that target for cd.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
+:ID: org:01a140d0-fade-70d7-bb9c-867fc91bf7db
+:ADDED: [2026-10-15 Thu 11:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 11:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+:END:
+#+title: C588 — Use the ov zoxide picker for Bash M-z directory jumps
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a140d0-fade-70d7-bb9c-867e7e2fdac6
+:ADDED: [2026-10-15 Thu 11:26]
+:END:
+
+The user wants Bash =M-z= and the =zi= workflow to use =ov pick= and the zoxide
+tree menu instead of the current interactive directory jump. Accepting a
+directory changes the calling shell directory to that exact target.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a140d0-fade-70d7-bb9c-867d11ea5e7d
+:ADDED: [2026-10-15 Thu 11:26]
+:END:
+
+Provide Bash shell integration using the existing standalone picker and typed
+result contract, with zoxide directory choices as the initial view. Bind =M-z=
+through Readline and provide the requested =zi= replacement. Reuse the shared
+zoxide view and picker acceptance behavior.
+
+Depend on [[file:notes/C584/index.org][the zoxide tree UX]] and
+[[file:notes/C587/index.org][general focused-root acceptance]]. Define allowed
+paths after inspecting the existing shell completion integration and reading
+its file-information, navigation and UI-testing context documents.
+
+* TODO Use the ov zoxide picker for Bash M-z directory jumps
+:PROPERTIES:
+:ID: org:01a140d0-fade-70d7-bb9c-867ce96213ae
+:ADDED: [2026-10-15 Thu 11:26]
+:END:
+
+Picking a zoxide target and accepting the focused directory must return that
+exact directory for the calling shell to enter. In particular, after choosing
+=~/src/sessions/=, Enter on its displayed root must accept it without requiring
+selection of a child. Preserve the current command line and cursor during the
+Readline handoff. Cancellation, empty results, picker errors and vanished
+directories leave the shell cwd and command line intact.
+
+Consume a single directory target through the existing structured result
+contract; preserve spaces and shell metacharacters without evaluating path
+text. Verify interactive Bash =M-z= and =zi= at desktop and phone widths, exact
+cwd after acceptance, cancellation, and repeated invocation.

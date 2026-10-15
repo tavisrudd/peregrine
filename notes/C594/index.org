@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C594
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: Emacs-like mode detection beyond file extensions, using shebangs, file-local variables and magic-mode-alist-style content rules.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
+:ID: org:01a14123-d4b9-74f1-8e3e-b3e55e1d3dd2
+:ADDED: [2026-10-15 Thu 12:57]
+:END:
+#+title: C594 — Detect ambiguous file modes from shebangs, local variables and magic rules
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14123-d4b9-74f1-8e3e-b3e44c138bcc
+:ADDED: [2026-10-15 Thu 12:57]
+:END:
+
+The user wants Emacs-style major-mode detection when the filename extension
+is missing or ambiguous: shebangs, file-local mode declarations and content
+magic rules analogous to =magic-mode-alist=. Coordinate with
+[[file:../C593/index.org][config-format coverage]] so both use one mode loader.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14123-d4b9-74f1-8e3e-b3e3c85a89fe
+:ADDED: [2026-10-15 Thu 12:57]
+:END:
+
+Allowed paths are the centralized mode loader and detection registry, loading
+workers and their bounded input facts, representative fixtures and tests, README
+and affected source-view/render/context documents. Only mode-loading code may
+inspect filename or content to select a major mode; downstream behavior keeps
+using mode capabilities. Preserve explicit user mode choices. Parse local mode
+declarations as data, without evaluating Lisp or executing interpreters.
+
+* TODO Detect ambiguous file modes from shebangs, local variables and magic rules
+:PROPERTIES:
+:ID: org:01a14123-d4b9-74f1-8e3e-b3e25ef00580
+:ADDED: [2026-10-15 Thu 12:57]
+:END:
+
+Audit the current loader and establish documented precedence for filename
+rules, shebangs, first-line mode cookies, trailing Local Variables blocks and
+content magic rules. Follow the relevant Emacs behavior where applicable and
+record deliberate limits instead of scattering ad hoc extension checks.
+
+Support representative extensionless and ambiguous files, including common
+shebang forms and known registered mode names in local declarations. Keep
+probing bounded, cancellable where it reads files, and outside the draw/input
+path. Unknown, malformed or conflicting declarations need deterministic
+fallback behavior. Detection must be shared by ordinary buffers, previews,
+launcher paths and reloads through the existing mode-loading boundary.
+
+Add regression fixtures for precedence, missing extensions, misleading names,
+interpreter arguments, local mode declarations, malformed input and magic
+matches. Document the delivered rules and supported forms; verify actual
+highlighting and mode identity at desktop and phone widths, review before
+committing and run the appropriate release comparison.
