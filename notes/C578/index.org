@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C578
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User reproduced stuck cursor only in native c list after M-r on an Org link or first headline. C577 diagnostics prove valid point byte0/current snapshot but missing row cell; comment-link elision invalidates whole-row LiteralEvidence.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-14 Wed 16:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 17:15]
+  Note: 583339c8; literal Fundamental and mapped comment links verified and deployed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:

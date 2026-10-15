@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C577
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requires full diagnostic context when cursor movement or copy is rejected; observed repeated stuck cursor and Point has no file position yet, possibly related to the macOS freeze.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-14 Wed 16:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 17:15]
+  Note: 44f88d02; diagnostics verified in terminal and deployed with 583339c8.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -98,3 +102,10 @@ difference also observed in its unchanged control/null arm. This timing-sensitiv
 observer limits the cold result; it is not an all-checks-passed comparison.
 Reproduce with the committed comparison script, desktop/phone widths, six
 interleaved rounds, an A/A null and a frozen source fixture from ce8389e8.
+
+Context collection is centralized, but adoption is still explicit: callers must
+use the shared rejection handler. Ordinary echo/log calls can bypass it. This
+fix does not enforce context on every interaction failure; making a typed failure
+return to the dispatcher the mandatory boundary remains a broader ownership and
+API safeguard. The caller still supplies the command, reason and pending-operation
+facts; it does not assemble the shared window/projection context.
