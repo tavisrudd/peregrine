@@ -258,3 +258,54 @@ fn registered_generated_context_precedes_a_local_heading() {
     assert_eq!(nav.app.current_mark(), before);
     drop(job);
 }
+
+#[test]
+fn statistics_chart_draws_cached_colors_without_warm_allocations() {
+    use crate::tui::{
+        interaction_statistics::{Kind, Outcome, Statistics},
+        Canvas,
+    };
+    let mut statistics = Statistics::default();
+    for us in [100, 2_000, 10_000, 20_000, 40_000] {
+        statistics.record(
+            Kind::Key,
+            Outcome::Presented,
+            std::time::Duration::from_micros(us),
+        );
+    }
+    for width in [100, 54] {
+        let snapshot = statistics.snapshot(width);
+        let document = crate::document::OutlineDocument::from_projection(
+            &crate::mode::INTERACTION_STATS_MODE,
+            snapshot.projection,
+        )
+        .unwrap();
+        let mut app = App::from_document(
+            &document,
+            Path::new(crate::mode::INTERACTION_STATS_PATH),
+            width,
+            60,
+        );
+        let mut canvas = Canvas::new(width, 60);
+        app.draw(&mut canvas).unwrap();
+        let colors: std::collections::HashSet<_> = (0..60)
+            .flat_map(|y| canvas.row(y).iter())
+            .filter(|cell| (0x2801..=0x28ff).contains(&cell.glyph))
+            .map(|cell| canvas.palette.rgb_of(cell.fg))
+            .collect();
+        assert!(
+            colors.len() >= 3,
+            "latency bands need distinct chart colors: {colors:?}"
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                canvas.begin_frame(width, 60);
+                app.draw(&mut canvas).unwrap();
+            }
+        });
+        assert_eq!(
+            allocations, 0,
+            "cached chart painting must allocate nothing"
+        );
+    }
+}

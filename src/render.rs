@@ -21,7 +21,7 @@ use table::table_layouts;
 use crate::document::{LiteralKind, LiteralSpan, LiteralView};
 use crate::folds::{Fold, Folds};
 use crate::latex;
-use crate::mode::{KeywordFaces, MajorMode};
+use crate::mode::{KeywordFaces, MajorMode, RowAppearance, RowFace};
 use crate::paths::display_path;
 use crate::tui::faces::{self, FaceId};
 use orgize::{
@@ -732,6 +732,8 @@ pub(crate) struct RenderOutput {
     pub(crate) drawn: Vec<Drawn>,
     /// Filled by [`RenderOutput::index_rows`].
     index: RowIndex,
+    row_face_spans: Vec<RowFace>,
+    row_face_rows: Vec<std::ops::Range<usize>>,
 }
 
 #[cfg(test)]
@@ -1676,6 +1678,10 @@ impl RenderOutput {
     /// are final (a title row prepended); until then the index describes
     /// the rows before.
     pub(crate) fn index_rows(&mut self) {
+        // Appearance belongs to these exact final rows; title prepending,
+        // wrapping or a mode change invalidates all previous character ranges.
+        self.row_face_spans.clear();
+        self.row_face_rows.clear();
         let link = faces::LINK.ansi.as_bytes();
         let continuation = faces::link_continuation().as_bytes();
         let anchor = ORG_ANCHOR_STYLE.ansi.as_bytes();
@@ -1973,6 +1979,40 @@ impl RenderOutput {
             });
             self.recipe_index_layout = self.map_revision.as_ref().map(|_| self.map_layout);
         }
+    }
+
+    /// Prepare optional mode appearance after final row indexing. Ordinary
+    /// modes do no additional row walk or allocation. Storage remains warm
+    /// across relayouts, and source/provenance bytes are never changed.
+    pub(crate) fn prepare_row_appearance(&mut self, appearance: Option<&dyn RowAppearance>) {
+        self.row_face_spans.clear();
+        self.row_face_rows.clear();
+        let Some(appearance) = appearance else {
+            return;
+        };
+        for &(start, end) in &self.index.plain_rows {
+            let plain = &self.index.plain[start..end];
+            let first = self.row_face_spans.len();
+            appearance.faces(plain, &mut self.row_face_spans);
+            let characters = plain.chars().count();
+            let mut previous = 0;
+            let valid = self.row_face_spans[first..].iter().all(|span| {
+                let ordered = previous <= span.start;
+                previous = span.end;
+                ordered && span.start < span.end && span.end <= characters
+            });
+            if !valid {
+                self.row_face_spans.truncate(first);
+            }
+            self.row_face_rows.push(first..self.row_face_spans.len());
+        }
+    }
+
+    /// Cached foreground annotations for one row; painting does no parsing.
+    pub(crate) fn row_faces(&self, row: usize) -> &[RowFace] {
+        self.row_face_rows
+            .get(row)
+            .map_or(&[][..], |range| &self.row_face_spans[range.clone()])
     }
 
     /// The number of rows [`RenderOutput::index_rows`] found.
@@ -7877,6 +7917,8 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         fallback: None,
         drawn,
         index: RowIndex::default(),
+        row_face_spans: Vec::new(),
+        row_face_rows: Vec::new(),
     }
 }
 
@@ -12532,5 +12574,104 @@ mod tests {
     fn a_heading_that_fits_is_not_rewrapped() {
         let (_, rows) = plain_rows("* TODO Short  :t:\n", 54);
         assert_eq!(rows[0], super::with_bullets("{1} TODO Short  :t:"));
+    }
+}
+
+#[cfg(test)]
+mod row_appearance_tests {
+    use super::*;
+
+    struct Tint;
+    impl RowAppearance for Tint {
+        fn faces(&self, row: &str, spans: &mut Vec<RowFace>) {
+            if row.starts_with('a') {
+                spans.push(RowFace {
+                    start: 1,
+                    end: 4,
+                    face: faces::LINK,
+                });
+            }
+        }
+    }
+
+    #[test]
+    fn cached_foregrounds_use_plain_character_ranges_and_reindex_invalidates_them() {
+        let text = format!("{}a界e\u{301}⠿z\x1b[0m\nplain\n", faces::BOLD.ansi);
+        let mut output = RenderOutput {
+            text,
+            ..RenderOutput::default()
+        };
+        output.index_rows();
+        let text = output.text.clone();
+        let plain = output.index.plain.clone();
+        let positions = output.provenance.clone();
+        output.prepare_row_appearance(Some(&Tint));
+        assert_eq!(
+            output.row_faces(0),
+            &[RowFace {
+                start: 1,
+                end: 4,
+                face: faces::LINK
+            }]
+        );
+        assert!(output.row_faces(1).is_empty());
+        assert!(output.row_faces(usize::MAX).is_empty());
+        assert_eq!(output.text, text);
+        assert_eq!(output.index.plain, plain);
+        assert_eq!(output.provenance, positions);
+        output.index_rows();
+        assert!(output.row_faces(0).is_empty());
+        output.prepare_row_appearance(Some(&Tint));
+        output.prepare_row_appearance(None);
+        assert!(output.row_faces(0).is_empty());
+    }
+
+    #[test]
+    fn invalid_mode_ranges_are_discarded_without_affecting_following_rows() {
+        struct Invalid;
+        impl RowAppearance for Invalid {
+            fn faces(&self, row: &str, spans: &mut Vec<RowFace>) {
+                let ranges = match row {
+                    "bounds" => [(0, 2), (2, 99)],
+                    "order" => [(2, 4), (1, 2)],
+                    "empty" => [(0, 0), (1, 2)],
+                    _ => [(0, 1), (1, 2)],
+                };
+                spans.extend(ranges.map(|(start, end)| RowFace {
+                    start,
+                    end,
+                    face: faces::LINK,
+                }));
+            }
+        }
+        let mut output = RenderOutput {
+            text: "bounds\norder\nempty\ngood\n".into(),
+            ..RenderOutput::default()
+        };
+        output.index_rows();
+        output.prepare_row_appearance(Some(&Invalid));
+        for row in 0..3 {
+            assert!(output.row_faces(row).is_empty());
+        }
+        assert_eq!(output.row_faces(3).len(), 2);
+    }
+
+    #[test]
+    fn warm_cache_preparation_and_queries_allocate_nothing() {
+        let mut output = RenderOutput {
+            text: "a界e\u{301}⠿z\nplain\n".repeat(64),
+            ..RenderOutput::default()
+        };
+        output.index_rows();
+        output.prepare_row_appearance(Some(&Tint));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                output.index_rows();
+                output.prepare_row_appearance(Some(&Tint));
+                assert_eq!(output.row_faces(0).len(), 1);
+                assert!(output.row_faces(1).is_empty());
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 }

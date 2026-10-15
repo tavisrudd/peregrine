@@ -78,6 +78,16 @@ background-prepared frozen projection. Its =g= refresh and =d= dump bindings
 belong to =core/interaction-stats-mode=; ordinary recording cannot refresh that
 buffer or create a rendering feedback loop.
 
+The statistics mode supplies chart foreground spans through the optional
+=RowAppearance= capability. Cold document layout caches character ranges and
+named face identities with the final rendered rows. Painting reads those spans
+before search, pulse and current-line effects; no chart parsing or formatting
+runs in the draw loop. Face identities resolve against the current theme, and
+normal reflow, mode replacement and refresh replace the matching row cache.
+Viewport stand-ins for staged changes do not retain these foreground spans;
+the bounded statistics projection stays below that staging threshold. A future
+large provider must extend that preview contract before using this capability.
+
 - [[file-rev:de5f254d:src/tui/frame_present.rs][src/tui/frame_present.rs]]: one complete-frame transaction over borrowed
   Navigation producers, FrameRuntime and the frame-budget message sink. The
   runner retains pacing and readiness admission. Drawing, producer staging,

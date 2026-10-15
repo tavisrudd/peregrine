@@ -201,6 +201,11 @@ def check(binary: Path, width: int, root: Path) -> None:
         view.send(b"/Presented distribution\r")
         view.wait_for(lambda text: "Presented distribution" in text and "█" in text,
                       "completed-result histogram", timeout=10)
+        # Inspect actual terminal cell attributes, rather than accepting a
+        # colored legend while the histogram itself remains monochrome.
+        bars = [cell for row in view.screen.buffer.values()
+                for cell in row.values() if cell.data == "█"]
+        assert bars and all(cell.fg not in ("default", "") for cell in bars), view.text()
         assert "First response distribution" not in view.text()
         assert "First-response distribution" not in view.text()
         assert not files_under(state), files_under(state)

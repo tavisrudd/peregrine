@@ -356,7 +356,12 @@ impl Statistics {
 
         let mut recent = OrgNode::new(None, "Recent presented timeline");
         recent.body.push(OrgBlock::Paragraph(vec![
-            "Presented events by ordinal; gaps retain other outcomes. Log scale 4 µs–50 ms (clamped). Braille dots show density; rolling p50/p75/p95 contours use ─/┈/╌; ┄ marks 60 FPS.".into(),
+            "Presented events by ordinal; gaps retain other outcomes. Log scale 4 µs–50 ms (clamped). Color follows the labeled latency band, not exact sample thresholds. Dots retain density; ─/┈/╌ trace p50/p75/p95; ┄ marks 60 FPS.".into(),
+        ]));
+        recent.body.push(OrgBlock::Example(vec![
+            "fast ≤1ms · responsive ≤8.33ms".into(),
+            "moderate ≤16.67ms · slow ≤33.33ms".into(),
+            "very slow >33.33ms".into(),
         ]));
         recent.body.push(OrgBlock::Example(timeline(
             &self.recent,
@@ -533,7 +538,19 @@ impl TimelinePlot {
     }
 
     pub(super) fn lines(&self) -> Vec<String> {
-        let mut labels = vec![String::new(); TIMELINE_ROWS];
+        let floor = (TIMELINE_FLOOR_US as f64).log10();
+        let ceiling = (TIMELINE_CEILING_US as f64).log10();
+        let mut labels: Vec<String> = (0..TIMELINE_ROWS)
+            .map(|row| {
+                let us = 10f64
+                    .powf(ceiling - (row as f64 + 0.5) / TIMELINE_ROWS as f64 * (ceiling - floor));
+                if us < 1000.0 {
+                    format!("{} µs", us.round() as u64)
+                } else {
+                    format!("{} ms", (us / 1000.0).round() as u64)
+                }
+            })
+            .collect();
         for (us, label) in [
             (4, "4 µs"),
             (10, "10 µs"),
@@ -545,7 +562,7 @@ impl TimelinePlot {
         ] {
             labels[timeline_row(us) / 4] = label.into();
         }
-        labels[timeline_row(TIMELINE_FRAME_US) / 4] = "60fps".into();
+
         let mut lines = Vec::with_capacity(TIMELINE_ROWS + 2);
         for (row, cells) in self.cells.chunks(self.columns).enumerate() {
             let glyphs: String = cells
@@ -774,7 +791,7 @@ mod tests {
             .filter(|(index, _)| index % 5 == 2)
             .all(|(_, cell)| cell.count == 0));
         let reference = timeline_row(TIMELINE_FRAME_US) / 4;
-        assert!(plot.lines()[reference].contains("60fps"));
+        assert!(plot.lines()[reference].contains("ms"));
         assert!(plot.lines()[reference].contains("┄┄┄┄┄"));
     }
 

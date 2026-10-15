@@ -80,6 +80,11 @@ window link + source witness -> typed request -----+
 #+end_example
 
 * Modules
+The custom statistics mode supplies bounded chart foreground spans through
+=RowAppearance=. The cold rendered-row cache owns their character ranges;
+mode descriptors retain only the stateless classifier. Shared canvas painting
+resolves named faces and keeps search, selection and cursor precedence.
+
 - [[file-rev:fae7084b:src/tui/link_activation.rs][src/tui/link_activation.rs]]: shared link request preparation, operation
   classification, placement and execution. Document and source adapters provide
   local target facts, physical/editor origins and search capability. Explicit

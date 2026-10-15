@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C580
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Agent discovery during C579 validation: the pre-color retained control also fails the Org jump marker assertions.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13d83-5151-772f-b73b-efec46f45f2d
+:ADDED: [2026-10-14 Wed 20:02]
+:END:
+#+title: C580 — Diagnose missing current-line markers in Org frame checks
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13d83-5151-772f-b73b-efeb66c1d8f3
+:ADDED: [2026-10-14 Wed 20:02]
+:END:
+
+The broad frame observer reports no current-line marker in some Org frames
+after jumps, folds and staged visibility changes. The color implementation and
+its retained pre-color control, revision 6fd569d00417, both produce exactly 28
+missing-marker reports over 65 frames in the desktop Org jump case. This is
+independent of the statistics coloring.
+
+The full candidate sweep passes Org scrolling and narrowing and all Markdown
+cases at widths 100 and 54. Org fold and staging cases also report absent
+markers; their individual control comparisons remain to be established.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13d83-5151-772f-b73b-efea08cf6b7e
+:ADDED: [2026-10-14 Wed 20:02]
+:END:
+
+Allowed paths: the shared current-line implementation, document drawing and
+position adapters, frame observer and focused regression tests, relevant
+context documents and this card. Determine whether the marker is actually
+missing or the observer is treating an intentional state as an error before
+changing behavior.
+
+Gate: explain the failing state with source, point and viewport context; add a
+regression at the owning boundary; prove desktop and phone Org jump, fold and
+staging cases and surrounding Markdown behavior. Preserve the one-cell marker
+and cursor publication invariant.
+
+* TODO Marker diagnosis
+:PROPERTIES:
+:ID: org:01a13d83-5151-772f-b73b-efe92ed7cf71
+:ADDED: [2026-10-14 Wed 20:02]
+:END:
+
+Start with [[file-rev:6fd569d0:scripts/frame_check.py][the completed-frame observer]] using
+=--only org --runs jumps --widths 100=. Capture and inspect the first rejected
+frame around frame 36 on the generated Org fixture. Compare the marker cell,
+real cursor, active source point and renderer row identity. Then establish the
+fold and staging cases separately.
+
+This is an agent-discovered investigation, not a new user-reported regression.
+[[file:../C579/index.org][Statistics colors]] records the independent control comparison;
+[[file:../C563/index.org][the current-line card]] describes the intended marker behavior.

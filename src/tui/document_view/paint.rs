@@ -145,6 +145,7 @@ impl App {
                             search.mode == SearchMode::Lines
                                 && search.matches.binary_search(&row).is_ok()
                         });
+                        let has_row_faces = !self.view.row_faces(row).is_empty();
                         let text = if self.highlighted_code_line(row).is_some() {
                             self.highlighted_code_line(row).unwrap_or("")
                         } else {
@@ -159,6 +160,7 @@ impl App {
                             || search_snapshot.is_some()
                             || line_search
                             || pulse.is_some()
+                            || has_row_faces
                         {
                             canvas.text_mapped(y, 0, text, content_width);
                         } else {
@@ -186,6 +188,9 @@ impl App {
                                 },
                             );
                         }
+                    }
+                    if self.viewport_preview.is_none() {
+                        paint_row_faces(canvas, y, self.view.row_faces(row));
                     }
                     canvas.patch_chars(y, &matches, match_patch(false));
                     if let Some(occurrence) = self.search().and_then(|search| {
@@ -374,5 +379,89 @@ impl App {
         );
         canvas.region(rect).text(0, 0, status, rect.width);
         Ok(())
+    }
+}
+
+/// Cached mode appearance is a base foreground layer. Search, pulse, selection
+/// and cursor effects are applied by the ordinary painter after this call.
+fn paint_row_faces(
+    canvas: &mut canvas::CanvasRegion<'_>,
+    row: usize,
+    faces: &[crate::mode::RowFace],
+) {
+    for face in faces {
+        canvas.patch_chars(
+            row,
+            &[(face.start, face.end)],
+            canvas::Patch {
+                fg: face.face.fg,
+                ..canvas::Patch::default()
+            },
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_cached_faces_follow_glyph_geometry_and_preserve_other_channels() {
+        let mut canvas = Canvas::new(54, 3);
+        let spans = [crate::mode::RowFace {
+            start: 1,
+            end: 4,
+            face: faces::LINK,
+        }];
+        let text = "\x1b[38;2;17;19;23;48;2;1;2;3;4ma界e\u{301}⠿z\x1b[0m";
+        let rect = canvas::Rect {
+            x: 2,
+            y: 1,
+            width: 50,
+            height: 1,
+        };
+        let original = {
+            let mut region = canvas.region(rect);
+            region.text_mapped(0, 0, text, 50);
+            region.row(0)[0]
+        };
+        {
+            let mut region = canvas.region(rect);
+            paint_row_faces(&mut region, 0, &spans);
+            for column in 1..=3 {
+                assert_ne!(region.row(0)[column].fg, original.fg);
+                assert_eq!(region.row(0)[column].bg, original.bg);
+                assert_eq!(region.row(0)[column].attrs, original.attrs);
+            }
+            assert_eq!(region.row(0)[0].fg, original.fg);
+            assert_eq!(region.row(0)[4].fg, original.fg);
+            // Later ordinary effects retain their own background precedence.
+            let foreground = region.row(0)[1].fg;
+            region.patch(
+                0,
+                1,
+                4,
+                canvas::Patch {
+                    bg: Some([31, 37, 41]),
+                    ..canvas::Patch::default()
+                },
+            );
+            assert_eq!(region.row(0)[1].fg, foreground);
+            assert_ne!(region.row(0)[1].bg, original.bg);
+        }
+        // Warm decoder, palette, mapping and typed span consumption once.
+        for _ in 0..2 {
+            let mut region = canvas.region(rect);
+            region.text_mapped(0, 0, text, 50);
+            paint_row_faces(&mut region, 0, &spans);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                let mut region = canvas.region(rect);
+                region.text_mapped(0, 0, text, 50);
+                paint_row_faces(&mut region, 0, &spans);
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 }

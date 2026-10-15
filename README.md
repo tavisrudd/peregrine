@@ -1703,9 +1703,17 @@ immediately. The 8 ms work budget is independent of this setting.
 `M-x interaction-stats` captures the current process's statistics in
 `*interaction-stats*`. The snapshot stays frozen while you inspect its outcome
 counts, recent percentiles, completed-result histogram and recent timeline.
-Press `g` to capture again. Cancelled, coalesced, unchanged and dropped events
+Press `g` to capture again or rebuild the chart for a changed window width.
+Cancelled, coalesced, unchanged and dropped events
 remain separate from presented results; telemetry loss is separate from dropped
 input.
+
+The timeline and histogram use green for fast latency, cyan for responsive,
+amber for moderate, orange for slow and red for very slow. The colored legend
+shows the thresholds. Timeline colors follow the labeled logarithmic bands;
+histogram colors follow bucket lower bounds. These are visual guides, while
+the percentile table retains exact recent timings. Customize the `latency-*`
+faces to change the palette.
 
 Timing begins when the application observes an event, at decoder ingress for
 terminal input. Completed-result latency ends at the successful frame flush
@@ -2675,6 +2683,12 @@ buffer on screen again; `--print` follows it too.
 | `line-wrap-indicator`           | #5ca5ce                 | A source line's visual continuation indicator.                        |
 | `line-truncation-gutter`        | on #274150              | The left gutter when source text is hidden to the left.               |
 | `line-truncation-indicator`     | #5ca5ce                 | The ellipsis when source text is hidden to the right.                 |
+| `latency-fast`                  | #7bc275                 | Latency chart ink at or below 1 ms.                                   |
+| `latency-responsive`            | #56becd                 | Latency chart ink above 1 ms through 8.33 ms.                         |
+| `latency-moderate`              | #e0c068                 | Latency chart ink above 8.33 ms through 16.67 ms.                     |
+| `latency-slow`                  | #eb9753                 | Latency chart ink above 16.67 ms through 33.33 ms.                    |
+| `latency-very-slow`             | #e56973                 | Latency chart ink above 33.33 ms.                                     |
+| `latency-guide`                 | #69919b                 | Latency chart percentile contours and frame reference guides.         |
 | `document-header-title`         | #c57bdb bold            | The title in a document header.                                       |
 | `document-header-file`          | dim                     | The file name in a document header.                                   |
 | `org-document-info-keyword`     | #898c91                 | The document title row's label.                                       |

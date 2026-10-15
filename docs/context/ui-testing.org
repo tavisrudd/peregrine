@@ -663,6 +663,14 @@ The link preview observer also accepts =--short= to check right-hand content
 at 100 and 180 columns with ten rows, scrolling and resizing to top placement.
 
 * Header and marker checks
+[[file:../../notes/C580/index.org][The marker investigation]] tracks absent-marker reports in Org jump, fold
+and staging cases. The desktop jump case reproduces on the pre-color control;
+do not treat the broad sweep as green until the owner resolves these reports.
+
+The interaction statistics observer checks actual histogram cell foregrounds
+at desktop and phone widths. This complements classifier threshold and cached
+appearance allocation tests; a colored caption alone does not pass.
+
 :PROPERTIES:
 :ID: org:01a13b94-0c98-7673-b72f-6352d23aaba0
 :ADDED: [2026-10-14 Wed 11:02]

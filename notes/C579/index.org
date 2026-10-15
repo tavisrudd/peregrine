@@ -18,6 +18,14 @@
   Note: Delivered in dfd3e948; workspace checks, allocation regressions, desktop/phone terminal checks and retained comparisons recorded on the card.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state DONE → STARTED [2026-10-14 Wed 19:38]
+  Note: User requests immediate latency colors and explicitly authorizes a custom statistics mode.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 20:03]
+  Note: Latency palette, colored legend and cached foreground spans verified; existing Org marker reports tracked on C580.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C579 — Interaction latency statistics and visualization
 #+date: 2026-10-14
@@ -176,9 +184,8 @@ The time-series presentation follows the asg ordinal plot: a fixed logarithmic
 4 µs–50 ms scale, sixteen Braille rows, rolling p50/p75/p95 contours and a dashed
 60 FPS reference. It precedes the detail tables. Values outside the scale clamp
 to its edges without losing observations. The plot retains typed density and
-band cells; generated text currently uses a monochrome fallback. Shared face
-annotations for colored dots and faint background bands belong to the
-following extension API study, not a per-view rendering exception.
+band cells. The initial monochrome presentation is superseded by the latency
+color task below.
 
 ** Performance evidence
 :PROPERTIES:
@@ -204,3 +211,65 @@ millisecond in this workload. The comparison precedes the final cold plot
 formatting and FPS-span boundary refinements. Functional and allocation checks
 cover the final implementation; the PTY comparison is not an isolated CPU-cost
 measurement of those final refinements.
+
+* DONE Latency colors
+:PROPERTIES:
+:ID: org:01a13d6d-98d3-76d5-8eff-7b87d77b5c77
+:ADDED: [2026-10-14 Wed 19:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 20:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+The user explicitly authorizes a custom statistics mode to distinguish fast
+and slow latency now, before the extension API work. Keep the normal canvas,
+presenter, search and cursor behavior. Named latency faces color chart ink and
+its legend. Prepare typed foreground spans during cold layout; drawing reads
+the immutable cache without parsing, formatting or allocation. Reflow, mode
+replacement and refresh replace the cache with the matching rendered rows.
+
+Finish in one implementation batch with independent boundary review, warm
+allocation coverage, desktop and phone terminal checks, the normal workspace
+checks and an affected-path retained comparison. Telemetry capture and its
+histogram accounting remain outside this presentation refinement.
+
+The predicted ordinary-buffer cost is one empty cached-span lookup per visible
+row and no additional row preparation. Statistics painting adds mapped decoding
+and foreground patches only for visible chart ink. The chart has sixteen rows
+and at most one hundred columns; preparation is bounded independently of the
+recent telemetry ring. Compare ordinary drawing against the retained clean
+control and assert allocation-free warm chart drawing directly.
+
+Independent review confirms that foreground spans do not alter rendered text,
+source correspondence, background or attributes. Malformed ranges are rejected
+per row, and row indexing invalidates the preceding cache. The current bounded
+statistics projection never uses the large-buffer viewport stand-in, which
+would need its own retained spans before another large mode adopts this API.
+The frozen chart retains its captured width; an explicit refresh rebuilds it
+for a resized window. Terminal checks verify colored chart cells, refresh and
+export at desktop and phone widths; screenshots confirm both colored legends
+and plotted samples. Warm full chart drawing allocates nothing at both widths.
+
+The retained comparison uses clean 6fd569d00417 and the color implementation,
+both built with Rust 1.99.0, six interleaved control/candidate/null rounds on
+CPU 18, and widths 100 and 54. Pretty output parity passes. Per-copy instruction
+medians differ by at most 0.01% on the standing performance document and 0.23%
+on the twenty-source-block corpus, within their layout spread. Source-scroll
+output parity passes in all cases; median frame times are 25–33.5 µs versus
+25–33 µs in the control. Cold styling outliers occur in all arms. This comparison
+covers ordinary serialization and source drawing; it does not isolate latency
+of the new colored statistics painter. Its direct warm allocation regression
+covers the complete chart draw at both widths and observes zero allocations.
+
+Formatting, workspace tests and strict workspace Clippy pass. The new observer
+checks actual histogram foregrounds, rather than only a colored legend.
+
+The broader frame sweep passes Org scrolling and narrowing and every Markdown
+case at both widths, but reports absent current-line markers in Org jump, fold
+and staging cases. The retained pre-color control reproduces exactly the same
+28 reports over 65 frames in the desktop Org jump case. The separate
+[[file:../C580/index.org][marker investigation]] owns diagnosis of the visible marker versus observer
+expectation and the remaining fold/staging control checks. These broad checks
+are not represented as a full pass for this change.

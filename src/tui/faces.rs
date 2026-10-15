@@ -330,6 +330,18 @@ faces! {
     LINE_TRUNCATION_GUTTER "line-truncation-gutter" = bg(39, 65, 80);
     /// The ellipsis when source text is hidden to the right.
     LINE_TRUNCATION_INDICATOR "line-truncation-indicator" = fg(92, 165, 206);
+    /// Latency chart ink at or below 1 ms.
+    LATENCY_FAST "latency-fast" = fg(123, 194, 117);
+    /// Latency chart ink above 1 ms through 8.33 ms.
+    LATENCY_RESPONSIVE "latency-responsive" = fg(86, 190, 205);
+    /// Latency chart ink above 8.33 ms through 16.67 ms.
+    LATENCY_MODERATE "latency-moderate" = fg(224, 192, 104);
+    /// Latency chart ink above 16.67 ms through 33.33 ms.
+    LATENCY_SLOW "latency-slow" = fg(235, 151, 83);
+    /// Latency chart ink above 33.33 ms.
+    LATENCY_VERY_SLOW "latency-very-slow" = fg(229, 105, 115);
+    /// Latency chart percentile contours and frame reference guides.
+    LATENCY_GUIDE "latency-guide" = fg(105, 145, 155);
     /// The title in a document header.
     DOCUMENT_HEADER_TITLE "document-header-title" = fg(197, 123, 219).bold();
     /// The file name in a document header.

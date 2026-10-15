@@ -561,6 +561,12 @@ retain their worker ownership. Literal property drawers remain inert, and absent
 bases or absolute/home-relative links retain their existing target behavior.
 
 * Current implementation and debt
+- Optional mode =RowAppearance= supplies foreground spans over final plain
+  rendered rows. =RenderOutput= retains these typed character ranges separately
+  from text, source correspondence and link authority. Cold document layout
+  prepares them after row indexing; indexing invalidates previous spans.
+  Ordinary modes have no appearance provider and retain an empty cache.
+  The custom statistics mode uses this capability for latency bands and bars.
 - =RenderOutput::position_at_plain_byte_with_affinity= resolves a displayed UTF-8
   boundary through current producer correspondence. Forward isearch requests
   after affinity at the selected match end; reverse search requests before

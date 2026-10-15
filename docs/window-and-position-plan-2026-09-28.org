@@ -129,6 +129,8 @@ Zoom is per window, including when two windows display the same buffer.
   identities, parents, events, attributes, statuses and links even with a custom
   harness. Ring capacities are configurable, and disk export is explicit.
   Use the asg daemon statistics ordinal time series as the visual reference.
+  The user explicitly authorizes a custom statistics mode for immediate
+  fast-to-slow latency colors, using the shared canvas and named faces.
   [[file:../notes/C579/index.org][Interaction telemetry]] records the implementation.
   Extension and Wasm APIs precede the later scripted-event and introspection API.
 - <<decision-paging-defaults>> User direction, 2026-10-13: remove C-v and M-v

@@ -644,6 +644,8 @@ impl App {
         self.prefetch_top = usize::MAX;
         self.prefetch_cursor = 0;
         self.view.index_rows();
+        self.view
+            .prepare_row_appearance(self.buffer.major_mode().row_appearance());
         self.layout_matches = None;
         self.cursor = self.cursor.min(self.view.row_count().saturating_sub(1));
         if let Some(mode) = self.search().map(|s| s.mode) {
