@@ -247,6 +247,51 @@ def check_dispatch_context(binary: Path, width: int, root: Path) -> None:
           flush=True)
 
 
+
+def check_pointer_context(binary: Path, width: int, root: Path) -> None:
+    """Raw input and accepted producer targets must remain distinct evidence."""
+    root.mkdir()
+    source = root / "pointer.rs"
+    source.write_text("fn pointer_owner() {}\nlet second = 2;\n")
+    config = root / "config/org-view"
+    config.mkdir(parents=True)
+    (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
+    state = root / "state"
+    with Viewer(binary, [source], width, root,
+                extra_env={"XDG_CONFIG_HOME": str(root / "config"),
+                           "XDG_STATE_HOME": str(state)}) as view:
+        view.wait_text("fn pointer_owner")
+        drain(view)
+        y = next(y for y, row in enumerate(view.rows()) if "let second" in row)
+        # SGR mouse coordinates are one-based; exported decoded coordinates are zero-based.
+        view.send(f"\x1b[<0;5;{y + 1}M".encode())
+        drain(view)
+        view.send(f"\x1b[<0;5;{y + 1}m".encode())
+        drain(view)
+        # A complete invalid prefix has explicit dispatch evidence, not a guessed command.
+        view.send(b"\x18~")
+        drain(view)
+        view.execute("interaction-stats-dump")
+        _, report = wait_dump(view, state, set())
+        records = report["trace"]["records"]
+        clicks = [record for record in records if record["type"] == "input_mouse"
+                  and record["kind"] == "Down(Left)"]
+        assert len(clicks) == 1, clicks
+        click = clicks[0]
+        assert (click["column"], click["row"], click["coordinate_base"]) == (4, y, 0), click
+        own = [record for record in records if record["event_id"] == click["event_id"]]
+        targets = [record for record in own if record["type"] == "pointer_target"]
+        assert targets and targets[-1]["region"] == "contents", own
+        assert targets[-1]["point_byte"] is not None, own
+        assert targets[-1]["serial"] > 0 and targets[-1]["window"] is not None, own
+        assert any(record["type"] == "owner_mode" and record["name"] == "rust-mode"
+                   for record in own), own
+        assert any(record["type"] == "input_disposition"
+                   and record["status"] == "undefined_sequence" for record in records), records
+    print(f"PASS raw mouse coordinates, accepted source proof and undefined-prefix disposition at {width} columns",
+          flush=True)
+
+
 def check(binary: Path, width: int, root: Path) -> None:
     root.mkdir()
     contents = root / "files"
@@ -410,6 +455,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
         for width in args.width or [100, 54, 200]:
             check_dispatch_context(args.binary.resolve(), width, Path(directory) / f"context-{width}")
+            check_pointer_context(args.binary.resolve(), width, Path(directory) / f"pointer-{width}")
             check(args.binary.resolve(), width, Path(directory) / str(width))
 
 

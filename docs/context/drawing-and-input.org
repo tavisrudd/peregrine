@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs
+#+routes: src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -159,6 +159,28 @@ resolution retains at most eight keyboard chords before clearing its prefix;
 typed fixed chunks preserve explicit total length and missing/truncated evidence.
 No paste contents are retained. Burst followers use their own EventId and the
 same stable window maps, never the initiator's thread-local identity.
+
+Typed input dispositions distinguish a resolved command, an incomplete prefix,
+an undefined sequence, unbound or ignored input, deferred dispatch and a legacy
+handler. Only actual named admission records a command. Missing evidence remains
+unavailable rather than being inferred from aggregate eviction counts.
+
+=src/tui/pointer_context.rs= copies accepted pointer routing and producer proof
+without performing another hit test. Raw gesture, modifiers and terminal
+coordinates remain separate from frame/window identity, accepted presentation
+serial, target region and optional source byte or prepared action. Semantic link
+and directory targets are captured only after producer validation. Divider drags
+retain their original boundary even when the pointer crosses another window.
+Preview regions without borrowed producer correspondence do not claim a file or
+source byte. Capture uses fixed records and borrowed paths without allocation.
+
+Event detail projections put a compact styled input/command summary, resource
+evidence, dominant phase, phase totals and event-relative milestones first. Trace
+identifiers, presentation counters and raw decoder fields live under a lower
+Trace details heading. Only key events receive sequence and keymap fields; mouse
+events receive gesture and accepted target context. Styling uses the generic
+StyledLiteral producer and existing foreground faces, with cold Unicode-aware
+wrapping rather than input-path formatting.
 
 =entry_view/publication.rs= retains accepted listing and selected-preview
 generations. The existing shared stage/commit hooks publish one typed

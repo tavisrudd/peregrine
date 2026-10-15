@@ -33,6 +33,12 @@ pub(super) fn command_names(
 #[derive(Default)]
 struct DispatchEvidence {
     key: Option<crossterm::event::KeyEvent>,
+    mouse: Option<crossterm::event::MouseEvent>,
+    pointer: Option<Record>,
+    disposition: Option<(
+        crate::event_trace::InputDispositionKind,
+        Option<&'static str>,
+    )>,
     sequence: [Option<crossterm::event::KeyEvent>; 8],
     sequence_total: Option<u32>,
     mode: Option<crate::command_name::Name>,
@@ -43,6 +49,11 @@ impl DispatchEvidence {
     fn observe(&mut self, record: &Record) {
         match *record {
             Record::InputKey { key, .. } => self.key = Some(key),
+            Record::InputMouse { mouse, .. } => self.mouse = Some(mouse),
+            record @ Record::PointerTarget { .. } => self.pointer = Some(record),
+            Record::InputDisposition {
+                status, handler, ..
+            } => self.disposition = Some((status, handler)),
             Record::OwnerMode { mode, .. } => self.mode = Some(mode),
             Record::Keymap {
                 kind,
@@ -78,6 +89,31 @@ impl DispatchEvidence {
             }
             _ => {}
         }
+    }
+
+    fn target_region(&self) -> &'static str {
+        if let Some(Record::PointerTarget { region, .. }) = self.pointer {
+            pointer_region(region)
+        } else {
+            "target unavailable"
+        }
+    }
+
+    fn missing_command(&self) -> Option<String> {
+        use crate::event_trace::InputDispositionKind as D;
+        self.disposition.map(|(status, handler)| {
+            let handler = handler.map(|handler| format!(" ({handler})")).unwrap_or_default();
+            let reason = match status {
+                D::ResolvedCommand => "Command unavailable: named command resolved, execution metadata not recorded or no longer retained",
+                D::Prefix => "No named command: incomplete key prefix",
+                D::UndefinedSequence => "No named command: undefined key sequence",
+                D::Unbound => "No named command: unbound input",
+                D::HandledByLegacyHandler => "Handled by legacy handler without a retained named command",
+                D::Deferred => "Command unavailable: input deferred, completed dispatch evidence unavailable",
+                D::Ignored => "No named command: input ignored",
+            };
+            ov_text::sanitize_label(&format!("{reason}{handler}.")).into_owned()
+        })
     }
 
     fn complete_sequence(&self) -> Option<String> {
@@ -130,9 +166,86 @@ impl DispatchEvidence {
                         )
                     })
                     .unwrap_or_default();
-                format!("{kind}{mode} map ({length} keys)")
+                format!(
+                    "{kind}{mode} map ({length} {})",
+                    if length == 1 { "key" } else { "keys" }
+                )
             },
         )
+    }
+
+    fn summary(
+        &self,
+        sample: RecentEvent,
+        command: Option<&str>,
+    ) -> Vec<crate::org_node::StyledLine> {
+        use super::faces;
+        let mut rows = Vec::new();
+        let gesture = if sample.kind == Kind::Key {
+            self.complete_sequence().unwrap_or_else(|| {
+                self.key
+                    .map_or_else(|| "key unavailable".into(), super::keymap::key_label)
+            })
+        } else if matches!(sample.kind, Kind::Mouse | Kind::Wheel) {
+            self.mouse.map_or_else(
+                || "mouse gesture unavailable".into(),
+                super::keymap::mouse_label,
+            )
+        } else {
+            sample.kind.name().to_owned()
+        };
+        rows.extend(summary_row([
+            (format!("#{} · ", sample.ordinal), faces::STATS_SUMMARY),
+            (gesture, faces::STATS_TABLE_HEADER),
+        ]));
+        if matches!(sample.kind, Kind::Mouse | Kind::Wheel) {
+            let window = match self.pointer {
+                Some(Record::PointerTarget {
+                    window: Some((id, generation)),
+                    ..
+                }) => format!(" · window {id}:{generation}"),
+                _ => String::new(),
+            };
+            rows.extend(summary_row([(
+                format!("{}{window}", self.target_region()),
+                faces::STATS_SUMMARY,
+            )]));
+            if let Some(mode) = self.mode {
+                rows.extend(summary_row([(
+                    mode.render(crate::command_name::NameDisplay::Qualified),
+                    faces::OUTLINE_KEYWORD,
+                )]));
+            }
+        } else if sample.kind == Kind::Key {
+            rows.extend(summary_row([(self.mode_label(), faces::OUTLINE_KEYWORD)]));
+            let map = self.map.map_or_else(
+                || "Map unavailable".to_owned(),
+                |(kind, mode, _)| {
+                    mode.map_or_else(
+                        || format!("Map: {kind}"),
+                        |mode| {
+                            format!(
+                                "Map: {kind} {}",
+                                mode.render(crate::command_name::NameDisplay::Qualified)
+                            )
+                        },
+                    )
+                },
+            );
+            rows.extend(summary_row([(map, faces::STATS_SUMMARY)]));
+        } else if let Some(mode) = self.mode {
+            rows.extend(summary_row([(
+                mode.render(crate::command_name::NameDisplay::Qualified),
+                faces::OUTLINE_KEYWORD,
+            )]));
+        }
+        if let Some(command) = command {
+            rows.extend(summary_row([
+                ("Command: ".to_owned(), faces::STATS_SUMMARY),
+                (format!("{command}."), faces::MODELINE_FILENAME),
+            ]));
+        }
+        rows
     }
 
     fn contributor(&self) -> ContributorContext {
@@ -143,13 +256,67 @@ impl DispatchEvidence {
             }))
             .into_owned(),
             mode: ov_text::sanitize_label(&self.mode_label()).into_owned(),
+            mode_present: self.mode.is_some(),
+            mouse: self.mouse.map(super::keymap::mouse_label),
+            target: self.target_region(),
         }
     }
+}
+
+/// Cold literal rows retain all text and faces at the minimum tested phone width.
+/// This is report preparation, never a per-frame paint or parser branch.
+fn summary_row(
+    parts: impl IntoIterator<Item = (String, super::faces::FaceId)>,
+) -> Vec<crate::org_node::StyledLine> {
+    use crate::{mode::SourceFace, org_node::StyledLine};
+    let empty = || StyledLine {
+        text: String::new(),
+        faces: Vec::new(),
+        actions: Vec::new(),
+    };
+    let mut rows = Vec::new();
+    let mut row = empty();
+    let mut width = 0;
+    for (text, face) in parts {
+        for ch in ov_text::sanitize_label(&text).chars() {
+            let cells = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+            if width + cells > 48 && !row.text.is_empty() {
+                rows.push(row);
+                row = empty();
+                width = 0;
+            }
+            let start = row.text.len();
+            row.text.push(ch);
+            let end = row.text.len();
+            if let Some(previous) = row
+                .faces
+                .last_mut()
+                .filter(|previous| previous.face == face && previous.end == start)
+            {
+                previous.end = end;
+            } else {
+                row.faces.push(SourceFace {
+                    start,
+                    end,
+                    face,
+                    background: None,
+                });
+            }
+            width += cells;
+        }
+    }
+    if !row.text.is_empty() {
+        rows.push(row);
+    }
+    rows
 }
 
 pub(super) struct ContributorContext {
     pub(super) key: String,
     pub(super) mode: String,
+    pub(super) mode_present: bool,
+    pub(super) mouse: Option<String>,
+    pub(super) target: &'static str,
 }
 
 /// One cold bounded scan, independent of the number of contributors. Replays
@@ -167,7 +334,10 @@ pub(super) fn contributor_contexts(
             Record::InputKey { id, .. }
             | Record::OwnerMode { id, .. }
             | Record::Keymap { id, .. }
-            | Record::KeySequence { id, .. } => id,
+            | Record::KeySequence { id, .. }
+            | Record::InputDisposition { id, .. }
+            | Record::InputMouse { id, .. }
+            | Record::PointerTarget { id, .. } => id,
             _ => continue,
         };
         evidence.entry(id).or_default().observe(record);
@@ -181,7 +351,31 @@ pub(super) fn contributor_contexts(
         .collect()
 }
 
-fn dispatch_context(records: &[&Record], permit: &WorkerPermit) -> Result<OrgNode, String> {
+fn pointer_region(region: crate::event_trace::PointerRegion) -> &'static str {
+    use crate::event_trace::PointerRegion as R;
+    match region {
+        R::Frame => "frame",
+        R::Contents => "contents",
+        R::Header => "header",
+        R::Modeline => "modeline",
+        R::Companion => "companion",
+        R::Preview => "preview",
+        R::VerticalDivider => "vertical divider",
+        R::HorizontalDivider => "horizontal divider",
+        R::CompanionDivider => "companion divider",
+        R::Link => "link",
+        R::Anchor => "anchor",
+        R::PreparedAction => "prepared action",
+        R::DirectoryRow => "directory row",
+        R::Popup => "popup",
+    }
+}
+
+fn dispatch_context(
+    records: &[&Record],
+    kind: Kind,
+    permit: &WorkerPermit,
+) -> Result<Option<OrgNode>, String> {
     let mut evidence = DispatchEvidence::default();
     for (position, record) in records.iter().enumerate() {
         if position % 256 == 0 {
@@ -190,24 +384,95 @@ fn dispatch_context(records: &[&Record], permit: &WorkerPermit) -> Result<OrgNod
         evidence.observe(record);
     }
     let mut section = OrgNode::new(None, "Input and dispatch");
-    let key = evidence.key.map_or_else(
+    if kind == Kind::Key {
+        let key = evidence.key.map_or_else(
         || "Decoded key: unavailable (not recorded or no longer retained).".into(),
         |key| format!("Decoded key: {}; code {:?}; modifiers {:?} (0x{:x}); kind {:?}; state {:?} (0x{:x}).",
             super::keymap::key_label(key), key.code, key.modifiers, key.modifiers.bits(), key.kind, key.state, key.state.bits()),
     );
-    for line in [
-        key,
-        evidence.sequence_description(),
-        format!("Major mode: {}.", evidence.mode_label()),
-        format!("Resolved keymap: {}.", evidence.map_label()),
-    ] {
+        for line in [
+            key,
+            evidence.sequence_description(),
+            format!("Major mode: {}.", evidence.mode_label()),
+            format!("Resolved keymap: {}.", evidence.map_label()),
+        ] {
+            section
+                .body
+                .push(OrgBlock::Paragraph(vec![ov_text::sanitize_label(&line)
+                    .into_owned()
+                    .into()]));
+        }
+    } else if let Some(mode) = evidence.mode {
+        section.body.push(OrgBlock::Paragraph(vec![format!(
+            "Major mode: {}.",
+            mode.render(crate::command_name::NameDisplay::Qualified)
+        )
+        .into()]));
+    }
+    if matches!(kind, Kind::Mouse | Kind::Wheel) {
+        if let Some(mouse) = evidence.mouse {
+            section.body.push(OrgBlock::Paragraph(vec![format!("Decoded mouse: {}; gesture {:?}; modifiers {:?} (0x{:x}); screen column {}, row {} (one-based).", super::keymap::mouse_label(mouse), mouse.kind, mouse.modifiers, mouse.modifiers.bits(), u32::from(mouse.column) + 1, u32::from(mouse.row) + 1).into()]));
+        }
+        if evidence.mouse.is_none() && matches!(kind, Kind::Mouse | Kind::Wheel) {
+            section.body.push(OrgBlock::Paragraph(vec![
+                "Decoded mouse: unavailable (not recorded or no longer retained).".into(),
+            ]));
+        }
+        if evidence.mouse.is_some()
+            || evidence.pointer.is_some()
+            || matches!(kind, Kind::Mouse | Kind::Wheel)
+        {
+            let target = if let Some(Record::PointerTarget {
+                frame,
+                window,
+                serial,
+                region,
+                point_byte,
+                action,
+                ..
+            }) = evidence.pointer
+            {
+                let window = window.map_or_else(
+                    || "unavailable".into(),
+                    |(id, generation)| format!("{id}, generation {generation}"),
+                );
+                let point =
+                    point_byte.map_or_else(|| "unavailable".into(), |byte| byte.to_string());
+                let action =
+                    action.map_or_else(|| "unavailable".into(), |action| action.to_string());
+                format!("Accepted pointer target: {}; frame {frame}; window {window}; serial {serial}; proven source byte {point}; action {action}.", pointer_region(region))
+            } else {
+                "Accepted pointer target: unavailable (not recorded or no longer retained); screen coordinates do not prove a target.".into()
+            };
+            section.body.push(OrgBlock::Paragraph(vec![target.into()]));
+        }
+    }
+    if kind == Kind::Key || evidence.disposition.is_some() {
+        let disposition = evidence.disposition.map_or_else(
+            || "Input disposition: unavailable (not recorded or no longer retained).".into(),
+            |(status, handler)| {
+                let handler = handler
+                    .map(|handler| format!("; handler {handler}"))
+                    .unwrap_or_default();
+                use crate::event_trace::InputDispositionKind as D;
+                let status = match status {
+                    D::ResolvedCommand => "resolved named command",
+                    D::Prefix => "prefix",
+                    D::UndefinedSequence => "undefined sequence",
+                    D::Unbound => "unbound",
+                    D::HandledByLegacyHandler => "handled by legacy handler",
+                    D::Deferred => "deferred",
+                    D::Ignored => "ignored",
+                };
+                ov_text::sanitize_label(&format!("Input disposition: {status}{handler}."))
+                    .into_owned()
+            },
+        );
         section
             .body
-            .push(OrgBlock::Paragraph(vec![ov_text::sanitize_label(&line)
-                .into_owned()
-                .into()]));
+            .push(OrgBlock::Paragraph(vec![disposition.into()]));
     }
-    Ok(section)
+    Ok((!section.body.is_empty()).then_some(section))
 }
 
 fn publication_labels(
@@ -379,6 +644,7 @@ fn resource_context(records: &[&Record], permit: &WorkerPermit) -> Result<OrgNod
                         "Requested destination"
                     }
                     crate::event_trace::ResourceRole::Destination => "Adopted destination",
+                    crate::event_trace::ResourceRole::PointerTarget => "Pointer target",
                 };
                 section.body.push(OrgBlock::Paragraph(vec![format!(
                     "{role}: {}",
@@ -393,7 +659,6 @@ fn resource_context(records: &[&Record], permit: &WorkerPermit) -> Result<OrgNod
             "Resource context unavailable (not recorded or no longer retained).".into(),
         ]));
     } else {
-        section.body.push(OrgBlock::Paragraph(vec!["Resource snapshots belong to this event, separately from its command identity; they do not assert an atomic command/path pairing.".into()]));
         if retained > 8 {
             section.body.push(OrgBlock::Paragraph(vec![format!(
                 "{} additional resource snapshots retained.",
@@ -491,7 +756,10 @@ impl<'a> TraceIndex<'a> {
                 | Record::InputKey { id, .. }
                 | Record::OwnerMode { id, .. }
                 | Record::Keymap { id, .. }
-                | Record::KeySequence { id, .. } => id,
+                | Record::KeySequence { id, .. }
+                | Record::InputDisposition { id, .. }
+                | Record::InputMouse { id, .. }
+                | Record::PointerTarget { id, .. } => id,
                 Record::Attribute { context, .. }
                 | Record::Command { context, .. }
                 | Record::ResultPublication { context, .. } => context.event_id,
@@ -640,6 +908,7 @@ fn tasks(
     records: &[&Record],
     bounds: Option<Interval>,
     relationship: &str,
+    include_identity: bool,
     permit: &WorkerPermit,
 ) -> Result<Vec<String>, String> {
     let mut labels = HashMap::new();
@@ -699,10 +968,14 @@ fn tasks(
             } else {
                 duration.map_or_else(|| "interval unknown".to_owned(), elapsed)
             };
-            format!(
-                "{relationship} task: {label}; {duration}; event {}, span {}.",
-                id.0, span.0
-            )
+            if include_identity {
+                format!(
+                    "{relationship} task: {label}; {duration}; event {}, span {}.",
+                    id.0, span.0
+                )
+            } else {
+                format!("{relationship} task: {label}; {duration}.")
+            }
         })
         .collect();
     if omitted != 0 {
@@ -735,25 +1008,37 @@ fn event_details(
             elapsed(Duration::from_micros(sample.elapsed_us))
         ),
     );
-    node.body.push(OrgBlock::Paragraph(vec![format!(
-        "{} event; ordinal {}.",
-        sample.kind.name(),
-        sample.ordinal
-    )
-    .into()]));
     let Some(id) = sample.event_id else {
         node.body.push(OrgBlock::Paragraph(vec![
             "Event ID unavailable; phase and task correlation are unknown.".into(),
         ]));
         return Ok(node);
     };
+    let records = index.records(id);
+    let mut dispatch = DispatchEvidence::default();
+    for (position, record) in records.iter().enumerate() {
+        if position % 256 == 0 {
+            permit.check()?;
+        }
+        dispatch.observe(record);
+    }
+    let command_name = command(records, permit)?;
+    node.body.push(OrgBlock::StyledLiteral(
+        dispatch.summary(sample, command_name.as_deref()),
+    ));
     let context = Context::root(id);
-    node.body.push(OrgBlock::Paragraph(vec![format!(
+    let mut trace_details = OrgNode::new(None, "Trace details");
+    trace_details.body.push(OrgBlock::Paragraph(vec![format!(
         "Event {}; trace {:032x}; root span {}.",
         id.0, context.trace_id.0, context.span_id.0
     )
     .into()]));
-    let records = index.records(id);
+    trace_details.body.push(OrgBlock::Paragraph(vec![format!(
+        "{} event; ordinal {}.",
+        sample.kind.name(),
+        sample.ordinal
+    )
+    .into()]));
     let mut attempts = 0u64;
     let mut changed = 0u64;
     let mut rows = 0u64;
@@ -776,7 +1061,7 @@ fn event_details(
         }
     }
     if attempts != 0 {
-        node.body.push(OrgBlock::Paragraph(vec![format!("Shared presentation attempts: {attempts}; changed frames: {changed}; rows: {rows}; bytes: {bytes}. Frame work can serve several events." ).into()]));
+        trace_details.body.push(OrgBlock::Paragraph(vec![format!("Shared presentation attempts: {attempts}; changed frames: {changed}; rows: {rows}; bytes: {bytes}. Frame work can serve several events." ).into()]));
     }
     let mut causes = Vec::new();
     for (position, record) in records.iter().enumerate() {
@@ -805,10 +1090,13 @@ fn event_details(
         )
         .into()]));
     }
-    node.body
-        .push(OrgBlock::Paragraph(vec![command(records, permit)?
+    if command_name.is_none() {
+        node.body.push(OrgBlock::Paragraph(vec![command_name
             .map_or_else(
                 || {
+                    if let Some(reason) = dispatch.missing_command() {
+                        return reason;
+                    }
                     if matches!(
                         sample.kind,
                         Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste | Kind::Socket
@@ -821,14 +1109,10 @@ fn event_details(
                 |name| format!("Command: {name}."),
             )
             .into()]));
-    node.children.push(dispatch_context(records, permit)?);
-    node.children.push(resource_context(records, permit)?);
-    if let Some(section) = directory_presentation(records, permit)? {
-        node.children.push(section);
     }
-    if let Some(section) = shared_frame_results(id, records, index, permit)? {
-        node.children.push(section);
-    }
+    // Put the recorded location beside the action, before phase and timing details.
+    // These are exact-event snapshots, never inferred from the current view.
+    node.body.extend(resource_context(records, permit)?.body);
     let bounds = index.bounds.get(&id).copied();
     let mut phases: Vec<Vec<Interval>> = PHASES.iter().map(|_| Vec::new()).collect();
     if let Some(bounds) = bounds {
@@ -922,6 +1206,15 @@ fn event_details(
             ),
         ));
     }
+    let worker_summary = tasks(records, bounds, "Worker", false, permit)?;
+    if !worker_summary.is_empty() {
+        node.body.push(OrgBlock::List(
+            worker_summary.into_iter().map(OrgText::from).collect(),
+        ));
+        node.body.push(OrgBlock::Paragraph(vec![
+            "Worker intervals can overlap UI phases and each other.".into(),
+        ]));
+    }
     node.body.push(OrgBlock::Table(table));
     if admission.is_some_and(|wait| !wait.is_zero()) {
         node.body.push(OrgBlock::Paragraph(vec!["Before UI admission is the observed origin-to-first-queue-span gap. It is separate from retained UI phases and does not imply trace loss.".into()]));
@@ -954,7 +1247,17 @@ fn event_details(
             node.body.push(OrgBlock::Table(milestones));
         }
     }
-    let mut work = tasks(records, bounds, "Direct", permit)?;
+    if let Some(section) = directory_presentation(records, permit)? {
+        node.children.push(section);
+    }
+    if let Some(section) = shared_frame_results(id, records, index, permit)? {
+        trace_details.children.push(section);
+    }
+    if let Some(section) = dispatch_context(records, sample.kind, permit)? {
+        trace_details.children.push(section);
+    }
+    trace_details.body.push(OrgBlock::Paragraph(vec!["Resource snapshots belong to this event, separately from its command identity; they do not assert an atomic command/path pairing.".into()]));
+    let mut work = tasks(records, bounds, "Direct", true, permit)?;
     let links = index.links.get(&id).map_or(&[][..], Vec::as_slice);
     let mut linked = Vec::new();
     for (position, record) in links.iter().enumerate() {
@@ -979,7 +1282,7 @@ fn event_details(
                 context.event_id.0, context.span_id.0, target.event_id.0, target.span_id.0
             ));
             if other != id {
-                work.extend(tasks(index.records(other), bounds, "Linked", permit)?);
+                work.extend(tasks(index.records(other), bounds, "Linked", true, permit)?);
             }
         }
     }
@@ -991,10 +1294,11 @@ fn event_details(
             "No worker task or link records retained; this does not prove no work ran.".to_owned(),
         );
     }
-    node.body.push(OrgBlock::List(
+    trace_details.body.push(OrgBlock::List(
         work.into_iter().map(OrgText::from).collect(),
     ));
-    node.body.push(OrgBlock::Paragraph(vec!["Retained intervals may be partial and are clipped to this event's lifetime. Worker spans can overlap each other and UI waits; they are not added to phase totals. Links show recorded correlation, not a proven critical path.".into()]));
+    trace_details.body.push(OrgBlock::Paragraph(vec!["Retained intervals may be partial and are clipped to this event's lifetime. Worker spans can overlap each other and UI waits; they are not added to phase totals. Links show recorded correlation, not a proven critical path.".into()]));
+    node.children.push(trace_details);
     Ok(node)
 }
 
@@ -1944,5 +2248,373 @@ mod tests {
             sample(1, 1, 100),
         );
         assert!(!unpresented.contains("Shared frame results"));
+    }
+    #[test]
+    fn mouse_evidence_keeps_raw_screen_coordinates_and_only_proven_exact_targets() {
+        use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+        let mouse = MouseEvent {
+            kind: MouseEventKind::Drag(MouseButton::Left),
+            column: 8,
+            row: 5,
+            modifiers: KeyModifiers::SHIFT | KeyModifiers::META,
+        };
+        let records = vec![
+            Record::InputMouse {
+                id: EventId(1),
+                mouse,
+            },
+            Record::PointerTarget {
+                id: EventId(1),
+                frame: 2,
+                window: Some((7, 3)),
+                serial: 17,
+                region: crate::event_trace::PointerRegion::Contents,
+                point_byte: None,
+                action: None,
+            },
+            Record::PointerTarget {
+                id: EventId(2),
+                frame: 9999,
+                window: None,
+                serial: 9999,
+                region: crate::event_trace::PointerRegion::PreparedAction,
+                point_byte: Some(1234),
+                action: Some(55),
+            },
+        ];
+        let mut event = sample(1, 1, 100);
+        event.kind = Kind::Mouse;
+        let text = render_event(records.clone(), event);
+        assert!(text.contains("M-S-<drag-mouse-1>"));
+        assert!(text.contains("screen column 9, row 6 (one-based)"));
+        assert!(text.contains("window 7, generation 3; serial 17"));
+        assert!(text.contains("proven source byte unavailable; action unavailable"));
+        assert!(text.contains("META"));
+        assert!(!text.contains("Decoded key"));
+        assert!(!text.contains("Binding sequence"));
+        assert!(!text.contains("Resolved keymap"));
+        assert!(!text.contains("9999"));
+        assert!(!text.contains("1234"));
+        let missing = render_event(
+            vec![Record::InputMouse {
+                id: EventId(1),
+                mouse,
+            }],
+            event,
+        );
+        assert!(missing.contains("Accepted pointer target: unavailable"));
+        let evicted = render_event(Vec::new(), event);
+        assert!(evicted.contains("Decoded mouse: unavailable"));
+        assert!(evicted.contains("Accepted pointer target: unavailable"));
+        let labels = contributor_contexts(&records.into(), &WorkerPermit::for_test()).unwrap();
+        assert_eq!(
+            labels[&EventId(1)].mouse.as_deref(),
+            Some("M-S-<drag-mouse-1>")
+        );
+        assert_eq!(labels[&EventId(1)].target, "contents");
+        assert_eq!(labels[&EventId(2)].target, "prepared action");
+        let mut other = sample(2, 2, 100);
+        other.kind = Kind::Mouse;
+        let proven = render_event(
+            vec![Record::PointerTarget {
+                id: EventId(2),
+                frame: 2,
+                window: None,
+                serial: 3,
+                region: crate::event_trace::PointerRegion::PreparedAction,
+                point_byte: Some(1234),
+                action: Some(55),
+            }],
+            other,
+        );
+        assert!(proven.contains("proven source byte 1234; action 55"));
+    }
+
+    #[test]
+    fn input_disposition_explains_absence_without_inventing_execution_or_outcomes() {
+        use crate::event_trace::InputDispositionKind as D;
+        for (status, expected) in [
+            (D::Prefix, "incomplete key prefix"),
+            (D::UndefinedSequence, "undefined key sequence"),
+            (D::Unbound, "unbound input"),
+            (
+                D::HandledByLegacyHandler,
+                "without a retained named command",
+            ),
+            (D::Ignored, "input ignored"),
+            (D::Deferred, "input deferred"),
+            (
+                D::ResolvedCommand,
+                "execution metadata not recorded or no longer retained",
+            ),
+        ] {
+            let text = render_event(
+                vec![
+                    Record::InputDisposition {
+                        id: EventId(1),
+                        status,
+                        handler: Some("test-handler"),
+                    },
+                    Record::InputDisposition {
+                        id: EventId(2),
+                        status: D::HandledByLegacyHandler,
+                        handler: Some("wrong-handler"),
+                    },
+                ],
+                sample(1, 1, 100),
+            );
+            assert!(text.contains(expected), "{text}");
+            assert!(text.contains("test-handler"));
+            assert!(!text.contains("wrong-handler"));
+            assert!(!text.contains("omission"));
+            assert!(!text.contains("not executed"));
+        }
+        let text = render_event(
+            vec![
+                Record::InputDisposition {
+                    id: EventId(1),
+                    status: D::Unbound,
+                    handler: None,
+                },
+                Record::InputDisposition {
+                    id: EventId(1),
+                    status: D::HandledByLegacyHandler,
+                    handler: Some("palette\x1b"),
+                },
+            ],
+            sample(1, 1, 100),
+        );
+        assert!(text.contains("Handled by legacy handler without a retained named command"));
+        assert!(!text.contains("No named command: unbound input"));
+        assert!(!text.contains('\x1b'));
+        let absent = render_event(Vec::new(), sample(1, 1, 100));
+        assert!(absent.contains("Command: unknown"));
+        assert!(absent.contains("Input disposition: unavailable"));
+        let named = render_event(
+            vec![
+                Record::Command {
+                    context: Context::root(EventId(1)),
+                    namespace: &["core"],
+                    mode: None,
+                    name: "actual-command",
+                },
+                Record::InputDisposition {
+                    id: EventId(1),
+                    status: D::HandledByLegacyHandler,
+                    handler: Some("theme-picker"),
+                },
+            ],
+            sample(1, 1, 100),
+        );
+        assert!(named.contains("Command: core/actual-command"));
+        assert!(named.contains("handled by legacy handler; handler theme-picker"));
+        assert!(!named.contains("without a retained named command"));
+    }
+    #[test]
+    fn compact_identity_and_actual_command_precede_trace_and_raw_dispatch_details() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let epoch = Instant::now();
+        let cx = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
+        let cf = KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL);
+        let text = render_event(
+            vec![
+                Record::InputKey {
+                    id: EventId(1),
+                    key: cf,
+                },
+                Record::OwnerMode {
+                    id: EventId(1),
+                    mode: crate::command_name::Name::core("rust-mode"),
+                },
+                Record::Keymap {
+                    id: EventId(1),
+                    kind: "global",
+                    mode: None,
+                    sequence_len: 2,
+                },
+                Record::KeySequence {
+                    id: EventId(1),
+                    offset: 0,
+                    len: 2,
+                    total: 2,
+                    keys: [cx, cf, cx, cx],
+                },
+                Record::Command {
+                    context: Context::root(EventId(1)),
+                    namespace: &["core"],
+                    mode: None,
+                    name: "find-file",
+                },
+                Record::Presentation {
+                    id: EventId(1),
+                    frame: 1,
+                    serial: 2,
+                    at: epoch,
+                    changed: true,
+                    rows: 1,
+                    bytes: 1,
+                },
+            ],
+            sample(1, 309, 100),
+        );
+        let summary = text.find("#309 · C-x C-f").unwrap();
+        assert!(text.contains("core/rust-mode"));
+        assert!(text.contains("Map: global"));
+        let command = text.find("Command: core/find-file.").unwrap();
+        let trace = text.find("Event 1; trace").unwrap();
+        assert!(summary < command && command < trace);
+        assert!(trace < text.find("Shared presentation attempts").unwrap());
+        assert!(trace < text.find("Input and dispatch").unwrap());
+        assert!(text.contains("Decoded key: C-f; code"));
+        assert_eq!(text.matches("Command: core/find-file.").count(), 1);
+        let evidence = DispatchEvidence {
+            map: Some(("global", None, 1)),
+            ..Default::default()
+        };
+        assert_eq!(evidence.map_label(), "global map (1 key)");
+    }
+    #[test]
+    fn location_and_relative_latency_precede_trace_bookkeeping() {
+        let epoch = Instant::now();
+        let mut bytes = [0; 64];
+        let path = b"/project/src/slow.rs";
+        bytes[..path.len()].copy_from_slice(path);
+        let text = render_event(
+            vec![
+                end(1, epoch),
+                Record::Resource {
+                    id: EventId(1),
+                    role: crate::event_trace::ResourceRole::OwnerAtDispatch,
+                    original_len: path.len() as u64,
+                    bytes,
+                    truncated: false,
+                },
+                attribute(
+                    Context {
+                        span_id: SpanId(102),
+                        ..Context::root(EventId(1))
+                    },
+                    "ov.task.name",
+                    AttributeValue::Text("entry-query"),
+                ),
+                span(1, 102, Phase::WorkerTask, epoch, 10, 70),
+                span(1, 101, Phase::Task, epoch, 0, 75),
+                Record::Milestone {
+                    id: EventId(1),
+                    name: Milestone::TaskComplete,
+                    at: epoch + Duration::from_millis(75),
+                },
+                Record::ResultPublication {
+                    context: Context::root(EventId(1)),
+                    stage: crate::event_trace::PublicationStage::InitialContent,
+                    reason: crate::event_trace::PublicationReason::Open,
+                    generation: 7,
+                    frame: 2,
+                    serial: 18,
+                    at: epoch + Duration::from_millis(80),
+                },
+            ],
+            sample(1, 309, 100_000),
+        );
+        let summary = text.find("#309").unwrap();
+        let location = text
+            .find("Owner at dispatch: /project/src/slow.rs")
+            .unwrap();
+        let slow = text
+            .find("Largest retained UI phase: Task / wait (75.00 ms)")
+            .unwrap();
+        let worker = text.find("Worker task: entry-query; 60.00 ms.").unwrap();
+        let phases = text.find("UI phase coverage").unwrap();
+        let milestone = text.find("From event start").unwrap();
+        let publication = text
+            .find("Initial content: +80.00 ms from event start")
+            .unwrap();
+        let bookkeeping = text.find("Trace details").unwrap();
+        let trace = text.find("Event 1; trace").unwrap();
+        let raw = text.find("Input and dispatch").unwrap();
+        assert!(summary < location && location < slow && slow < worker && worker < phases);
+        assert!(phases < milestone && milestone < publication);
+        assert!(publication < bookkeeping && bookkeeping < trace && trace < raw);
+        assert_eq!(
+            text.matches("Owner at dispatch: /project/src/slow.rs")
+                .count(),
+            1
+        );
+        assert!(!text.contains("Resource evidence"));
+    }
+
+    #[test]
+    fn nonkey_events_never_show_incidental_key_fields_or_empty_dispatch_sections() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let records = vec![
+            Record::InputKey {
+                id: EventId(1),
+                key: KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL),
+            },
+            Record::Keymap {
+                id: EventId(1),
+                kind: "global",
+                mode: None,
+                sequence_len: 1,
+            },
+        ];
+        for kind in [
+            Kind::Worker,
+            Kind::Timer,
+            Kind::File,
+            Kind::Socket,
+            Kind::Resize,
+            Kind::Focus,
+            Kind::Paste,
+        ] {
+            let mut event = sample(1, 1, 100);
+            event.kind = kind;
+            let text = render_event(records.clone(), event);
+            for absent in [
+                "Decoded key",
+                "Binding sequence",
+                "Resolved keymap",
+                "key unavailable",
+                "mode unavailable",
+                "Input and dispatch",
+                "C-n",
+            ] {
+                assert!(!text.contains(absent), "{kind:?}: {text}");
+            }
+        }
+    }
+
+    #[test]
+    fn summary_appearance_preserves_long_unicode_text_without_phone_clipping_or_backgrounds() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let evidence = DispatchEvidence {
+            key: Some(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::ALT)),
+            mode: Some(crate::command_name::Name::core("rust-mode")),
+            map: Some(("global", None, 1)),
+            ..Default::default()
+        };
+        let command = format!("core/{}", "界é".repeat(40));
+        let rows = evidence.summary(sample(1, 309, 100), Some(&command));
+        let text = rows.iter().map(|row| row.text.as_str()).collect::<String>();
+        assert!(text.contains(&command));
+        for row in &rows {
+            assert!(unicode_width::UnicodeWidthStr::width(row.text.as_str()) <= 48);
+            for face in &row.faces {
+                assert!(row.text.is_char_boundary(face.start));
+                assert!(row.text.is_char_boundary(face.end));
+                assert!(face.start < face.end && face.end <= row.text.len());
+                assert!(face.background.is_none());
+            }
+        }
+        for face in [
+            super::super::faces::STATS_TABLE_HEADER,
+            super::super::faces::OUTLINE_KEYWORD,
+            super::super::faces::STATS_SUMMARY,
+            super::super::faces::MODELINE_FILENAME,
+        ] {
+            assert!(rows
+                .iter()
+                .any(|row| row.faces.iter().any(|span| span.face == face)));
+        }
     }
 }

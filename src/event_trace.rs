@@ -120,6 +120,7 @@ pub(crate) enum ResourceRole {
     OwnerAtDispatch,
     RequestedDestination,
     Destination,
+    PointerTarget,
 }
 
 /// Autonomous visual transitions remain traceable but are not interactions.
@@ -148,6 +149,38 @@ pub(crate) enum PublicationReason {
     Discovery,
     Refresh,
     Selection,
+}
+
+/// Resolution/consumption evidence is independent of command execution/outcome.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum InputDispositionKind {
+    ResolvedCommand,
+    Prefix,
+    UndefinedSequence,
+    Unbound,
+    HandledByLegacyHandler,
+    Deferred,
+    Ignored,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PointerRegion {
+    Frame,
+    Contents,
+    Header,
+    Modeline,
+    Companion,
+    Preview,
+    VerticalDivider,
+    HorizontalDivider,
+    CompanionDivider,
+    Link,
+    Anchor,
+    PreparedAction,
+    DirectoryRow,
+    Popup,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -204,6 +237,26 @@ pub(crate) enum Record {
         frame: u64,
         serial: u64,
         at: Instant,
+    },
+    InputDisposition {
+        id: EventId,
+        status: InputDispositionKind,
+        handler: Option<&'static str>,
+    },
+    InputMouse {
+        id: EventId,
+        mouse: crossterm::event::MouseEvent,
+    },
+    /// An accepted hit against a retained presentation; raw coordinates alone
+    /// never prove a semantic target. Window identity includes its generation.
+    PointerTarget {
+        id: EventId,
+        frame: u64,
+        window: Option<(u32, u32)>,
+        serial: u64,
+        region: PointerRegion,
+        point_byte: Option<u64>,
+        action: Option<u32>,
     },
     /// Decoded terminal input before dispatch rewrites or deferred replay.
     InputKey {

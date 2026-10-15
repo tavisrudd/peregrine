@@ -2517,24 +2517,51 @@ pub(super) fn key_label(key: KeyEvent) -> String {
     KeyChord::from(key).label()
 }
 
+fn modifier_label(modifiers: KeyModifiers) -> String {
+    let mut out = String::new();
+    if modifiers.contains(KeyModifiers::CONTROL) {
+        out.push_str("C-");
+    }
+    if modifiers.contains(KeyModifiers::ALT) {
+        out.push_str("M-");
+    }
+    if modifiers.contains(KeyModifiers::SHIFT) {
+        out.push_str("S-");
+    }
+    if modifiers.contains(KeyModifiers::SUPER) {
+        out.push_str("s-");
+    }
+    if modifiers.contains(KeyModifiers::HYPER) {
+        out.push_str("H-");
+    }
+    out
+}
+
+/// Decoded pointer gesture in the same modifier notation as binding descriptions.
+pub(super) fn mouse_label(mouse: MouseEvent) -> String {
+    let mut out = modifier_label(chord_modifiers(mouse.modifiers));
+    let button = |button| match button {
+        MouseButton::Left => 1,
+        MouseButton::Middle => 2,
+        MouseButton::Right => 3,
+    };
+    let gesture = match mouse.kind {
+        MouseEventKind::Down(value) => format!("<down-mouse-{}>", button(value)),
+        MouseEventKind::Up(value) => format!("<mouse-{}>", button(value)),
+        MouseEventKind::Drag(value) => format!("<drag-mouse-{}>", button(value)),
+        MouseEventKind::Moved => "<mouse-motion>".into(),
+        MouseEventKind::ScrollUp => "<wheel-up>".into(),
+        MouseEventKind::ScrollDown => "<wheel-down>".into(),
+        MouseEventKind::ScrollLeft => "<wheel-left>".into(),
+        MouseEventKind::ScrollRight => "<wheel-right>".into(),
+    };
+    out.push_str(&gesture);
+    out
+}
+
 impl KeyChord {
     fn label(self) -> String {
-        let mut out = String::new();
-        if self.modifiers.contains(KeyModifiers::CONTROL) {
-            out.push_str("C-");
-        }
-        if self.modifiers.contains(KeyModifiers::ALT) {
-            out.push_str("M-");
-        }
-        if self.modifiers.contains(KeyModifiers::SHIFT) {
-            out.push_str("S-");
-        }
-        if self.modifiers.contains(KeyModifiers::SUPER) {
-            out.push_str("s-");
-        }
-        if self.modifiers.contains(KeyModifiers::HYPER) {
-            out.push_str("H-");
-        }
+        let mut out = modifier_label(self.modifiers);
         let code = match self.key {
             ChordKey::Key(code) => code,
             ChordKey::Area(PointerArea::PreviewHost) => {
@@ -5591,5 +5618,26 @@ mod tests {
             map.feed_paste(),
             Resolution::Command(Command::EntrySelfInsert)
         );
+    }
+    #[test]
+    fn pointer_labels_share_binding_modifiers_and_cover_all_gestures() {
+        for (kind, expected) in [
+            (MouseEventKind::Down(MouseButton::Left), "<down-mouse-1>"),
+            (MouseEventKind::Up(MouseButton::Middle), "<mouse-2>"),
+            (MouseEventKind::Drag(MouseButton::Right), "<drag-mouse-3>"),
+            (MouseEventKind::Moved, "<mouse-motion>"),
+            (MouseEventKind::ScrollUp, "<wheel-up>"),
+            (MouseEventKind::ScrollDown, "<wheel-down>"),
+            (MouseEventKind::ScrollLeft, "<wheel-left>"),
+            (MouseEventKind::ScrollRight, "<wheel-right>"),
+        ] {
+            let mouse = MouseEvent {
+                kind,
+                column: 0,
+                row: 0,
+                modifiers: KeyModifiers::CONTROL | KeyModifiers::META | KeyModifiers::SHIFT,
+            };
+            assert_eq!(mouse_label(mouse), format!("C-M-S-{expected}"));
+        }
     }
 }

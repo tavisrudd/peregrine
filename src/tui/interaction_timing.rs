@@ -87,6 +87,12 @@ impl Tracker {
                 });
             }
         }
+        if let Event::Mouse(mouse) = input.event {
+            trace::emit(Record::InputMouse {
+                id: EventId(stamp.id),
+                mouse,
+            });
+        }
         self.insert(stamp, event_group(&input.event, stamp.kind), false)
     }
 

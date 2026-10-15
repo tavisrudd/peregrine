@@ -33,17 +33,67 @@ pub(super) fn is_statistics_name(namespace: &[&str], mode: Option<&str>, name: &
 /// Keep the admitted/replayed command on its existing causal context. Names
 /// remain separate static components; qualified-name formatting is cold work.
 pub(super) fn command(command: Command, owner: &std::path::Path) {
+    command_at(command, Some(owner));
+}
+
+/// An accepted command remains identifiable even if its owner snapshot expired.
+pub(super) fn command_at(command: Command, owner: Option<&std::path::Path>) {
     if !trace::enabled() {
         return;
     }
     if let Some(context) = trace::current() {
         trace::emit(command_record(context, command.identity()));
+        // Fresh key resolution already records its disposition. Other command
+        // paths are proved by this Command record, without duplicate metadata.
+        if let Some(owner) = owner {
+            trace::emit(resource_record(
+                context.event_id,
+                trace::ResourceRole::OwnerAtDispatch,
+                owner,
+            ));
+        }
+    }
+}
+
+pub(super) fn disposition(status: trace::InputDispositionKind, handler: Option<&'static str>) {
+    if let Some(context) = trace::current() {
+        trace::emit(Record::InputDisposition {
+            id: context.event_id,
+            status,
+            handler,
+        });
+    }
+}
+
+/// A legacy consumer supplies its real handler and pre-mutation resource owner.
+/// This records a dispatch gap without inventing a named command or keymap.
+pub(super) fn legacy_handler(handler: &'static str, owner: &std::path::Path) {
+    if !trace::enabled() {
+        return;
+    }
+    disposition(
+        trace::InputDispositionKind::HandledByLegacyHandler,
+        Some(handler),
+    );
+    if let Some(context) = trace::current() {
         trace::emit(resource_record(
             context.event_id,
             trace::ResourceRole::OwnerAtDispatch,
             owner,
         ));
     }
+}
+
+pub(super) fn key_resolution(resolution: super::keymap::Resolution) {
+    use super::keymap::Resolution;
+    use trace::InputDispositionKind as Kind;
+    let status = match resolution {
+        Resolution::Command(_) => Kind::ResolvedCommand,
+        Resolution::Prefix => Kind::Prefix,
+        Resolution::Undefined => Kind::UndefinedSequence,
+        Resolution::Unbound => Kind::Unbound,
+    };
+    disposition(status, None);
 }
 
 pub(super) fn resolved_keymap(keymap: &super::keymap::Keymap) {
@@ -241,6 +291,7 @@ mod tests {
                 keymap.feed(finish);
                 resolved_keymap(&keymap);
                 input_context(&input, &keymap);
+                legacy_handler("test-picker", std::path::Path::new("*test*"));
             }
         });
         assert_eq!(allocations, 0);

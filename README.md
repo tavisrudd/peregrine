@@ -1824,10 +1824,20 @@ Durations are elapsed wall time; shared frame phases and worker spans can overla
 Worker admission waits and incomplete retained coverage are shown explicitly.
 Key contributor rows start with the interaction ordinal, Emacs-style key
 sequence and owning major mode, for example `#309 · C-x C-f · core/rust-mode`.
-Expanded details also show the decoded final key, modifiers, press/repeat/release,
-and the keymap that won resolution. Binding sequences retain up to eight chords;
-missing or truncated evidence is marked explicitly. Keys are retained in memory
-and included in an explicit dump; paste contents are excluded.
+Event details begin with a compact input and dispatch summary, resource location
+and phase timings. Trace identifiers, presentation counters and raw decoder fields
+follow under **Trace details**. Key events show the full binding sequence, owning
+major mode and winning keymap. Binding sequences retain up to eight chords;
+missing or truncated evidence is marked explicitly. Prefixes, undefined sequences,
+unbound keys and legacy handlers are identified when their disposition was retained.
+Non-key events omit key-specific fields.
+
+Mouse events show the gesture, modifiers and terminal position separately from the
+accepted target: window, region and producer-proved source byte or action when
+available. Validated link and directory targets retain their own resource snapshot.
+A preview without source correspondence identifies only its region. Keys and mouse
+evidence are retained in memory and included in an explicit dump; paste contents
+are excluded.
 
 Directory result publications distinguish initial content, later updated content
 and the selected preview. Details show the cause, elapsed time from the retained

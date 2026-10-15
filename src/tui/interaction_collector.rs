@@ -679,6 +679,33 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             "stage": stage, "reason": reason, "generation": generation,
             "frame": frame, "serial": serial, "at_ns": ns(at),
         }),
+        Record::InputDisposition {
+            id,
+            status,
+            handler,
+        } => json!({
+            "type": "input_disposition", "event_id": id.0, "status": status, "handler": handler,
+        }),
+        Record::InputMouse { id, mouse } => json!({
+            "type": "input_mouse", "event_id": id.0,
+            "gesture": super::keymap::mouse_label(mouse),
+            "kind": format!("{:?}", mouse.kind), "modifier_bits": mouse.modifiers.bits(),
+            "modifiers": format!("{:?}", mouse.modifiers),
+            "column": mouse.column, "row": mouse.row, "coordinate_base": 0,
+        }),
+        Record::PointerTarget {
+            id,
+            frame,
+            window,
+            serial,
+            region,
+            point_byte,
+            action,
+        } => json!({
+            "type": "pointer_target", "event_id": id.0, "frame": frame,
+            "window": window.map(|(slot, generation)| json!({"slot":slot,"generation":generation})),
+            "serial": serial, "region": region, "point_byte":point_byte, "action":action,
+        }),
         Record::InputKey { id, key } => json!({
             "type": "input_key", "event_id": id.0,
             "key": super::keymap::key_label(key),

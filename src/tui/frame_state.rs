@@ -301,6 +301,10 @@ impl FrameInput {
     }
 
     pub(super) fn retain_input(&mut self, event: Event) -> InputEvent {
+        super::interaction_context::disposition(
+            crate::event_trace::InputDispositionKind::Deferred,
+            Some("retained-input"),
+        );
         let mut retained = self.interaction_timing.retain(event);
         if let Some(permit) = self.current_cursor_publication.take() {
             retained.restore_cursor_publication(permit);
@@ -432,6 +436,7 @@ impl FrameInput {
         } else {
             let resolution = self.keymap.feed(key);
             super::interaction_context::resolved_keymap(&self.keymap);
+            super::interaction_context::key_resolution(resolution);
             resolution
         }
     }
@@ -800,6 +805,14 @@ impl SessionRuntime {
         if !self.frame.input.overlay.is_none() {
             self.frame.input.divider_drag = None;
         }
+        if let Some(line) = self.frame.input.divider_drag.as_ref().map(|drag| drag.line) {
+            super::pointer_context::route(
+                self.frame.display.presented,
+                self.frame.display.presenter.presented_serial(),
+                line,
+                mouse,
+            );
+        }
         if let Some(drag) = self.frame.input.divider_drag.as_mut() {
             match mouse.kind {
                 MouseEventKind::Drag(MouseButton::Left) => {
@@ -867,6 +880,12 @@ impl SessionRuntime {
                 }
             }
         }
+        super::pointer_context::route(
+            self.frame.display.presented,
+            self.frame.display.presenter.presented_serial(),
+            line,
+            mouse,
+        );
         match mouse.kind {
             MouseEventKind::Down(_) => {
                 // The pointer is on the divider, over no link.
@@ -1067,6 +1086,21 @@ impl SessionRuntime {
             return None;
         }
         let link = view.presented_link(routed.event, other, routed.target)?;
+        super::pointer_context::target(std::path::Path::new(&link.target));
+        super::pointer_context::capture(
+            other,
+            self.frame.display.presenter.presented_serial(),
+            if link.anchor {
+                crate::event_trace::PointerRegion::Anchor
+            } else {
+                crate::event_trace::PointerRegion::Link
+            },
+            link.prepared_offset,
+            None,
+        );
+        if let Some(key) = self.navigation.store.resource_snapshot(runtime.buffer) {
+            super::pointer_context::owner(view.major_mode(), &key.0);
+        }
         Some(AcceptedLinkPress {
             origin,
             runtime,
@@ -1238,9 +1272,29 @@ impl SessionRuntime {
         else {
             return Ok(false);
         };
+        // This accepted companion allocation identifies a region, not a
+        // source point. The provider still validates its own content witness.
+        super::pointer_context::capture(
+            layout,
+            self.frame.display.presenter.presented_serial(),
+            crate::event_trace::PointerRegion::Preview,
+            None,
+            None,
+        );
         if command == ViewCommand::PreviewHover {
             self.frame.input.admit_command(command);
-            super::interaction_context::command(command, self.navigation.telemetry_path());
+            let path = if selected {
+                Some(self.navigation.telemetry_path())
+            } else {
+                self.navigation
+                    .store
+                    .resource_snapshot(owner.buffer)
+                    .map(|key| key.0.as_path())
+            };
+            if let Some(path) = path {
+                super::pointer_context::owner(mode, path);
+            }
+            super::interaction_context::command_at(command, path);
             return Ok(true);
         }
         if command == ViewCommand::PreviewOpenPoint {
@@ -1351,6 +1405,29 @@ impl SessionRuntime {
             self.pointer_off_links();
             return OtherWindowInput::Consumed;
         }
+        super::pointer_context::route(
+            other,
+            self.frame.display.presenter.presented_serial(),
+            routed.target,
+            mouse,
+        );
+        let reference = self.reference(other.window);
+        if let Some(runtime) = self.navigation.parked_runtime(reference) {
+            if let Some(view) = self.navigation.parked_view(reference) {
+                let witness = view.position_witness(runtime.buffer, other);
+                if self
+                    .frame
+                    .display
+                    .accepted_parked
+                    .iter()
+                    .any(|(owner, shown)| *owner == runtime && *shown == witness)
+                {
+                    if let Some(key) = self.navigation.store.resource_snapshot(runtime.buffer) {
+                        super::pointer_context::owner(view.major_mode(), &key.0);
+                    }
+                }
+            }
+        }
         if mouse.kind == MouseEventKind::Moved {
             // The pointer left the selected window: its hover ends there,
             // and the window under the pointer hovers its own links, as
@@ -1393,6 +1470,13 @@ impl SessionRuntime {
                     });
             if let Some(command) = preview_command {
                 let serial = self.frame.display.presenter.presented_serial();
+                super::pointer_context::capture(
+                    other,
+                    serial,
+                    crate::event_trace::PointerRegion::Preview,
+                    None,
+                    None,
+                );
                 let size = (
                     self.frame.display.requested.width,
                     self.frame.display.requested.height,

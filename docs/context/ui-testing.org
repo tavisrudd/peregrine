@@ -691,6 +691,11 @@ do not treat the broad sweep as green until the owner resolves these reports.
 The interaction statistics observer checks actual histogram cell foregrounds
 at desktop and phone widths. This complements classifier threshold and cached
 appearance allocation tests; a colored caption alone does not pass.
+It also checks full key sequences and winning-map evidence, exact successful
+flush correlation for directory publication stages, and decoded mouse coordinates
+separately from accepted source-point proof. An undefined prefix must retain its
+actual disposition. Private terminal screenshots check that compact action and
+resource context precede phase timing and lower trace bookkeeping.
 
 :PROPERTIES:
 :ID: org:01a13b94-0c98-7673-b72f-6352d23aaba0

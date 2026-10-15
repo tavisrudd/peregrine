@@ -123,9 +123,12 @@ pub(super) fn dispatch(
     let Some(current) = witness(nav, layout) else {
         return false;
     };
+    let mode = nav.major_mode();
     let entries = nav.app.entries.as_mut().expect("entry witness owner");
     dispatch_entries(entries, layout, current, serial, mouse, || {
-        keymap.mouse_command(PointerArea::DirectoryRow, mouse)
+        keymap
+            .mouse_command(PointerArea::DirectoryRow, mouse)
+            .map(|command| (command, mode))
     })
 }
 
@@ -141,15 +144,17 @@ pub(super) fn dispatch_window(
 ) -> bool {
     let current = entry_witness(entries, runtime, layout);
     dispatch_entries(entries, layout, current, serial, mouse, || {
-        keymap.mouse_command_for(
-            mode,
-            &[
-                super::keymap::Mode::Minibuffer,
-                super::keymap::Mode::EntrySearch,
-            ],
-            PointerArea::DirectoryRow,
-            mouse,
-        )
+        keymap
+            .mouse_command_for(
+                mode,
+                &[
+                    super::keymap::Mode::Minibuffer,
+                    super::keymap::Mode::EntrySearch,
+                ],
+                PointerArea::DirectoryRow,
+                mouse,
+            )
+            .map(|command| (command, mode))
     })
 }
 
@@ -159,7 +164,7 @@ fn dispatch_entries(
     current: Witness,
     serial: Option<u64>,
     mouse: MouseEvent,
-    resolve: impl FnOnce() -> Option<Command>,
+    resolve: impl FnOnce() -> Option<(Command, &'static crate::mode::MajorMode)>,
 ) -> bool {
     if current.owner.frame != layout.frame || current.owner.window != layout.window {
         return false;
@@ -178,7 +183,7 @@ fn dispatch_entries(
     {
         return false;
     }
-    let Some(command) = resolve() else {
+    let Some((command, mode)) = resolve() else {
         return false;
     };
     if matches!(command, Command::MenuNext | Command::MenuPrevious) {
@@ -186,6 +191,14 @@ fn dispatch_entries(
             .pointer_presentation()
             .current_allocation(current, serial)
         {
+            super::pointer_context::capture(
+                layout,
+                serial,
+                crate::event_trace::PointerRegion::DirectoryRow,
+                None,
+                None,
+            );
+            super::pointer_context::owner(mode, entries.root());
             super::interaction_context::command(command, entries.root());
             entries.command(command, KeyEvent::new(KeyCode::Null, KeyModifiers::NONE));
         }
@@ -198,7 +211,7 @@ fn dispatch_entries(
         return true;
     }
     super::interaction_context::command(command, entries.root());
-    entries.pointer_select(
+    let selected = entries.pointer_select(
         row,
         TreeViewport {
             body_start: rect.y,
@@ -206,7 +219,21 @@ fn dispatch_entries(
             width: rect.width,
         },
         Instant::now(),
-    )
+    );
+    if selected {
+        super::pointer_context::capture(
+            layout,
+            serial,
+            crate::event_trace::PointerRegion::DirectoryRow,
+            None,
+            None,
+        );
+        super::pointer_context::owner(mode, entries.root());
+        if let Some((path, _)) = entries.selected_target() {
+            super::pointer_context::target(path);
+        }
+    }
+    selected
 }
 
 #[cfg(test)]

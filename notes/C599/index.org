@@ -139,10 +139,15 @@ Opened screenshots cover contributor rows, click-through details and the
 renamed Recent events heading. The card remains active for the audit, mouse
 context and further user testing.
 
-* TODO Unattributed key audit
+* DONE Unattributed key audit
 :PROPERTIES:
 :ID: org:01a1417c-c80e-7711-8884-c2d94594c439
 :ADDED: [2026-10-15 Thu 14:34]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 15:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 After context and directory stages, hunt key events lacking an identifiable
 command. Distinguish genuinely unrecorded commands, prefix/unbound/ignored keys
@@ -154,14 +159,23 @@ The initial audit separates ordinary prefix and unbound keys from actual command
 capture gaps. Override quit, confirmation answers and several search/palette
 editing handlers can return before named-command capture. Retained samples can
 also outlive their trace records; aggregate eviction counters alone cannot prove
-why one event lacks a command. The next slice must retain typed resolution
-outcomes and repair proven admission gaps without reverse lookup or a separate
-feature dispatcher.
+why one event lacks a command. Typed resolution outcomes now distinguish those cases. Actual consumption
+boundaries retain explicit legacy handler names and pre-mutation resource owners
+for picker, prompt, palette, search and cancellation paths. Confirmation answers,
+override quit and early launcher commands retain their actual named admission.
+Retained typeahead is explicitly deferred. This repairs reporting gaps without
+reverse lookup or pretending that the remaining legacy handlers already use the
+planned command dispatcher.
 
-* TODO Mouse gesture and target context
+* DONE Mouse gesture and target context
 :PROPERTIES:
 :ID: org:01a1418b-5786-708b-8cee-afd15c111ac2
 :ADDED: [2026-10-15 Thu 14:50]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 15:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 Retain decoded mouse gesture, button, modifiers and screen coordinates before
 local-coordinate rewriting. Record actual accepted hit targets with frame,
@@ -170,3 +184,67 @@ modeline or divider. Drags retain their initiating target even when the pointer
 moves elsewhere. Link/directory destinations use existing proven target facts;
 missing hit or destination evidence remains unavailable. Show this context in
 contributor and event details without adding pointer-path allocation.
+
+The accepted frame and producer witnesses now identify window, region, source
+byte or prepared action separately from raw coordinates. Directory and authored
+link targets retain separate resource snapshots. Divider drags keep their
+original boundary; inactive preview hover records its actual parked owner.
+Tree-only modelines retain modeline classification. Coalesced wheel followers
+without their own target proof remain unavailable, and previews without source
+correspondence identify only a region.
+
+* DONE Action-first event details
+:PROPERTIES:
+:ID: org:01a141ae-aac5-761d-9f03-bba605399ee7
+:ADDED: [2026-10-15 Thu 15:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 15:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Place a compact, shaded input and dispatch summary at the top of each event.
+Show the resource location, dominant phase and timing evidence before trace
+identifiers, transport bookkeeping and raw decoder details. Non-key events must
+not display key-specific placeholders. Preserve qualified command and mode names
+and explicit missing evidence.
+
+The compact projection uses existing foreground faces: bright input and command
+values, a distinct mode shade and muted map labels. Keymap and mode names occupy
+separate short rows, so phone-width wrapping does not split ordinary qualified
+names. Resource snapshots, the dominant retained UI phase, worker task durations
+and relative milestones precede a lower Trace details heading. Worker durations
+remain clipped wall intervals and may overlap rather than forming a critical
+path.
+
+Independent review corrected tree-only modeline classification and inactive
+preview owner attribution, and removed duplicate resolved-command disposition
+records. Workspace tests, strict clippy, formatting and card validation pass.
+The real terminal observer checks decoded mouse coordinates against accepted
+source-point proof, undefined-prefix evidence, complete key sequences and flushed
+directory publication stages at desktop and phone widths. Opened private-terminal
+screenshots confirm compact ordering, colors and complete qualified names at
+both widths. Input and pointer capture retain fixed 96-byte records and warm
+zero-allocation coverage.
+
+The affected-path estimate was one additional fixed resolution record per named
+key and bounded pointer evidence, with no formatting or allocation on input.
+The release comparison against committed =e30b6578= used Rust 1.99.0, automatic
+unrestricted desktop pacing, width 100 and CPU 18. Six interleaved permutations
+included a control-against-itself arm. Median run medians for control, candidate
+and control null were respectively 50, 51.5 and 49.5 µs for next-line; 51.5, 51
+and 50.5 µs for previous-line; 1.452, 1.449 and 1.418 ms for directory insertion;
+and 3.234, 3.229 and 3.184 ms for deletion. Differences overlap control variation;
+this is no demonstrated latency regression or improvement. All measured source
+movements produced one changed presentation, with no missing roots or transport
+loss. The comparison covers keyboard capture, not pointer latency, stable tail
+percentiles, CPU instruction cost or SSH display delay.
+
+The source corpus was =src/main.rs= with SHA-256
+=1b40c2ff1747e724ae8596b85d2d0a29bb33adf6df040ce8880868dc682b0bc5=;
+the deterministic directory fixture comes from
+[[file-rev:e30b6578:scripts/interaction_latency_check.py][the interaction latency observer]]. Its manifest hash was
+=122a530f19bf75256b8b99a1b04055f68b29f1d401f907168421beb91503de85=.
+Both retained arms used the shared release target and
+[[file-rev:e30b6578:scripts/retain-bin.sh][the retention script]]; the candidate included this slice's source changes.

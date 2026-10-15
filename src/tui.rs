@@ -61,6 +61,7 @@ mod fold_state;
 mod interaction_context;
 mod interaction_details;
 mod mark_ring;
+mod pointer_context;
 mod visit_ring;
 #[cfg(test)]
 use document_view::chrome::distinct_org_title;
@@ -5864,6 +5865,10 @@ fn run_core_loop(
                     runtime.frame.input.xref_pending = None;
                 }
                 if ignored_input(&input) {
+                    interaction_context::disposition(
+                        crate::event_trace::InputDispositionKind::Ignored,
+                        None,
+                    );
                     runtime
                         .frame
                         .input
@@ -5924,6 +5929,12 @@ fn run_core_loop(
                     }
                 }
                 if override_quits(&mut runtime.frame.input.keymap, &input) {
+                    interaction_context::resolved_keymap(&runtime.frame.input.keymap);
+                    runtime.frame.input.admit_command(ViewCommand::Quit);
+                    interaction_context::command(
+                        ViewCommand::Quit,
+                        runtime.navigation.telemetry_path(),
+                    );
                     return Ok(crate::pick::Outcome::Cancelled);
                 }
                 if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
@@ -6060,12 +6071,14 @@ fn run_core_loop(
                             .input
                             .keymap
                             .command_in(keymap::Scope::Minor(keymap::Mode::EntrySearch), *key)
-                            .is_some_and(|command| {
+                            .filter(|command| {
                                 matches!(command, ViewCommand::BuryBuffer | ViewCommand::KillBuffer)
                             }),
-                        _ => false,
+                        _ => None,
                     };
-                    if bury {
+                    if let Some(command) = bury {
+                        runtime.frame.input.admit_command(command);
+                        interaction_context::command(command, runtime.navigation.telemetry_path());
                         return Ok(crate::pick::Outcome::Cancelled);
                     }
                     match typeahead_input(&input) {
@@ -6099,6 +6112,10 @@ fn run_core_loop(
                     && cancels_pending_open(&input)
                     && matches!(&input, Event::Key(key) if key.kind != KeyEventKind::Release)
                 {
+                    interaction_context::legacy_handler(
+                        "cancel-pending-cursor",
+                        runtime.navigation.telemetry_path(),
+                    );
                     cursor_dispatch::cancel_pending(runtime);
                     continue;
                 }
@@ -6138,6 +6155,10 @@ fn run_core_loop(
                             if runtime.navigation.pending_initial_source.is_some()
                                 || runtime.frame.display.initial_resource.pending() =>
                         {
+                            interaction_context::legacy_handler(
+                                "cancel-initial-load",
+                                runtime.navigation.telemetry_path(),
+                            );
                             return Ok(crate::pick::Outcome::Cancelled);
                         }
                         TypeaheadInput::Quit | TypeaheadInput::Queue => {
@@ -6212,6 +6233,12 @@ fn run_core_loop(
                         }
                         continue;
                     };
+                    pointer_context::route(
+                        runtime.frame.display.presented,
+                        runtime.frame.display.presenter.presented_serial(),
+                        routed.target,
+                        mouse,
+                    );
                     debug_assert!(runtime
                         .frame
                         .selection
@@ -6529,7 +6556,19 @@ fn run_core_loop(
                     runtime.navigation.restore_return(saved, route);
                 }
                 if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
-                    match info.handle(&input) {
+                    if matches!(input, Event::Mouse(_)) {
+                        pointer_context::capture_frame(
+                            runtime.frame.display.presented,
+                            runtime.frame.display.presenter.presented_serial(),
+                            crate::event_trace::PointerRegion::Popup,
+                        );
+                    }
+                    interaction_context::legacy_handler(
+                        "file-info",
+                        runtime.navigation.telemetry_path(),
+                    );
+                    let action = info.handle(&input);
+                    match action {
                         FileInfoAction::Keep => {}
                         FileInfoAction::Skin(skin) => {
                             runtime.frame.echo.notice = Some((
@@ -6569,8 +6608,20 @@ fn run_core_loop(
                         );
                         let resolved = runtime.frame.input.keymap.feed(key);
                         interaction_context::resolved_keymap(&runtime.frame.input.keymap);
+                        interaction_context::key_resolution(resolved);
                         match resolved {
-                            KeyResolution::Command(command) => Some(command),
+                            KeyResolution::Command(command) => {
+                                frame_state::FrameInput::admit_command_to(
+                                    &mut runtime.frame.input.last_admitted_command,
+                                    &mut runtime.frame.input.interaction_timing,
+                                    command,
+                                );
+                                interaction_context::command(
+                                    command,
+                                    runtime.navigation.telemetry_path(),
+                                );
+                                Some(command)
+                            }
                             _ => None,
                         }
                     });
@@ -6640,6 +6691,10 @@ fn run_core_loop(
             };
         let palette_command =
             if let Some(mut palette) = runtime.frame.input.overlay.take_command_palette() {
+                interaction_context::legacy_handler(
+                    "command-palette",
+                    runtime.navigation.telemetry_path(),
+                );
                 let action = palette.handle(
                     event_input.as_ref().expect("palette input is an event"),
                     &mut runtime.navigation.app,
@@ -7025,6 +7080,12 @@ fn run_core_loop(
                             .search_input_command(command, original_key)
                     };
                     if handled {
+                        if command.is_none() {
+                            interaction_context::legacy_handler(
+                                "text-search",
+                                runtime.navigation.telemetry_path(),
+                            );
+                        }
                         let state = pending_search_command_state(runtime);
                         runtime
                             .frame
@@ -7844,6 +7905,7 @@ fn run_core_loop(
             }
         }
         if let Some(mut picker) = runtime.frame.input.overlay.take_xref() {
+            interaction_context::legacy_handler("xref-picker", runtime.navigation.telemetry_path());
             if let Event::Resize(..) = &input {
                 picker.resize(
                     &mut runtime.navigation,
@@ -7930,6 +7992,19 @@ fn run_core_loop(
                 }
                 _ => None,
             };
+            if let Some(point) = pointer_point.as_ref() {
+                pointer_context::capture(
+                    runtime.frame.display.presented,
+                    runtime.frame.display.presenter.presented_serial(),
+                    crate::event_trace::PointerRegion::Contents,
+                    Some(point.target.hit.byte),
+                    None,
+                );
+                pointer_context::owner(
+                    runtime.navigation.major_mode(),
+                    runtime.navigation.telemetry_path(),
+                );
+            }
             let pointer_moved = pointer_point.as_ref().is_some_and(|point| {
                 cursor_dispatch::point_changes_cell(
                     runtime.navigation.source_view.as_ref().unwrap(),
@@ -7955,6 +8030,18 @@ fn run_core_loop(
                         )
                     });
                     if let Some(link) = hit {
+                        pointer_context::capture(
+                            runtime.frame.display.presented,
+                            runtime.frame.display.presenter.presented_serial(),
+                            crate::event_trace::PointerRegion::Link,
+                            link.prepared_offset,
+                            None,
+                        );
+                        pointer_context::owner(
+                            runtime.navigation.major_mode(),
+                            runtime.navigation.telemetry_path(),
+                        );
+                        pointer_context::target(Path::new(&link.target));
                         runtime
                             .frame
                             .input
@@ -7999,6 +8086,18 @@ fn run_core_loop(
                 (close, clicked)
             };
             if let Some((origin, link, external)) = clicked {
+                pointer_context::capture(
+                    runtime.frame.display.presented,
+                    runtime.frame.display.presenter.presented_serial(),
+                    crate::event_trace::PointerRegion::Link,
+                    None,
+                    None,
+                );
+                pointer_context::owner(
+                    runtime.navigation.major_mode(),
+                    runtime.navigation.telemetry_path(),
+                );
+                pointer_context::target(Path::new(&link));
                 runtime
                     .frame
                     .input
@@ -8044,6 +8143,10 @@ fn run_core_loop(
             if !matches!(input, Event::Key(_) | Event::Mouse(_)) {
                 runtime.frame.input.overlay = Overlay::TextPrompt(prompt);
             } else {
+                interaction_context::legacy_handler(
+                    "text-prompt",
+                    runtime.navigation.telemetry_path(),
+                );
                 match prompt.handle(&input) {
                     TextPromptAction::Keep => {
                         runtime.frame.input.overlay = Overlay::TextPrompt(prompt);
@@ -8075,13 +8178,18 @@ fn run_core_loop(
             }
         }
         if let Some(mut picker) = runtime.frame.input.overlay.take_theme_picker() {
-            match picker.handle(
+            interaction_context::legacy_handler(
+                "theme-picker",
+                runtime.navigation.telemetry_path(),
+            );
+            let action = picker.handle(
                 input,
                 &mut runtime.navigation.app,
                 &mut runtime.navigation.source_view,
                 runtime.frame.display.requested.height,
                 runtime.frame.display.presented,
-            ) {
+            );
+            match action {
                 ThemeAction::Keep => runtime.frame.input.overlay = Overlay::ThemePicker(picker),
                 ThemeAction::Cancel => {}
                 ThemeAction::Accept(stack) => match faces::save_stack(&stack) {
@@ -8102,6 +8210,12 @@ fn run_core_loop(
             continue;
         }
         if let Some(mut picker) = runtime.frame.input.overlay.take_file_picker() {
+            if picker_command.is_none() {
+                interaction_context::legacy_handler(
+                    "file-picker",
+                    runtime.navigation.telemetry_path(),
+                );
+            }
             let session = session_data(
                 &runtime.messages,
                 &runtime.frame.input.keymap,
@@ -8130,6 +8244,7 @@ fn run_core_loop(
             continue;
         }
         if let Some(picker) = runtime.frame.input.overlay.take_mark_picker() {
+            interaction_context::legacy_handler("mark-picker", runtime.navigation.telemetry_path());
             match picker.handle_in(
                 input,
                 &mut runtime.navigation,
@@ -8220,6 +8335,19 @@ fn run_core_loop(
                     mouse.row as usize,
                     mouse.column as usize,
                 );
+                if let Some(point) = pointer_point.as_ref() {
+                    pointer_context::capture(
+                        runtime.frame.display.presented,
+                        runtime.frame.display.presenter.presented_serial(),
+                        crate::event_trace::PointerRegion::Contents,
+                        Some(point.target.hit.byte),
+                        None,
+                    );
+                    pointer_context::owner(
+                        runtime.navigation.major_mode(),
+                        runtime.navigation.telemetry_path(),
+                    );
+                }
                 let pointer_moved = mouse.kind == MouseEventKind::Down(MouseButton::Left)
                     && pointer_point.as_ref().is_some_and(|point| {
                         cursor_dispatch::point_changes_cell(
@@ -8246,6 +8374,21 @@ fn run_core_loop(
                             .keymap
                             .mouse_command(keymap::PointerArea::PreparedAction, mouse)
                         {
+                            pointer_context::capture(
+                                runtime.frame.display.presented,
+                                runtime.frame.display.presenter.presented_serial(),
+                                crate::event_trace::PointerRegion::PreparedAction,
+                                Some(byte),
+                                runtime
+                                    .navigation
+                                    .app
+                                    .prepared_action(byte)
+                                    .map(|action| action.id.0),
+                            );
+                            pointer_context::owner(
+                                runtime.navigation.major_mode(),
+                                runtime.navigation.telemetry_path(),
+                            );
                             runtime
                                 .frame
                                 .input
@@ -8314,6 +8457,22 @@ fn run_core_loop(
                             keymap::PointerArea::DocumentLink
                         };
                         let command = runtime.frame.input.keymap.mouse_command(area, mouse);
+                        pointer_context::capture(
+                            runtime.frame.display.presented,
+                            runtime.frame.display.presenter.presented_serial(),
+                            if link.anchor {
+                                crate::event_trace::PointerRegion::Anchor
+                            } else {
+                                crate::event_trace::PointerRegion::Link
+                            },
+                            link.prepared_offset,
+                            None,
+                        );
+                        pointer_context::owner(
+                            runtime.navigation.major_mode(),
+                            runtime.navigation.telemetry_path(),
+                        );
+                        pointer_context::target(Path::new(&link.target));
                         if command == Some(ViewCommand::OrgAnchorBacklinks) {
                             runtime
                                 .frame

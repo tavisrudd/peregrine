@@ -1358,6 +1358,10 @@ impl Navigation {
         command: Command,
         key: Option<crossterm::event::KeyEvent>,
     ) {
+        super::interaction_context::disposition(
+            crate::event_trace::InputDispositionKind::Deferred,
+            Some("document-stage"),
+        );
         debug_assert!(self.stage_wait.is_none());
         self.stage_wait = Some(command);
         self.stage_wait_key = key;

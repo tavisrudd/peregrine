@@ -136,9 +136,27 @@ impl ActionProvider for Provider {
                         sample.ordinal,
                         format_us(sample.elapsed_us)
                     )
-                } else {
+                } else if matches!(
+                    sample.kind,
+                    super::interaction_statistics::Kind::Mouse
+                        | super::interaction_statistics::Kind::Wheel
+                ) {
+                    let gesture = context
+                        .and_then(|context| context.mouse.as_deref())
+                        .unwrap_or("mouse gesture unavailable");
+                    let target = context.map_or("target unavailable", |context| context.target);
                     format!(
-                        "#{} · {} · {} · {mode}",
+                        "#{} · {gesture} · {target} · {}",
+                        sample.ordinal,
+                        format_us(sample.elapsed_us)
+                    )
+                } else {
+                    let mode = context
+                        .filter(|context| context.mode_present)
+                        .map(|context| format!(" · {}", context.mode))
+                        .unwrap_or_default();
+                    format!(
+                        "#{} · {} · {}{mode}",
                         sample.ordinal,
                         sample.kind.name(),
                         format_us(sample.elapsed_us)
@@ -374,6 +392,61 @@ mod tests {
             assert!(missing.contains("#99 · key unavailable · mode unavailable ·"));
             let event = provider.prepare(document.projection.actions.spans[0].id, permit)?;
             assert_eq!(event.label, "*interaction-E99*");
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
+    }
+    #[test]
+    fn mouse_contributors_show_gesture_and_accepted_region_without_cross_event_fallback() {
+        use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
+        let frozen = Arc::new(FrozenDetails {
+            trace: VecDeque::from([
+                Record::InputMouse {
+                    id: EventId(17),
+                    mouse: MouseEvent {
+                        kind: MouseEventKind::ScrollDown,
+                        modifiers: KeyModifiers::CONTROL,
+                        column: 8,
+                        row: 5,
+                    },
+                },
+                Record::PointerTarget {
+                    id: EventId(17),
+                    frame: 1,
+                    window: None,
+                    serial: 2,
+                    region: crate::event_trace::PointerRegion::DirectoryRow,
+                    point_byte: None,
+                    action: None,
+                },
+            ]),
+            samples: [17, 18]
+                .into_iter()
+                .map(|id| RecentEvent {
+                    event_id: Some(EventId(id)),
+                    ordinal: id,
+                    kind: Kind::Wheel,
+                    outcome: Outcome::Presented,
+                    elapsed_us: id,
+                })
+                .collect(),
+        });
+        let mut builder = Builder::new(frozen);
+        let group = builder.group("Mouse group".into(), [0, 1]).unwrap();
+        let provider = builder.finish();
+        crate::worker::WorkerJob::spawn("Mouse contributor test", move |permit| {
+            let document = provider.prepare(group, permit)?;
+            assert!(document
+                .projection
+                .text
+                .contains("#17 · C-<wheel-down> · directory row ·"));
+            assert!(document
+                .projection
+                .text
+                .contains("#18 · mouse gesture unavailable · target unavailable ·"));
+            let target = provider.prepare(document.projection.actions.spans[0].id, permit)?;
+            assert_eq!(target.label, "*interaction-E18*");
             Ok(())
         })
         .wait_result()
