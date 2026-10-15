@@ -27,11 +27,26 @@ host document from expanded includes or generated content. Survey answer mutatio
 adds local-file metadata requirements separately.
 
 * Modules
+Prepared generated content may also retain immutable action facts. Ordered,
+disjoint UTF-8 ranges identify opaque =ActionId= values and an immutable
+=ActionProvider=. The ordinary literal serializer translates safe line-local
+ranges into canonical prepared bytes; sanitization discards changed annotations.
+The provider prepares content only. It cannot choose or dispatch a command.
+Mode capability lookup supplies exact facts, and accepted producer correspondence
+proves which prepared byte a pointer or point addresses. Unmapped margins,
+row ends and neighboring cells never imply the nearest action.
+An explicit action hover option is mapped once through copied producer runs
+into row-local terminal columns. Reindexing revokes these ranges, and a
+revision mismatch clears them. Hidden or replacement text cannot acquire an
+action hover; cached lookup and repeated pointer motion allocate nothing.
+
 =OrgBlock::StyledLiteral= serializes unframed generated rows through the
 ordinary prepared-appearance path with explicit Line literals. Standard prose escaping
 prevents their contents becoming headings, tables, lists or block delimiters;
 Line literals preserve spaces and use allocated width instead of paragraph
-fill; ordinary Text literals retain their existing prose behavior. The renderer adds no example
+fill. Their writer-owned pre-literal prose escape is omitted from terminal text
+with explicit hidden correspondence; zero-width text inside the literal range
+remains content; ordinary Text literals retain their existing prose behavior. The renderer adds no example
 frame or code-block background. =Example= retains framed example semantics.
 
 [[file-rev:fe4facf1:src/render/backlinks.rs][render::backlinks]] is the worker-only, width-independent query for references

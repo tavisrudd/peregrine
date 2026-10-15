@@ -233,9 +233,10 @@ pub(super) struct PreparationIdentity {
 /// A mode supplies a provider on the existing preview loading worker. Target
 /// identity covers every preparation input that affects its reusable contents.
 pub(super) trait TargetPreparation: Send + Sync {
-    /// A producer may resolve to another physical resource on the worker.
-    fn loaded_key(&self, request: &Request, _buffer: &super::navigation::Buffer) -> BufferKey {
-        request.target.key.clone()
+    /// A producer may resolve to another resource on the worker. The loaded
+    /// buffer owns its identity; a provisional request key is only for caching.
+    fn loaded_key(&self, _request: &Request, buffer: &super::navigation::Buffer) -> BufferKey {
+        buffer.resource_key()
     }
     fn identity(&self) -> PreparationIdentity;
     fn prepare(
@@ -686,7 +687,7 @@ impl AuxiliaryPreview {
         };
         let mut shown = shown.take()?;
         self.clear();
-        let key = shown.target.key;
+        let key = shown.buffer.payload().resource_key();
         shown.buffer.view_mut().set_picker(None);
         Some((key.clone(), shown.buffer.completed(&key.0, width, height)))
     }
@@ -772,6 +773,76 @@ impl AuxiliaryPreview {
         serial: Option<u64>,
     ) -> std::io::Result<Option<FileMark>> {
         self.engine.pointer(nav, command, row, column, serial)
+    }
+    /// Hover shares the ordinary buffer capability and rejects a replaced,
+    /// resized or unpublished provider before reading its cached row facts.
+    pub(super) fn hover(
+        &mut self,
+        mouse: crossterm::event::MouseEvent,
+        serial: Option<u64>,
+    ) -> bool {
+        let Some(painted) = self.engine.painted.as_ref() else {
+            return false;
+        };
+        if serial != Some(painted.serial) {
+            return false;
+        }
+        let Placement::Auxiliary {
+            shown: Some(shown), ..
+        } = &mut self.engine.placement
+        else {
+            return false;
+        };
+        if shown.buffer.geometry_pending() {
+            return false;
+        }
+        let witness = shown
+            .buffer
+            .view()
+            .preview_witness(painted.stamp.buffer, painted.layout);
+        if painted.stamp != PaintStamp::of(&witness) {
+            return false;
+        }
+        if let Some(routed) = painted.layout.route_mouse(mouse) {
+            shown
+                .buffer
+                .view_mut()
+                .preview_hover(routed.event, painted.layout)
+        } else {
+            shown.buffer.view_mut().clear_preview_hover()
+        }
+    }
+    /// Resolve only an accepted producer-proved auxiliary cell; the provider
+    /// remains provisional and its action data stays in its frozen snapshot.
+    pub(super) fn prepared_action_at(
+        &mut self,
+        nav: &mut Navigation,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> std::io::Result<Option<super::prepared_action::Action>> {
+        let Some(mark) = self.pointer_mark(
+            nav,
+            super::keymap::Command::PreviewOpenPoint,
+            row,
+            column,
+            serial,
+        )?
+        else {
+            return Ok(None);
+        };
+        let Some(position) = mark
+            .mark
+            .exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::prepared)
+        else {
+            return Ok(None);
+        };
+        let Some(shown) = self.engine.auxiliary_shown() else {
+            return Ok(None);
+        };
+        Ok(shown.buffer.view().prepared_action(position))
     }
     pub(super) fn clear(&mut self) {
         self.engine.reset_interaction(None);
@@ -1839,6 +1910,7 @@ mod auxiliary_tests {
             text: Some(Arc::new(
                 Projection {
                     appearance: Vec::new(),
+                    actions: Default::default(),
                     origins: None,
                     text: Cow::Owned(format!("* {name}\nPreview body\n")),
                     literals: Default::default(),
@@ -1938,6 +2010,7 @@ mod auxiliary_tests {
         target.text = Some(Arc::new(
             Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: Cow::Owned(text),
                 literals: Default::default(),
                 origins: None,

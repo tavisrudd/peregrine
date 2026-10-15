@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/link_activation.rs src/tui/link_resolution.rs src/tui/link_transaction.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/target_selection.rs src/navigation_target.rs src/selection.rs src/command_name.rs src/file_link.rs src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/import_guard.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/* src/tui/search_worker.rs
+#+routes: src/tui/prepared_action.rs src/tui/link_activation.rs src/tui/link_resolution.rs src/tui/link_transaction.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/target_selection.rs src/navigation_target.rs src/selection.rs src/command_name.rs src/file_link.rs src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/import_guard.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/* src/tui/search_worker.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -80,6 +80,46 @@ window link + source witness -> typed request -----+
 #+end_example
 
 * Modules
+Preview installation derives its resource key from the loaded buffer through
+=Buffer::resource_key=. The default =TargetPreparation.loaded_key= uses that
+same authority. A provisional request/cache key identifies preparation inputs;
+it never supplies the registry identity of a differently named loaded resource.
+Generated action labels therefore remain meaningful without weakening the
+navigation resource-identity assertion.
+
+Generated action inspection uses the existing window-local link companion,
+not another preview owner. =core/inspect-action= selects immutable prepared
+facts and requests lower placement. The shared auxiliary engine owns worker
+preparation, cache identity, readiness, accepted pointer witnesses, scrolling
+and provider publication. A replaced prepared revision invalidates the intent.
+Prepared action spans explicitly opt into shared link hover. Cold projection
+preparation maps only copied source runs into cached terminal-column ranges;
+markup and padding remain inert. Detail action rows opt in while chart glyphs
+retain their categorical styling. Auxiliary hover checks its accepted provider
+revision, allocation and presentation serial before delegating to the ordinary
+buffer hover capability through =core/minibuffer-preview-hover=.
+A generic companion minor map binds =C-g= to =core/close-preview= below
+search and overlay input. The same command is bound to accepted host-body
+presses while an explicit companion is open: an action target replaces its
+contents, and another body press closes it before ordinary click behavior.
+A blank body area needs only accepted allocation authority; it never invents
+source point. Pane presses retain the ordinary auxiliary proof and controls.
+Below placement reserves half the remaining contents body at desktop and phone
+widths, preserving the origin header, modeline and frame echo. It supplies the
+ordinary inset preview modeline and wheel controls; divider dragging is unchanged.
+
+Interaction charts freeze exact sample membership with their prepared snapshot.
+Timeline glyphs and histogram bars reference packed contributor ranges. A single
+contributor opens its exact event without a return link to the same singleton.
+Aggregates list retained events slowest first; their event details retain a
+back action to that contributor list.
+Selecting a contributor formats only that event on the existing preview worker.
+Expired trace records do not remove the retained EventId or select a neighboring
+event. Resource and phase evidence is explicitly unavailable when absent.
+Live telemetry updates do not change an open frozen provider; explicit refresh
+replaces both chart facts and membership. Bulk provider disposal uses the shared
+worker retirement policy.
+
 Generated projections may supply validated source-byte foreground spans. Their
 canonical prepared revision owns them, and cold layout maps copied producer
 correspondence to the displayed character cache. Shared canvas painting resolves

@@ -60,6 +60,7 @@ pub(crate) struct MajorMode {
     pub(crate) keys: &'static [KeyBinding],
     icon: Option<Icon>,
     document: Option<&'static dyn Document>,
+    actions: Option<&'static dyn PreparedActionFacts>,
     elements: Option<&'static dyn Elements>,
     symbols: Option<&'static dyn Symbols>,
     outline_presentation: Option<&'static dyn OutlinePresentation>,
@@ -103,6 +104,7 @@ impl MajorMode {
         keys: &[],
         icon: None,
         document: None,
+        actions: None,
         elements: None,
         symbols: None,
         outline_presentation: None,
@@ -124,6 +126,10 @@ impl MajorMode {
         survey: None,
         entries: None,
     };
+
+    pub(crate) fn actions(&'static self) -> Option<&'static dyn PreparedActionFacts> {
+        self.lineage().find_map(|mode| mode.actions)
+    }
 
     /// The inherited factory is stateless; each interpretation owns its instance.
     pub(crate) fn create_runtime(&'static self, path: &Path) -> runtime::Runtime {
@@ -930,6 +936,28 @@ pub(crate) static LEAN_LOCALS: LocalsGrammar = LocalsGrammar::new(
     ],
 );
 
+/// Optional facts for producer-defined actions. Activation is a shared named
+/// command; this capability never executes input or dispatches callbacks.
+pub(crate) trait PreparedActionFacts: Sync {
+    fn action(
+        &self,
+        _document: &crate::document::OutlineDocument,
+        _byte: usize,
+    ) -> Option<crate::document::actions::ActionId> {
+        None
+    }
+}
+struct GeneratedActionFacts;
+impl PreparedActionFacts for GeneratedActionFacts {
+    fn action(
+        &self,
+        document: &crate::document::OutlineDocument,
+        byte: usize,
+    ) -> Option<crate::document::actions::ActionId> {
+        document.actions().at(byte)
+    }
+}
+
 /// Foreground and optional background faces over one plain rendered row.
 /// These ranges affect appearance only and grant no source-position authority.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1572,10 +1600,33 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
     keys: &[
         ("C-l", Command::RefreshInteractionStats),
         ("d", Command::DumpInteractionStats),
+        ("RET", Command::InspectAction),
         ("ESC", Command::KillBuffer),
         ("C-g", Command::KillBuffer),
     ],
+    actions: Some(&GeneratedActionFacts),
     special: Some(&InteractionStatsBuffer),
+    ..MajorMode::BASE
+};
+
+/// Generated inspection content uses the same action facts and ordinary Org UI.
+pub(crate) fn inspection_document(
+    projection: crate::document::Projection<'static>,
+) -> Result<crate::document::OutlineDocument, String> {
+    crate::document::OutlineDocument::from_projection(&INSPECTION_MODE, projection)
+}
+
+pub(crate) static INSPECTION_MODE: MajorMode = MajorMode {
+    name: Name::core("inspection-mode"),
+    label: "Inspection",
+    special: Some(&SpecialBuffer),
+    parent: Some(&ORG_MODE),
+    actions: Some(&GeneratedActionFacts),
+    keys: &[
+        ("RET", Command::InspectAction),
+        ("q", Command::KillBuffer),
+        ("C-g", Command::KillBuffer),
+    ],
     ..MajorMode::BASE
 };
 
@@ -1715,6 +1766,7 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &LOG_MODE,
     &HELP_MODE,
     &INTERACTION_STATS_MODE,
+    &INSPECTION_MODE,
     &FILES_MODE,
     &DIRECTORY_MODE,
     &GIT_SHOW_MODE,

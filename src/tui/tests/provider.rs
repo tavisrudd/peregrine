@@ -51,6 +51,7 @@ fn mode_provider_idle_harness() {
         resource,
         projection: crate::document::Projection {
             appearance: Vec::new(),
+            actions: Default::default(),
             text: Cow::Owned(text.to_owned()),
             literals: Literals::default(),
             origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),

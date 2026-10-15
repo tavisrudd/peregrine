@@ -464,16 +464,21 @@ pub(super) fn with_buffer_minor_modes(
     survey: bool,
     picker: bool,
     card: bool,
+    companion: bool,
 ) -> std::borrow::Cow<'static, [KeyMode]> {
     if picker && modes.last() == Some(&KeyMode::EntrySearch) {
         modes.push(KeyMode::Picker);
     }
     if modes.is_empty() {
-        return std::borrow::Cow::Borrowed(match (card, survey) {
-            (true, true) => &[KeyMode::Card, KeyMode::Survey],
-            (true, false) => &[KeyMode::Card],
-            (false, true) => &[KeyMode::Survey],
-            (false, false) => &[],
+        return std::borrow::Cow::Borrowed(match (card, survey, companion) {
+            (true, true, true) => &[KeyMode::Card, KeyMode::Survey, KeyMode::CompanionPreview],
+            (true, false, true) => &[KeyMode::Card, KeyMode::CompanionPreview],
+            (false, true, true) => &[KeyMode::Survey, KeyMode::CompanionPreview],
+            (false, false, true) => &[KeyMode::CompanionPreview],
+            (true, true, false) => &[KeyMode::Card, KeyMode::Survey],
+            (true, false, false) => &[KeyMode::Card],
+            (false, true, false) => &[KeyMode::Survey],
+            (false, false, false) => &[],
         });
     }
     std::borrow::Cow::Owned(modes)

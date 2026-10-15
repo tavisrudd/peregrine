@@ -1026,6 +1026,7 @@ mod tests {
                 &crate::mode::ORG_MODE,
                 Projection {
                     appearance: Vec::new(),
+                    actions: Default::default(),
                     text: std::borrow::Cow::Borrowed(text),
                     literals: Literals::default(),
                     origins: Some(Origins::new(text, rows).unwrap()),
@@ -1136,6 +1137,7 @@ mod tests {
             &crate::mode::ORG_MODE,
             Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(text),
                 literals: Literals::default(),
                 origins: Some(Origins::new(text, rows).unwrap()),

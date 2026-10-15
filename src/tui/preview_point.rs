@@ -39,12 +39,49 @@ pub(super) trait PreviewPoint:
             self.restore_on_mark(mark);
         }
     }
+    fn clear_preview_hover(&mut self) -> bool {
+        false
+    }
+    fn preview_hover(
+        &mut self,
+        _mouse: crossterm::event::MouseEvent,
+        _layout: FrameLayout,
+    ) -> bool {
+        false
+    }
+    fn prepared_action(
+        &self,
+        _position: &crate::document::PreparedPosition,
+    ) -> Option<super::prepared_action::Action> {
+        None
+    }
     fn preview_point_supported(&self, _point: &VisualPoint) -> bool {
         true
     }
 }
 
 impl PreviewPoint for App {
+    fn clear_preview_hover(&mut self) -> bool {
+        super::buffer::LinkHover::clear_link_hover(self)
+    }
+    fn preview_hover(&mut self, mouse: crossterm::event::MouseEvent, layout: FrameLayout) -> bool {
+        super::buffer::LinkHover::hover_link(
+            self,
+            mouse,
+            layout,
+            super::window::MouseTarget::Window(layout.window),
+        )
+    }
+
+    fn prepared_action(
+        &self,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<super::prepared_action::Action> {
+        (position.revision() == &self.buffer.prepared_document().revision())
+            .then(|| App::prepared_action(self, position.byte()))
+            .flatten()
+    }
+
     fn bind_window(&mut self, owner: WindowRef) {
         self.frame_id = owner.frame;
         self.window_id = owner.window;
@@ -117,6 +154,18 @@ impl PreviewPoint for App {
 }
 
 impl PreviewPoint for super::SourceView {
+    fn clear_preview_hover(&mut self) -> bool {
+        super::buffer::LinkHover::clear_link_hover(self)
+    }
+    fn preview_hover(&mut self, mouse: crossterm::event::MouseEvent, layout: FrameLayout) -> bool {
+        super::buffer::LinkHover::hover_link(
+            self,
+            mouse,
+            layout,
+            super::window::MouseTarget::Window(layout.window),
+        )
+    }
+
     fn bind_window(&mut self, owner: WindowRef) {
         self.frame_id = owner.frame;
         self.window_id = owner.window;
@@ -445,6 +494,7 @@ mod tests {
             &crate::mode::ORG_MODE,
             Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(text),
                 literals: Literals::default(),
                 origins: Some(

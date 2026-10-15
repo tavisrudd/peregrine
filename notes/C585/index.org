@@ -1,0 +1,110 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C585
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User requested clickable outlier details in interaction-stats timeline and distribution histograms; aggregated cells should expose their contributing retained event IDs.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a140bc-4815-743f-bc9f-dab4fd1ebfdb
+:ADDED: [2026-10-15 Thu 11:04]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 11:06]
+  Note: Implement chart selection with a shared lower preview pane.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-15 Thu 13:49]
+  Note: Exact contributor inspection, lower-pane dismissal, canonical identity and hover verified at desktop and phone widths.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C585 — Drill into interaction charts by clicking points and histogram bins
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a140bc-4815-743f-bc9f-dab3e7cd9811
+:ADDED: [2026-10-15 Thu 11:04]
+:END:
+
+The user wants outliers in the frozen interaction timeline and distribution
+histograms to open details through the existing preview-pane interface. The
+details pane belongs below the chart. A plotted cell or histogram bin can
+represent several events; those must remain individually identifiable rather
+than being replaced by a representative sample. This extends the
+[[file:../C583/index.org][chart-first statistics view]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a140bc-4815-743f-bc9f-dab28198b8ef
+:ADDED: [2026-10-15 Thu 11:04]
+:END:
+
+Allowed paths: shared generated-content hit annotations, statistics snapshot
+selection and detail preparation, shared preview targets and auxiliary layout,
+statistics mode commands/keymap/help, focused tests and terminal observers,
+and relevant user/context documentation. Reuse the existing preview engine,
+worker ownership and frame/window allocation; add small generic capabilities
+where needed. Do not add a separate renderer, event loop or preview controller.
+
+Gate: clicking an outlier opens a lower details pane without navigating away
+from the frozen chart. Aggregated cells and bins expose their contributing
+events, sorted slowest first, with exact frozen event identity. Selecting an
+event exposes its retained phases, milestones, command and resource context.
+Expired trace coverage is explicit. Refresh, resizing, split windows and closing
+the buffer invalidate stale selections and workers. Input and warmed drawing
+retain their zero-allocation contracts. Verify real clicks, pane geometry,
+selection, return/dismissal and missing-retention cases at desktop and phone
+widths. The user has authorized committing the verified preview changes.
+
+* DONE Drill into interaction charts by clicking points and histogram bins
+:PROPERTIES:
+:ID: org:01a140bc-4815-743f-bc9f-dab1e8cf31a2
+:ADDED: [2026-10-15 Thu 11:04]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 13:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Prepare a typed mapping from plotted cells and distribution bins to the frozen
+sample identities. Route pointer and keyboard selection through named commands
+and the shared preview interface, placing the auxiliary pane below its host.
+Use the retained snapshot to prepare the contributing-event list and selected
+event details on a worker. Invalidation must follow snapshot revision and the
+owning frame/window, rather than current live telemetry or screen coordinates
+from an older layout.
+
+
+The preview uses exact frozen contributor membership and the shared auxiliary
+engine with lower placement. Generated action ranges retain provider identity
+and prepared revision; worker preparation formats only the selected event.
+A singleton opens its event directly and has no contributor back link. A group
+with several events keeps a back link to its unchanged contributor list.
+Detail action rows use link styling and the shared hover capability.
+
+The deployed preview fixes a resource-identity assertion when accepting detail
+content: the loaded buffer supplies its registered identity, independently of
+the provisional inspection request key. Literal action rows also suppress the
+writer's internal prose-escape sentinel, preventing stale host glyphs from
+remaining below preview headings. Accepted blank clicks in the host dismiss
+an explicit pane; another action replaces its contents. Pane clicks retain
+the ordinary preview behavior. The named close command and C-g use the shared
+companion map.
+
+Desktop, phone and wide terminal checks passed for the deployed identity,
+painting and dismissal changes. Fresh desktop and phone terminal checks also
+verify singleton details without a self-link, multiple-contributor return,
+and shared hover entering and leaving selectable detail rows. Opened private
+terminal screenshots confirm the lower-pane layout and link mouse-face.
+Auxiliary hover routes accepted surface coordinates through the provider's
+layout before querying its cached row facts; the regression uses a nonzero
+inset origin, checks stale presentation rejection, and retains allocation-free
+unchanged motion. The complete inspection candidate passes standalone workspace tests, strict
+Clippy and formatting. The frozen source includes the coordinate correction
+and singleton navigation regression together with the original inspection
+behavior; no unsafe intermediate inspection state is committed.

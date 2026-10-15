@@ -111,6 +111,7 @@ pub(crate) struct OrgNode {
 pub(crate) struct StyledLine {
     pub text: String,
     pub faces: Vec<SourceFace>,
+    pub actions: Vec<crate::document::actions::SourceAction>,
 }
 
 /// A block of a heading's body.
@@ -179,6 +180,7 @@ struct Writer {
     out: String,
     literals: Vec<LiteralSpan>,
     appearance: Vec<SourceFace>,
+    actions: Vec<crate::document::actions::SourceAction>,
 }
 
 /// Writes `text` as Org source, sanitized. Free text is a literal span, so
@@ -258,6 +260,7 @@ pub(crate) fn write_document(
         out: String::with_capacity(header.len() + capacity),
         literals: Vec::new(),
         appearance: Vec::new(),
+        actions: Default::default(),
     };
     writer.out.push_str(header);
     for node in nodes {
@@ -265,6 +268,7 @@ pub(crate) fn write_document(
     }
     let mut projection = Projection::generated(writer.out, writer.literals);
     projection.appearance = writer.appearance;
+    projection.actions.spans = writer.actions;
     projection
 }
 
@@ -274,12 +278,14 @@ pub(crate) fn write_blocks(blocks: &[OrgBlock], capacity: usize) -> Projection<'
         out: String::with_capacity(capacity),
         literals: Vec::new(),
         appearance: Vec::new(),
+        actions: Default::default(),
     };
     for block in blocks {
         write_block(&mut writer, block);
     }
     let mut projection = Projection::generated(writer.out, writer.literals);
     projection.appearance = writer.appearance;
+    projection.actions.spans = writer.actions;
     projection
 }
 
@@ -567,6 +573,18 @@ fn write_styled_literal(writer: &mut Writer, lines: &[StyledLine]) {
                     background: face.background,
                 }));
         }
+        if safe == line.text
+            && crate::document::actions::validate_spans(&safe, &line.actions).is_ok()
+        {
+            writer.actions.extend(line.actions.iter().map(|action| {
+                crate::document::actions::SourceAction {
+                    hover: action.hover,
+                    start: base + action.start,
+                    end: base + action.end,
+                    id: action.id,
+                }
+            }));
+        }
         writer.out.push('\n');
     }
 }
@@ -633,6 +651,71 @@ mod tests {
     }
 
     #[test]
+    fn generated_literal_rows_hide_only_the_writer_escape_with_producer_correspondence() {
+        use super::{write_blocks, StyledLine};
+        let projection = write_blocks(
+            &[OrgBlock::StyledLiteral(vec![StyledLine {
+                text: "E99 \u{200b} user".into(),
+                faces: Vec::new(),
+                actions: Vec::new(),
+            }])],
+            100,
+        );
+        let literal = projection.literals.clone();
+        let rendered = crate::render::render_view_with_layout(
+            &projection,
+            100,
+            false,
+            &Folds::new(),
+            false,
+            crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
+            literal.view(0..projection.len()),
+        );
+        let text = rendered.text;
+        assert!(text.contains("E99 \u{200b} user"), "{text:?}");
+        assert_eq!(
+            text.chars().filter(|c| *c == '\u{200b}').count(),
+            1,
+            "writer escape leaked into terminal content"
+        );
+    }
+    #[test]
+    fn styled_action_bytes_follow_safe_literal_serialization_only() {
+        use super::{write_blocks, StyledLine};
+        use crate::document::actions::{ActionId, SourceAction};
+        let projection = write_blocks(
+            &[OrgBlock::StyledLiteral(vec![
+                StyledLine {
+                    text: "界⠿".into(),
+                    faces: Vec::new(),
+                    actions: vec![SourceAction {
+                        hover: false,
+                        start: 3,
+                        end: 6,
+                        id: ActionId(9),
+                    }],
+                },
+                StyledLine {
+                    text: "unsafe\u{1b}row".into(),
+                    faces: Vec::new(),
+                    actions: vec![SourceAction {
+                        hover: false,
+                        start: 0,
+                        end: 6,
+                        id: ActionId(2),
+                    }],
+                },
+            ])],
+            54,
+        );
+        assert_eq!(projection.actions.spans.len(), 1);
+        let span = projection.actions.spans[0];
+        assert_eq!(&projection.text[span.start..span.end], "⠿");
+        assert_eq!(span.id, ActionId(9));
+        crate::document::actions::validate_spans(&projection.text, &projection.actions.spans)
+            .unwrap();
+    }
+    #[test]
     fn the_serde_fallback_lists_scalars_and_nests_structs_and_an_override_wins() {
         let report = Report {
             view_name: "contents",
@@ -672,6 +755,7 @@ mod tests {
                 out: String::new(),
                 literals: Vec::new(),
                 appearance: Vec::new(),
+                actions: Default::default(),
             };
             super::write_text(&mut writer, &file_link(p, s, l).into(), true, false);
             writer.out
@@ -829,6 +913,7 @@ mod tests {
                 lines
                     .iter()
                     .map(|line| StyledLine {
+                        actions: Vec::new(),
                         text: (*line).into(),
                         faces: vec![crate::mode::SourceFace {
                             start: 0,
@@ -888,6 +973,7 @@ mod tests {
                 lines
                     .iter()
                     .map(|text| StyledLine {
+                        actions: Vec::new(),
                         text: (*text).into(),
                         faces: vec![SourceFace {
                             background: Some(faces::ORG_BLOCK),
@@ -929,6 +1015,7 @@ mod tests {
         let projection = write_blocks(
             &[OrgBlock::StyledLiteral(vec![
                 StyledLine {
+                    actions: Vec::new(),
                     text: "a\tb".into(),
                     faces: vec![SourceFace {
                         background: None,
@@ -938,6 +1025,7 @@ mod tests {
                     }],
                 },
                 StyledLine {
+                    actions: Vec::new(),
                     text: "é".into(),
                     faces: vec![SourceFace {
                         background: None,
@@ -947,6 +1035,7 @@ mod tests {
                     }],
                 },
                 StyledLine {
+                    actions: Vec::new(),
                     text: "ok".into(),
                     faces: vec![SourceFace {
                         background: None,

@@ -322,6 +322,7 @@ impl Runtime {
             Ok(PreparedProjection {
                 projection: Projection {
                     appearance: projection.projection.appearance,
+                    actions: projection.projection.actions,
                     text: std::borrow::Cow::Owned(projection.projection.text.into_owned()),
                     literals: projection.projection.literals,
                     origins: projection.projection.origins,
@@ -453,6 +454,7 @@ impl Runtime {
                             } = prepared;
                             let projection = Projection {
                                 appearance: projection.appearance,
+                                actions: projection.actions,
                                 text: std::borrow::Cow::Owned(projection.text.into_owned()),
                                 literals: projection.literals,
                                 origins: projection.origins,

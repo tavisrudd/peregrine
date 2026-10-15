@@ -170,6 +170,7 @@ pub(super) fn present(
     Ok((
         Projection {
             appearance: Vec::new(),
+            actions: Default::default(),
             text: Cow::Owned(out),
             literals: Literals::new(literals),
             origins: None,

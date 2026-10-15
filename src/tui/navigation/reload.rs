@@ -1365,6 +1365,7 @@ mod tests {
             resource: nav.app.buffer.resource().clone(),
             projection: crate::document::Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: Cow::Owned(text.to_owned()),
                 literals: crate::document::Literals::default(),
                 origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
@@ -2007,6 +2008,7 @@ mod tests {
             resource: nav.app.buffer.resource().clone(),
             projection: crate::document::Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: Cow::Owned(text),
                 literals: crate::document::Literals::default(),
                 origins: Some(origins),

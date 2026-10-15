@@ -60,6 +60,7 @@ pub(in crate::tui) enum LinkPreviewSpace {
     #[cfg(test)]
     RightOnly,
     RightOrAbove,
+    Below,
 }
 
 /// Geometry for the existing contents/outline pair, not an arbitrary window tree.
@@ -212,6 +213,18 @@ impl ResponsivePolicy {
             return;
         }
         let body = layout.rects.body;
+        if layout.link_preview_space == LinkPreviewSpace::Below {
+            if !panel_active && body.width >= 20 && body.height >= 8 {
+                let height = body.height / 2;
+                layout.rects.body.height = body.height - height;
+                layout.link_preview = Some(Rect {
+                    y: body.y + body.height - height,
+                    height,
+                    ..body
+                });
+            }
+            return;
+        }
         // Reserve an ordinary preview header/modeline and usable source rows.
         const MIN_PREVIEW_COLUMNS: usize = 28;
         let right_minimum = layout
@@ -374,6 +387,27 @@ mod tests {
         ResponsivePolicy::resolve(request)
     }
 
+    #[test]
+    fn below_preview_uses_half_body_and_preserves_origin_chrome() {
+        for width in [54, 100, 200] {
+            let normal = link_layout(width, 30, LinkPreviewSpace::Disabled, false, false);
+            let below = link_layout(width, 30, LinkPreviewSpace::Below, false, false);
+            let preview = below.link_preview.unwrap();
+            assert_eq!(below.rects.header, normal.rects.header);
+            assert_eq!(below.rects.modeline, normal.rects.modeline);
+            assert_eq!(below.echo, normal.echo);
+            assert_eq!(below.rects.body.width, normal.rects.body.width);
+            assert_eq!(preview.y, below.rects.body.y + below.rects.body.height);
+            assert_eq!(
+                preview.height + below.rects.body.height,
+                normal.rects.body.height
+            );
+            assert!(preview.height >= normal.rects.body.height / 2);
+        }
+        assert!(link_layout(54, 30, LinkPreviewSpace::Below, true, false)
+            .link_preview
+            .is_none());
+    }
     #[test]
     fn link_preview_preserves_chrome_and_yields_top_to_panels() {
         let wide = link_layout(100, 30, LinkPreviewSpace::RightOnly, false, false);

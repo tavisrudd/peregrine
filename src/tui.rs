@@ -104,6 +104,7 @@ use link_activation::{
     activate_source_link, activate_source_link_other, run_org_enter, run_org_enter_other,
     LinkActivation,
 };
+mod interaction_chart_selection;
 mod interaction_collector;
 mod interaction_diagnostics;
 mod interaction_dump;
@@ -120,6 +121,7 @@ mod navigation;
 mod orderless;
 mod outline_tree;
 mod overlay;
+mod prepared_action;
 pub(crate) mod root_policy;
 use crate::panic_report;
 mod pick_invocation;
@@ -558,6 +560,11 @@ impl window::WindowPaint for App {
         if let Some(companion) = self.link_preview.as_mut() {
             companion.commit_paint(serial);
         }
+    }
+    fn auxiliary_hover(&mut self, mouse: MouseEvent, serial: Option<u64>) -> bool {
+        self.link_preview
+            .as_mut()
+            .is_some_and(|companion| companion.hover(mouse, serial))
     }
     fn auxiliary_scroll(
         &mut self,
@@ -2282,6 +2289,18 @@ impl App {
                     .get(hit.drawn.target.0..hit.drawn.target.1)
                     .unwrap_or(""),
                 anchor: hit.drawn.anchor,
+            })
+            .or_else(|| {
+                self.buffer.prepared_document().mode().actions()?;
+                let (column, offset) =
+                    body?.content_offset(mouse.column as usize, mouse.row as usize)?;
+                let row = self.top.checked_add(offset)?;
+                let (start, end) = self.view.action_hover_at(row, column)?;
+                Some(buffer::HoverFact {
+                    span: (row, start, end),
+                    target: "Inspect details",
+                    anchor: false,
+                })
             });
         buffer::HoverState {
             link: &mut self.hovered_link,
@@ -3846,6 +3865,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
     context.reload_supported = resource.can_reload();
     context.link_supported = point.link_supported();
     context.anchor_supported = nav.source_view.is_none() && nav.app.anchor_link_span().is_some();
+    context.explicit_preview = nav.source_view.is_none() && nav.app.explicit_preview();
     context.link_preview_supported =
         nav.source_view.is_none() && buffer::LineLinks::supports_link_preview(&nav.app);
     context.editor_supported = point.editor_supported();
@@ -6494,6 +6514,8 @@ fn run_core_loop(
                                 survey::active(&runtime.navigation),
                                 runtime.navigation.primary.selection_session.is_some(),
                                 runtime.navigation.card_metadata().is_some(),
+                                runtime.navigation.source_view.is_none()
+                                    && runtime.navigation.app.explicit_preview(),
                             ),
                             &[],
                         );
@@ -7089,6 +7111,16 @@ fn run_core_loop(
                             &mut pending_visit,
                         );
                         runtime.frame.display.redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::ClosePreview) => {
+                        runtime.frame.display.redraw |=
+                            runtime.navigation.app.close_explicit_preview();
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::InspectAction) => {
+                        runtime.frame.display.redraw |=
+                            runtime.navigation.app.inspect_action_at_point();
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::OrgLinkPreviewMode) => {
@@ -8157,6 +8189,68 @@ fn run_core_loop(
                     && !runtime.navigation.app.tree_only()
                     && runtime.navigation.app.viewport_preview.is_none()
                 {
+                    if let Some(byte) = pointer_point
+                        .as_ref()
+                        .map(|point| point.target.hit.byte)
+                        .filter(|byte| runtime.navigation.app.prepared_action(*byte).is_some())
+                    {
+                        if let Some(ViewCommand::InspectAction) = runtime
+                            .frame
+                            .input
+                            .keymap
+                            .mouse_command(keymap::PointerArea::PreparedAction, mouse)
+                        {
+                            runtime
+                                .frame
+                                .input
+                                .admit_command(ViewCommand::InspectAction);
+                            interaction_context::command(
+                                ViewCommand::InspectAction,
+                                runtime.navigation.telemetry_path(),
+                            );
+                            if let Some(point) = pointer_point.clone() {
+                                cursor_dispatch::install_stop(
+                                    &mut runtime.navigation.app,
+                                    point,
+                                    pointer_moved,
+                                );
+                            }
+                            runtime.frame.display.redraw |=
+                                runtime.navigation.app.inspect_action_at(byte);
+                            continue;
+                        }
+                    }
+                    if runtime.navigation.app.explicit_preview()
+                        && pointer_point.as_ref().is_none_or(|point| {
+                            runtime
+                                .navigation
+                                .app
+                                .prepared_action(point.target.hit.byte)
+                                .is_none()
+                        })
+                        && runtime
+                            .frame
+                            .display
+                            .presented
+                            .body_input(target)
+                            .is_some_and(|body| {
+                                body.contains(mouse.column as usize, mouse.row as usize)
+                            })
+                        && runtime
+                            .frame
+                            .input
+                            .keymap
+                            .mouse_command(keymap::PointerArea::PreviewHost, mouse)
+                            == Some(ViewCommand::ClosePreview)
+                    {
+                        runtime.frame.input.admit_command(ViewCommand::ClosePreview);
+                        interaction_context::command(
+                            ViewCommand::ClosePreview,
+                            runtime.navigation.telemetry_path(),
+                        );
+                        runtime.frame.display.redraw |=
+                            runtime.navigation.app.close_explicit_preview();
+                    }
                     // A click is a position too: the hover follows it.
                     runtime
                         .navigation

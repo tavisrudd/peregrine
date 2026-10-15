@@ -6,6 +6,7 @@
 //! capability show their raw text in the source view, with a tree-sitter
 //! outline and bat highlighting.
 
+pub(crate) mod actions;
 pub(crate) mod origins;
 pub(crate) mod structure;
 
@@ -200,6 +201,7 @@ pub(crate) struct Projection<'a> {
     pub(crate) literals: Literals,
     pub(crate) origins: Option<origins::Origins>,
     pub(crate) appearance: Vec<SourceFace>,
+    pub(crate) actions: actions::PreparedActions,
 }
 
 impl<'a> Projection<'a> {
@@ -210,6 +212,7 @@ impl<'a> Projection<'a> {
             literals: Literals::default(),
             origins: None,
             appearance: Vec::new(),
+            actions: Default::default(),
         }
     }
 
@@ -236,6 +239,7 @@ impl Projection<'static> {
             literals: Literals::new(spans),
             origins: None,
             appearance: Vec::new(),
+            actions: Default::default(),
         }
     }
 }
@@ -280,6 +284,13 @@ pub(crate) fn source_line_offsets(source: &str) -> Vec<usize> {
     offsets
 }
 
+/// Validated immutable annotations share the canonical prepared text's life.
+#[derive(Default)]
+struct PreparedAnnotations {
+    appearance: Vec<SourceFace>,
+    actions: actions::PreparedActions,
+}
+
 /// Text that has passed its major mode's projection and is safe for the
 /// shared outline renderer, with the mode that prepared it and its literal
 /// spans. A raw Markdown string cannot be passed to `App`.
@@ -290,6 +301,7 @@ struct PreparedDocument {
     todo: std::sync::OnceLock<Arc<crate::render::TodoKeywords>>,
     diagnostics: crate::mode::runtime::Diagnostics,
     appearance: Vec<SourceFace>,
+    actions: actions::PreparedActions,
     origins: origins::Origins,
     facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
     text: crate::resource::SharedText,
@@ -513,6 +525,7 @@ impl OutlineDocument {
             literals,
             origins,
             appearance,
+            actions,
         } = projection;
         // Provider transformation is distinct from the viewer's common safety
         // projection. An identity provider may still contain raw controls.
@@ -523,7 +536,9 @@ impl OutlineDocument {
             return Err("Transformed mode content requires explicit source origins".into());
         }
         let sanitized = ov_text::sanitize_text(Cow::Borrowed(text.as_ref()));
-        if (origins.is_some() || !appearance.is_empty()) && sanitized != text {
+        if (origins.is_some() || !appearance.is_empty() || !actions.spans.is_empty())
+            && sanitized != text
+        {
             return Err("Source mappings require sanitized prepared text".into());
         }
         // A clean owned projection can transfer its allocation directly.
@@ -538,6 +553,7 @@ impl OutlineDocument {
         };
         origins.validate(&text)?;
         validate_appearance(&text, &appearance)?;
+        actions.validate(&text)?;
         let document = Self::build(
             mode,
             resource,
@@ -545,7 +561,10 @@ impl OutlineDocument {
             literals,
             origins,
             diagnostics,
-            appearance,
+            PreparedAnnotations {
+                appearance,
+                actions,
+            },
         );
         if structure {
             document.prepare_structure()
@@ -710,13 +729,14 @@ impl OutlineDocument {
             literals,
             origins,
             appearance,
+            actions,
         } = projection;
         let mut resource = crate::resource::ResourceData::new(text.into_owned().into_bytes(), None);
         Arc::get_mut(&mut resource)
             .expect("new generated resource")
             .navigation = navigation;
         let raw = resource.text().expect("projection is UTF-8");
-        if (origins.is_some() || !appearance.is_empty())
+        if (origins.is_some() || !appearance.is_empty() || !actions.spans.is_empty())
             && ov_text::sanitize_text(Cow::Borrowed(raw)) != raw
         {
             return Err("Source mappings require sanitized prepared text".into());
@@ -728,6 +748,7 @@ impl OutlineDocument {
         let origins = origins.unwrap_or_default();
         origins.validate(&text)?;
         validate_appearance(&text, &appearance)?;
+        actions.validate(&text)?;
         Self::build(
             mode,
             resource,
@@ -735,7 +756,10 @@ impl OutlineDocument {
             literals,
             origins,
             Default::default(),
-            appearance,
+            PreparedAnnotations {
+                appearance,
+                actions,
+            },
         )
         .prepare_structure()
     }
@@ -759,6 +783,7 @@ impl OutlineDocument {
         };
         origins.validate(&text)?;
         validate_appearance(&text, &content.projection.appearance)?;
+        content.projection.actions.validate(&text)?;
         Self::build(
             mode,
             content.resource.clone(),
@@ -766,7 +791,10 @@ impl OutlineDocument {
             content.projection.literals.clone(),
             origins,
             content.diagnostics.clone(),
-            content.projection.appearance.clone(),
+            PreparedAnnotations {
+                appearance: content.projection.appearance.clone(),
+                actions: content.projection.actions.clone(),
+            },
         )
         .prepare_structure()
     }
@@ -806,7 +834,7 @@ impl OutlineDocument {
             literals,
             origins,
             Default::default(),
-            Vec::new(),
+            PreparedAnnotations::default(),
         )
     }
     fn build(
@@ -816,8 +844,12 @@ impl OutlineDocument {
         literals: Literals,
         origins: origins::Origins,
         diagnostics: crate::mode::runtime::Diagnostics,
-        appearance: Vec<SourceFace>,
+        annotations: PreparedAnnotations,
     ) -> Self {
+        let PreparedAnnotations {
+            appearance,
+            actions,
+        } = annotations;
         let facts = Arc::new(std::sync::OnceLock::new());
         let prepared = Arc::new(PreparedDocument {
             conversion: std::sync::OnceLock::new(),
@@ -825,6 +857,7 @@ impl OutlineDocument {
             todo: std::sync::OnceLock::new(),
             diagnostics,
             appearance,
+            actions,
             origins,
             facts: facts.clone(),
             text: text.clone(),
@@ -867,6 +900,10 @@ impl OutlineDocument {
     /// Canonical byte annotations shared by every section of this preparation.
     pub(crate) fn appearance(&self) -> &[SourceFace] {
         &self.prepared.appearance
+    }
+
+    pub(crate) fn actions(&self) -> &actions::PreparedActions {
+        &self.prepared.actions
     }
 
     /// The spans of the text that show as typed.
@@ -947,6 +984,7 @@ impl Document for MarkdownDocument {
         let (text, literals) = markdown_projection(source, path, escapes);
         Projection {
             appearance: Vec::new(),
+            actions: Default::default(),
             text: Cow::Owned(text),
             literals: Literals::new(literals),
             origins: None,
@@ -2183,6 +2221,7 @@ mod tests {
             &crate::mode::ORG_MODE,
             super::Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: Cow::Borrowed(&text),
                 literals: Default::default(),
                 origins: Some(origins),
@@ -2482,6 +2521,7 @@ mod tests {
             crate::mode::GeneratedContent {
                 projection: super::Projection {
                     appearance: Vec::new(),
+                    actions: Default::default(),
                     text: std::borrow::Cow::Borrowed(text),
                     literals: Default::default(),
                     origins: Some(
@@ -2606,6 +2646,7 @@ mod tests {
             &crate::mode::ORG_MODE,
             Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: std::borrow::Cow::Borrowed("ab"),
                 literals: Literals::default(),
                 origins: Some(origins),
@@ -3325,6 +3366,7 @@ mod preparation_diagnostic_tests {
             resource: resource.clone(),
             projection: Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: Cow::Owned(resource.text().unwrap().to_owned()),
                 literals: Literals::default(),
                 origins: None,

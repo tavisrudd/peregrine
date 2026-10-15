@@ -2141,6 +2141,7 @@ mod tests {
             &ORG_MODE,
             Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(source),
                 origins: None,
                 literals: Literals::new(vec![LiteralSpan {

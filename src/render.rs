@@ -734,6 +734,8 @@ pub(crate) struct RenderOutput {
     index: RowIndex,
     row_face_spans: Vec<RowFace>,
     row_face_rows: Vec<std::ops::Range<usize>>,
+    row_action_spans: Vec<(usize, usize)>,
+    row_action_rows: Vec<std::ops::Range<usize>>,
 }
 
 #[cfg(test)]
@@ -765,6 +767,8 @@ impl RenderOutput {
             index: self.index.clone(),
             row_face_spans: self.row_face_spans.clone(),
             row_face_rows: self.row_face_rows.clone(),
+            row_action_spans: self.row_action_spans.clone(),
+            row_action_rows: self.row_action_rows.clone(),
             #[cfg(test)]
             recipe_index_layout: self.recipe_index_layout,
             #[cfg(test)]
@@ -1712,6 +1716,8 @@ impl RenderOutput {
         // wrapping or a mode change invalidates all previous character ranges.
         self.row_face_spans.clear();
         self.row_face_rows.clear();
+        self.row_action_spans.clear();
+        self.row_action_rows.clear();
         let link = faces::LINK.ansi.as_bytes();
         let continuation = faces::link_continuation().as_bytes();
         let anchor = ORG_ANCHOR_STYLE.ansi.as_bytes();
@@ -2019,6 +2025,7 @@ impl RenderOutput {
         document: &crate::document::OutlineDocument,
         base: usize,
     ) {
+        self.prepare_action_hover(document, base);
         self.row_face_spans.clear();
         self.row_face_rows.clear();
         let faces = document.appearance();
@@ -2076,6 +2083,78 @@ impl RenderOutput {
             }
             self.row_face_rows.push(first..self.row_face_spans.len());
         }
+    }
+
+    /// Only copied producer ranges can expose an interactive hover. Hidden
+    /// markup, generated padding and replacements never gain a mouse target.
+    fn prepare_action_hover(&mut self, document: &crate::document::OutlineDocument, base: usize) {
+        self.row_action_spans.clear();
+        self.row_action_rows.clear();
+        let actions = &document.actions().spans;
+        if !actions.iter().any(|action| action.hover)
+            || !self
+                .map_revision
+                .as_ref()
+                .is_some_and(|(revision, map_base)| {
+                    *revision == document.revision() && *map_base == base
+                })
+        {
+            return;
+        }
+        for &(row_start, row_end) in &self.index.plain_rows {
+            let first = self.row_action_spans.len();
+            let mut column_byte = row_start;
+            let mut columns = 0;
+            let first_run = self
+                .index
+                .position_runs
+                .partition_point(|run| run.rendered.end <= row_start);
+            for run in self.index.position_runs[first_run..]
+                .iter()
+                .take_while(|run| run.rendered.start < row_end)
+            {
+                if run.kind != provenance::Kind::Copied {
+                    continue;
+                }
+                let from = run.rendered.start.max(row_start);
+                let to = run.rendered.end.min(row_end);
+                let source_start = base + run.source.start + from - run.rendered.start;
+                let source_end = base + run.source.start + to - run.rendered.start;
+                let first_action = actions.partition_point(|action| action.end <= source_start);
+                for action in actions[first_action..]
+                    .iter()
+                    .take_while(|action| action.start < source_end)
+                {
+                    if !action.hover {
+                        continue;
+                    }
+                    let start = from + action.start.max(source_start) - source_start;
+                    let end = from + action.end.min(source_end) - source_start;
+                    if start < end {
+                        columns += UnicodeWidthStr::width(&self.index.plain[column_byte..start]);
+                        let left = columns;
+                        let right = left + UnicodeWidthStr::width(&self.index.plain[start..end]);
+                        column_byte = end;
+                        columns = right;
+                        if left < right {
+                            self.row_action_spans.push((left, right));
+                        }
+                    }
+                }
+            }
+            self.row_action_rows
+                .push(first..self.row_action_spans.len());
+        }
+    }
+
+    /// Cached terminal columns, not character or byte offsets.
+    pub(crate) fn action_hover_at(&self, row: usize, column: usize) -> Option<(usize, usize)> {
+        self.row_action_rows.get(row).and_then(|range| {
+            self.row_action_spans[range.clone()]
+                .iter()
+                .copied()
+                .find(|(start, end)| *start <= column && column < *end)
+        })
     }
 
     /// Cached appearance annotations for one row; painting does no parsing.
@@ -7295,8 +7374,44 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             .peek()
             .is_some_and(|span| span.start < offset + line.len());
         let (mut text, preserve) = if literal_row {
-            let mut text = String::new();
-            provenance::copy_if::<MAPPED>(&mut text, &mut line_provenance, line, offset);
+            let mut text = String::with_capacity(line.len());
+            // Generated literal rows have a prose escape before their literal
+            // range. It protects parsing, but is not displayed content. A
+            // zero-width character inside the actual literal stays untouched.
+            let start = preformatted
+                .peek()
+                .map_or(0, |span| span.start.saturating_sub(offset));
+            let marker = crate::document::MARKDOWN_PROSE_ESCAPE;
+            let hidden = line
+                .get(..start)
+                .filter(|prefix| {
+                    prefix.ends_with(marker)
+                        && prefix[..prefix.len() - marker.len_utf8()]
+                            .bytes()
+                            .all(|byte| matches!(byte, b' ' | b'\t'))
+                })
+                .map(|_| start - marker.len_utf8());
+            if let Some(hidden) = hidden {
+                provenance::copy_if::<MAPPED>(
+                    &mut text,
+                    &mut line_provenance,
+                    &line[..hidden],
+                    offset,
+                );
+                provenance::hidden_if::<MAPPED>(
+                    &mut line_provenance,
+                    text.len(),
+                    offset + hidden..offset + start,
+                );
+                provenance::copy_if::<MAPPED>(
+                    &mut text,
+                    &mut line_provenance,
+                    &line[start..],
+                    offset + start,
+                );
+            } else {
+                provenance::copy_if::<MAPPED>(&mut text, &mut line_provenance, line, offset);
+            }
             (text, true)
         } else if let Some(heading) = heading {
             let level = heading.level;
@@ -8007,6 +8122,8 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         index: RowIndex::default(),
         row_face_spans: Vec::new(),
         row_face_rows: Vec::new(),
+        row_action_spans: Vec::new(),
+        row_action_rows: Vec::new(),
     }
 }
 
@@ -12712,6 +12829,56 @@ mod source_foreground_tests {
         output.index_rows();
         output.prepare_source_appearance(document, base);
         output
+    }
+
+    #[test]
+    fn action_hover_uses_copied_unicode_columns_and_rejects_padding_and_stale_rows() {
+        use crate::document::actions::{ActionDocument, ActionId, ActionProvider, SourceAction};
+        struct Producer;
+        impl ActionProvider for Producer {
+            fn prepare(
+                &self,
+                _: ActionId,
+                _: &crate::worker::WorkerPermit,
+            ) -> Result<ActionDocument, String> {
+                unreachable!()
+            }
+        }
+        let text = "#+begin_example\na界e\u{301}⠿abcdef\n#+end_example\n";
+        let start = text.find("a界").unwrap();
+        let end = text[start..].find('\n').unwrap() + start;
+        let mut projection = Projection::plain(text.into());
+        projection.actions.spans.push(SourceAction {
+            start,
+            end,
+            id: ActionId(1),
+            hover: true,
+        });
+        projection.actions.provider = Some(std::sync::Arc::new(Producer));
+        let document = OutlineDocument::from_projection(&ORG_MODE, projection).unwrap();
+        let mut output = render(&document, 0, 54, &Folds::new());
+        let row = output
+            .plain_rows()
+            .position(|row| row.contains("a界"))
+            .unwrap();
+        let line = output.plain_rows().nth(row).unwrap();
+        let left = UnicodeWidthStr::width(&line[..line.find("a界").unwrap()]);
+        let right = left + UnicodeWidthStr::width(&text[start..end]);
+        assert_eq!(output.action_hover_at(row, left), Some((left, right)));
+        assert_eq!(output.action_hover_at(row, left + 2), Some((left, right)));
+        assert_eq!(output.action_hover_at(row, right), None);
+        if left > 0 {
+            assert_eq!(output.action_hover_at(row, left - 1), None);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for column in 0..100 {
+                std::hint::black_box(output.action_hover_at(row, column));
+            }
+        });
+        assert_eq!(allocations, 0);
+        let other = OutlineDocument::org("plain\n");
+        output.prepare_source_appearance(&other, 0);
+        assert_eq!(output.action_hover_at(row, left), None);
     }
 
     #[test]

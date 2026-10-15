@@ -617,6 +617,10 @@ pub(super) struct Placement {
 }
 
 impl FrameLayout {
+    pub(super) fn preview_below(&self) -> bool {
+        self.link_preview_space == LinkPreviewSpace::Below
+    }
+
     pub(super) fn panel_rows_for_height(self, height: usize) -> usize {
         ResponsivePolicy::candidate_rows(height, self.panel_space.capacity)
             .saturating_add(usize::from(self.panel_space.active))
@@ -1115,6 +1119,14 @@ pub(super) trait WindowPaint {
     }
     /// Commit only successful completed frames; absent staging revokes old hits.
     fn commit_auxiliary_paint(&mut self, _serial: Option<u64>) {}
+    /// Passive hover uses the provider's last accepted paint, without admitting it.
+    fn auxiliary_hover(
+        &mut self,
+        _mouse: crossterm::event::MouseEvent,
+        _serial: Option<u64>,
+    ) -> bool {
+        false
+    }
     /// Passive auxiliary views may consume named preview wheel commands.
     fn auxiliary_scroll(
         &mut self,

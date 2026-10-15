@@ -553,6 +553,12 @@ fn collect(
                             width,
                             vec![transport, details],
                             &super::interaction_details::command_names(&aggregate.trace, permit)?,
+                            Some(std::sync::Arc::new(
+                                super::interaction_chart_selection::FrozenDetails {
+                                    trace: aggregate.trace.clone(),
+                                    samples: aggregate.statistics.recent_events(),
+                                },
+                            )),
                         );
                         snapshot_version = snapshot_version.saturating_add(1);
                         snapshot.version = snapshot_version;

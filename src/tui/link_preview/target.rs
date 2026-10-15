@@ -263,13 +263,7 @@ impl TargetPreparation for LinkPreparation {
 /// Link targets start with the origin as a provisional request key. The
 /// resolved provider supplies the physical key used when it is handed off.
 pub(super) fn loaded_key(buffer: &Buffer) -> BufferKey {
-    match buffer {
-        Buffer::Document(document) => (
-            document.app.buffer.path().to_path_buf(),
-            document.app.buffer.resource().revision.clone(),
-        ),
-        Buffer::Source(source) => source.mark_key(),
-    }
+    buffer.resource_key()
 }
 
 #[cfg(test)]
@@ -530,6 +524,7 @@ mod tests {
             crate::mode::mode_for(&host),
             Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: Cow::Owned(raw),
                 literals: Default::default(),
                 origins: Some(origins),

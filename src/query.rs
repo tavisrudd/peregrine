@@ -159,6 +159,7 @@ fn evaluate(
         return Ok((
             Projection {
                 appearance: document.appearance,
+                actions: document.actions,
                 text: Cow::Owned(document.text.into_owned()),
                 literals: document.literals,
                 origins: document.origins,
@@ -334,6 +335,7 @@ fn evaluate(
     Ok((
         Projection {
             appearance: Vec::new(),
+            actions: Default::default(),
             text: Cow::Owned(out),
             literals: Literals::new(literals),
             origins: Some(origins),

@@ -292,6 +292,7 @@ mod tests {
             &crate::mode::ORG_MODE,
             Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: Cow::Borrowed(&text),
                 literals: Literals::default(),
                 origins: Some(
@@ -379,6 +380,7 @@ mod tests {
             resource: app.buffer.resource().clone(),
             projection: crate::document::Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: Cow::Owned("* New derived result\nnew value\n".into()),
                 literals: Literals::default(),
                 origins: Some(crate::document::origins::Origins::default()),

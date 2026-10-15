@@ -963,6 +963,7 @@ impl MarkPicker {
         let own_text = nav.is_virtual().then(|| {
             let text = Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 origins: None,
                 text: Cow::Owned(current_source.to_owned()),
                 literals: document.literals().clone(),

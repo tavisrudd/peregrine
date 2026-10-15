@@ -761,6 +761,7 @@ impl SessionRuntime {
                 survey::active(navigation),
                 navigation.primary.selection_session.is_some(),
                 navigation.card_metadata().is_some(),
+                navigation.source_view.is_none() && navigation.app.explicit_preview(),
             ),
             &[],
         );
@@ -1151,6 +1152,26 @@ impl SessionRuntime {
         if !self.frame.input.overlay.is_none() {
             return Ok(false);
         }
+        if self.frame.input.keymap.mouse_command_for(
+            self.navigation.major_mode(),
+            &[keymap::Mode::Minibuffer],
+            keymap::PointerArea::PreviewContent,
+            mouse,
+        ) == Some(ViewCommand::PreviewHover)
+        {
+            let serial = self.frame.display.presenter.presented_serial();
+            self.frame.display.redraw |=
+                self.navigation.window_mut().auxiliary_hover(mouse, serial);
+            let frame = self.frame.selection.id();
+            for layout in &self.frame.display.others {
+                if let Some(view) = self.navigation.parked_view_mut(window::WindowRef {
+                    frame,
+                    window: layout.window,
+                }) {
+                    self.frame.display.redraw |= view.view_mut().auxiliary_hover(mouse, serial);
+                }
+            }
+        }
         let contains = |layout: window::FrameLayout| {
             layout.link_preview.is_some_and(|rect| {
                 (mouse.column as usize)
@@ -1204,11 +1225,17 @@ impl SessionRuntime {
         let Some(
             command @ (ViewCommand::PreviewScrollUp
             | ViewCommand::PreviewScrollDown
-            | ViewCommand::PreviewOpenPoint),
+            | ViewCommand::PreviewOpenPoint
+            | ViewCommand::PreviewHover),
         ) = command
         else {
             return Ok(false);
         };
+        if command == ViewCommand::PreviewHover {
+            self.frame.input.admit_command(command);
+            super::interaction_context::command(command, self.navigation.telemetry_path());
+            return Ok(true);
+        }
         if command == ViewCommand::PreviewOpenPoint {
             let (row, column) = (mouse.row as usize, mouse.column as usize);
             if !link_preview::Companion::contains_body(layout, row, column) {
@@ -1232,6 +1259,27 @@ impl SessionRuntime {
                     self.frame.display.requested.width,
                     self.frame.display.requested.height,
                 );
+                if self
+                    .frame
+                    .input
+                    .keymap
+                    .mouse_command(keymap::PointerArea::PreparedAction, mouse)
+                    == Some(ViewCommand::InspectAction)
+                    && self.navigation.inspect_link_preview_action(
+                        owner.buffer,
+                        row,
+                        column,
+                        serial,
+                    )?
+                {
+                    self.frame.input.admit_command(ViewCommand::InspectAction);
+                    super::interaction_context::command(
+                        ViewCommand::InspectAction,
+                        self.navigation.telemetry_path(),
+                    );
+                    self.frame.display.redraw = true;
+                    return Ok(true);
+                }
                 self.navigation.open_link_preview_point(
                     owner.buffer,
                     command,

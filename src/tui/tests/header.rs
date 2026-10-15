@@ -218,6 +218,7 @@ fn header_target_offsets_resolve_copied_member_and_historical_origins() {
             &crate::mode::ORG_MODE,
             crate::document::Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(&text),
                 literals: Default::default(),
                 origins: Some(

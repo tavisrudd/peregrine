@@ -310,7 +310,7 @@ impl Statistics {
 
     #[cfg(test)]
     pub(crate) fn snapshot(&self, width: usize) -> Snapshot {
-        self.snapshot_details(width, Vec::new(), &HashMap::new())
+        self.snapshot_details(width, Vec::new(), &HashMap::new(), None)
     }
 
     /// Formatting is explicit and cold. The resulting buffer never refreshes itself.
@@ -319,7 +319,15 @@ impl Statistics {
         width: usize,
         details: Vec<OrgNode>,
         commands: &HashMap<crate::event_trace::EventId, String>,
+        frozen: Option<std::sync::Arc<super::interaction_chart_selection::FrozenDetails>>,
     ) -> Snapshot {
+        let frozen = frozen.unwrap_or_else(|| {
+            std::sync::Arc::new(super::interaction_chart_selection::FrozenDetails {
+                trace: VecDeque::new(),
+                samples: self.recent_events(),
+            })
+        });
+        let mut actions = super::interaction_chart_selection::Builder::new(frozen);
         let groups = distribution_groups(&self.recent, commands);
         let mut overview = OrgNode::new(None, "Interaction latency");
         overview.body.push(OrgBlock::Paragraph(vec![format!(
@@ -376,6 +384,7 @@ impl Statistics {
                 width.saturating_sub(12).max(1),
                 minimum,
                 maximum,
+                Some(&mut actions),
             ));
             let block = OrgBlock::StyledLiteral(lines);
             if index == 0 {
@@ -391,11 +400,7 @@ impl Statistics {
             self.plot_overflow()
         )
         .into()]));
-        let plot = TimelinePlot::new(
-            &self.recent,
-            self.version,
-            width.saturating_sub(26).clamp(1, 100),
-        );
+        let plot = TimelinePlot::new(&self.recent, self.version, width.saturating_sub(16).max(1));
         recent
             .body
             .push(OrgBlock::StyledLiteral(origin_legend(&self.recent, &plot)));
@@ -404,9 +409,9 @@ impl Statistics {
             .iter()
             .any(|sample| sample.outcome == Outcome::Presented)
         {
-            recent
-                .body
-                .push(OrgBlock::StyledLiteral(plot.styled_lines()));
+            recent.body.push(OrgBlock::StyledLiteral(
+                plot.styled_lines_with_actions(Some(&mut actions)),
+            ));
         } else {
             recent.body.push(OrgBlock::Example(vec![
                 "No recent presented interactions.".to_owned()
@@ -429,9 +434,11 @@ impl Statistics {
         overview.children.push(recent);
         let mut nodes = vec![overview, distributions, caveats];
         nodes.extend(details);
+        let mut projection = write_document("", nodes, 8192, Spacing::Blank);
+        projection.actions.provider = Some(actions.finish());
         Snapshot {
             version: self.version,
-            projection: write_document("", nodes, 8192, Spacing::Blank),
+            projection,
         }
     }
 }
@@ -464,68 +471,81 @@ struct Distribution {
     command: bool,
     unknown: bool,
     values: Vec<u64>,
+    members: Vec<usize>,
 }
 
 fn distribution_groups(
     samples: &VecDeque<Sample>,
     commands: &HashMap<crate::event_trace::EventId, String>,
 ) -> Vec<Distribution> {
-    let mut groups = vec![Distribution {
-        name: "All interactions".into(),
-        kind: None,
-        command: false,
-        unknown: false,
-        values: Vec::new(),
-    }];
-    let mut by_command = BTreeMap::<Option<String>, Vec<u64>>::new();
-    for sample in samples
-        .iter()
-        .filter(|sample| sample.outcome == Outcome::Presented)
-    {
-        groups[0].values.push(sample.elapsed_us);
-        by_command
-            .entry(sample.event_id.and_then(|id| commands.get(&id)).cloned())
-            .or_default()
-            .push(sample.elapsed_us);
-    }
-    for kind in Kind::ALL {
-        let values: Vec<_> = samples
+    let make = |name, kind, command, unknown, members: Vec<usize>| {
+        let mut values: Vec<_> = members
             .iter()
-            .filter(|sample| sample.outcome == Outcome::Presented && sample.kind == kind)
-            .map(|sample| sample.elapsed_us)
+            .map(|index| samples[*index].elapsed_us)
             .collect();
-        if !values.is_empty() {
-            groups.push(Distribution {
-                name: kind.name().into(),
-                kind: Some(kind),
-                command: false,
-                unknown: false,
-                values,
-            });
+        values.sort_unstable();
+        Distribution {
+            name,
+            kind,
+            command,
+            unknown,
+            values,
+            members,
+        }
+    };
+    let presented: Vec<_> = samples
+        .iter()
+        .enumerate()
+        .filter(|(_, sample)| sample.outcome == Outcome::Presented)
+        .map(|(index, _)| index)
+        .collect();
+    let mut groups = vec![make(
+        "All interactions".into(),
+        None,
+        false,
+        false,
+        presented.clone(),
+    )];
+    for kind in Kind::ALL {
+        let members: Vec<_> = presented
+            .iter()
+            .copied()
+            .filter(|index| samples[*index].kind == kind)
+            .collect();
+        if !members.is_empty() {
+            groups.push(make(kind.name().into(), Some(kind), false, false, members));
         }
     }
-    let mut command_groups: Vec<_> = by_command
+    let mut by_command = BTreeMap::<Option<String>, Vec<usize>>::new();
+    for index in presented {
+        by_command
+            .entry(
+                samples[index]
+                    .event_id
+                    .and_then(|id| commands.get(&id))
+                    .cloned(),
+            )
+            .or_default()
+            .push(index);
+    }
+    let mut named: Vec<_> = by_command
         .into_iter()
-        .map(|(name, values)| Distribution {
-            unknown: name.is_none(),
-            name: name.unwrap_or_else(|| "Unknown".into()),
-            kind: None,
-            command: true,
-            values,
+        .map(|(name, members)| {
+            make(
+                name.clone().unwrap_or_else(|| "Unknown".into()),
+                None,
+                true,
+                name.is_none(),
+                members,
+            )
         })
         .collect();
-    for group in &mut groups {
-        group.values.sort_unstable();
-    }
-    for group in &mut command_groups {
-        group.values.sort_unstable();
-    }
-    command_groups.sort_by(|left, right| {
+    named.sort_by(|left, right| {
         quantile(&right.values, 99, 100)
             .cmp(&quantile(&left.values, 99, 100))
             .then_with(|| left.name.cmp(&right.name))
     });
-    groups.extend(command_groups);
+    groups.extend(named);
     groups
 }
 
@@ -533,6 +553,7 @@ fn chart_groups(groups: &[Distribution]) -> Vec<Distribution> {
     let mut charts = Vec::new();
     let mut named = 0;
     let mut others = Vec::new();
+    let mut other_members = Vec::new();
     for group in groups {
         if !group.command || group.unknown || named < 12 {
             if group.command && !group.unknown {
@@ -544,9 +565,11 @@ fn chart_groups(groups: &[Distribution]) -> Vec<Distribution> {
                 command: group.command,
                 unknown: group.unknown,
                 values: group.values.clone(),
+                members: group.members.clone(),
             });
         } else {
             others.extend_from_slice(&group.values);
+            other_members.extend_from_slice(&group.members);
         }
     }
     if !others.is_empty() {
@@ -557,6 +580,7 @@ fn chart_groups(groups: &[Distribution]) -> Vec<Distribution> {
             command: true,
             unknown: false,
             values: others,
+            members: other_members,
         });
     }
     charts
@@ -626,6 +650,7 @@ fn summary_rows(groups: &[Distribution], width: usize) -> Vec<StyledLine> {
     };
     let header=format!("{} {:>count_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$} {:>value_width$}",padded_label("Group"),"Count","min","p50","p75","p95","p99","max");
     let mut rows = vec![StyledLine {
+        actions: Vec::new(),
         faces: vec![SourceFace {
             start: 0,
             end: header.len(),
@@ -734,7 +759,11 @@ fn summary_rows(groups: &[Distribution], width: usize) -> Vec<StyledLine> {
                 background: None,
             });
         }
-        rows.push(StyledLine { text, faces: spans });
+        rows.push(StyledLine {
+            actions: Vec::new(),
+            text,
+            faces: spans,
+        });
     }
     rows
 }
@@ -761,7 +790,11 @@ fn chart_line(text: String, default: FaceId, overrides: &[(usize, usize, FaceId)
             });
         }
     }
-    StyledLine { text, faces: spans }
+    StyledLine {
+        actions: Vec::new(),
+        text,
+        faces: spans,
+    }
 }
 
 /// ASG's distribution layout: logarithmic count bars over logarithmic latency,
@@ -771,6 +804,7 @@ fn distribution_lines(
     columns: usize,
     minimum: u64,
     maximum: u64,
+    mut actions: Option<&mut super::interaction_chart_selection::Builder>,
 ) -> Vec<StyledLine> {
     let columns = columns.max(1);
     let low = (minimum.max(1) as f64).log10();
@@ -780,6 +814,18 @@ fn distribution_lines(
             .round()
             .clamp(0.0, (columns - 1) as f64) as usize
     };
+    let mut action_ids = vec![None; columns];
+    if let Some(builder) = actions.as_mut() {
+        for (x, id) in action_ids.iter_mut().enumerate() {
+            let members: Vec<_> = group
+                .members
+                .iter()
+                .copied()
+                .filter(|index| builder.sample_us(*index).is_some_and(|us| column(us) == x))
+                .collect();
+            *id = builder.group(format!("{} · histogram bin {}", group.name, x + 1), members);
+        }
+    }
     let mut buckets = vec![0u64; columns];
     for value in &group.values {
         buckets[column(*value)] += 1;
@@ -907,11 +953,25 @@ fn distribution_lines(
                 overrides.push((prefix + x, prefix + x + 1, ink));
             }
         }
-        output.push(chart_line(
+        let mut line = chart_line(
             format!("{label:>label_width$} │{}", row.iter().collect::<String>()),
             faces::STATS_AXIS,
             &overrides,
-        ));
+        );
+        let start = line.text.find('│').unwrap() + '│'.len_utf8();
+        for (x, (offset, c)) in line.text[start..].char_indices().enumerate() {
+            if c != ' ' && c != '┊' {
+                if let Some(id) = action_ids[x] {
+                    line.actions.push(crate::document::actions::SourceAction {
+                        hover: false,
+                        start: start + offset,
+                        end: start + offset + c.len_utf8(),
+                        id,
+                    });
+                }
+            }
+        }
+        output.push(line);
     }
     let mut baseline = vec!['─'; columns];
     let mut ticks = vec![' '; columns];
@@ -1053,6 +1113,8 @@ pub(super) struct TimelinePlot {
     pub(super) cells: Vec<TimelineCell>,
     first: u64,
     last: u64,
+    members: Vec<usize>,
+    member_ranges: Vec<std::ops::Range<usize>>,
 }
 
 fn timeline_row(us: u64) -> usize {
@@ -1096,6 +1158,23 @@ impl TimelinePlot {
             *origin = origin.saturating_add(1);
             column_samples[x / 2].push(sample.elapsed_us);
         }
+        let mut member_ranges = Vec::with_capacity(cells.len());
+        let mut offset = 0;
+        for cell in &cells {
+            member_ranges.push(offset..offset + cell.count as usize);
+            offset += cell.count as usize;
+        }
+        let mut members = vec![0; offset];
+        let mut cursors: Vec<_> = member_ranges.iter().map(|range| range.start).collect();
+        for (index, sample) in samples.iter().enumerate() {
+            if sample.outcome != Outcome::Presented {
+                continue;
+            }
+            let x = index * (columns * 2 - 1) / samples.len().saturating_sub(1).max(1);
+            let cell = timeline_row(sample.elapsed_us) / 4 * columns + x / 2;
+            members[cursors[cell]] = index;
+            cursors[cell] += 1;
+        }
         let half_window = (columns / 12).max(2);
         let mut window = Vec::new();
         for column in 0..columns {
@@ -1127,6 +1206,8 @@ impl TimelinePlot {
         Self {
             columns,
             cells,
+            members,
+            member_ranges,
             first: if samples.is_empty() {
                 0
             } else {
@@ -1185,16 +1266,42 @@ impl TimelineCell {
 }
 
 impl TimelinePlot {
+    #[cfg(test)]
     fn styled_lines(&self) -> Vec<StyledLine> {
+        self.styled_lines_with_actions(None)
+    }
+    fn styled_lines_with_actions(
+        &self,
+        mut builder: Option<&mut super::interaction_chart_selection::Builder>,
+    ) -> Vec<StyledLine> {
         self.lines()
             .into_iter()
             .enumerate()
             .map(|(row, text)| {
                 let mut spans = Vec::new();
+                let mut actions = Vec::new();
                 if row < TIMELINE_ROWS {
                     let prefix = text.find('│').unwrap() + '│'.len_utf8();
                     for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
-                        let cell = &self.cells[row * self.columns + column];
+                        let cell_index = row * self.columns + column;
+                        let cell = &self.cells[cell_index];
+                        if cell.count != 0 {
+                            if let Some(builder) = builder.as_mut() {
+                                if let Some(id) = builder.group(
+                                    "Timeline contributors".into(),
+                                    self.members[self.member_ranges[cell_index].clone()]
+                                        .iter()
+                                        .copied(),
+                                ) {
+                                    actions.push(crate::document::actions::SourceAction {
+                                        hover: false,
+                                        start: prefix + offset,
+                                        end: prefix + offset + character.len_utf8(),
+                                        id,
+                                    });
+                                }
+                            }
+                        }
                         let face = if cell.count != 0 {
                             Some(cell.face())
                         } else if character == '┄' || cell.band != TimelineBand::None {
@@ -1212,7 +1319,11 @@ impl TimelinePlot {
                         }
                     }
                 }
-                StyledLine { text, faces: spans }
+                StyledLine {
+                    actions,
+                    text,
+                    faces: spans,
+                }
             })
             .collect()
     }
@@ -1262,7 +1373,11 @@ fn origin_legend(samples: &VecDeque<Sample>, plot: &TimelinePlot) -> Vec<StyledL
                 background: None,
             });
         }
-        lines.push(StyledLine { text, faces: spans });
+        lines.push(StyledLine {
+            actions: Vec::new(),
+            text,
+            faces: spans,
+        });
     }
     let mut text = String::new();
     let mut spans = Vec::new();
@@ -1283,7 +1398,11 @@ fn origin_legend(samples: &VecDeque<Sample>, plot: &TimelinePlot) -> Vec<StyledL
             background: band_face(band),
         });
     }
-    lines.push(StyledLine { text, faces: spans });
+    lines.push(StyledLine {
+        actions: Vec::new(),
+        text,
+        faces: spans,
+    });
     lines
 }
 
@@ -1388,6 +1507,7 @@ mod tests {
     #[test]
     fn rare_slow_command_keeps_chart_and_other_commands_preserves_population() {
         let mut groups = vec![Distribution {
+            members: Vec::new(),
             name: "All".into(),
             kind: None,
             command: false,
@@ -1396,6 +1516,7 @@ mod tests {
         }];
         for i in 0..20 {
             groups.push(Distribution {
+                members: Vec::new(),
                 name: format!("command-{i}"),
                 kind: None,
                 command: true,
@@ -1404,6 +1525,7 @@ mod tests {
             });
         }
         groups.push(Distribution {
+            members: Vec::new(),
             name: "Unknown".into(),
             kind: None,
             command: true,
@@ -1437,6 +1559,7 @@ mod tests {
     fn summary_table_uses_compact_greyscale_values_and_separate_unicode_unit_faces() {
         let groups = [
             Distribution {
+                members: Vec::new(),
                 name: "All interactions".into(),
                 kind: None,
                 command: false,
@@ -1444,6 +1567,7 @@ mod tests {
                 values: vec![10, 1000, 1_000_000],
             },
             Distribution {
+                members: Vec::new(),
                 name: "Key".into(),
                 kind: Some(Kind::Key),
                 command: false,
@@ -1451,6 +1575,7 @@ mod tests {
                 values: vec![10, 1000, 1_000_000],
             },
             Distribution {
+                members: Vec::new(),
                 name: "ext/δ-source-lookup".into(),
                 kind: None,
                 command: true,
@@ -1508,6 +1633,45 @@ mod tests {
     }
 
     #[test]
+    fn chart_annotations_retain_exact_members_and_use_full_allocated_width() {
+        let mut stats = Statistics::default();
+        for us in [100, 100, 500, 20_000] {
+            stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
+        }
+        for width in [54usize, 100, 200] {
+            let plot = TimelinePlot::new(&stats.recent, stats.version, width - 16);
+            assert_eq!(plot.columns, width - 16);
+            let frozen =
+                std::sync::Arc::new(super::super::interaction_chart_selection::FrozenDetails {
+                    trace: VecDeque::new(),
+                    samples: stats.recent_events(),
+                });
+            let mut builder = super::super::interaction_chart_selection::Builder::new(frozen);
+            let rows = plot.styled_lines_with_actions(Some(&mut builder));
+            let annotated = rows.iter().flat_map(|row| row.actions.iter());
+            assert_eq!(
+                annotated.count(),
+                plot.cells.iter().filter(|cell| cell.count > 0).count()
+            );
+            for row in rows {
+                crate::document::actions::validate_spans(&row.text, &row.actions).unwrap();
+                for action in row.actions {
+                    assert!(row.text[action.start..action.end]
+                        .chars()
+                        .all(|c| ('⠀'..='⣿').contains(&c)));
+                }
+            }
+            let snapshot = stats.snapshot(width);
+            assert!(snapshot.projection.actions.provider.is_some());
+            assert!(!snapshot.projection.actions.spans.is_empty());
+            snapshot
+                .projection
+                .actions
+                .validate(&snapshot.projection.text)
+                .unwrap();
+        }
+    }
+    #[test]
     fn summary_table_colors_exact_budget_boundaries_and_keeps_units_grey() {
         let distinct: std::collections::HashSet<_> = (0..=33_000)
             .step_by(25)
@@ -1528,6 +1692,7 @@ mod tests {
             (1_000_000, faces::STATS_TABLE_OVER_FRAME),
         ] {
             let groups = [Distribution {
+                members: Vec::new(),
                 name: "All interactions".into(),
                 kind: None,
                 command: false,
@@ -1570,6 +1735,7 @@ mod tests {
     #[test]
     fn distribution_matches_reference_axes_markers_and_responsive_widths() {
         let group = Distribution {
+            members: Vec::new(),
             name: "Key".into(),
             kind: Some(Kind::Key),
             command: false,
@@ -1577,7 +1743,7 @@ mod tests {
             values: vec![0, 1, 10, 50, 100, 1000, 100_000],
         };
         for width in [54usize, 100, 200] {
-            let lines = distribution_lines(&group, width - 12, 1, 100_000);
+            let lines = distribution_lines(&group, width - 12, 1, 100_000, None);
             let joined = lines
                 .iter()
                 .map(|line| line.text.as_str())
@@ -2003,6 +2169,7 @@ mod tests {
                 OrgNode::new(None, "Slowest interaction spans"),
             ],
             &HashMap::new(),
+            None,
         );
         let last = report.projection.text.rsplit_once("\n* ").unwrap().1;
         assert!(last.starts_with("Slowest interaction spans\n"), "{last}");

@@ -1,0 +1,314 @@
+//! Frozen chart membership and lazy exact-event inspection content.
+use super::{
+    interaction_details::RecentEvent,
+    interaction_statistics::{format_us, Outcome},
+};
+use crate::{
+    document::actions::{ActionDocument, ActionId, ActionProvider, SourceAction},
+    event_trace::Record,
+    org_node::{write_document, OrgBlock, OrgNode, Spacing, StyledLine},
+    worker::WorkerPermit,
+};
+use std::{collections::VecDeque, ops::Range, sync::Arc};
+
+pub(super) struct FrozenDetails {
+    pub(super) trace: VecDeque<Record>,
+    pub(super) samples: Vec<RecentEvent>,
+}
+struct Group {
+    label: String,
+    members: Range<usize>,
+}
+struct Data {
+    frozen: Arc<FrozenDetails>,
+    groups: Vec<Group>,
+    members: Vec<usize>,
+}
+pub(super) struct Builder {
+    data: Data,
+}
+impl Builder {
+    pub(super) fn new(frozen: Arc<FrozenDetails>) -> Self {
+        Self {
+            data: Data {
+                frozen,
+                groups: Vec::new(),
+                members: Vec::new(),
+            },
+        }
+    }
+    /// Membership refers to exact ordinal positions in this frozen sample set.
+    /// The one packed arena is retained; no nested member vectors survive.
+    pub(super) fn group(
+        &mut self,
+        label: String,
+        members: impl IntoIterator<Item = usize>,
+    ) -> Option<ActionId> {
+        let start = self.data.members.len();
+        self.data
+            .members
+            .extend(members.into_iter().filter(|index| {
+                self.data
+                    .frozen
+                    .samples
+                    .get(*index)
+                    .is_some_and(|sample| sample.outcome == Outcome::Presented)
+            }));
+        self.data.members[start..].sort_unstable_by_key(|index| {
+            let sample = self.data.frozen.samples[*index];
+            (std::cmp::Reverse(sample.elapsed_us), sample.ordinal)
+        });
+        if start == self.data.members.len() {
+            return None;
+        }
+        let id =
+            ActionId(u32::try_from(self.data.groups.len()).expect("bounded chart action count"));
+        self.data.groups.push(Group {
+            label,
+            members: start..self.data.members.len(),
+        });
+        Some(id)
+    }
+    pub(super) fn sample_us(&self, index: usize) -> Option<u64> {
+        self.data
+            .frozen
+            .samples
+            .get(index)
+            .map(|sample| sample.elapsed_us)
+    }
+    pub(super) fn finish(self) -> Arc<dyn ActionProvider> {
+        Arc::new(Provider {
+            data: super::entry_view::Retired::new(self.data),
+        })
+    }
+}
+struct Provider {
+    data: super::entry_view::Retired<Data>,
+}
+fn action_line(text: String, id: ActionId) -> StyledLine {
+    let end = text.len();
+    StyledLine {
+        text,
+        faces: vec![crate::mode::SourceFace {
+            start: 0,
+            end,
+            face: super::faces::LINK,
+            background: None,
+        }],
+        actions: vec![SourceAction {
+            hover: true,
+            start: 0,
+            end,
+            id,
+        }],
+    }
+}
+impl ActionProvider for Provider {
+    fn prepare(&self, action: ActionId, permit: &WorkerPermit) -> Result<ActionDocument, String> {
+        permit.check()?;
+        let data = &*self.data;
+        let index = action.0 as usize;
+        if let Some(group) = data.groups.get(index) {
+            if group.members.len() == 1
+                && data.frozen.samples[data.members[group.members.start]]
+                    .event_id
+                    .is_some()
+            {
+                return self.prepare(
+                    ActionId((data.groups.len() + group.members.start) as u32),
+                    permit,
+                );
+            }
+            let mut node = OrgNode::new(None, group.label.as_str());
+            node.body.push(OrgBlock::Paragraph(vec![format!("{} retained contributors, slowest first. Select an event. Click outside or C-g to close.",group.members.len()).into()]));
+            let mut lines = Vec::with_capacity(group.members.len());
+            for membership in group.members.clone() {
+                permit.check()?;
+                let sample = data.frozen.samples[data.members[membership]];
+                let label = sample.event_id.map_or_else(
+                    || format!("record {} · EventId unavailable", sample.ordinal),
+                    |id| {
+                        format!(
+                            "E{} · {} · {}",
+                            id.0,
+                            sample.kind.name(),
+                            format_us(sample.elapsed_us)
+                        )
+                    },
+                );
+                if sample.event_id.is_some() {
+                    let id = ActionId(
+                        u32::try_from(data.groups.len() + membership)
+                            .expect("bounded contributor action count"),
+                    );
+                    lines.push(action_line(label, id));
+                } else {
+                    lines.push(StyledLine {
+                        text: label,
+                        faces: Vec::new(),
+                        actions: Vec::new(),
+                    });
+                }
+            }
+            node.body.push(OrgBlock::StyledLiteral(lines));
+            return Ok(ActionDocument {
+                label: "*interaction-contributors*".into(),
+                projection: write_document("", [node], 4096, Spacing::Blank),
+            });
+        }
+        let membership = index
+            .checked_sub(data.groups.len())
+            .ok_or("Unknown frozen action")?;
+        let sample = data
+            .members
+            .get(membership)
+            .and_then(|index| data.frozen.samples.get(*index))
+            .copied()
+            .ok_or("Unknown frozen contributor")?;
+        let event = sample
+            .event_id
+            .ok_or("EventId unavailable for this sample")?;
+        let mut node =
+            super::interaction_details::event_report(&data.frozen.trace, sample, permit)?;
+        let group_index = data
+            .groups
+            .partition_point(|group| group.members.end <= membership);
+        if let Some(group) = data
+            .groups
+            .get(group_index)
+            .filter(|group| group.members.len() > 1)
+        {
+            node.body.insert(
+                0,
+                OrgBlock::StyledLiteral(vec![action_line(
+                    format!("← {} contributors", group.members.len()),
+                    ActionId(group_index as u32),
+                )]),
+            );
+        }
+        permit.check()?;
+        Ok(ActionDocument {
+            label: format!("*interaction-E{}*", event.0),
+            projection: write_document("", [node], 4096, Spacing::Blank),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::interaction_statistics::Kind;
+    use super::*;
+    use crate::event_trace::EventId;
+    #[test]
+    fn singleton_details_have_no_self_link_but_multiple_contributors_keep_their_back_action() {
+        let frozen = Arc::new(FrozenDetails {
+            trace: VecDeque::new(),
+            samples: [EventId(31), EventId(99)]
+                .into_iter()
+                .enumerate()
+                .map(|(index, id)| RecentEvent {
+                    event_id: Some(id),
+                    ordinal: index as u64,
+                    kind: Kind::Key,
+                    outcome: Outcome::Presented,
+                    elapsed_us: 100 + index as u64,
+                })
+                .collect(),
+        });
+        let mut builder = Builder::new(frozen);
+        let singleton = builder.group("One".into(), [0]).unwrap();
+        let multiple = builder.group("Several".into(), [0, 1]).unwrap();
+        let provider = builder.finish();
+        crate::worker::WorkerJob::spawn("Inspect navigation test", move |permit| {
+            let single = provider.prepare(singleton, permit)?;
+            assert_eq!(single.label, "*interaction-E31*");
+            assert!(!single.projection.text.contains("←"));
+            assert!(single.projection.actions.spans.is_empty());
+            let list = provider.prepare(multiple, permit)?;
+            assert_eq!(list.projection.actions.spans.len(), 2);
+            let event_action = list.projection.actions.spans[0].id;
+            let detail = provider.prepare(event_action, permit)?;
+            assert_eq!(detail.label, "*interaction-E99*");
+            assert!(detail.projection.text.contains("← 2 contributors"));
+            assert_eq!(detail.projection.actions.spans.len(), 1);
+            assert_eq!(detail.projection.actions.spans[0].id, multiple);
+            let back = provider.prepare(detail.projection.actions.spans[0].id, permit)?;
+            assert_eq!(back.label, list.label);
+            assert_eq!(back.projection.text, list.projection.text);
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
+    }
+
+    #[test]
+    fn frozen_membership_is_exact_slowest_first_even_without_trace_records() {
+        let samples = [(31, 100), (99, 900), (7, 100)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (id, elapsed_us))| RecentEvent {
+                event_id: Some(EventId(id)),
+                ordinal: i as u64,
+                kind: Kind::Key,
+                outcome: Outcome::Presented,
+                elapsed_us,
+            })
+            .collect();
+        let frozen = Arc::new(FrozenDetails {
+            trace: VecDeque::new(),
+            samples,
+        });
+        let mut builder = Builder::new(frozen);
+        let id = builder.group("Exact bin".into(), [2, 0, 1]).unwrap();
+        assert_eq!(builder.data.members, vec![1, 0, 2]);
+        let provider = builder.finish();
+        let result = crate::worker::WorkerJob::spawn("Inspect test", move |permit| {
+            let list = provider.prepare(id, permit)?;
+            let text = list.projection.text.as_ref();
+            assert!(text.find("E99").unwrap() < text.find("E31").unwrap());
+            assert!(text.find("E31").unwrap() < text.find("E7").unwrap());
+            let mut projection = list.projection.clone();
+            projection.actions.provider = Some(provider.clone());
+            let document = crate::mode::inspection_document(projection)?;
+            let mut app = super::super::App::from_document(
+                &document,
+                std::path::Path::new("*inspection-test*"),
+                96,
+                12,
+            );
+            let rows = (0..app.view.row_count())
+                .map(|row| app.view.row(row))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(rows.contains("E99"), "prepared inspection rows: {rows:?}");
+            let mut canvas = super::super::canvas::Canvas::new(100, 30);
+            for row in 0..30 {
+                canvas.text(row, 0, "RETAINED HOST", 100);
+            }
+            let allocation =
+                super::super::window::AuxiliaryAllocation::inset(super::super::canvas::Rect {
+                    x: 0,
+                    y: 15,
+                    width: 100,
+                    height: 13,
+                });
+            let layout = allocation.layout(app.frame_layout());
+            app.draw_in(&mut canvas, layout).unwrap();
+            let painted = (15..28)
+                .map(|row| canvas.row_text(row))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(
+                painted.contains("E99"),
+                "painted inspection rows: {painted:?}; render {rows:?}"
+            );
+
+            let event = list.projection.actions.spans[0].id;
+            let detail = provider.prepare(event, permit)?;
+            assert!(detail.label.contains("E99"));
+            assert!(!detail.projection.text.contains("E31"));
+            Ok(())
+        });
+        result.wait_result().unwrap();
+    }
+}

@@ -394,6 +394,15 @@ fn tasks(
     Ok(lines)
 }
 
+pub(super) fn event_report(
+    trace: &VecDeque<Record>,
+    sample: RecentEvent,
+    permit: &WorkerPermit,
+) -> Result<OrgNode, String> {
+    let index = TraceIndex::new(trace, permit)?;
+    event_details(sample, &index, permit)
+}
+
 fn event_details(
     sample: RecentEvent,
     index: &TraceIndex<'_>,

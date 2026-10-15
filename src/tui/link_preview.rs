@@ -16,6 +16,7 @@ mod target;
 /// requests and publication; this owner supplies only selection and placement.
 pub(super) struct Companion {
     preview: AuxiliaryPreview,
+    explicit: bool,
     revision: Option<PreparedRevision>,
     offset: Option<(usize, bool)>,
     selected: Option<Target>,
@@ -85,6 +86,7 @@ impl Companion {
     fn new() -> Self {
         Self {
             preview: AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION),
+            explicit: false,
             revision: None,
             offset: None,
             selected: None,
@@ -185,7 +187,10 @@ impl Companion {
         }
         self.update_placement(rect, interval, changed)
     }
-    fn allocation(rect: Rect, above: bool) -> super::window::AuxiliaryAllocation {
+    fn allocation(rect: Rect, above: bool, below: bool) -> super::window::AuxiliaryAllocation {
+        if below {
+            return super::window::AuxiliaryAllocation::inset(rect);
+        }
         if above {
             super::window::AuxiliaryAllocation::content_only(rect, true)
         } else {
@@ -200,7 +205,7 @@ impl Companion {
         }
         self.visible = visible;
         if let (Some(rect), Some(target)) = (rect, self.selected.as_ref()) {
-            let allocation = Self::allocation(rect, self.above);
+            let allocation = Self::allocation(rect, self.above, self.explicit);
             self.preview.set_frame_interval(interval);
             if changed || visibility_changed {
                 self.preview.select_in(target.clone(), allocation);
@@ -229,11 +234,11 @@ impl Companion {
         self.preview.draw_allocated(
             canvas,
             owner,
-            Self::allocation(rect, rect.y < owner.rects.body.y),
+            Self::allocation(rect, rect.y < owner.rects.body.y, owner.preview_below()),
         )
     }
     fn provider_layout(owner: FrameLayout, rect: Rect) -> FrameLayout {
-        Self::allocation(rect, rect.y < owner.rects.body.y).layout(owner)
+        Self::allocation(rect, rect.y < owner.rects.body.y, owner.preview_below()).layout(owner)
     }
     pub(super) fn contains_body(owner: FrameLayout, row: usize, column: usize) -> bool {
         let Some(rect) = owner.link_preview else {
@@ -255,12 +260,19 @@ impl Companion {
             self.preview.stage_allocated(
                 owner,
                 layout,
-                Self::allocation(rect, rect.y < layout.rects.body.y),
+                Self::allocation(rect, rect.y < layout.rects.body.y, layout.preview_below()),
             );
         }
     }
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
         self.preview.commit_paint(serial);
+    }
+    pub(super) fn hover(
+        &mut self,
+        mouse: crossterm::event::MouseEvent,
+        serial: Option<u64>,
+    ) -> bool {
+        self.visible && self.preview.hover(mouse, serial)
     }
     pub(super) fn scroll(
         &mut self,
@@ -291,6 +303,30 @@ impl Companion {
     }
 }
 impl Navigation {
+    pub(super) fn inspect_link_preview_action(
+        &mut self,
+        owner: super::buffer_store::BufferId,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> io::Result<bool> {
+        let Some(mut companion) = self.app.link_preview.take() else {
+            return Ok(false);
+        };
+        let action = if companion.preview.painted_owner() == Some(owner) {
+            companion
+                .preview
+                .prepared_action_at(self, row, column, serial)?
+        } else {
+            None
+        };
+        self.app.link_preview = Some(companion);
+        if let Some(action) = action {
+            self.app.show_prepared_action(action);
+            return Ok(true);
+        }
+        Ok(false)
+    }
     /// The companion owns intent; the shared preview engine proves the click,
     /// lands its provider at that source cell and hands it to normal history.
     pub(super) fn open_link_preview_point(
@@ -316,6 +352,9 @@ impl Navigation {
             // The provider left the pane. Force selection again if history
             // returns to this window with the same link still at point.
             companion.offset = None;
+            // Explicit intents do not derive selection from an offset. Their
+            // transferred provider must also be selected again after return.
+            companion.visible = false;
         }
         self.app.link_preview = Some(companion);
         let Some((_, buffer)) = picked? else {
@@ -353,10 +392,63 @@ impl App {
             self.link_preview = Some(Box::new(companion));
         }
     }
+    pub(super) fn explicit_preview(&self) -> bool {
+        self.link_preview
+            .as_ref()
+            .is_some_and(|companion| companion.explicit)
+    }
+    pub(super) fn close_explicit_preview(&mut self) -> bool {
+        if !self.explicit_preview() {
+            return false;
+        }
+        self.link_preview = None;
+        self.link_preview_space = LinkPreviewSpace::Disabled;
+        true
+    }
+    pub(super) fn inspect_action_at(&mut self, byte: usize) -> bool {
+        let Some(action) = self.prepared_action(byte) else {
+            return false;
+        };
+        self.show_prepared_action(action);
+        true
+    }
+    pub(super) fn inspect_action_at_point(&mut self) -> bool {
+        let Some(byte) = self.exact_point().map(|point| point.byte()) else {
+            return false;
+        };
+        self.inspect_action_at(byte)
+    }
+    pub(super) fn show_prepared_action(&mut self, action: super::prepared_action::Action) {
+        let mut companion = self
+            .link_preview
+            .take()
+            .unwrap_or_else(|| Box::new(Companion::new()));
+        companion.explicit = true;
+        companion.revision = Some(self.buffer.prepared_document().revision());
+        companion.selected = Some(action.target());
+        companion.visible = false;
+        self.link_preview_space = LinkPreviewSpace::Below;
+        self.link_preview_covered = false;
+        companion.set_source_layout(self.source_layout);
+        self.link_preview = Some(companion);
+        self.keep_point_visible();
+    }
     pub(super) fn poll_link_preview(&mut self, covered: bool, interval: Duration) -> bool {
         let Some(mut companion) = self.link_preview.take() else {
             return false;
         };
+        if companion.explicit {
+            if companion.revision.as_ref() != Some(&self.buffer.prepared_document().revision()) {
+                self.link_preview_space = LinkPreviewSpace::Disabled;
+                return true;
+            }
+            self.link_preview_covered = covered;
+            self.link_preview_space = LinkPreviewSpace::Below;
+            let layout = self.frame_layout();
+            let changed = companion.update_placement(layout.link_preview, interval, false);
+            self.link_preview = Some(companion);
+            return changed;
+        }
         // Incomplete host projections do not establish absence of a link. Keep
         // the last settled intent while still updating cover and placement.
         if self.viewport_preview.is_some() || self.reflow_pending() {
@@ -497,6 +589,21 @@ mod tests {
         let document =
             OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
         App::from_document(&document, path, 100, 30)
+    }
+    #[test]
+    fn closing_explicit_companion_preserves_the_host_snapshot_and_point() {
+        let mut app = linked();
+        let revision = app.buffer.prepared_document().revision();
+        let point = app.source_point().cloned();
+        let mut companion = Companion::new();
+        companion.explicit = true;
+        app.link_preview = Some(Box::new(companion));
+        app.link_preview_space = LinkPreviewSpace::Below;
+        assert!(app.close_explicit_preview());
+        assert!(!app.close_explicit_preview());
+        assert_eq!(app.buffer.prepared_document().revision(), revision);
+        assert_eq!(app.source_point(), point.as_ref());
+        assert_eq!(app.link_preview_space, LinkPreviewSpace::Disabled);
     }
     #[test]
     fn base_directory_preview_cache_separates_inherited_targets() {

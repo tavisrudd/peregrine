@@ -1755,6 +1755,21 @@ timeline. Missing command records remain Unknown. Narrow summaries use command I
 full names are listed under Details. The timeline reports how many retained
 presented results exceed its 50 ms ceiling. Customize the `stats-*` faces to change the palette.
 
+Click a timeline glyph or histogram bar, or press `RET` with point on it
+(`M-x inspect-action`), to inspect its frozen contributors in a lower preview.
+A single contributor opens its event details directly, without a redundant back
+link. Aggregates list exact retained events slowest first; click an event to
+inspect it and the back row to return.
+Selectable detail rows use the link face and shared hover highlight; chart
+glyphs retain their event colors.
+The pane uses the existing preview modeline and wheel scrolling at desktop and
+phone widths. Click elsewhere in the main body, press `C-g`, or run
+`M-x close-preview` to close it. Another chart action replaces its contents;
+clicks inside the lower pane use its ordinary controls. Refreshing the statistics
+replaces its frozen facts and closes the old inspection. Empty chart cells,
+axes and padding do not select a neighboring event. Expired trace records leave
+the retained event identity visible while unavailable evidence is marked missing.
+
 At the bottom, **Slowest interaction spans** shows the longest retained phase
 and worker spans, followed by details for slow recent interactions. It includes
 command or task names, timer reasons, event IDs, phase timing and milestones.

@@ -66,6 +66,7 @@ enum ChordKey {
     /// A button press, numbered as Emacs numbers them: 1 left, 2 middle,
     /// 3 right.
     DownMouse(u8),
+    MouseMotion,
     WheelUp,
     WheelDown,
 }
@@ -75,6 +76,8 @@ enum ChordKey {
 pub(super) enum PointerArea {
     DocumentLink,
     DocumentAnchor,
+    PreparedAction,
+    PreviewHost,
     /// A node label in an outline companion.
     OutlineTree,
     /// The divider between two side-by-side windows.
@@ -156,6 +159,8 @@ pub(crate) enum Command {
     ShowLog,
     InteractionStats,
     RefreshInteractionStats,
+    InspectAction,
+    ClosePreview,
     /// Explicitly write a JSON interaction-statistics snapshot to the state directory.
     DumpInteractionStats,
     FileInfo,
@@ -210,6 +215,7 @@ pub(crate) enum Command {
     PreviewScrollUp,
     PreviewScrollDown,
     PreviewOpenPoint,
+    PreviewHover,
     MouseFollowLink,
     OpenLinkOtherWindow,
     PickerMode,
@@ -346,6 +352,7 @@ pub(crate) enum Mode {
     Survey,
     /// Prepared card metadata activates this buffer-local mode.
     Card,
+    CompanionPreview,
     Custom(u32),
 }
 
@@ -372,6 +379,7 @@ impl Mode {
             Self::Confirm => "confirm-mode",
             Self::Survey => "survey-mode",
             Self::Card => "card-mode",
+            Self::CompanionPreview => "companion-preview-mode",
             Self::Custom(_) => "custom-mode",
         })
     }
@@ -588,6 +596,14 @@ impl Keymap {
         map.bind_kbd("g m", Command::ShowFileMarks).unwrap();
         map.bind_kbd("g l", Command::ShowLog).unwrap();
         map.bind_kbd("g i", Command::InteractionStats).unwrap();
+        map.bind_kbd_in(
+            Scope::Minor(Mode::CompanionPreview),
+            "C-g",
+            Command::ClosePreview,
+        )
+        .unwrap();
+        map.bind_kbd("<prepared-action> <down-mouse-1>", Command::InspectAction)
+            .unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-RET", Command::OpenLinkOtherWindow).unwrap();
         map.bind_kbd("C-z", Command::Suspend).unwrap();
@@ -650,6 +666,10 @@ impl Keymap {
             } else {
                 Command::MouseFollowLink
             };
+            map.bind(
+                &Self::pointer_keys(PointerArea::PreviewHost, mouse).unwrap(),
+                Command::ClosePreview,
+            );
             for area in [PointerArea::DocumentLink, PointerArea::DocumentAnchor] {
                 map.bind(
                     &Self::pointer_keys(area, mouse).unwrap(),
@@ -751,6 +771,7 @@ impl Keymap {
             ("<picker-preview> <wheel-up>", Command::PreviewScrollUp),
             ("<picker-preview> <wheel-down>", Command::PreviewScrollDown),
             ("<picker-preview> <down-mouse-1>", Command::PreviewOpenPoint),
+            ("<picker-preview> <mouse-motion>", Command::PreviewHover),
         ] {
             map.bind_kbd_in(input, key, command).unwrap();
         }
@@ -1164,6 +1185,7 @@ impl Keymap {
                 MouseButton::Middle => 2,
                 MouseButton::Right => 3,
             }),
+            MouseEventKind::Moved => ChordKey::MouseMotion,
             MouseEventKind::ScrollUp => ChordKey::WheelUp,
             MouseEventKind::ScrollDown => ChordKey::WheelDown,
             _ => return None,
@@ -1370,6 +1392,8 @@ impl Command {
             Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::DumpInteractionStats => "Write the current process's interaction statistics as a new JSON file in the state directory. Statistics stay in memory until this explicit dump; existing files are never replaced.",
+            Self::ClosePreview => "Close the explicit companion preview while keeping its host buffer and point.",
+            Self::InspectAction => "Inspect the exact prepared action at point in a lower preview pane; chart cells list their frozen contributors, slowest first.",
             Self::InteractionStats => "Capture and show interaction latency statistics; C-l refreshes the frozen snapshot, then consecutive presses recenter.",
             Self::RefreshInteractionStats => "Refresh interaction statistics on the first invocation; consecutive invocations center the current line, then place it at the top and bottom.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
@@ -1427,6 +1451,7 @@ impl Command {
             Self::PreviewScrollDown => "Scroll the preview under the mouse downward without changing the selected target.",
             Self::MouseFollowLink => "Follow the presented document or header link under the mouse; Alt opens it in the editor.",
             Self::OpenLinkOtherWindow => "Open the link under point, or the first link on the current displayed line, in the other window. Ctrl-click uses the presented link under the mouse.",
+            Self::PreviewHover => "Highlight the interactive target under the pointer in the displayed preview.",
             Self::PreviewOpenPoint => "Open the displayed preview at the source point under the mouse, including link companions; in standalone multi-select picking, collect that exact location and keep picking.",
             Self::InputDeleteForward => "Delete the character after the cursor.",
             Self::PickerMode => "Toggle multi-selection in the current entry window; leaving the entry view discards it.",
@@ -1558,6 +1583,8 @@ impl Command {
         Self::ShowLog,
         Self::InteractionStats,
         Self::RefreshInteractionStats,
+        Self::InspectAction,
+        Self::ClosePreview,
         Self::DumpInteractionStats,
         Self::Help,
         Self::PreviousBuffer,
@@ -1670,6 +1697,7 @@ impl Command {
         Self::PreviewScrollUp,
         Self::PreviewScrollDown,
         Self::PreviewOpenPoint,
+        Self::PreviewHover,
         Self::MouseFollowLink,
         Self::FindFileParentDirectory,
         Self::FindFileChildDirectory(1),
@@ -1746,6 +1774,8 @@ impl Command {
             Self::MouseDragModeLine => Id::global("mouse-drag-mode-line"),
             Self::MouseDragVerticalLine => Id::global("mouse-drag-vertical-line"),
             Self::ShowLog => Id::global("messages"),
+            Self::ClosePreview => Id::global("close-preview"),
+            Self::InspectAction => Id::global("inspect-action"),
             Self::InteractionStats => Id::global("interaction-stats"),
             Self::RefreshInteractionStats => Id::global("interaction-stats-refresh-or-recenter"),
             Self::DumpInteractionStats => Id::global("interaction-stats-dump"),
@@ -1840,6 +1870,7 @@ impl Command {
             Self::PreviewScrollDown => Id::in_mode(Mode::Minibuffer, "preview-scroll-down"),
             Self::MouseFollowLink => Id::global("mouse-follow-link"),
             Self::OpenLinkOtherWindow => Id::global("open-link-other-window"),
+            Self::PreviewHover => Id::in_mode(Mode::Minibuffer, "preview-hover"),
             Self::PreviewOpenPoint => Id::in_mode(Mode::Minibuffer, "preview-open-point"),
             Self::InputDeleteForward => Id::in_mode(Mode::Minibuffer, "delete-forward-char"),
             Self::PickerMode => Id::global("picker-mode"),
@@ -2015,6 +2046,7 @@ pub(super) struct CommandContext {
     pub link_supported: bool,
     pub anchor_supported: bool,
     pub link_preview_supported: bool,
+    pub explicit_preview: bool,
     pub editor_supported: bool,
     pub info_supported: bool,
     pub multiple_windows: bool,
@@ -2042,6 +2074,7 @@ impl CommandContext {
             link_supported: !mode.is_special(),
             anchor_supported: false,
             link_preview_supported: false,
+            explicit_preview: false,
             editor_supported: !mode.is_special(),
             info_supported: !mode.is_special(),
             multiple_windows: false,
@@ -2235,6 +2268,8 @@ impl Command {
             }
             Self::UpdateModeContent => ordinary && context.update_supported,
             Self::ToggleFundamentalMode => ordinary && !mode.is_special(),
+            Self::ClosePreview => ordinary && context.explicit_preview,
+            Self::InspectAction => ordinary && mode.actions().is_some(),
             Self::OrgLinkPreviewMode => ordinary && context.link_preview_supported,
             Self::ReloadBuffer => ordinary && !mode.is_special() && context.reload_supported,
             Self::EditInEditor => ordinary && !mode.is_special() && context.editor_supported,
@@ -2310,6 +2345,7 @@ impl Command {
             | Self::PreviewScrollUp
             | Self::PreviewScrollDown
             | Self::PreviewOpenPoint
+            | Self::PreviewHover
             | Self::FindFileParentDirectory
             | Self::FindFileChildDirectory(_)
             | Self::FindFileAnchorDirectory
@@ -2348,6 +2384,14 @@ impl KeyChord {
         }
         let code = match self.key {
             ChordKey::Key(code) => code,
+            ChordKey::Area(PointerArea::PreviewHost) => {
+                out.push_str("<preview-host>");
+                return out;
+            }
+            ChordKey::Area(PointerArea::PreparedAction) => {
+                out.push_str("<prepared-action>");
+                return out;
+            }
             ChordKey::Area(PointerArea::DocumentAnchor) => {
                 out.push_str("<document-anchor>");
                 return out;
@@ -2378,6 +2422,10 @@ impl KeyChord {
             }
             ChordKey::Area(PointerArea::ModelineFilename) => {
                 out.push_str("<modeline-filename>");
+                return out;
+            }
+            ChordKey::MouseMotion => {
+                out.push_str("<mouse-motion>");
                 return out;
             }
             ChordKey::WheelUp => {
@@ -2496,6 +2544,18 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
         .and_then(|s| s.strip_suffix('>'))
         .unwrap_or(rest);
     let lower = name.to_ascii_lowercase();
+    if lower == "preview-host" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::PreviewHost),
+            modifiers,
+        });
+    }
+    if lower == "prepared-action" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::PreparedAction),
+            modifiers,
+        });
+    }
     if lower == "document-anchor" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::DocumentAnchor),
@@ -2541,6 +2601,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
     if lower == "modeline-filename" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::ModelineFilename),
+            modifiers,
+        });
+    }
+    if lower == "mouse-motion" {
+        return Ok(KeyChord {
+            key: ChordKey::MouseMotion,
             modifiers,
         });
     }
@@ -2608,6 +2674,56 @@ mod tests {
     use super::*;
     use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
 
+    #[test]
+    fn explicit_companion_close_map_yields_to_search_and_keeps_hot_modes_static() {
+        let mut map = Keymap::document_defaults();
+        let quit = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+        let modes = super::super::with_buffer_minor_modes(Vec::new(), false, false, false, true);
+        assert_eq!(modes.as_ref(), &[Mode::CompanionPreview]);
+        map.set_modes(&ORG_MODE, modes.as_ref(), &[]);
+        assert_eq!(map.feed(quit), Resolution::Command(Command::ClosePreview));
+        let modes =
+            super::super::with_buffer_minor_modes(vec![Mode::Isearch], false, false, false, true);
+        assert_eq!(modes.as_ref(), &[Mode::Isearch]);
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(super::super::with_buffer_minor_modes(
+                    Vec::new(),
+                    true,
+                    false,
+                    true,
+                    true,
+                ));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+    #[test]
+    fn prepared_action_uses_one_named_mode_and_pointer_command() {
+        let mut map = Keymap::document_defaults();
+        for mode in [
+            &crate::mode::INTERACTION_STATS_MODE,
+            &crate::mode::INSPECTION_MODE,
+        ] {
+            map.set_modes(mode, &[], &[]);
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+                Resolution::Command(Command::InspectAction)
+            );
+            assert!(Command::InspectAction.available(&CommandContext::for_mode(mode)));
+        }
+        assert!(!Command::InspectAction.available(&CommandContext::for_mode(&ORG_MODE)));
+        let mouse = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 3,
+            row: 4,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(
+            map.mouse_command(PointerArea::PreparedAction, mouse),
+            Some(Command::InspectAction)
+        );
+    }
     #[test]
     fn interaction_statistics_command_has_mode_local_explicit_refresh() {
         let mut map = Keymap::document_defaults();
@@ -2946,6 +3062,7 @@ mod tests {
     fn preview_pointer_bindings_are_scoped_and_rebindable() {
         let mut map = Keymap::document_defaults();
         for (kind, command) in [
+            (MouseEventKind::Moved, Command::PreviewHover),
             (MouseEventKind::ScrollUp, Command::PreviewScrollUp),
             (MouseEventKind::ScrollDown, Command::PreviewScrollDown),
             (

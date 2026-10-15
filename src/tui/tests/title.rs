@@ -135,15 +135,18 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
                 false,
                 false,
                 true,
+                false,
             ));
             std::hint::black_box(crate::tui::with_buffer_minor_modes(
                 Vec::new(),
                 true,
                 false,
                 true,
+                false,
             ));
             std::hint::black_box(crate::tui::with_buffer_minor_modes(
                 Vec::new(),
+                false,
                 false,
                 false,
                 false,
@@ -158,16 +161,22 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
         "core/card-mode"
     );
     assert_eq!(
-        crate::tui::with_buffer_minor_modes(vec![], false, false, true).as_ref(),
+        crate::tui::with_buffer_minor_modes(vec![], false, false, true, false).as_ref(),
         [crate::tui::KeyMode::Card]
     );
     assert_eq!(
-        crate::tui::with_buffer_minor_modes(vec![], true, false, true).as_ref(),
+        crate::tui::with_buffer_minor_modes(vec![], true, false, true, false).as_ref(),
         [crate::tui::KeyMode::Card, crate::tui::KeyMode::Survey]
     );
     assert_eq!(
-        crate::tui::with_buffer_minor_modes(vec![crate::tui::KeyMode::Isearch], false, false, true)
-            .as_ref(),
+        crate::tui::with_buffer_minor_modes(
+            vec![crate::tui::KeyMode::Isearch],
+            false,
+            false,
+            true,
+            false
+        )
+        .as_ref(),
         [crate::tui::KeyMode::Isearch]
     );
 }

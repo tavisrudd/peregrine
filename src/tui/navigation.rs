@@ -222,6 +222,18 @@ pub(super) fn modified_now(key: &BufferKey) -> io::Result<Option<SystemTime>> {
 }
 
 impl Buffer {
+    /// Identity of the resource actually loaded into this provider. A preview's
+    /// provisional request/cache key cannot replace this physical identity.
+    pub(super) fn resource_key(&self) -> BufferKey {
+        match self {
+            Self::Document(document) => (
+                document.app.buffer.path().to_path_buf(),
+                document.app.buffer.resource().revision.clone(),
+            ),
+            Self::Source(source) => source.mark_key(),
+        }
+    }
+
     pub(super) fn configure_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
         match self {
             Self::Document(document) => document.app.configure_source_layout(defaults),

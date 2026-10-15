@@ -167,6 +167,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
             &crate::mode::ORG_MODE,
             Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(&text),
                 literals: Literals::default(),
                 origins: Some(Origins::new(&text, runs.clone()).unwrap()),
@@ -258,6 +259,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
             &crate::mode::ORG_MODE,
             Projection {
                 appearance: Vec::new(),
+                actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(&text),
                 literals: Literals::default(),
                 origins: Some(Origins::new(&text, vec![runs[0].clone()]).unwrap()),
