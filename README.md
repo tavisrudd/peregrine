@@ -1698,6 +1698,52 @@ and previews; splitting or resizing does not replace the selected rate. It limit
 drawing remains demand driven, and the first input after a pause responds
 immediately. The 8 ms work budget is independent of this setting.
 
+### Interaction statistics
+
+`M-x interaction-stats` captures the current process's statistics in
+`*interaction-stats*`. The snapshot stays frozen while you inspect its outcome
+counts, recent percentiles, completed-result histogram and recent timeline.
+Press `g` to capture again. Cancelled, coalesced, unchanged and dropped events
+remain separate from presented results; telemetry loss is separate from dropped
+input.
+
+Timing begins when the application observes an event, at decoder ingress for
+terminal input. Completed-result latency ends at the successful frame flush
+after foreground task and render preparation are ready. It does not measure a
+hardware keypress, physical screen paint or when an SSH client displays the
+bytes. First visible response is also captured, including provisional feedback,
+but its latency series is not displayed by default. Capture covers terminal
+input, focus, timers, file changes, socket activity and worker completions, with
+correlated phase spans and milestones.
+
+Statistics stay in memory until you explicitly run `M-x interaction-stats-dump`,
+or press `d` in the statistics buffer. The dump contains current process data,
+including retained correlated spans and both latency observations. A worker
+writes a new `interaction-stats-PID-SERIAL.json` in `$XDG_STATE_HOME/org-view`
+or `~/.local/state/org-view`; existing files are never replaced. Export uses
+OpenTelemetry-style trace, span, event, link and status semantics inside a
+custom JSON report, rather than an OTLP wire payload or an OpenTelemetry SDK.
+
+Set memory bounds at startup in `config.toml`:
+
+```toml
+[telemetry]
+capture-capacity = 256
+queued-batches = 64
+span-capacity = 8192
+recent-capacity = 4096
+```
+
+`capture-capacity` accepts 32–256 records per thread-local batch;
+`queued-batches` accepts 1–1024 batches; `span-capacity` accepts 256–262144
+retained trace records; `recent-capacity` accepts 64–65536 recent outcome
+samples. Invalid values report a warning and retain that setting's default.
+Old trace records and recent samples are evicted at their bounds; lifetime
+histogram counts remain. Full capture or transport buffers count lost records
+instead of waiting for the collector. Snapshot preparation includes a bounded
+accepted batch prefix; concurrent publications can fall on either side.
+Reducing `capture-capacity` does not shrink the fixed per-thread batch storage.
+
 ### Marks
 
 | Key   | Action                                        |
@@ -1905,9 +1951,9 @@ Each major mode is an `M-x` command too (`org-mode`, `markdown-mode`,
 `text-mode`, `fundamental-mode`, `prog-mode` and the languages, such as
 `rust-mode`): it shows the buffer again in that mode, keeping point, so
 `M-x text-mode` shows an Org file's raw text and `M-x org-mode` renders it
-again. A file opens in the mode its type picks; `*log*`, `*help*`, `*files*` and
-commit views keep theirs. The modeline shows the buffer's mode at its right end,
-as `(Org)`.
+again. A file opens in the mode its type picks; `*log*`, `*help*`,
+`*interaction-stats*`, `*files*` and commit views keep theirs. The modeline shows
+the buffer's mode at its right end, as `(Org)`.
 
 #### File information
 

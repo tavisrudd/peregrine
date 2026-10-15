@@ -144,6 +144,58 @@ impl App {
     }
 }
 
+impl buffer::InteractionReadiness for App {
+    fn interaction_task_pending(&self) -> bool {
+        self.entries.as_ref().map_or_else(
+            // The companion exposes one combined loading/styling fact; retain
+            // that conservative boundary rather than guessing a load phase.
+            || self.link_preview_waiting(),
+            |entries| entries.interaction_task_pending(),
+        )
+    }
+    fn interaction_pending(&self) -> bool {
+        if let Some(entries) = self.entries.as_ref() {
+            return entries.interaction_pending();
+        }
+        self.pending_view.is_some()
+            || self.stage_start.is_some()
+            || self.reflow_pending()
+            || self.link_preview_waiting()
+            || self.interaction_visible_code_pending()
+    }
+}
+
+impl App {
+    /// Inspect only already requested syntax belonging to rows currently visible.
+    fn interaction_visible_code_pending(&self) -> bool {
+        if self.tree_only() && self.frame_layout().companion.is_none() {
+            return false;
+        }
+        let (blocks, caches, first, end) = if let Some(preview) = &self.viewport_preview {
+            let first = preview.top.max(0) as usize;
+            let end = (preview.top + self.viewport_height() as isize).max(0) as usize;
+            (&preview.code_blocks, &preview.highlighted_code, first, end)
+        } else {
+            let first = self.frame_layout().content_top(self.top);
+            let end = first
+                .saturating_add(self.viewport_height())
+                .min(self.content_range().1);
+            (&self.view.code_blocks, &self.highlighted_code, first, end)
+        };
+        let start = blocks.partition_point(|block| block.end_row <= first);
+        blocks[start..]
+            .iter()
+            .enumerate()
+            .take_while(|(_, block)| block.start_row < end)
+            .any(|(offset, _)| {
+                caches
+                    .get(start + offset)
+                    .and_then(Option::as_ref)
+                    .is_some_and(CodeHighlightCache::waiting)
+            })
+    }
+}
+
 impl buffer::StyledRows for App {
     fn visible_rows_styled(&mut self) -> bool {
         !self.visible_code_waiting()
@@ -164,5 +216,27 @@ impl buffer::Highlighting for App {
     fn pause_highlighting(&mut self) {
         self.suspend_link_preview();
         self.release_code_highlighting();
+    }
+}
+
+#[cfg(test)]
+mod interaction_tests {
+    use super::*;
+    use crate::tui::buffer::InteractionReadiness;
+    use std::path::Path;
+
+    #[test]
+    fn document_interaction_waits_for_layout_without_allocating() {
+        let mut app = App::new("* Heading\nbody\n", Path::new("readiness.org"), 100, 30);
+        assert!(!app.interaction_pending());
+        assert!(!app.interaction_task_pending());
+        app.record_resize(54, 30);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(app.interaction_pending());
+                assert!(!app.interaction_task_pending());
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 }

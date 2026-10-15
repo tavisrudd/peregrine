@@ -1,0 +1,687 @@
+//! Process-local causal capture. Event handling only appends Copy records to
+//! fixed TLS storage; explicit boundary flushes submit bounded batches without
+//! waiting. Aggregation, formatting and retention belong to the reader owner.
+use serde::Serialize;
+use std::{
+    cell::{Cell, RefCell},
+    marker::PhantomData,
+    rc::Rc,
+    sync::{
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+        mpsc::{self, Receiver, SyncSender, TryRecvError},
+        Arc, OnceLock,
+    },
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
+
+// All admitted origin groups can contribute several phases in one frame.
+// Keep that ordinary bounded cohort within one post-frame TLS publication.
+pub(crate) const RECORDS_PER_BATCH: usize = 256;
+pub(crate) const MIN_CAPTURE_CAPACITY: usize = 32;
+pub(crate) const DEFAULT_CAPTURE_CAPACITY: usize = 256;
+pub(crate) const DEFAULT_QUEUED_BATCHES: usize = 64;
+pub(crate) const MAX_QUEUED_BATCHES: usize = 1024;
+pub(crate) const RECORD_BYTES: usize = std::mem::size_of::<Record>();
+pub(crate) const BATCH_BYTES: usize = std::mem::size_of::<Batch>();
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+pub(crate) struct TraceId(pub u128);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+pub(crate) struct EventId(pub u64);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+pub(crate) struct SpanId(pub u64);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Origin {
+    Key,
+    Mouse,
+    Wheel,
+    Resize,
+    Focus,
+    Paste,
+    Timer,
+    File,
+    Socket,
+    Worker,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Outcome {
+    Presented,
+    Coalesced,
+    Cancelled,
+    NoChange,
+    Failed,
+    #[serde(rename = "telemetry_dropped")]
+    Dropped,
+    InputDropped,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Phase {
+    Queue,
+    Dispatch,
+    Task,
+    RenderReady,
+    FpsWait,
+    Composite,
+    Encode,
+    Write,
+    WorkerTask,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Milestone {
+    TaskComplete,
+    RenderStateReady,
+    CompositeDone,
+    ScreenUpdateReady,
+    Flushed,
+    FirstResponse,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Context {
+    pub event_id: EventId,
+    pub trace_id: TraceId,
+    pub span_id: SpanId,
+}
+impl Context {
+    pub(crate) fn root(event_id: EventId) -> Self {
+        Self {
+            event_id,
+            trace_id: TraceId((u128::from(process_nonce()) << 64) | u128::from(event_id.0)),
+            span_id: SpanId(event_id.0),
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Status {
+    Unset,
+    Ok,
+    Error,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SpanKind {
+    Internal,
+}
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(untagged)]
+pub(crate) enum AttributeValue {
+    Bool(bool),
+    U64(u64),
+    Text(&'static str),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Record {
+    EventStarted {
+        id: EventId,
+        origin: Origin,
+        at: Instant,
+    },
+    Span {
+        id: EventId,
+        span: SpanId,
+        trace_id: TraceId,
+        kind: SpanKind,
+        status: Status,
+        parent: Option<SpanId>,
+        phase: Phase,
+        start: Instant,
+        end: Instant,
+        thread: u32,
+    },
+    Milestone {
+        id: EventId,
+        name: Milestone,
+        at: Instant,
+    },
+    Link {
+        context: Context,
+        target: Context,
+    },
+    Attribute {
+        context: Context,
+        key: &'static str,
+        value: AttributeValue,
+    },
+    EventEnded {
+        id: EventId,
+        origin: Origin,
+        outcome: Outcome,
+        started: Instant,
+        ended: Instant,
+        first_response: Option<Instant>,
+    },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Batch {
+    pub records: [Option<Record>; RECORDS_PER_BATCH],
+    pub len: usize,
+}
+impl Batch {
+    const EMPTY: Self = Self {
+        records: [None; RECORDS_PER_BATCH],
+        len: 0,
+    };
+}
+struct Shared {
+    #[cfg(test)]
+    published: AtomicU64,
+    dropped: AtomicU64,
+    active: AtomicBool,
+    epoch: Instant,
+    unix_epoch: SystemTime,
+    waker: OnceLock<std::thread::Thread>,
+}
+struct Recorder {
+    sender: SyncSender<Batch>,
+    capture_capacity: usize,
+    shared: Arc<Shared>,
+}
+#[derive(Clone)]
+pub(crate) struct Counters {
+    shared: Arc<Shared>,
+}
+impl Counters {
+    #[cfg(test)]
+    pub(crate) fn published_count(&self) -> u64 {
+        self.shared.published.load(Ordering::Acquire)
+    }
+    pub(crate) fn dropped_count(&self) -> u64 {
+        self.shared.dropped.load(Ordering::Relaxed)
+    }
+}
+pub(crate) struct Reader {
+    receiver: Receiver<Batch>,
+    shared: Arc<Shared>,
+    #[cfg(test)]
+    received: u64,
+}
+impl Reader {
+    pub(crate) fn counter_handle(&self) -> Counters {
+        Counters {
+            shared: Arc::clone(&self.shared),
+        }
+    }
+    pub(crate) fn set_current_thread_waker(&self) {
+        let _ = self.shared.waker.set(std::thread::current());
+    }
+    pub(crate) fn unix_epoch(&self) -> SystemTime {
+        self.shared.unix_epoch
+    }
+    pub(crate) fn epoch(&self) -> Instant {
+        self.shared.epoch
+    }
+    #[cfg(test)]
+    pub(crate) fn received_count(&self) -> u64 {
+        self.received
+    }
+    pub(crate) fn try_recv(&mut self) -> Result<Batch, TryRecvError> {
+        let batch = self.receiver.try_recv()?;
+        #[cfg(test)]
+        {
+            self.received += 1;
+        }
+        Ok(batch)
+    }
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        self.shared.active.store(false, Ordering::Release);
+    }
+}
+
+static RECORDER: OnceLock<Recorder> = OnceLock::new();
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+static PROCESS_NONCE: OnceLock<u64> = OnceLock::new();
+static NEXT_THREAD: AtomicU32 = AtomicU32::new(1);
+thread_local! {
+    static BUFFER: RefCell<Batch> = const { RefCell::new(Batch::EMPTY) };
+    static CONTEXT: Cell<Option<Context>> = const { Cell::new(None) };
+    static SUPPRESSED: Cell<bool> = const { Cell::new(false) };
+    static THREAD: Cell<u32> = const { Cell::new(0) };
+}
+
+fn transport(capture_capacity: usize, queued_batches: usize) -> (Recorder, Reader) {
+    let (sender, receiver) = mpsc::sync_channel(queued_batches);
+    let shared = Arc::new(Shared {
+        #[cfg(test)]
+        published: AtomicU64::new(0),
+        dropped: AtomicU64::new(0),
+        active: AtomicBool::new(true),
+        epoch: Instant::now(),
+        unix_epoch: SystemTime::now(),
+        waker: OnceLock::new(),
+    });
+    (
+        Recorder {
+            sender,
+            capture_capacity,
+            shared: Arc::clone(&shared),
+        },
+        Reader {
+            receiver,
+            shared,
+            #[cfg(test)]
+            received: 0,
+        },
+    )
+}
+fn validate_capacities(capture_capacity: usize, queued_batches: usize) -> Result<(), &'static str> {
+    if !(MIN_CAPTURE_CAPACITY..=RECORDS_PER_BATCH).contains(&capture_capacity) {
+        return Err("trace capture capacity must be from 32 through 256 records per thread");
+    }
+    if !(1..=MAX_QUEUED_BATCHES).contains(&queued_batches) {
+        return Err("trace transport capacity must be from 1 through 1024 batches");
+    }
+    Ok(())
+}
+
+/// Install once at process startup. No collector means all capture is disabled.
+pub(crate) fn start_session(
+    capture_capacity: usize,
+    queued_batches: usize,
+) -> Result<Reader, &'static str> {
+    validate_capacities(capture_capacity, queued_batches)?;
+    if RECORDER.get().is_some() {
+        return Err("event tracing is already installed");
+    }
+    process_nonce();
+    let (recorder, reader) = transport(capture_capacity, queued_batches);
+    RECORDER
+        .set(recorder)
+        .map_err(|_| "event tracing is already installed")?;
+    Ok(reader)
+}
+fn process_nonce() -> u64 {
+    *PROCESS_NONCE.get_or_init(|| {
+        let clock = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        (clock as u64)
+            ^ ((clock >> 64) as u64).rotate_left(17)
+            ^ u64::from(std::process::id()).rotate_left(32)
+    })
+}
+pub(crate) fn notify_collector() {
+    if let Some(thread) = RECORDER
+        .get()
+        .and_then(|recorder| recorder.shared.waker.get())
+    {
+        thread.unpark();
+    }
+}
+pub(crate) fn new_event_id() -> EventId {
+    EventId(NEXT_ID.fetch_add(1, Ordering::Relaxed))
+}
+pub(crate) fn new_span_id() -> SpanId {
+    SpanId(NEXT_ID.fetch_add(1, Ordering::Relaxed))
+}
+pub(crate) fn is_suppressed() -> bool {
+    SUPPRESSED.get()
+}
+pub(crate) fn current() -> Option<Context> {
+    if SUPPRESSED.get() {
+        None
+    } else {
+        CONTEXT.get()
+    }
+}
+pub(crate) struct ContextGuard {
+    previous: Option<Context>,
+    _thread_bound: PhantomData<Rc<()>>,
+}
+pub(crate) fn context_guard(context: Context) -> ContextGuard {
+    ContextGuard {
+        previous: CONTEXT.replace(Some(context)),
+        _thread_bound: PhantomData,
+    }
+}
+pub(crate) fn without_context() -> ContextGuard {
+    ContextGuard {
+        previous: CONTEXT.replace(None),
+        _thread_bound: PhantomData,
+    }
+}
+impl Drop for ContextGuard {
+    fn drop(&mut self) {
+        CONTEXT.set(self.previous);
+    }
+}
+pub(crate) struct SuppressionGuard {
+    previous: bool,
+    _thread_bound: PhantomData<Rc<()>>,
+}
+pub(crate) fn suppress() -> SuppressionGuard {
+    SuppressionGuard {
+        previous: SUPPRESSED.replace(true),
+        _thread_bound: PhantomData,
+    }
+}
+impl Drop for SuppressionGuard {
+    fn drop(&mut self) {
+        SUPPRESSED.set(self.previous);
+    }
+}
+
+pub(crate) fn enabled() -> bool {
+    RECORDER
+        .get()
+        .is_some_and(|recorder| recorder.shared.active.load(Ordering::Relaxed))
+        && !SUPPRESSED.get()
+}
+pub(crate) fn emit(record: Record) {
+    if let Some(recorder) = RECORDER
+        .get()
+        .filter(|recorder| recorder.shared.active.load(Ordering::Relaxed))
+    {
+        if !SUPPRESSED.get() {
+            emit_to(recorder, record);
+        }
+    }
+}
+fn emit_to(recorder: &Recorder, record: Record) {
+    BUFFER.with_borrow_mut(|batch| {
+        if batch.len >= recorder.capture_capacity {
+            recorder.shared.dropped.fetch_add(1, Ordering::Relaxed);
+        } else {
+            batch.records[batch.len] = Some(record);
+            batch.len += 1;
+        }
+    });
+}
+/// Explicit post-dispatch/render boundary; never waits for a consumer or gate.
+pub(crate) fn flush() {
+    if let Some(recorder) = RECORDER.get() {
+        flush_to(recorder);
+    }
+}
+/// A coalesced event is still a completed handling boundary. Publish only
+/// near capacity so a long burst need not lose records before its final frame.
+pub(crate) fn post_event() {
+    if let Some(recorder) = RECORDER.get() {
+        post_event_to(recorder);
+    }
+}
+fn post_event_to(recorder: &Recorder) {
+    // One logical dispatch contributes at most sixteen lifecycle records.
+    if BUFFER.with_borrow(|batch| batch.len >= recorder.capture_capacity.saturating_sub(16)) {
+        flush_to(recorder);
+    }
+}
+
+fn flush_to(recorder: &Recorder) {
+    let batch = BUFFER.with_borrow_mut(|buffer| std::mem::replace(buffer, Batch::EMPTY));
+    if batch.len == 0 {
+        return;
+    }
+    if recorder.shared.active.load(Ordering::Relaxed) && recorder.sender.try_send(batch).is_ok() {
+        #[cfg(test)]
+        recorder.shared.published.fetch_add(1, Ordering::Release);
+        if let Some(thread) = recorder.shared.waker.get() {
+            thread.unpark();
+        }
+    } else {
+        recorder
+            .shared
+            .dropped
+            .fetch_add(batch.len as u64, Ordering::Relaxed);
+    }
+}
+
+pub(crate) fn thread_tag() -> u32 {
+    THREAD.with(|tag| {
+        if tag.get() == 0 {
+            tag.set(NEXT_THREAD.fetch_add(1, Ordering::Relaxed));
+        }
+        tag.get()
+    })
+}
+
+pub(crate) struct SpanGuard {
+    context: Context,
+    phase: Phase,
+    span: Option<SpanId>,
+    started: Option<Instant>,
+    thread: u32,
+    status: Status,
+    guard: Option<ContextGuard>,
+}
+impl SpanGuard {
+    pub(crate) fn new(context: Context, phase: Phase) -> Self {
+        Self::begin(context, phase, enabled())
+    }
+    fn begin(context: Context, phase: Phase, active: bool) -> Self {
+        let span = active.then(new_span_id);
+        let started = active.then(Instant::now);
+        let thread = if active { thread_tag() } else { 0 };
+        let guard = span.map(|span| {
+            context_guard(Context {
+                event_id: context.event_id,
+                trace_id: context.trace_id,
+                span_id: span,
+            })
+        });
+        Self {
+            context,
+            phase,
+            span,
+            started,
+            thread,
+            status: Status::Unset,
+            guard,
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn context(&self) -> Context {
+        Context {
+            event_id: self.context.event_id,
+            trace_id: self.context.trace_id,
+            span_id: self.span.unwrap_or(self.context.span_id),
+        }
+    }
+    pub(crate) fn set_status(&mut self, status: Status) {
+        self.status = status;
+    }
+    #[cfg(test)]
+    pub(crate) fn span_id(&self) -> Option<SpanId> {
+        self.span
+    }
+}
+impl SpanGuard {
+    fn completed_record(&self, end: Instant) -> Option<Record> {
+        Some(Record::Span {
+            id: self.context.event_id,
+            span: self.span?,
+            trace_id: self.context.trace_id,
+            kind: SpanKind::Internal,
+            status: self.status,
+            parent: Some(self.context.span_id),
+            phase: self.phase,
+            start: self.started?,
+            end,
+            thread: self.thread,
+        })
+    }
+}
+impl Drop for SpanGuard {
+    fn drop(&mut self) {
+        if self.started.is_some() {
+            if let Some(record) = self.completed_record(Instant::now()) {
+                emit(record);
+            }
+        }
+        self.guard.take();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn record() -> Record {
+        Record::EventStarted {
+            id: EventId(1),
+            origin: Origin::Key,
+            at: Instant::now(),
+        }
+    }
+    #[test]
+    fn coalesced_event_boundaries_publish_before_capture_overflows_without_allocating() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, DEFAULT_QUEUED_BATCHES);
+        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..256 {
+                for _ in 0..9 {
+                    emit_to(&recorder, record());
+                }
+                post_event_to(&recorder);
+            }
+            flush_to(&recorder);
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(recorder.shared.dropped.load(Ordering::Relaxed), 0);
+        let mut received = 0;
+        while let Ok(batch) = reader.try_recv() {
+            received += batch.len;
+        }
+        assert_eq!(received, 256 * 9);
+    }
+
+    #[test]
+    fn isolated_batches_count_overflow_and_accepted_batches() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
+        let counters = reader.counter_handle();
+        for _ in 0..RECORDS_PER_BATCH + 2 {
+            emit_to(&recorder, record());
+        }
+        flush_to(&recorder);
+        assert_eq!(counters.published_count(), 1);
+        assert_eq!(counters.dropped_count(), 2);
+        emit_to(&recorder, record());
+        flush_to(&recorder);
+        assert_eq!(counters.published_count(), 1);
+        assert_eq!(counters.dropped_count(), 3);
+        let batch = reader.try_recv().unwrap();
+        assert_eq!(batch.len, RECORDS_PER_BATCH);
+        assert_eq!(reader.received_count(), counters.published_count());
+        assert!(matches!(reader.try_recv(), Err(TryRecvError::Empty)));
+    }
+    #[test]
+    fn context_and_nested_spans_restore_the_calling_thread() {
+        let previous = current();
+        let parent = Context::root(new_event_id());
+        let outer = context_guard(parent);
+        assert_eq!(current(), Some(parent));
+        let span = SpanGuard::begin(parent, Phase::Dispatch, true);
+        let child = span.context();
+        assert_eq!(current(), Some(child));
+        assert!(span.span_id().is_some());
+        let nested = SpanGuard::begin(child, Phase::Task, true);
+        assert_eq!(current(), Some(nested.context()));
+        drop(nested);
+        assert_eq!(current(), Some(child));
+        drop(span);
+        assert_eq!(current(), Some(parent));
+        {
+            let _guard = suppress();
+            assert_eq!(current(), None);
+        }
+        assert_eq!(current(), Some(parent));
+        drop(outer);
+        assert_eq!(current(), previous);
+    }
+    #[test]
+    fn first_and_warm_capture_and_flush_allocate_nothing() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
+        reader.set_current_thread_waker();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..4 {
+                emit_to(&recorder, record());
+                flush_to(&recorder);
+                assert_eq!(reader.try_recv().unwrap().len, 1);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+    #[test]
+    fn a_transferred_context_preserves_trace_and_parent_without_ending_it() {
+        let root = Context::root(new_event_id());
+        let guard = context_guard(root);
+        let task = SpanGuard::begin(root, Phase::Task, true);
+        let parent = task.context();
+        let child = std::thread::spawn(move || {
+            assert_eq!(current(), None);
+            let mut span = SpanGuard::begin(parent, Phase::WorkerTask, true);
+            span.set_status(Status::Error);
+            let context = span.context();
+            match span.completed_record(Instant::now()).unwrap() {
+                Record::Span {
+                    trace_id,
+                    parent: span_parent,
+                    status,
+                    thread,
+                    ..
+                } => {
+                    assert_eq!(trace_id, parent.trace_id);
+                    assert_eq!(span_parent, Some(parent.span_id));
+                    assert_eq!(status, Status::Error);
+                    assert_ne!(thread, 0);
+                }
+                _ => panic!("completed span"),
+            }
+            drop(span);
+            assert_eq!(current(), None);
+            context
+        })
+        .join()
+        .unwrap();
+        assert_eq!(child.trace_id, parent.trace_id);
+        assert_ne!(child.span_id, parent.span_id);
+        assert_eq!(current(), Some(parent));
+        drop(task);
+        assert_eq!(current(), Some(root));
+        drop(guard);
+    }
+
+    #[test]
+    fn configured_capture_limits_remain_bounded_and_allocation_free() {
+        for capacity in [MIN_CAPTURE_CAPACITY, 97, DEFAULT_CAPTURE_CAPACITY] {
+            let (recorder, mut reader) = transport(capacity, 1);
+            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..capacity + 3 {
+                    emit_to(&recorder, record());
+                }
+                flush_to(&recorder);
+                assert_eq!(reader.try_recv().unwrap().len, capacity);
+            });
+            assert_eq!(allocations, 0);
+            assert_eq!(reader.counter_handle().dropped_count(), 3);
+        }
+        for (capture, batches) in [(0, 64), (31, 64), (257, 64), (256, 0), (256, 1025)] {
+            assert!(validate_capacities(capture, batches).is_err());
+        }
+        assert!(validate_capacities(DEFAULT_CAPTURE_CAPACITY, DEFAULT_QUEUED_BATCHES).is_ok());
+        assert!(validate_capacities(RECORDS_PER_BATCH, MAX_QUEUED_BATCHES).is_ok());
+        assert_eq!(RECORD_BYTES, std::mem::size_of::<Record>());
+        assert_eq!(BATCH_BYTES, std::mem::size_of::<Batch>());
+    }
+
+    #[test]
+    fn trace_roots_and_child_spans_have_distinct_typed_identity() {
+        let first = Context::root(new_event_id());
+        let second = Context::root(new_event_id());
+        assert_ne!(first.trace_id, second.trace_id);
+        assert_eq!(first.span_id.0, first.event_id.0);
+        let mut span = SpanGuard::begin(first, Phase::Task, true);
+        assert_eq!(span.context().trace_id, first.trace_id);
+        assert_ne!(span.context().span_id, first.span_id);
+        assert_ne!(span.context().span_id, second.span_id);
+        span.set_status(Status::Ok);
+    }
+}

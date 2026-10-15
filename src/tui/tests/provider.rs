@@ -12,8 +12,13 @@ fn borrowing_session_navigation_defaults_does_not_allocate() {
     });
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            let session =
-                crate::tui::session_data(&messages, &keymap, &crate::mode::ORG_MODE, &defaults);
+            let session = crate::tui::session_data(
+                &messages,
+                &keymap,
+                &crate::mode::ORG_MODE,
+                &defaults,
+                None,
+            );
             assert!(std::sync::Arc::ptr_eq(
                 session.navigation.unwrap(),
                 &defaults

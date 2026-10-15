@@ -320,6 +320,14 @@ pub(super) struct Written {
     pub(super) bytes: usize,
 }
 
+/// Callbacks describe actual transport boundaries; the no-op presenter path
+/// performs no timing work or clock reads for these observations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PresentationEvent {
+    Encoded,
+    Flushed { changed: bool },
+}
+
 impl ScreenPresenter {
     /// Authority of the last complete terminal image; failed writes invalidate it.
     pub(super) fn presented_serial(&self) -> Option<u64> {
@@ -393,10 +401,20 @@ impl ScreenPresenter {
     /// when the whole write succeeds. The canvas's cells move into the
     /// composer without a copy, so the canvas must be drawn again (after
     /// `Canvas::begin_frame`) before it is presented again.
+    #[cfg(test)]
     pub(super) fn present(
         &mut self,
         output: &mut impl Write,
         canvas: &mut Canvas,
+    ) -> io::Result<()> {
+        self.present_observed(output, canvas, |_| {})
+    }
+
+    pub(super) fn present_observed(
+        &mut self,
+        output: &mut impl Write,
+        canvas: &mut Canvas,
+        observe: impl FnMut(PresentationEvent),
     ) -> io::Result<()> {
         self.accepted_serial = None;
         canvas.positions.failed();
@@ -430,6 +448,7 @@ impl ScreenPresenter {
                 inline: self.inline,
                 cursor_changed: !self.cursor_known || self.cursor != canvas.cursor(),
                 cursor_visible: !self.cursor_known || self.cursor.is_some(),
+                observe,
             },
             &mut self.bytes,
             &mut self.written,
@@ -463,12 +482,13 @@ impl ScreenPresenter {
 /// from its first column: a terminal may give a cluster a different width,
 /// and only a whole-row write keeps the rest of that row where it was.
 /// Trailing default blanks at the row end become one erase in line.
-struct FrameControls {
+struct FrameControls<F> {
     clear: bool,
     origin: usize,
     inline: bool,
     cursor_changed: bool,
     cursor_visible: bool,
+    observe: F,
 }
 
 fn write_frame(
@@ -476,7 +496,7 @@ fn write_frame(
     composer: &FrameComposer,
     canvas: &Canvas,
     front_clusters: &[bool],
-    controls: FrameControls,
+    mut controls: FrameControls<impl FnMut(PresentationEvent)>,
     bytes: &mut Vec<u8>,
     written: &mut Written,
 ) -> io::Result<()> {
@@ -563,8 +583,13 @@ fn write_frame(
     bytes.extend_from_slice(b"\x1b[0m\x1b[?7h\x1b[?2026l");
     // Submit cursor hide, damage and cursor restoration together. Encoding
     // never leaves a hidden cursor waiting on another application write.
+    (controls.observe)(PresentationEvent::Encoded);
     output.write_all(bytes)?;
-    output.flush()
+    output.flush()?;
+    (controls.observe)(PresentationEvent::Flushed {
+        changed: controls.clear || controls.cursor_changed || written.rows != 0,
+    });
+    Ok(())
 }
 
 fn is_default_blank(cell: &StyledCell) -> bool {
@@ -589,7 +614,7 @@ fn push_move(bytes: &mut Vec<u8>, row: usize, column: usize) {
 pub(super) fn resume_screen(
     presenter: &mut ScreenPresenter,
     screen: ScreenSize,
-    deferred_event: &mut Option<Event>,
+    deferred_event: &mut Option<super::interaction_input::InputEvent>,
     output: &mut UiOutput,
 ) {
     presenter.forget_terminal();
@@ -598,7 +623,9 @@ pub(super) fn resume_screen(
     }
     if let Ok((width, height)) = output.size() {
         if (width as usize, height as usize) != (screen.width, screen.height) {
-            *deferred_event = Some(Event::Resize(width, height));
+            *deferred_event = Some(super::interaction_input::InputEvent::synthetic(
+                Event::Resize(width, height),
+            ));
         }
     }
 }
@@ -807,6 +834,62 @@ mod tests {
         assert_eq!(presenter.presented_serial(), Some(first + 2));
         presenter.invalidate();
         assert_eq!(presenter.presented_serial(), None);
+    }
+
+    #[test]
+    fn observed_boundaries_surround_the_actual_successful_transport() {
+        use std::cell::Cell;
+        struct ObservedOutput<'a> {
+            encoded: &'a Cell<bool>,
+            flushed: &'a Cell<bool>,
+            flush_called: &'a Cell<bool>,
+            fail_flush: bool,
+        }
+        impl Write for ObservedOutput<'_> {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                assert!(self.encoded.get(), "encoded boundary must precede write");
+                assert!(!self.flushed.get(), "successful flush is still pending");
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                assert!(self.encoded.get());
+                assert!(!self.flushed.get());
+                self.flush_called.set(true);
+                if self.fail_flush {
+                    Err(io::Error::other("injected flush failure"))
+                } else {
+                    Ok(())
+                }
+            }
+        }
+        for fail_flush in [false, true] {
+            let encoded = Cell::new(false);
+            let flushed = Cell::new(false);
+            let flush_called = Cell::new(false);
+            let mut output = ObservedOutput {
+                encoded: &encoded,
+                flushed: &flushed,
+                flush_called: &flush_called,
+                fail_flush,
+            };
+            let mut presenter = ScreenPresenter::default();
+            let mut canvas = frame(&["body"], 20, 4);
+            canvas.set_cursor(Some((1, 0)));
+            let result =
+                presenter.present_observed(&mut output, &mut canvas, |event| match event {
+                    PresentationEvent::Encoded => {
+                        assert!(!encoded.replace(true));
+                    }
+                    PresentationEvent::Flushed { changed } => {
+                        assert!(flush_called.get());
+                        assert!(changed);
+                        assert!(!flushed.replace(true));
+                    }
+                });
+            assert_eq!(result.is_err(), fail_flush);
+            assert!(encoded.get());
+            assert_eq!(flushed.get(), !fail_flush);
+        }
     }
 
     #[test]

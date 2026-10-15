@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Observe in-memory interaction statistics and explicit JSON dumps in a real PTY.
+
+Requires pyte, through core_event_check.Viewer. Every screen assertion observes
+a completed synchronized frame; this does not measure SSH or display latency.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import tempfile
+import time
+
+from core_event_check import Viewer
+
+
+CAPTURE = 256
+QUEUED = 8
+SPANS = 512
+RECENT = 64
+
+
+def drain(view: Viewer, seconds: float = 0.2) -> None:
+    deadline = time.monotonic() + seconds
+    while view._read_frame(deadline):
+        pass
+
+
+def advance(view: Viewer, data: bytes, description: str) -> None:
+    before = view.frames
+    view.send(data)
+    view.wait_for(lambda _text: view.frames > before, description, timeout=10)
+    drain(view)
+
+
+def snapshot_version(view: Viewer) -> int | None:
+    match = re.search(r"Lifetime\s+records:\s*(\d+)", " ".join(view.rows()))
+    return int(match.group(1)) if match else None
+
+
+def files_under(directory: Path) -> list[Path]:
+    return sorted(path for path in directory.rglob("*") if path.is_file())
+
+
+def wait_dump(view: Viewer, state: Path, previous: set[Path]) -> tuple[Path, dict]:
+    """Wait for an explicit dump, continuing to consume the real terminal."""
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        candidates = set(state.glob("org-view/interaction-stats-*.json")) - previous
+        assert len(candidates) <= 1, candidates
+        if candidates:
+            path = next(iter(candidates))
+            try:
+                report = json.loads(path.read_text())
+            except (json.JSONDecodeError, OSError):
+                pass  # The worker may still be writing the explicit file.
+            else:
+                return path, report
+        view._read_frame(min(deadline, time.monotonic() + 0.1))
+    raise AssertionError(f"width {view.width}: no completed explicit dump\n{view.text()}")
+
+
+def validate_report(report: dict, pid: int) -> None:
+    assert report["schema_version"] == 1, report.keys()
+    assert report["process_id"] == pid
+    assert report["scope"] == "current process memory only"
+    assert report["units"] == "microseconds"
+    assert report["lifetime_records"] > RECENT
+
+    rows = report["lifetime_counts"]
+    totals: dict[str, int] = {}
+    feedback = 0
+    for row in rows:
+        for outcome in row["outcomes"]:
+            name, count = outcome["outcome"], outcome["count"]
+            assert 0 <= outcome["with_first_response"] <= count
+            totals[name] = totals.get(name, 0) + count
+            feedback += outcome["with_first_response"]
+    assert sum(totals.values()) == report["lifetime_records"], totals
+    assert totals.get("presented", 0) > 0, totals
+    assert totals.get("no_change", 0) > 0, totals
+    histogram = report["histogram"]
+    completed = histogram["completed_result_counts"]
+    first_response = histogram["first_response_counts"]
+    assert len(completed) == len(first_response) == 65
+    assert all(isinstance(value, int) and value >= 0 for value in completed + first_response)
+    assert sum(completed) == totals["presented"]
+    assert sum(first_response) == feedback > 0
+
+    assert report["recent_capacity"] == RECENT
+    samples = report["recent_samples"]
+    assert len(samples) == RECENT
+    ordinals = [sample["record_ordinal"] for sample in samples]
+    assert ordinals == list(range(ordinals[0], ordinals[0] + len(samples)))
+    for sample in samples:
+        result = sample["completed_result_us"]
+        assert (result is not None) == (sample["outcome"] == "presented"), sample
+        if result is not None:
+            assert result == sample["outcome_elapsed_us"] >= 0, sample
+        if sample["first_response_us"] is not None:
+            assert 0 <= sample["first_response_us"] <= sample["outcome_elapsed_us"], sample
+
+    budget = report["memory_budget"]
+    assert budget["capture_per_thread"]["effective_record_capacity"] == CAPTURE
+    assert budget["capture_per_thread"]["fixed_record_capacity"] == 256
+    assert budget["queued_batches"]["configured_capacity"] == QUEUED
+    assert budget["queued_batches"]["payload_budget_bytes"] == QUEUED * budget["batch_bytes"]
+    assert budget["retained_trace"]["configured_record_capacity"] == SPANS
+    trace = report["trace"]
+    records = trace["records"]
+    assert trace["record_capacity"] == SPANS
+    assert 0 < len(records) <= SPANS
+    assert trace["total_records_received"] >= len(records)
+    assert all(isinstance(record["event_id"], int) and record["event_id"] > 0
+               for record in records)
+    phases = {record["phase"] for record in records if record["type"] == "span"}
+    assert {"Composite", "Encode", "Write"} <= phases, phases
+    milestones = {record["name"] for record in records if record["type"] == "milestone"}
+    assert {"ScreenUpdateReady", "Flushed", "FirstResponse"} <= milestones, milestones
+
+    spans = [span for resource in report["resourceSpans"]
+             for scope in resource["scopeSpans"] for span in scope["spans"]]
+    roots = [span for span in spans if span["name"].startswith("event.")]
+    assert roots, spans
+    assert any(span.get("parentSpanId") for span in spans), spans
+    index = {span["spanId"]: span for span in spans}
+    assert len(index) == len(spans), "duplicate span IDs"
+    for span in spans:
+        assert re.fullmatch(r"[0-9a-f]{32}", span["traceId"]), span
+        assert re.fullmatch(r"[0-9a-f]{16}", span["spanId"]), span
+        assert int(span["spanId"], 16) > 0
+        assert int(span["startTimeUnixNano"]) <= int(span["endTimeUnixNano"]), span
+        parent = span.get("parentSpanId")
+        if parent:
+            assert re.fullmatch(r"[0-9a-f]{16}", parent), span
+            # Bounded retention can legitimately omit a parent.
+            if parent in index:
+                assert index[parent]["traceId"] == span["traceId"], span
+    assert any(event["name"] == "flushed" for span in roots for event in span["events"])
+
+
+def check(binary: Path, width: int, root: Path) -> None:
+    root.mkdir()
+    contents = root / "files"
+    contents.mkdir()
+    source = contents / "start.py"
+    source.write_text("".join(f"value_{row:03d} = {row}\n" for row in range(200)))
+    (contents / "needle.org").write_text("* Needle\nAsynchronous preview evidence.\n")
+    for row in range(30):
+        (contents / f"other_{row:02d}.org").write_text(f"* Other {row}\n")
+    state = root / "state"
+    config = root / "config"
+    (config / "org-view").mkdir(parents=True)
+    (config / "org-view/config.toml").write_text(
+        "[telemetry]\n"
+        f"capture-capacity = {CAPTURE}\nqueued-batches = {QUEUED}\n"
+        f"span-capacity = {SPANS}\nrecent-capacity = {RECENT}\n"
+    )
+    env = {"XDG_STATE_HOME": str(state), "XDG_CONFIG_HOME": str(config)}
+    with Viewer(binary, [source], width, root, extra_env=env) as view:
+        view.wait_text("value_000")
+        view.wait_for(lambda _text: not view.screen.cursor.hidden, "initial source point")
+        advance(view, b"\x1b[B", "source movement")
+        before = view.frames
+        view.send(b"\x1b[B" * 85)
+        view.wait_for(lambda _text: view.frames > before and "value_080" in view.text(),
+                      "source burst scroll", timeout=10)
+        drain(view, 0.4)
+        advance(view, b"\x06", "source movement away from the line boundary")
+        advance(view, b"\x01", "source beginning of line")
+        point = (view.screen.cursor.x, view.screen.cursor.y)
+        view.send(b"\x01" * 3)
+        drain(view, 0.3)
+        assert (view.screen.cursor.x, view.screen.cursor.y) == point, view.text()
+        assert not files_under(state), files_under(state)
+
+        view.execute("directory-mode")
+        view.wait_for(lambda text: "Search:" in text and "needle.org" in text,
+                      "directory worker results", timeout=10)
+        view.send(b"needle")
+        view.wait_for(lambda text: "Search: needle" in text and "1 matches" in text
+                      and "Asynchronous preview evidence." in text,
+                      "asynchronous directory query and preview", timeout=10)
+        view.execute("interaction-stats")
+        view.wait_for(lambda text: "Frozen snapshot." in text and snapshot_version(view) is not None,
+                      "generated frozen Org statistics", timeout=10)
+        version = snapshot_version(view)
+        assert version is not None and version > 0
+        assert "*interaction-stats*" in view.text(), view.text()
+        advance(view, b"\x06", "motion inside the frozen statistics buffer")
+        assert snapshot_version(view) == version, view.text()
+        view.send(b"g")
+        view.wait_for(lambda _text: (snapshot_version(view) or 0) > version,
+                      "explicit snapshot refresh", timeout=10)
+        assert not files_under(state), files_under(state)
+
+        # The presented distribution is drawn at both widths. First response
+        # remains retained in JSON without adding a second series to this chart.
+        view.send(b"/Presented distribution\r")
+        view.wait_for(lambda text: "Presented distribution" in text and "█" in text,
+                      "completed-result histogram", timeout=10)
+        assert "First response distribution" not in view.text()
+        assert "First-response distribution" not in view.text()
+        assert not files_under(state), files_under(state)
+
+        view.execute("interaction-stats-dump")
+        first, report = wait_dump(view, state, set())
+        validate_report(report, view.process.pid)
+        original = first.read_bytes()
+        view.wait_text("Saved interaction statistics", timeout=10)
+        view.send(b"d")
+        second, repeated = wait_dump(view, state, {first})
+        validate_report(repeated, view.process.pid)
+        assert second != first and first.read_bytes() == original
+        assert set(files_under(state)) == {first, second}, files_under(state)
+    print(f"PASS interaction statistics, frozen refresh, correlated dumps and bounds at {width} columns",
+          flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--width", type=int, action="append")
+    args = parser.parse_args()
+    cache = Path.home() / ".cache/org-view/scratch"
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
+        for width in args.width or [100, 54]:
+            check(args.binary.resolve(), width, Path(directory) / str(width))
+
+
+if __name__ == "__main__":
+    main()

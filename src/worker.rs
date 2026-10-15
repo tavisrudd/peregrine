@@ -67,6 +67,54 @@ fn with_job<T>(control: &Arc<JobControl>, work: impl FnOnce() -> T) -> T {
     result
 }
 
+/// Copy-only causal handoff. Suppression is separate from an absent context.
+#[derive(Clone, Copy)]
+struct TraceCapture {
+    context: Option<crate::event_trace::Context>,
+    suppressed: bool,
+}
+impl TraceCapture {
+    fn capture() -> Self {
+        Self {
+            context: crate::event_trace::current(),
+            suppressed: crate::event_trace::is_suppressed(),
+        }
+    }
+    fn install(self, task: bool) -> WorkerTrace {
+        let suppression = self.suppressed.then(crate::event_trace::suppress);
+        let context = self.context.map(crate::event_trace::context_guard);
+        let span = if task {
+            self.context.map(|context| {
+                crate::event_trace::SpanGuard::new(context, crate::event_trace::Phase::WorkerTask)
+            })
+        } else {
+            None
+        };
+        WorkerTrace {
+            span,
+            _context: context,
+            _suppression: suppression,
+        }
+    }
+}
+/// Drop the task span before restoring its context and suppression state.
+struct WorkerTrace {
+    span: Option<crate::event_trace::SpanGuard>,
+    _context: Option<crate::event_trace::ContextGuard>,
+    _suppression: Option<crate::event_trace::SuppressionGuard>,
+}
+impl WorkerTrace {
+    fn result<T>(&mut self, result: &Result<T, String>) {
+        if let Some(span) = &mut self.span {
+            span.set_status(if result.is_ok() {
+                crate::event_trace::Status::Ok
+            } else {
+                crate::event_trace::Status::Error
+            });
+        }
+    }
+}
+
 /// Only worker closures receive this capability. Blocking loaders can require
 /// it, so the event loop cannot call them by accident. It also carries the
 /// job's cancellation token and deadline, which child processes started
@@ -638,6 +686,7 @@ impl<T: Send + 'static> WorkerJob<T> {
             label,
             JobControl::new(OPEN_DEADLINE),
             Some(crate::wake::request),
+            true,
             work,
         )
     }
@@ -669,28 +718,47 @@ impl<T: Send + 'static> WorkerJob<T> {
         control: Arc<JobControl>,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
-        Self::spawn_notifying(label, control, None, work)
+        let trace_task = control.deadline.is_some();
+        Self::spawn_notifying(label, control, None, trace_task, work)
+    }
+
+    /// A bounded subscription publishes its own typed events, not one span for
+    /// its entire lifetime or a duplicate generic worker completion.
+    pub(crate) fn spawn_observer(
+        label: &'static str,
+        limit: Duration,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        Self::spawn_notifying(label, JobControl::new(limit), None, false, work)
     }
 
     fn spawn_notifying(
         label: &'static str,
         control: Arc<JobControl>,
         notify: Option<fn()>,
+        trace_task: bool,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
         let permit = WorkerPermit {
             control: Arc::clone(&control),
         };
         let (send, mut result) = mpsc::channel();
+        let trace = TraceCapture::capture();
         let spawned = thread::Builder::new()
             .name(thread_name(label))
             .spawn(move || {
+                let mut scope = trace.install(trace_task);
                 let result = with_job(&permit.control, || run_guarded(label, || work(&permit)));
+                scope.result(&result);
                 publish_result(&send, result, || {
                     if let Some(notify) = notify {
                         notify();
+                    } else if trace_task {
+                        let _ = crate::wake::record_origin(crate::event_trace::Origin::Worker);
                     }
                 });
+                drop(scope);
+                crate::event_trace::flush();
             });
         if let Err(error) = spawned {
             let (send, failed) = mpsc::channel();
@@ -700,9 +768,12 @@ impl<T: Send + 'static> WorkerJob<T> {
                 || {
                     if let Some(notify) = notify {
                         notify();
+                    } else if trace_task {
+                        let _ = crate::wake::record_origin(crate::event_trace::Origin::Worker);
                     }
                 },
             );
+            crate::event_trace::flush();
             result = failed;
         }
         Self {
@@ -761,7 +832,7 @@ impl<T> Drop for WorkerJob<T> {
 }
 
 /// A request and the job control that cancels it.
-type Request<R> = (Arc<JobControl>, R);
+type Request<R> = (Arc<JobControl>, R, TraceCapture);
 
 /// One named worker thread for requests where the latest one matters most,
 /// such as the preview of the selected picker candidate. The worker runs
@@ -817,7 +888,7 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                     while let Ok(newer) = receive_requests.try_recv() {
                         next = newer;
                     }
-                    let (control, request) = next;
+                    let (control, request, trace) = next;
                     // Publish the start (tests wait on it), then skip a
                     // request cancelled while it waited.
                     worker_started.store(control.generation, Ordering::SeqCst);
@@ -827,9 +898,17 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                     let permit = WorkerPermit {
                         control: Arc::clone(&control),
                     };
+                    let mut scope = trace.install(true);
                     let result =
                         with_job(&control, || run_guarded(label, || work(&permit, request)));
-                    if send_results.send((control.generation, result)).is_err() {
+                    scope.result(&result);
+                    let published = send_results.send((control.generation, result)).is_ok();
+                    if published {
+                        let _ = crate::wake::record_origin(crate::event_trace::Origin::Worker);
+                    }
+                    drop(scope);
+                    crate::event_trace::flush();
+                    if !published {
                         return;
                     }
                     worker_finished.store(control.generation, Ordering::SeqCst);
@@ -856,7 +935,9 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         }
         let control = JobControl::new(OPEN_DEADLINE);
         let generation = control.generation;
-        let _ = self.requests.send((Arc::clone(&control), request));
+        let _ = self
+            .requests
+            .send((Arc::clone(&control), request, TraceCapture::capture()));
         self.current = Some(control);
         generation
     }
@@ -960,6 +1041,86 @@ mod tests {
             generation: 0,
             deadline: Some(Instant::now() - DEADLINE_GRACE),
         })
+    }
+
+    #[test]
+    fn worker_context_propagates_and_parent_context_is_restored() {
+        let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let guard = crate::event_trace::context_guard(context);
+        let job = WorkerJob::spawn("Trace parent", |_| Ok(crate::event_trace::current()));
+        let child = wait_for(&job).unwrap().unwrap();
+        assert_eq!(child.event_id, context.event_id);
+        assert_eq!(child.trace_id, context.trace_id);
+        assert_eq!(crate::event_trace::current(), Some(context));
+        drop(guard);
+        assert_eq!(crate::event_trace::current(), None);
+    }
+
+    #[test]
+    fn worker_suppression_is_propagated_without_suppressing_its_parent_afterward() {
+        let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let _context = crate::event_trace::context_guard(context);
+        let suppressed = crate::event_trace::suppress();
+        let job = WorkerJob::spawn("Trace suppressed", |_| {
+            Ok((
+                crate::event_trace::is_suppressed(),
+                crate::event_trace::current(),
+            ))
+        });
+        drop(suppressed);
+        assert_eq!(wait_for(&job).unwrap(), (true, None));
+        assert!(!crate::event_trace::is_suppressed());
+        assert_eq!(crate::event_trace::current(), Some(context));
+    }
+
+    #[test]
+    fn causal_handoff_and_restore_allocate_nothing() {
+        let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let _context = crate::event_trace::context_guard(context);
+        let _warm = TraceCapture::capture();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                let capture = TraceCapture::capture();
+                let scope = capture.install(false);
+                assert_eq!(crate::event_trace::current(), Some(context));
+                drop(scope);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn persistent_worker_installs_each_request_context_independently() {
+        let mut worker =
+            LatestWorker::spawn("Trace requests", |_, ()| Ok(crate::event_trace::current()));
+        for _ in 0..2 {
+            let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+            let guard = crate::event_trace::context_guard(context);
+            worker.request(());
+            drop(guard);
+            let until = Instant::now() + Duration::from_secs(5);
+            loop {
+                if let Some(Latest::Current(result)) = worker.poll() {
+                    let child = result.unwrap().unwrap();
+                    assert_eq!(child.event_id, context.event_id);
+                    assert_eq!(child.trace_id, context.trace_id);
+                    break;
+                }
+                assert!(Instant::now() < until);
+                thread::yield_now();
+            }
+        }
+        worker.request(());
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(Latest::Current(result)) = worker.poll() {
+                assert_eq!(result.unwrap(), None);
+                break;
+            }
+            assert!(Instant::now() < until);
+            thread::yield_now();
+        }
+        assert_eq!(crate::event_trace::current(), None);
     }
 
     #[test]

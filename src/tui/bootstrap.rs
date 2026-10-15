@@ -16,7 +16,7 @@ use super::{
     resize_events::WinchFlag,
 };
 use crate::document::OutlineDocument;
-use crossterm::{event::Event, terminal};
+use crossterm::terminal;
 use std::{
     collections::VecDeque,
     io::{self, IsTerminal},
@@ -282,6 +282,7 @@ pub(super) struct Initialized<'a> {
 
 /// Extra files may start once, after a usable frame was successfully presented.
 /// The runner keeps the successful-presentation admission site explicit.
+#[derive(Default)]
 pub(super) struct DeferredExtras<'a>(Option<&'a [PathBuf]>);
 
 impl<'a> DeferredExtras<'a> {
@@ -314,6 +315,12 @@ pub(super) fn initialize<'a>(
     startup: Startup<'a>,
     output: &mut UiOutput,
 ) -> io::Result<Initialized<'a>> {
+    let config = config::load();
+    super::key_input::prepare();
+    let mut interaction_timing = super::interaction_timing::Tracker::default();
+    interaction_timing
+        .start(config.telemetry)
+        .map_err(io::Error::other)?;
     let Startup {
         initial_mode_runtime,
         initial_source_job,
@@ -448,7 +455,7 @@ pub(super) fn initialize<'a>(
     let wheel_ramp = WheelRamp::default();
     let wheel_window = None;
     let page_ramp = PageRamp::default();
-    let deferred_event: Option<Event> = None;
+    let deferred_event: Option<super::interaction_input::InputEvent> = None;
     let deferred_command: Option<ViewCommand> = None;
     let start_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let root_path = entry_launch.as_ref().map_or_else(
@@ -466,7 +473,6 @@ pub(super) fn initialize<'a>(
     );
     let file_monitor = file_monitor::FileMonitor::default();
     let mouse_layout = nav.app.frame_layout();
-    let config = config::load();
     nav.source_layout = super::line_wrap::Defaults {
         style: config.source_line_wrap_style,
     };
@@ -480,7 +486,8 @@ pub(super) fn initialize<'a>(
     // Input given while the first source file opens, or while a command
     // waits for a stage (`Navigation::stage_wait`), replayed in order once
     // the file is shown or the command has run.
-    let typeahead: VecDeque<Event> = VecDeque::new();
+    let typeahead: VecDeque<super::interaction_input::InputEvent> =
+        VecDeque::with_capacity(super::input_orchestration::MAX_TYPEAHEAD);
     // The one minibuffer menu or panel over the window, if any.
     let overlay = Overlay::None;
 
@@ -551,6 +558,7 @@ pub(super) fn initialize<'a>(
         messages,
         file_monitor,
         frame: frame_state::FrameRuntime {
+            interaction_dump: super::interaction_dump::Controller::new(super::config::state_dir()),
             point_information: Default::default(),
             selection: input_frame,
             input: frame_state::FrameInput {
@@ -561,6 +569,7 @@ pub(super) fn initialize<'a>(
                 which_key_visible,
                 typeahead,
                 deferred_event,
+                interaction_timing,
                 replay_after_present: None,
                 window_wait: None,
                 deferred_command,

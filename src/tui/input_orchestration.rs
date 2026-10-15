@@ -1,13 +1,17 @@
 //! Existing input classification, burst ramps and focused-map adapters.
 //! FrameInput retains the live queues; the runner retains phase order.
 
+use super::interaction_input::InputEvent;
 use super::*;
 
 /// Which source owns the next input turn. Keeping this choice explicit lets
 /// the runner preserve provenance while it arbitrates readiness and redraw.
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum InputChoice {
-    Event { event: Event, from_deferred: bool },
+    Event {
+        event: InputEvent,
+        from_deferred: bool,
+    },
     Named(ViewCommand),
     ReadTerminal,
 }
@@ -100,7 +104,7 @@ pub(super) fn read_terminal(
     output: &mut UiOutput,
     flash_due: Option<Instant>,
     wheel_due: Option<Instant>,
-) -> io::Result<Option<Event>> {
+) -> io::Result<Option<InputEvent>> {
     if let Some(due) = flash_due {
         if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
             return Ok(None);
@@ -118,12 +122,20 @@ pub(super) fn read_terminal(
         || output.size(),
     )?;
     if let Some(resize) = resize {
-        Ok(Some(resize))
+        Ok(Some(InputEvent::observed(
+            resize,
+            super::interaction_statistics::Kind::Resize,
+            Instant::now(),
+        )))
     } else if output.region_changed() {
         let (width, height) = output.size()?;
-        Ok(Some(Event::Resize(width, height)))
+        Ok(Some(InputEvent::observed(
+            Event::Resize(width, height),
+            super::interaction_statistics::Kind::Resize,
+            Instant::now(),
+        )))
     } else {
-        key_input::read().map(Some)
+        key_input::read_observed().map(Some)
     }
 }
 
@@ -320,25 +332,59 @@ fn scroll_tail_wait(wait: Duration, ramp: &WheelRamp, pace: &InputPace) -> Durat
 
 pub(super) fn collect_scroll_burst(
     first: ScrollBurst,
-    deferred: &mut Option<Event>,
+    input: &mut frame_state::FrameInput,
     layout: window::FrameLayout,
     target: Option<window::MouseTarget>,
 ) -> io::Result<usize> {
+    collect_scroll_burst_with(
+        first,
+        &mut input.deferred_event,
+        &mut input.interaction_timing,
+        layout,
+        target,
+        || {
+            if key_input::poll(Duration::ZERO)? {
+                key_input::read_observed().map(Some)
+            } else {
+                Ok(None)
+            }
+        },
+    )
+}
+
+fn collect_scroll_burst_with(
+    first: ScrollBurst,
+    deferred: &mut Option<InputEvent>,
+    tracker: &mut interaction_timing::Tracker,
+    layout: window::FrameLayout,
+    target: Option<window::MouseTarget>,
+    mut next_ready: impl FnMut() -> io::Result<Option<InputEvent>>,
+) -> io::Result<usize> {
     let mut count = 1;
-    while count < 256 && deferred.is_none() && key_input::poll(Duration::ZERO)? {
-        let next = key_input::read()?;
-        if ignored_input(&next) {
+    while count < 256 && deferred.is_none() {
+        let Some(next) = next_ready()? else { break };
+        tracker.observe(&next);
+        if ignored_input(&next.event) {
+            tracker.discard(
+                next,
+                interaction_statistics::Outcome::NoChange,
+                Instant::now(),
+            );
             continue;
         }
-        let routed = match next {
-            Event::Mouse(mouse) => layout
-                .route_mouse(mouse)
-                .filter(|routed| Some(routed.target) == target)
-                .map(|routed| Event::Mouse(routed.event)),
-            _ => Some(next.clone()),
+        let matching = match &next.event {
+            Event::Mouse(mouse) => {
+                layout
+                    .route_mouse(*mouse)
+                    .filter(|routed| Some(routed.target) == target)
+                    .and_then(|routed| ScrollBurst::from_event(&Event::Mouse(routed.event)))
+                    == Some(first)
+            }
+            event => ScrollBurst::from_event(event) == Some(first),
         };
-        if routed.as_ref().and_then(ScrollBurst::from_event) == Some(first) {
+        if matching {
             count += 1;
+            tracker.absorb(next, Instant::now());
         } else {
             *deferred = Some(next);
         }
@@ -535,4 +581,60 @@ pub(super) fn refreshes_screen(input: &Event, minibuffer_open: bool) -> bool {
         && matches!(input, Event::Key(key) if key.code == KeyCode::Char('l')
             && key.modifiers == KeyModifiers::CONTROL
             && key.kind != KeyEventKind::Release)
+}
+
+#[cfg(test)]
+mod observed_burst_tests {
+    use super::*;
+    use crate::tui::interaction_input::Stamp;
+    #[test]
+    fn burst_followers_are_accounted_and_unmatched_stamp_is_held() {
+        let started = Instant::now();
+        let down = || Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        let observed = |id, event| {
+            let kind = match event {
+                Event::Resize(..) => super::super::interaction_statistics::Kind::Resize,
+                _ => super::super::interaction_statistics::Kind::Key,
+            };
+            InputEvent::with_stamp(event, Some(Stamp { id, kind, started }))
+        };
+        let app = App::new("* Heading\nbody\n", Path::new("burst.org"), 100, 24);
+        let mut tracker = interaction_timing::Tracker::default();
+        tracker.enter(observed(1, down()), started);
+        let mut events = [
+            observed(2, down()),
+            observed(
+                3,
+                Event::Key(KeyEvent::new_with_kind(
+                    KeyCode::Null,
+                    KeyModifiers::NONE,
+                    KeyEventKind::Release,
+                )),
+            ),
+            observed(4, Event::Resize(54, 24)),
+        ]
+        .into_iter();
+        let mut deferred = None;
+        let count = collect_scroll_burst_with(
+            ScrollBurst::Line(1),
+            &mut deferred,
+            &mut tracker,
+            app.frame_layout(),
+            None,
+            || Ok(events.next()),
+        )
+        .unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(
+            deferred.take().unwrap().stamp.unwrap(),
+            Stamp {
+                id: 4,
+                kind: super::super::interaction_statistics::Kind::Resize,
+                started
+            }
+        );
+        assert_eq!(tracker.statistics.snapshot(80).version, 2);
+        tracker.complete(Instant::now(), true);
+        assert_eq!(tracker.statistics.snapshot(80).version, 3);
+    }
 }

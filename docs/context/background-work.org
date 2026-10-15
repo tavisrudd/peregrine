@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs
+#+routes: src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -49,6 +49,30 @@ captured generation before installation; superseded work requests the latest
 style through the same buffer readiness path.
 
 * Modules
+=src/tui/interaction_collector.rs= owns one suppressed persistent
+=WorkerJob::spawn_service=. It aggregates accepted trace batches, prepares
+statistics projections and formats explicit JSON dumps on its worker. A shared
+thread notification wakes it for data or requests; timed parking only bounds
+owner-cancellation latency. Bounded request/reply channels keep the UI facade
+nonblocking. The collector neither traces its own pump nor publishes automatic
+statistics-buffer refreshes.
+
+=src/tui/interaction_statistics.rs= owns lifetime outcome counters and fixed
+logarithmic histograms plus bounded recent samples. All origins retain separate
+outcomes; first response and completed-result timing remain distinct. The
+collector matches authoritative starts to ends by event ID, retaining bounded
+unmatched records when producer batches arrive out of order. Missing starts do
+not acquire invented zero-latency samples. Capture loss, matching eviction and
+trace retention are reported separately.
+
+=src/tui/interaction_dump.rs= starts filesystem work only for an explicit dump.
+It creates a new state-directory file on the existing cancellable worker path
+and never replaces a previous export. Ordinary capture, chart requests and
+session shutdown do not write telemetry to disk. =src/event_trace.rs= supplies
+the bounded transport and context handoff used by workers and typed wakes;
+the collector retains the clock calibration and formats correlated spans using
+OpenTelemetry semantics in a custom JSON report, without an OTLP wire claim.
+
 Navigation's readiness child owns launch-source collection, geometry retry and
 ordered extra-file publication. The latest OpenJob slot stays single;
 its captured worker result carries the existing link origin and resource proofs.
@@ -267,7 +291,8 @@ projection receiver -> provenance check -> compact window capture
 - =src/tui/disk_log.rs=: the optional JSON Lines log of =*log*='s error and =PERF= entries
   (=config.toml= =[log]=), fed from =MessageLog=, written by a named thread.
 - =src/tui/config.rs=: the one reader of =config.toml= at start-up (=[log]=,
-  =windows.min-width=, and the =[source]= wrapping defaults); problems become =*log*= warnings and the setting keeps
+  =windows.min-width=, =[display]= frame rate, =[telemetry]= memory capacities,
+  and the =[source]= wrapping defaults); problems become =*log*= warnings and the setting keeps
   its default. New settings add a table or key there, never a second reader.
 
 Initial disk opens, CLI source output and fresh file-mark previews capture bytes

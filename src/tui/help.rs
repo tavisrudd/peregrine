@@ -175,6 +175,8 @@ const AREAS: &[Area] = &[
             Command::OpenMarkedBuffer,
             Command::FileInfo,
             Command::ShowLog,
+            Command::InteractionStats,
+            Command::DumpInteractionStats,
             Command::Help,
         ],
         mode: None,
@@ -660,6 +662,15 @@ mod tests {
         help_source(&Keymap::document_defaults(), mode_for(Path::new(path)))
             .text
             .into_owned()
+    }
+
+    #[test]
+    fn interaction_statistics_help_lists_snapshot_and_refresh_command() {
+        let help = help_for(crate::mode::INTERACTION_STATS_PATH);
+        assert!(help.contains("core/interaction-stats"));
+        assert!(help.contains("core/interaction-stats-dump"));
+        assert!(help.contains("g refreshes the frozen snapshot"));
+        assert!(help.contains("core/interaction-stats-mode"));
     }
 
     #[test]

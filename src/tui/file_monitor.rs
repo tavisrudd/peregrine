@@ -70,10 +70,13 @@ impl FileMonitor {
         let (send, receive) = mpsc::channel();
         self.receive = Some(receive);
         let failed_send = send.clone();
-        self.job = Some(WorkerJob::spawn_with_deadline(
+        self.job = Some(WorkerJob::spawn_observer(
             "Visible file monitor",
             LIFETIME + Duration::from_secs(5),
             move |permit| {
+                // Disk observations are new causes, not descendants of opening
+                // the subscription; suppression still belongs to its owner.
+                let _independent = crate::event_trace::without_context();
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     watch(&paths, &mut observed, permit, |path, state| {
                         let delivered = send
@@ -83,7 +86,7 @@ impl FileMonitor {
                             })
                             .is_ok();
                         if delivered {
-                            super::wake::request();
+                            super::wake::request_origin(crate::event_trace::Origin::File);
                         }
                         delivered
                     })
@@ -98,7 +101,7 @@ impl FileMonitor {
                     })
                     .is_ok()
                 {
-                    super::wake::request();
+                    super::wake::request_origin(crate::event_trace::Origin::File);
                 }
                 result
             },
@@ -114,7 +117,7 @@ impl FileMonitor {
                 subscription,
                 kind: ObservationKind::Finished(false),
             });
-            super::wake::request();
+            super::wake::request_origin(crate::event_trace::Origin::File);
         }
     }
     pub(super) fn poll(&mut self) -> Update {

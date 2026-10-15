@@ -88,18 +88,84 @@ impl crate::resource::SnapshotAuthority for Authority {
         client.read_fresh(permit, &self.uri, self.pin.as_deref(), fresh)
     }
 }
+/// One bounded RPC reply ticket retains the initiating causal context only.
+struct PendingReply {
+    sender: mpsc::SyncSender<Reply>,
+    context: Option<crate::event_trace::Context>,
+    suppressed: bool,
+}
+impl PendingReply {
+    fn new(sender: mpsc::SyncSender<Reply>) -> Self {
+        Self {
+            sender,
+            context: crate::event_trace::current(),
+            suppressed: crate::event_trace::is_suppressed(),
+        }
+    }
+    fn publish(self, reply: Reply) {
+        if self.sender.try_send(reply).is_ok() {
+            let _suppression = self.suppressed.then(crate::event_trace::suppress);
+            let _independent = crate::event_trace::without_context();
+            let _context = self.context.map(crate::event_trace::context_guard);
+            let _ = crate::wake::record_origin(crate::event_trace::Origin::Socket);
+            crate::event_trace::flush();
+        }
+    }
+}
+
+/// Controller requests retain independent causes until their UI handler admits
+/// them; unrelated socket notifications use the coalesced wake slots instead.
+pub(crate) struct QueuedControl {
+    pub(crate) request: Request,
+    pub(crate) context: Option<crate::event_trace::Context>,
+    pub(crate) started: Instant,
+}
+impl QueuedControl {
+    fn new(request: Request) -> Self {
+        let started = Instant::now();
+        let context = crate::event_trace::enabled().then(|| {
+            let id = crate::event_trace::new_event_id();
+            crate::event_trace::emit(crate::event_trace::Record::EventStarted {
+                id,
+                origin: crate::event_trace::Origin::Socket,
+                at: started,
+            });
+            crate::event_trace::Context::root(id)
+        });
+        Self {
+            request,
+            context,
+            started,
+        }
+    }
+
+    fn finish(&self, outcome: crate::event_trace::Outcome) {
+        if let Some(context) = self.context {
+            crate::event_trace::emit(crate::event_trace::Record::EventEnded {
+                id: context.event_id,
+                origin: crate::event_trace::Origin::Socket,
+                outcome,
+                started: self.started,
+                ended: Instant::now(),
+                first_response: None,
+            });
+            crate::event_trace::flush();
+        }
+    }
+}
+
 pub(crate) struct Client {
     pub(crate) epoch: String,
     outgoing: mpsc::SyncSender<Vec<u8>>,
     outgoing_wake: UnixStream,
     queued: AtomicUsize,
-    controls: mpsc::SyncSender<Request>,
-    ready: Mutex<mpsc::Receiver<Request>>,
+    controls: mpsc::SyncSender<QueuedControl>,
+    ready: Mutex<mpsc::Receiver<QueuedControl>>,
     controls_waiting: AtomicUsize,
     configuration: Mutex<Option<Configuration>>,
     registration: std::sync::OnceLock<Configuration>,
     admitted: Mutex<HashSet<String>>,
-    pending: Mutex<HashMap<String, mpsc::SyncSender<Reply>>>,
+    pending: Mutex<HashMap<String, PendingReply>>,
     resources: Mutex<HashMap<Key, Slot>>,
     next: AtomicU64,
     connected: AtomicBool,
@@ -222,11 +288,12 @@ impl Client {
         self.send(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}}))
     }
     fn disconnect(&self, reason: &str) {
+        let _independent = crate::event_trace::without_context();
         self.connected.store(false, Ordering::Release);
-        for (_, sender) in self.pending.lock().unwrap().drain() {
-            let _ = sender.try_send(Err(reason.to_owned()));
+        for (_, pending) in self.pending.lock().unwrap().drain() {
+            pending.publish(Err(reason.to_owned()));
         }
-        crate::wake::request();
+        crate::wake::request_origin(crate::event_trace::Origin::Socket);
     }
     pub(crate) fn accepts(&self, uri: &str) -> bool {
         let Some((scheme, _)) = uri.split_once(':') else {
@@ -254,7 +321,7 @@ impl Client {
     pub(crate) fn needs_poll(&self) -> bool {
         self.controls_waiting.load(Ordering::Acquire) != 0
     }
-    pub(crate) fn take(&self) -> Option<Request> {
+    pub(crate) fn take(&self) -> Option<QueuedControl> {
         if !self.needs_poll() {
             return None;
         }
@@ -264,27 +331,36 @@ impl Client {
     }
 
     pub(crate) fn initialize_for_print(&self) -> io::Result<()> {
-        let request = self
+        let queued = self
             .ready
             .lock()
             .unwrap()
             .recv_timeout(std::time::Duration::from_secs(10))
             .map_err(|error| io::Error::other(format!("provider initialization: {error}")))?;
         self.controls_waiting.fetch_sub(1, Ordering::Release);
-        let protocol::Control::Initialize(configuration) = request.control else {
+        let request = &queued.request;
+        let protocol::Control::Initialize(configuration) = &request.control else {
+            queued.finish(crate::event_trace::Outcome::Failed);
             return Err(io::Error::other(
                 "printing requires provider initialization",
             ));
         };
-        self.initialize(
-            configuration,
-            &request.id,
-            json!({
-                "connection": self.epoch,
-                "mode": "print",
-            }),
-        )
-        .map_err(io::Error::other)
+        let result = self
+            .initialize(
+                configuration.clone(),
+                &request.id,
+                json!({
+                    "connection": self.epoch,
+                    "mode": "print",
+                }),
+            )
+            .map_err(io::Error::other);
+        queued.finish(if result.is_ok() {
+            crate::event_trace::Outcome::NoChange
+        } else {
+            crate::event_trace::Outcome::Failed
+        });
+        result
     }
     /// The UI adapter supplies actual registry/session identities. Transport
     /// never invents handles or advertises commands on the adapter's behalf.
@@ -318,6 +394,8 @@ impl Client {
         })
     }
     fn message(&self, message: Value) -> Result<(), String> {
+        // Each admitted controller message is independent of pump startup.
+        let _independent = crate::event_trace::without_context();
         if message["jsonrpc"] != "2.0" {
             return Err("expected JSON-RPC 2.0".into());
         }
@@ -371,7 +449,7 @@ impl Client {
                     slot.observed.fetch_add(1, Ordering::Release);
                     slot.snapshot = None;
                 }
-                crate::wake::request();
+                crate::wake::request_origin(crate::event_trace::Origin::Socket);
                 return Ok(());
             }
             if message.get("id").is_none() && method != "request.cancel" {
@@ -430,14 +508,13 @@ impl Client {
                 admitted.insert(id.clone());
             }
             self.controls_waiting.fetch_add(1, Ordering::Release);
-            if self
-                .controls
-                .try_send(Request {
-                    id: id.clone(),
-                    control,
-                })
-                .is_err()
-            {
+            if let Err(error) = self.controls.try_send(QueuedControl::new(Request {
+                id: id.clone(),
+                control,
+            })) {
+                let (mpsc::TrySendError::Full(queued) | mpsc::TrySendError::Disconnected(queued)) =
+                    error;
+                queued.finish(crate::event_trace::Outcome::InputDropped);
                 self.controls_waiting.fetch_sub(1, Ordering::Release);
                 self.admitted.lock().unwrap().remove(&id);
                 return if id.is_empty() {
@@ -446,7 +523,8 @@ impl Client {
                     self.error(&json!(id), -32003, "controller command queue full")
                 };
             }
-            crate::wake::request();
+            crate::event_trace::flush();
+            crate::wake::signal_only();
             return Ok(());
         }
         let id = message["id"].as_str().ok_or("missing response ID")?;
@@ -455,12 +533,13 @@ impl Client {
         {
             return Err("invalid response envelope".into());
         }
-        if let Some(sender) = self.pending.lock().unwrap().remove(id) {
+        let pending = self.pending.lock().unwrap().remove(id);
+        if let Some(pending) = pending {
             let result = message.get("error").map_or_else(
                 || Ok(message["result"].clone()),
                 |error| Err(error.to_string()),
             );
-            let _ = sender.try_send(result);
+            pending.publish(result);
         }
         Ok(())
     }
@@ -509,7 +588,7 @@ impl Client {
             if pending.len() >= maximum {
                 return Err(io::Error::other("too many pending requests"));
             }
-            pending.insert(id.clone(), send);
+            pending.insert(id.clone(), PendingReply::new(send));
         }
         let result = (|| {
             self.send(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
@@ -966,6 +1045,95 @@ mod tests {
     }
 
     #[test]
+    fn queued_control_retains_its_own_context_without_allocating_on_transfer() {
+        let initiating = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let handler = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let queued = QueuedControl {
+            request: Request {
+                id: "controller:one".to_owned(),
+                control: Control::Snapshot,
+            },
+            context: Some(initiating),
+            started: Instant::now(),
+        };
+        let (send, receive) = mpsc::sync_channel(1);
+        let _handler = crate::event_trace::context_guard(handler);
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            assert!(send.try_send(queued).is_ok());
+            let queued = receive.try_recv().unwrap();
+            assert_eq!(queued.context, Some(initiating));
+            {
+                let _context = queued.context.map(crate::event_trace::context_guard);
+                assert_eq!(crate::event_trace::current(), Some(initiating));
+            }
+            assert_eq!(crate::event_trace::current(), Some(handler));
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn suppressed_control_admission_keeps_no_trace_context() {
+        let request = Request {
+            id: String::new(),
+            control: Control::Snapshot,
+        };
+        let _suppression = crate::event_trace::suppress();
+        let (queued, allocations) =
+            crate::alloc_count::count_allocations(|| QueuedControl::new(request));
+        assert!(queued.context.is_none());
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn reply_ticket_retains_initiating_context_and_restores_pump_context() {
+        let initiating = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let pump = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let (send, receive) = mpsc::sync_channel(1);
+        let ticket = {
+            let _context = crate::event_trace::context_guard(initiating);
+            PendingReply::new(send)
+        };
+        assert_eq!(ticket.context, Some(initiating));
+        let _pump = crate::event_trace::context_guard(pump);
+        ticket.publish(Ok(json!(7)));
+        assert_eq!(receive.try_recv().unwrap().unwrap(), json!(7));
+        assert_eq!(crate::event_trace::current(), Some(pump));
+    }
+
+    #[test]
+    fn warmed_reply_context_capture_and_publication_allocate_nothing() {
+        let (send, receive) = mpsc::sync_channel(1);
+        send.try_send(Ok(Value::Null)).unwrap();
+        receive.try_recv().unwrap().unwrap();
+        let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let _context = crate::event_trace::context_guard(context);
+        let ticket = PendingReply::new(send.clone());
+        ticket.publish(Ok(Value::Null));
+        receive.try_recv().unwrap().unwrap();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                PendingReply::new(send.clone()).publish(Ok(Value::Null));
+                receive.try_recv().unwrap().unwrap();
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn suppressed_reply_ticket_cannot_trace_collector_descendants() {
+        let (send, receive) = mpsc::sync_channel(1);
+        let ticket = {
+            let _suppressed = crate::event_trace::suppress();
+            PendingReply::new(send)
+        };
+        assert!(ticket.suppressed);
+        assert_eq!(ticket.context, None);
+        ticket.publish(Ok(Value::Null));
+        assert_eq!(receive.try_recv().unwrap().unwrap(), Value::Null);
+        assert!(!crate::event_trace::is_suppressed());
+    }
+
+    #[test]
     fn initial_resource_resolves_and_reads_without_rpc_with_live_authority() {
         let (connection, mut controller) = connection_with_initial(Some(launch_resource()));
         let client = connection.client.clone();
@@ -1306,7 +1474,7 @@ mod tests {
                 .client
                 .message(json!({"jsonrpc":"2.0","id":id,"method":"session.snapshot"}))
                 .unwrap();
-            assert_eq!(connection.client.take().unwrap().id, id);
+            assert_eq!(connection.client.take().unwrap().request.id, id);
         }
         connection
             .client

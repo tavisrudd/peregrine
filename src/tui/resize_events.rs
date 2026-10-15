@@ -2,7 +2,10 @@
 //! consume only the latest size from each ready batch, and the size checks
 //! that turn a terminal size the loop missed into a resize event.
 
-use super::ScreenSize;
+use super::{
+    interaction_input::InputEvent, interaction_statistics::Outcome, interaction_timing::Tracker,
+    ScreenSize,
+};
 use crossterm::event::Event;
 use std::{
     io,
@@ -10,7 +13,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const MAX_READY_EVENTS: usize = 256;
@@ -126,41 +129,69 @@ pub(super) struct ResizeBatch {
 pub(super) fn coalesce_ready_resizes(
     width: u16,
     height: u16,
-    deferred: &mut Option<Event>,
+    deferred: &mut Option<InputEvent>,
+    tracker: &mut Tracker,
 ) -> io::Result<ResizeBatch> {
-    coalesce_with(width, height, deferred, || {
+    coalesce_observed_with(width, height, deferred, tracker, || {
         if super::key_input::poll(Duration::ZERO)? {
-            super::key_input::read().map(Some)
+            super::key_input::read_observed().map(Some)
         } else {
             Ok(None)
         }
     })
 }
 
-fn coalesce_with(
+fn coalesce_observed_with(
     mut width: u16,
     mut height: u16,
-    deferred: &mut Option<Event>,
-    mut next_ready: impl FnMut() -> io::Result<Option<Event>>,
+    deferred: &mut Option<InputEvent>,
+    tracker: &mut Tracker,
+    mut next_ready: impl FnMut() -> io::Result<Option<InputEvent>>,
 ) -> io::Result<ResizeBatch> {
     if deferred.is_some() {
         return Ok(ResizeBatch { width, height });
     }
     for _ in 0..MAX_READY_EVENTS {
-        match next_ready()? {
-            Some(Event::Resize(next_width, next_height)) => {
-                width = next_width;
-                height = next_height;
+        let Some(next) = next_ready()? else { break };
+        tracker.observe(&next);
+        match &next.event {
+            Event::Resize(next_width, next_height) => {
+                if crate::wake::is_wake(&next.event, width as usize, height as usize) {
+                    tracker.forget_input(&next);
+                    continue;
+                }
+                width = *next_width;
+                height = *next_height;
+                tracker.absorb(next, Instant::now());
             }
-            Some(other) if super::ignored_input(&other) => {}
-            Some(other) => {
-                *deferred = Some(other);
+            other if super::ignored_input(other) => {
+                tracker.discard(next, Outcome::NoChange, Instant::now())
+            }
+            _ => {
+                *deferred = Some(next);
                 break;
             }
-            None => break,
         }
     }
     Ok(ResizeBatch { width, height })
+}
+
+/// Raw fixtures exercise the same drain implementation with explicit synthetic
+/// provenance; production never strips stamps when queueing an unmatched input.
+#[cfg(test)]
+fn coalesce_with(
+    width: u16,
+    height: u16,
+    deferred: &mut Option<Event>,
+    tracker: &mut Tracker,
+    mut next_ready: impl FnMut() -> io::Result<Option<Event>>,
+) -> io::Result<ResizeBatch> {
+    let mut observed = deferred.take().map(InputEvent::synthetic);
+    let result = coalesce_observed_with(width, height, &mut observed, tracker, || {
+        next_ready().map(|event| event.map(InputEvent::synthetic))
+    });
+    *deferred = observed.map(|observed| observed.event);
+    result
 }
 
 #[cfg(test)]
@@ -258,18 +289,72 @@ mod tests {
     }
 
     #[test]
+    fn observed_resize_drain_accounts_for_followers_and_retains_unmatched_ingress() {
+        use super::super::interaction_input::Stamp;
+        let started = Instant::now();
+        let observed = |id, event| {
+            let kind = match event {
+                Event::Resize(..) => super::super::interaction_statistics::Kind::Resize,
+                _ => super::super::interaction_statistics::Kind::Key,
+            };
+            InputEvent::with_stamp(event, Some(Stamp { id, kind, started }))
+        };
+        let mut tracker = Tracker::default();
+        tracker.enter(observed(1, Event::Resize(80, 20)), started);
+        let mut queued = VecDeque::from([
+            observed(2, Event::Resize(82, 24)),
+            observed(3, Event::Resize(84, 26)),
+            observed(
+                4,
+                Event::Key(KeyEvent::new_with_kind(
+                    KeyCode::Null,
+                    KeyModifiers::NONE,
+                    KeyEventKind::Release,
+                )),
+            ),
+            observed(
+                5,
+                Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+            ),
+        ]);
+        let mut deferred = None;
+        let batch = coalesce_observed_with(80, 20, &mut deferred, &mut tracker, || {
+            Ok(queued.pop_front())
+        })
+        .unwrap();
+        assert_eq!((batch.width, batch.height), (84, 26));
+        let retained = deferred.take().unwrap();
+        assert_eq!(
+            retained.stamp.unwrap(),
+            Stamp {
+                id: 5,
+                kind: super::super::interaction_statistics::Kind::Key,
+                started
+            }
+        );
+        assert_eq!(tracker.statistics.snapshot(80).version, 3);
+        tracker.complete(Instant::now(), true);
+        assert_eq!(tracker.statistics.snapshot(80).version, 4);
+    }
+
+    #[test]
     fn keeps_latest_ready_size_and_preserves_first_nonresize_input() {
+        let mut tracker = Tracker::default();
         let key = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
         let mut queued =
             VecDeque::from([Event::Resize(82, 24), Event::Resize(84, 26), key.clone()]);
         let mut deferred = None;
-        let batch = coalesce_with(80, 20, &mut deferred, || Ok(queued.pop_front())).unwrap();
+        let batch = coalesce_with(80, 20, &mut deferred, &mut tracker, || {
+            Ok(queued.pop_front())
+        })
+        .unwrap();
         assert_eq!((batch.width, batch.height), (84, 26));
         assert_eq!(deferred, Some(key));
     }
 
     #[test]
     fn resize_replay_runs_before_later_terminal_events() {
+        let mut tracker = Tracker::default();
         let held = Event::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
         let later = Event::Key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
         let last = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
@@ -277,11 +362,16 @@ mod tests {
             resize_on_size_change(held.clone(), true, SCREEN, || Ok((54, 20)));
         assert_eq!(resize, Event::Resize(54, 20));
         let mut queued = VecDeque::from([Event::Resize(82, 24), later.clone(), last.clone()]);
-        let batch =
-            coalesce_with(54, 20, &mut deferred, || panic!("polled ahead of replay")).unwrap();
+        let batch = coalesce_with(54, 20, &mut deferred, &mut tracker, || {
+            panic!("polled ahead of replay")
+        })
+        .unwrap();
         assert_eq!((batch.width, batch.height), (54, 20));
         assert_eq!(deferred.take(), Some(held));
-        let batch = coalesce_with(54, 20, &mut deferred, || Ok(queued.pop_front())).unwrap();
+        let batch = coalesce_with(54, 20, &mut deferred, &mut tracker, || {
+            Ok(queued.pop_front())
+        })
+        .unwrap();
         assert_eq!((batch.width, batch.height), (82, 24));
         assert_eq!(deferred.take(), Some(later));
         assert_eq!(queued.pop_front(), Some(last));
@@ -290,14 +380,18 @@ mod tests {
 
     #[test]
     fn resize_replay_guard_and_ready_drain_do_not_allocate() {
+        let mut tracker = Tracker::default();
         let key = Event::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
         let mut deferred = Some(key.clone());
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                coalesce_with(54, 20, &mut deferred, || panic!("polled ahead of replay")).unwrap();
+                coalesce_with(54, 20, &mut deferred, &mut tracker, || {
+                    panic!("polled ahead of replay")
+                })
+                .unwrap();
                 deferred.take();
                 let mut queued = [Event::Resize(100, 30), key.clone()].into_iter();
-                coalesce_with(54, 20, &mut deferred, || Ok(queued.next())).unwrap();
+                coalesce_with(54, 20, &mut deferred, &mut tracker, || Ok(queued.next())).unwrap();
             }
         });
         assert_eq!(allocations, 0);
@@ -305,6 +399,7 @@ mod tests {
 
     #[test]
     fn key_releases_between_resizes_do_not_end_the_batch() {
+        let mut tracker = Tracker::default();
         let release = Event::Key(KeyEvent::new_with_kind(
             KeyCode::Char('q'),
             KeyModifiers::NONE,
@@ -312,20 +407,27 @@ mod tests {
         ));
         let mut queued = VecDeque::from([release, Event::Resize(90, 30)]);
         let mut deferred = None;
-        let batch = coalesce_with(80, 20, &mut deferred, || Ok(queued.pop_front())).unwrap();
+        let batch = coalesce_with(80, 20, &mut deferred, &mut tracker, || {
+            Ok(queued.pop_front())
+        })
+        .unwrap();
         assert_eq!((batch.width, batch.height), (90, 30));
         assert!(deferred.is_none());
     }
 
     #[test]
     fn bounded_drain_does_not_wait_for_future_events() {
+        let mut tracker = Tracker::default();
         let mut queued = VecDeque::from(vec![Event::Resize(81, 21); MAX_READY_EVENTS + 1]);
         let mut deferred = None;
-        let batch = coalesce_with(80, 20, &mut deferred, || Ok(queued.pop_front())).unwrap();
+        let batch = coalesce_with(80, 20, &mut deferred, &mut tracker, || {
+            Ok(queued.pop_front())
+        })
+        .unwrap();
         assert_eq!((batch.width, batch.height), (81, 21));
         assert_eq!(queued.len(), 1);
         assert!(deferred.is_none());
-        let empty = coalesce_with(80, 20, &mut deferred, || Ok(None)).unwrap();
+        let empty = coalesce_with(80, 20, &mut deferred, &mut tracker, || Ok(None)).unwrap();
         assert_eq!((empty.width, empty.height), (80, 20));
     }
 }

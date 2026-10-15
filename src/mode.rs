@@ -977,6 +977,8 @@ pub(crate) struct SessionData<'a> {
     pub(crate) navigation: Option<&'a std::sync::Arc<crate::resource::NavigationContext>>,
     /// The session's messages, which `*log*` shows.
     pub(crate) log: &'a crate::tui::message_log::MessageLog,
+    /// An explicitly captured statistics snapshot; live recording never changes it.
+    pub(crate) interaction_statistics: Option<(u64, &'a crate::document::Projection<'static>)>,
     /// The session's key bindings, which `*help*` lists.
     pub(crate) keymap: &'a crate::tui::keymap::Keymap,
     /// The major mode of the buffer on screen when the data is gathered:
@@ -994,6 +996,7 @@ impl<'a> SessionData<'a> {
         Self {
             navigation: None,
             log,
+            interaction_statistics: None,
             keymap: KEYMAP.get_or_init(crate::tui::keymap::Keymap::document_defaults),
             mode: &FUNDAMENTAL_MODE,
         }
@@ -1052,6 +1055,35 @@ pub(crate) struct LoadedText {
 struct SpecialBuffer;
 struct LauncherBuffer;
 struct CommitBuffer;
+struct InteractionStatsBuffer;
+
+impl Special for InteractionStatsBuffer {
+    fn buffer_name(&self, _path: &Path) -> Option<String> {
+        Some("*interaction-stats*".to_owned())
+    }
+
+    fn generator(&self) -> Option<&dyn Generator> {
+        Some(self)
+    }
+}
+
+impl Generator for InteractionStatsBuffer {
+    fn version(&self, session: &SessionData) -> u64 {
+        session
+            .interaction_statistics
+            .map_or(0, |(version, _)| version)
+    }
+
+    fn generate(&self, session: &SessionData) -> crate::document::Projection<'static> {
+        session.interaction_statistics.map_or_else(
+            || crate::document::Projection::generated(
+                "* Interaction statistics\nNo snapshot captured. Run M-x interaction-stats to capture one.\n".to_owned(),
+                Vec::new(),
+            ),
+            |(_, projection)| projection.clone(),
+        )
+    }
+}
 
 impl Special for SpecialBuffer {}
 
@@ -1503,6 +1535,21 @@ pub(crate) static HELP_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+/// Explicitly refreshed, frozen interaction statistics rendered as ordinary Org.
+pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
+    name: Name::core("interaction-stats-mode"),
+    label: "Interaction statistics",
+    parent: Some(&ORG_MODE),
+    keys: &[
+        ("g", Command::InteractionStats),
+        ("d", Command::DumpInteractionStats),
+        ("ESC", Command::KillBuffer),
+        ("C-g", Command::KillBuffer),
+    ],
+    special: Some(&InteractionStatsBuffer),
+    ..MajorMode::BASE
+};
+
 /// `*files*`: the inert CLI shell replaced by the directory entry launcher.
 pub(crate) static FILES_MODE: MajorMode = MajorMode {
     name: Name::core("files-mode"),
@@ -1638,6 +1685,7 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &SPECIAL_MODE,
     &LOG_MODE,
     &HELP_MODE,
+    &INTERACTION_STATS_MODE,
     &FILES_MODE,
     &DIRECTORY_MODE,
     &GIT_SHOW_MODE,
@@ -1655,6 +1703,9 @@ pub(crate) const LOG_PATH: &str = "*log*.org";
 
 /// The virtual path of the `*help*` buffer.
 pub(crate) const HELP_PATH: &str = "*help*.org";
+
+/// The virtual path of the frozen interaction statistics buffer.
+pub(crate) const INTERACTION_STATS_PATH: &str = "*interaction-stats*.org";
 
 /// The file name of the directory launcher's buffer, in the directory it
 /// lists.
@@ -1677,6 +1728,10 @@ enum Pattern {
 static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Path(LOG_PATH), &LOG_MODE),
     (Pattern::Path(HELP_PATH), &HELP_MODE),
+    (
+        Pattern::Path(INTERACTION_STATS_PATH),
+        &INTERACTION_STATS_MODE,
+    ),
     #[cfg(test)]
     (Pattern::Path(TALLY_PATH), &TALLY_MODE),
     (Pattern::Name(LAUNCHER_NAME), &FILES_MODE),
@@ -2105,6 +2160,7 @@ mod tests {
             ("flake.nix", &FUNDAMENTAL_MODE),
             (LOG_PATH, &LOG_MODE),
             (HELP_PATH, &HELP_MODE),
+            (INTERACTION_STATS_PATH, &INTERACTION_STATS_MODE),
             ("/tmp/dir/*files*.org", &FILES_MODE),
             ("/repo/.git/org-view-commit/abc1234", &GIT_SHOW_MODE),
         ] {
@@ -2260,6 +2316,47 @@ mod tests {
                 "core/fundamental-mode"
             ]
         );
+    }
+
+    #[test]
+    fn interaction_statistics_generator_uses_only_the_captured_snapshot() {
+        use crate::tui::interaction_statistics::{Kind, Outcome, Statistics};
+        let log = crate::tui::message_log::MessageLog::default();
+        let mut session = SessionData::with_log(&log);
+        let generator = INTERACTION_STATS_MODE.generator().unwrap();
+        assert_eq!(generator.version(&session), 0);
+        assert!(generator
+            .generate(&session)
+            .contains("No snapshot captured"));
+        let mut statistics = Statistics::default();
+        statistics.record(
+            Kind::Key,
+            Outcome::Presented,
+            std::time::Duration::from_millis(5),
+        );
+        let snapshot = statistics.snapshot(54);
+        session.interaction_statistics = Some((snapshot.version, &snapshot.projection));
+        let frozen = generator.generate(&session);
+        assert_eq!(generator.version(&session), 1);
+        statistics.record(
+            Kind::Wheel,
+            Outcome::Cancelled,
+            std::time::Duration::from_millis(8),
+        );
+        assert_eq!(generator.version(&session), 1);
+        assert_eq!(&*generator.generate(&session), &*frozen);
+        let refreshed = statistics.snapshot(54);
+        session.interaction_statistics = Some((refreshed.version, &refreshed.projection));
+        assert_eq!(generator.version(&session), 2);
+        assert_ne!(&*generator.generate(&session), &*frozen);
+        assert_eq!(
+            INTERACTION_STATS_MODE
+                .buffer_name(Path::new(INTERACTION_STATS_PATH))
+                .as_deref(),
+            Some("*interaction-stats*")
+        );
+        assert!(INTERACTION_STATS_MODE.derives_from(&ORG_MODE));
+        assert!(!generator.opens_at_end());
     }
 
     #[test]

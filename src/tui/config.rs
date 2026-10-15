@@ -1,7 +1,7 @@
 //! `config.toml` in the configuration directory, read once at start-up:
 //! the `[log]` table (the disk log, see [`super::disk_log`]) and the
 //! `[windows]` table (the window minimum width), `[source]` wrapping, and
-//! `[display]` frame pacing. A missing file is no
+//! `[display]` frame pacing and `[telemetry]` in-memory capacities. A missing file is no
 //! problem and leaves every default; each problem found is reported once in
 //! `*log*` and its setting keeps the default.
 
@@ -12,6 +12,29 @@ const LOG_TABLE: &str = "log";
 const WINDOWS_TABLE: &str = "windows";
 const DISPLAY_TABLE: &str = "display";
 const SOURCE_TABLE: &str = "source";
+const TELEMETRY_TABLE: &str = "telemetry";
+
+/// Validated startup bounds for fixed capture and background-owned retention.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Telemetry {
+    pub(super) capture_capacity: usize,
+    pub(super) queued_batches: usize,
+    pub(super) span_capacity: usize,
+    pub(super) recent_capacity: usize,
+}
+impl Telemetry {
+    pub(super) const DEFAULT: Self = Self {
+        capture_capacity: crate::event_trace::DEFAULT_CAPTURE_CAPACITY,
+        queued_batches: crate::event_trace::DEFAULT_QUEUED_BATCHES,
+        span_capacity: 8192,
+        recent_capacity: 4096,
+    };
+}
+impl Default for Telemetry {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
 
 /// What `config.toml` says.
 #[derive(Debug, PartialEq)]
@@ -24,6 +47,8 @@ pub(super) struct Config {
     pub(super) windows_min_width: usize,
     /// The default inherited by source buffers without a local override.
     pub(super) source_line_wrap_style: super::line_wrap::Style,
+    /// In-memory trace capture and retention limits, resolved once.
+    pub(super) telemetry: Telemetry,
     /// Problems found reading the file, for `*log*`.
     pub(super) problems: Vec<String>,
 }
@@ -35,6 +60,7 @@ impl Default for Config {
             frame_rate: None,
             windows_min_width: DEFAULT_MIN_WINDOW_COLUMNS,
             source_line_wrap_style: super::line_wrap::Style::default(),
+            telemetry: Telemetry::default(),
             problems: Vec::new(),
         }
     }
@@ -67,7 +93,7 @@ pub(super) fn load() -> Config {
 }
 
 /// `$XDG_STATE_HOME/org-view` or `~/.local/state/org-view`.
-fn state_dir() -> Option<PathBuf> {
+pub(super) fn state_dir() -> Option<PathBuf> {
     let state = std::env::var_os("XDG_STATE_HOME")
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
@@ -91,12 +117,12 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
         let Some(section) = value.as_table() else {
             if matches!(
                 key.as_str(),
-                LOG_TABLE | WINDOWS_TABLE | SOURCE_TABLE | DISPLAY_TABLE
+                LOG_TABLE | WINDOWS_TABLE | SOURCE_TABLE | DISPLAY_TABLE | TELEMETRY_TABLE
             ) {
                 config.problems.push(format!("{key}: expected a table"));
             } else {
                 config.problems.push(format!(
-                    "{key}: unknown table (expected log, windows, source or display)"
+                    "{key}: unknown table (expected log, windows, source, display or telemetry)"
                 ));
             }
             continue;
@@ -106,8 +132,9 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
             WINDOWS_TABLE => parse_windows(section, &mut config),
             DISPLAY_TABLE => parse_display(section, &mut config),
             SOURCE_TABLE => parse_source(section, &mut config),
+            TELEMETRY_TABLE => parse_telemetry(section, &mut config),
             _ => config.problems.push(format!(
-                "{key}: unknown table (expected log, windows, source or display)"
+                "{key}: unknown table (expected log, windows, source, display or telemetry)"
             )),
         }
     }
@@ -199,9 +226,90 @@ fn parse_source(source: &toml::Table, config: &mut Config) {
     }
 }
 
+/// Invalid bounds retain only that setting's startup default.
+fn parse_telemetry(table: &toml::Table, config: &mut Config) {
+    for (key, value) in table {
+        let (setting, minimum, maximum) = match key.as_str() {
+            "capture-capacity" => (
+                &mut config.telemetry.capture_capacity,
+                crate::event_trace::MIN_CAPTURE_CAPACITY,
+                crate::event_trace::RECORDS_PER_BATCH,
+            ),
+            "queued-batches" => (
+                &mut config.telemetry.queued_batches,
+                1,
+                crate::event_trace::MAX_QUEUED_BATCHES,
+            ),
+            "span-capacity" => (&mut config.telemetry.span_capacity, 256, 262_144),
+            "recent-capacity" => (&mut config.telemetry.recent_capacity, 64, 65_536),
+            _ => {
+                config.problems.push(format!("telemetry.{key}: unknown key (expected capture-capacity, queued-batches, span-capacity or recent-capacity)"));
+                continue;
+            }
+        };
+        match value
+            .as_integer()
+            .and_then(|value| usize::try_from(value).ok())
+            .filter(|value| (minimum..=maximum).contains(value))
+        {
+            Some(value) => *setting = value,
+            None => config.problems.push(format!(
+                "telemetry.{key}: expected a whole number from {minimum} to {maximum}"
+            )),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn telemetry_settings_accept_bounds_and_reject_each_invalid_value() {
+        assert_eq!(parse("", None).telemetry, Telemetry::default());
+        for (capture, queued, span, recent) in [(32, 1, 256, 64), (256, 1024, 262_144, 65_536)] {
+            let config = parse(&format!("[telemetry]\ncapture-capacity={capture}\nqueued-batches={queued}\nspan-capacity={span}\nrecent-capacity={recent}"), None);
+            assert!(config.problems.is_empty());
+            assert_eq!(
+                config.telemetry,
+                Telemetry {
+                    capture_capacity: capture,
+                    queued_batches: queued,
+                    span_capacity: span,
+                    recent_capacity: recent
+                }
+            );
+        }
+        for (key, minimum, maximum) in [
+            ("capture-capacity", 32, 256),
+            ("queued-batches", 1, 1024),
+            ("span-capacity", 256, 262_144),
+            ("recent-capacity", 64, 65_536),
+        ] {
+            for value in [
+                "-1".to_owned(),
+                (minimum - 1).to_string(),
+                (maximum + 1).to_string(),
+                "true".to_owned(),
+                "1.5".to_owned(),
+                "'64'".to_owned(),
+                "[]".to_owned(),
+            ] {
+                let config = parse(&format!("[telemetry]\n{key}={value}"), None);
+                assert_eq!(config.telemetry, Telemetry::default());
+                assert_eq!(config.problems.len(), 1);
+            }
+        }
+        assert_eq!(parse("[telemetry]\nunknown=64", None).problems.len(), 1);
+        assert_eq!(parse("telemetry=64", None).problems.len(), 1);
+        let mixed = parse("[telemetry]\ncapture-capacity=1\nrecent-capacity=64", None);
+        assert_eq!(
+            mixed.telemetry.capture_capacity,
+            Telemetry::default().capture_capacity
+        );
+        assert_eq!(mixed.telemetry.recent_capacity, 64);
+        assert_eq!(mixed.problems.len(), 1);
+    }
 
     #[test]
     fn display_frame_rate_accepts_only_supported_integers() {

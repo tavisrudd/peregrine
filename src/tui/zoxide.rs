@@ -300,6 +300,13 @@ impl Menu {
     pub(super) fn waiting(&self) -> bool {
         self.validation.is_some() || self.entries.waiting()
     }
+    /// Selection work, excluding progressive entry discovery and idle metadata.
+    pub(super) fn interaction_pending(&self) -> bool {
+        self.validation.is_some() || self.entries.interaction_pending()
+    }
+    pub(super) fn interaction_task_pending(&self) -> bool {
+        self.validation.is_some() || self.entries.interaction_task_pending()
+    }
     pub(super) fn error(&self) -> Option<&str> {
         self.validation_error
             .as_deref()

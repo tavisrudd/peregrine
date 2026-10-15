@@ -1,0 +1,948 @@
+//! Background-owned trace aggregation and explicitly requested frozen reports.
+//! The UI only publishes bounded trace batches and requests; it never formats charts.
+use super::interaction_statistics::{Kind, Outcome, Snapshot, Statistics};
+use crate::event_trace::{self, Context, Origin, Reader, Record};
+use crate::worker::{WorkerJob, WorkerPermit};
+use serde_json::{json, Value};
+use std::collections::{HashMap, VecDeque};
+use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+#[cfg(test)]
+const TRACE_CAPACITY: usize = super::config::Telemetry::DEFAULT.span_capacity;
+const MATCH_CAPACITY: usize = 512;
+const CANCEL_POLL: Duration = Duration::from_millis(100);
+
+pub(super) enum Reply {
+    Snapshot(Snapshot),
+    Dump(String),
+    Error(String),
+}
+
+enum RequestKind {
+    Snapshot(usize),
+    Dump,
+}
+
+struct Request {
+    kind: RequestKind,
+    context: Option<Context>,
+}
+
+struct Service {
+    request: SyncSender<Request>,
+    reply: Receiver<Reply>,
+    job: WorkerJob<()>,
+}
+
+/// Disabled fixtures own no worker. Production installs exactly one trace reader.
+#[derive(Default)]
+pub(super) struct Collector {
+    service: Option<Service>,
+    pending: bool,
+}
+
+impl Collector {
+    pub(super) fn start(reader: Reader, settings: super::config::Telemetry) -> Self {
+        let (request, receive_request) = mpsc::sync_channel(1);
+        let (send_reply, reply) = mpsc::sync_channel(1);
+        // The collector must neither create its own worker event nor trace its
+        // aggregation, which would recursively generate more collector work.
+        let _suppressed = event_trace::suppress();
+        let job = WorkerJob::spawn_service("Interaction trace collector", move |permit| {
+            let _suppressed = event_trace::suppress();
+            collect(reader, receive_request, send_reply, settings, permit)
+        });
+        Self {
+            service: Some(Service {
+                request,
+                reply,
+                job,
+            }),
+            pending: false,
+        }
+    }
+
+    pub(super) fn capture(&mut self, width: usize) -> bool {
+        self.request(RequestKind::Snapshot(width))
+    }
+
+    pub(super) fn dump(&mut self) -> bool {
+        self.request(RequestKind::Dump)
+    }
+
+    fn request(&mut self, kind: RequestKind) -> bool {
+        if self.pending {
+            return false;
+        }
+        let Some(service) = self.service.as_ref() else {
+            return false;
+        };
+        let request = Request {
+            kind,
+            context: event_trace::current(),
+        };
+        self.pending = service.request.try_send(request).is_ok();
+        if self.pending {
+            event_trace::notify_collector();
+        }
+        self.pending
+    }
+
+    pub(super) fn waiting(&self) -> bool {
+        self.pending
+    }
+
+    pub(super) fn poll(&mut self) -> Option<Reply> {
+        let service = self.service.as_ref()?;
+        match service.reply.try_recv() {
+            Ok(reply) => {
+                self.pending = false;
+                Some(reply)
+            }
+            Err(TryRecvError::Empty) => {
+                if let Some(result) = service.job.poll() {
+                    let was_pending = std::mem::take(&mut self.pending);
+                    if was_pending {
+                        return Some(Reply::Error(result.err().unwrap_or_else(|| {
+                            "Interaction trace collector stopped".to_owned()
+                        })));
+                    }
+                }
+                None
+            }
+            Err(TryRecvError::Disconnected) => std::mem::take(&mut self.pending)
+                .then(|| Reply::Error("Interaction trace collector stopped".to_owned())),
+        }
+    }
+}
+
+struct Aggregate {
+    settings: super::config::Telemetry,
+    statistics: Statistics,
+    trace: VecDeque<Record>,
+    trace_capacity: usize,
+    records: u64,
+    retained_total: u64,
+    starts: HashMap<event_trace::EventId, Instant>,
+    start_order: VecDeque<event_trace::EventId>,
+    pending_ends: HashMap<event_trace::EventId, Record>,
+    end_order: VecDeque<event_trace::EventId>,
+    starts_evicted: u64,
+    ends_evicted: u64,
+}
+
+impl Default for Aggregate {
+    fn default() -> Self {
+        Self::with_settings(super::config::Telemetry::default())
+    }
+}
+
+impl Aggregate {
+    fn with_settings(settings: super::config::Telemetry) -> Self {
+        assert!(settings.span_capacity > 0, "trace retention is nonempty");
+        Self {
+            settings,
+            statistics: Statistics::with_capacity(settings.recent_capacity),
+            trace: VecDeque::with_capacity(settings.span_capacity),
+            trace_capacity: settings.span_capacity,
+            records: 0,
+            retained_total: 0,
+            starts: HashMap::with_capacity(MATCH_CAPACITY),
+            start_order: VecDeque::with_capacity(MATCH_CAPACITY),
+            pending_ends: HashMap::with_capacity(MATCH_CAPACITY),
+            end_order: VecDeque::with_capacity(MATCH_CAPACITY),
+            starts_evicted: 0,
+            ends_evicted: 0,
+        }
+    }
+
+    fn record(&mut self, record: Record) {
+        self.records = self.records.saturating_add(1);
+        match record {
+            Record::EventStarted { id, at, .. } => {
+                self.push_trace(record);
+                if let Some(end) = self.pending_ends.remove(&id) {
+                    self.complete(end, at);
+                } else if let Some(start) = self.starts.get_mut(&id) {
+                    *start = (*start).min(at);
+                } else {
+                    if self.start_order.len() == MATCH_CAPACITY {
+                        // Completed IDs are tombstones, not outstanding starts.
+                        // Compact only at the fixed bound on the collector thread.
+                        let starts = &self.starts;
+                        self.start_order.retain(|id| starts.contains_key(id));
+                    }
+                    if self.start_order.len() == MATCH_CAPACITY {
+                        if let Some(old) = self.start_order.pop_front() {
+                            if self.starts.remove(&old).is_some() {
+                                self.starts_evicted = self.starts_evicted.saturating_add(1);
+                            }
+                        }
+                    }
+                    self.start_order.push_back(id);
+                    self.starts.insert(id, at);
+                }
+            }
+            Record::EventEnded { id, .. } => {
+                if let Some(start) = self.starts.remove(&id) {
+                    self.complete(record, start);
+                } else {
+                    if self.end_order.len() == MATCH_CAPACITY {
+                        let ends = &self.pending_ends;
+                        self.end_order.retain(|id| ends.contains_key(id));
+                    }
+                    if self.end_order.len() == MATCH_CAPACITY {
+                        if let Some(old) = self.end_order.pop_front() {
+                            if self.pending_ends.remove(&old).is_some() {
+                                self.ends_evicted = self.ends_evicted.saturating_add(1);
+                            }
+                        }
+                    }
+                    self.end_order.push_back(id);
+                    self.pending_ends.insert(id, record);
+                }
+            }
+            _ => self.push_trace(record),
+        }
+    }
+
+    fn complete(&mut self, mut record: Record, start: Instant) {
+        if let Record::EventEnded {
+            origin,
+            outcome,
+            started,
+            ended,
+            first_response,
+            ..
+        } = &mut record
+        {
+            *started = start;
+            self.statistics.record_with_feedback(
+                kind(*origin),
+                outcome_kind(*outcome),
+                ended.saturating_duration_since(start),
+                first_response.map(|at| at.saturating_duration_since(start)),
+            );
+        }
+        self.push_trace(record);
+    }
+
+    fn push_trace(&mut self, record: Record) {
+        if self.trace.len() == self.trace_capacity {
+            self.trace.pop_front();
+        }
+        self.trace.push_back(record);
+        self.retained_total = self.retained_total.saturating_add(1);
+    }
+
+    fn dump(
+        &self,
+        epoch: Instant,
+        unix_epoch: SystemTime,
+        dropped: u64,
+        permit: &WorkerPermit,
+    ) -> Result<String, String> {
+        let mut output: Value = serde_json::from_str(&self.statistics.dump_json())
+            .map_err(|error| error.to_string())?;
+        output["memory_budget"] = json!({
+            "record_bytes": event_trace::RECORD_BYTES,
+            "batch_bytes": event_trace::BATCH_BYTES,
+            "capture_per_thread": {
+                "effective_record_capacity": self.settings.capture_capacity,
+                "fixed_record_capacity": event_trace::RECORDS_PER_BATCH,
+                "fixed_batch_bytes": event_trace::BATCH_BYTES,
+            },
+            "queued_batches": {
+                "configured_capacity": self.settings.queued_batches,
+                "payload_budget_bytes": self.settings.queued_batches * event_trace::BATCH_BYTES,
+            },
+            "retained_trace": {
+                "configured_record_capacity": self.trace_capacity,
+                "allocated_record_capacity": self.trace.capacity(),
+                "configured_payload_bytes": self.trace_capacity * event_trace::RECORD_BYTES,
+                "allocated_payload_bytes": self.trace.capacity() * event_trace::RECORD_BYTES,
+            },
+            "recent_samples": self.statistics.memory_capacity_report(),
+            "scope": "platform payload sizes; capture is per participating thread; excludes allocator/channel bookkeeping, correlation maps, fixed statistics, and explicit dump serialization",
+        });
+        let mut records = Vec::with_capacity(self.trace.len());
+        for (index, record) in self.trace.iter().enumerate() {
+            if index % 256 == 0 {
+                permit.check()?;
+            }
+            records.push(record_json(*record, epoch));
+        }
+        output["trace"] = json!({
+            "time_unit": "nanoseconds since process trace installation",
+            "record_capacity": self.trace_capacity,
+            "total_records_received": self.records,
+            "old_records_evicted": self.retained_total.saturating_sub(self.trace.len() as u64),
+            "transport_records_dropped": dropped,
+            "unmatched_start_capacity": MATCH_CAPACITY,
+            "unmatched_starts_retained": self.starts.len(),
+            "unmatched_starts_evicted": self.starts_evicted,
+            "ends_missing_start_evicted": self.ends_evicted,
+            "ends_waiting_for_start": self.pending_ends.values().map(|record| match *record {
+                Record::EventEnded {id, origin, outcome, ended, first_response, ..} => json!({
+                    "event_id": id.0, "origin": kind(origin), "outcome": outcome_kind(outcome),
+                    "start_ns": null,
+                    "end_ns": ended.saturating_duration_since(epoch).as_nanos().to_string(),
+                    "first_response_ns": first_response.map(|at| at.saturating_duration_since(epoch).as_nanos().to_string()),
+                }),
+                _ => unreachable!("pending end map contains only event ends"),
+            }).collect::<Vec<_>>(),
+            "snapshot_cutoff": "bounded accepted batch prefix; concurrent publications may be included or deferred; unpublished TLS records are excluded",
+            "correlation": "event_id joins event start/end, spans and milestones; parent_span_id joins nested spans; thread_id identifies span execution",
+            "records": records,
+        });
+        output["resourceSpans"] = json!([{
+            "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "org-view"}}]},
+            "scopeSpans": [{"scope": {"name": "org-view.event_trace"},
+                "spans": self.otel_spans(epoch, unix_epoch, permit)?}],
+        }]);
+        output["trace_format"] = json!({
+            "semantics": "OpenTelemetry-compatible trace/span/event/link model; custom JSON report, not an OTLP wire envelope",
+            "incomplete_retention": "root spans without retained event ends are omitted; parents, events and links may be missing after bounded retention or transport loss",
+        });
+        permit.check()?;
+        Ok(output.to_string())
+    }
+
+    fn otel_spans(
+        &self,
+        epoch: Instant,
+        unix_epoch: SystemTime,
+        permit: &WorkerPermit,
+    ) -> Result<Vec<Value>, String> {
+        let unix_ns = |at: Instant| {
+            unix_epoch
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+                .saturating_add(at.saturating_duration_since(epoch).as_nanos())
+                .to_string()
+        };
+        let mut spans = Vec::new();
+        let mut indices = HashMap::new();
+        for (index, record) in self.trace.iter().enumerate() {
+            if index % 256 == 0 {
+                permit.check()?;
+            }
+            let (span_id, value) = match *record {
+                Record::EventEnded {
+                    id,
+                    origin,
+                    outcome,
+                    started,
+                    ended,
+                    ..
+                } => {
+                    let context = Context::root(id);
+                    let status = match outcome {
+                        event_trace::Outcome::Presented | event_trace::Outcome::NoChange => {
+                            event_trace::Status::Ok
+                        }
+                        event_trace::Outcome::Failed => event_trace::Status::Error,
+                        _ => event_trace::Status::Unset,
+                    };
+                    (
+                        context.span_id,
+                        json!({
+                            "traceId": trace_id(context), "spanId": span_id(context),
+                            "name": format!("event.{origin:?}"), "kind": "INTERNAL",
+                            "startTimeUnixNano": unix_ns(started), "endTimeUnixNano": unix_ns(ended),
+                            "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
+                                {"key": "ov.origin", "value": {"stringValue": serde_json::to_value(origin).unwrap()}},
+                                {"key": "ov.outcome", "value": {"stringValue": serde_json::to_value(outcome).unwrap()}}],
+                            "events": [], "links": [], "status": {"code": status_code(status)},
+                        }),
+                    )
+                }
+                Record::Span {
+                    id,
+                    span,
+                    trace_id,
+                    parent,
+                    phase,
+                    start,
+                    end,
+                    thread,
+                    status,
+                    ..
+                } => (
+                    span,
+                    json!({
+                        "traceId": format!("{:032x}", trace_id.0), "spanId": format!("{:016x}", span.0),
+                        "parentSpanId": parent.map(|id| format!("{:016x}", id.0)),
+                        "name": serde_json::to_value(phase).unwrap(), "kind": "INTERNAL",
+                        "startTimeUnixNano": unix_ns(start), "endTimeUnixNano": unix_ns(end),
+                        "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
+                            {"key": "thread.id", "value": {"intValue": thread.to_string()}}],
+                        "events": [], "links": [], "status": {"code": status_code(status)},
+                    }),
+                ),
+                _ => continue,
+            };
+            indices.insert(span_id, spans.len());
+            spans.push(value);
+        }
+        for (index, record) in self.trace.iter().enumerate() {
+            if index % 256 == 0 {
+                permit.check()?;
+            }
+            let (owner, collection, value) = match *record {
+                Record::Milestone { id, name, at } => (
+                    Context::root(id).span_id,
+                    "events",
+                    json!({
+                        "name": serde_json::to_value(name).unwrap(), "timeUnixNano": unix_ns(at), "attributes": [],
+                    }),
+                ),
+                Record::Link { context, target } => (
+                    context.span_id,
+                    "links",
+                    json!({
+                        "traceId": trace_id(target), "spanId": span_id(target), "attributes": [],
+                    }),
+                ),
+                Record::Attribute {
+                    context,
+                    key,
+                    value,
+                } => (
+                    context.span_id,
+                    "attributes",
+                    json!({
+                        "key": key, "value": attribute_value(value),
+                    }),
+                ),
+                _ => continue,
+            };
+            if let Some(index) = indices.get(&owner) {
+                spans[*index][collection]
+                    .as_array_mut()
+                    .expect("span collection is an array")
+                    .push(value);
+            }
+        }
+        Ok(spans)
+    }
+}
+
+fn collect(
+    mut reader: Reader,
+    requests: Receiver<Request>,
+    replies: SyncSender<Reply>,
+    settings: super::config::Telemetry,
+    permit: &WorkerPermit,
+) -> Result<(), String> {
+    let mut aggregate = Aggregate::with_settings(settings);
+    reader.set_current_thread_waker();
+    let epoch = reader.epoch();
+    let unix_epoch = reader.unix_epoch();
+    let counters = reader.counter_handle();
+    let mut snapshot_version = 0u64;
+    loop {
+        permit.check()?;
+        match requests.try_recv() {
+            Ok(request) => {
+                // The UI flushes before requesting a report. Drain a bounded
+                // accepted prefix without imposing a publication lock or fence.
+                for _ in 0..512 {
+                    permit.check()?;
+                    match reader.try_recv() {
+                        Ok(batch) => {
+                            for record in batch.records[..batch.len].iter().flatten() {
+                                aggregate.record(*record);
+                            }
+                        }
+                        Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
+                    }
+                }
+                let _context = request.context.map(event_trace::context_guard);
+                let reply = match request.kind {
+                    RequestKind::Snapshot(width) => {
+                        let mut snapshot = aggregate.statistics.snapshot(width);
+                        snapshot_version = snapshot_version.saturating_add(1);
+                        snapshot.version = snapshot_version;
+                        snapshot.projection.text.to_mut().push_str(&format!(
+                            "\n* Trace transport\nLost trace records: {}. Trace retention: {} of {} received records.\n",
+                            counters.dropped_count(), aggregate.trace.len(), aggregate.records,
+                        ));
+                        Reply::Snapshot(snapshot)
+                    }
+                    RequestKind::Dump => {
+                        match aggregate.dump(epoch, unix_epoch, counters.dropped_count(), permit) {
+                            Ok(json) => Reply::Dump(json),
+                            Err(error) => Reply::Error(error),
+                        }
+                    }
+                };
+                if replies.try_send(reply).is_err() {
+                    return Ok(());
+                }
+                crate::wake::request();
+            }
+            Err(TryRecvError::Disconnected) => return Ok(()),
+            Err(TryRecvError::Empty) => match reader.try_recv() {
+                Ok(batch) => {
+                    for record in batch.records[..batch.len].iter().flatten() {
+                        aggregate.record(*record);
+                    }
+                }
+                Err(TryRecvError::Empty) => std::thread::park_timeout(CANCEL_POLL),
+                Err(TryRecvError::Disconnected) => return Ok(()),
+            },
+        }
+    }
+}
+
+fn kind(origin: Origin) -> Kind {
+    match origin {
+        Origin::Key => Kind::Key,
+        Origin::Mouse => Kind::Mouse,
+        Origin::Wheel => Kind::Wheel,
+        Origin::Resize => Kind::Resize,
+        Origin::Focus => Kind::Focus,
+        Origin::Paste => Kind::Paste,
+        Origin::Timer => Kind::Timer,
+        Origin::File => Kind::File,
+        Origin::Socket => Kind::Socket,
+        Origin::Worker => Kind::Worker,
+    }
+}
+
+fn outcome_kind(outcome: event_trace::Outcome) -> Outcome {
+    match outcome {
+        event_trace::Outcome::Presented => Outcome::Presented,
+        event_trace::Outcome::Coalesced => Outcome::Coalesced,
+        event_trace::Outcome::Cancelled => Outcome::Cancelled,
+        event_trace::Outcome::NoChange => Outcome::NoChange,
+        event_trace::Outcome::Failed => Outcome::Failed,
+        event_trace::Outcome::Dropped => Outcome::Dropped,
+        event_trace::Outcome::InputDropped => Outcome::InputDropped,
+    }
+}
+
+fn record_json(record: Record, epoch: Instant) -> Value {
+    let ns = |at: Instant| {
+        at.saturating_duration_since(epoch)
+            .as_nanos()
+            .min(u64::MAX as u128) as u64
+    };
+    match record {
+        Record::EventStarted { id, origin, at } => json!({
+            "type": "event_started", "event_id": id.0, "origin": kind(origin), "at_ns": ns(at),
+        }),
+        Record::Span {
+            id,
+            span,
+            parent,
+            phase,
+            start,
+            end,
+            thread,
+            trace_id,
+            kind,
+            status,
+        } => json!({
+            "type": "span", "event_id": id.0, "span_id": span.0,
+            "parent_span_id": parent.map(|id| id.0), "phase": format!("{phase:?}"),
+            "start_ns": ns(start), "end_ns": ns(end), "thread_id": thread,
+            "trace_id": format!("{:032x}", trace_id.0), "kind": kind, "status": status,
+        }),
+        Record::Milestone { id, name, at } => json!({
+            "type": "milestone", "event_id": id.0, "name": format!("{name:?}"), "at_ns": ns(at),
+        }),
+        Record::Link { context, target } => json!({
+            "type": "link", "event_id": context.event_id.0,
+            "trace_id": trace_id(context), "span_id": span_id(context),
+            "target_trace_id": trace_id(target), "target_span_id": span_id(target),
+        }),
+        Record::Attribute {
+            context,
+            key,
+            value,
+        } => json!({
+            "type": "attribute", "event_id": context.event_id.0,
+            "trace_id": trace_id(context), "span_id": span_id(context), "key": key, "value": value,
+        }),
+        Record::EventEnded {
+            id,
+            origin,
+            outcome,
+            started,
+            ended,
+            first_response,
+        } => json!({
+            "type": "event_ended", "event_id": id.0, "origin": kind(origin),
+            "outcome": outcome_kind(outcome), "start_ns": ns(started), "end_ns": ns(ended),
+            "first_response_ns": first_response.map(ns),
+        }),
+    }
+}
+
+fn trace_id(context: Context) -> String {
+    format!("{:032x}", context.trace_id.0)
+}
+fn span_id(context: Context) -> String {
+    format!("{:016x}", context.span_id.0)
+}
+fn status_code(status: event_trace::Status) -> &'static str {
+    match status {
+        event_trace::Status::Unset => "UNSET",
+        event_trace::Status::Ok => "OK",
+        event_trace::Status::Error => "ERROR",
+    }
+}
+fn attribute_value(value: event_trace::AttributeValue) -> Value {
+    match value {
+        event_trace::AttributeValue::Bool(value) => json!({"boolValue": value}),
+        event_trace::AttributeValue::U64(value) => json!({"intValue": value.to_string()}),
+        event_trace::AttributeValue::Text(value) => json!({"stringValue": value}),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::event_trace::{AttributeValue, EventId, Milestone, Phase, SpanId, SpanKind, Status};
+
+    #[test]
+    fn configured_trace_and_recent_rings_wrap_without_warm_allocations() {
+        let settings = super::super::config::Telemetry {
+            span_capacity: 256,
+            recent_capacity: 64,
+            ..Default::default()
+        };
+        let mut aggregate = Aggregate::with_settings(settings);
+        let epoch = Instant::now();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for id in 1..=768 {
+                aggregate.record(Record::EventStarted {
+                    id: EventId(id),
+                    origin: Origin::Worker,
+                    at: epoch,
+                });
+                aggregate.record(Record::EventEnded {
+                    id: EventId(id),
+                    origin: Origin::Worker,
+                    outcome: event_trace::Outcome::NoChange,
+                    started: epoch,
+                    ended: epoch + Duration::from_micros(1),
+                    first_response: None,
+                });
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(aggregate.trace.len(), 256);
+        assert_eq!(
+            aggregate.statistics.count(Kind::Worker, Outcome::NoChange),
+            768
+        );
+        let output: Value = serde_json::from_str(
+            &aggregate
+                .dump(epoch, SystemTime::now(), 0, &WorkerPermit::for_test())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(output["trace"]["record_capacity"], 256);
+        assert_eq!(output["recent_capacity"], 64);
+        assert_eq!(output["recent_samples"].as_array().unwrap().len(), 64);
+        let memory = &output["memory_budget"];
+        assert_eq!(memory["record_bytes"], std::mem::size_of::<Record>());
+        assert_eq!(
+            memory["capture_per_thread"]["effective_record_capacity"],
+            settings.capture_capacity
+        );
+        assert_eq!(
+            memory["queued_batches"]["payload_budget_bytes"],
+            settings.queued_batches * event_trace::BATCH_BYTES
+        );
+        assert_eq!(
+            memory["retained_trace"]["configured_payload_bytes"],
+            256 * event_trace::RECORD_BYTES
+        );
+        assert_eq!(memory["recent_samples"]["configured_samples"], 64);
+        println!("Telemetry platform memory budget: {memory}");
+    }
+
+    #[test]
+    fn aggregation_retains_bounded_correlated_records_without_allocations() {
+        let mut aggregate = Aggregate::default();
+        let now = Instant::now();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for index in 0..TRACE_CAPACITY * 2 {
+                aggregate.record(Record::EventStarted {
+                    id: EventId(index as u64 + 1),
+                    origin: Origin::Worker,
+                    at: now,
+                });
+                aggregate.record(Record::EventEnded {
+                    id: EventId(index as u64 + 1),
+                    origin: Origin::Worker,
+                    outcome: event_trace::Outcome::NoChange,
+                    started: now,
+                    ended: now + Duration::from_micros(1),
+                    first_response: None,
+                });
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(aggregate.trace.len(), TRACE_CAPACITY);
+        assert_eq!(aggregate.records, (TRACE_CAPACITY * 4) as u64);
+        assert_eq!(
+            aggregate.statistics.count(Kind::Worker, Outcome::NoChange),
+            (TRACE_CAPACITY * 2) as u64
+        );
+        assert!(
+            matches!(aggregate.trace.front().unwrap(), Record::EventStarted {id: EventId(id), ..} if *id == (TRACE_CAPACITY * 3 / 2) as u64 + 1)
+        );
+    }
+
+    #[test]
+    fn export_correlates_roots_children_events_links_and_typed_attributes() {
+        let mut aggregate = Aggregate::default();
+        let epoch = Instant::now();
+        let root = Context::root(EventId(2));
+        let child = Context {
+            span_id: SpanId(3),
+            ..root
+        };
+        let target = Context::root(EventId(77));
+        aggregate.record(Record::EventStarted {
+            id: root.event_id,
+            origin: Origin::Key,
+            at: epoch,
+        });
+        aggregate.record(Record::Span {
+            id: root.event_id,
+            span: child.span_id,
+            trace_id: root.trace_id,
+            kind: SpanKind::Internal,
+            status: Status::Ok,
+            parent: Some(root.span_id),
+            phase: Phase::Task,
+            start: epoch + Duration::from_millis(10),
+            end: epoch + Duration::from_millis(20),
+            thread: 8,
+        });
+        aggregate.record(Record::Milestone {
+            id: root.event_id,
+            name: Milestone::Flushed,
+            at: epoch + Duration::from_millis(21),
+        });
+        aggregate.record(Record::Attribute {
+            context: child,
+            key: "ov.rows",
+            value: AttributeValue::U64(42),
+        });
+        aggregate.record(Record::Link {
+            context: root,
+            target,
+        });
+        aggregate.record(Record::EventEnded {
+            id: root.event_id,
+            origin: Origin::Key,
+            outcome: event_trace::Outcome::Coalesced,
+            started: epoch,
+            ended: epoch + Duration::from_millis(22),
+            first_response: Some(epoch + Duration::from_millis(15)),
+        });
+        let json = aggregate
+            .dump(
+                epoch,
+                UNIX_EPOCH + Duration::from_secs(1_700_000_000),
+                7,
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+        let output: Value = serde_json::from_str(&json).unwrap();
+        let spans = output["resourceSpans"][0]["scopeSpans"][0]["spans"]
+            .as_array()
+            .unwrap();
+        assert_eq!(spans.len(), 2);
+        let root_span = spans
+            .iter()
+            .find(|span| span["spanId"] == span_id(root))
+            .unwrap();
+        let child_span = spans
+            .iter()
+            .find(|span| span["spanId"] == span_id(child))
+            .unwrap();
+        assert_eq!(root_span["traceId"].as_str().unwrap().len(), 32);
+        assert_eq!(root_span["spanId"].as_str().unwrap().len(), 16);
+        assert_eq!(root_span["status"]["code"], "UNSET");
+        assert_eq!(root_span["startTimeUnixNano"], "1700000000000000000");
+        assert_eq!(root_span["endTimeUnixNano"], "1700000000022000000");
+        assert_eq!(root_span["events"][0]["name"], "flushed");
+        assert_eq!(root_span["links"][0]["traceId"], trace_id(target));
+        assert_eq!(child_span["parentSpanId"], span_id(root));
+        assert_eq!(child_span["traceId"], root_span["traceId"]);
+        assert!(child_span["attributes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(
+                |attribute| attribute["key"] == "ov.rows" && attribute["value"]["intValue"] == "42"
+            ));
+        assert_eq!(output["recent_samples"][0]["first_response_us"], 15_000);
+        assert!(output["recent_samples"][0]["completed_result_us"].is_null());
+        assert_eq!(output["trace"]["transport_records_dropped"], 7);
+    }
+
+    #[test]
+    fn disabled_fixture_collector_is_idle_and_allocation_free() {
+        let mut collector = Collector::default();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!collector.capture(54));
+                assert!(!collector.dump());
+                assert!(!collector.waiting());
+                assert!(collector.poll().is_none());
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn reordered_end_waits_for_authoritative_start_without_fabricating_zero_latency() {
+        let mut aggregate = Aggregate::default();
+        let epoch = Instant::now();
+        aggregate.record(Record::EventEnded {
+            id: EventId(9),
+            origin: Origin::Worker,
+            outcome: event_trace::Outcome::Presented,
+            started: epoch + Duration::from_millis(20),
+            ended: epoch + Duration::from_millis(20),
+            first_response: Some(epoch + Duration::from_millis(15)),
+        });
+        assert_eq!(
+            aggregate.statistics.count(Kind::Worker, Outcome::Presented),
+            0
+        );
+        assert_eq!(aggregate.pending_ends.len(), 1);
+        aggregate.record(Record::EventStarted {
+            id: EventId(9),
+            origin: Origin::Worker,
+            at: epoch,
+        });
+        assert_eq!(aggregate.pending_ends.len(), 0);
+        assert_eq!(
+            aggregate.statistics.count(Kind::Worker, Outcome::Presented),
+            1
+        );
+        let exported: Value = serde_json::from_str(&aggregate.statistics.dump_json()).unwrap();
+        assert_eq!(exported["recent_samples"][0]["completed_result_us"], 20_000);
+        assert_eq!(exported["recent_samples"][0]["first_response_us"], 15_000);
+        assert!(
+            matches!(aggregate.trace.back().unwrap(), Record::EventEnded {started, ..} if *started == epoch)
+        );
+    }
+
+    #[test]
+    fn completed_short_events_cannot_evict_an_outstanding_start_or_end() {
+        let epoch = Instant::now();
+        let started = |id| Record::EventStarted {
+            id: EventId(id),
+            origin: Origin::Worker,
+            at: epoch,
+        };
+        let ended = |id, outcome, duration| Record::EventEnded {
+            id: EventId(id),
+            origin: Origin::Worker,
+            outcome,
+            started: epoch,
+            ended: epoch + duration,
+            first_response: None,
+        };
+        for reordered in [false, true] {
+            let mut aggregate = Aggregate::default();
+            aggregate.record(if reordered {
+                ended(1, event_trace::Outcome::Presented, Duration::from_secs(2))
+            } else {
+                started(1)
+            });
+            for id in 2..(MATCH_CAPACITY * 3) as u64 {
+                let start = started(id);
+                let end = ended(id, event_trace::Outcome::NoChange, Duration::from_micros(1));
+                if reordered {
+                    aggregate.record(end);
+                    aggregate.record(start);
+                } else {
+                    aggregate.record(start);
+                    aggregate.record(end);
+                }
+            }
+            assert_eq!(aggregate.starts_evicted, 0);
+            assert_eq!(aggregate.ends_evicted, 0);
+            if reordered {
+                assert!(aggregate.pending_ends.contains_key(&EventId(1)));
+                aggregate.record(started(1));
+            } else {
+                assert!(aggregate.starts.contains_key(&EventId(1)));
+                aggregate.record(ended(
+                    1,
+                    event_trace::Outcome::Presented,
+                    Duration::from_secs(2),
+                ));
+            }
+            assert_eq!(
+                aggregate.statistics.count(Kind::Worker, Outcome::Presented),
+                1
+            );
+            let exported: Value = serde_json::from_str(&aggregate.statistics.dump_json()).unwrap();
+            assert_eq!(
+                exported["recent_samples"]
+                    .as_array()
+                    .unwrap()
+                    .last()
+                    .unwrap()["completed_result_us"],
+                2_000_000
+            );
+            assert!(aggregate.starts.is_empty());
+            assert!(aggregate.pending_ends.is_empty());
+        }
+    }
+
+    #[test]
+    fn missing_start_retention_is_bounded_and_explicitly_counted() {
+        let mut aggregate = Aggregate::default();
+        let epoch = Instant::now();
+        for index in 0..MATCH_CAPACITY + 1 {
+            aggregate.record(Record::EventEnded {
+                id: EventId(index as u64 + 1),
+                origin: Origin::Socket,
+                outcome: event_trace::Outcome::NoChange,
+                started: epoch,
+                ended: epoch,
+                first_response: None,
+            });
+        }
+        assert_eq!(aggregate.pending_ends.len(), MATCH_CAPACITY);
+        assert_eq!(aggregate.ends_evicted, 1);
+        assert_eq!(
+            aggregate.statistics.count(Kind::Socket, Outcome::NoChange),
+            0
+        );
+        let exported: Value = serde_json::from_str(
+            &aggregate
+                .dump(epoch, UNIX_EPOCH, 0, &WorkerPermit::for_test())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(exported["trace"]["ends_missing_start_evicted"], 1);
+        assert_eq!(
+            exported["trace"]["ends_waiting_for_start"]
+                .as_array()
+                .unwrap()
+                .len(),
+            MATCH_CAPACITY
+        );
+        assert!(exported["resourceSpans"][0]["scopeSpans"][0]["spans"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+    }
+}

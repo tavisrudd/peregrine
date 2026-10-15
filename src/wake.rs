@@ -7,18 +7,132 @@
 //! which [`is_wake`] recognizes, so the loop runs one pass (draining
 //! background notices) without repainting the screen as a resize would.
 
+use crate::event_trace::{self, Context, EventId, Origin, Outcome, Record};
 use crossterm::event::Event;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Instant;
 
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 
-/// Ask the event loop to run one pass soon, even while it waits for input.
+const ORIGINS: [Origin; 10] = [
+    Origin::Key,
+    Origin::Mouse,
+    Origin::Wheel,
+    Origin::Resize,
+    Origin::Focus,
+    Origin::Paste,
+    Origin::Timer,
+    Origin::File,
+    Origin::Socket,
+    Origin::Worker,
+];
+
+struct PendingOrigins([AtomicU64; ORIGINS.len()]);
+impl PendingOrigins {
+    const fn new() -> Self {
+        Self([const { AtomicU64::new(0) }; ORIGINS.len()])
+    }
+    fn replace(&self, origin: Origin, id: EventId) -> Option<EventId> {
+        let index = match origin {
+            Origin::Key => 0,
+            Origin::Mouse => 1,
+            Origin::Wheel => 2,
+            Origin::Resize => 3,
+            Origin::Focus => 4,
+            Origin::Paste => 5,
+            Origin::Timer => 6,
+            Origin::File => 7,
+            Origin::Socket => 8,
+            Origin::Worker => 9,
+        };
+        let previous = self.0[index].swap(id.0, Ordering::AcqRel);
+        (previous != 0).then_some(EventId(previous))
+    }
+    fn take(&self) -> OriginEvents<'_> {
+        OriginEvents {
+            pending: self,
+            index: 0,
+        }
+    }
+}
+static PENDING_ORIGINS: PendingOrigins = PendingOrigins::new();
+
+/// One latest root per origin; iteration is bounded and borrows only atomics.
+pub(crate) struct OriginEvents<'a> {
+    pending: &'a PendingOrigins,
+    index: usize,
+}
+impl Iterator for OriginEvents<'_> {
+    type Item = (EventId, Origin);
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.index < ORIGINS.len() {
+            let index = self.index;
+            self.index += 1;
+            let id = self.pending.0[index].swap(0, Ordering::AcqRel);
+            if id != 0 {
+                return Some((EventId(id), ORIGINS[index]));
+            }
+        }
+        None
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (0, Some(ORIGINS.len() - self.index))
+    }
+}
+impl std::iter::FusedIterator for OriginEvents<'_> {}
+
+/// Capture completion without changing the owner's existing non-waking policy.
+/// A coalesced event's original timestamp is retained by its EventStarted record.
+pub(crate) fn record_origin(origin: Origin) -> Option<EventId> {
+    if !event_trace::enabled() {
+        return None;
+    }
+    let id = event_trace::new_event_id();
+    let at = Instant::now();
+    event_trace::emit(Record::EventStarted { id, origin, at });
+    if let Some(parent) = event_trace::current() {
+        event_trace::emit(Record::Link {
+            context: Context::root(id),
+            target: parent,
+        });
+    }
+    if let Some(previous) = PENDING_ORIGINS.replace(origin, id) {
+        event_trace::emit(Record::EventEnded {
+            id: previous,
+            origin,
+            outcome: Outcome::Coalesced,
+            started: at,
+            ended: at,
+            first_response: None,
+        });
+    }
+    Some(id)
+}
+
+/// Take typed causes independently of the synthetic SIGWINCH resize envelope.
+pub(crate) fn take_origin_events() -> OriginEvents<'static> {
+    PENDING_ORIGINS.take()
+}
+
+/// Ask the event loop to run one pass soon, preserving its existing signal policy.
 pub(crate) fn request() {
+    request_origin(Origin::Worker);
+}
+
+/// Publication precedes this boundary. Flush trace capture before signalling,
+/// so a persistent producer never retains an event's start until its shutdown.
+pub(crate) fn request_origin(origin: Origin) {
+    let _ = record_origin(origin);
+    event_trace::flush();
+    signal_only();
+}
+
+/// Notify an owner whose bounded queue carries its own causal envelope.
+pub(crate) fn signal_only() {
     REQUESTED.store(true, Ordering::Release);
     #[cfg(unix)]
     // SAFETY: `kill` on this process's own id with a standard signal touches
-    // no memory; SIGWINCH is either handled by crossterm's signal hook or,
-    // before the terminal is set up, ignored by default.
+    // no memory; SIGWINCH is handled by crossterm or ignored before setup.
     unsafe {
         libc::kill(libc::getpid(), libc::SIGWINCH);
     }
@@ -48,6 +162,44 @@ fn take_wake(requested: &AtomicBool, input: &Event, width: usize, height: usize)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typed_origins_coalesce_independently_and_take_without_allocations() {
+        let pending = PendingOrigins::new();
+        assert_eq!(pending.replace(Origin::File, EventId(11)), None);
+        assert_eq!(pending.replace(Origin::Socket, EventId(12)), None);
+        assert_eq!(
+            pending.replace(Origin::File, EventId(13)),
+            Some(EventId(11))
+        );
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            let mut events = pending.take();
+            assert_eq!(events.next(), Some((EventId(13), Origin::File)));
+            assert_eq!(events.next(), Some((EventId(12), Origin::Socket)));
+            assert_eq!(events.next(), None);
+            assert_eq!(events.next(), None);
+            assert_eq!(pending.take().next(), None);
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn concurrent_origin_publication_keeps_each_distinct_cause() {
+        let pending = std::sync::Arc::new(PendingOrigins::new());
+        std::thread::scope(|scope| {
+            for (index, origin) in ORIGINS.into_iter().enumerate() {
+                let pending = pending.clone();
+                scope.spawn(move || {
+                    pending.replace(origin, EventId(index as u64 + 1));
+                });
+            }
+        });
+        let mut events = pending.take();
+        for (index, origin) in ORIGINS.into_iter().enumerate() {
+            assert_eq!(events.next(), Some((EventId(index as u64 + 1), origin)));
+        }
+        assert_eq!(events.next(), None);
+    }
 
     #[test]
     fn only_a_same_size_resize_after_a_request_is_a_wake() {

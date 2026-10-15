@@ -1,0 +1,944 @@
+//! Frame-owned causal lifecycles. Capture stays bounded and allocation-free;
+//! aggregation, chart preparation and export belong to the background collector.
+use super::interaction_collector::Collector;
+use super::interaction_input::{InputEvent, Stamp};
+use super::interaction_statistics::{Kind, Outcome, Snapshot};
+use crate::event_trace::{
+    self as trace, Context, EventId, Milestone, Phase, Record, SpanId, SpanKind, Status,
+};
+use crossterm::event::{Event, MouseEventKind};
+use std::collections::HashMap;
+use std::time::Instant;
+
+const CAPACITY: usize = 512;
+// Notification cohorts plus bounded independent controller commands.
+const GROUPS: usize = 32;
+
+#[derive(Clone, Copy)]
+struct Observation {
+    id: u64,
+    started: Instant,
+    kind: Kind,
+    group: usize,
+    first_response: Option<Instant>,
+    phase: Phase,
+    phase_since: Instant,
+    task_done: bool,
+    render_ready: bool,
+    started_recorded: bool,
+}
+
+pub(super) struct Tracker {
+    pub collector: Collector,
+    pub snapshot: Option<Snapshot>,
+    pub snapshot_ready: bool,
+    snapshot_request: Option<u64>,
+    current: Option<u64>,
+    continuation: Option<EventId>,
+    pending: [Option<u64>; GROUPS],
+    observed: HashMap<u64, Observation>,
+    #[cfg(test)]
+    pub statistics: super::interaction_statistics::Statistics,
+    #[cfg(test)]
+    last_terminal_phase: Option<Record>,
+}
+
+impl Default for Tracker {
+    fn default() -> Self {
+        Self {
+            collector: Collector::default(),
+            snapshot: None,
+            snapshot_ready: false,
+            snapshot_request: None,
+            current: None,
+            continuation: None,
+            pending: [None; GROUPS],
+            observed: HashMap::with_capacity(CAPACITY),
+            #[cfg(test)]
+            statistics: super::interaction_statistics::Statistics::default(),
+            #[cfg(test)]
+            last_terminal_phase: None,
+        }
+    }
+}
+
+impl Tracker {
+    pub(super) fn start(&mut self, settings: super::config::Telemetry) -> Result<(), &'static str> {
+        self.collector = Collector::start(
+            trace::start_session(settings.capture_capacity, settings.queued_batches)?,
+            settings,
+        );
+        Ok(())
+    }
+
+    pub(super) fn observe(&mut self, input: &InputEvent) -> bool {
+        let Some(stamp) = input.stamp.as_ref() else {
+            return false;
+        };
+        if self.observed.contains_key(&stamp.id) {
+            return true;
+        }
+        self.insert(stamp, event_group(&input.event, stamp.kind), false)
+    }
+
+    fn insert(&mut self, stamp: &Stamp, group: usize, prestarted: bool) -> bool {
+        if self.observed.len() == CAPACITY {
+            for record in overflow_records(stamp, prestarted, Instant::now())
+                .into_iter()
+                .flatten()
+            {
+                trace::emit(record);
+            }
+            return false;
+        }
+        self.observed.insert(
+            stamp.id,
+            Observation {
+                id: stamp.id,
+                started: stamp.started,
+                kind: stamp.kind,
+                group,
+                first_response: None,
+                phase: Phase::Queue,
+                phase_since: stamp.started,
+                task_done: false,
+                render_ready: false,
+                started_recorded: prestarted,
+            },
+        );
+        true
+    }
+
+    pub(super) fn enter(&mut self, input: InputEvent, now: Instant) -> Event {
+        self.settle(now);
+        if input.stamp.as_ref().is_some_and(|stamp| {
+            matches!(
+                stamp.kind,
+                Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste
+            )
+        }) {
+            self.cancel_snapshot();
+            self.continuation = None;
+        }
+        let registered = self.observe(&input);
+        let (event, stamp) = input.into_parts();
+        self.current = stamp.filter(|_| registered).map(|stamp| stamp.id);
+        if let Some(id) = self.current {
+            self.transition(id, Phase::Dispatch, now);
+        }
+        event
+    }
+
+    pub(super) fn current_context(&self) -> Option<Context> {
+        self.current
+            .or(self
+                .continuation
+                .filter(|id| self.observed.contains_key(&id.0))
+                .map(|id| id.0))
+            .or(self.pending[0])
+            .map(|id| Context::root(EventId(id)))
+    }
+
+    /// Retain the explicit cause of an accepted controller command across its
+    /// synthetic dispatch, without borrowing another pending notification.
+    pub(super) fn continue_event(&mut self, id: EventId) {
+        self.continuation = self.observed.contains_key(&id.0).then_some(id);
+    }
+
+    pub(super) fn retain(&mut self, event: Event) -> InputEvent {
+        if let Some(id) = self.current {
+            self.transition(id, Phase::Queue, Instant::now());
+        }
+        InputEvent::with_stamp(
+            event,
+            self.current
+                .take()
+                .and_then(|id| self.observed.get(&id))
+                .map(|value| Stamp {
+                    id: value.id,
+                    started: value.started,
+                    kind: value.kind,
+                }),
+        )
+    }
+
+    pub(super) fn forget_input(&mut self, input: &InputEvent) {
+        if let Some(stamp) = input.stamp.as_ref() {
+            self.observed.remove(&stamp.id);
+        }
+    }
+
+    /// A transport wake's resize placeholder is not another external resize.
+    pub(super) fn forget_current(&mut self) {
+        if let Some(id) = self.current.take() {
+            self.observed.remove(&id);
+        }
+    }
+
+    pub(super) fn settle(&mut self, now: Instant) {
+        if let Some(id) = self.current.take() {
+            self.ensure_start(id);
+            self.transition(id, Phase::Task, now);
+            let group = self.observed[&id].group;
+            self.replace_pending(group, id, now);
+        }
+    }
+
+    fn replace_pending(&mut self, group: usize, id: u64, now: Instant) {
+        if let Some(old) = self.pending[group].replace(id) {
+            if old != id {
+                trace::emit(Record::Link {
+                    context: Context::root(EventId(id)),
+                    target: Context::root(EventId(old)),
+                });
+                self.record(old, Outcome::Coalesced, now);
+            }
+        }
+    }
+
+    pub(super) fn external(&mut self, id: EventId, kind: Kind, at: Instant, prestarted: bool) {
+        if self.observed.contains_key(&id.0) {
+            return;
+        }
+        let stamp = Stamp {
+            id: id.0,
+            started: at,
+            kind,
+        };
+        let group = group(kind);
+        if self.insert(&stamp, group, prestarted) {
+            self.ensure_start(id.0);
+            self.replace_pending(group, id.0, Instant::now());
+        }
+    }
+
+    /// Controller commands are independent requests, rather than latest-only notifications.
+    pub(super) fn external_command(&mut self, id: EventId, at: Instant) {
+        if self.observed.contains_key(&id.0) {
+            return;
+        }
+        let stamp = Stamp {
+            id: id.0,
+            started: at,
+            kind: Kind::Socket,
+        };
+        let Some(group) = (9..GROUPS).find(|group| self.pending[*group].is_none()) else {
+            for record in overflow_records(&stamp, true, Instant::now())
+                .into_iter()
+                .flatten()
+            {
+                trace::emit(record);
+            }
+            return;
+        };
+        if self.insert(&stamp, group, true) {
+            self.pending[group] = Some(id.0);
+        }
+    }
+
+    pub(super) fn complete_event(&mut self, id: EventId, outcome: Outcome, at: Instant) {
+        for slot in &mut self.pending {
+            if *slot == Some(id.0) {
+                *slot = None;
+            }
+        }
+        if self.current == Some(id.0) {
+            self.current = None;
+        }
+        self.record(id.0, outcome, at);
+    }
+
+    pub(super) fn timer(&mut self, due: Instant) {
+        self.external(trace::new_event_id(), Kind::Timer, due, false);
+    }
+
+    pub(super) fn absorb(&mut self, input: InputEvent, now: Instant) {
+        self.enter(input, now);
+        self.settle(now);
+        trace::post_event();
+    }
+
+    pub(super) fn discard(&mut self, input: InputEvent, outcome: Outcome, now: Instant) {
+        if self.observe(&input) {
+            if let Some(stamp) = input.stamp {
+                self.record(stamp.id, outcome, now);
+            }
+        }
+        trace::post_event();
+    }
+
+    pub(super) fn cancel_current(&mut self, outcome: Outcome, now: Instant) {
+        if let Some(id) = self.current.take() {
+            self.record(id, outcome, now);
+        }
+    }
+
+    /// Finish an owner-proved no-op before an unrelated frame can claim it.
+    /// Feedback already shown for this cause retains ordinary completion.
+    pub(super) fn no_change_foreground(&mut self, now: Instant) {
+        let candidate = self.current_context().map(|context| context.event_id);
+        if let Some(id) = candidate {
+            if self
+                .observed
+                .get(&id.0)
+                .is_some_and(|value| value.first_response.is_none())
+            {
+                self.complete_event(id, Outcome::NoChange, now);
+            }
+        }
+    }
+
+    pub(super) fn cancel_pending(&mut self, outcome: Outcome, now: Instant) {
+        // Cancelling a deferred command concerns its user cause, not unrelated
+        // file/socket/timer observations already admitted in this frame.
+        if let Some(id) = self.pending[0].take() {
+            self.record(id, outcome, now);
+        }
+    }
+
+    pub(super) fn ready(&mut self, now: Instant, task_ready: bool, render_ready: bool) {
+        for id in self.pending.into_iter().flatten() {
+            let value = self
+                .observed
+                .get_mut(&id)
+                .expect("pending observation belongs to frame");
+            if task_ready && !value.task_done {
+                value.task_done = true;
+                trace::emit(Record::Milestone {
+                    id: EventId(id),
+                    name: Milestone::TaskComplete,
+                    at: now,
+                });
+            }
+            if render_ready && !value.render_ready {
+                value.render_ready = true;
+                trace::emit(Record::Milestone {
+                    id: EventId(id),
+                    name: Milestone::RenderStateReady,
+                    at: now,
+                });
+            }
+            self.transition(
+                id,
+                if render_ready {
+                    Phase::RenderReady
+                } else {
+                    Phase::Task
+                },
+                now,
+            );
+        }
+    }
+
+    pub(super) fn phase(&mut self, phase: Phase, now: Instant) {
+        for id in self.pending.into_iter().flatten() {
+            self.transition(id, phase, now);
+        }
+    }
+
+    pub(super) fn milestone(&self, name: Milestone, at: Instant) {
+        for id in self.pending.into_iter().flatten() {
+            trace::emit(Record::Milestone {
+                id: EventId(id),
+                name,
+                at,
+            });
+        }
+    }
+
+    pub(super) fn feedback(&mut self, now: Instant, changed: bool) {
+        if changed {
+            for id in self.pending.into_iter().flatten() {
+                if let Some(value) = self.observed.get_mut(&id) {
+                    if value.first_response.is_none() {
+                        value.first_response = Some(now);
+                        trace::emit(Record::Milestone {
+                            id: EventId(id),
+                            name: Milestone::FirstResponse,
+                            at: now,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn complete(&mut self, now: Instant, changed: bool) {
+        self.settle(now);
+        for group in 0..GROUPS {
+            if let Some(id) = self.pending[group].take() {
+                let responded = self
+                    .observed
+                    .get(&id)
+                    .is_some_and(|value| value.first_response.is_some());
+                self.record(
+                    id,
+                    if changed || responded {
+                        Outcome::Presented
+                    } else {
+                        Outcome::NoChange
+                    },
+                    now,
+                );
+            }
+        }
+    }
+
+    pub(super) fn finish(&mut self, outcome: Outcome, now: Instant) {
+        self.current = None;
+        self.pending.fill(None);
+        while let Some(id) = self.observed.keys().next().copied() {
+            self.record(id, outcome, now);
+        }
+        trace::flush();
+    }
+
+    pub(super) fn capture(&mut self, width: usize) -> bool {
+        trace::flush();
+        let accepted = self.collector.capture(width);
+        if accepted {
+            self.snapshot_request = self.current_context().map(|context| context.event_id.0);
+        }
+        accepted
+    }
+
+    pub(super) fn accept_snapshot(&mut self, snapshot: Snapshot) -> bool {
+        let valid = self
+            .snapshot_request
+            .take()
+            .is_some_and(|id| self.observed.contains_key(&id));
+        if valid {
+            self.snapshot = Some(snapshot);
+            self.snapshot_ready = true;
+        }
+        valid
+    }
+
+    /// Revoke an outstanding capture and any accepted-but-undispatched reply.
+    /// The caller uses the return value to remove its matching deferred command.
+    pub(super) fn cancel_snapshot(&mut self) -> bool {
+        self.snapshot_request = None;
+        std::mem::take(&mut self.snapshot_ready)
+    }
+
+    fn ensure_start(&mut self, id: u64) {
+        if let Some(value) = self.observed.get_mut(&id) {
+            if !value.started_recorded {
+                trace::emit(Record::EventStarted {
+                    id: EventId(id),
+                    origin: origin(value.kind),
+                    at: value.started,
+                });
+                let context = Context::root(EventId(id));
+                trace::emit(Record::Attribute {
+                    context,
+                    key: "ov.event.id",
+                    value: trace::AttributeValue::U64(id),
+                });
+                trace::emit(Record::Attribute {
+                    context,
+                    key: "ov.event.origin",
+                    value: trace::AttributeValue::Text(match value.kind {
+                        Kind::Key => "key",
+                        Kind::Mouse => "mouse",
+                        Kind::Wheel => "wheel",
+                        Kind::Resize => "resize",
+                        Kind::Focus => "focus",
+                        Kind::Paste => "paste",
+                        Kind::Timer => "timer",
+                        Kind::File => "file",
+                        Kind::Socket => "socket",
+                        Kind::Worker => "worker",
+                    }),
+                });
+                trace::emit(Record::Attribute {
+                    context,
+                    key: "ov.event.user_input",
+                    value: trace::AttributeValue::Bool(matches!(
+                        value.kind,
+                        Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste
+                    )),
+                });
+                value.started_recorded = true;
+            }
+        }
+    }
+
+    fn transition(&mut self, id: u64, phase: Phase, now: Instant) {
+        let Some(value) = self.observed.get_mut(&id) else {
+            return;
+        };
+        if value.phase == phase {
+            return;
+        }
+        trace::emit(Record::Span {
+            id: EventId(id),
+            span: trace::new_span_id(),
+            trace_id: Context::root(EventId(id)).trace_id,
+            kind: SpanKind::Internal,
+            status: Status::Unset,
+            parent: Some(SpanId(id)),
+            phase: value.phase,
+            start: value.phase_since,
+            end: now,
+            thread: trace::thread_tag(),
+        });
+        value.phase = phase;
+        value.phase_since = now;
+    }
+
+    fn record(&mut self, id: u64, outcome: Outcome, now: Instant) {
+        if self.continuation == Some(EventId(id)) {
+            self.continuation = None;
+        }
+        self.ensure_start(id);
+        if let Some(value) = self.observed.remove(&id) {
+            let final_phase = Record::Span {
+                id: EventId(id),
+                span: trace::new_span_id(),
+                trace_id: Context::root(EventId(id)).trace_id,
+                kind: SpanKind::Internal,
+                status: if outcome == Outcome::Failed {
+                    Status::Error
+                } else {
+                    Status::Unset
+                },
+                parent: Some(SpanId(id)),
+                phase: value.phase,
+                start: value.phase_since,
+                end: now,
+                thread: trace::thread_tag(),
+            };
+            #[cfg(test)]
+            {
+                self.last_terminal_phase = Some(final_phase);
+            }
+            trace::emit(final_phase);
+            trace::emit(Record::EventEnded {
+                id: EventId(id),
+                origin: origin(value.kind),
+                outcome: outcome_record(outcome),
+                started: value.started,
+                ended: now,
+                first_response: value.first_response,
+            });
+            #[cfg(test)]
+            self.statistics.record_with_feedback(
+                value.kind,
+                outcome,
+                now.saturating_duration_since(value.started),
+                value
+                    .first_response
+                    .map(|at| at.saturating_duration_since(value.started)),
+            );
+        }
+    }
+}
+
+fn overflow_records(stamp: &Stamp, prestarted: bool, now: Instant) -> [Option<Record>; 2] {
+    [
+        (!prestarted).then_some(Record::EventStarted {
+            id: EventId(stamp.id),
+            origin: origin(stamp.kind),
+            at: stamp.started,
+        }),
+        Some(Record::EventEnded {
+            id: EventId(stamp.id),
+            origin: origin(stamp.kind),
+            outcome: trace::Outcome::Dropped,
+            started: stamp.started,
+            ended: now,
+            first_response: None,
+        }),
+    ]
+}
+
+fn event_group(event: &Event, kind: Kind) -> usize {
+    if matches!(event, Event::Mouse(mouse) if mouse.kind == MouseEventKind::Moved) {
+        8
+    } else {
+        group(kind)
+    }
+}
+fn group(kind: Kind) -> usize {
+    match kind {
+        Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste => 0,
+        Kind::Resize => 1,
+        Kind::Focus => 2,
+        Kind::Timer => 3,
+        Kind::File => 4,
+        Kind::Socket => 5,
+        Kind::Worker => 6,
+    }
+}
+pub(super) fn origin(kind: Kind) -> trace::Origin {
+    match kind {
+        Kind::Key => trace::Origin::Key,
+        Kind::Mouse => trace::Origin::Mouse,
+        Kind::Wheel => trace::Origin::Wheel,
+        Kind::Paste => trace::Origin::Paste,
+        Kind::Resize => trace::Origin::Resize,
+        Kind::Focus => trace::Origin::Focus,
+        Kind::Timer => trace::Origin::Timer,
+        Kind::File => trace::Origin::File,
+        Kind::Socket => trace::Origin::Socket,
+        Kind::Worker => trace::Origin::Worker,
+    }
+}
+pub(super) fn kind(origin: trace::Origin) -> Kind {
+    match origin {
+        trace::Origin::Key => Kind::Key,
+        trace::Origin::Mouse => Kind::Mouse,
+        trace::Origin::Wheel => Kind::Wheel,
+        trace::Origin::Paste => Kind::Paste,
+        trace::Origin::Resize => Kind::Resize,
+        trace::Origin::Focus => Kind::Focus,
+        trace::Origin::Timer => Kind::Timer,
+        trace::Origin::File => Kind::File,
+        trace::Origin::Socket => Kind::Socket,
+        trace::Origin::Worker => Kind::Worker,
+    }
+}
+fn outcome_record(outcome: Outcome) -> trace::Outcome {
+    match outcome {
+        Outcome::Presented => trace::Outcome::Presented,
+        Outcome::Coalesced => trace::Outcome::Coalesced,
+        Outcome::Cancelled => trace::Outcome::Cancelled,
+        Outcome::NoChange => trace::Outcome::NoChange,
+        Outcome::Failed => trace::Outcome::Failed,
+        Outcome::Dropped => trace::Outcome::Dropped,
+        Outcome::InputDropped => trace::Outcome::InputDropped,
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use std::time::Duration;
+
+    fn key(id: u64, started: Instant) -> InputEvent {
+        InputEvent::with_stamp(
+            Event::Key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE)),
+            Some(Stamp {
+                id,
+                started,
+                kind: Kind::Key,
+            }),
+        )
+    }
+
+    #[test]
+    fn final_phase_closes_at_terminal_outcome_and_retained_input_reenters_queue() {
+        let mut tracker = Tracker::default();
+        let start = Instant::now();
+        tracker.enter(key(1, start), start);
+        let held = tracker.retain(Event::Key(KeyEvent::new(
+            KeyCode::Char('a'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(tracker.observed[&1].phase, Phase::Queue);
+        assert_eq!(held.stamp.as_ref().unwrap().started, start);
+        let dispatch = Instant::now();
+        tracker.enter(held, dispatch);
+        tracker.settle(dispatch);
+        assert_eq!(tracker.current_context(), Some(Context::root(EventId(1))));
+        let write = dispatch + Duration::from_millis(1);
+        let finish = dispatch + Duration::from_millis(2);
+        tracker.phase(Phase::Write, write);
+        tracker.complete(finish, false);
+        assert!(
+            matches!(tracker.last_terminal_phase, Some(Record::Span {phase: Phase::Write, start, end, ..}) if start == write && end == finish)
+        );
+        assert!(tracker.current_context().is_none());
+        assert!(tracker.observed.is_empty());
+    }
+
+    #[test]
+    fn external_duplicate_keeps_original_phase_feedback_and_authoritative_start() {
+        let mut tracker = Tracker::default();
+        let start = Instant::now();
+        let id = EventId(42);
+        tracker.external(id, Kind::Worker, start, true);
+        tracker.feedback(start + Duration::from_millis(1), true);
+        tracker.phase(Phase::Write, start + Duration::from_millis(2));
+        tracker.external(id, Kind::Worker, start + Duration::from_secs(1), true);
+        let kept = tracker.observed[&id.0];
+        assert_eq!(kept.started, start);
+        assert_eq!(kept.phase, Phase::Write);
+        assert_eq!(kept.first_response, Some(start + Duration::from_millis(1)));
+        assert_eq!(tracker.observed.len(), 1);
+        let stamp = Stamp {
+            id: 500,
+            started: start,
+            kind: Kind::Worker,
+        };
+        assert!(overflow_records(&stamp, true, start)[0].is_none());
+        assert!(matches!(
+            overflow_records(&stamp, false, start)[0],
+            Some(Record::EventStarted { .. })
+        ));
+        assert!(matches!(
+            overflow_records(&stamp, true, start)[1],
+            Some(Record::EventEnded {
+                outcome: trace::Outcome::Dropped,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn proved_noop_does_not_inherit_an_autonomous_timer_frame() {
+        let mut tracker = Tracker::default();
+        let start = Instant::now();
+        tracker.enter(key(trace::new_event_id().0, start), start);
+        tracker.timer(start);
+        tracker.no_change_foreground(start);
+        tracker.feedback(start + Duration::from_millis(1), true);
+        tracker.complete(start + Duration::from_millis(1), true);
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::NoChange), 1);
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 0);
+        assert_eq!(tracker.statistics.count(Kind::Timer, Outcome::Presented), 1);
+    }
+
+    #[test]
+    fn lifecycle_recording_and_noop_completion_allocate_nothing_after_initialization() {
+        let mut tracker = Tracker::default();
+        let start = Instant::now();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for id in 1..=4096 {
+                tracker.enter(key(id, start), start);
+                tracker.settle(start);
+                tracker.no_change_foreground(start);
+                tracker.complete(start, false);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::NoChange), 4096);
+        assert!(tracker.observed.is_empty());
+    }
+
+    #[test]
+    fn controller_requests_are_independent_of_latest_socket_notifications() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        for id in 100..104 {
+            tracker.external_command(EventId(id), now);
+        }
+        tracker.external(EventId(200), Kind::Socket, now, true);
+        tracker.external(EventId(201), Kind::Socket, now, true);
+        assert_eq!(
+            tracker.statistics.count(Kind::Socket, Outcome::Coalesced),
+            1
+        );
+        assert_eq!(tracker.observed.len(), 5);
+        for id in 100..104 {
+            assert!(tracker.observed.contains_key(&id));
+        }
+        tracker.enter(key(300, now), now);
+        tracker.complete_event(EventId(101), Outcome::Failed, now);
+        tracker.complete_event(EventId(101), Outcome::Failed, now);
+        assert_eq!(tracker.current, Some(300));
+        assert_eq!(tracker.observed.len(), 5);
+        assert!(!tracker.observed.contains_key(&101));
+        assert!(tracker.observed.contains_key(&201));
+        tracker.complete(now, false);
+        assert!(tracker.observed.is_empty());
+        assert_eq!(tracker.statistics.count(Kind::Socket, Outcome::Failed), 1);
+        assert_eq!(tracker.statistics.count(Kind::Socket, Outcome::NoChange), 4);
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::NoChange), 1);
+    }
+
+    fn snapshot(version: u64) -> Snapshot {
+        let mut statistics = super::super::interaction_statistics::Statistics::default();
+        statistics.record(Kind::Key, Outcome::NoChange, Duration::ZERO);
+        let mut snapshot = statistics.snapshot(80);
+        snapshot.version = version;
+        snapshot
+    }
+
+    #[test]
+    fn new_input_and_control_g_revoke_pending_and_ready_snapshots() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        tracker.enter(key(1, now), now);
+        tracker.snapshot_request = Some(1);
+        tracker.enter(key(2, now), now);
+        assert!(!tracker.accept_snapshot(snapshot(1)));
+        assert!(!tracker.snapshot_ready);
+        tracker.snapshot_request = Some(2);
+        assert!(tracker.accept_snapshot(snapshot(2)));
+        assert!(tracker.snapshot_ready);
+        let cancel = InputEvent::with_stamp(
+            Event::Key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)),
+            Some(Stamp {
+                id: 3,
+                started: now,
+                kind: Kind::Key,
+            }),
+        );
+        tracker.enter(cancel, now);
+        assert!(!tracker.snapshot_ready);
+        assert!(tracker.snapshot_request.is_none());
+        // The old frozen contents may remain, but cannot schedule an open.
+        assert_eq!(tracker.snapshot.as_ref().unwrap().version, 2);
+        tracker.snapshot_request = Some(3);
+        tracker.complete_event(EventId(3), Outcome::Cancelled, now);
+        assert!(!tracker.accept_snapshot(snapshot(3)));
+    }
+
+    #[test]
+    fn synthetic_replay_preserves_snapshot_owner_and_explicit_cancel_is_idempotent() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        tracker.enter(key(1, now), now);
+        tracker.snapshot_request = Some(1);
+        tracker.enter(
+            InputEvent::synthetic(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE))),
+            now,
+        );
+        assert!(tracker.accept_snapshot(snapshot(1)));
+        assert!(tracker.cancel_snapshot());
+        assert!(!tracker.cancel_snapshot());
+        tracker.snapshot_request = Some(1);
+        assert!(!tracker.cancel_snapshot());
+        assert!(tracker.snapshot_request.is_none());
+        assert!(!tracker.capture(80));
+        assert!(tracker.snapshot_request.is_none());
+    }
+
+    #[test]
+    fn full_controller_cohort_and_queued_inputs_record_without_allocating() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        for id in 9..GROUPS {
+            tracker.external_command(EventId(id as u64), now);
+        }
+        for id in 100..109 {
+            assert!(tracker.observe(&key(id, now)));
+        }
+        assert_eq!(tracker.observed.len(), 32);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                tracker.ready(now, true, true);
+                tracker.phase(Phase::Composite, now);
+                tracker.phase(Phase::Write, now);
+                tracker.feedback(now, true);
+            }
+            tracker.finish(Outcome::Cancelled, now);
+        });
+        assert_eq!(allocations, 0);
+        assert!(tracker.observed.is_empty());
+        assert!(tracker.pending.iter().all(Option::is_none));
+        assert_eq!(
+            tracker.statistics.count(Kind::Socket, Outcome::Cancelled),
+            23
+        );
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Cancelled), 9);
+        assert_eq!(
+            tracker.statistics.count(Kind::Socket, Outcome::Coalesced),
+            0
+        );
+    }
+
+    #[test]
+    fn controller_continuation_owns_synthetic_dispatch_and_statistics_capture() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        tracker.enter(key(1, now), now);
+        tracker.settle(now);
+        tracker.external_command(EventId(2), now);
+        tracker.external_command(EventId(3), now);
+        tracker.continue_event(EventId(2));
+        tracker.enter(
+            InputEvent::synthetic(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE))),
+            now,
+        );
+        assert_eq!(tracker.current_context(), Some(Context::root(EventId(2))));
+        // Seed the accepted background capture, without installing global tracing.
+        tracker.snapshot_request = tracker.current_context().map(|context| context.event_id.0);
+        assert!(tracker.accept_snapshot(snapshot(2)));
+        tracker.complete_event(EventId(3), Outcome::NoChange, now);
+        assert_eq!(tracker.current_context(), Some(Context::root(EventId(2))));
+        tracker.complete_event(EventId(2), Outcome::NoChange, now);
+        assert!(tracker.continuation.is_none());
+        assert_eq!(tracker.current_context(), Some(Context::root(EventId(1))));
+        tracker.continue_event(EventId(999));
+        assert!(tracker.continuation.is_none());
+    }
+
+    #[test]
+    fn controller_continuation_is_bounded_and_new_user_input_revokes_it() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        tracker.external_command(EventId(2), now);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                tracker.continue_event(EventId(2));
+                assert_eq!(tracker.current_context(), Some(Context::root(EventId(2))));
+                tracker.enter(
+                    InputEvent::synthetic(Event::Key(KeyEvent::new(
+                        KeyCode::Null,
+                        KeyModifiers::NONE,
+                    ))),
+                    now,
+                );
+            }
+            tracker.enter(key(4, now), now);
+        });
+        assert_eq!(allocations, 0);
+        assert!(tracker.continuation.is_none());
+        assert_eq!(tracker.current_context(), Some(Context::root(EventId(4))));
+        tracker.continue_event(EventId(2));
+        // A real current input has precedence over a continuation.
+        assert_eq!(tracker.current_context(), Some(Context::root(EventId(4))));
+        tracker.finish(Outcome::Cancelled, now);
+        assert!(tracker.continuation.is_none());
+        assert!(tracker.current_context().is_none());
+    }
+
+    #[test]
+    fn synthetic_controller_noop_finishes_only_its_explicit_foreground_owner() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        tracker.enter(key(1, now), now);
+        tracker.settle(now);
+        tracker.external_command(EventId(2), now);
+        tracker.continue_event(EventId(2));
+        tracker.enter(
+            InputEvent::synthetic(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE))),
+            now,
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            tracker.no_change_foreground(now);
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(tracker.statistics.count(Kind::Socket, Outcome::NoChange), 1);
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::NoChange), 0);
+        assert_eq!(tracker.pending[0], Some(1));
+        assert!(tracker.observed.contains_key(&1));
+        assert!(!tracker.observed.contains_key(&2));
+        assert!(!tracker.pending.contains(&Some(2)));
+        assert!(tracker.continuation.is_none());
+        tracker.feedback(now, true);
+        tracker.complete(now, true);
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 1);
+    }
+
+    #[test]
+    fn foreground_noop_keeps_a_controller_owner_with_visible_feedback() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        tracker.external_command(EventId(2), now);
+        tracker.continue_event(EventId(2));
+        tracker.feedback(now, true);
+        tracker.no_change_foreground(now);
+        assert!(tracker.observed.contains_key(&2));
+        tracker.complete(now, false);
+        assert_eq!(
+            tracker.statistics.count(Kind::Socket, Outcome::Presented),
+            1
+        );
+        assert_eq!(tracker.statistics.count(Kind::Socket, Outcome::NoChange), 0);
+    }
+}

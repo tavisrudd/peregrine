@@ -1,5 +1,5 @@
 #+title: Measurement
-#+routes: src/alloc_count.rs src/test_fixtures.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/*
+#+routes: src/alloc_count.rs src/test_fixtures.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
 
 This document covers the tools that compare a change against a retained control and the
 figures they have recorded: retained executables, the comparison harness, allocation
@@ -16,6 +16,27 @@ from repeated same-snapshot refresh. The linked-heading tree corpus isolates
 canonical title preparation through the usual output-parity comparison.
 
 * Scripts and test support
+Interaction telemetry measures application-observed event ingress through the
+completed-result frame flush; it does not observe physical terminal painting or
+SSH delivery. First visible response is retained separately and remains absent
+from the default completed-result charts. Task completion and render-state
+readiness are separate milestones. Independent origins, no-change, cancellation,
+coalescing and transport loss must not be pooled as successful fast renders.
+The explicit frozen snapshot and dump are background collector work; the hot
+path appends fixed records and flushes only at event/render boundaries.
+
+The =src/event_trace.rs= and =src/tui/interaction_*= regressions cover capture,
+replay provenance, lifetime outcomes, bounded retention and warm allocations.
+Export checks correlate trace/span IDs, parent spans, timestamped events, typed
+attributes and links, with monotonic-to-Unix calibration. They check custom
+OpenTelemetry-compatible semantics rather than claiming OTLP wire compatibility.
+Retained raw records can be incomplete after transport loss or ring eviction;
+missing authoritative starts remain explicit and do not populate latency bins.
+Statistics snapshots drain a bounded accepted batch prefix, not a global fence
+across concurrent producers. Diagnostic export metadata reports exact compiled
+record/batch sizes and configured retention capacities for memory comparisons;
+reducing the active TLS batch threshold does not shrink its fixed storage.
+
 :PROPERTIES:
 :ID:       org:01a0f3ca-7833-7d06-ba3c-c3464dcbd539
 :ADDED:    [2026-09-30 Wed 12:28]
@@ -865,3 +886,12 @@ coverage. =scripts/base_directory_check.py= exercises absolute overrides below
 invalid parents, delimiter-bearing local paths and mixed-origin includes at
 widths 100 and 54. Same-file snapshot and controller wire boundaries have unit
 regressions in the shared follow and preview paths.
+
+The =scripts/interaction_stats_check.py= observer drives the real terminal loop
+at 100 and 54 columns. It checks a source burst, cursor boundary no-ops, an
+asynchronous directory query and preview, frozen statistics and explicit
+refresh. It verifies that no state files exist before an explicit dump, that
+repeated exports preserve older files, and that histogram outcomes, paired
+feedback, configured rings and OpenTelemetry-style identities agree in JSON.
+Like the other PTY observers, this checks application output and accounting,
+not physical display or SSH latency.

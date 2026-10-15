@@ -65,7 +65,9 @@ pub(super) fn replay_stage_command(runtime: &mut SessionRuntime) {
     }
     let (command, key) = runtime.navigation.take_stage_wait().unwrap();
     runtime.frame.input.deferred_command = Some(command);
-    runtime.frame.input.deferred_event = key.map(crossterm::event::Event::Key);
+    runtime.frame.input.deferred_event = key.map(|key| {
+        super::interaction_input::InputEvent::synthetic(crossterm::event::Event::Key(key))
+    });
 }
 
 fn same_owner(a: &Witness, b: &Witness) -> bool {
@@ -455,15 +457,17 @@ pub(super) fn run(
                 }
                 pending = None;
                 let next = key.is_some_and(|key| {
+                    runtime.frame.input.typeahead.front().is_some_and(|event| {
+                        follows(&runtime.frame.input, &event.event, key, command)
+                    })
+                });
+                if next {
+                    let event = runtime.frame.input.typeahead.pop_front().unwrap();
                     runtime
                         .frame
                         .input
-                        .typeahead
-                        .front()
-                        .is_some_and(|event| follows(&runtime.frame.input, event, key, command))
-                });
-                if next {
-                    runtime.frame.input.typeahead.pop_front();
+                        .interaction_timing
+                        .absorb(event, std::time::Instant::now());
                     continue;
                 }
             }
@@ -489,7 +493,9 @@ pub(super) fn run(
                         .typeahead
                         .iter()
                         .take(witness.body.height.saturating_sub(1))
-                        .take_while(|event| follows(&runtime.frame.input, event, key, command))
+                        .take_while(|event| {
+                            follows(&runtime.frame.input, &event.event, key, command)
+                        })
                         .count()
                 });
                 let revealed = if let Some(view) = runtime.navigation.source_view.as_mut() {
@@ -521,6 +527,11 @@ pub(super) fn run(
                 }
             }
             Outcome::AtBoundary => {
+                runtime
+                    .frame
+                    .input
+                    .interaction_timing
+                    .no_change_foreground(std::time::Instant::now());
                 // Canonicalize the accepted cell without treating a boundary
                 // no-op as movement or discarding a parked content anchor.
                 let point = VisualPoint {

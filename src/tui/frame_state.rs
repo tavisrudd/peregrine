@@ -1,6 +1,7 @@
 //! Session and frame interaction ownership for the existing terminal loop.
 //! Window search and message intents remain on their views; one frame owns
 //! presentation, minibuffer dispatch and the echo line composed from those intents.
+use super::interaction_input::InputEvent;
 use super::*;
 
 #[cfg(test)]
@@ -21,6 +22,7 @@ pub(super) struct FrameRuntime {
     pub display: FrameDisplay,
     pub echo: FrameEcho,
     pub point_information: super::point_information::Controller,
+    pub interaction_dump: super::interaction_dump::Controller,
 }
 pub(super) struct FrameInput {
     pub overlay: Overlay,
@@ -30,8 +32,9 @@ pub(super) struct FrameInput {
     pub keymap: Keymap,
     pub which_key_due: Option<Instant>,
     pub which_key_visible: bool,
-    pub typeahead: VecDeque<Event>,
-    pub deferred_event: Option<Event>,
+    pub typeahead: VecDeque<InputEvent>,
+    pub deferred_event: Option<InputEvent>,
+    pub interaction_timing: interaction_timing::Tracker,
     /// A press that selected another window, resumed once that window's
     /// frame is presented. A proved link carries its old target and owner.
     pub replay_after_present: Option<ReplayAfterPresent>,
@@ -68,7 +71,7 @@ impl FrameInput {
     /// a deferred command and its paired event intact for the next turn.
     pub(super) fn take_input(
         &mut self,
-        early: Option<(Event, bool)>,
+        early: Option<(InputEvent, bool)>,
         resize: Option<Event>,
     ) -> super::input_orchestration::InputChoice {
         let from_deferred = early
@@ -77,7 +80,11 @@ impl FrameInput {
         if let Some(event) = resize {
             debug_assert!(early.is_none());
             return super::input_orchestration::InputChoice::Event {
-                event,
+                event: InputEvent::observed(
+                    event,
+                    super::interaction_statistics::Kind::Resize,
+                    Instant::now(),
+                ),
                 from_deferred,
             };
         }
@@ -117,15 +124,17 @@ impl FrameInput {
         &mut self,
         timeout: Duration,
         mut poll: impl FnMut(Duration) -> io::Result<bool>,
-        mut read: impl FnMut() -> io::Result<Event>,
-    ) -> io::Result<Option<(Event, bool)>> {
+        mut read: impl FnMut() -> io::Result<InputEvent>,
+    ) -> io::Result<Option<(InputEvent, bool)>> {
         if let Some(event) = self.deferred_event.take() {
             return Ok(Some((event, true)));
         }
         if self.has_deferred_input() || !poll(timeout)? {
             return Ok(None);
         }
-        read().map(|event| Some((event, false)))
+        let event = read()?;
+        self.interaction_timing.observe(&event);
+        Ok(Some((event, false)))
     }
 
     pub(super) fn take_unkeyed_command(&mut self) -> Option<ViewCommand> {
@@ -167,10 +176,25 @@ impl FrameInput {
         }
     }
 
+    pub(super) fn cancel_typeahead(&mut self, outcome: interaction_statistics::Outcome) {
+        let now = Instant::now();
+        for event in self.typeahead.drain(..) {
+            self.interaction_timing.discard(event, outcome, now);
+        }
+    }
+
     pub(super) fn cancel_deferred(&mut self, command: ViewCommand) {
         if self.deferred_command == Some(command) {
             self.deferred_command = None;
-            self.deferred_event = None;
+            if let Some(event) = self.deferred_event.take() {
+                self.interaction_timing.discard(
+                    event,
+                    interaction_statistics::Outcome::Cancelled,
+                    Instant::now(),
+                );
+            }
+            self.interaction_timing
+                .cancel_pending(interaction_statistics::Outcome::Cancelled, Instant::now());
         }
     }
 }
@@ -588,8 +612,9 @@ impl SessionRuntime {
                     // it would.
                     Some(command) => {
                         self.frame.input.deferred_command = Some(command);
-                        self.frame.input.deferred_event =
-                            Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+                        self.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
+                            KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+                        )));
                         true
                     }
                     None => false,
@@ -714,9 +739,12 @@ impl SessionRuntime {
         match self.frame.input.window_wait.take() {
             Some(WindowWait::Command(command, key)) => {
                 self.frame.input.deferred_command = Some(command);
-                self.frame.input.deferred_event = key.map(Event::Key);
+                self.frame.input.deferred_event =
+                    key.map(|key| InputEvent::synthetic(Event::Key(key)));
             }
-            Some(WindowWait::Press(press)) => self.frame.input.deferred_event = Some(press),
+            Some(WindowWait::Press(press)) => {
+                self.frame.input.deferred_event = Some(InputEvent::synthetic(press))
+            }
             Some(WindowWait::Link(press)) if self.parked_link_current(&press) => {
                 self.select_other_link_press(press);
             }
@@ -2181,8 +2209,10 @@ mod tests {
             &[],
         );
         frame.input.deferred_command = Some(ViewCommand::MenuAccept);
-        frame.input.deferred_event =
-            Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+        frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
+            KeyCode::Null,
+            KeyModifiers::NONE,
+        ))));
         assert_eq!(
             frame
                 .input
@@ -2207,8 +2237,10 @@ mod tests {
             ),
         ] {
             frame.input.deferred_command = Some(ViewCommand::MenuAccept);
-            frame.input.deferred_event =
-                Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+            frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
+                KeyCode::Null,
+                KeyModifiers::NONE,
+            ))));
             // Real input cancels acceptance before overlay or focus dispatch.
             assert!(frame.input.interrupt_acceptance(&Event::Key(key), false));
             assert_eq!(
@@ -2254,7 +2286,10 @@ mod tests {
     fn unkeyed_continuation_keeps_held_input_and_cancels_once() {
         let mut frame = frame(0, 100);
         let held = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
-        frame.input.typeahead.push_back(held.clone());
+        frame
+            .input
+            .typeahead
+            .push_back(InputEvent::synthetic(held.clone()));
         frame.input.deferred_command = Some(ViewCommand::OtherWindow);
         assert!(frame.input.has_deferred_input());
         assert_eq!(frame.input.deferred_event, None);
@@ -2262,19 +2297,25 @@ mod tests {
             crate::alloc_count::count_allocations(|| frame.input.take_unkeyed_command());
         assert_eq!(command, Some(ViewCommand::OtherWindow));
         assert_eq!(allocations, 0);
-        assert_eq!(frame.input.typeahead.front(), Some(&held));
+        assert_eq!(
+            frame.input.typeahead.front(),
+            Some(&InputEvent::synthetic(held.clone()))
+        );
         assert_eq!(frame.input.take_unkeyed_command(), None);
         frame.input.deferred_command = Some(ViewCommand::MenuAccept);
         frame.input.cancel_deferred(ViewCommand::MenuAccept);
         assert!(!frame.input.has_deferred_input());
-        assert_eq!(frame.input.typeahead.pop_front(), Some(held));
+        assert_eq!(
+            frame.input.typeahead.pop_front(),
+            Some(InputEvent::synthetic(held))
+        );
 
         // A genuine key remains paired until event admission consumes it.
         frame.input.deferred_command = Some(ViewCommand::OtherWindow);
-        frame.input.deferred_event = Some(Event::Key(KeyEvent::new(
+        frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
             KeyCode::Char('o'),
             KeyModifiers::CONTROL,
-        )));
+        ))));
         assert_eq!(frame.input.take_unkeyed_command(), None);
         assert_eq!(frame.input.deferred_command, Some(ViewCommand::OtherWindow));
     }
@@ -2308,6 +2349,7 @@ mod tests {
         keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         FrameRuntime {
             point_information: Default::default(),
+            interaction_dump: Default::default(),
             selection: window::Frame::with_min_columns(FrameId(id), WindowId::FIRST, minimum),
             input: FrameInput {
                 overlay: Overlay::None,
@@ -2317,6 +2359,7 @@ mod tests {
                 which_key_visible: false,
                 typeahead: VecDeque::new(),
                 deferred_event: None,
+                interaction_timing: interaction_timing::Tracker::default(),
                 replay_after_present: None,
                 window_wait: None,
                 deferred_command: None,
@@ -2790,8 +2833,9 @@ mod tests {
         let fixture = Fixture::new("zoxide-deferred");
         let mut runtime = session(&fixture, 100);
         runtime.frame.input.deferred_command = Some(ViewCommand::PickerAccept);
-        runtime.frame.input.deferred_event =
-            Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+        runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
+            KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+        )));
         runtime.cancel_entry_acceptance();
         assert!(runtime.frame.input.deferred_command.is_none());
         assert!(runtime.frame.input.deferred_event.is_none());
@@ -3210,7 +3254,7 @@ mod tests {
                             .frame
                             .input
                             .typeahead
-                            .push_back(Event::Key(arrow_key(forward, kind)));
+                            .push_back(InputEvent::synthetic(Event::Key(arrow_key(forward, kind))));
                     }
                     dispatch_and_drain(
                         &mut batched,
@@ -3259,7 +3303,10 @@ mod tests {
                             .frame
                             .input
                             .typeahead
-                            .push_back(Event::Key(arrow_key(forward, KeyEventKind::Repeat)));
+                            .push_back(InputEvent::synthetic(Event::Key(arrow_key(
+                                forward,
+                                KeyEventKind::Repeat,
+                            ))));
                     }
                     let (_, allocations) = crate::alloc_count::count_allocations(|| {
                         cursor_dispatch::run(&mut waited, command, Some(original));
@@ -3280,7 +3327,7 @@ mod tests {
                     assert_eq!(waited.frame.input.deferred_command.take(), Some(command));
                     assert_eq!(
                         waited.frame.input.deferred_event.take(),
-                        Some(Event::Key(original))
+                        Some(InputEvent::synthetic(Event::Key(original)))
                     );
                     assert!(waited.navigation.stage_wait.is_none());
                     dispatch_and_drain(&mut waited, command, original);
@@ -3308,7 +3355,7 @@ mod tests {
         );
         assert_eq!(
             runtime.frame.input.deferred_event.take(),
-            Some(Event::Key(original))
+            Some(InputEvent::synthetic(Event::Key(original)))
         );
         assert!(runtime.navigation.take_stage_wait().is_none());
         runtime
@@ -3351,13 +3398,23 @@ mod tests {
                 .frame
                 .input
                 .typeahead
-                .push_back(Event::Key(arrow_key(true, KeyEventKind::Press)));
+                .push_back(InputEvent::synthetic(Event::Key(arrow_key(
+                    true,
+                    KeyEventKind::Press,
+                ))));
             session
                 .frame
                 .input
                 .typeahead
-                .push_back(Event::Key(arrow_key(true, KeyEventKind::Repeat)));
-            session.frame.input.typeahead.push_back(barrier.clone());
+                .push_back(InputEvent::synthetic(Event::Key(arrow_key(
+                    true,
+                    KeyEventKind::Repeat,
+                ))));
+            session
+                .frame
+                .input
+                .typeahead
+                .push_back(InputEvent::synthetic(barrier.clone()));
             dispatch_and_drain(
                 &mut session,
                 ViewCommand::LineDown,
@@ -3365,7 +3422,7 @@ mod tests {
             );
             assert_eq!(
                 session.frame.input.typeahead.front(),
-                Some(&barrier),
+                Some(&InputEvent::synthetic(barrier.clone())),
                 "a held-key barrier was consumed: {barrier:?}"
             );
             assert_eq!(session.frame.input.typeahead.len(), 1);
@@ -3415,7 +3472,10 @@ mod tests {
                 .frame
                 .input
                 .typeahead
-                .push_back(Event::Key(arrow_key(true, KeyEventKind::Repeat)));
+                .push_back(InputEvent::synthetic(Event::Key(arrow_key(
+                    true,
+                    KeyEventKind::Repeat,
+                ))));
         }
 
         let before_replay = cursor_hit(&batched);
@@ -3456,7 +3516,10 @@ mod tests {
                 .frame
                 .input
                 .typeahead
-                .push_back(Event::Key(arrow_key(true, KeyEventKind::Repeat)));
+                .push_back(InputEvent::synthetic(Event::Key(arrow_key(
+                    true,
+                    KeyEventKind::Repeat,
+                ))));
         }
         cursor_dispatch::run(
             &mut session,
@@ -3671,7 +3734,10 @@ mod tests {
                 .frame
                 .input
                 .typeahead
-                .push_back(Event::Key(arrow_key(true, KeyEventKind::Repeat)));
+                .push_back(InputEvent::synthetic(Event::Key(arrow_key(
+                    true,
+                    KeyEventKind::Repeat,
+                ))));
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             cursor_dispatch::run(
@@ -4838,10 +4904,13 @@ mod tests {
         );
         assert!(matches!(
             session.frame.input.deferred_event,
-            Some(Event::Key(KeyEvent {
-                code: KeyCode::Null,
-                ..
-            }))
+            Some(InputEvent {
+                event: Event::Key(KeyEvent {
+                    code: KeyCode::Null,
+                    ..
+                }),
+                stamp: None
+            })
         ));
     }
 
@@ -5542,7 +5611,7 @@ mod tests {
         session.release_window_wait();
         assert_eq!(
             session.frame.input.deferred_event,
-            Some(Event::Mouse(press))
+            Some(InputEvent::synthetic(Event::Mouse(press)))
         );
         assert!(matches!(
             session.other_window_input(press),
@@ -6392,7 +6461,10 @@ mod tests {
                 session.frame.input.deferred_command,
                 Some(ViewCommand::OtherWindow)
             );
-            assert_eq!(session.frame.input.deferred_event, key.map(Event::Key));
+            assert_eq!(
+                session.frame.input.deferred_event,
+                key.map(|key| InputEvent::synthetic(Event::Key(key)))
+            );
             session
                 .frame
                 .input

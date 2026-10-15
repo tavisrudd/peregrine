@@ -1,11 +1,14 @@
 # org-view agent guide
 
-Terminal viewer for Org, Markdown, and source files. Viewing never edits files,
+Terminal viewer for Org, Markdown, and source files. Viewing never edits viewed files,
 except that survey mode writes answers back to the surveyed file (window plan,
 =decision-survey-writes=). The explicit =ov fix-org-links= maintenance command
 repairs revision-pinned Org links. README.md is the user-facing spec. This file has four parts: product direction, architecture,
 performance, and the workflow rules every session follows. It ends with the
 context docs to read for the area you change.
+
+The explicit =core/interaction-stats-dump= command writes a new diagnostic JSON
+file in the state directory; interaction statistics otherwise stay in process memory.
 
 ## Product direction
 

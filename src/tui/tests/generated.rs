@@ -29,7 +29,8 @@ fn generated_buffers_open_directly_and_q_returns() {
                 directory: std::path::PathBuf::from("/session-launch"),
                 project_root: None,
             });
-            let session = crate::tui::session_data(&messages, &keymap, nav.major_mode(), &defaults);
+            let session =
+                crate::tui::session_data(&messages, &keymap, nav.major_mode(), &defaults, None);
             nav.open_generated(generated, &session, 80, 24);
             assert_eq!(nav.current_path, generated, "{path:?}");
             assert!(nav.shows_generated());
@@ -63,7 +64,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
         for width in [100, 54] {
             let screen = ScreenSize { width, height: 30 };
             let mut messages = MessageLog::default();
-            let mut session = crate::tui::session_data(&messages, &keymap, mode, &defaults);
+            let mut session = crate::tui::session_data(&messages, &keymap, mode, &defaults, None);
             let contents = crate::mode::HELP_MODE
                 .generator()
                 .unwrap()
@@ -82,7 +83,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                 for enter in [true, false] {
                     let app = App::from_document(&startup, path, width, 30);
                     let mut nav = Navigation::new(app, None, false, path.to_owned());
-                    session = crate::tui::session_data(&messages, &keymap, mode, &defaults);
+                    session = crate::tui::session_data(&messages, &keymap, mode, &defaults, None);
                     nav.open_generated(Path::new(crate::mode::HELP_PATH), &session, width, 30);
                     let revision = nav.app.buffer.prepared_document().revision();
                     let id = nav.selected_id;

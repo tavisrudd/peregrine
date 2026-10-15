@@ -14,6 +14,7 @@
 //! so they are already queued when the Esc is read. The short wait covers
 //! a sequence split across packets (SSH, a phone keyboard).
 
+use super::{interaction_input::InputEvent, interaction_statistics::Kind};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::{
     collections::VecDeque,
@@ -22,7 +23,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Mutex, PoisonError,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// How long a lone Esc waits for the rest of an Alt key. Shorter than a
@@ -243,10 +244,22 @@ impl Source for Terminal {
     }
 }
 
+struct ObservedRaw {
+    event: Event,
+    started: Instant,
+}
+impl ObservedRaw {
+    fn read(source: &mut impl Source) -> io::Result<Self> {
+        let event = source.read()?;
+        let started = Instant::now();
+        Ok(Self { event, started })
+    }
+}
+
 /// Events read ahead of the caller and not part of an Alt key, in order.
 #[derive(Default)]
 pub(super) struct Decoder {
-    pending: VecDeque<Event>,
+    pending: VecDeque<ObservedRaw>,
     terminal_region: Option<(usize, usize)>,
 }
 
@@ -254,6 +267,15 @@ static DECODER: Mutex<Decoder> = Mutex::new(Decoder {
     pending: VecDeque::new(),
     terminal_region: None,
 });
+
+/// Reserve bounded Alt-sequence lookahead before input handling starts.
+pub(super) fn prepare() {
+    DECODER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .pending
+        .reserve(4);
+}
 
 /// Whether an event is ready within `timeout`, like `crossterm::event::poll`.
 pub(super) fn poll(timeout: Duration) -> io::Result<bool> {
@@ -263,11 +285,16 @@ pub(super) fn poll(timeout: Duration) -> io::Result<bool> {
         .poll(&mut Terminal, timeout)
 }
 
-/// The next event, like `crossterm::event::read`.
-pub(super) fn read() -> io::Result<Event> {
+/// The next decoded event with its original application-observed ingress.
+pub(super) fn read_observed() -> io::Result<InputEvent> {
     let mut decoder = DECODER.lock().unwrap_or_else(PoisonError::into_inner);
-    let event = decoder.read(&mut Terminal)?;
-    Ok(local_event(event, decoder.terminal_region))
+    let observed = decoder.read_observed(&mut Terminal)?;
+    Ok(local_observed(observed, decoder.terminal_region))
+}
+
+fn local_observed(mut observed: InputEvent, region: Option<(usize, usize)>) -> InputEvent {
+    observed.event = local_event(observed.event, region);
+    observed
 }
 
 /// Publish only the region of a successfully presented terminal image. Pending
@@ -347,35 +374,60 @@ impl Decoder {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn read(&mut self, source: &mut impl Source) -> io::Result<Event> {
+        self.read_observed(source).map(|observed| observed.event)
+    }
+
+    pub(super) fn read_observed(&mut self, source: &mut impl Source) -> io::Result<InputEvent> {
         let first = match self.pending.pop_front() {
             Some(event) => event,
             None => {
                 if let Some(ended) = source.ended() {
                     return Err(ended.into());
                 }
-                let event = source.read()?;
+                let observed = ObservedRaw::read(source)?;
                 if let Some(ended) = source.ended() {
                     return Err(ended.into());
                 }
-                event
+                observed
             }
         };
-        match press(&first) {
+        let decoded = match press(&first.event) {
             Some(key) if key.code == KeyCode::Esc && key.modifiers.is_empty() => {
-                self.fold_alt(first, source)
+                self.fold_alt(first, source)?
             }
-            _ => Ok(first),
-        }
+            _ => first,
+        };
+        let kind = match &decoded.event {
+            Event::Key(key) if key.kind != KeyEventKind::Release && key.code != KeyCode::Null => {
+                Some(Kind::Key)
+            }
+            Event::Key(_) => None,
+            Event::FocusGained | Event::FocusLost => Some(Kind::Focus),
+            Event::Mouse(mouse) => Some(match mouse.kind {
+                event::MouseEventKind::ScrollUp
+                | event::MouseEventKind::ScrollDown
+                | event::MouseEventKind::ScrollLeft
+                | event::MouseEventKind::ScrollRight => Kind::Wheel,
+                _ => Kind::Mouse,
+            }),
+            Event::Resize(..) => Some(Kind::Resize),
+            Event::Paste(_) => Some(Kind::Paste),
+        };
+        Ok(match kind {
+            Some(kind) => InputEvent::observed(decoded.event, kind, decoded.started),
+            None => InputEvent::synthetic(decoded.event),
+        })
     }
 
-    /// `esc` was just read: fold what follows it into Alt, or give it back
-    /// unchanged and keep what was read for the next reads.
-    fn fold_alt(&mut self, esc: Event, source: &mut impl Source) -> io::Result<Event> {
+    /// Alt folding yields one logical interaction, retaining its earliest
+    /// observed constituent; unread lookahead retains its own ingress time.
+    fn fold_alt(&mut self, esc: ObservedRaw, source: &mut impl Source) -> io::Result<ObservedRaw> {
         let Some(second) = self.next_within_window(source)? else {
             return Ok(esc);
         };
-        let Some(key) = press(&second) else {
+        let Some(key) = press(&second.event) else {
             self.pending.push_front(second);
             return Ok(esc);
         };
@@ -388,31 +440,36 @@ impl Decoder {
                 self.pending.push_front(second);
                 return Ok(esc);
             };
-            if let Some(code) = press(&third).and_then(arrow) {
-                return Ok(Event::Key(KeyEvent::new_with_kind(
-                    code,
-                    KeyModifiers::ALT,
-                    KeyEventKind::Press,
-                )));
+            if let Some(code) = press(&third.event).and_then(arrow) {
+                return Ok(ObservedRaw {
+                    event: Event::Key(KeyEvent::new_with_kind(
+                        code,
+                        KeyModifiers::ALT,
+                        KeyEventKind::Press,
+                    )),
+                    started: esc.started.min(second.started).min(third.started),
+                });
             }
             self.pending.push_front(third);
             self.pending.push_front(second);
             return Ok(esc);
         }
-        Ok(Event::Key(KeyEvent::new_with_kind(
-            key.code,
-            key.modifiers | KeyModifiers::ALT,
-            key.kind,
-        )))
+        Ok(ObservedRaw {
+            event: Event::Key(KeyEvent::new_with_kind(
+                key.code,
+                key.modifiers | KeyModifiers::ALT,
+                key.kind,
+            )),
+            started: esc.started.min(second.started),
+        })
     }
 
-    /// The next event if one is queued or arrives within [`ESC_WINDOW`].
-    fn next_within_window(&mut self, source: &mut impl Source) -> io::Result<Option<Event>> {
+    fn next_within_window(&mut self, source: &mut impl Source) -> io::Result<Option<ObservedRaw>> {
         if let Some(event) = self.pending.pop_front() {
             return Ok(Some(event));
         }
         if source.poll(ESC_WINDOW)? {
-            return source.read().map(Some);
+            return ObservedRaw::read(source).map(Some);
         }
         Ok(None)
     }
@@ -574,6 +631,195 @@ mod tests {
             out.push(decoder.read(&mut source).unwrap());
         }
         out
+    }
+
+    #[test]
+    fn observed_source_ingress_precedes_return_and_assigns_one_logical_id() {
+        let mut decoder = Decoder::default();
+        let mut source = Script(vec![esc(), ch('x'), ch('y')].into());
+        let before = Instant::now();
+        let alt = decoder.read_observed(&mut source).unwrap();
+        let after = Instant::now();
+        assert_eq!(alt.event, key(KeyCode::Char('x'), KeyModifiers::ALT));
+        let stamp = alt.stamp.unwrap();
+        assert!(stamp.id > 0);
+        assert!(stamp.started >= before && stamp.started <= after);
+        let next = decoder.read_observed(&mut source).unwrap();
+        assert_eq!(next.event, ch('y'));
+        assert!(next.stamp.unwrap().id > stamp.id);
+    }
+
+    #[test]
+    fn alt_folding_keeps_earliest_ingress_without_restamping_pending_events() {
+        let first = Instant::now() - Duration::from_secs(1);
+        let second = first + Duration::from_millis(1);
+        let third = first + Duration::from_millis(2);
+        let mut decoder = Decoder::default();
+        decoder.pending.push_back(ObservedRaw {
+            event: esc(),
+            started: first,
+        });
+        decoder.pending.push_back(ObservedRaw {
+            event: ch('['),
+            started: second,
+        });
+        decoder.pending.push_back(ObservedRaw {
+            event: ch('C'),
+            started: third,
+        });
+        let alt = decoder.read_observed(&mut Script(VecDeque::new())).unwrap();
+        assert_eq!(alt.event, key(KeyCode::Right, KeyModifiers::ALT));
+        assert_eq!(alt.stamp.unwrap().started, first);
+
+        decoder.pending.push_back(ObservedRaw {
+            event: esc(),
+            started: first,
+        });
+        decoder.pending.push_back(ObservedRaw {
+            event: ch('['),
+            started: second,
+        });
+        decoder.pending.push_back(ObservedRaw {
+            event: ch('z'),
+            started: third,
+        });
+        let mut empty = Script(VecDeque::new());
+        assert_eq!(
+            decoder
+                .read_observed(&mut empty)
+                .unwrap()
+                .stamp
+                .unwrap()
+                .started,
+            first
+        );
+        let bracket = decoder.read_observed(&mut empty).unwrap();
+        assert_eq!(bracket.event, ch('['));
+        assert_eq!(bracket.stamp.unwrap().started, second);
+        let tail = decoder.read_observed(&mut empty).unwrap();
+        assert_eq!(tail.event, ch('z'));
+        assert_eq!(tail.stamp.unwrap().started, third);
+    }
+
+    #[test]
+    fn actual_lookahead_retains_the_time_it_was_read() {
+        let mut decoder = Decoder::default();
+        let mut source = Script(vec![esc(), ch('[')].into());
+        assert_eq!(decoder.read_observed(&mut source).unwrap().event, esc());
+        let retained = decoder.pending.front().unwrap().started;
+        let read_later = decoder.read_observed(&mut Script(VecDeque::new())).unwrap();
+        assert_eq!(read_later.event, ch('['));
+        assert_eq!(read_later.stamp.unwrap().started, retained);
+    }
+
+    #[test]
+    fn only_external_interaction_classes_receive_stamps() {
+        use crossterm::event::{MouseEvent, MouseEventKind};
+        let mouse = |kind| {
+            Event::Mouse(MouseEvent {
+                kind,
+                column: 2,
+                row: 3,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        let observed = vec![
+            ch('a'),
+            Event::Key(KeyEvent::new_with_kind(
+                KeyCode::Down,
+                KeyModifiers::NONE,
+                KeyEventKind::Repeat,
+            )),
+            mouse(MouseEventKind::Moved),
+            mouse(MouseEventKind::Up(event::MouseButton::Left)),
+            Event::Resize(54, 24),
+            Event::Paste("private pasted contents".into()),
+            Event::FocusGained,
+            Event::FocusLost,
+        ];
+        let mut source = Script(observed.into());
+        let mut decoder = Decoder::default();
+        let mut previous = 0;
+        for kind in [
+            Kind::Key,
+            Kind::Key,
+            Kind::Mouse,
+            Kind::Mouse,
+            Kind::Resize,
+            Kind::Paste,
+            Kind::Focus,
+            Kind::Focus,
+        ] {
+            let stamp = decoder.read_observed(&mut source).unwrap().stamp.unwrap();
+            assert!(stamp.id > previous);
+            assert_eq!(stamp.kind, kind);
+            previous = stamp.id;
+        }
+        let ignored = vec![
+            Event::Key(KeyEvent::new_with_kind(
+                KeyCode::Char('a'),
+                KeyModifiers::NONE,
+                KeyEventKind::Release,
+            )),
+            key(KeyCode::Null, KeyModifiers::NONE),
+        ];
+        let mut source = Script(ignored.into());
+        for _ in 0..2 {
+            assert!(decoder.read_observed(&mut source).unwrap().stamp.is_none())
+        }
+        assert!(InputEvent::synthetic(ch('a')).stamp.is_none());
+    }
+
+    #[test]
+    fn inline_mouse_rejection_retains_original_observation_kind() {
+        let mouse = Event::Mouse(event::MouseEvent {
+            kind: event::MouseEventKind::Moved,
+            column: 4,
+            row: 1,
+            modifiers: KeyModifiers::NONE,
+        });
+        let mut decoder = Decoder::default();
+        let observed = decoder
+            .read_observed(&mut Script(vec![mouse].into()))
+            .unwrap();
+        let started = observed.stamp.as_ref().unwrap().started;
+        let id = observed.stamp.as_ref().unwrap().id;
+        let mapped = local_observed(observed, Some((10, 5)));
+        assert!(matches!(
+            mapped.event,
+            Event::Key(KeyEvent {
+                code: KeyCode::Null,
+                ..
+            })
+        ));
+        let stamp = mapped.stamp.unwrap();
+        assert_eq!(stamp.kind, Kind::Mouse);
+        assert_eq!(stamp.id, id);
+        assert_eq!(stamp.started, started);
+    }
+
+    #[test]
+    fn ordinary_observed_input_adds_no_allocations() {
+        struct Repeated;
+        impl Source for Repeated {
+            fn poll(&mut self, _: Duration) -> io::Result<bool> {
+                Ok(true)
+            }
+            fn read(&mut self) -> io::Result<Event> {
+                Ok(ch('x'))
+            }
+        }
+        let mut decoder = Decoder::default();
+        let mut previous = 0;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1000 {
+                let observed = decoder.read_observed(&mut Repeated).unwrap();
+                let id = observed.stamp.unwrap().id;
+                assert!(id > previous);
+                previous = id;
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     #[test]

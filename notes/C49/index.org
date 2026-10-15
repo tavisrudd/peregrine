@@ -212,3 +212,10 @@ user setting, =[windows] min-width= in =config.toml=, is called
 API and the extension language are settled, settings keep a namespaced
 identity (for example =core/windows.min-width= or the language's
 equivalent) rather than bare names like =min-width=.
+
+[[file:../C579/index.org][Telemetry]] supplies an immutable plot model with density counts and rolling
+percentile bands. Matching the asg display's dot colors and faint background
+bands requires shared generated-text face annotations: current projections
+carry text, literal spans and source origins, without a face sidecar. Keep
+that styling contract generic and typed when designing the extension API;
+do not introduce a statistics-specific painter or raw producer ANSI.

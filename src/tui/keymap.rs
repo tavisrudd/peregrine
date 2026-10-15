@@ -154,6 +154,9 @@ pub(crate) enum Command {
     /// Resize side-by-side windows by dragging the divider between them.
     MouseDragVerticalLine,
     ShowLog,
+    InteractionStats,
+    /// Explicitly write a JSON interaction-statistics snapshot to the state directory.
+    DumpInteractionStats,
     FileInfo,
     Execute,
     FindDefinition,
@@ -1364,6 +1367,8 @@ impl Command {
             Self::MouseDragModeLine => "Drag a modeline separating top and bottom windows to resize them, keeping each at least three rows; the selected window stays selected.",
             Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
+            Self::DumpInteractionStats => "Write the current process's interaction statistics as a new JSON file in the state directory. Statistics stay in memory until this explicit dump; existing files are never replaced.",
+            Self::InteractionStats => "Capture and show interaction latency statistics; g refreshes the frozen snapshot.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",
             Self::Execute => "Search for a command by name and run it (M-x).",
@@ -1548,6 +1553,8 @@ impl Command {
         Self::MouseDragModeLine,
         Self::MouseDragVerticalLine,
         Self::ShowLog,
+        Self::InteractionStats,
+        Self::DumpInteractionStats,
         Self::Help,
         Self::PreviousBuffer,
         Self::NextBuffer,
@@ -1735,6 +1742,8 @@ impl Command {
             Self::MouseDragModeLine => Id::global("mouse-drag-mode-line"),
             Self::MouseDragVerticalLine => Id::global("mouse-drag-vertical-line"),
             Self::ShowLog => Id::global("messages"),
+            Self::InteractionStats => Id::global("interaction-stats"),
+            Self::DumpInteractionStats => Id::global("interaction-stats-dump"),
             Self::Help => Id::global("describe-bindings"),
             Self::PreviousBuffer => Id::global("previous-buffer"),
             Self::NextBuffer => Id::global("next-buffer"),
@@ -2131,6 +2140,8 @@ impl Command {
             | Self::OpenProjectFile
             | Self::OpenMarkedBuffer
             | Self::ShowLog
+            | Self::InteractionStats
+            | Self::DumpInteractionStats
             | Self::Help
             | Self::Suspend
             | Self::LoadTheme
@@ -2586,6 +2597,54 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
 mod tests {
     use super::*;
     use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
+
+    #[test]
+    fn interaction_statistics_command_has_mode_local_explicit_refresh() {
+        let mut map = Keymap::document_defaults();
+        let refresh = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE);
+        map.set_modes(&crate::mode::INTERACTION_STATS_MODE, &[], &[]);
+        assert_eq!(
+            map.feed(refresh),
+            Resolution::Command(Command::InteractionStats)
+        );
+        map.set_modes(&ORG_MODE, &[], &[]);
+        assert_eq!(map.feed(refresh), Resolution::Prefix);
+        assert_eq!(
+            Command::InteractionStats
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/interaction-stats"
+        );
+        assert!(Command::EXECUTABLE.contains(&Command::InteractionStats));
+        for mode in [
+            &ORG_MODE,
+            &RUST_MODE,
+            &LOG_MODE,
+            &crate::mode::INTERACTION_STATS_MODE,
+        ] {
+            assert!(Command::InteractionStats.available(&CommandContext::for_mode(mode)));
+        }
+    }
+
+    #[test]
+    fn interaction_dump_is_an_explicit_global_named_command() {
+        let command = Command::DumpInteractionStats;
+        assert_eq!(
+            command.identity().render(NameDisplay::Qualified),
+            "core/interaction-stats-dump"
+        );
+        assert!(Command::EXECUTABLE.contains(&command));
+        let map = Keymap::document_defaults();
+        assert!(map.where_is(Scope::Global, command).is_empty());
+        for mode in [
+            &ORG_MODE,
+            &RUST_MODE,
+            &LOG_MODE,
+            &crate::mode::INTERACTION_STATS_MODE,
+        ] {
+            assert!(command.available(&CommandContext::for_mode(mode)));
+        }
+    }
 
     #[test]
     fn document_link_pointer_command_obeys_scope_and_binding_removal() {

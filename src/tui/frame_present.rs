@@ -24,6 +24,7 @@ pub(super) struct StartupAdmission<'a, 'files> {
 
 pub(super) struct PresentedOutcome {
     pub link: Option<buffer::SelectedLink>,
+    pub flushed_at: Instant,
     pub startup_buffers: Option<navigation::StartupBuffers>,
 }
 
@@ -42,6 +43,10 @@ pub(super) fn present(
         frame,
         messages,
     } = facets;
+    frame
+        .input
+        .interaction_timing
+        .phase(crate::event_trace::Phase::Composite, frame_started);
     // Build a complete frame before touching the terminal, then
     // paint only changed body rows. Fixed rows remain intact.
     let ScreenSize {
@@ -193,10 +198,35 @@ pub(super) fn present(
         .display
         .presenter
         .set_region(output.origin(), output.inline());
-    let presented = frame
-        .display
-        .presenter
-        .present(output, &mut frame.display.canvas);
+    let composite_done = Instant::now();
+    frame
+        .input
+        .interaction_timing
+        .milestone(crate::event_trace::Milestone::CompositeDone, composite_done);
+    frame
+        .input
+        .interaction_timing
+        .phase(crate::event_trace::Phase::Encode, composite_done);
+    let mut flushed_at = None;
+    let timing = &mut frame.input.interaction_timing;
+    let presented =
+        frame
+            .display
+            .presenter
+            .present_observed(output, &mut frame.display.canvas, |event| {
+                let now = Instant::now();
+                match event {
+                    super::presenter::PresentationEvent::Encoded => {
+                        timing.milestone(crate::event_trace::Milestone::ScreenUpdateReady, now);
+                        timing.phase(crate::event_trace::Phase::Write, now);
+                    }
+                    super::presenter::PresentationEvent::Flushed { changed } => {
+                        timing.milestone(crate::event_trace::Milestone::Flushed, now);
+                        timing.feedback(now, changed);
+                        flushed_at = Some(now);
+                    }
+                }
+            });
     if presented.is_err() {
         key_input::invalidate_terminal_region();
         frame.display.accepted_parked.clear();
@@ -232,7 +262,8 @@ pub(super) fn present(
         if let Some(frame_state::ReplayAfterPresent::Press(event)) =
             frame.input.replay_after_present.take()
         {
-            frame.input.deferred_event = Some(event);
+            frame.input.deferred_event =
+                Some(super::interaction_input::InputEvent::synthetic(event));
         }
     }
     if let Some(outlier) = frame.display.timer.presented(writing, Instant::now()) {
@@ -264,6 +295,7 @@ pub(super) fn present(
     let link = frame.take_presented_link(navigation, layout);
     Ok(PresentedOutcome {
         link,
+        flushed_at: flushed_at.expect("successful presentation reports its flush"),
         startup_buffers,
     })
 }

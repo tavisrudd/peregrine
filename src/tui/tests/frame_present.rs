@@ -94,7 +94,11 @@ fn failed_complete_present_keeps_layout_and_press_replay_uncommitted() {
     let press = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
     let follower = Event::Key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
     session.frame.input.replay_after_present = Some(ReplayAfterPresent::Press(press.clone()));
-    session.frame.input.typeahead.push_back(follower.clone());
+    session
+        .frame
+        .input
+        .typeahead
+        .push_back(InputEvent::synthetic(follower.clone()));
     let mut output = TestOutput::new();
     output.fail_flush = true;
 
@@ -120,7 +124,10 @@ fn failed_complete_present_keeps_layout_and_press_replay_uncommitted() {
         session.frame.input.replay_after_present,
         Some(ReplayAfterPresent::Press(_))
     ));
-    assert_eq!(session.frame.input.typeahead.front(), Some(&follower));
+    assert_eq!(
+        session.frame.input.typeahead.front(),
+        Some(&InputEvent::synthetic(follower.clone()))
+    );
     assert_eq!(output.marks, 0);
 }
 
@@ -131,7 +138,11 @@ fn successful_present_commits_layout_and_releases_ordinary_press() {
     let press = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
     let follower = Event::Key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
     session.frame.input.replay_after_present = Some(ReplayAfterPresent::Press(press.clone()));
-    session.frame.input.typeahead.push_back(follower.clone());
+    session
+        .frame
+        .input
+        .typeahead
+        .push_back(InputEvent::synthetic(follower.clone()));
     let mut output = TestOutput::new();
 
     let call_entry = Instant::now();
@@ -142,13 +153,22 @@ fn successful_present_commits_layout_and_releases_ordinary_press() {
     assert!(outcome.link.is_none());
     assert!(session.frame.display.presenter.presented_serial().is_some());
     assert_eq!(session.frame.display.presented.rects.total.width, 100);
-    assert_eq!(session.frame.input.deferred_event, Some(press));
+    assert_eq!(
+        session.frame.input.deferred_event,
+        Some(InputEvent::synthetic(press))
+    );
     assert!(session.frame.input.replay_after_present.is_none());
-    assert_eq!(session.frame.input.typeahead.front(), Some(&follower));
+    assert_eq!(
+        session.frame.input.typeahead.front(),
+        Some(&InputEvent::synthetic(follower.clone()))
+    );
     assert_eq!(
         session.frame.input.take_input(None, None),
         super::super::input_orchestration::InputChoice::Event {
-            event: Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+            event: InputEvent::synthetic(Event::Key(KeyEvent::new(
+                KeyCode::Char('x'),
+                KeyModifiers::NONE
+            ))),
             from_deferred: true,
         }
     );
@@ -156,7 +176,7 @@ fn successful_present_commits_layout_and_releases_ordinary_press() {
     assert_eq!(
         session.frame.input.take_input(None, None),
         super::super::input_orchestration::InputChoice::Event {
-            event: follower,
+            event: InputEvent::synthetic(follower),
             from_deferred: true,
         }
     );
@@ -245,7 +265,10 @@ fn pointer_write_failure_reports_partial_present_after_geometry_commit() {
     assert_eq!(session.frame.display.last_frame, previous_anchor);
     assert!(session.frame.display.presenter.presented_serial().is_some());
     assert_eq!(session.frame.display.presented.rects.total.width, 100);
-    assert_eq!(session.frame.input.deferred_event, Some(press));
+    assert_eq!(
+        session.frame.input.deferred_event,
+        Some(InputEvent::synthetic(press))
+    );
     assert!(session.frame.input.replay_after_present.is_none());
     assert_eq!(output.marks, 1);
 }

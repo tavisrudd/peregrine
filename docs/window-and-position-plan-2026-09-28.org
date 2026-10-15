@@ -120,6 +120,17 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-interaction-telemetry>> User direction, 2026-10-14: collect
+  process-local latency for all event origins through completed-result frame
+  flush, including explicit coalescing and cancellation. Collect immediate
+  feedback separately, hidden by default. Keep event handling allocation-free;
+  publish bounded thread-local records after handling and presentation, with
+  background aggregation and report preparation. Spans use OpenTelemetry-style
+  identities, parents, events, attributes, statuses and links even with a custom
+  harness. Ring capacities are configurable, and disk export is explicit.
+  Use the asg daemon statistics ordinal time series as the visual reference.
+  [[file:../notes/C579/index.org][Interaction telemetry]] records the implementation.
+  Extension and Wasm APIs precede the later scripted-event and introspection API.
 - <<decision-paging-defaults>> User direction, 2026-10-13: remove C-v and M-v
   from default window and minibuffer bindings. PageDown and PageUp remain the
   half-page keys, and named half-page commands remain available.

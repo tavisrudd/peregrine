@@ -29,26 +29,34 @@ fn input_choice_keeps_event_provenance_command_pair_and_follower_order() {
     let first_follower = Event::Key(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE));
     let second_follower = Event::Key(KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE));
     runtime.input.deferred_command = Some(ViewCommand::OtherWindow);
-    runtime.input.deferred_event = Some(paired.clone());
+    runtime.input.deferred_event = Some(InputEvent::synthetic(paired.clone()));
     runtime
         .input
         .typeahead
-        .extend([first_follower.clone(), second_follower.clone()]);
+        .extend([first_follower.clone(), second_follower.clone()].map(InputEvent::synthetic));
     assert!(!runtime.input.release_typeahead_if(true));
-    assert_eq!(runtime.input.deferred_event, Some(paired.clone()));
+    assert_eq!(
+        runtime.input.deferred_event,
+        Some(InputEvent::synthetic(paired.clone()))
+    );
 
     assert_eq!(
-        runtime.input.take_input(Some((early.clone(), false)), None),
+        runtime
+            .input
+            .take_input(Some((InputEvent::synthetic(early.clone()), false)), None),
         super::super::input_orchestration::InputChoice::Event {
-            event: early,
+            event: InputEvent::synthetic(early),
             from_deferred: false,
         }
     );
-    assert_eq!(runtime.input.deferred_event, Some(paired.clone()));
+    assert_eq!(
+        runtime.input.deferred_event,
+        Some(InputEvent::synthetic(paired.clone()))
+    );
     assert_eq!(
         runtime.input.take_input(None, None),
         super::super::input_orchestration::InputChoice::Event {
-            event: paired.clone(),
+            event: InputEvent::synthetic(paired.clone()),
             from_deferred: true,
         }
     );
@@ -60,7 +68,7 @@ fn input_choice_keeps_event_provenance_command_pair_and_follower_order() {
     assert_eq!(
         runtime.input.take_input(None, None),
         super::super::input_orchestration::InputChoice::Event {
-            event: first_follower,
+            event: InputEvent::synthetic(first_follower),
             from_deferred: true,
         }
     );
@@ -68,7 +76,7 @@ fn input_choice_keeps_event_provenance_command_pair_and_follower_order() {
     assert_eq!(
         runtime.input.take_input(None, None),
         super::super::input_orchestration::InputChoice::Event {
-            event: second_follower,
+            event: InputEvent::synthetic(second_follower),
             from_deferred: true,
         }
     );
@@ -81,15 +89,24 @@ fn resize_does_not_consume_unkeyed_command_or_held_follower() {
     let resize = Event::Resize(54, 30);
     let held = Event::Key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::CONTROL));
     runtime.input.deferred_command = Some(ViewCommand::OtherWindow);
-    runtime.input.typeahead.push_back(held.clone());
+    runtime
+        .input
+        .typeahead
+        .push_back(InputEvent::synthetic(held.clone()));
 
+    let super::super::input_orchestration::InputChoice::Event {
+        event,
+        from_deferred,
+    } = runtime.input.take_input(None, Some(resize.clone()))
+    else {
+        panic!("real resize precedes deferred input");
+    };
+    assert_eq!(event.event, resize);
     assert_eq!(
-        runtime.input.take_input(None, Some(resize.clone())),
-        super::super::input_orchestration::InputChoice::Event {
-            event: resize,
-            from_deferred: false,
-        }
+        event.stamp.unwrap().kind,
+        super::super::interaction_statistics::Kind::Resize
     );
+    assert!(!from_deferred);
     assert_eq!(
         runtime.input.deferred_command,
         Some(ViewCommand::OtherWindow)
@@ -103,7 +120,7 @@ fn resize_does_not_consume_unkeyed_command_or_held_follower() {
     assert_eq!(
         runtime.input.take_input(None, None),
         super::super::input_orchestration::InputChoice::Event {
-            event: held,
+            event: InputEvent::synthetic(held),
             from_deferred: true,
         }
     );
@@ -115,8 +132,11 @@ fn input_polling_does_not_read_past_deferred_work_and_idle_path_is_allocation_fr
     let original = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
     let held = Event::Key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
     runtime.input.deferred_command = Some(ViewCommand::OtherWindow);
-    runtime.input.deferred_event = Some(original.clone());
-    runtime.input.typeahead.push_back(held.clone());
+    runtime.input.deferred_event = Some(InputEvent::synthetic(original.clone()));
+    runtime
+        .input
+        .typeahead
+        .push_back(InputEvent::synthetic(held.clone()));
     let mut polls = 0;
     let mut reads = 0;
 
@@ -131,11 +151,11 @@ fn input_polling_does_not_read_past_deferred_work_and_idle_path_is_allocation_fr
                 },
                 || {
                     reads += 1;
-                    Ok(held.clone())
+                    Ok(InputEvent::synthetic(held.clone()))
                 }
             )
             .unwrap(),
-        Some((original, true))
+        Some((InputEvent::synthetic(original), true))
     );
     assert_eq!((polls, reads), (0, 0));
     assert_eq!(
@@ -149,7 +169,7 @@ fn input_polling_does_not_read_past_deferred_work_and_idle_path_is_allocation_fr
                 },
                 || {
                     reads += 1;
-                    Ok(held.clone())
+                    Ok(InputEvent::synthetic(held.clone()))
                 }
             )
             .unwrap(),
@@ -176,7 +196,10 @@ fn input_polling_does_not_read_past_deferred_work_and_idle_path_is_allocation_fr
         }
     });
     assert_eq!(allocations, 0, "idle input arbitration");
-    assert_eq!(runtime.input.typeahead.front(), Some(&held));
+    assert_eq!(
+        runtime.input.typeahead.front(),
+        Some(&InputEvent::synthetic(held.clone()))
+    );
 
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..8 {
@@ -192,20 +215,26 @@ fn input_polling_does_not_read_past_deferred_work_and_idle_path_is_allocation_fr
 #[test]
 fn resize_provenance_tracks_the_event_waiting_before_selection() {
     let mut runtime = frame(0, 100);
-    runtime.input.deferred_event = Some(Event::Key(KeyEvent::new(
+    runtime.input.deferred_event = Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
         KeyCode::Char('d'),
         KeyModifiers::CONTROL,
-    )));
+    ))));
     runtime.input.deferred_command = Some(ViewCommand::OtherWindow);
     let resize = Event::Resize(54, 30);
 
+    let super::super::input_orchestration::InputChoice::Event {
+        event,
+        from_deferred,
+    } = runtime.input.take_input(None, Some(resize.clone()))
+    else {
+        panic!("real resize precedes deferred input");
+    };
+    assert_eq!(event.event, resize);
     assert_eq!(
-        runtime.input.take_input(None, Some(resize.clone())),
-        super::super::input_orchestration::InputChoice::Event {
-            event: resize,
-            from_deferred: true,
-        }
+        event.stamp.unwrap().kind,
+        super::super::interaction_statistics::Kind::Resize
     );
+    assert!(from_deferred);
     assert_eq!(
         runtime.input.deferred_command,
         Some(ViewCommand::OtherWindow)

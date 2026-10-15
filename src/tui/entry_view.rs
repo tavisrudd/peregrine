@@ -2228,6 +2228,26 @@ impl EntryWindow {
     pub(super) fn pointer_rows_ready(&self) -> bool {
         self.job.is_none() && self.query_job.is_none() && self.refresh.is_none()
     }
+    /// A foreground query, selection preview or acceptance still lacks its result.
+    /// Progressive discovery and idle metadata do not hold an interaction open.
+    pub(super) fn interaction_pending(&self) -> bool {
+        !self.pointer_rows_ready()
+            || self.opening_pending
+            || self.pending_accept
+            || self.accepting
+            || self.preview.waiting()
+    }
+    /// Query facts and explicit acceptance/opening are command work; row
+    /// projection is render preparation. Preview's existing waiting fact joins
+    /// loading and styling, so that part remains a conservative task boundary.
+    pub(super) fn interaction_task_pending(&self) -> bool {
+        self.query_job.is_some()
+            || self.refresh.is_some()
+            || self.opening_pending
+            || self.pending_accept
+            || self.accepting
+            || self.preview.waiting()
+    }
     pub(super) fn pointer_select(
         &mut self,
         screen_row: usize,
@@ -3167,6 +3187,37 @@ mod tests {
         window.schedule();
         settle(&mut window);
         window
+    }
+
+    #[test]
+    fn interaction_readiness_tracks_query_but_excludes_discovery_and_metadata() {
+        let mut entries = window();
+        assert!(!entries.interaction_pending());
+        entries.query = "alpha".to_owned();
+        entries.schedule();
+        assert!(entries.interaction_pending());
+        assert!(entries.interaction_task_pending());
+        settle(&mut entries);
+        assert!(!entries.interaction_pending());
+        assert!(!entries.interaction_task_pending());
+        entries.size = (100, 20);
+        entries.schedule();
+        assert!(entries.job.is_some());
+        assert!(entries.interaction_pending());
+        assert!(!entries.interaction_task_pending());
+        settle(&mut entries);
+        let (discovery, discovery_sender) = WorkerJob::expired_for_test();
+        entries.buffer.current.lock().unwrap().discovery = Some(discovery);
+        let (metadata, metadata_sender) = WorkerJob::expired_for_test();
+        entries.metadata_job = Some(metadata);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!entries.interaction_pending());
+                assert!(!entries.interaction_task_pending());
+            }
+        });
+        assert_eq!(allocations, 0);
+        drop((discovery_sender, metadata_sender));
     }
     fn settle(window: &mut EntryWindow) {
         let due = Instant::now() + Duration::from_secs(3);

@@ -375,9 +375,21 @@ pub(super) trait PreviewDemand: Highlighting {
     }
 }
 
+/// Foreground result preparation, excluding unrelated background discovery.
+pub(super) trait InteractionReadiness {
+    /// Foreground command/query execution, independent of layout and styling.
+    fn interaction_task_pending(&self) -> bool {
+        false
+    }
+    fn interaction_pending(&self) -> bool {
+        false
+    }
+}
+
 /// Everything a picker preview asks of a view.
 pub(super) trait PreviewView:
     StyledRows
+    + InteractionReadiness
     + super::modeline::ModelineData
     + super::point_information::PointInformation
     + PickerPanel
@@ -392,6 +404,7 @@ pub(super) trait PreviewView:
 
 impl<
         T: StyledRows
+            + InteractionReadiness
             + super::modeline::ModelineData
             + super::point_information::PointInformation
             + PickerPanel

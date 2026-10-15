@@ -1,0 +1,202 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C579
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User requests asg/daemon-stats style histograms and visualization from ../sessions, measuring ov user interaction to completed screen update and cancelled/coalesced outcomes.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13d00-725b-7657-9822-1487e750a669
+:ADDED: [2026-10-14 Wed 17:40]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 17:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C579 — Interaction latency statistics and visualization
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13d00-725b-7657-9822-1486674a842b
+:ADDED: [2026-10-14 Wed 17:40]
+:END:
+
+The user wants the sessions project's asg and daemon-stats latency histograms
+and visualization for ov interactions, including explicit outcomes when input
+is coalesced or cancelled. The main histogram measures the completed result
+presented, rather than early feedback such as a changed prompt.
+
+Timing begins when ov observes decoded terminal input, preserving the first
+raw-event observation across Alt folding and queue residence. It ends after
+the completed result's frame writes and flushes successfully. The metric includes
+pacing, stage/readiness waits and output work; physical keypress time, transport
+before ov observes input and actual terminal display cannot be inferred.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13d00-725b-7657-9822-1485129dfb42
+:ADDED: [2026-10-14 Wed 17:40]
+:END:
+
+Allowed paths: shared input envelope and decoder, frame-owned interaction
+lifecycle/statistics, input arbitration and coalescing, cursor/stage/window
+replay, successful presentation, generic pending-result readiness, generated
+buffer registration and command/help wiring, focused tests, observer scripts
+and routed documentation. Preserve the existing visual and command semantics.
+
+One interaction identity follows an externally observed input through queues,
+replay and asynchronous completion. Synthetic replay does not create a second
+input observation. Resize, focus,
+timer, file, socket and worker notifications have their own event origins;
+animations cannot masquerade as another user interaction. Every admitted
+interaction ends once as presented,
+coalesced, cancelled, unchanged, failed or dropped; telemetry capacity loss is
+explicit. Fixed storage bounds pending and recent observations, and recording
+allocates nothing. Bounded thread-local records are published after handling
+and presentation.
+A background collector owns aggregation and formatting for an explicit frozen
+stats snapshot. Reports use OpenTelemetry trace, span, parent, event, attribute,
+status and link semantics with cross-thread context propagation. First-response
+latency is also collected but hidden in the default chart. Nothing is written
+to disk until the user explicitly requests a dump.
+
+Gate: M-x interaction-stats opens a normal generated buffer with a log-scale
+latency histogram, percentiles, recent-interaction visualization and outcome
+counts at desktop and phone widths. Tests prove queue/readiness/pacing inclusion,
+exactly-once completion, supersession and bounded overflow, replay and prefix
+behavior, ignored/synthetic events, error paths and output-failure handling.
+Real-terminal checks cover movement, bursts and asynchronous search. Run normal
+workspace checks and an affected-path retained overhead comparison.
+
+* DONE Interaction latency statistics and visualization
+:PROPERTIES:
+:ID: org:01a13d00-725b-7657-9822-14846faa45e9
+:ADDED: [2026-10-14 Wed 17:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 19:06] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Deliver the typed input lifecycle and its bounded recorder, then the generated
+statistics view. Compare the sessions chart design, retaining its useful scales
+and percentile markers without copying its uncounted cancellation paths.
+
+The frame owns pending presentation cohorts and their outcomes; the input
+envelope owns its original identity and timestamp until admitted. Generic
+readiness facts decide whether a frame contains the completed result. Newer
+intent invalidates superseded work, and teardown or output failure closes
+remaining observations explicitly. The statistics snapshot is immutable until
+an explicit refresh, avoiding a self-observing redraw loop.
+
+The recorder captures fixed phase records and publishes bounded batches after
+event handling and presentation. Histogram updates, recent-ring maintenance and
+report formatting run on a separate collector. The overhead comparison must
+include the active recorder and collector rather than only disabled test fixtures.
+
+The reference inspected is sessions revision cea97b315f2d59e072bcc6eec898e5d262364509,
+particularly its daemon status charts and latency ring. Its producer-to-fzf-pipe
+measurement excludes some cancelled requests; ov's completed-result boundary
+and explicit outcome denominator are part of this task's correctness gate.
+
+The user wants the extension and Wasm API after telemetry, followed by a
+scriptable event and named-command interface. That later interface should
+inspect runtime state, the span ring and histograms for deterministic tests;
+it is outside this card. The internal collection harness may be custom while
+retaining OpenTelemetry reporting semantics.
+
+The configured defaults retain 256 capture records per thread, 64 queued
+batches, 8,192 trace records and 4,096 recent latency samples. On the current
+64-bit platform records occupy 96 bytes and batches occupy 24,592 bytes.
+Queue, trace and recent-sample payloads total about 2.4 MiB, plus 24 KiB per
+participating thread and bounded correlation maps and bookkeeping. Ring eviction
+does not reset lifetime histogram counts. Smaller effective capture limits do
+not reduce the fixed thread-local storage.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a13d3f-ff95-7059-aa84-ca357d2186ec
+:ADDED: [2026-10-14 Wed 18:49]
+:END:
+The shared input envelope preserves ingress identity through Alt folding,
+typeahead, coalescing and synthetic continuations. Controller requests carry
+independent identities through their queue. Worker context propagation and
+typed notifications preserve cross-thread correlation without turning wake
+resizes into user events. Post-handling publication near capture capacity
+prevents a long coalesced burst from overflowing before its final frame.
+
+The collector owns lifetime histograms, paired first-response data and bounded
+recent and trace rings. Named commands provide a frozen Org view, refresh and
+an explicit asynchronous JSON export. Stale captures cannot reopen a buffer
+after new input, and export completion wakes an idle terminal. Transport
+encoding and successful flush are measured at their actual boundaries; task
+readiness and rendering readiness are separate questions of the existing owners.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a13d3f-ff95-7059-aa84-ca3484901459
+:ADDED: [2026-10-14 Wed 18:49]
+:END:
+Workspace tests, formatting and strict workspace Clippy pass. Allocation
+regressions cover capture, configured ring wrap, coalescing, lifecycle and
+controller continuation, notification handoff and collector aggregation.
+Real-terminal checks pass at widths 100 and 54 for movement bursts, query and
+preview completion, frozen charts, refresh, explicit export and JSON
+correlation. Opened private-terminal screenshots confirm readable tables and
+unbroken bars at both widths. The cursor transport observer also passes for
+Org, Markdown and source buffers, including every delivered byte prefix and
+the one-update-per-movement assertion with registered fade exceptions.
+
+** Boundary limits
+:PROPERTIES:
+:ID: org:01a13d3f-ff95-7059-aa84-ca339ef4f270
+:ADDED: [2026-10-14 Wed 18:49]
+:END:
+Terminal flush is not acknowledgement of physical terminal paint or SSH
+delivery. Concurrent report publication has a bounded accepted-prefix cutoff,
+and transport loss and retention eviction are reported explicitly. Generic
+readiness can conservatively include styling where an owner exposes a combined
+load and preview state. Cursor boundary no-ops close explicitly, while general
+per-cell attribution between simultaneous autonomous and user updates remains
+on [[file:../C569/index.org][the publication-boundary audit]]. This recorder supplies event identities and
+observations; it does not grant or enforce semantic publication authority.
+The extension and Wasm API study on [[file:../C49/index.org][the architecture card]] precedes the later
+event-scripting and introspection interface.
+
+The time-series presentation follows the asg ordinal plot: a fixed logarithmic
+4 µs–50 ms scale, sixteen Braille rows, rolling p50/p75/p95 contours and a dashed
+60 FPS reference. It precedes the detail tables. Values outside the scale clamp
+to its edges without losing observations. The plot retains typed density and
+band cells; generated text currently uses a monochrome fallback. Shared face
+annotations for colored dots and faint background bands belong to the
+following extension API study, not a per-view rendering exception.
+
+** Performance evidence
+:PROPERTIES:
+:ID: org:01a13d48-90da-752b-892e-632a07aa93b1
+:ADDED: [2026-10-14 Wed 18:58]
+:END:
+The retained release comparison against =bef9cdeb79c7= used six interleaved
+control, candidate and control-null rounds on one core. Pretty output parity
+passed at widths 100 and 54. Per-copy instruction differences were below
+0.1% for the standing performance document and about 0.6% for the source-block
+corpus, within the observed layout spread. All source-scroll cases retained
+output parity. Warm frame medians were 37–67 µs in the candidate and
+38–67 µs in the two controls, with no warm frames over 8 ms. Cold styling
+outliers occur in all arms and are not evidence of movement latency.
+
+The separate active-collector PTY comparison used a matching =file= query,
+100 files, 20 keys spaced 12 ms apart, six interleaved rounds and both widths.
+Candidate key-to-observed-frame p95 was 13.94 ms versus 13.59 ms control and
+13.47 ms null at desktop width; phone values were 14.27, 13.14 and 13.29 ms.
+These paced terminal-observer figures do not isolate recorder CPU cost or
+prove zero latency overhead. They bound the observed difference to about a
+millisecond in this workload. The comparison precedes the final cold plot
+formatting and FPS-span boundary refinements. Functional and allocation checks
+cover the final implementation; the PTY comparison is not an isolated CPU-cost
+measurement of those final refinements.

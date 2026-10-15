@@ -6541,6 +6541,12 @@ impl super::point_information::PointInformation for SourceView {
     }
 }
 
+impl buffer::InteractionReadiness for SourceView {
+    fn interaction_pending(&self) -> bool {
+        self.projection_job.is_some() || (self.highlighting && !self.first_viewport_ready())
+    }
+}
+
 impl buffer::StyledRows for SourceView {
     fn geometry_pending(&self) -> bool {
         self.projection_job.is_some() || self.literal_style_job.is_some()
@@ -13900,8 +13906,24 @@ mod tests {
         let (mut view, path) = open_ready("wrap-worker", "txt", &source.repeat(400), None);
         view.wait_for_first_viewport(&WorkerPermit::for_test())
             .unwrap();
+        use super::buffer::InteractionReadiness;
+        assert!(!view.interaction_pending());
+        assert!(!view.interaction_task_pending());
+        // Background syntax outside the visible viewport does not delay a result.
+        view.full_pending = true;
+        view.pending.insert(usize::MAX);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!view.interaction_pending());
+            }
+        });
+        assert_eq!(allocations, 0);
+        view.pending.remove(&usize::MAX);
+        view.full_pending = false;
         view.resize(54, 30);
         assert!(view.projection_job.is_some());
+        assert!(view.interaction_pending());
+        assert!(!view.interaction_task_pending());
         view.resize(80, 30);
         assert!(view.projection_job.is_none());
         assert_eq!(view.projection_width, 80);

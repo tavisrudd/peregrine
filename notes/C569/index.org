@@ -83,3 +83,11 @@ canonical structural preparation on the UI thread through =from_projection=.
 Link selection now consumes only prepared facts, but this existing cold-construction
 boundary still needs worker-only authority. Include it in the prepared-input audit;
 do not reintroduce lazy scanning as a fallback when facts are absent.
+
+[[file:../C579/index.org][Interaction telemetry]] provides move-only input identities, cross-thread trace
+context and phase records. These observations do not establish unique semantic
+publication authority. The audit must still distinguish input-owned damage from
+simultaneous autonomous damage; a changed frame alone is not proof that every
+pending event produced changed cells. Reuse the event identity when introducing
+typed publication and registered animation authority rather than creating a
+second correlation scheme.
