@@ -165,3 +165,20 @@ phone widths. Reporting observers verify that animation/diagnostic event IDs do
 not appear in retained interaction summaries. The diagnostic raw trace preserves
 those classifications. These checks complete this card; clickable inspection
 and asynchronous editor launch retain their own card gates.
+
+The committed release at e6095be8 was compared with the retained inspection
+preview using six rotating control/candidate/repeated-control orders at 100
+columns. Both used Rust 1.98.1 release builds, unrestricted automatic frame
+policy, a fresh process and the same 64 source movements before the first
+statistics report. Exact report-root medians were 10.59, 9.43 and 7.69 ms;
+control repeat variation exceeds the candidate difference, so this does not
+support an improvement or regression claim. External command-to-report receipt
+medians were 38.01, 37.62 and 37.93 ms, effectively unchanged.
+
+Every report root completed as Presented, with no transport drops or retained
+record evictions. This comparison covers cold report preparation, not warm
+window reuse, hardware counters, SSH or interaction p99. Report content differs
+intentionally. The retained control was a dirty inspection preview based on
+28efbcad, while the candidate is committed source; these observations supplement
+the functional release checks rather than establishing a clean revision-level
+CPU comparison.

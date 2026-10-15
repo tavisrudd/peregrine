@@ -139,9 +139,9 @@ polling overhead and compare a release control with a debug candidate; they prov
 the blocking boundary change, not CPU instruction parity, a frame-budget
 percentile or SSH performance.
 
-The user configuration remains unchanged. Enabling the verified provider
-description for the installed candidate, release validation and deployment remain
-open.
+The committed release is deployed. The user configuration enables provider
+description, so the configured tr-edit wrapper declares detached nonterminal
+execution in tmux and retains its session-terminal fallback elsewhere.
 
 
 The companion wrapper change is committed in
@@ -156,5 +156,5 @@ Clippy and formatting after the corrected detached-child fixture and the final
 inspection hover fix. Both provider policies preserve responsive viewer input
 when they do not own the terminal; terminal sessions retain exclusive input
 until worker-acknowledged reclamation. The configured wrapper acceptance and
-separate completion timing satisfy the implementation gate. Deployment will
-enable descriptor negotiation for the user's tr-edit wrapper.
+separate completion timing satisfy the implementation gate. Descriptor
+negotiation is enabled for the user's tr-edit wrapper in the deployed release.

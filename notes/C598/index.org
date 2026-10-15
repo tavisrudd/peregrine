@@ -76,3 +76,8 @@ queued resize input, fresh snapshots and preservation of the source window's
 point and contents. The shared lookup has a zero-allocation regression check.
 Existing generated-buffer refresh preserves the statistics row but can reset
 its column; this also occurs with C-l and is unchanged by window reuse.
+
+The committed release also passes desktop and phone split checks after
+installation. Selecting the existing statistics pane increases its snapshot
+version, retains one statistics window, and preserves the sibling source pane.
+The private test sessions are closed.
