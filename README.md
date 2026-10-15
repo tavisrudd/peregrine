@@ -1482,7 +1482,9 @@ step through the buffers the window has shown, most recent first.
 
 `M-r` toggles between `fundamental-mode` and the standard mode chosen for
 the file, such as `org-mode` or `rust-mode`. Point and companion state are
-retained across the round trip. The modeline identifies the active mode.
+retained across the round trip. Fundamental mode shows markup literally, including
+Org headline markers and the complete `[[target][label]]` link syntax; those
+literal links are not clickable. The modeline identifies the active mode.
 
 `C-z` restores the terminal first; `fg` resumes a suspended `ov` with a full
 redraw.
@@ -2302,7 +2304,8 @@ and the header use it as they do a source file's symbols.
 In document contents, `RET` (`core/org-enter`) follows the link under the
 cursor, or the first link on the current displayed line when point is outside a
 link. A line without links leaves the buffer unchanged. Source contents use the
-same command and precedence for comment links; Enter there does not fold
+same command and precedence when their major mode supports comment links;
+Fundamental mode keeps those links literal. Enter in source contents does not fold
 symbols, and an unlinked row leaves the view unchanged. Link activation uses
 the same history and landing behavior as a click.
 

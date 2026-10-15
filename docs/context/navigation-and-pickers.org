@@ -789,6 +789,11 @@ and a mode change. The position's retained preparation (or literal resource) nam
 physical source byte; it survives where that line is unique on the new text or the file
 is unchanged. A removed or ambiguous anchor keeps no byte, heading anchor or displayed
 row and lands on its saved line clamped into the new text, at the line start.
+
+Major modes expose inherited comment-link syntax as a small capability. Source
+interpretations resolve it once; Fundamental keeps raw Org syntax and no source
+link targets, while Text, programming and YAML families retain comment links.
+
 Prepared Org positions convert to the raw source view through their copied origin
 (=FileMark::source_mark=); an anchored or unmapped byte gives its physical line and
 column only. Debt: a buried buffer reused by the UI thread, and a retained mode view,

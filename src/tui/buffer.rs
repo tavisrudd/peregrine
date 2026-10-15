@@ -736,45 +736,137 @@ impl LiteralLine {
 
 /// Sequential evidence over byte-preserving sanitation. A C1 character may
 /// become two ASCII characters; both pieces retain its complete raw endpoints.
+/// A literal producer's immutable source and explicit byte omissions. Hidden
+/// spans are sorted, disjoint scalar boundaries in the byte-preserving display.
+#[derive(Clone, Copy)]
+pub(super) struct LiteralSource<'a> {
+    pub raw: &'a str,
+    pub display: &'a str,
+    pub hidden: &'a [std::ops::Range<usize>],
+}
+
+impl<'a> From<(&'a str, &'a str)> for LiteralSource<'a> {
+    fn from((raw, display): (&'a str, &'a str)) -> Self {
+        Self {
+            raw,
+            display,
+            hidden: &[],
+        }
+    }
+}
+
 struct LiteralEvidence<'a> {
     raw: &'a str,
     display: &'a str,
     raw_chars: std::str::CharIndices<'a>,
+    raw_base: usize,
+    hidden: &'a [std::ops::Range<usize>],
+    hidden_at: usize,
     current: Option<(usize, char)>,
     at: usize,
     valid: bool,
 }
 
 impl<'a> LiteralEvidence<'a> {
-    fn new((raw, display): (&'a str, &'a str)) -> Self {
+    fn new(
+        source: LiteralSource<'a>,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        let LiteralSource {
+            raw,
+            display,
+            hidden,
+        } = source;
         let trim = |text: &'a str| {
             text.strip_suffix('\n')
                 .map_or(text, |text| text.strip_suffix('\r').unwrap_or(text))
         };
         let raw = trim(raw);
         let display = trim(display);
-        Self {
+        let mut end = 0;
+        let mut valid = raw.len() == display.len();
+        for (index, range) in hidden.iter().enumerate() {
+            if index % 4096 == 0 {
+                check()?;
+            }
+            valid &= end <= range.start
+                && range.start < range.end
+                && range.end <= display.len()
+                && raw.is_char_boundary(range.start)
+                && raw.is_char_boundary(range.end)
+                && display.is_char_boundary(range.start)
+                && display.is_char_boundary(range.end);
+            end = range.end;
+            if !valid {
+                break;
+            }
+        }
+        Ok(Self {
             raw,
             display,
             raw_chars: raw.char_indices(),
+            raw_base: 0,
+            hidden,
+            hidden_at: 0,
             current: None,
             at: 0,
-            valid: raw.len() == display.len(),
-        }
+            valid,
+        })
     }
     fn complete(&self) -> bool {
-        self.valid && self.at == self.display.len()
+        self.valid && self.at == self.display.len() && self.hidden_at == self.hidden.len()
     }
 
-    fn record(
+    fn skip_hidden(
+        &mut self,
+        rendered: usize,
+        output: &mut Vec<crate::render::provenance::Run>,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        if !self.valid {
+            return Ok(());
+        }
+        while let Some(range) = self.hidden.get(self.hidden_at) {
+            if range.start > self.at {
+                break;
+            }
+            if range.start != self.at {
+                self.valid = false;
+                return Ok(());
+            }
+            if self.hidden_at.is_multiple_of(4096) {
+                check()?;
+            }
+            crate::render::provenance::push(
+                output,
+                crate::render::provenance::Run {
+                    kind: crate::render::provenance::Kind::Hidden,
+                    rendered: rendered..rendered,
+                    source: range.clone(),
+                },
+            );
+            self.at = range.end;
+            self.raw_base = range.end;
+            self.raw_chars = self.raw[range.end..].char_indices();
+            self.current = None;
+            self.hidden_at += 1;
+        }
+        Ok(())
+    }
+
+    fn record<const HIDDEN: bool>(
         &mut self,
         ch: char,
         rendered: std::ops::Range<usize>,
         expanded: bool,
         output: &mut Vec<crate::render::provenance::Run>,
-    ) {
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        if HIDDEN {
+            self.skip_hidden(rendered.start, output, check)?;
+        }
         if !self.valid {
-            return;
+            return Ok(());
         }
         if self
             .display
@@ -783,16 +875,19 @@ impl<'a> LiteralEvidence<'a> {
             != Some(ch)
         {
             self.valid = false;
-            return;
+            return Ok(());
         }
         while self
             .current
             .is_none_or(|(start, ch)| start + ch.len_utf8() <= self.at)
         {
-            self.current = self.raw_chars.next();
+            self.current = self
+                .raw_chars
+                .next()
+                .map(|(at, ch)| (self.raw_base + at, ch));
             if self.current.is_none() {
                 self.valid = false;
-                return;
+                return Ok(());
             }
         }
         let (start, raw_ch) = self.current.expect("raw character covers display byte");
@@ -806,14 +901,14 @@ impl<'a> LiteralEvidence<'a> {
             };
             if !proved {
                 self.valid = false;
-                return;
+                return Ok(());
             }
         }
         let copied = !expanded && start == self.at && raw_ch == ch;
         self.at += ch.len_utf8();
         if self.at > end {
             self.valid = false;
-            return;
+            return Ok(());
         }
         crate::render::provenance::push(
             output,
@@ -827,6 +922,7 @@ impl<'a> LiteralEvidence<'a> {
                 source: start..end,
             },
         );
+        Ok(())
     }
 }
 
@@ -846,6 +942,7 @@ impl LiteralLine {
 
     /// Styling may insert SGR, but every visible byte must still match the
     /// canonical byte-preserving display line. Transformed labels stay gaps.
+    #[cfg(test)]
     pub(super) fn project_with_source(
         styled: &str,
         width: usize,
@@ -855,7 +952,7 @@ impl LiteralLine {
         Self::project_inner::<false, true>(
             styled,
             width,
-            Some((raw, display)),
+            Some((raw, display).into()),
             super::line_layout::WrapOptions::CHARACTER,
             super::line_layout::WrapOptions::CHARACTER.wrapper(),
             false,
@@ -882,6 +979,7 @@ impl LiteralLine {
         )
     }
 
+    #[cfg(test)]
     pub(super) fn project_with_options_checked(
         styled: &str,
         width: usize,
@@ -890,18 +988,36 @@ impl LiteralLine {
         options: super::line_layout::WrapOptions,
         mut check: impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
-        Self::project_with_wrapper_checked(
+        Self::project_source_with_options_checked(
             styled,
             width,
-            (raw, display),
+            (raw, display).into(),
+            options,
+            &mut check,
+        )
+    }
+
+    pub(super) fn project_source_with_options_checked(
+        styled: &str,
+        width: usize,
+        source: LiteralSource<'_>,
+        options: super::line_layout::WrapOptions,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        Self::project_inner::<true, true>(
+            styled,
+            width,
+            Some(source),
             options,
             options.wrapper(),
+            false,
             &mut check,
         )
     }
 
     /// A caller may replace breaking policy without replacing source proof or
     /// projection. The strategy receives only already measured glyph boundaries.
+    #[cfg(test)]
     pub(super) fn project_with_wrapper_checked(
         styled: &str,
         width: usize,
@@ -913,7 +1029,7 @@ impl LiteralLine {
         Self::project_inner::<true, true>(
             styled,
             width,
-            Some(source),
+            Some(source.into()),
             options,
             wrapper,
             false,
@@ -923,17 +1039,26 @@ impl LiteralLine {
 
     /// Prepare source glyphs and bounded style checkpoints for horizontal
     /// slices. The fixed chunk width bounds prefix style replay when panning.
+    #[cfg(test)]
     pub(super) fn project_for_slicing_checked(
         styled: &str,
         raw: &str,
         display: &str,
         mut check: impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
+        Self::project_source_for_slicing_checked(styled, (raw, display).into(), &mut check)
+    }
+
+    pub(super) fn project_source_for_slicing_checked(
+        styled: &str,
+        source: LiteralSource<'_>,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
         let options = super::line_layout::WrapOptions::CHARACTER;
         Self::project_inner::<true, true>(
             styled,
             128,
-            Some((raw, display)),
+            Some(source),
             options,
             options.wrapper(),
             false,
@@ -944,7 +1069,39 @@ impl LiteralLine {
     fn project_inner<const CHECKED: bool, const MAPPED: bool>(
         styled: &str,
         width: usize,
-        source: Option<(&str, &str)>,
+        source: Option<LiteralSource<'_>>,
+        options: super::line_layout::WrapOptions,
+        wrapper: &dyn super::line_layout::LineWrapper,
+        retain_slicing: bool,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        if source.is_some_and(|source| !source.hidden.is_empty()) {
+            Self::project_inner_policy::<CHECKED, MAPPED, true>(
+                styled,
+                width,
+                source,
+                options,
+                wrapper,
+                retain_slicing,
+                check,
+            )
+        } else {
+            Self::project_inner_policy::<CHECKED, MAPPED, false>(
+                styled,
+                width,
+                source,
+                options,
+                wrapper,
+                retain_slicing,
+                check,
+            )
+        }
+    }
+
+    fn project_inner_policy<const CHECKED: bool, const MAPPED: bool, const HIDDEN: bool>(
+        styled: &str,
+        width: usize,
+        source: Option<LiteralSource<'_>>,
         options: super::line_layout::WrapOptions,
         wrapper: &dyn super::line_layout::LineWrapper,
         retain_slicing: bool,
@@ -953,7 +1110,9 @@ impl LiteralLine {
         let mut text = String::with_capacity(styled.len());
         let mut plain = PlainBuilder::with_capacity(styled.len());
         let mut positions = Vec::new();
-        let mut evidence = source.map(LiteralEvidence::new);
+        let mut evidence = source
+            .map(|source| LiteralEvidence::new(source, check))
+            .transpose()?;
         let mut glyphs: Vec<LiteralGlyph> = Vec::new();
         let mut canvas_bytes = 0;
         let mut chars = styled
@@ -1004,12 +1163,10 @@ impl LiteralLine {
                     pending = text.len();
                 }
                 if MAPPED {
-                    evidence.as_mut().expect("mapped source evidence").record(
-                        ch,
-                        span,
-                        true,
-                        &mut positions,
-                    );
+                    evidence
+                        .as_mut()
+                        .expect("mapped source evidence")
+                        .record::<HIDDEN>(ch, span, true, &mut positions, check)?;
                 }
                 continue;
             }
@@ -1024,12 +1181,10 @@ impl LiteralLine {
             let canvas_start = canvas_bytes;
             canvas_bytes += ch.len_utf8();
             if MAPPED {
-                evidence.as_mut().expect("mapped source evidence").record(
-                    ch,
-                    span.clone(),
-                    false,
-                    &mut positions,
-                );
+                evidence
+                    .as_mut()
+                    .expect("mapped source evidence")
+                    .record::<HIDDEN>(ch, span.clone(), false, &mut positions, check)?;
             }
             if joined {
                 if let Some(last) = glyphs.last_mut() {
@@ -1056,6 +1211,11 @@ impl LiteralLine {
         }
         if let Some(last) = glyphs.last_mut() {
             last.bytes.end = text.len();
+        }
+        if HIDDEN {
+            if let Some(evidence) = evidence.as_mut() {
+                evidence.skip_hidden(plain.plain.len(), &mut positions, check)?;
+            }
         }
         if evidence
             .as_ref()
@@ -1210,7 +1370,10 @@ impl LiteralLine {
             first = end;
         }
         if result.rows.is_empty() {
-            if evidence.as_ref().is_some_and(LiteralEvidence::complete) {
+            if evidence
+                .as_ref()
+                .is_some_and(|evidence| evidence.complete() && evidence.raw.is_empty())
+            {
                 positions.push(crate::render::provenance::Run {
                     kind: crate::render::provenance::Kind::Copied,
                     rendered: 0..0,
@@ -1218,7 +1381,9 @@ impl LiteralLine {
                 });
             }
             if MAPPED && evidence.as_ref().is_some_and(LiteralEvidence::complete) {
-                result.source_ends.push(0);
+                result
+                    .source_ends
+                    .push(positions.last().map_or(0, |run| run.source.end));
             }
             result.rows.push(LiteralRow {
                 text: text.clone(),
@@ -1234,8 +1399,8 @@ impl LiteralLine {
         if CHECKED {
             check()?;
         }
-        if let Some((raw, _)) = source.filter(|_| MAPPED) {
-            result.prove_terminator(raw);
+        if let Some(source) = source.filter(|_| MAPPED) {
+            result.prove_terminator(source.raw);
         }
         if retain_slicing {
             result.slice_backing = Some(SliceBacking {
@@ -1917,6 +2082,167 @@ mod literal_projection_tests {
         let blank = LiteralLine::project_with_source("", 5, "\r\n", "\r\n");
         assert_eq!(blank.rows[0].positions[0].source, 0..0);
         assert_eq!(blank.rows[0].positions[0].rendered, 0..0);
+    }
+
+    #[test]
+    fn literal_hidden_source_preserves_copied_unicode_tabs_and_terminators() {
+        use crate::{document::Affinity, render::provenance::Kind};
+        let raw = "* prefix [[file:other][λ\t界]] suffix\r\n";
+        let start = raw.find("[[").unwrap();
+        let label = raw.find('λ').unwrap();
+        let close = raw.find("]]").unwrap();
+        let hidden = [start..label, close..close + 2];
+        let source = LiteralSource {
+            raw,
+            display: raw,
+            hidden: &hidden,
+        };
+        let shown = "* prefix λ\t界 suffix";
+        for width in [100, 12] {
+            let line = LiteralLine::project_source_with_options_checked(
+                shown,
+                width,
+                source,
+                super::super::line_layout::WrapOptions::CHARACTER,
+                || Ok(()),
+            )
+            .unwrap();
+            for byte in [0, label, label + "λ\t".len(), close + 2, raw.len() - 2] {
+                assert!(
+                    line.row_for_raw_byte(byte, Affinity::Before).is_some(),
+                    "{width}: {byte}"
+                );
+            }
+            assert!(line.rows[0]
+                .positions
+                .iter()
+                .any(|run| run.kind == Kind::Copied && run.source.start == 0));
+            for row in &line.rows {
+                let plain = ov_text::strip_ansi(&row.text);
+                for run in row.positions.iter().filter(|run| run.kind == Kind::Copied) {
+                    assert_eq!(&plain[run.rendered.clone()], &raw[run.source.clone()]);
+                }
+            }
+            assert!(line
+                .rows
+                .iter()
+                .flat_map(|row| &row.positions)
+                .any(|run| run.kind == Kind::Hidden && run.source == hidden[0]));
+            assert_eq!(
+                line.rows
+                    .last()
+                    .unwrap()
+                    .positions
+                    .last()
+                    .unwrap()
+                    .source
+                    .end,
+                raw.len()
+            );
+        }
+        let line =
+            LiteralLine::project_source_for_slicing_checked(shown, source, || Ok(())).unwrap();
+        let slice = line.slice_columns(0, 54);
+        assert!(slice
+            .positions
+            .iter()
+            .any(|run| run.kind == Kind::Copied && run.source.start == 0));
+        assert!(slice
+            .positions
+            .iter()
+            .any(|run| run.kind == Kind::Copied && run.source.contains(&label)));
+    }
+
+    #[test]
+    fn literal_hidden_source_rejects_invalid_claims_and_unclaimed_changes() {
+        let raw = "a界bc";
+        let claims = [
+            std::iter::once(1..2).collect::<Vec<_>>(),
+            std::iter::once(0..9).collect::<Vec<_>>(),
+            std::iter::once(2..4).collect::<Vec<_>>(),
+            vec![1..4, 0..1],
+            vec![0..2, 1..4],
+            std::iter::once(1..1).collect::<Vec<_>>(),
+        ];
+        for hidden in claims {
+            let line = LiteralLine::project_source_with_options_checked(
+                raw,
+                54,
+                LiteralSource {
+                    raw,
+                    display: raw,
+                    hidden: &hidden,
+                },
+                super::super::line_layout::WrapOptions::CHARACTER,
+                || Ok(()),
+            )
+            .unwrap();
+            assert!(
+                line.rows.iter().all(|row| row.positions.is_empty()),
+                "{hidden:?}"
+            );
+        }
+        let line = LiteralLine::project_source_with_options_checked(
+            "aXbc",
+            54,
+            LiteralSource {
+                raw,
+                display: raw,
+                hidden: std::slice::from_ref(&(1..4)),
+            },
+            super::super::line_layout::WrapOptions::CHARACTER,
+            || Ok(()),
+        )
+        .unwrap();
+        assert!(line.rows.iter().all(|row| row.positions.is_empty()));
+        // Adjacent omitted spans and an omitted suffix retain explicit hidden
+        // proof, but a fully omitted nonempty row gets no copied-empty anchor.
+        let raw = "abcd";
+        let line = LiteralLine::project_source_with_options_checked(
+            "",
+            54,
+            LiteralSource {
+                raw,
+                display: raw,
+                hidden: &[0..2, 2..4],
+            },
+            super::super::line_layout::WrapOptions::CHARACTER,
+            || Ok(()),
+        )
+        .unwrap();
+        assert!(line.rows[0]
+            .positions
+            .iter()
+            .all(|run| run.kind == crate::render::provenance::Kind::Hidden));
+        assert_eq!(line.rows[0].positions.last().unwrap().source.end, raw.len());
+    }
+
+    #[test]
+    fn literal_hidden_consumption_cancels_after_validation() {
+        let raw = "x".repeat(8192);
+        let hidden: Vec<_> = (0..raw.len()).map(|at| at..at + 1).collect();
+        let mut evidence = LiteralEvidence::new(
+            LiteralSource {
+                raw: &raw,
+                display: &raw,
+                hidden: &hidden,
+            },
+            &mut || Ok(()),
+        )
+        .unwrap();
+        let mut positions = Vec::new();
+        let mut checks = 0;
+        let result = evidence.skip_hidden(0, &mut positions, &mut || {
+            checks += 1;
+            if checks == 2 {
+                Err("cancelled".to_owned())
+            } else {
+                Ok(())
+            }
+        });
+        assert!(matches!(result, Err(ref error) if error == "cancelled"));
+        assert_eq!(evidence.hidden_at, 4096);
+        assert_eq!(positions.len(), 4096);
     }
 
     #[test]

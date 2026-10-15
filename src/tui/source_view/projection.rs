@@ -18,6 +18,7 @@ impl LiteralProjection {
         width: usize,
         wrapped: bool,
         options: crate::tui::line_layout::WrapOptions,
+        syntax: Option<&'static dyn crate::mode::CommentLinks>,
         permit: Option<&WorkerPermit>,
     ) -> Result<Self, String> {
         let mut result = Self {
@@ -33,7 +34,7 @@ impl LiteralProjection {
             if let Some(permit) = permit {
                 permit.check()?;
             }
-            let links = CommentLinks::parse(raw, 0);
+            let links = CommentLinks::parse_with_syntax(raw, 0, syntax);
             let text = if links.is_empty() {
                 std::borrow::Cow::Borrowed(raw)
             } else {
@@ -41,18 +42,27 @@ impl LiteralProjection {
             };
             let physical = raw_lines.next().unwrap_or("");
             let projected = if wrapped {
-                buffer::LiteralLine::project_with_options_checked(
+                buffer::LiteralLine::project_source_with_options_checked(
                     &text,
                     width,
-                    physical,
-                    raw,
+                    buffer::LiteralSource {
+                        raw: physical,
+                        display: raw,
+                        hidden: &links.hidden,
+                    },
                     options,
                     || permit.map_or(Ok(()), WorkerPermit::check),
                 )?
             } else {
-                buffer::LiteralLine::project_for_slicing_checked(&text, physical, raw, || {
-                    permit.map_or(Ok(()), WorkerPermit::check)
-                })?
+                buffer::LiteralLine::project_source_for_slicing_checked(
+                    &text,
+                    buffer::LiteralSource {
+                        raw: physical,
+                        display: raw,
+                        hidden: &links.hidden,
+                    },
+                    || permit.map_or(Ok(()), WorkerPermit::check),
+                )?
             };
             let mut columns = Vec::with_capacity(projected.rows.len());
             let mut part = 0;

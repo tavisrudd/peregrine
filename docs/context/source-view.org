@@ -575,6 +575,23 @@ capped synthetic indentation without inventing source positions for padding.
 Continuation indicators are always visible: a right =↩= and, when there is
 continuation indentation, a left =↪=. Faces remain configurable.
 
+The inherited mode comment-link capability is resolved once into each source
+interpretation. Text, programming and YAML families supply the common comment
+syntax; Fundamental has no capability and preserves all literal Org syntax,
+without source link hits or activation. The raw candidate-line index remains
+neutral across interpretations; projection, styling, search and activation apply
+the interpretation's captured capability.
+
+Literal producers supply explicit hidden source spans when enabled comment links omit
+brackets and described targets. Shared evidence validates sorted, disjoint UTF-8
+boundaries and preserves copied prefixes, labels, suffixes and hidden boundaries
+through wrapping, horizontal slicing, syntax restyling and search projection.
+Unclaimed text changes still invalidate the row's proof; hidden-only output does
+not acquire a fabricated visible cell.
+The linked-header allocation regression allows the existing one target clone per
+projected header row per warm frame; source correspondence adds no warm
+allocation beyond that hit-collection debt.
+
 Truncated windows retain physical-line rows and a window-local horizontal origin.
 Prepared 128-column chunks bound viewport slicing work; cached visible slices
 carry exact source proof, syntax and full-glyph bounds. Horizontal motion asks

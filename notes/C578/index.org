@@ -1,0 +1,118 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C578
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User reproduced stuck cursor only in native c list after M-r on an Org link or first headline. C577 diagnostics prove valid point byte0/current snapshot but missing row cell; comment-link elision invalidates whole-row LiteralEvidence.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13cc7-f994-7367-b7b5-86465c9f8e0f
+:ADDED: [2026-10-14 Wed 16:38]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 16:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C578 — Preserve cursor proof through hidden comment link syntax
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13cc7-f994-7367-b7b5-86452c9b9558
+:ADDED: [2026-10-14 Wed 16:38]
+:END:
+
+The user can freeze cursor movement in native =c list= by placing point on an
+Org link or first headline marker, toggling Fundamental with M-r, then moving.
+[[file:../C577/index.org][C577 diagnostic capture]] proves point byte zero
+belongs to the current literal snapshot but has no accepted cell.
+
+The generated first headline has described Org links. CommentLinks recognizes
+its leading star as a comment and hides bracket/target syntax, while the generic
+LiteralEvidence still expects every original display character. Its failed
+comparison clears the entire row proof, including the untouched prefix.
+An ordinary line without a comment leader does not exercise this elision.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13cc7-f994-7367-b7b5-86440ceb98ec
+:ADDED: [2026-10-14 Wed 16:38]
+:END:
+
+Allowed paths: shared literal projection in =src/tui/buffer.rs=, source comment
+link projection/style/search adapters in =src/tui/source_view.rs= and its
+projection/line-layout/interpretation modules, the inherited comment-link
+capability in =src/mode.rs=, focused regression tests and routed context
+documents. Preserve the C577 diagnostic changes in shared source files.
+
+Fundamental mode must display Org markers and link syntax literally, with no
+link activation. Resolve comment-link support once through the major mode
+capability into each interpretation; shared source facts remain mode-neutral.
+Text and programming modes retain their intentional comment-link behaviour.
+
+Gate: producer-supplied hidden ranges retain exact copied prefix, label and
+suffix boundaries through wrapping, horizontal slicing, cached and worker
+style preparation and search projection. Hidden syntax is never invented as
+a visible glyph, and invalid producer claims remain rejected. Verify native
+c list cold and repeated M-r transitions at desktop and phone widths, movement
+and store-link diagnostics, workspace checks, allocation checks and a relevant
+retained performance comparison.
+
+* DONE Preserve cursor proof through hidden comment link syntax
+:PROPERTIES:
+:ID: org:01a13cc7-f993-71a3-bddc-6716b5602e9c
+:ADDED: [2026-10-14 Wed 16:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-14 Wed 17:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Extend the generic literal evidence interface with explicit source omissions
+provided by the existing comment-link parser. Update every eliding producer;
+do not relax text identity checks or mark transformed rows copied wholesale.
+Add a regression reproducing the native header shape and typed line endings,
+Unicode/tab handling and blank/adjacent hidden spans as appropriate.
+
+Fundamental now has no comment-link capability. Other supporting modes inherit
+a small syntax question, resolved into the interpretation rather than shared
+source facts. Projection, styling, search and activation all use that capability.
+The generic literal projector accepts explicit, validated hidden spans from
+producers that intentionally elide syntax; it retains copied boundaries around
+them and rejects malformed or unclaimed transformations. Ordinary literal input
+uses a specialization without hidden-span work in the glyph loop.
+
+Regression coverage includes native-shaped headers, label-to-suffix movement,
+Unicode, tabs, CRLF, wrapping and horizontal slicing, cached and worker styling,
+search, malformed omissions and cancellation. Warm linked-row allocation coverage
+retains the existing link-hit ownership cost rather than raising its ceiling.
+Native c list cold and repeated M-r switches were checked in a private terminal
+at desktop and phone widths, with opened screenshots: link brackets and headline
+markers remain literal, and character and row-edge movement remain available.
+The cursor/marker observer also passes completed frames and fragmented byte
+prefixes for Org, Markdown and source contents at both widths.
+
+Workspace tests, final release tests, formatting, strict Clippy and card checks
+pass. The retained comparison against the C577 implementation at 44f88d02 used
+the pinned compiler, interleaved A/A rounds and desktop/phone source scrolling.
+Print output matched and instruction medians stayed within 0.07%. Ordinary warm
+draw medians increased by about 1–1.5 microseconds to 40–52 microseconds, with
+no warm frames over 8 ms. The cold desktop-wheel observer differed by one visited
+line in both control and control/null runs, so strict comparison parity failed
+there; this is the same observer limitation retained on C577.
+
+A separate source fixture with a comment link on every line reproduces the
+control's failure: the mapped benchmark has no copied cells. All candidate arms
+complete, with warm draw medians 32–47 microseconds and no warm over-budget frames.
+Some cold candidate frames exceed 8 ms during worker delivery. Missing control
+results prevent a linked-path speed ratio or parity claim. The fix restores
+source authority rather than establishing a measured speedup.
+
+For reproduction, compare 44f88d02 with this fix using the retained comparison
+script and source-scroll harness at widths 100 and 54. Freeze the ordinary
+source fixture from ce8389e8's presenter, and use repeated Rust comment lines
+containing a described Org file link for the failing mapped-source case.

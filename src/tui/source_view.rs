@@ -307,7 +307,13 @@ impl super::search_ui::SearchRows for SourceSearchRows<'_> {
                         .comment_links
                         .get(&row)
                         .cloned()
-                        .unwrap_or_else(|| CommentLinks::parse(raw, 0))
+                        .unwrap_or_else(|| {
+                            CommentLinks::parse_with_syntax(
+                                raw,
+                                0,
+                                self.view.buffer.comment_link_syntax,
+                            )
+                        })
                 } else {
                     CommentLinks::default()
                 })
@@ -489,26 +495,6 @@ fn char_column_at(line: &str, hidden: &[Range<usize>], screen: usize) -> usize {
     line.trim_end_matches(['\r', '\n']).chars().count() + 1
 }
 
-/// Byte offset where a comment starts on a source line, if it has one. Only
-/// the common line and block comment leaders are recognised; `//` directly
-/// after `:` is a URL scheme, not a comment.
-fn comment_start(raw: &str) -> Option<usize> {
-    let indent = raw.len() - raw.trim_start().len();
-    let trimmed = &raw[indent..];
-    if trimmed.starts_with('#') || trimmed.starts_with("/*") || trimmed.starts_with('*') {
-        return Some(indent);
-    }
-    let mut from = 0;
-    while let Some(relative) = raw[from..].find("//") {
-        let start = from + relative;
-        if !raw[..start].ends_with(':') {
-            return Some(start);
-        }
-        from = start + 2;
-    }
-    None
-}
-
 /// The first bare URL of `raw` at or after byte `from`, as a byte range.
 /// A scheme glued to a word (`xhttp://`) is not a URL.
 fn next_bare_url(raw: &str, from: usize) -> Option<(usize, usize)> {
@@ -562,10 +548,19 @@ struct StyledSourceRow {
 impl CommentLinks {
     /// Parse `raw`, laying the display columns out from `origin` so tab
     /// stops match the row the line is drawn in.
+    #[cfg(test)]
     fn parse(raw: &str, origin: usize) -> Self {
+        Self::parse_with_syntax(raw, origin, Some(&crate::mode::CommonCommentLinks))
+    }
+
+    fn parse_with_syntax(
+        raw: &str,
+        origin: usize,
+        syntax: Option<&dyn crate::mode::CommentLinks>,
+    ) -> Self {
         let raw = raw.trim_end_matches(['\r', '\n']);
         let mut found = Self::default();
-        let Some(comment) = comment_start(raw) else {
+        let Some(comment) = syntax.and_then(|syntax| syntax.comment_start(raw)) else {
             return found;
         };
         let mut cursor = comment;
@@ -1895,6 +1890,7 @@ impl SourceView {
             service: request_tx.service(),
             resource,
             major_mode,
+            comment_link_syntax: major_mode.comment_links(),
             path: link.path.clone(),
             path_label,
             modified_label,
@@ -2568,8 +2564,17 @@ impl SourceView {
         if self.buffer.source.len() > 64 * 1024 {
             let source = Arc::clone(&self.buffer.source);
             let raw = self.buffer.resource.bytes.clone();
+            let syntax = self.buffer.comment_link_syntax;
             self.projection_job = Some(WorkerJob::spawn("Source reflow", move |permit| {
-                LiteralProjection::prepare(&source, &raw, width, wrapped, options, Some(permit))
+                LiteralProjection::prepare(
+                    &source,
+                    &raw,
+                    width,
+                    wrapped,
+                    options,
+                    syntax,
+                    Some(permit),
+                )
             }));
         } else {
             let prepared = LiteralProjection::prepare(
@@ -2578,6 +2583,7 @@ impl SourceView {
                 width,
                 wrapped,
                 options,
+                self.buffer.comment_link_syntax,
                 None,
             )
             .expect("synchronous projection cannot be cancelled");
@@ -2664,19 +2670,30 @@ impl SourceView {
             .and_then(|text| text.get(start..end));
         let prepared = match (raw, display) {
             (Some(raw), Some(display)) => {
+                let source = buffer::LiteralSource {
+                    raw,
+                    display,
+                    hidden: self
+                        .comment_links
+                        .get(&line)
+                        .map_or(&[][..], |links| links.hidden.as_slice()),
+                };
                 if self.projection_wrapped {
-                    buffer::LiteralLine::project_with_options_checked(
+                    buffer::LiteralLine::project_source_with_options_checked(
                         &text,
                         self.projection_width,
-                        raw,
-                        display,
+                        source,
                         self.projection_options,
                         || Ok(()),
                     )
                     .expect("unchecked styling projection")
                 } else {
-                    buffer::LiteralLine::project_for_slicing_checked(&text, raw, display, || Ok(()))
-                        .expect("unchecked slicing projection")
+                    buffer::LiteralLine::project_source_for_slicing_checked(
+                        &text,
+                        source,
+                        || Ok(()),
+                    )
+                    .expect("unchecked slicing projection")
                 }
             }
             _ => buffer::LiteralLine::project(&text, self.projection_width),
@@ -3347,10 +3364,17 @@ impl SourceView {
     fn search_projection(&self, line: usize) -> buffer::LiteralLine {
         let display = self.source_line_text(line);
         let display = display.trim_end_matches(['\r', '\n']);
-        let styled = if !self.buffer.link_lines.contains(&line) {
+        let links = if self.buffer.comment_link_syntax.is_some()
+            && self.buffer.link_lines.contains(&line)
+        {
+            CommentLinks::parse_with_syntax(display, 0, self.buffer.comment_link_syntax)
+        } else {
+            CommentLinks::default()
+        };
+        let styled = if links.is_empty() {
             std::borrow::Cow::Borrowed(display)
         } else {
-            std::borrow::Cow::Owned(CommentLinks::parse(display, 0).style(display))
+            std::borrow::Cow::Owned(links.style(display))
         };
         let raw = self.buffer.resource.text().ok().and_then(|text| {
             let start = *self.buffer.line_starts.get(line.saturating_sub(1))?;
@@ -3363,9 +3387,18 @@ impl SourceView {
             text.get(start..end)
         });
         match raw {
-            Some(raw) => {
-                buffer::LiteralLine::project_with_source(&styled, self.width.max(1), raw, display)
-            }
+            Some(raw) => buffer::LiteralLine::project_source_with_options_checked(
+                &styled,
+                self.width.max(1),
+                buffer::LiteralSource {
+                    raw,
+                    display,
+                    hidden: &links.hidden,
+                },
+                super::line_layout::WrapOptions::CHARACTER,
+                || Ok(()),
+            )
+            .expect("unchecked search projection"),
             None => buffer::LiteralLine::project(&styled, self.width.max(1)),
         }
     }
@@ -3387,11 +3420,15 @@ impl SourceView {
     /// The comment links of a source line laid out from display column 0,
     /// cached per line. Lines without `[[` or `http` never reach the parser.
     fn comment_link_line(&mut self, line: usize) -> Option<&CommentLinks> {
-        if !self.buffer.link_lines.contains(&line) {
+        if self.buffer.comment_link_syntax.is_none() || !self.buffer.link_lines.contains(&line) {
             return None;
         }
         if !self.comment_links.contains_key(&line) {
-            let links = CommentLinks::parse(&self.source_line_text(line), 0);
+            let links = CommentLinks::parse_with_syntax(
+                &self.source_line_text(line),
+                0,
+                self.buffer.comment_link_syntax,
+            );
             self.comment_links.insert(line, links);
         }
         self.comment_links
@@ -3477,7 +3514,7 @@ impl SourceView {
         marker: usize,
         styled_rows: &'a mut HashMap<usize, StyledSourceRow>,
     ) -> (std::borrow::Cow<'a, str>, Vec<LinkHit>) {
-        if !self.buffer.link_lines.contains(&line) {
+        if self.buffer.comment_link_syntax.is_none() || !self.buffer.link_lines.contains(&line) {
             let index = line.saturating_sub(1);
             if let Some(text) = self
                 .cache
@@ -3497,7 +3534,8 @@ impl SourceView {
         let styled = styled_rows.entry(line).or_insert_with(|| {
             let raw = self.source_line_text(line);
             let raw = raw.trim_end_matches(['\r', '\n']);
-            let links = CommentLinks::parse(raw, origin);
+            let links =
+                CommentLinks::parse_with_syntax(raw, origin, self.buffer.comment_link_syntax);
             let index = line.saturating_sub(1);
             let text = links.style(
                 self.cache
@@ -3678,11 +3716,9 @@ impl SourceView {
                 let raw = self
                     .source_line_bytes(line.saturating_sub(1))
                     .trim_end_matches(['\r', '\n']);
-                let links = self
-                    .comment_links
-                    .get(&line)
-                    .cloned()
-                    .unwrap_or_else(|| CommentLinks::parse(raw, 0));
+                let links = self.comment_links.get(&line).cloned().unwrap_or_else(|| {
+                    CommentLinks::parse_with_syntax(raw, 0, self.buffer.comment_link_syntax)
+                });
                 let untransformed = self.search_identity_for_row(line, raw, &links);
                 if untransformed && raw.is_char_boundary(byte) {
                     return byte;
@@ -6350,7 +6386,7 @@ impl buffer::LineLinks for SourceView {
         let (raw, start) = source_link_line(self)?;
         let raw = raw.trim_end_matches(['\r', '\n']);
         let byte = self.source_point()?.byte().checked_sub(start)?;
-        CommentLinks::parse(raw, 0)
+        CommentLinks::parse_with_syntax(raw, 0, self.buffer.comment_link_syntax)
             .links
             .iter()
             .find(|link| link.source.contains(&byte))
@@ -6377,18 +6413,19 @@ impl buffer::LineLinks for SourceView {
             .and_then(|line| line.rows.get(row_index))
             .map(|row| row.columns.clone())
             .unwrap_or_else(|| 0..self.frame_layout().rects.body.width);
-        CommentLinks::parse(self.source_line_bytes(self.point - 1), 0)
-            .links
-            .into_iter()
-            .find(|link| {
-                link.columns.start < row_columns.end && row_columns.start < link.columns.end
-            })
-            .map(|link| buffer::SelectedLink {
-                anchor: false,
-                target: ov_text::sanitize_text(std::borrow::Cow::Borrowed(&link.target))
-                    .into_owned(),
-                prepared_offset: None,
-            })
+        CommentLinks::parse_with_syntax(
+            self.source_line_bytes(self.point - 1),
+            0,
+            self.buffer.comment_link_syntax,
+        )
+        .links
+        .into_iter()
+        .find(|link| link.columns.start < row_columns.end && row_columns.start < link.columns.end)
+        .map(|link| buffer::SelectedLink {
+            anchor: false,
+            target: ov_text::sanitize_text(std::borrow::Cow::Borrowed(&link.target)).into_owned(),
+            prepared_offset: None,
+        })
     }
 }
 
@@ -12891,6 +12928,265 @@ mod tests {
         view.refresh_search();
         assert!(view.search().unwrap().matches.is_empty());
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn linked_header_keeps_accepted_cells_after_projection_and_styling() {
+        use super::super::{
+            buffer_store::{BufferStore, Provisional},
+            motion::CursorWindow,
+            presenter::ScreenPresenter,
+        };
+        let raw = "* org-view :: [[id:active][active:2]] tail\nbody\n";
+        let link = FileLink {
+            path: PathBuf::from("cards:org-view/list.org"),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        for width in [100, 54, 16] {
+            let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
+            let mut view = SourceView::from_resource(
+                &link,
+                &crate::mode::PROG_MODE,
+                width,
+                30,
+                None,
+                resource.clone(),
+            )
+            .unwrap();
+            view.wait_for_first_viewport(&WorkerPermit::for_test())
+                .unwrap();
+            let mut store = BufferStore::default();
+            let registered = store
+                .register(
+                    Provisional {
+                        key: (link.path.clone(), None).into(),
+                        payload: (),
+                    },
+                    &crate::mode::PROG_MODE,
+                )
+                .unwrap();
+            let runtime = registered.lease.runtime();
+            store.admit_resource(runtime, resource).unwrap();
+            store.activate(runtime).unwrap();
+            let mut canvas = Canvas::new(width, 30);
+            let mut presenter = ScreenPresenter::default();
+            for preparation in 0..3 {
+                if preparation > 0 {
+                    view.cache.insert(
+                        0,
+                        Arc::new(vec![format!(
+                            "\x1b[31m{}\x1b[0m",
+                            raw.lines().next().unwrap()
+                        )]),
+                    );
+                    view.partial.remove(&0);
+                    view.literal_styled[0] = false;
+                    if preparation == 2 {
+                        // Exercise the same worker used for large physical rows
+                        // without making the fixture's content artificially huge.
+                        view.prepare_large_literal_style(1);
+                        view.wait_until("linked header worker styling", |view| {
+                            view.literal_style_job.is_none() && view.literal_styled[0]
+                        });
+                    }
+                }
+                view.put_character_point(0);
+                canvas.begin_frame(width, 30);
+                canvas.positions.buffer = Some(runtime.buffer);
+                view.draw(&mut canvas).unwrap();
+                presenter
+                    .present(&mut std::io::sink(), &mut canvas)
+                    .unwrap();
+                let witness = view.position_witness(runtime.buffer, view.frame_layout());
+                let hit = view.character_hit().unwrap();
+                let target = canvas
+                    .positions
+                    .cell_for_hit(&witness, hit)
+                    .expect("header prefix has an accepted cell");
+                let state = super::super::cursor_motion::CursorState {
+                    target,
+                    goal_column: None,
+                };
+                assert!(matches!(
+                    super::super::cursor_motion::move_cursor(
+                        &canvas.positions,
+                        &witness,
+                        &state,
+                        super::super::cursor_motion::CursorCommand::ForwardCell,
+                        None
+                    ),
+                    super::super::cursor_motion::Outcome::Moved { .. }
+                ));
+                let label = raw.find("active:2").unwrap();
+                let close = raw.find("]]").unwrap();
+                for byte in [label, close - 1, close + 2] {
+                    view.put_character_point(byte);
+                    canvas.begin_frame(width, 30);
+                    canvas.positions.buffer = Some(runtime.buffer);
+                    view.draw(&mut canvas).unwrap();
+                    presenter
+                        .present(&mut std::io::sink(), &mut canvas)
+                        .unwrap();
+                    let witness = view.position_witness(runtime.buffer, view.frame_layout());
+                    let target = canvas
+                        .positions
+                        .cell_for_hit(&witness, view.character_hit().unwrap())
+                        .expect("label and suffix retain accepted cells");
+                    let outcome = super::super::cursor_motion::move_cursor(
+                        &canvas.positions,
+                        &witness,
+                        &super::super::cursor_motion::CursorState {
+                            target,
+                            goal_column: None,
+                        },
+                        super::super::cursor_motion::CursorCommand::ForwardCell,
+                        None,
+                    );
+                    let super::super::cursor_motion::Outcome::Moved { stop, .. } = outcome else {
+                        panic!("linked content motion has a proved next cell");
+                    };
+                    assert_eq!(
+                        stop.target.hit.byte,
+                        if byte == close - 1 {
+                            close + 2
+                        } else {
+                            byte + 1
+                        }
+                    );
+                }
+                view.put_character_point(0);
+                let search = view.search_projection(1);
+                assert!(search
+                    .row_for_raw_byte(0, crate::document::Affinity::Before)
+                    .is_some());
+            }
+            for _ in 0..3 {
+                canvas.begin_frame(width, 30);
+                canvas.positions.buffer = Some(runtime.buffer);
+                view.draw(&mut canvas).unwrap();
+                presenter
+                    .present(&mut std::io::sink(), &mut canvas)
+                    .unwrap();
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..4 {
+                    canvas.begin_frame(width, 30);
+                    canvas.positions.buffer = Some(runtime.buffer);
+                    view.draw(&mut canvas).unwrap();
+                    presenter
+                        .present(&mut std::io::sink(), &mut canvas)
+                        .unwrap();
+                }
+            });
+            // Existing link-hit collection clones one target per projected
+            // header row per frame; the new producer proof adds no warm work.
+            assert!(
+                allocations <= 4 * view.literal_lines[0].rows.len() as u64,
+                "warm linked header at {width} columns: {allocations}"
+            );
+        }
+    }
+
+    #[test]
+    fn fundamental_preserves_org_syntax_and_offers_no_source_links() {
+        use super::super::{
+            buffer::LineLinks,
+            buffer_store::{BufferStore, Provisional},
+            motion::CursorWindow,
+            presenter::ScreenPresenter,
+        };
+        let raw = "* [[file:target.org][label]] /italic/ =code=\nbody\n";
+        let link = FileLink {
+            path: PathBuf::from("cards:org-view/list.org"),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        for width in [100, 54, 16] {
+            let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
+            let mut view = SourceView::from_resource(
+                &link,
+                &crate::mode::FUNDAMENTAL_MODE,
+                width,
+                30,
+                None,
+                resource.clone(),
+            )
+            .unwrap();
+            view.wait_for_first_viewport(&WorkerPermit::for_test())
+                .unwrap();
+            assert_eq!(
+                view.literal_lines[0]
+                    .rows
+                    .iter()
+                    .map(|row| ov_text::strip_ansi(&row.text))
+                    .collect::<String>(),
+                raw.lines().next().unwrap()
+            );
+            assert!(view.comment_links.is_empty());
+            // Candidate discovery remains neutral even when this interpretation
+            // does not interpret or expose any of the candidate links.
+            assert!(view.buffer.link_lines.contains(&1));
+            let mut store = BufferStore::default();
+            let registered = store
+                .register(
+                    Provisional {
+                        key: (link.path.clone(), None).into(),
+                        payload: (),
+                    },
+                    &crate::mode::FUNDAMENTAL_MODE,
+                )
+                .unwrap();
+            let runtime = registered.lease.runtime();
+            store.admit_resource(runtime, resource).unwrap();
+            store.activate(runtime).unwrap();
+            let mut canvas = Canvas::new(width, 30);
+            let mut presenter = ScreenPresenter::default();
+            for byte in [
+                0,
+                raw.find("[[").unwrap(),
+                raw.find("label").unwrap(),
+                raw.find("]]").unwrap(),
+            ] {
+                view.put_character_point(byte);
+                canvas.begin_frame(width, 30);
+                canvas.positions.buffer = Some(runtime.buffer);
+                view.draw(&mut canvas).unwrap();
+                presenter
+                    .present(&mut std::io::sink(), &mut canvas)
+                    .unwrap();
+                assert!(view.visible_links.is_empty());
+                assert!(view.link_at_point().is_none());
+                assert!(view.first_link_on_line().is_none());
+                let witness = view.position_witness(runtime.buffer, view.frame_layout());
+                let hit = view.character_hit().unwrap();
+                let target = canvas
+                    .positions
+                    .accepted_cursor(&witness, hit)
+                    .and_then(|(column, row)| canvas.positions.nearest_cell(&witness, row, column))
+                    .expect("literal point uses its accepted cursor cell, including wrap affinity");
+                let outcome = super::super::cursor_motion::move_cursor(
+                    &canvas.positions,
+                    &witness,
+                    &super::super::cursor_motion::CursorState {
+                        target,
+                        goal_column: None,
+                    },
+                    super::super::cursor_motion::CursorCommand::ForwardCell,
+                    None,
+                );
+                let super::super::cursor_motion::Outcome::Moved { stop, .. } = outcome else {
+                    panic!("literal source has next cell");
+                };
+                assert_eq!(stop.target.hit.byte, byte + 1, "width {width}, byte {byte}");
+            }
+            let search = view.search_projection(1);
+            assert_eq!(search.plain, raw.lines().next().unwrap());
+        }
     }
 
     #[test]

@@ -97,7 +97,9 @@ impl SourceView {
                 return Err("Missing source styling row".to_owned());
             };
             permit.check()?;
-            let styled = links.map_or_else(|| styled.clone(), |links| links.style(styled));
+            let styled = links
+                .as_ref()
+                .map_or_else(|| styled.clone(), |links| links.style(styled));
             // Invalid raw UTF-8 has no cursor authority, but its sanitized
             // display remains viewable, as in initial literal preparation.
             let raw = raw
@@ -110,17 +112,23 @@ impl SourceView {
                 .map_err(|error| error.to_string())?
                 .get(start..end)
                 .ok_or("Source display range changed")?;
+            let source = buffer::LiteralSource {
+                raw,
+                display,
+                hidden: links
+                    .as_ref()
+                    .map_or(&[][..], |links| links.hidden.as_slice()),
+            };
             let prepared = if wrapped {
-                buffer::LiteralLine::project_with_options_checked(
+                buffer::LiteralLine::project_source_with_options_checked(
                     &styled,
                     width,
-                    raw,
-                    display,
+                    source,
                     options,
                     || permit.check(),
                 )?
             } else {
-                buffer::LiteralLine::project_for_slicing_checked(&styled, raw, display, || {
+                buffer::LiteralLine::project_source_for_slicing_checked(&styled, source, || {
                     permit.check()
                 })?
             };

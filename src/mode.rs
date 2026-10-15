@@ -64,6 +64,7 @@ pub(crate) struct MajorMode {
     symbols: Option<&'static dyn Symbols>,
     outline_presentation: Option<&'static dyn OutlinePresentation>,
     row_projection: Option<&'static dyn RowProjection>,
+    comment_links: Option<&'static dyn CommentLinks>,
     highlight: Option<&'static dyn Highlight>,
     definition_rules: Option<&'static DefinitionRules>,
     xref_backends: Option<&'static [&'static dyn XrefBackend]>,
@@ -106,6 +107,7 @@ impl MajorMode {
         symbols: None,
         outline_presentation: None,
         row_projection: None,
+        comment_links: None,
         highlight: None,
         definition_rules: None,
         xref_backends: None,
@@ -139,6 +141,11 @@ impl MajorMode {
     }
     pub(crate) fn query_entries(&'static self) -> Option<&'static dyn crate::query::QueryEntries> {
         self.lineage().find_map(|mode| mode.query_entries)
+    }
+
+    /// Source comment syntax whose links may be rendered and activated.
+    pub(crate) fn comment_links(&'static self) -> Option<&'static dyn CommentLinks> {
+        self.lineage().find_map(|mode| mode.comment_links)
     }
 
     /// This mode, then its parent, up to `fundamental-mode`.
@@ -656,6 +663,34 @@ pub(crate) trait Symbols: Sync {
     }
 }
 
+/// The text boundary after which source links may be interpreted. Absence of
+/// this capability preserves literal text and supplies no source-link targets.
+pub(crate) trait CommentLinks: Sync {
+    fn comment_start(&self, _text: &str) -> Option<usize> {
+        None
+    }
+}
+
+pub(crate) struct CommonCommentLinks;
+impl CommentLinks for CommonCommentLinks {
+    fn comment_start(&self, text: &str) -> Option<usize> {
+        let indent = text.len() - text.trim_start().len();
+        let trimmed = &text[indent..];
+        if trimmed.starts_with('#') || trimmed.starts_with("/*") || trimmed.starts_with('*') {
+            return Some(indent);
+        }
+        let mut from = 0;
+        while let Some(relative) = text[from..].find("//") {
+            let start = from + relative;
+            if !text[..start].ends_with(':') {
+                return Some(start);
+            }
+            from = start + 2;
+        }
+        None
+    }
+}
+
 /// A mode's literal-line layout; movement operates on the resulting rows.
 pub(crate) trait RowProjection: Sync {
     /// Whether ordinary buffers may override the session's wrapping default.
@@ -1077,6 +1112,7 @@ pub(crate) static TEXT_MODE: MajorMode = MajorMode {
     label: "Text",
     doc: Some("Raw text, as prose"),
     parent: Some(&FUNDAMENTAL_MODE),
+    comment_links: Some(&CommonCommentLinks),
     ..MajorMode::BASE
 };
 
@@ -1086,6 +1122,7 @@ pub(crate) static YAML_MODE: MajorMode = MajorMode {
     doc: Some("YAML source with embedded literal-block highlighting"),
     parent: Some(&FUNDAMENTAL_MODE),
     highlight: Some(&yaml::YamlHighlight),
+    comment_links: Some(&CommonCommentLinks),
     ..MajorMode::BASE
 };
 
@@ -1130,6 +1167,7 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
     row_projection: Some(&WrappedRows),
     xref_backends: Some(&[&Locals, &Lsp, &DumbJump, &Ctags]),
     parent: Some(&FUNDAMENTAL_MODE),
+    comment_links: Some(&CommonCommentLinks),
     ..MajorMode::BASE
 };
 
@@ -2071,6 +2109,18 @@ mod tests {
             ("/repo/.git/org-view-commit/abc1234", &GIT_SHOW_MODE),
         ] {
             assert_eq!(mode_for(Path::new(path)), mode, "{path}");
+        }
+    }
+
+    #[test]
+    fn comment_link_capability_is_inherited_without_fundamental_processing() {
+        assert!(FUNDAMENTAL_MODE.comment_links().is_none());
+        for mode in [&TEXT_MODE, &PROG_MODE, &RUST_MODE, &PYTHON_MODE, &YAML_MODE] {
+            let syntax = mode
+                .comment_links()
+                .expect("family supplies comment-link syntax");
+            assert_eq!(syntax.comment_start("  // link"), Some(2));
+            assert_eq!(syntax.comment_start("let url = \"https://host\""), None);
         }
     }
 

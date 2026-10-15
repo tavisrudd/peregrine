@@ -13,6 +13,7 @@ pub(in crate::tui) struct SourceInterpretation {
     pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
     /// The buffer's major mode.
     pub(in crate::tui) major_mode: &'static MajorMode,
+    pub(super) comment_link_syntax: Option<&'static dyn crate::mode::CommentLinks>,
     pub(super) path: PathBuf,
     pub(super) path_label: String,
     pub(super) modified_label: Option<String>,
