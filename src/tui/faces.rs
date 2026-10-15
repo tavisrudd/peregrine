@@ -542,6 +542,14 @@ faces! {
     DIRECTORY_SEARCH_PROMPT "directory-search-prompt" = PROMPT_DEFAULT;
     /// The match count beside a directory search prompt.
     DIRECTORY_SEARCH_COUNT "directory-search-count" = fg(128, 128, 128);
+    /// A Git project root in a generated directory tree.
+    PATH_TREE_PROJECT "path-tree-project" = fg(222, 173, 116);
+    /// Dim connectors in a generated directory tree.
+    PATH_TREE_CONNECTOR "path-tree-connector" = fg(48, 48, 48);
+    /// Context directories outside a project.
+    PATH_TREE_ANCESTOR "path-tree-ancestor" = fg(154, 154, 154);
+    /// Directories inside a project.
+    PATH_TREE_DIRECTORY "path-tree-directory" = FaceStyle::plain();
     /// The project component in a current-directory path below its root.
     DIRECTORY_PROJECT_ROOT "directory-project-root" = fg(197, 123, 219).bold();
     /// The minibuffer's cursor.

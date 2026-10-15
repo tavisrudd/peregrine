@@ -348,6 +348,23 @@ pub(crate) fn append_content_excerpt(
     text.push_str("\x1b[0m");
 }
 
+/// Prepare directory connectors once from visible sibling continuations.
+/// Filesystem summaries and generated path trees share this formatter.
+pub(crate) fn directory_prefix(
+    prefix: &mut String,
+    ancestors: impl IntoIterator<Item = bool>,
+    branch: Option<bool>,
+) {
+    prefix.clear();
+    prefix.push(' ');
+    for after in ancestors {
+        prefix.push_str(if after { "│  " } else { "   " });
+    }
+    if let Some(after) = branch {
+        prefix.push_str(if after { "├─ " } else { "└─ " });
+    }
+}
+
 /// Connectors are prepared with the visible sibling and omission rows, so a
 /// summarized branch remains continuous without walking facts while drawing.
 fn tree_prefix<'a>(
@@ -365,23 +382,19 @@ fn tree_prefix<'a>(
         current = parent;
     }
     chain.reverse();
-    prefix.clear();
-    prefix.push(' ');
     let ancestors = if child.is_some() {
         chain.len()
     } else {
         chain.len().saturating_sub(1)
     };
-    for &ancestor in chain.iter().take(ancestors) {
-        prefix.push_str(if sibling_after[ancestor] {
-            "│  "
-        } else {
-            "   "
-        });
-    }
-    if let Some(after) = child.or_else(|| chain.last().map(|entry| sibling_after[*entry])) {
-        prefix.push_str(if after { "├─ " } else { "└─ " });
-    }
+    directory_prefix(
+        prefix,
+        chain
+            .iter()
+            .take(ancestors)
+            .map(|&ancestor| sibling_after[ancestor]),
+        child.or_else(|| chain.last().map(|entry| sibling_after[*entry])),
+    );
     prefix.as_str()
 }
 

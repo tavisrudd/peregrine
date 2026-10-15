@@ -1,12 +1,11 @@
 //! Noninteractive zoxide facts presented by the shared generated-entry controller.
 use super::canvas::Canvas;
 use super::entry_view::{
-    self, EntryPolicy, EntryProjection, EntryQuery, EntryRow, EntrySearchOptions, EntrySnapshot,
-    EntrySource, EntryWindow, OwnedSnapshot,
+    self, EntryPolicy, EntryProjection, EntryQuery, EntrySearchOptions, EntrySnapshot, EntrySource,
+    EntryWindow, OwnedSnapshot,
 };
 use super::file_picker::FilePicker;
 use super::keymap::Command;
-use super::label::{color_directory_segments, compact_path_label};
 use super::navigation::{BufferKey, Navigation};
 use super::root_policy::RootPolicy;
 use super::window::{
@@ -69,24 +68,21 @@ impl EntrySource for ZoxideSource {
     }
 }
 
-struct Choice {
-    path: PathBuf,
-    label: String,
-}
 struct Snapshot {
     root: PathBuf,
-    choices: Vec<Choice>,
+    tree: entry_view::path_tree::PathTree,
 }
 impl Snapshot {
     fn empty(root: PathBuf) -> Self {
         Self {
             root,
-            choices: Vec::new(),
+            tree: entry_view::path_tree::PathTree::default(),
         }
     }
     fn from_output(root: &Path, output: &[u8], permit: &WorkerPermit) -> Result<Self, String> {
         let mut snapshot = Self::empty(root.to_owned());
         let mut seen = HashSet::new();
+        let mut paths = Vec::new();
         for bytes in output
             .split(|byte| *byte == b'\n')
             .filter(|bytes| !bytes.is_empty())
@@ -110,15 +106,15 @@ impl Snapshot {
             if !seen.insert(path.as_os_str().to_owned()) {
                 continue;
             }
-            if snapshot.choices.len() == CHOICE_LIMIT {
+            if paths.len() == CHOICE_LIMIT {
                 return Err("Zoxide returned too many directory choices".to_owned());
             }
-            let label = crate::paths::display_home_path(&path);
-            snapshot.choices.push(Choice { path, label });
+            paths.push(path);
         }
-        if snapshot.choices.is_empty() {
+        if paths.is_empty() {
             return Err("Zoxide returned no directories".to_owned());
         }
+        snapshot.tree = entry_view::path_tree::PathTree::from_paths(paths, permit)?;
         Ok(snapshot)
     }
 }
@@ -131,60 +127,29 @@ impl Snapshot {
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
-        let matcher = crate::search_pattern::Orderless::with_options(
-            query,
-            crate::search_pattern::QueryOptions::PATH,
-        );
-        if !matcher.errors().is_empty() {
-            return Err(matcher.errors().join("; "));
-        }
-        let mut rows = Vec::new();
-        for choice in &self.choices {
-            permit.check()?;
-            if matcher.matches(choice.label.as_str()) {
-                let label = compact_path_label(&choice.label, columns.saturating_sub(2));
-                let highlights = matcher
-                    .ranges(&label)
-                    .into_iter()
-                    .map(|(start, end)| (start + 2, end + 2))
-                    .collect();
-                rows.push(EntryRow {
-                    candidate: None,
-                    text: format!("  {}", color_directory_segments(&label)),
-                    highlights,
-                    level: 0,
-                    matched: true,
-                    target: Some((choice.path.clone(), true)),
-                    location: None,
-                    gutter: super::outline_tree::TreeGutter::default(),
-                });
-            }
-        }
-        let selected = selected
-            .filter(|selected| {
-                rows.iter().any(|row| {
-                    row.target
-                        .as_ref()
-                        .is_some_and(|target| target.0.as_os_str() == selected.as_os_str())
-                })
-            })
-            .map(Path::to_owned)
-            .or_else(|| {
-                rows.first()
-                    .and_then(|row| row.target.as_ref().map(|target| target.0.clone()))
-            });
-        Ok(EntryProjection {
-            keyboard_start_row: 0,
-            matched: rows.len(),
-            overflow: rows.len() > budget,
-            rows,
-            partial: false,
-            selected,
-        })
+        self.tree
+            .project(query, None, false, (budget, columns), selected, permit)
     }
 }
 
 impl EntrySnapshot for Snapshot {
+    fn narrows_directories(&self) -> bool {
+        true
+    }
+    fn prepare_scoped_query(
+        self: Arc<Self>,
+        query: &str,
+        options: EntrySearchOptions,
+        scope: Option<&Path>,
+        _permit: &WorkerPermit,
+    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+        Ok(Some(Arc::new(Query {
+            snapshot: self,
+            query: query.to_owned(),
+            scope: scope.map(Path::to_owned),
+            projects_only: options.projects_only,
+        })))
+    }
     fn root(&self) -> &Path {
         &self.root
     }
@@ -206,10 +171,14 @@ impl EntrySnapshot for Snapshot {
         Ok(Some(Arc::new(Query {
             snapshot: self,
             query: query.to_owned(),
+            scope: None,
+            projects_only: _options.projects_only,
         })))
     }
 }
 struct Query {
+    scope: Option<PathBuf>,
+    projects_only: bool,
     snapshot: Arc<Snapshot>,
     query: String,
 }
@@ -221,8 +190,14 @@ impl EntryQuery for Query {
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
-        self.snapshot
-            .project(&self.query, budget, columns, selected, permit)
+        self.snapshot.tree.project(
+            &self.query,
+            self.scope.as_deref(),
+            self.projects_only,
+            (budget, columns),
+            selected,
+            permit,
+        )
     }
 }
 
@@ -332,7 +307,12 @@ impl Menu {
             changed = true;
         }
         if self.entries.take_pending_accept() {
-            self.accept();
+            if matches!(
+                self.entries.named_command(Command::MenuAccept),
+                entry_view::Action::EnterDirectory(_)
+            ) {
+                self.accept();
+            }
             changed = true;
         }
         changed
@@ -378,9 +358,7 @@ impl Menu {
             return Action::Cancel;
         }
         let action = self.entries.command(command, key);
-        if matches!(action, entry_view::Action::EnterDirectory(_))
-            || (command == Command::MenuAccept && self.entries.acceptance_ready())
-        {
+        if matches!(action, entry_view::Action::EnterDirectory(_)) {
             self.accept();
         }
         Action::Keep
@@ -401,7 +379,11 @@ impl Menu {
     }
     pub(super) fn minibuffer_prompt(&self) -> Option<super::window::MinibufferPrompt<'_>> {
         self.entries.minibuffer_prompt().map(|mut prompt| {
-            prompt.label = "Zoxide: ";
+            prompt.label = if self.entries.projects_only() {
+                "Zoxide projects: "
+            } else {
+                "Zoxide: "
+            };
             prompt
         })
     }
@@ -421,11 +403,16 @@ mod tests {
             &WorkerPermit::for_test(),
         )
         .unwrap();
-        assert_eq!(snapshot.choices.len(), 2);
-        assert_eq!(
-            snapshot.choices[1].path.as_os_str(),
-            Path::new("/a/link/../x").as_os_str()
-        );
+        let all = snapshot
+            .prepare("", 30, None, &WorkerPermit::for_test())
+            .unwrap();
+        assert_eq!(all.matched, 2);
+        assert!(all
+            .rows
+            .iter()
+            .any(|row| row.target.as_ref().is_some_and(
+                |(path, _)| path.as_os_str() == Path::new("/a/link/../x").as_os_str()
+            )));
         let projection = snapshot
             .prepare("directory", 30, None, &WorkerPermit::for_test())
             .unwrap();
@@ -461,42 +448,7 @@ mod tests {
             .is_err());
     }
     #[test]
-    fn compact_rows_reserve_the_marker_and_match_full_paths() {
-        let permit = WorkerPermit::for_test();
-        let path = "/long-parent-that-will-be-hidden/target-directory";
-        let snapshot = Arc::new(
-            Snapshot::from_output(
-                Path::new("/origin"),
-                format!("{path}\n").as_bytes(),
-                &permit,
-            )
-            .unwrap(),
-        );
-        for query in ["long-parent", "target"] {
-            let facts = Arc::clone(&snapshot)
-                .prepare_query(query, EntrySearchOptions::default(), &permit)
-                .unwrap()
-                .unwrap();
-            let projection = facts.project(30, 24, None, &permit).unwrap();
-            let row = &projection.rows[0];
-            let text = ov_text::strip_ansi(&row.text);
-            assert!(text.starts_with("  …"));
-            assert!(text.ends_with("target-directory"));
-            assert!(crate::render::visible_width(&text) <= 24);
-            assert_eq!(
-                row.target.as_ref().unwrap().0.as_os_str(),
-                Path::new(path).as_os_str()
-            );
-            for &(start, end) in &row.highlights {
-                assert!(start >= 2 && end <= text.chars().count());
-                let highlighted: String = text.chars().skip(start).take(end - start).collect();
-                assert!(highlighted.contains("target"));
-            }
-        }
-    }
-
-    #[test]
-    fn compact_unicode_paths_keep_directory_faces_and_match_cells() {
+    fn compact_rows_match_hidden_full_paths_and_retain_exact_targets() {
         let permit = WorkerPermit::for_test();
         let path = "/long-parent/界/target-directory";
         let snapshot = Snapshot::from_output(
@@ -505,47 +457,20 @@ mod tests {
             &permit,
         )
         .unwrap();
-        let projection = snapshot.project("target", 8, 26, None, &permit).unwrap();
-        let row = &projection.rows[0];
-        let text = ov_text::strip_ansi(&row.text);
-        assert_eq!(text, "  …ent/界/target-directory");
-        let match_byte = text.find("target").unwrap();
-        let match_char = text[..match_byte].chars().count();
-        assert_eq!(row.highlights, vec![(match_char, match_char + 6)]);
-
-        let mut tree = super::super::outline_tree::OutlineTree::new(1);
-        tree.cursor = 1;
-        let mut canvas = Canvas::new(26, 1);
-        let expected_match_background = canvas.style_of(&super::super::faces::SEARCH_MATCH).bg;
-        let expected_near_foreground = canvas
-            .style_of(&super::super::faces::FILE_PICKER_DIRECTORY_NEAR)
-            .fg;
-        let expected_middle_foreground = canvas
-            .style_of(&super::super::faces::FILE_PICKER_DIRECTORY_MIDDLE)
-            .fg;
-        let near_byte = text.find("界").unwrap();
-        let near_column = crate::render::visible_width(&text[..near_byte]);
-        let match_column = crate::render::visible_width(&text[..match_byte]);
-        tree.draw_with_selection(
-            &projection,
-            &mut canvas,
-            super::super::outline_tree::TreeViewport {
-                body_start: 0,
-                height: 1,
-                width: 26,
-            },
-            None,
-            super::super::outline_tree::TreeDrawing {
-                focused: true,
-                active: true,
-                selection: super::super::outline_tree::TreeSelection::None,
-            },
-        );
-        let painted = canvas.row(0);
-        assert_eq!(painted[2].fg, expected_middle_foreground);
-        assert_eq!(painted[near_column].fg, expected_near_foreground);
-        assert_eq!(painted[match_column].bg, expected_match_background);
-        assert_ne!(painted[match_column - 1].bg, expected_match_background);
+        for query in ["long-parent", "target"] {
+            let projection = snapshot.project(query, 8, 26, None, &permit).unwrap();
+            let row = &projection.rows[0];
+            let text = ov_text::strip_ansi(&row.text);
+            assert!(text.contains("target-directory/"));
+            assert!(crate::render::visible_width(&text) <= 26);
+            assert_eq!(
+                row.target.as_ref().unwrap().0.as_os_str(),
+                Path::new(path).as_os_str()
+            );
+            for &(start, end) in &row.highlights {
+                assert!(start < end && end <= text.chars().count());
+            }
+        }
     }
 
     fn menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
@@ -594,7 +519,7 @@ mod tests {
             let (projection, allocations) = crate::alloc_count::count_allocations(|| {
                 snapshot.prepare("choice", count, None, &permit).unwrap()
             });
-            assert_eq!(projection.rows.len(), count);
+            assert_eq!(projection.matched, count);
             // Each worker row owns its label, styled path, path and match ranges.
             // Fixed query parsing and geometrically growing row storage have a
             // separate cap.
@@ -605,23 +530,70 @@ mod tests {
         }
     }
     #[test]
-    fn path_coloring_adds_one_bounded_allocation_per_choice() {
-        let labels: Vec<String> = (0..256)
-            .map(|index| format!("/parent-{index}/nested/choice"))
-            .collect();
-        // Resolve the shared theme faces before counting per-choice strings.
-        std::hint::black_box(color_directory_segments(&labels[0]));
-        for count in [16, 256] {
-            let (_, allocations) = crate::alloc_count::count_allocations(|| {
-                let mut bytes = 0;
-                for label in &labels[..count] {
-                    bytes += color_directory_segments(label).len();
-                }
-                std::hint::black_box(bytes);
-            });
-            assert_eq!(allocations, count as u64);
-        }
+    fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("src/b/one/file.org", b"* One"),
+            ("src/b/two/file.org", b"* Two"),
+            ("src/a/file.org", b"* Other"),
+        ]);
+        let root = fixture.path();
+        let output = format!(
+            "{}/src/b/one\n{}/src/a\n{}/src/b/two\n",
+            root.display(),
+            root.display(),
+            root.display()
+        );
+        let snapshot =
+            Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+        let mut menu = menu(snapshot, &SOURCE);
+        menu.fit(menu.layout(ScreenSize {
+            width: 100,
+            height: 30,
+        }));
+        wait_for(&mut menu, |menu| {
+            menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
+        });
+        assert_eq!(menu.entries.selected_target().unwrap().0, root.join("src"));
+        menu.command_text(Command::EntrySelfInsert, "b/");
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert_eq!(
+            menu.entries.selected_target().unwrap().0,
+            root.join("src/b")
+        );
+        menu.command(Command::MenuAccept, null_key());
+        assert_eq!(menu.minibuffer_prompt().unwrap().query, "");
+        assert!(matches!(menu.take_action(), Action::Keep));
+        // Editing and then Enter narrows again; it must not choose the old root.
+        menu.command_text(Command::EntrySelfInsert, "one");
+        menu.command(Command::MenuAccept, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert_eq!(
+            menu.entries.selected_target().unwrap().0,
+            root.join("src/b/one")
+        );
+        assert!(menu.validation.is_none());
+        menu.command(Command::EntryParent, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert_eq!(menu.minibuffer_prompt().unwrap().query, "one");
+        menu.command(Command::EntryParent, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert_eq!(menu.minibuffer_prompt().unwrap().query, "b/");
+        assert_eq!(
+            menu.entries.selected_target().unwrap().0,
+            root.join("src/b")
+        );
+        // The second Enter can arrive before the first projection settles.
+        menu.command(Command::MenuAccept, null_key());
+        menu.command(Command::MenuAccept, null_key());
+        wait_for(&mut menu, |menu| {
+            matches!(menu.ready, Action::Accept { .. })
+        });
+        let Action::Accept { root: accepted, .. } = menu.take_action() else {
+            unreachable!()
+        };
+        assert_eq!(accepted, root.join("src/b"));
     }
+
     #[test]
     fn idle_menu_poll_allocates_nothing() {
         let mut menu = menu(Snapshot::empty("/origin".into()), &SOURCE);
@@ -678,6 +650,8 @@ mod tests {
             menu.command(Command::MenuAccept, null_key()),
             Action::Keep
         ));
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        menu.command(Command::MenuAccept, null_key());
         wait_for(&mut menu, |menu| {
             matches!(menu.ready, Action::Accept { .. })
         });
@@ -710,6 +684,8 @@ mod tests {
         wait_for(&mut menu, |menu| {
             menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
         });
+        menu.command(Command::MenuAccept, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         menu.command(Command::MenuAccept, null_key());
         wait_for(&mut menu, |menu| menu.validation_error.is_some());
         assert!(matches!(menu.take_action(), Action::Keep));

@@ -1025,6 +1025,21 @@ Zoom is per window, including when two windows display the same buffer.
   directory changes preserve its collection and result policy.
   [[file:../notes/C486/index.org][Standalone zoxide navigation]] owns this extension.
 
+- <<decision-zoxide-path-tree>> User direction, 2026-10-15: zoxide paths share
+  one directory tree, with siblings ordered by first ranked appearance. This
+  grouping can change the global row order. Git roots are amber, project
+  descendants use normal text, and ancestors and connectors are muted. Names
+  have no icons, gutter numbers or bold styling. Enter narrows to any focused
+  folder, including context ancestors; the next consecutive Enter chooses it
+  without a timeout. Editing or navigation resets that sequence. =C-l= restores
+  the previous scope, query and focus. =M-p= filters to Git project roots while
+  preserving query and scope. Full-path filtering and exact raw destinations
+  survive display clipping. Initial focus is the deepest common matching
+  directory, or the first result for unrelated roots. Existing implemented
+  directory previews supply the right pane; static mockup colors are
+  illustrative only. [[file:../notes/C584/index.org][The ordered tree card]]
+  implements this through the shared entry controller and path tree.
+
 - <<decision-directory-zoom-root-return>> User direction, 2026-10-08: after
   Enter zooms into a directory, =M-.= returns to the project root and restores
   root focus while preserving any query and its editing cursor.

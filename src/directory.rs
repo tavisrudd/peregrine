@@ -8,6 +8,7 @@ pub(crate) mod profile_harness;
 mod query;
 mod scan;
 mod summary;
+pub(crate) use summary::directory_prefix;
 
 use crate::worker::WorkerPermit;
 use std::{

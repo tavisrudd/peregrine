@@ -33,8 +33,16 @@ JUMP = b"\x1bz"
 CANCEL = b"\x07"
 
 
+def settle(view: Viewer) -> None:
+    deadline = time.monotonic() + .08
+    while view._read_frame(deadline):
+        pass
+    if isinstance(view, Picker):
+        view.quiet()
+
+
 def menu_open(text: str) -> bool:
-    return "Zoxide:" in text
+    return "Zoxide:" in text or "Zoxide projects:" in text
 
 
 def wait_menu(view: Viewer) -> None:
@@ -52,6 +60,15 @@ def menu_query(view: Viewer, query: str) -> None:
 
 def choose_target(view: Viewer) -> None:
     menu_query(view, "space target")
+    choose_focused(view)
+
+
+def choose_focused(view: Viewer) -> None:
+    view.send(b"\r")
+    view.wait_for(lambda text: menu_open(text) and any(
+        re.fullmatch(r"(?:\d+ matches.*)?", row.partition("Zoxide:")[2].strip()) is not None
+        for row in view.rows() if "Zoxide:" in row), "directory narrowing clears query")
+    settle(view)
     view.send(b"\r")
 
 
@@ -122,19 +139,20 @@ def global_menu(binary: Path, start: Path, width: int, scratch: Path,
         view.send(JUMP)
         wait_menu(view)
         if width == 100:
+            view.wait_text("space target/")
+            settle(view)
+            target_row = next(i for i,row in enumerate(view.rows()) if "space target/" in row[:width // 2])
+            view.send(f"\x1b[<0;3;{target_row + 1}M\x1b[<0;3;{target_row + 1}m".encode())
             view.wait_text("TARGET_ONE.org")
-            # Physical children belong to the preview, never appended to the
-            # directory-choice source. The list and right pane stay distinct.
-            rows = view.rows()
+            # Physical children remain in the existing preview, outside choices.
             for marker in ("TARGET_ONE.org", "TARGET_TWO.org"):
-                hits = [row.find(marker) for row in rows if marker in row]
+                hits = [row.find(marker) for row in view.rows() if marker in row]
                 assert hits and all(column > width // 5 * 2 for column in hits), view.text()
-            # Two flat choice rows begin immediately below the header. Select
-            # the second painted choice, then wheel back to the first.
-            view.send(b"\x1b[<0;3;3M\x1b[<0;3;3m")
+            view.send(f"\x1b[<64;3;{target_row + 1}M".encode())
+            view.wait_text("B_ROOT_ONLY.org")
+            other_row = next(i for i,row in enumerate(view.rows()) if "nested-a/" in row[:width // 2])
+            view.send(f"\x1b[<0;3;{other_row + 1}M\x1b[<0;3;{other_row + 1}m".encode())
             view.wait_text("start.org")
-            view.send(b"\x1b[<64;3;3M")
-            view.wait_text("TARGET_ONE.org")
         menu_query(view, "zoxide-check-")
         view.wait_text("2 matches")
         view.send(b"\x15")
@@ -274,7 +292,7 @@ def errors(binary: Path, start: Path, width: int, scratch: Path,
             view.send(JUMP)
             wait_menu(view)
             view.wait_text(expected)
-            view.quiet()
+            settle(view)
             view.send(CANCEL)
             view.wait_for(lambda text: not menu_open(text) and "1 selected" in text,
                           f"{name} query cancellation restores standalone collection")
@@ -290,7 +308,7 @@ def errors(binary: Path, start: Path, width: int, scratch: Path,
         view.send(JUMP)
         wait_menu(view)
         menu_query(view, "gone target")
-        view.send(b"\r")
+        choose_focused(view)
         view.wait_text("Directory unavailable")
         assert menu_open(view.text()), "invalid directory acceptance departed the menu"
         view.send(CANCEL)
@@ -303,9 +321,9 @@ def errors(binary: Path, start: Path, width: int, scratch: Path,
         view.send(JUMP)
         wait_menu(view)
         menu_query(view, "gone target")
-        view.send(b"\r")
+        choose_focused(view)
         view.wait_text("Directory unavailable")
-        view.quiet()
+        settle(view)
         view.send(CANCEL)
         view.wait_for(lambda text: not menu_open(text) and prompt_query(view) == "start.org",
                       "invalid destination restores standalone root and query")
@@ -331,7 +349,7 @@ def standalone_menu(binary: Path, start: Path, target: Path, width: int,
         view.send(JUMP)
         wait_menu(view)
         menu_query(view, "space target")
-        view.quiet()
+        settle(view)
         view.send(CANCEL)
         view.wait_for(lambda text: not menu_open(text) and prompt_state(view) == before
                       and "2 selected" in text, "standalone menu cancellation restores collection and query")
@@ -341,7 +359,7 @@ def standalone_menu(binary: Path, start: Path, target: Path, width: int,
         wait_listing(view)
         assert prompt_query(view) == "", view.text()
         view.wait_text("2 selected")
-        view.quiet()
+        settle(view)
         view.send(b"deep")
         view.wait_for(lambda _text: prompt_query(view) == "deep", "query before same-root jump")
         view.send(JUMP)
@@ -357,7 +375,7 @@ def standalone_menu(binary: Path, start: Path, target: Path, width: int,
         view.wait_text("TARGET_ONE_BODY")
         view.send(b"\t")
         view.wait_text("4 selected")
-        view.quiet()
+        settle(view)
         view.execute("picker-accept")
         records = [json.loads(line) for line in view.finish().splitlines()]
         assert [record["kind"] for record in records] == ["file", "location", "directory", "file"], records
@@ -372,7 +390,7 @@ def standalone_menu(binary: Path, start: Path, target: Path, width: int,
             wait_menu(view)
             choose_target(view)
             wait_listing(view)
-            view.quiet()
+            settle(view)
             view.send(b"TARGET_ONE")
             view.wait_text("TARGET_ONE_BODY")
             view.send(b"\r")
@@ -404,13 +422,13 @@ def standalone_menu(binary: Path, start: Path, target: Path, width: int,
         assert started.exists(), f"content query was not held\n{view.text()}"
         view.send(b"\r" + JUMP)
         wait_menu(view)
-        view.quiet()
+        settle(view)
         hold.unlink()
         view.send(CANCEL)
         view.wait_for(lambda text: not menu_open(text) and prompt_query(view) == query
                       and "ZOXIDE_ORIGIN_BODY" in text,
                       "pending acceptance stays cancelled after menu closes")
-        view.quiet()
+        settle(view)
         view.execute("picker-cancel")
         assert view.finish(status=1) == b""
 
@@ -427,7 +445,7 @@ def standalone_root_acceptance(binary: Path, start: Path, target: Path, width: i
             wait_menu(view)
             choose_target(view)
             wait_listing(view)
-            view.quiet()
+            settle(view)
             view.send(b"\r")
             output = view.finish()
             if output_format == "jsonl":
@@ -446,8 +464,8 @@ def standalone_launch(binary: Path, start: Path, target: Path, width: int,
                     scratch / output_format, start.parent, extra_env=environment) as view:
             wait_menu(view)
             view.wait_text("space target")
-            view.quiet()
-            view.send(b"\r")
+            settle(view)
+            choose_focused(view)
             wait_listing(view)
             view.send(b"\r")
             output = view.finish()
@@ -465,7 +483,7 @@ def standalone_launch(binary: Path, start: Path, target: Path, width: int,
             wait_menu(view)
             if name == "empty":
                 view.send(b"\r")
-                view.quiet()
+                settle(view)
                 assert view.process.poll() is None
             view.send(key)
             assert view.finish(status=1) == b""

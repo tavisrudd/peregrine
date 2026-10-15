@@ -658,6 +658,19 @@ menu cancellation at desktop and phone widths. Bash directory-jump checks cover
 exact paths, malformed or multiple results, cancellation and preserved Readline
 state through the shared transport.
 
+The =scripts/zoxide_tree_check.py= observer covers the shared ordered tree at
+100 and 54 columns: first-appearance grouping, synthetic ancestor selection,
+projects-only toggling, full-path filtering, initial common focus, narrowed
+query clearing, =C-l= query/focus restoration, empty matches and exact directory
+output. It repeats standalone startup/root acceptance and ordinary directory
+root changes using the same menu. Desktop pointer checks locate the presented tree rows before clicking or
+wheeling and distinguish preview files from menu choices.
+
+#+begin_src sh
+# Run the ordered tree contract with Python supplying pyte.
+choom -n 1000 -- python3 scripts/zoxide_tree_check.py --binary target/debug/org-view
+#+end_src
+
 * Link companion
 :PROPERTIES:
 :ID: org:01a12170-2c79-75ee-9556-2415c2ce6d5e

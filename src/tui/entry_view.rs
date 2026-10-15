@@ -34,6 +34,7 @@ use std::{
     time::Duration,
 };
 
+pub(crate) mod path_tree;
 mod selection;
 use super::selection::{SelectionSession, SelectionSnapshot};
 use crate::selection::Candidate;
@@ -103,6 +104,19 @@ pub(crate) struct EntryLoad {
 }
 pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
     fn root(&self) -> &Path;
+    /// Ordered directory providers can narrow without replacing their facts.
+    fn narrows_directories(&self) -> bool {
+        false
+    }
+    fn prepare_scoped_query(
+        self: Arc<Self>,
+        query: &str,
+        options: EntrySearchOptions,
+        _scope: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+        self.prepare_query(query, options, permit)
+    }
     fn discovery_complete(&self) -> bool {
         true
     }
@@ -267,6 +281,7 @@ pub(crate) struct EntrySearchOptions {
     pub(crate) scope: crate::search_pattern::syntax::MatchScope,
     pub(crate) occurrences: bool,
     pub(crate) collect: bool,
+    pub(crate) projects_only: bool,
 }
 pub(crate) trait EntryQuery: Send + Sync {
     fn cache_retained_bytes(&self) -> Option<usize> {
@@ -818,7 +833,7 @@ impl Prepared {
                     projection.rows[*row]
                         .target
                         .as_ref()
-                        .is_some_and(|target| &target.0 == path)
+                        .is_some_and(|target| target.0.as_os_str() == path.as_os_str())
                 })
             })
             .unwrap_or(keyboard_start);
@@ -856,7 +871,10 @@ impl Prepared {
                 {
                     return None;
                 }
-                if value.target.as_ref().is_none_or(|target| &target.0 != path)
+                if value
+                    .target
+                    .as_ref()
+                    .is_none_or(|target| target.0.as_os_str() != path.as_os_str())
                     || value.matched != matching
                 {
                     return None;
@@ -877,6 +895,7 @@ impl Prepared {
 }
 #[derive(Clone, PartialEq, Eq)]
 struct QueryKey {
+    directory_scope: Option<std::ffi::OsString>,
     revision: u64,
     query: String,
     options: EntrySearchOptions,
@@ -1050,6 +1069,18 @@ pub(super) struct EntryWindow {
     pick_types: Option<crate::pick::Types>,
     root_zoomed: bool,
     keep_initial_focus: bool,
+    directory_scope: Option<PathBuf>,
+    scope_history: Vec<EntryScope>,
+    direct_accept: Option<PathBuf>,
+    reset_tree_focus: bool,
+}
+
+#[derive(Clone)]
+struct EntryScope {
+    directory: Option<PathBuf>,
+    query: String,
+    cursor: usize,
+    focus: Option<EntryIdentity>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1164,6 +1195,10 @@ impl EntryWindow {
             pick_types: None,
             root_zoomed: false,
             keep_initial_focus: false,
+            directory_scope: None,
+            scope_history: Vec::new(),
+            direct_accept: None,
+            reset_tree_focus: true,
         }
     }
     /// Seed a fresh generated menu before its first preparation is scheduled.
@@ -1189,6 +1224,9 @@ impl EntryWindow {
         next.buffer = self.buffer.clone();
         next.query = self.query.clone();
         next.search_options = self.search_options;
+        next.directory_scope = self.directory_scope.clone();
+        next.scope_history = self.scope_history.clone();
+        next.direct_accept = None;
         next.search_options.collect = false;
         next.query_key = self.query_facts.as_ref().and(self.query_key.clone());
         next.query_facts = self.query_facts.clone();
@@ -1207,10 +1245,11 @@ impl EntryWindow {
         next.preview_placement = self.preview_placement;
         next.theme = self.theme;
         next.pointer_generation = self.pointer_generation;
-        next.preferred_target = self
-            .preferred_target
-            .clone()
-            .or_else(|| self.selected_identity());
+        next.preferred_target = self.preferred_target.clone().or_else(|| {
+            (!self.reset_tree_focus || !self.snapshot.narrows_directories())
+                .then(|| self.selected_identity())
+                .flatten()
+        });
         next.startup_location = self.startup_location.clone();
         next
     }
@@ -1221,6 +1260,7 @@ impl EntryWindow {
     pub(super) fn show_root_preview(&mut self) {
         self.show_root_preview = true;
     }
+    #[cfg(test)]
     pub(super) fn acceptance_ready(&self) -> bool {
         self.job.is_none()
             && self.query_job.is_none()
@@ -1269,7 +1309,11 @@ impl EntryWindow {
                     matched: true,
                 })
                 .or_else(|| self.preferred_target.clone())
-                .or_else(|| self.selected_identity()),
+                .or_else(|| {
+                    (!self.reset_tree_focus || !self.snapshot.narrows_directories())
+                        .then(|| self.selected_identity())
+                        .flatten()
+                }),
             initial: self
                 .keep_initial_focus
                 .then(|| self.snapshot.initial_selection().map(Path::to_owned))
@@ -1298,6 +1342,8 @@ impl EntryWindow {
             key.revision != self.revision
                 || key.query != self.query
                 || key.options != self.search_options
+                || key.directory_scope.as_deref()
+                    != self.directory_scope.as_ref().map(|path| path.as_os_str())
         });
         let reason = if !self.publication.has_rows() && reason == publication::Reason::Projection {
             publication::Reason::Open
@@ -1315,7 +1361,14 @@ impl EntryWindow {
                     .is_some_and(|key| key.query == self.query);
             self.query_generation = self.query_generation.wrapping_add(1);
             let retired_query = self.query_facts.take();
+            if self.snapshot.narrows_directories() {
+                self.reset_tree_focus = true;
+            }
             let key = QueryKey {
+                directory_scope: self
+                    .directory_scope
+                    .as_ref()
+                    .map(|path| path.as_os_str().to_owned()),
                 revision: self.revision,
                 query: self.query.clone(),
                 options: self.search_options,
@@ -1341,7 +1394,12 @@ impl EntryWindow {
                 let facts: Arc<dyn EntryQuery> = if let Some(collection) = review {
                     Arc::new(selection::ReviewQuery::prepare(collection, &query, permit)?)
                 } else {
-                    match Arc::clone(&snapshot).prepare_query(&query, key.options, permit)? {
+                    match Arc::clone(&snapshot).prepare_scoped_query(
+                        &query,
+                        key.options,
+                        key.directory_scope.as_deref().map(Path::new),
+                        permit,
+                    )? {
                         Some(facts) => facts,
                         None => Arc::new(LegacyQuery { snapshot, query }),
                     }
@@ -1552,7 +1610,9 @@ impl EntryWindow {
         let accepted_generation = prepared.generation;
         let context = self.publication.context();
         let reason = self.publication.reason();
-        if self.presentation == EntryPresentation::Navigation {
+        if self.presentation == EntryPresentation::Navigation
+            && !self.snapshot.narrows_directories()
+        {
             if let Some(row) = prepared.projection.rows.first_mut().filter(|row| {
                 row.level == 0
                     && row
@@ -1595,6 +1655,7 @@ impl EntryWindow {
         self.notice_is_match_count = false;
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.preferred_target = None;
+        self.reset_tree_focus = false;
         self.collection_status = prepared.collection_status;
         retire((
             std::mem::replace(&mut self.projection, prepared.projection),
@@ -1960,6 +2021,10 @@ impl EntryWindow {
         {
             return Action::Handled;
         }
+        self.direct_accept = None;
+        if self.snapshot.narrows_directories() {
+            self.preferred_target = None;
+        }
         self.cancel_accept();
         self.previewing = true;
         self.schedule();
@@ -2064,6 +2129,52 @@ impl EntryWindow {
         self.notice = "Refreshing…".to_owned();
         self.cancel_accept();
     }
+    pub(super) fn projects_only(&self) -> bool {
+        self.search_options.projects_only
+    }
+    fn narrow_or_accept(&mut self) -> Action {
+        let Some((path, true)) = self.selected_target().cloned() else {
+            return Action::Handled;
+        };
+        if self
+            .direct_accept
+            .as_ref()
+            .is_some_and(|armed| armed.as_os_str() == path.as_os_str())
+        {
+            self.direct_accept = None;
+            return Action::EnterDirectory(path);
+        }
+        self.scope_history.push(EntryScope {
+            directory: self.directory_scope.clone(),
+            query: self.query.clone(),
+            cursor: self.input_cursor,
+            focus: self.selected_identity(),
+        });
+        self.directory_scope = Some(path.clone());
+        self.query.clear();
+        self.input_cursor = 0;
+        self.preferred_target = Some(EntryIdentity {
+            path: path.clone(),
+            location: None,
+            matched: false,
+        });
+        self.direct_accept = Some(path);
+        self.cancel_accept();
+        self.schedule();
+        Action::Handled
+    }
+    fn restore_directory_scope(&mut self) {
+        let Some(previous) = self.scope_history.pop() else {
+            return;
+        };
+        self.directory_scope = previous.directory;
+        self.query = previous.query;
+        self.input_cursor = previous.cursor;
+        self.preferred_target = previous.focus;
+        self.cancel_accept();
+        self.schedule();
+    }
+
     pub(super) fn command(&mut self, command: Command, key: KeyEvent) -> Action {
         self.command_with_key(command, Some(key))
     }
@@ -2074,6 +2185,9 @@ impl EntryWindow {
     }
 
     fn command_with_key(&mut self, command: Command, key: Option<KeyEvent>) -> Action {
+        if command != Command::MenuAccept {
+            self.direct_accept = None;
+        }
         match command {
             Command::EntrySelectRow => return Action::Handled,
             Command::EntryNextMatch | Command::IsearchForward => {
@@ -2112,6 +2226,9 @@ impl EntryWindow {
                     edit_query_command(&mut self.query, &mut self.input_cursor, command)
                 };
                 if edit == QueryEdit::Changed {
+                    if self.snapshot.narrows_directories() {
+                        self.preferred_target = None;
+                    }
                     self.startup_location = None;
                     self.keep_initial_focus = false;
                     self.previewing = true;
@@ -2154,6 +2271,14 @@ impl EntryWindow {
             Command::BuryBuffer | Command::KillBuffer => {
                 self.cancel_accept();
                 return Action::Pass;
+            }
+            Command::EntryParent if self.snapshot.narrows_directories() => {
+                self.restore_directory_scope();
+            }
+            Command::ZoxideProjects if self.snapshot.narrows_directories() => {
+                self.search_options.projects_only = !self.search_options.projects_only;
+                self.cancel_accept();
+                self.schedule();
             }
             Command::EntryParent => {
                 return self.root().parent().map_or(Action::Handled, |path| {
@@ -2236,6 +2361,9 @@ impl EntryWindow {
                     return Action::Handled;
                 }
                 self.pending_accept = false;
+                if self.snapshot.narrows_directories() {
+                    return self.narrow_or_accept();
+                }
                 if self.job.is_none() {
                     if let Some((path, directory)) = self.selected_target() {
                         if *directory {
@@ -2586,6 +2714,7 @@ impl SearchSelection for EntryWindow {
         }
     }
     fn select_index(&mut self, index: usize) {
+        self.direct_accept = None;
         self.startup_location = None;
         self.keep_initial_focus = false;
         let had_preference = self.preferred_target.take().is_some();
@@ -2762,6 +2891,10 @@ fn prepare_loaded_entry_provider(
         entries.startup_location = Some(resolve_startup_location(location, permit)?);
     }
     entries.query_key = Some(QueryKey {
+        directory_scope: entries
+            .directory_scope
+            .as_ref()
+            .map(|path| path.as_os_str().to_owned()),
         revision: 0,
         query: query_text,
         options,

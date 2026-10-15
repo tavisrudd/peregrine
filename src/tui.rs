@@ -3826,6 +3826,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
             .as_ref()
             .and_then(buffer_store::ProviderIdentity::runtime),
     });
+    context.zoxide_active = matches!(runtime.frame.input.overlay, Overlay::Zoxide(_));
     context.window_input = runtime.frame.input.overlay.is_none()
         && nav
             .input_mode()

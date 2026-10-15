@@ -588,7 +588,10 @@ matching; outer line and span preparation check the worker permit.
 The native directory menu reuses the entry refresh worker to run the
 noninteractive zoxide candidate query. The menu owns a separate cancellable
 acceptance worker that validates the chosen directory and resolves its root
-policy. Only the initiating frame/window and buffer can apply that result.
+policy. The loading worker builds the shared ordered path tree and caches Git
+root markers once per ancestor; filtering, grouping and styling run on entry
+projection workers. Narrowed scope and projects-only options participate in
+query identity, so superseded results cannot restore an earlier filter. Only the initiating frame/window and buffer can apply that result.
 Replacing or cancelling the menu drops its query, preview and acceptance jobs.
 The suspended project-file picker is retained for cancellation; its scan is
 not used as a source of zoxide choices.

@@ -1787,11 +1787,29 @@ projection, selection, directory previews and drawing use the same controller
 as directory mode. Preview loading delegates to the directory source and never
 adds preview entries to the menu's choices. A generic preview option permits
 a listed cwd to show its preview instead of treating it as a protected root.
-Projected path labels reuse the project file picker's depth-based directory
-faces, while matching continues to use the unstyled fitted label.
-The worker projection keeps its existing =16n + 128= total-allocation ceiling;
-the coloring helper adds exactly one warmed allocation per choice. Shared theme
-initialization is outside that helper measurement.
+Ranked paths feed the shared =entry_view/path_tree= immutable tree. Children
+retain first-appearance order, so repeated branches coalesce without sorting.
+Loading caches Git markers once per ancestor, including worktree =.git= files;
+projection performs no filesystem reads. Full-path matching keeps hidden ancestor
+prefixes searchable. Projection prepares dim connectors, muted ancestors, normal
+project descendants and amber Git roots, without icons or numbered gutters.
+The right pane retains the existing directory source and preview styling.
+
+The shared entry controller owns window-local directory scope, query/focus
+checkpoints and consecutive-Enter authority. A provider capability enables
+narrowing; its scoped-query method supplies the projection facts. First Enter
+narrows and clears the query, retaining directory focus. Second consecutive
+Enter chooses that exact target, including synthetic ancestors. Editing,
+navigation, clicks and filter toggles revoke that authority. Deferred Enter
+re-enters this same controller path after query preparation. =C-l= restores one
+scope's query, cursor and focus. =M-p= toggles Git roots only, with ordinary
+ancestors retained as unselectable context. Initial focus follows the deepest
+common matching directory, falling back to the first ranked match at unrelated
+filesystem roots. Empty results keep the query and ignore Enter.
+
+The worker projection retains the =16n + 128= allocation ceiling for flat
+ranked inputs; shared ancestors introduce storage proportional to visible tree
+nodes. Warm drawing and idle polling perform no tree preparation.
 
 Acceptance validates the directory and resolves fresh project/invocation
 endpoints on a cancellable worker. A matching live owner applies the result
@@ -1806,7 +1824,7 @@ picker invocation admits =M-z= and =core/zoxide-jump= through the same command
 policy. Its entry window remains installed beneath the overlay; the window-owned
 invocation and ordered collection remain authoritative. Cancellation reveals
 that retained query, cursor and selection. Acceptance uses the shared directory
-opening, clears directory-descent acceptance intent and starts an empty query.
+opening and starts an empty query.
 The original target types, output format and result-path base remain on the same
 invocation. A menu choice is navigation and never adds a collection member.
 Opening the overlay cancels an older pending entry opening before publication;

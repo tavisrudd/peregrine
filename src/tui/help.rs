@@ -258,8 +258,8 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Zoxide directories",
-        intro: "M-z opens an ov-controlled directory menu whose choices come only from zoxide. Moving selection updates the directory preview in the right pane. Enter changes the current directory or file listing to the chosen directory with a fresh query; from another buffer it opens a directory listing there. Escape or C-g keeps the invoking view. The optional zoxide executable must be installed.",
-        commands: &[Command::ZoxideJump],
+        intro: "M-z opens an ordered directory tree from zoxide paths. Shared ancestors collapse; amber names mark Git project roots. Enter narrows to the focused folder; a second consecutive Enter chooses it. Query edits and navigation reset that sequence. C-l restores the previous scope, query and focus. M-p filters to Git project roots. Selection uses the existing directory preview. Choosing a directory starts a fresh directory or file listing there. Escape or C-g keeps the invoking view. The optional zoxide executable must be installed.",
+        commands: &[Command::ZoxideJump, Command::ZoxideProjects, Command::EntryParent],
         mode: None,
     },
     Area {

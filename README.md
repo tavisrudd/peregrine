@@ -231,8 +231,9 @@ is navigation; it is not added to the collection. Cancelling this menu restores
 the picker query, cursor and selection. Results are emitted only when picking finishes.
 
 `ov pick --zoxide` starts directly in the zoxide directory menu without scanning
-an initial project. `--query` seeds that menu's filter. Enter chooses a directory
-and opens its listing; Enter on the focused root then accepts that exact directory.
+an initial project. `--query` seeds that menu's filter. Enter narrows to the focused
+directory; a second consecutive Enter chooses it and opens its listing. Enter on
+the listing's focused root accepts that exact directory.
 `Esc` or `C-g` in the initial menu cancels picking. `--zoxide` cannot combine with
 `--resume`.
 
@@ -381,8 +382,9 @@ source "$HOME/src/org-view/shell/bash-zoxide.bash"
 ```
 
 `zi [QUERY ...]` starts `ov pick --zoxide --single --types directory`; query
-words filter the zoxide choices. Enter opens the selected directory, and Enter
-on its focused root accepts it and changes the calling shell's directory.
+words filter the zoxide choices. Enter narrows to the selected directory; a
+second consecutive Enter opens its listing. Enter on its focused root accepts
+it and changes the calling shell's directory.
 `M-z` opens the same picker while preserving the current command line and cursor.
 Cancellation leaves the command line and shell directory unchanged. Missing or
 unavailable destinations report an error without changing directory.
@@ -1963,12 +1965,31 @@ to show the full label and query.
 
 #### Zoxide directories
 
-`M-z` or `M-x zoxide-jump` opens ov's searchable directory menu. Choices come
-only from `zoxide query --list`, in zoxide's order. The focused directory is
-previewed on the right through the shared directory preview; narrow terminals
-use the existing responsive layout. Directory segments use the same depth
-colors as `x f`. Type to filter, use Up/Down or `C-p`/`C-n` to move, and press
-`RET` to choose. `ESC` or `C-g` cancels.
+`M-z` or `M-x zoxide-jump` opens ov's searchable directory menu. Ranked paths
+come from `zoxide query --list`. Shared folders collapse into one tree; sibling
+branches follow their first appearance in the ranking. Git project roots are
+amber, directories inside projects use normal foreground, and ancestors and
+connectors are muted. Names have no folder icons or gutter numbers.
+
+Type to filter full paths, including hidden ancestor prefixes. Initial focus
+is the deepest common directory of the matches, or the first matching target
+when they share only the filesystem root. Ancestor rows are navigation targets.
+The focused directory uses the existing directory preview and responsive layout.
+
+| Key | Action |
+| --- | --- |
+| Up/Down, `C-p`/`C-n` | Move focus |
+| `RET` | Narrow to the focused directory and clear the query |
+| Second consecutive `RET` | Choose that directory |
+| `C-l` | Leave one narrowed scope; restore its query and focus |
+| `M-p` | Toggle Git project roots only (`zoxide-toggle-projects`) |
+| `ESC`, `C-g` | Cancel |
+
+Query edits or navigation reset the second-Enter sequence; there is no timeout.
+Projects-only filtering preserves the query and scope, matches project-root
+paths, and retains ordinary ancestors as unselectable context. Empty results
+keep the query and ignore Enter. Unavailable destinations report an error and
+keep the menu open. Long labels clip only their display, preserving exact targets.
 
 In `x d`, `x f` or `ov pick`, choosing a directory starts a fresh empty search in that
 same interface at the chosen directory. From another buffer, it opens `x d`
@@ -2954,6 +2975,10 @@ buffer on screen again; `--print` follows it too.
 | `minibuffer-prompt`             | #c29bb9                 | A minibuffer prompt's label.                                          |
 | `directory-search-prompt`       | #c29bb9                 | A directory window's search prompt label.                             |
 | `directory-search-count`        | #808080                 | The match count beside a directory search prompt.                     |
+| `path-tree-project`             | #dead74                 | A Git project root in a generated directory tree.                      |
+| `path-tree-connector`           | #303030                 | Dim connectors in a generated directory tree.                              |
+| `path-tree-ancestor`            | #9a9a9a                 | Context directories outside a project.                                |
+| `path-tree-directory`           | terminal default        | Directories inside a project.                                         |
 | `directory-project-root`        | #c57bdb bold            | The project component in a current-directory path below its root.     |
 | `cursor`                        | on #dc322f              | The minibuffer's cursor.                                              |
 | `search-result`                 | terminal default        | The minibuffer, echo area and picker result rows.                     |

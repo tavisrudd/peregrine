@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C584
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: reduce repeated directory prefixes in the zoxide jump display using directory-mode broot-style trees while preserving zoxide ranking; prepare an ANSI mockup at current terminal dimensions.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -11,7 +11,11 @@
 :ADDED: [2026-10-15 Thu 10:19]
 :END:
 :LOGBOOK:
-- Card state TODO → STARTED [2026-10-15 Thu 12:22]
+- Card state TODO → STARTED [2026-10-15 Thu 12:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+- Card state STARTED → DONE [2026-10-15 Thu 12:56]
+  Note: Ordered tree, scope restoration and project filter verified; includes C587 3107c3a7 and C588 46d2b504.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
 :END:
@@ -37,22 +41,35 @@ using zoxide ranking to order sibling branches by first appearance.
 :ADDED: [2026-10-15 Thu 10:19]
 :END:
 
-Prepare static ANSI mockups at 129 columns by 82 rows. Implementation is
-separate future work. Repeated folders collapse into shared branches. Siblings
+Implement the accepted static ANSI design in the shared zoxide entry menu. Repeated folders collapse into shared branches. Siblings
 follow their first appearance in zoxide results; grouping can change the global
 row order. Shared ancestor rows provide narrowing and explicit directory navigation;
 they are not additional ranked zoxide results.
 
-Future implementation must extend the shared entry projection and directory tree
+Implementation extends the shared entry projection and directory tree
 interfaces. Preserve sibling ordering by first appearance, filtering, selection, exact
-destination identity and directory preview behavior. Define allowed code paths before
-implementation and verify desktop and phone layouts.
+destination identity and directory preview behavior. Allowed paths are the shared entry controller and tree projection, zoxide facts,
+keymap, faces, help, their tests, README and affected context and design documents.
+Verify desktop and phone layouts, review before committing, and deliver a release
+binary containing C587, C588 and this change.
 
-* TODO Compress zoxide paths into an ordered directory tree
+* DONE Compress zoxide paths into an ordered directory tree
 :PROPERTIES:
 :ID: org:01a14093-ad07-737b-a864-932cdbb8628d
 :ADDED: [2026-10-15 Thu 10:19]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 12:56] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+:END:
+
+The menu now uses a shared ordered path tree and the shared entry controller's
+window-local narrowing checkpoints. Repeated branches coalesce in first-ranked
+sibling order. Loading caches Git roots; projection prepares styles and full-path
+matches without filesystem reads. Existing directory previews retain their
+implemented appearance and behavior. The standalone picker and Bash integration
+from [[file:../C588/index.org][C588]] use this same menu.
 
 The user accepted the static mockup with dim tree connectors, muted ancestors,
 normal foreground for directories inside a project, and amber Git project roots.
@@ -100,8 +117,58 @@ ordinary directory choices. Apply the query and scope to project-root targets,
 exclude their ordinary subdirectories as selectable results, and retain ancestor
 rows only as tree context. Preserve sibling ordering by first appearance.
 
-The user also requested [[file:notes/C588/index.org][Bash directory-jump integration]]
+The user also requested [[file:../C588/index.org][Bash directory-jump integration]]
 using this zoxide view through =ov pick=. General acceptance of the focused
 project/root directory is tracked separately on
-[[file:notes/C587/index.org][the picker root acceptance card]]; the shell wrapper
+[[file:../C587/index.org][the picker root acceptance card]]; the shell wrapper
 must use that shared behavior rather than work around the defect.
+
+** Review
+:PROPERTIES:
+:ID: org:01a1411d-e893-7466-876d-a1ee20ed706f
+:ADDED: [2026-10-15 Thu 12:50]
+:END:
+
+Review corrected two rapid-input and identity cases. Editing immediately after
+narrowing must clear the retained ancestor preference before the next query
+publishes. Common ancestors and selected targets must compare tree identities
+and exact OS path spellings; component-normalizing path comparisons can otherwise
+merge distinct =/a/./b= and =/a/b= choices. Regression coverage retains both raw
+targets and checks queued Enter after a query change.
+
+Desktop and phone terminal checks cover grouped order, projects-only filtering,
+synthetic ancestor acceptance, nested scope restoration, empty matches, stale
+destinations, pointer selection, wheel movement and directory root changes.
+Opened screenshots confirm normal-weight names, dim connectors, amber project
+roots and the established responsive directory preview. Real Bash =M-z=
+acceptance and cancellation preserve the command line and editing cursor at both
+widths. The shared result transport's contract checks also pass.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a14122-caf7-74aa-b030-47adfafcd0df
+:ADDED: [2026-10-15 Thu 12:56]
+:END:
+
+Workspace tests, formatting and Clippy pass with zero warnings. The release
+candidate passes the desktop and phone tree observer, including standalone
+startup, root acceptance and ordinary directory invocation. Prepared path-tree
+drawing allocates nothing at both widths; flat projection retains the existing
+linear allocation ceiling.
+
+The retained C588 control (=46d2b504=) and this task's candidate use Rust 1.99.0
+release builds. The six-round interleaved comparison includes an A/A null,
+six corpus path layouts, CPU 18, disabled ASLR and pretty-output parity at
+100 and 54 columns. All printed outputs agree. Median per-copy instruction
+ratios range from 0.99767 to 1.00065; the shared paths show no meaningful
+regression against the null and layout variation. The stable corpus digest
+(SHA-256 of ordered name/NUL/content-hash records separated by newlines) is
+=dcd99be3a36757905bbf9fe9cb6420a11985037df33bc4840d889f67b849c178=.
+
+The shared picker workload observes the same selection coalescing in both arms.
+Paired median key-p95 ratios are 1.005 at desktop width and 0.995 at phone width,
+within the A/A spread. This is neutral evidence for shared entry behavior,
+not a claim about physical terminal latency or Git-marker discovery cost.
+The new zoxide tree intentionally changes menu output; its own terminal checks
+verify that layout separately. The connector change prepares rows on workers;
+the tree draw loop is unchanged.

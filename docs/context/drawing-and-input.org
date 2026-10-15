@@ -1647,12 +1647,15 @@ invocation or collection. The menu's cancellation restores the retained picker;
 directory acceptance reroots it through the ordinary guarded opening. Both
 deferred Enter and explicit picker acceptance are revoked before replacement.
 
-Long directory choices use the existing tail-preserving path label fitter,
-now shared with the project file picker. Matching retains full immutable path
-labels; projection prepares the fitted labels, visible match offsets and the
-same depth-based directory faces used by the project file picker on a worker.
-Drawing and idle polling add no path fitting, candidate scan or path styling.
-
+Generated directory trees prepare grouping, fitted labels and visible match
+spans on workers through =entry_view/path_tree=. Named =path-tree-project=,
+=path-tree-connector=, =path-tree-ancestor= and =path-tree-directory= faces keep
+project identity separate from ancestor context. The ordinary selected-row
+style still applies. Directory summaries and generated trees share the
+=directory_prefix= formatter in =directory/summary=; drawing consumes prepared rows.
+The generic entry controller owns narrowed-scope checkpoints and consecutive
+Enter authority. The zoxide minor map binds =C-l= to scope restoration and
+=M-p= to =core/zoxide-toggle-projects=. Existing preview painting is unchanged.
 
 * Link companion allocation
 :PROPERTIES:

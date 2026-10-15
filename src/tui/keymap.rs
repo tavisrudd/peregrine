@@ -133,6 +133,7 @@ pub(crate) enum Command {
     StoreLink,
     Suspend,
     ZoxideJump,
+    ZoxideProjects,
     OpenProjectFile,
     OpenMarkedBuffer,
     /// Split the selected window into top and bottom windows.
@@ -862,6 +863,8 @@ impl Keymap {
         let zoxide = Scope::Minor(Mode::Zoxide);
         for (key, command) in [
             ("M-z", Command::ZoxideJump),
+            ("M-p", Command::ZoxideProjects),
+            ("C-l", Command::EntryParent),
             ("<paste>", Command::EntrySelfInsert),
             ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
             ("<directory-row> <wheel-up>", Command::MenuPrevious),
@@ -1527,6 +1530,7 @@ impl Command {
             Self::End => "Move point to the end of the buffer, leaving a mark.",
             Self::EditInEditor => "Open the location at point in your editor (OV_EDITOR, FZFX_EDITOR, EDITOR, else emacsclient).",
             Self::Suspend => "Suspend to the shell; fg resumes with a full redraw.",
+            Self::ZoxideProjects => "Toggle Git project roots only, preserving the directory query and narrowed scope.",
             Self::ZoxideJump => "Choose a directory from zoxide in an ov menu with right-pane previews. Change the current directory or file listing to that directory; from another buffer, open a directory listing there.",
             Self::OpenProjectFile => "Find a project file, with a live preview of the selection.",
             Self::OpenMarkedBuffer => "Switch among the files in the global mark ring.",
@@ -1718,6 +1722,7 @@ impl Command {
         Self::OrgAnchorBacklinks,
         Self::FindReferences,
         Self::ZoxideJump,
+        Self::ZoxideProjects,
         Self::OpenProjectFile,
         Self::OpenMarkedBuffer,
         Self::SplitWindowBelow,
@@ -1909,6 +1914,7 @@ impl Command {
             Self::OrgAnchorBacklinks => Id::global("org-anchor-backlinks"),
             Self::FindReferences => Id::global("xref-find-references"),
             Self::ZoxideJump => Id::global("zoxide-jump"),
+            Self::ZoxideProjects => Id::in_mode(Mode::Zoxide, "toggle-projects"),
             Self::OpenProjectFile => Id::global("find-project-file"),
             Self::OpenMarkedBuffer => Id::global("consult-buffers"),
             Self::SplitWindowBelow => Id::global("split-window-below"),
@@ -2188,6 +2194,7 @@ pub(super) struct CommandContext {
     pub entries_live: bool,
     pub picker_active: bool,
     pub pick_invocation: bool,
+    pub zoxide_active: bool,
     pub tree_focused: bool,
     pub tree_visible: bool,
     pub narrowed: bool,
@@ -2216,6 +2223,7 @@ impl CommandContext {
             entries_live: false,
             picker_active: false,
             pick_invocation: false,
+            zoxide_active: false,
             tree_focused: false,
             tree_visible: false,
             narrowed: false,
@@ -2249,6 +2257,7 @@ impl Command {
                 | Self::Suspend
                 | Self::Execute
                 | Self::ZoxideJump
+                | Self::ZoxideProjects
                 | Self::KillBuffer
                 | Self::BuryBuffer
                 | Self::LoadTheme
@@ -2347,6 +2356,7 @@ impl Command {
             }
             Self::Execute => context.window_input || search,
             Self::ZoxideJump => context.window_input,
+            Self::ZoxideProjects => context.zoxide_active,
             Self::PickerMode => context.window_input && context.entries_live,
             Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
             Self::PickerToggleSelection
@@ -4031,6 +4041,27 @@ mod tests {
         assert_eq!(
             Mode::FindFile.name().render(NameDisplay::Qualified),
             "core/find-file-mode"
+        );
+    }
+
+    #[test]
+    fn zoxide_projects_command_is_scoped_to_its_menu() {
+        let mut context = CommandContext::for_mode(&ORG_MODE);
+        assert!(!Command::ZoxideProjects.available(&context));
+        context.zoxide_active = true;
+        context.window_input = false;
+        assert!(Command::ZoxideProjects.available(&context));
+        context.pick_invocation = true;
+        assert!(Command::ZoxideProjects.available(&context));
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::ALT)),
+            Resolution::Command(Command::ZoxideProjects)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::EntryParent)
         );
     }
 

@@ -979,3 +979,16 @@ repeated exports preserve older files, and that histogram outcomes, paired
 feedback, configured rings and OpenTelemetry-style identities agree in JSON.
 Like the other PTY observers, this checks application output and accounting,
 not physical display or SSH latency.
+
+* Ordered directory path trees
+
+The generated path-tree regression checks grouping order, scope boundaries,
+project-root filtering, raw destination spellings and narrow Unicode fitting.
+Its prepared rows use the existing tree painter; warm draws at desktop and
+phone widths allocate nothing. Flat ranked projections retain the existing
+=16n + 128= worker-allocation ceiling. Loading and Git marker discovery remain
+cancellable worker work; these allocation checks do not measure filesystem
+latency. Shared directory and file-picker A/B comparisons cover the controller
+and connector formatter; the real-terminal tree observer separately checks the
+new output and two-Enter interaction, whose presentation intentionally differs
+from the flat control.
