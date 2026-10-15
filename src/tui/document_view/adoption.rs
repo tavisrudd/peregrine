@@ -11,6 +11,8 @@ impl App {
             .buffer
             .prepared_document()
             .shares_prepared(previous.buffer.prepared_document())
+            && self.source_point() == previous.source_point()
+            && (self.source_point().is_some() || self.cursor == previous.cursor)
         {
             self.cursor_visibility = previous.cursor_visibility.clone();
             self.visual_point = previous.visual_point.clone();
@@ -88,7 +90,10 @@ impl App {
             }
         }
         self.restore_link_hover(hovered);
-        *previous = self;
+        // Prepared projections can own a whole buffer's rows and search
+        // results. Retire the displaced projection away from input handling.
+        std::mem::swap(previous, &mut self);
+        drop(super::super::entry_view::Retired::new(self));
     }
 
     #[cfg(test)]

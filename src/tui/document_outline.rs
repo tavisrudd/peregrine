@@ -1257,19 +1257,25 @@ mod tests {
             "* Heading\n",
             Path::new("cancel.org"),
         );
+        let (ready, started) = std::sync::mpsc::channel();
         let (send, receive) = std::sync::mpsc::channel();
         let (release, wait) = std::sync::mpsc::channel();
-        let job = crate::worker::WorkerJob::spawn("Projection permit", move |_| {
-            send.send(crate::worker::WorkerPermit::current().unwrap())
-                .unwrap();
+        let job = crate::worker::WorkerJob::spawn("Projection permit", move |permit| {
+            ready.send(()).unwrap();
             wait.recv().unwrap();
+            let result = prepared_outline_items_checked(
+                &source,
+                0..source.len(),
+                false,
+                false,
+                Some(permit),
+            );
+            send.send(result.err()).unwrap();
             Ok(())
         });
-        let permit = receive.recv().unwrap();
+        started.recv().unwrap();
         drop(job);
-        let result =
-            prepared_outline_items_checked(&source, 0..source.len(), false, false, Some(&permit));
-        assert!(matches!(result, Err(error) if error == "cancelled"));
         release.send(()).unwrap();
+        assert_eq!(receive.recv().unwrap().as_deref(), Some("cancelled"));
     }
 }

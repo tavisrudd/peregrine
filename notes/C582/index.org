@@ -1,0 +1,308 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C582
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   User request: continue optimization for two hours, including x d, targeting completed-result p99 below 6 ms
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13e20-738e-7367-9f99-445cd2634930
+:ADDED: [2026-10-14 Wed 22:54]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 22:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → WAITING [2026-10-15 Thu 11:07]
+  Note: Final search cohorts deferred until the user-prioritized chart previews on C583/C585 are ready.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C582 — Bring interaction p99 below six milliseconds
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13e20-738e-7367-9f99-445b13c5a95a
+:ADDED: [2026-10-14 Wed 22:54]
+:END:
+
+The user requested two hours of continued optimization, targeting completed-result
+interaction p99 below 6 ms, including directory opening and use through =x d=.
+The deployed cursor-fairness preview from [[file:../C581/index.org][the telemetry investigation]] is the starting state.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13e20-738e-7367-9f99-445a1f55849f
+:ADDED: [2026-10-14 Wed 22:54]
+:END:
+
+Allowed paths: shared input, readiness, worker, directory query/projection and
+preview ownership paths, focused latency observers and regression tests, and
+related user/context documentation. Preserve other uncommitted work and keep
+preview deployment separate from committed main.
+
+Measure application-observed ingress to completed-result flush with
+=--no-fps-wait=, reporting first response separately. Use reproducible source,
+Org and Markdown movement, directory opening, query editing, selection and
+preview workloads at desktop and phone widths. Keep cold opening and warm
+interaction groups distinct, record coalesced/cancelled/dropped outcomes, and
+retain slow traces. Never satisfy the percentile by excluding unexplained slow
+samples. Observe at least 200 interactions in each reported warm group, with
+larger final samples where time permits.
+
+Gate: p99 below 6 ms for the stated workloads, or a precise measured remaining
+cause and limitation at the two-hour checkpoint. Preserve single changed cursor
+publication, zero-allocation warm capture, bounded input service, worker
+cancellation and immutable provider ownership. Use retained control/candidate
+comparisons and an A/A null for affected hot paths. Check normal 30/60/120 pacing
+for correctness. Changes and any preview deployment remain uncommitted until
+the user's preview feedback is incorporated.
+
+* TODO Interaction tail latency
+:PROPERTIES:
+:ID: org:01a13e20-738d-70ad-8f19-45cf89842b0b
+:ADDED: [2026-10-14 Wed 22:54]
+:END:
+
+The broader interaction survey found synchronous isearch preparation worth
+moving off the interaction thread. Diagnostic runs on the actual viewer Rust
+source reached approximately 33–35 ms for the first query character; later
+query broadening reached approximately 5 ms. Folded Org query preparation also
+reached approximately 24–30 ms. These are local, unpaced diagnostic cohorts,
+not final acceptance percentiles. A prompt echo is only immediate feedback;
+subsequent input must wait for matching-generation results before a measurement
+can call that search complete.
+
+The current bounded implementation moves corpus matching and fold projection
+preparation through one shared search worker. Document and source adapters
+capture immutable model handles and admit generation-checked results. Existing
+prepared row proofs retain cheap selection behavior. Query edits and cancellation
+remain serviceable while result-dependent commands wait under frame ownership.
+The broader dispatcher, serializable effect model and arena-backed event data
+remain on [[file:../C569/index.org][the boundary and ownership card]]. This batch does not introduce that
+framework. Validation of the combined search changes is still in progress.
+
+The chart preview also includes these search changes. Combined workspace tests,
+strict Clippy and formatting pass. Installed source checks at both widths
+confirm idle result publication, accepting the fourth occurrence then reopening
+at the fifth, resize and cancellation cycles, and rapid suffix typing retaining
+the selected occurrence. A wide generated-statistics heading-jump observation
+missed its screen predicate once and passed in isolation; burst ordering remains
+an explicit validation concern. Final expanded-Org query measurements and the
+full warm search cohorts have not yet been repeated after the projection-cache
+fix, so no new search p99 claim is made.
+
+The same survey found cached source-buffer switching waiting approximately
+19–20 ms despite roughly 4–5 ms of worker preparation. Foreground visit workers
+now notify after publishing their result, including resize retries. This does
+not remove the separate synchronous freshness metadata probe recorded on C569.
+Opening =M-x= was approximately 4 ms at the median in the diagnostic cohort;
+query edits were much cheaper. Rebuilding its command entries deserves a
+profile before another implementation change. Simple document preview probes
+were a few milliseconds; existing multi-key point-placement probes cannot be
+reported as single-interaction latency.
+
+The six-millisecond target is not fully met. Source and expanded Org movement
+are fast in the measured local workloads, and directory opening does less
+avoidable work, but opening still exceeds the target and desktop query deletion
+has a remaining tail. Directory and frozen-source burst cohorts are complete.
+The deployed precommit preview includes the directory scan notification fix and
+the default-off startup experiment. Installed desktop and phone directory-link
+checks pass. Directory optimization continues; changes remain uncommitted for
+preview feedback.
+
+The startup profile separates root resolution, loading, query facts, row
+projection and installation through named worker spans. On the flat 2,400-file
+corpus, loading takes approximately 4.5–5.6 ms and row preparation approximately
+2.2 ms at the median. These worker intervals can overlap metadata work; adding
+them does not establish a critical path. The next improvement must reduce the
+serial loading cost as well as avoid redundant preparation.
+
+The default-off =OV_DIRECTORY_PREFETCH=1= experiment prepares one directory
+provider after the first successful screen flush. A foreground opening still
+performs a fresh policy-aware scan and exact facts comparison before reusing
+prepared rows. Pending work is cancelled without waiting, and changed facts use
+the same fresh load through the ordinary factory. Cancellation, stale owners,
+ignore-file changes and partial discovery retain regression coverage. Its
+accounted payload limits do not claim a total process-memory bound. Initial
+diagnostics reduce opening medians by approximately 2 ms, but the tails remain
+above the target; this experiment remains disabled by default. Immediate
+first-source-frame opening, cancellation/retry and ignore-file changes pass at
+both widths. Those immediate opens have no ready speculative product and take
+the fresh path; the experiment does not claim to improve that cold case.
+
+System-call profiling of the nested scan shows repeated ancestor ignore-file
+probes when a new walker is built for each directory: approximately 44,500
+=statx= calls across 447 directories, most reporting absent files. A flat-root
+opening instead has one directory enumeration stream, so parallelizing child
+directory scans cannot remove that serial work. Optimizing row preparation
+alone also leaves scanning on the critical path. The remaining investigation
+distinguishes reusable per-scan ignore context, redundant probes and genuinely
+independent directory work, rather than assuming more threads will shorten
+every opening.
+
+Real mouse-link profiling covers local Org and Markdown hosts, source locations
+and directory destinations, keeping immediate feedback, completed destination
+and return commands separate. The observer requires explicit causal identities
+and the first destination's actual flushed presentation serial. Missing identity
+cannot correlate unrelated roots, and later pulse fades cannot stand in for
+destination completion. Generated controller links require separate coverage.
+
+The desktop Org-host cohort retains 200 physical clicks per destination,
+including each first click. Org and Markdown destination p99 values are
+3.887 ms and 3.388 ms. The actual viewer Rust source at line 61 is much slower:
+78.106 ms median and 86.350 ms p99, with 119.389 ms for its first click.
+Directory links, which currently open FindFile rather than directory mode,
+take 33.733 ms median and 36.312 ms p99 through listing plus selected preview.
+Immediate feedback p99 remains below 0.5 ms for all four groups. Phone-width
+diagnostics reproduce the slow source opening and directory-picker wait; those
+smaller samples do not establish an acceptance percentile.
+
+A separate source-click CPU profile excludes explicit statistics dumps and
+loses no samples. Outline parsing accounts for approximately 39% of sampled
+user CPU, highlighting 34% and reflow 21%. These shares are not critical-path
+durations. Initial source publication requires reflow and visible styled rows,
+but starts optional full-file outline and syntax-cache work before that frame.
+On a single core, optional preparation competes with the required work. The
+bounded next scheduling experiment must defer optional preparation until actual
+first publication, without weakening visible syntax or source-position proof.
+
+The legacy directory picker also has a concrete notification gap: its project
+scan publishes without waking an event loop that can be waiting in a 30 ms input
+poll. The waking worker variant now accepts the same explicit deadline, retains
+cancellation and notifies only after successful result publication. Large source
+reflow also wakes its owner, addressing UI-owned geometry changes; cold source
+opening already polls that result every millisecond, so this wake alone does
+not explain or repair the source-click latency.
+
+After the notification fix, 200 directory-link clicks per width retain these
+completed-result values, including the first click:
+
+| Directory-link result | Desktop, 100 columns | Phone, 54 columns |
+|-----------------------+----------------------+-------------------|
+| Median                | 6.370 ms             | 10.938 ms         |
+| p99                   | 16.874 ms            | 12.352 ms         |
+
+The remaining traces include the external project scan and preview handoffs;
+removing the idle wait does not make the legacy picker meet the target. Markdown
+host correctness checks also pass for all four local destination types at both
+widths. They are a small correctness cohort, not a latency acceptance sample.
+
+The combined workspace tests, strict Clippy and formatting pass. Fragmented
+output checks preserve the cursor and marker at both widths, with no excess
+changed movement publications. Private-terminal visual checks cover directory
+query/cancellation and large Rust reflow on resize without another key; the
+completed screenshots retain coherent syntax, wrapping and cursor placement.
+A retained six-order comparison with an A/A null covers nested =x d= and explicit
+directory startup at both widths. Instruction medians remain within approximately
+half a percent of the control, overlapping normal variation. Wall observations
+are noisy and do not establish a startup speedup. All hardware counters are
+fully enabled. The old comparison's =x-f= route expects the obsolete picker
+interface and is not valid evidence for the current binding; the real mouse-link
+observer exercises the legacy directory-link picker directly.
+
+The shared layout and cursor continuation now handle the hidden source preamble
+without repeating a scroll that made no viewport progress. Generic cursor
+recovery also reveals an existing point below the viewport after a terminal
+width change adds wrapped rows above it. Both paths prepare the final visible
+point privately before publication. They retain the original source point and
+avoid an intermediate cursor frame.
+
+Directory query preparation combines query facts with their first projection,
+and initial geometry uses the attached provider's actual header policy. This
+removes a worker handoff and an unnecessary follow-up projection. Empty file
+predicates avoid constructing path labels and match spans for every entry.
+Retirement of superseded query state runs in the replacement query worker.
+Returning to an ordinary source buffer keeps bounded nearby-row prefetch instead
+of restarting speculative whole-file highlighting; readiness still depends only
+on visible rows.
+
+The directory cohort before startup experimentation has these completed-result
+p99 values. Each width retains 200 opening roots, 400 insertions, 400 deletions
+and 200 distinct preview selections on the same fixed corpus of 2,400 matching
+files. Opening, query
+editing and preview replacement remain separate cohorts. Every cohort validates
+with no transport loss or missing root ends.
+
+| Interaction                | Desktop, 100 columns | Phone, 54 columns |
+|----------------------------+----------------------+-------------------|
+| Directory opening          | 10.132 ms            | 9.008 ms          |
+| Query insertion            | 4.874 ms             | 3.964 ms          |
+| Query deletion             | 6.240 ms             | 5.033 ms          |
+| Distinct preview traversal | 4.590 ms             | 3.541 ms          |
+
+The retained control's opening p99 was approximately 16–18 ms, with first listing
+feedback at 9–11 ms. Final query first-response p99 is 1.746/1.754 ms for insertion
+and 1.761/1.744 ms for deletion, desktop/phone respectively. This remains separate
+from settled matches and preview replacement; broadening a query can preserve
+the current preview without requesting replacement. A faster first response does
+not establish a faster completed result. Moving cleanup into the replacement
+worker reduces desktop deletion from 6.968 to 6.240 ms p99, still above target.
+
+Initial opening still fully enumerates, sanitizes and sorts a flat root's 2,400
+children. The summary preserves root children regardless of viewport size, so all
+2,401 rows and their target paths are formatted before the first snapshot. This
+is the ordinary directory path (=collect=false=), rather than bulk candidate
+collection. A bounded follow-up can materialize only visible rows over immutable
+directory facts, while retaining every entry, its order and generation authority.
+Dropping rows or weakening readiness would change the result rather than remove
+its cost.
+
+Response-independent bursts retain 1,000 Down-key roots per file and width,
+including the first sample. A dedicated sender records actual admission spacing;
+a separate bounded raw reader drains the terminal independently of screen
+replay. Rust and the expanded window plan retain all 1,000 Presented roots per
+file and width, with unchanged source files, no transport loss and no raw-reader
+overflow. The source-heavy Org fixture retains 998 Presented and two Coalesced
+roots at desktop width, and 1,000 Presented roots at phone width:
+
+| File workload            | Desktop, 100 columns | Phone, 54 columns |
+|--------------------------+----------------------+-------------------|
+| Rust viewer root source  | 0.215 ms             | 0.207 ms          |
+| Expanded window plan Org | 0.205 ms             | 0.208 ms          |
+| Source-heavy Org fixture | 0.239 ms             | 0.203 ms          |
+
+These local measurements disable FPS waiting and measure application-observed
+input through completed-result flush. They do not measure physical display or
+SSH latency. Independent PTY receipt timings and actual send gaps remain
+separate. The observers report every outcome, reject incomplete root evidence
+and expose missing command metadata by outcome. Pre-dispatch coalescing remains
+part of its declared input cohort. Short dump intervals keep current evidence
+within the configured trace ring; an incomplete population is not accepted as
+a faster cohort.
+
+The supporting retained control/candidate hardware comparison preserves output
+parity and shows no meaningful instruction regression; warm drawing has no
+over-budget frames. The final combined workspace checks, strict Clippy and
+formatting pass. The source-heavy observer's original displacement check could
+mistake repeated wrapped continuation text for a stationary point after the
+position notice faded. The corrected final-displacement check also compares
+viewport text; publication counting and cursor consistency checks remain separate.
+The original rejected cohort supplies no performance claim.
+
+A slow screen-decoding observer imposed output backpressure and produced
+16–20 ms p99, dominated by synchronous Write spans while other UI work remained
+below 0.2 ms. That is a terminal backpressure stress result, not the corrected
+burst latency result. It demonstrates that synchronous terminal output can
+still block the interaction thread. The existing
+[[file:../C569/index.org][typed publication and nonblocking-boundary card]] owns
+that remaining boundary; these local observations do not identify an SSH cause.
+
+The deployed precommit preview passes real-terminal resize recovery, directory
+queries, responsive preview and return at desktop and phone widths. Fragmented
+output checks preserve cursor and marker agreement unpaced and at 30, 60 and
+120 FPS. Opening and desktop deletion still miss the six-millisecond target.
+Markdown-specific performance and remote terminal behavior are not established
+by these Rust and Org burst cohorts.
+
+
+The committed performance batch includes the final source-search and document
+projection corrections, not the earlier experimental search implementation.
+A standalone worktree passes the complete workspace tests, strict Clippy and
+formatting. Independent review verifies semantic result admission, accepted
+source anchors, projection-cache ownership and the asynchronous test precondition.
+The six-millisecond opening target remains unmet, so this commit preserves the
+card's remaining work rather than declaring the target achieved.

@@ -103,7 +103,7 @@ impl Worker {
             total: 1,
             delta_rows: None,
             full_eligible: false,
-            viewport_only: true,
+            demand: HighlightDemand::Visible,
             typed_eligible: true,
             highlight: &DETECTOR,
             syntax_theme: None,

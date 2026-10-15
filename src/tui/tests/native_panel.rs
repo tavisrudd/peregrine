@@ -30,6 +30,7 @@ fn native_document_panel_uses_presented_rows_and_closed_state_guard() {
             crate::tui::SearchSelection::select_index(app.search_mut().unwrap(), 20);
             assert!(app.frame_layout().frame_panel().candidates.height > 0);
             app.reflow(100, current);
+            super::support::settle_document_search(&mut app);
             let layout = app.frame_layout();
             let candidates = layout.frame_panel().candidates;
             for offset in [0, candidates.height - 1] {

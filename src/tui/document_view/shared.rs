@@ -36,6 +36,17 @@ impl SharedDocumentState {
         })
     }
 
+    /// Cheap immutable input capture; section projection and edit merging run on workers.
+    pub(in crate::tui) fn search_snapshot(&self) -> (u64, Folds, bool, Option<usize>) {
+        let state = self.state.lock().expect("UI fold state is not poisoned");
+        (
+            self.layout_generation(),
+            state.folded.clone(),
+            state.show_drawers,
+            state.fill_column,
+        )
+    }
+
     /// Explicit fold, drawer and fill changes, independent of projection geometry.
     pub(in crate::tui) fn layout_generation(&self) -> u64 {
         self.generation.load(Ordering::Acquire)

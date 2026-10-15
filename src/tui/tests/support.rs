@@ -158,3 +158,14 @@ pub(super) fn drawn_link_targets(source: &str) -> Vec<String> {
         .map(|link| link.drawn.target_text(&app.source))
         .collect()
 }
+
+/// Collect contents-search work and an accept/cancel return projection in model tests.
+pub(in crate::tui) fn settle_document_search(app: &mut App) {
+    app.wait_for_search_work();
+    if let Some(plan) = app.stage_start.take() {
+        app.apply_stage_plan(&plan);
+        let stage = crate::tui::spawn_view_update(app);
+        app.adopt_stage(stage.recv().unwrap());
+    }
+    app.wait_for_search_work();
+}

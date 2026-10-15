@@ -771,25 +771,27 @@ fn bounded_batches_preserve_option_like_and_newline_filenames() {
 
 #[test]
 fn cancellation_is_checked_before_listing_or_loading() {
+    let (ready, started) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel();
     let (send, receive) = std::sync::mpsc::channel();
     let job = crate::worker::WorkerJob::spawn("content-cancel-test", move |permit| {
-        send.send(WorkerPermit::current().unwrap()).unwrap();
-        while !permit.cancelled() {
-            std::thread::yield_now();
-        }
+        ready.send(()).unwrap();
+        released.recv().unwrap();
+        let result = search(
+            Path::new("/no-such-directory"),
+            Policy::default(),
+            &Query::parse(""),
+            &Query::parse("needle"),
+            ContentScope::Line,
+            permit,
+        );
+        send.send(result.err()).unwrap();
         Ok(())
     });
-    let permit = receive.recv().unwrap();
+    started.recv().unwrap();
     drop(job);
-    let result = search(
-        Path::new("/no-such-directory"),
-        Policy::default(),
-        &Query::parse(""),
-        &Query::parse("needle"),
-        ContentScope::Line,
-        &permit,
-    );
-    assert!(result.is_err());
+    release.send(()).unwrap();
+    assert_eq!(receive.recv().unwrap().as_deref(), Some("cancelled"));
 }
 
 proptest! {

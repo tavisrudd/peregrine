@@ -91,3 +91,263 @@ simultaneous autonomous damage; a changed frame alone is not proof that every
 pending event produced changed cells. Reuse the event identity when introducing
 typed publication and registered animation authority rather than creating a
 second correlation scheme.
+
+** UI preparation boundaries
+:PROPERTIES:
+:ID: org:01a1404f-31b1-7642-90f5-1d977980c649
+:ADDED: [2026-10-15 Thu 09:04]
+:END:
+
+The remaining boundary work includes operations that can block or grow with the
+buffer while handling input. These are concrete call paths, not evidence that
+every path caused the observed SSH lag. Source links below intentionally open
+the current working copy; the revision supplies a fallback.
+
+- [[file-rev:6a9ea325:src/tui/navigation.rs][Navigation::visit_with and BufferList::take]] reuse a buried local buffer only
+  after a synchronous =modified_now= filesystem metadata request when the
+  resource lacks an authority. This can delay a switch before its preparation
+  worker starts. Validate freshness on a worker and admit the exact returned
+  resource identity; do not weaken freshness to avoid the I/O.
+- [[file-rev:6a9ea325:src/tui/file_picker.rs][FilePicker construction and picker_related_alt_root]] probe ancestor
+  directories and read =.ov-related-map= synchronously. Prepare the root policy
+  and provisional candidates together under worker authority.
+- [[file-rev:6a9ea325:src/tui/survey.rs][survey::save and write_guarded]] edit and reparse the source, canonicalize
+  the path, compare disk bytes, and write and rename a temporary file while
+  handling an answer. The explicit permission to write answers does not permit
+  blocking input. A worker must preserve the existing compare-before-write and
+  answer-generation guards before the result is adopted.
+- [[file-rev:6a9ea325:src/tui.rs][ThemeAction::Accept]] calls
+  [[file-rev:6a9ea325:src/tui/faces.rs][faces::save_stack and write_state]] synchronously. Persistence needs a
+  worker-owned request and an error result, separate from the immediate theme
+  choice.
+- [[file-rev:6a9ea325:src/tui/presenter.rs][terminal submission]] still uses synchronous =write_all= and =flush=.
+  Encoding a complete frame reduces syscall gaps but cannot bound terminal or
+  SSH backpressure. The pending-output slice must retain transaction ownership,
+  successful-output witnesses, resize handling and failure cleanup.
+- [[file-rev:6a9ea325:src/tui/source_view.rs][SourceView::rebuild_visibility]] reconstructs source visibility and
+  projected row indexes on fold changes and outline adoption.
+  =prepare_literal_line= clones and projects styled lines synchronously up to
+  its per-line size cutoff; the cutoff does not bound aggregate work per input
+  or frame. =display_point_column= scans a source-line prefix. Prepared indexes
+  must answer these UI queries without document-sized or long-prefix scans.
+- [[file-rev:6a9ea325:src/document.rs][OutlineDocument::from_projection]] performs sanitation, source-map
+  validation and canonical preparation on its caller's thread. Generated
+  buffers need the same worker-only construction contract as file buffers.
+
+The audited [[file-rev:6a9ea325:src/tui/source_view.rs][source isearch]] and
+[[file-rev:6a9ea325:src/tui/document_view/search.rs][document isearch]] baseline scanned the complete search range and retained all
+occurrences synchronously for an initial or broadened query. Folded Org also
+built the full unfolded rendering before staged layout began. The
+[[file:../C582/index.org][current isearch work]] moves those preparations to workers and retains reusable
+derived projections there. This card owns the shared boundary that prevents
+equivalent work from returning through another caller.
+
+Selected-row word completion remains on the existing UI path. A source row can
+be arbitrarily long, so copying, normalizing or scanning that row is still
+unbounded work. Moving completion to a worker requires preserving Tab followed
+by typing as ordered semantic edits; query recomputation's latest-wins policy
+cannot silently cancel the completion. The surgical isearch offload retains
+this debt rather than adding a feature-local scheduler or input queue.
+
+** Capability enforcement
+:PROPERTIES:
+:ID: org:01a1404f-31b1-7642-90f5-1d9675fee757
+:ADDED: [2026-10-15 Thu 09:04]
+:END:
+
+A worker-required function is only protected if its capability cannot escape
+onto the UI thread. The permit audit found that the =WorkerPermit= representation in
+[[file-rev:6a9ea325:src/worker.rs][worker.rs]] contained only an =Arc<JobControl>= and was transferable between
+threads. A worker could return an owned permit through =WorkerJob<T>=, whose result
+requires =Send=, and a UI caller could then invoke a permit-required loader. The
+current surgical change gives the permit a zero-sized nontransferable marker and
+mints it inside the worker thread. Compile-time trait assertions cover owned
+and borrowed transfer. Validation is still in progress; this does not migrate
+the direct UI calls listed above.
+
+Make the permit nontransferable and privately minted inside the worker thread,
+with a separate transferable cancellation control. Negative compilation tests
+must reject returning it as a job result or capturing it across threads. An
+ambient permit lookup must verify actual thread ownership. A nontransferable UI
+permit is likewise constructed only by the event loop. A marker type alone is
+not proof of thread identity or of bounded execution.
+
+Preparation APIs require =&WorkerPermit= and immutable request data. Migrated
+APIs must not accept an optional permit or silently choose synchronous work when
+none is available. Results own immutable prepared rows and indexed producer
+proof, together with resource revision, provider identity and the applicable
+geometry, theme and query generations. UI adoption checks those identities and
+swaps ownership; stale bulk results are retired off UI. Reuse the existing stage
+and successful-output guards instead of adding a competing authority system.
+
+UI primitives expose viewport-bounded slices and indexed correspondence rather
+than whole-corpus iterators or arbitrary callbacks described as bounded. Types
+can restrict accessible data and ownership, but Rust does not infer execution
+cost or prevent a function from calling =std::fs=. Module or crate dependency
+boundaries and static forbidden-call guards must accompany the capabilities.
+Adversarial-size inputs, allocation checks and slow-output tests establish the
+remaining runtime bounds.
+
+The existing =LatestWorker= request and result channels are unbounded, and its
+UI poll drains stale completions without a turn budget. Search now shares this
+runner with other existing features. Worker retirement prevents bulk result
+destruction during that drain, but does not bound envelope count or admission
+allocations. The later dispatcher needs bounded storage and explicit work
+budgets; the surgical search migration does not claim that safeguard already
+exists. Source fold mutations also retain existing synchronous merge work;
+moving worker snapshot copies outside the shared lock prevents a new long
+critical section without resolving every fold mutation cost.
+
+The isearch offload covers corpus discovery and fold preparation. Completing a
+word with TAB still reads the selected displayed row through its existing
+producer adapter. A pathological long row can therefore require substantial
+projection work. Moving that edit to a worker also requires ordered-edit
+semantics: later typing must apply after completion, rather than cancel it and
+edit the old query. That belongs at the shared command boundary, not in a
+search-local event queue. Prepared result selection retains its existing
+indexed source-proof path and zero-allocation checks.
+
+Terminal search reopening exposed contradictory readiness questions: the new
+search job made =InteractionReadiness= report pending while the legacy source
+=waiting()= predicate reported idle after syntax had finished. A completion
+could then remain unpublished until another key arrived. Updating that predicate
+alone did not resolve the terminal reproduction. The styling admission probe
+also called the full source poll, consuming a semantic search result after the
+frame had already composed its pending count. That caller discarded the changed
+signal, leaving the model ready and the screen stale. The surgical fix separates
+preparation/style collection from search adoption and includes search in both
+existing readiness paths. The later dispatcher must derive wake, poll and
+completion policy from the same owned operation state. Styling admission needs
+a capability that cannot publish semantic state, rather than mutable access to
+an entire window and its general poll method.
+
+Movement publication consumes one event-backed commit authority, with coalescing
+allowed. A fade instead receives a clock-issued capability restricted to a
+registered style effect and region over an already committed semantic snapshot.
+It cannot mutate navigation, point, correspondence or movement identity, or
+invoke preparation through an animation callback. This exception cannot publish
+a second semantic movement update.
+
+** Command dispatcher authority
+:PROPERTIES:
+:ID: org:01a14051-4ea9-74e7-a18e-b85c87fc1756
+:ADDED: [2026-10-15 Thu 09:07]
+:END:
+
+The user requires one explicit command dispatcher, like Emacs, through which
+all interactive commands pass. It must enforce the shared invariants rather
+than depend on every handler remembering them. Keys, pointer actions, =M-x=,
+controller execution and deferred continuations are adapters into this same
+boundary. The focused search worker must use it; it must not introduce another
+command dispatcher inside search. The user further requires command and effect
+serializability, with authoritative state in the session/frame/window/buffer
+model rather than feature-local state and effect loops. The shared dispatcher is the desired architecture. The user permits a surgical
+isearch offload through the existing worker, readiness and guarded-stage paths
+without implementing that broader framework in this change. Transitional request
+and job state belongs to the existing model owner; it must not add a feature-local
+event loop or input queue.
+
+The current common key, palette and deferred-command match is in
+[[file-rev:6a9ea325:src/tui.rs][run_core]]. =CommandPalette::handle= returns a command and
+=CommandPalette::accepts= validates its owner before that match. Controller
+=Control::Execute= resolves a qualified command name and queues a deferred
+command with a synthetic event. However, preview and tree pointer actions can
+execute before the common match, while link pointer actions, picker commands,
+search input and window commands have additional execution sites. Their calls
+to [[file-rev:6a9ea325:src/tui/interaction_context.rs][interaction_context::command]] record metadata; they are not an
+execution capability or a shared invariant check.
+
+[[file-rev:6a9ea325:src/tui/cursor_dispatch.rs][cursor_dispatch::replay_stage_command and run]] already retain command and
+projection authority through waits. The frame's deferred slots and
+[[file-rev:6a9ea325:src/tui/interaction_input.rs][InputEvent]] retain input identity and move-only cursor publication
+permission. Preserve these guarantees when consolidating execution; replay is
+the continuation of the original transaction, not a new physical command.
+
+The authoritative entry accepts a typed resolved invocation: qualified command
+identity, original event identity and cause, captured command owner, command
+arguments and any producer-proved pointer target. It validates availability,
+owner and presented-image witnesses once under the nontransferable UI
+capability, creates a move-only command transaction, and invokes the shared
+mode capability. Physical input decoding and keymap resolution remain outside
+this execution boundary; they cannot mutate command-owned semantic state.
+Pointer coordinates are arguments to a resolved named command, not permission
+for an alternate raw-input handler.
+
+A command step returns a typed outcome: a bounded immediate change, a worker
+preparation request, a continuation, rejection, or cancellation. Worker
+preparation has mandatory worker authority and immutable captured inputs. Its
+result returns through the same transaction with exact resource, window,
+provider, geometry and generation guards. The dispatcher resumes the handler
+and consumes its semantic publication authority only when the guarded commit
+is ready. A worker completion does not redispatch a fabricated key or mint
+another command identity. The shared frame composer may coalesce multiple
+commits into one terminal transaction; it remains the sole output owner.
+
+Search query editing is a bounded transaction step that schedules a versioned
+search request. Match discovery and folded-layout preparation run on workers.
+The returned match/layout result resumes that search transaction through the
+shared completion gate; stepping, accepting and cancelling search are named
+commands through the same dispatcher. Search owns its query and prepared-result
+semantics, not an independent execution or publication loop.
+
+Migrate the common key/palette/controller path first, then route existing
+pointer, picker and search adapters through the same invocation type. Carry
+staged, eventless and worker continuations through that transaction before
+removing old direct entry points. Make handler entry and commit capabilities
+private to the dispatcher module so an adapter cannot bypass the boundary by
+calling a mutation helper. A naming convention or wrapper that leaves direct
+mutation APIs callable is insufficient. Existing mode traits still supply text
+facts; this consolidation must not replace shared behavior with per-mode
+command implementations.
+
+Clock-driven fades use the restricted effect capability described above. They
+are not synthetic interactive commands and cannot acquire command execution,
+movement or worker-preparation authority. Timer-driven semantic operations,
+when required, instead enter as explicit named invocations with their genuine
+timer cause.
+
+The serialized protocol consists of named invocations, effect requests,
+completions, cancellations and outcomes. It carries stable command, transaction,
+event, frame, window, buffer, resource-revision and effect identities, together
+with typed data arguments and generations. It must not contain closures, mutable
+view handles, function pointers or pointer-derived identities. Serializability
+means these are data with an explicit encoding and validation contract, not
+merely Rust structs or an assurance that commands run one at a time.
+
+Immutable process-local snapshots may be shared internally through a private
+registry that maps explicit snapshot identities to prepared resources. A worker
+request refers to the snapshot identity; the executor obtains the corresponding
+immutable object separately. If replay requires that registry, describe the
+boundary as session replay. Durable replay additionally requires a retained
+snapshot payload or a validated way to reconstruct the exact resource revision;
+serializing an identifier alone does not supply that guarantee.
+
+The shared dispatcher owns the authoritative transaction and effect state:
+which request belongs to which command, its generation, cancellation, tracing,
+completion disposition and remaining publication authority. Mode adapters return
+typed effect requests. One shared effect executor owns worker jobs and routes
+results back as completion data through the dispatcher. Workers may retain local
+derived caches for immutable inputs, but those caches cannot become authority
+for navigation, current query, effect lifetime or publication. No search-local
+worker polling loop may bypass this owner.
+
+The bounded search change may use the existing model-owned worker and stage
+lifecycle while this dispatcher remains a desired migration. It must move both
+match discovery and the initial folded-document rendering off UI, avoid cloning
+whole document payloads on UI, and retain exact generation, cancellation,
+readiness and adoption guards. It must not introduce a second event loop or
+input queue. Worker capability thread affinity and waking completed UI-owned
+visits are independent bounded guards; they do not require a dispatcher rewrite.
+Existing named-command adapters can converge incrementally. Document unmigrated
+direct entry points rather than claim all commands are centralized while legacy
+paths still mutate state outside the intended boundary.
+
+The desired warm dispatch record is fixed-size and allocation-free, using
+interned command identities and generational arena references to captured data.
+References require explicit pin lifetimes until completion or cancellation so
+slot reuse cannot change a pending command's inputs. Capacity exhaustion has an
+explicit bounded rejection or valid coalescing outcome: no heap fallback and no
+UI wait for a free slot. Serialize the data on demand off UI rather than allocate
+an encoding for every interaction. These are architecture requirements for the
+future shared boundary, not permission to add a new framework to the surgical
+search offload.

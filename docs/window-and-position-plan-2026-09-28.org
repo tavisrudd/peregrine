@@ -120,6 +120,20 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-command-dispatch-authority>> User direction, 2026-10-15: all
+  interactive commands must pass through one explicit dispatcher, including
+  keys, pointer actions, =M-x=, extensions, scripting and test injection.
+  The dispatcher enforces preparation, cancellation and publication invariants;
+  individual handlers must not own independent authoritative state or effect
+  loops. Session, frame, window and buffer owners retain that state. Commands
+  and effects must be serializable, with fixed records, interned identities and
+  generation-checked arena references for variable payloads, avoiding allocation
+  during admission. Referenced storage stays alive until its consumers release
+  it; bounded exhaustion must never block the UI or silently allocate a fallback.
+  Serialization itself can run off the interaction path. The current isearch
+  offload stays surgical and uses existing worker, readiness and guarded result
+  adoption contracts. [[file:../notes/C569/index.org][Dispatcher and ownership safeguards]] owns the
+  broader architecture, including restricted animation exceptions.
 - <<decision-interaction-telemetry>> User direction, 2026-10-14: collect
   process-local latency for all event origins through completed-result frame
   flush, including explicit coalescing and cancellation. Collect immediate

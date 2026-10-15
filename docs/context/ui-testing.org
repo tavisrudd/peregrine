@@ -30,6 +30,15 @@ bounds transaction growth, verifies a subsequent command and quit reach the
 decoder, and rejects continuous idle output. =--source bench.py= uses the
 repository benchmark that exposed unkeyed-continuation input starvation.
 
+The =scripts/link_interaction_latency_check.py= observer clicks local links from
+Org and Markdown hosts at desktop and phone widths. It checks completed Org,
+Markdown and source-location destinations, directory listing plus preview, and
+return to the origin. Mouse commands and both press/release outcomes come from
+retained traces. Causal links and presentation serials must identify the first
+completed destination flush. Logging opener stubs reject unexpected external
+handoffs. This is a local filesystem cohort; generated controller links require
+the provider checks below. Directory links currently open FindFile, pending C576.
+
 The =scripts/base_directory_check.py= observer follows local links from proven
 Org drawers at desktop and phone widths. Wrong-destination sentinels distinguish
 absolute overrides, a filename containing =::= and a host declaration inherited

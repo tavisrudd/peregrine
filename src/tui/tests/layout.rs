@@ -409,6 +409,7 @@ fn document_draw_clips_chrome_body_and_search_at_shifted_origin() {
             app.start_search(1);
             app.search_mut().unwrap().query = "Unique".into();
             app.refresh_search();
+            super::support::settle_document_search(&mut app);
         }
         let layout = FrameLayout::in_rect(
             FrameId(2),

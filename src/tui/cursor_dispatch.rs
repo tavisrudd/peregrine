@@ -484,11 +484,13 @@ fn run_projection(
     // after the next frame. Refresh once, never interpret arbitrary source bytes.
     if !cells.current(&witness) || state.is_none() {
         if state.is_none() {
-            // A sticky header can cover the source row containing point. Reveal
-            // that origin without moving point, then let the next frame prove it.
+            // Reflow or wheel scrolling can leave point above or below the
+            // painted viewport. Reveal that existing origin without moving it,
+            // then let private composition prove the original command's start.
             let reveal = |view: &mut dyn motion::PointMotion| {
                 let rows = view.window_rows();
-                if rows.point < rows.top.max(0) as usize {
+                let top = rows.top.max(0) as usize;
+                if rows.point < top || rows.point >= top.saturating_add(rows.height.max(1)) {
                     view.keep_point_visible();
                 }
             };

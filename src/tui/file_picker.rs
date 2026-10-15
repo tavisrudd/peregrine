@@ -1298,7 +1298,7 @@ fn spawn_scan(
 ) -> WorkerJob<ScanResult> {
     let scan_root = root.to_owned();
     let existing_ranks = existing_ranks.to_vec();
-    WorkerJob::spawn_with_deadline("Project scan", SCAN_DEADLINE, move |permit| {
+    WorkerJob::spawn_waking_with_deadline("Project scan", SCAN_DEADLINE, move |permit| {
         // Locals unwind in reverse order: captured ranks must go before the
         // lifetime ticket, including when scanning panics.
         let scan_ticket = release_ticket;

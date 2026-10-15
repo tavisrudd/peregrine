@@ -2,9 +2,11 @@
 
 use std::{
     io::{self, Read, Write},
+    marker::PhantomData,
     os::unix::process::CommandExt,
     panic::{catch_unwind, AssertUnwindSafe},
     process::{Child, Command, ExitStatus, Stdio},
+    rc::Rc,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
@@ -128,24 +130,31 @@ impl WorkerTrace {
 /// Only worker closures receive this capability. Blocking loaders can require
 /// it, so the event loop cannot call them by accident. It also carries the
 /// job's cancellation token and deadline, which child processes started
-/// through it obey.
+/// through it obey. The capability is local to the worker thread: neither an
+/// owned permit nor its reference can travel in a Send closure or job result.
 pub(crate) struct WorkerPermit {
     control: Arc<JobControl>,
+    _thread: PhantomData<Rc<()>>,
 }
 
 impl WorkerPermit {
+    fn from_control(control: Arc<JobControl>) -> Self {
+        Self {
+            control,
+            _thread: PhantomData,
+        }
+    }
+
     pub(crate) fn current() -> Option<Self> {
         CURRENT_JOB.with(|job| {
-            job.borrow().as_ref().map(|control| Self {
-                control: control.clone(),
-            })
+            job.borrow()
+                .as_ref()
+                .map(|control| Self::from_control(Arc::clone(control)))
         })
     }
     #[cfg(test)]
     pub(crate) fn for_test() -> Self {
-        Self {
-            control: JobControl::new(OPEN_DEADLINE),
-        }
+        Self::from_control(JobControl::new(OPEN_DEADLINE))
     }
 
     /// Whether the job's handle was dropped or cancelled.
@@ -170,6 +179,20 @@ impl WorkerPermit {
         } else {
             Ok(())
         }
+    }
+
+    /// Measure a named child task on this worker, retaining its causal parent.
+    /// This schedules no work and restores the calling context on every exit.
+    pub(crate) fn trace_task<T>(
+        &self,
+        label: &'static str,
+        work: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.check()?;
+        let mut scope = TraceCapture::capture().install(true, label);
+        let result = work();
+        scope.result(&result);
+        result
     }
 
     /// Runs `command` to completion, or until `limit`, the job's deadline or
@@ -692,9 +715,19 @@ impl<T: Send + 'static> WorkerJob<T> {
         label: &'static str,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
+        Self::spawn_waking_with_deadline(label, OPEN_DEADLINE, work)
+    }
+
+    /// Completion notification with an owner-supplied deadline. The ordinary
+    /// cancellation and publish-before-wake rules are identical to spawn_waking.
+    pub(crate) fn spawn_waking_with_deadline(
+        label: &'static str,
+        limit: Duration,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
         Self::spawn_notifying(
             label,
-            JobControl::new(OPEN_DEADLINE),
+            JobControl::new(limit),
             Some(crate::wake::request),
             true,
             work,
@@ -749,14 +782,13 @@ impl<T: Send + 'static> WorkerJob<T> {
         trace_task: bool,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
-        let permit = WorkerPermit {
-            control: Arc::clone(&control),
-        };
+        let worker_control = Arc::clone(&control);
         let (send, mut result) = mpsc::channel();
         let trace = TraceCapture::capture();
         let spawned = thread::Builder::new()
             .name(thread_name(label))
             .spawn(move || {
+                let permit = WorkerPermit::from_control(worker_control);
                 let mut scope = trace.install(trace_task, label);
                 let result = with_job(&permit.control, || run_guarded(label, || work(&permit)));
                 scope.result(&result);
@@ -795,9 +827,13 @@ impl<T: Send + 'static> WorkerJob<T> {
 }
 
 /// Publish before notifying, including legacy producers with a plain channel.
-pub(crate) fn publish_result<T>(send: &mpsc::Sender<T>, result: T, notify: impl FnOnce()) {
+/// False means the receiver was dropped; the producer may stop immediately.
+pub(crate) fn publish_result<T>(send: &mpsc::Sender<T>, result: T, notify: impl FnOnce()) -> bool {
     if send.send(result).is_ok() {
         notify();
+        true
+    } else {
+        false
     }
 }
 
@@ -884,6 +920,23 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         label: &'static str,
         work: impl Fn(&WorkerPermit, R) -> Result<T, String> + Send + 'static,
     ) -> Self {
+        Self::spawn_notifying(label, None, work)
+    }
+
+    /// Notify an idle owner only after its result is available. Owners doing
+    /// speculative background work retain the quiet `spawn` policy.
+    pub(crate) fn spawn_waking(
+        label: &'static str,
+        work: impl Fn(&WorkerPermit, R) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        Self::spawn_notifying(label, Some(crate::wake::request), work)
+    }
+
+    fn spawn_notifying(
+        label: &'static str,
+        notify: Option<fn()>,
+        work: impl Fn(&WorkerPermit, R) -> Result<T, String> + Send + 'static,
+    ) -> Self {
         let (requests, receive_requests) = mpsc::channel::<Request<R>>();
         let (send_results, results) = mpsc::channel();
         let started = Arc::new(AtomicU64::new(0));
@@ -905,16 +958,18 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                     if control.cancelled.load(Ordering::SeqCst) {
                         continue;
                     }
-                    let permit = WorkerPermit {
-                        control: Arc::clone(&control),
-                    };
+                    let permit = WorkerPermit::from_control(Arc::clone(&control));
                     let mut scope = trace.install(true, label);
                     let result =
                         with_job(&control, || run_guarded(label, || work(&permit, request)));
                     scope.result(&result);
                     let published = send_results.send((control.generation, result)).is_ok();
                     if published {
-                        let _ = crate::wake::record_origin(crate::event_trace::Origin::Worker);
+                        if let Some(notify) = notify {
+                            notify();
+                        } else {
+                            let _ = crate::wake::record_origin(crate::event_trace::Origin::Worker);
+                        }
                     }
                     drop(scope);
                     crate::event_trace::flush();
@@ -1045,6 +1100,32 @@ impl<R, T> Drop for LatestWorker<R, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn worker_capability_cannot_cross_threads_or_be_a_spawnable_job_result() {
+        // There is exactly one inferred implementation when the forbidden
+        // bound is absent. Implementing that bound makes this expression
+        // ambiguous and fails compilation, rather than failing at runtime.
+        macro_rules! assert_not_impl {
+            ($value:ty: $bound:path) => {{
+                trait Ambiguous<Marker> {
+                    fn check() {}
+                }
+                impl<T: ?Sized> Ambiguous<()> for T {}
+                impl<T: ?Sized + $bound> Ambiguous<u8> for T {}
+                let _ = <$value as Ambiguous<_>>::check;
+            }};
+        }
+        assert_not_impl!(WorkerPermit: Send);
+        assert_not_impl!(WorkerPermit: Sync);
+        assert_not_impl!(&'static WorkerPermit: Send);
+        assert_not_impl!(WorkerJob<WorkerPermit>: Send);
+        // WorkerJob's constructors require a Send result, so a permit cannot
+        // escape to its UI owner through the result channel. Only the shared
+        // cancellation/deadline control is transferable to a new worker.
+        fn transferable<T: Send + Sync>() {}
+        transferable::<Arc<JobControl>>();
+    }
     fn expired_control() -> Arc<JobControl> {
         Arc::new(JobControl {
             cancelled: AtomicBool::new(false),
@@ -1094,6 +1175,45 @@ mod tests {
                 let scope = capture.install(false, "Trace handoff");
                 assert_eq!(crate::event_trace::current(), Some(context));
                 drop(scope);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn named_worker_subtasks_restore_context_on_success_and_error() {
+        let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let _context = crate::event_trace::context_guard(context);
+        let permit = WorkerPermit::for_test();
+        let result = permit.trace_task("Trace child", || {
+            let child = crate::event_trace::current().unwrap();
+            assert_eq!(child.event_id, context.event_id);
+            assert_eq!(child.trace_id, context.trace_id);
+            let nested: Result<(), String> =
+                permit.trace_task("Trace nested", || Err("expected failure".to_owned()));
+            assert_eq!(nested.unwrap_err(), "expected failure");
+            assert_eq!(crate::event_trace::current(), Some(child));
+            Ok(42)
+        });
+        assert_eq!(result.unwrap(), 42);
+        assert_eq!(crate::event_trace::current(), Some(context));
+        permit.control.cancel();
+        let cancelled = permit.trace_task("Trace cancelled", || -> Result<(), String> {
+            panic!("cancelled subtasks never execute")
+        });
+        assert_eq!(cancelled.unwrap_err(), "cancelled");
+        assert_eq!(crate::event_trace::current(), Some(context));
+    }
+
+    #[test]
+    fn warm_named_worker_subtasks_allocate_nothing() {
+        let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let _context = crate::event_trace::context_guard(context);
+        let permit = WorkerPermit::for_test();
+        permit.trace_task("Trace phase", || Ok(())).unwrap();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..128 {
+                permit.trace_task("Trace phase", || Ok(())).unwrap();
             }
         });
         assert_eq!(allocations, 0);
@@ -1418,15 +1538,14 @@ mod tests {
         for entry in std::fs::read_dir(workspace.join("crates")).unwrap() {
             sources(&entry.unwrap().path().join("src"), &mut files);
         }
-        // Modules compiled only for tests.
-        let test_only = [
-            "alloc_count.rs",
-            "alloc_regression.rs",
-            "window_model_spike.rs",
-        ];
         let mut names = Vec::new();
         for file in files {
-            if test_only.iter().any(|name| file.ends_with(name)) {
+            // All source guards share the explicit test-only module registry.
+            if file.strip_prefix(&workspace).is_ok_and(|relative| {
+                crate::test_fixtures::TEST_ONLY_SOURCES
+                    .iter()
+                    .any(|path| relative == std::path::Path::new(path))
+            }) {
                 continue;
             }
             let text = std::fs::read_to_string(&file).unwrap();
@@ -1837,6 +1956,31 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(1));
     }
     #[test]
+    fn latest_completion_notification_follows_result_publication() {
+        static NOTIFICATIONS: AtomicU64 = AtomicU64::new(0);
+        fn notify() {
+            NOTIFICATIONS.fetch_add(1, Ordering::Release);
+        }
+        for expected in [Ok(7), Err("latest request failed".to_owned())] {
+            let result = expected.clone();
+            let mut worker = LatestWorker::spawn_notifying(
+                "Latest notification",
+                Some(notify),
+                move |_, (): ()| result.clone(),
+            );
+            let before = NOTIFICATIONS.load(Ordering::Acquire);
+            worker.request(());
+            let until = Instant::now() + Duration::from_secs(5);
+            while NOTIFICATIONS.load(Ordering::Acquire) == before {
+                assert!(Instant::now() < until, "latest completion did not notify");
+                thread::yield_now();
+            }
+            assert_eq!(worker.poll(), Some(Latest::Current(expected)));
+            assert_eq!(NOTIFICATIONS.load(Ordering::Acquire), before + 1);
+        }
+    }
+
+    #[test]
     fn completion_notification_observes_an_already_published_result() {
         for result in [
             Ok(7),
@@ -1849,17 +1993,94 @@ mod tests {
             let (send, receive) = mpsc::channel();
             let expected = result.clone();
             let notifications = std::cell::Cell::new(0);
-            publish_result(&send, result, || {
+            assert!(publish_result(&send, result, || {
                 notifications.set(notifications.get() + 1);
                 assert_eq!(receive.try_recv().unwrap(), expected);
-            });
+            }));
             assert_eq!(notifications.get(), 1);
         }
         let (send, receive) = mpsc::channel::<Result<i32, String>>();
         drop(receive);
         let notified = std::cell::Cell::new(false);
-        publish_result(&send, Ok(1), || notified.set(true));
+        assert!(!publish_result(&send, Ok(1), || notified.set(true)));
         assert!(!notified.get());
+    }
+
+    #[test]
+    fn explicit_deadline_notification_preserves_publication_and_owner_cancellation() {
+        static NOTIFICATIONS: std::sync::atomic::AtomicUsize =
+            std::sync::atomic::AtomicUsize::new(0);
+        fn notify() {
+            NOTIFICATIONS.fetch_add(1, Ordering::Release);
+        }
+        // Inject the existing notifier seam rather than signalling the test
+        // process. This is the same deadline/control/publication path used by
+        // spawn_waking_with_deadline, for both successful and failed work.
+        for expected in [Ok(7), Err("explicit-deadline failure".to_owned())] {
+            let control = JobControl::new(Duration::from_secs(11));
+            let due = control.deadline;
+            let result = expected.clone();
+            let before = NOTIFICATIONS.load(Ordering::Acquire);
+            let job = WorkerJob::spawn_notifying(
+                "Explicit deadline notification",
+                control,
+                Some(notify),
+                true,
+                move |permit| {
+                    assert_eq!(permit.deadline(), due);
+                    result
+                },
+            );
+            let until = Instant::now() + Duration::from_secs(5);
+            while NOTIFICATIONS.load(Ordering::Acquire) == before {
+                assert!(Instant::now() < until, "completion did not notify");
+                thread::yield_now();
+            }
+            assert_eq!(
+                job.poll(),
+                Some(expected),
+                "notification precedes owner poll"
+            );
+            assert_eq!(NOTIFICATIONS.load(Ordering::Acquire), before + 1);
+        }
+
+        let control = JobControl::new(Duration::from_secs(11));
+        let due = control.deadline;
+        let (ready, started) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        let (done, stopped) = mpsc::channel();
+        let before = NOTIFICATIONS.load(Ordering::Acquire);
+        let job = WorkerJob::spawn_notifying(
+            "Cancelled deadline notification",
+            Arc::clone(&control),
+            Some(notify),
+            true,
+            move |permit| {
+                assert_eq!(permit.deadline(), due);
+                ready.send(()).unwrap();
+                released.recv().unwrap();
+                let result = permit.check();
+                done.send(result.clone()).unwrap();
+                result
+            },
+        );
+        started.recv_timeout(Duration::from_secs(5)).unwrap();
+        drop(job);
+        release.send(()).unwrap();
+        assert_eq!(
+            stopped.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Err("cancelled".to_owned())
+        );
+        let until = Instant::now() + Duration::from_secs(5);
+        while Arc::strong_count(&control) != 1 {
+            assert!(Instant::now() < until, "cancelled worker did not retire");
+            thread::yield_now();
+        }
+        assert_eq!(
+            NOTIFICATIONS.load(Ordering::Acquire),
+            before,
+            "a cancelled owner has no receiver and must not receive a completion wake"
+        );
     }
 
     #[test]

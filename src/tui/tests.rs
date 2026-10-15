@@ -42,7 +42,7 @@ mod stage_adoption;
 mod staged_search;
 mod startup;
 mod styling;
-mod support;
+pub(super) mod support;
 mod title;
 mod tree_search;
 

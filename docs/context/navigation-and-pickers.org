@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/link_activation.rs src/tui/link_resolution.rs src/tui/link_transaction.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/target_selection.rs src/navigation_target.rs src/selection.rs src/command_name.rs src/file_link.rs src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/import_guard.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/*
+#+routes: src/tui/link_activation.rs src/tui/link_resolution.rs src/tui/link_transaction.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/target_selection.rs src/navigation_target.rs src/selection.rs src/command_name.rs src/file_link.rs src/tui/zoxide.rs src/tui/selection.rs src/tui/pick_invocation.rs src/tui/entry_pointer.rs src/directory.rs src/directory/* src/tui/entry_view.rs src/tui/entry_view/* src/tui/navigation.rs src/tui/visit_ring.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/link_preview* src/tui/preview_point.rs src/tui/buffer.rs src/tui/orderless.rs src/search_pattern.rs src/search_pattern/* src/tui/overlay.rs src/tui/confirm.rs src/tui/survey.rs src/tui/text_prompt.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/import_guard.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/file_picker/* src/tui/root_policy.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs src/tui/state_transfer.rs src/tui/document_view/search_transfer.rs src/tui/store_link.rs src/tui/kill.rs src/xref.rs src/xref/* src/tui/search_worker.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -186,6 +186,8 @@ window owners.
 - [[file-rev:42da4454:src/directory/content.rs][src/directory/content.rs]]: bounded scoped ripgrep prefiltering, shared-predicate
   verification, source locations and full-context extract highlighting.
 - [[file-rev:f549b00c:src/tui/entry_view.rs][src/tui/entry_view.rs]]: the generic generated-entry controller.
+  =src/tui/entry_view/speculative.rs= owns one optional session preparation ticket,
+  cancellation and worker retirement before a foreground entry opening.
   Opening::poll_or_cancel owns collection and overlay/origin/window rejection.
   Its root coordinator can precede an EntryWindow and remains explicit under
   C383 and C405; completion consumes once, and dropping cancels its worker.
@@ -212,6 +214,12 @@ window owners.
   anchors, candidate narrowing and occurrence arena. =SearchRows= lends immutable
   searchable rows;
   =SearchTextProducer= supplies displayed text and proves source boundaries.
+  Contents-query rebuilds require worker authority. The shared
+  =src/tui/search_worker.rs= owns the latest-request runner, derived corpus and
+  narrowing cache; the existing document/source window owners retain query,
+  request lifetime, cancellation and guarded publication. Pending queries show
+  zero matches until their matching result is admitted. This does not introduce
+  a second input dispatcher or complete the planned central command boundary.
   The major mode's inherited document and row-projection capabilities prepare
   those facts. Modes supply text interpretation, while the shared engine owns
   query editing, matching, selection and completion policy.
@@ -345,6 +353,9 @@ window owners.
   go through =FilePicker::change_root=, which records them; a revisited root
   keeps the candidates already listed under it, rescans, and selects its saved
   file when the scan lists it.
+  Project-file scans retain their explicit deadline and wake the event loop
+  after publishing a result, so an idle picker does not wait for another input
+  or its polling timeout before adopting the listing.
   =mark_ring.rs= owns the shared buffer-local storage implementation and
   session-wide file-mark history operations, including source/document location
   adapters and candidate promotion. Navigation owns the global ring; buffer
@@ -355,6 +366,9 @@ window owners.
 - =src/mode.rs=: =MajorMode=, the static major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and
   =mode_for=, the mode loader: the file type rules, the only code that names file types; also =HIDDEN_EXTENSIONS=, the one extension list (images, media, archives, objects, compiled artefacts; case-insensitive) behind the =rg= globs of =file_listing_command=, the picker's =known_junk= and =is_binary=, the one rule every file listing uses to hide binary files.
+  Each lookup borrows the filename and extension once for the ordered rules;
+  commit-path recognition reuses that filename. No path cache or allocation is
+  introduced, and virtual-path and filename rules keep their precedence.
   =toggled_mode= selects fundamental mode or the file’s standard mode for the
   shared toggle command.
   =OutlinePresentation= supplies the buffer outline's preamble label (Front Matter
@@ -589,6 +603,15 @@ window owners.
 - [[file-rev:ecfc0fc5:src/tui/document_view/position.rs][src/tui/document_view/position.rs]]: document-window point, mark and origin
   adapters. It validates retained bytes against the prepared document and maps
   display rows without changing the shared mark ring or movement algorithms.
+- =src/tui/document_view/search_worker.rs=: immutable document query captures and
+  worker-prepared fold projections. The worker caches unfolded text for hidden
+  matches and builds the proposed rendered projection and source proof. The
+  existing App background/readiness owner validates preparation, runtime,
+  window, point, section, query, folds and geometry before guarded adoption.
+  Query inputs share prepared resources and fold snapshots; they do not clone
+  whole document payloads on UI. Accept/cancel fold-return rendering uses the
+  existing stage path. The shared =SearchWork= owns worker behavior; this adapter
+  supplies document interpretation and projection facts.
 - =src/tui/document_view/search.rs=: the document search state accessors, reveal and
   staged landing methods on App. =adoption.rs= retains staged search origins,
   companions, folds and marks when adopting a prepared App. State fields,
@@ -1337,11 +1360,56 @@ Appending the separator may grow a worker-prepared matching string; the cold
 allocation and query CPU cost is recorded on [[file:../../notes/C461/index.org][the separator-matching card]].
 The existing summary worker allocation ceiling remains unchanged.
 
+The optional =OV_DIRECTORY_PREFETCH=1= startup experiment retains one provisional
+entry-provider preparation after a successful screen flush. Its session owner
+keys the ticket by buffer runtime, frame/window identity, provider, screen size
+and theme generation. Unchanged post-frame checks allocate nothing; disabled
+checks return immediately. Completion is quiet because it changes no visible
+state. A foreground opening consumes a ready ticket once, or cancels a pending
+ticket and follows the normal path without waiting on the UI thread.
+
+Reuse still requires a fresh policy-aware load and exact comparison of accepted
+facts, including raw names, kind, ancestry, discovery state and limits. Root
+timestamps and hashes are not freshness proofs. Equal facts reuse the provisional
+query and rows; changed facts use the same fresh load through the normal factory.
+Private speculative discovery and metadata jobs are cancelled before retention.
+Foreground reuse installs a fresh discovery job and refreshes selected metadata.
+Unsupported fact/query capacities and symlink targets decline retention. The
+limits cover 2 MiB of retained fact capacity, 4 MiB of accounted facts, query and
+row capacity, and 4,096 rows. They are not total RSS or transient-worker bounds.
+The carrier and shared runtime allocations remain outside that payload accounting.
+Cancellation, rejection and queued-result disposal retain worker ownership. A
+causal link records preparation done before the foreground event; it does not
+replace that event's own start or completion boundary.
+
 Content input is parsed by the standalone search-pattern module as file syntax,
 an unescaped =#= outside closed regexes and bare character classes, then content
 syntax. A pending empty content half filters paths without reading contents.
 The generic =EntrySnapshot::prepare_query= capability produces an immutable
-=EntryQuery=; geometry uses its =project= method. Directory query facts retain
+=EntryQuery=. A query worker also prepares its first row projection using one
+captured window request: snapshot revision, query and projection generations,
+geometry, selection, initial-focus preference and collection snapshot. The UI
+installs those rows together with the facts only while the projection generation
+still matches. A concurrent resize, theme or selection change retains valid query
+facts and requests geometry through the same worker projection path; it never
+reruns the query solely to refit rows. Replaced projections and their selection
+indices retire together in one worker job, keeping bulk storage release off the
+UI thread. Superseded query facts move into the replacement query worker for
+disposal, avoiding another retirement thread during input handling. The same
+generic retirement owner guards snapshots, query facts and
+prepared row results while queued, cancelled or rejected; successful adoption
+alone extracts the prepared value. Provider assembly attaches the entry capability
+before resolving its final header and preview allocations. Initial query placement
+is applied before preparing the first rows, so the UI's first fit reuses that
+geometry rather than scheduling another worker. An empty file predicate admits
+eligible entries without constructing their relative labels or path highlights;
+content predicates still determine eligibility and retain their prepared match
+locations. Direct children reconstruct their raw activation path with one
+allocation sized for the root and filename, retaining separators and raw bytes; nested
+paths keep the shared ancestry reconstruction. Nonempty file predicates reuse
+one sanitized label buffer, root-to-leaf ancestry vector and match-range vector
+within their query job. The same label writer serves standalone labels and
+highlight distribution; no whole-path cache is retained. Directory query facts retain
 eligibility, path highlights and bounded location/extract facts, never another
 parser or preview provider. The existing summary traversal consumes those facts
 and retains its ancestor, selection and omission policies.

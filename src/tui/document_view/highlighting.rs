@@ -40,7 +40,8 @@ impl App {
             .viewport_preview
             .as_mut()
             .is_some_and(ViewportPreview::poll_code_highlighting);
-        current || preview
+        let search = self.poll_search_work();
+        current || preview || search
     }
 
     /// Drop highlighted code blocks and the whole-document render of a
@@ -146,6 +147,9 @@ impl App {
 
 impl buffer::InteractionReadiness for App {
     fn interaction_task_pending(&self) -> bool {
+        if self.search_work_pending() {
+            return true;
+        }
         self.entries.as_ref().map_or_else(
             // The companion exposes one combined loading/styling fact; retain
             // that conservative boundary rather than guessing a load phase.
@@ -157,7 +161,8 @@ impl buffer::InteractionReadiness for App {
         if let Some(entries) = self.entries.as_ref() {
             return entries.interaction_pending();
         }
-        self.pending_view.is_some()
+        self.search_work_pending()
+            || self.pending_view.is_some()
             || self.stage_start.is_some()
             || self.reflow_pending()
             || self.link_preview_waiting()

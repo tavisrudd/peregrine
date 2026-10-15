@@ -654,7 +654,7 @@ pub(crate) struct RowLink {
 /// by [`RenderOutput::index_rows`]: where each row is in the text, the rows
 /// without their escapes (what search matches), and the link hits. Its
 /// buffers are kept between relayouts, so a warm one allocates nothing.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct RowIndex {
     rows: Vec<(usize, usize)>,
     plain: String,
@@ -743,6 +743,36 @@ enum RecipeQuery<T> {
 }
 
 impl RenderOutput {
+    /// Copy immutable prepared rows and their correspondence on a worker.
+    /// UI adoption moves the result; it never clones this bulk payload.
+    pub(crate) fn copy_prepared(
+        &self,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Self, String> {
+        permit.check()?;
+        let copied = Self {
+            conversion_layout: self.conversion_layout.clone(),
+            provenance: self.provenance.clone(),
+            map_revision: self.map_revision.clone(),
+            map_layout: self.map_layout,
+            text: self.text.clone(),
+            headings: self.headings.clone(),
+            source_first_lines: self.source_first_lines.clone(),
+            source_lines: self.source_lines.clone(),
+            code_blocks: self.code_blocks.clone(),
+            fallback: self.fallback,
+            drawn: self.drawn.clone(),
+            index: self.index.clone(),
+            row_face_spans: self.row_face_spans.clone(),
+            row_face_rows: self.row_face_rows.clone(),
+            #[cfg(test)]
+            recipe_index_layout: self.recipe_index_layout,
+            #[cfg(test)]
+            recipe_source_complete: self.recipe_source_complete,
+        };
+        permit.check()?;
+        Ok(copied)
+    }
     pub(crate) fn shift_position_layout(&mut self, bytes: usize) {
         self.conversion_layout.shift(bytes);
     }

@@ -1403,6 +1403,8 @@ mod tests {
             nav.app.search_mut().unwrap().query = "needle".into();
             nav.app.search_mut().unwrap().input_cursor = 3;
             nav.app.refresh_search();
+            nav.app.wait_for_search_work();
+            nav.app.wait_for_search_work();
             assert!(!nav.app.folded.contains(&hidden));
             let reference = WindowRef {
                 frame: FrameId(0),
@@ -1448,6 +1450,8 @@ mod tests {
                 .plain_row(search.matches[search.selected])
                 .contains("needle"));
             nav.app.cancel_search();
+            crate::tui::tests::support::settle_document_search(&mut nav.app);
+            crate::tui::tests::support::settle_document_search(&mut nav.app);
             assert_eq!(
                 nav.app.current_mark().unwrap().source_line,
                 returning.source_line + 1
@@ -1483,6 +1487,7 @@ mod tests {
         nav.app.start_search(1);
         nav.app.search_mut().unwrap().query = "needle".into();
         nav.app.refresh_search();
+        nav.app.wait_for_search_work();
         nav.app.search_mut().unwrap().occurrences.selected = 1;
         let row = nav
             .app
@@ -1506,6 +1511,7 @@ mod tests {
             .plain_row(search.occurrences.selected().unwrap().row)
             .contains("first"));
         nav.app.cancel_search();
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
         assert_eq!(nav.app.current_mark().unwrap().source_line, 2);
     }
 
@@ -1559,6 +1565,7 @@ mod tests {
         nav.app.start_search(1);
         nav.app.search_mut().unwrap().query = "needle".into();
         nav.app.refresh_search();
+        nav.app.wait_for_search_work();
         fixture.send(
             fixture.generation(),
             Ok(effect(
@@ -1574,6 +1581,7 @@ mod tests {
         assert!(finish(&mut nav, pending));
         assert_eq!(nav.app.search().unwrap().direction, -1);
         nav.app.cancel_search();
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
         assert!(nav.poll_mode_update(100, 30).is_none());
     }
 
@@ -1609,6 +1617,7 @@ mod tests {
         nav.app.search_mut().unwrap().query = "needle".into();
         nav.app.search_mut().unwrap().input_cursor = 6;
         nav.app.refresh_search();
+        nav.app.wait_for_search_work();
         let reference = WindowRef {
             frame: FrameId(0),
             window: WindowId::at(8),
@@ -1647,6 +1656,7 @@ mod tests {
         assert!(runtime.same(nav.app.buffer.runtime()));
         assert_eq!(nav.app.search().unwrap().query, "needle");
         nav.app.cancel_search();
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
         assert_eq!(
             nav.app.current_mark().unwrap().source_line,
             returning.source_line

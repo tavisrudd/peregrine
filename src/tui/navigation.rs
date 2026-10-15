@@ -851,6 +851,8 @@ pub(super) struct Navigation {
     pub(super) pending_initial_source: Option<WorkerJob<SourceView>>,
     /// Extra CLI buffers admitted after the first successful presentation.
     pub(super) startup_buffers: Option<StartupBuffers>,
+    /// One opt-in provisional entry preparation; no live window is cached.
+    pub(super) entry_prefetch: super::entry_view::speculative::SpeculativeOpen,
     /// The existing single latest-open slot; parked windows do not own jobs.
     pub(super) pending_source_open: Option<OpenJob>,
     pub(super) store: BufferStore,
@@ -1252,6 +1254,10 @@ impl Navigation {
             source_layout: super::line_wrap::Defaults::default(),
             pending_initial_source: None,
             startup_buffers: None,
+            entry_prefetch: super::entry_view::speculative::SpeculativeOpen::new(
+                std::env::var_os("OV_DIRECTORY_PREFETCH").as_deref()
+                    == Some(std::ffi::OsStr::new("1")),
+            ),
             pending_source_open: None,
             store,
             primary: WindowState {
@@ -1522,6 +1528,53 @@ impl Navigation {
             &self.current_path,
             self.current_revision.as_deref(),
         )
+    }
+
+    pub(super) fn entry_prefetch_key(
+        &self,
+        size: super::ScreenSize,
+    ) -> Option<super::entry_view::speculative::Key> {
+        if self.pending_initial_source.is_some() || self.app.entries.is_some() {
+            return None;
+        }
+        let runtime = self
+            .displayed_identity
+            .as_ref()
+            .and_then(ProviderIdentity::runtime)?;
+        if self.selected_id != Some(runtime.buffer) || !self.store.is_active(runtime) {
+            return None;
+        }
+        Some(super::entry_view::speculative::Key {
+            runtime,
+            provider: crate::mode::launcher_mode(),
+            window: self.selected_window_ref(),
+            size,
+            theme: super::faces::generation(),
+        })
+    }
+
+    /// Successful presentation is the only speculative startup admission point.
+    /// Repeated frames compare copy-only owner keys before capturing inputs.
+    pub(super) fn after_entry_present(&mut self, size: super::ScreenSize) {
+        if !self.entry_prefetch.enabled() {
+            return;
+        }
+        let key = self.entry_prefetch_key(size);
+        self.entry_prefetch.reconcile(key);
+        let Some(key) = key else { return };
+        if !self.entry_prefetch.should_prepare(key) {
+            return;
+        }
+        let file_location = self.location().path;
+        let navigation = self.filesystem_navigation_context();
+        self.entry_prefetch.prepare(key, move |permit| {
+            super::entry_view::prepare_speculative_project(
+                &file_location,
+                navigation.as_deref(),
+                size,
+                permit,
+            )
+        });
     }
 
     /// The whole text of the document on screen.
@@ -2022,7 +2075,7 @@ impl Navigation {
         let captured = self.resource_snapshot();
         let key = self.key();
         let landing = saved.clone();
-        let job = WorkerJob::spawn("Prepare major mode", move |permit| {
+        let job = WorkerJob::spawn_waking("Prepare major mode", move |permit| {
             permit.check()?;
             let resource = Self::resource_for_mode_worker(&link, captured)?;
             let prepared = OutlineDocument::prepare_resource(
@@ -2436,7 +2489,7 @@ impl Navigation {
                 .split()
                 .0
         });
-        let job = WorkerJob::spawn("Document open", move |permit| {
+        let job = WorkerJob::spawn_waking("Document open", move |permit| {
             let contents = file_mark_source(&mark).map_err(|error| error.to_string())?;
             permit.check()?;
             // The buffer the mark was saved in is gone: carry it to this read.
@@ -4231,6 +4284,7 @@ mod tests {
         nav.app.start_search(1);
         nav.app.search_mut().unwrap().query = "alpha body".to_owned();
         nav.app.refresh_search();
+        nav.app.wait_for_search_work();
         assert!(!nav.app.folded.contains(&0));
         let window = nav.attached_window_mut(reference).unwrap();
         let Buffer::Document(doc) = &mut window.view else {
@@ -4240,6 +4294,7 @@ mod tests {
         doc.app.folded.insert(beta);
         doc.app.reflow(54, 12);
         nav.app.cancel_search();
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
         assert!(nav.app.folded.contains(&0), "search reveal is undone");
         assert!(nav.app.folded.contains(&beta), "other window edit survives");
     }
@@ -4264,8 +4319,7 @@ mod tests {
         nav.app.start_search(1);
         nav.app.search_mut().unwrap().query = "alpha body".to_owned();
         nav.app.refresh_search();
-        assert!(super::super::preparation::run_search_stage(&mut nav, false));
-        assert!(nav.app.search_stage.is_some());
+        assert!(nav.app.search_work_pending());
         let window = nav.attached_window_mut(reference).unwrap();
         let Buffer::Document(doc) = &mut window.view else {
             panic!("document")
@@ -4274,6 +4328,7 @@ mod tests {
         doc.app.folded.insert(beta);
         doc.app.set_show_drawers(true);
         nav.app.cancel_search();
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
         assert!(nav.app.folded.contains(&0));
         assert!(nav.app.folded.contains(&beta));
         assert!(nav.app.show_drawers);
@@ -4307,14 +4362,14 @@ mod tests {
         nav.app.start_search(1);
         nav.app.search_mut().unwrap().query = "alpha body".to_owned();
         nav.app.refresh_search();
-        assert!(nav.app.stage_start.is_some());
+        assert!(nav.app.search_work_pending());
         let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
             panic!("document")
         };
         let beta = peer.app.source.find("* Beta").unwrap();
         peer.app.folded.insert(beta);
         peer.app.set_show_drawers(true);
-        assert!(super::super::preparation::run_search_stage(&mut nav, false));
+        nav.app.wait_for_search_work();
         assert!(!nav.app.folded.contains(&0));
         assert!(nav.app.folded.contains(&beta));
         assert!(
@@ -5655,6 +5710,7 @@ mod tests {
         nav.app.start_search(1);
         nav.app.search_mut().unwrap().query = "beta".to_owned();
         nav.app.refresh_search();
+        nav.app.wait_for_search_work();
         let left = document_state(&nav.app);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert_eq!(nav.current_path, files.b);
@@ -7966,6 +8022,59 @@ mod tests {
         assert_eq!(nav.selected_id, Some(runtime.buffer));
         assert_eq!(nav.store.validate(runtime), Ok(Availability::Ui));
         assert!(nav.source_view.is_some());
+    }
+
+    #[test]
+    fn pending_source_return_keeps_owner_until_ready_geometry_is_adopted() {
+        use super::super::buffer_store::Availability;
+        use super::readiness::VisitUpdate;
+        let files = Files::new("pending-source-return-geometry");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(open_source(&files.rust))),
+            Leave::FORWARD,
+        );
+        let runtime = shown_runtime(&nav);
+        let saved = nav.location();
+        nav.switch_buffer(
+            (files.b.clone(), None),
+            Buffer::Document(Box::new(open_document(&files.b))),
+            Leave::FORWARD,
+        );
+        let Visit::Pending(pending) = nav.visit(saved, Return::Step, WIDTH, HEIGHT) else {
+            panic!("buried source must return through its UI-owned pending visit")
+        };
+        let mut slot = Some(pending);
+        slot.as_mut().unwrap().job.wait_ready();
+        assert_eq!(nav.current_path, files.b);
+        assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));
+        let size = super::super::ScreenSize {
+            width: 54,
+            height: 20,
+        };
+        assert!(matches!(
+            nav.poll_visit(&mut slot, size),
+            Some(VisitUpdate::Retrying { redraw: true })
+        ));
+        assert_eq!(
+            nav.current_path, files.b,
+            "completion cannot bypass resize readiness"
+        );
+        assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));
+        slot.as_mut().unwrap().job.wait_ready();
+        assert!(matches!(
+            nav.poll_visit(&mut slot, size),
+            Some(VisitUpdate::Returned { document: false })
+        ));
+        assert!(slot.is_none());
+        assert_eq!(nav.current_path, files.rust);
+        assert_eq!(shown_runtime(&nav), runtime);
+        assert_eq!(nav.store.validate(runtime), Ok(Availability::Ui));
+        let view = nav.source_view.as_ref().unwrap();
+        let (width, height, _, _) = view.panel_geometry();
+        assert_eq!((width, height), (54, 20));
+        assert!(view.first_viewport_ready());
     }
 
     #[test]

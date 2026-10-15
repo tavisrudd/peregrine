@@ -312,6 +312,7 @@ mod tests {
         app.start_search(1);
         app.search_mut().unwrap().query = "selected".into();
         app.select_search_match(false);
+        app.wait_for_search_work();
         assert_eq!(app.editor_origin().unwrap().line_column(), (2, 19));
         app.take_search();
         app.record_resize(54, 30);
@@ -329,6 +330,7 @@ mod tests {
         app.start_search(1);
         app.search_mut().unwrap().query = "selected".into();
         app.select_search_match(false);
+        app.wait_for_search_work();
         assert_eq!(app.editor_origin().unwrap().line_column(), (2, 19));
     }
 
@@ -645,7 +647,7 @@ mod tests {
             app.cancel_search();
             app.folded.insert(0);
             app.reflow(54, 30);
-            app.reveal_line_matches("secret needle");
+            app.reveal_line_matches("secret needle", &crate::worker::WorkerPermit::for_test());
             assert_eq!(
                 app.full_plain_lines
                     .iter()

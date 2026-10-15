@@ -540,6 +540,17 @@ impl App {
     }
 
     pub(in crate::tui) fn reflow(&mut self, width: usize, height: usize) {
+        self.reflow_with_projection(width, height, None);
+    }
+
+    /// Reuse only a fully indexed, producer-proved worker projection. Geometry
+    /// and window bookkeeping still pass through the ordinary reflow path.
+    pub(super) fn reflow_with_projection(
+        &mut self,
+        width: usize,
+        height: usize,
+        prepared: Option<RenderOutput>,
+    ) {
         let hovered = self.capture_link_hover();
         let precise_point = self.source_point().cloned();
         if let Some(point) = precise_point.as_ref() {
@@ -592,64 +603,75 @@ impl App {
         self.width = width;
         self.height = height;
         self.theme_generation = faces::generation();
-        self.renderer.set_conversion_facts(
-            self.buffer.prepared_document().conversion_facts(),
-            self.source_byte_base,
-        );
-        self.renderer.render(
-            &crate::render::RenderInput {
-                source: &self.source,
-                width: render_width,
-                color: true,
-                folded: &self.folded,
-                show_drawers: self.show_drawers,
-                highlight_source_blocks: false,
-                layout: self.paragraph_layout,
-                literals: self.literals.view(0..self.source.len()),
-                todo: Some(self.buffer.prepared_document().todo_keywords()),
-            },
-            &mut self.view,
-        );
-        self.view
-            .bind_positions(self.buffer.prepared_document(), self.source_byte_base);
-        self.fallback_unreported = self
-            .view
-            .fallback
-            .is_some_and(|refused| refused.offset.is_some());
-        if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
-            prepend_org_title_row(&mut self.view, &row);
+        if let Some(prepared) = prepared {
+            self.view = prepared;
+            self.fallback_unreported = self
+                .view
+                .fallback
+                .is_some_and(|refused| refused.offset.is_some());
+            self.highlighted_code = self.view.code_blocks.iter().map(|_| None).collect();
+            self.prefetch_top = usize::MAX;
+            self.prefetch_cursor = 0;
+        } else {
+            self.renderer.set_conversion_facts(
+                self.buffer.prepared_document().conversion_facts(),
+                self.source_byte_base,
+            );
+            self.renderer.render(
+                &crate::render::RenderInput {
+                    source: &self.source,
+                    width: render_width,
+                    color: true,
+                    folded: &self.folded,
+                    show_drawers: self.show_drawers,
+                    highlight_source_blocks: false,
+                    layout: self.paragraph_layout,
+                    literals: self.literals.view(0..self.source.len()),
+                    todo: Some(self.buffer.prepared_document().todo_keywords()),
+                },
+                &mut self.view,
+            );
+            self.view
+                .bind_positions(self.buffer.prepared_document(), self.source_byte_base);
+            self.fallback_unreported = self
+                .view
+                .fallback
+                .is_some_and(|refused| refused.offset.is_some());
+            if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
+                prepend_org_title_row(&mut self.view, &row);
+            }
+            // A block highlighted before keeps its rows when only its place
+            // changed (a fold elsewhere, or of another block): same bytes,
+            // width and faces. Both lists are in source order.
+            let mut previous = std::mem::take(&mut self.highlighted_code)
+                .into_iter()
+                .flatten()
+                .filter(|_| same_theme)
+                .peekable();
+            self.highlighted_code = self
+                .view
+                .code_blocks
+                .iter()
+                .map(|span| {
+                    while previous
+                        .next_if(|cache| cache.start_byte() < span.start_byte())
+                        .is_some()
+                    {}
+                    previous
+                        .next_if(|cache| cache.start_byte() == span.start_byte())
+                        .and_then(|cache| cache.moved(*span, render_width))
+                })
+                .collect();
+            self.prefetch_top = usize::MAX;
+            self.prefetch_cursor = 0;
+            self.view.index_rows();
+            self.view
+                .prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);
         }
-        // A block highlighted before keeps its rows when only its place
-        // changed (a fold elsewhere, or of another block): same bytes,
-        // width and faces. Both lists are in source order.
-        let mut previous = std::mem::take(&mut self.highlighted_code)
-            .into_iter()
-            .flatten()
-            .filter(|_| same_theme)
-            .peekable();
-        self.highlighted_code = self
-            .view
-            .code_blocks
-            .iter()
-            .map(|span| {
-                while previous
-                    .next_if(|cache| cache.start_byte() < span.start_byte())
-                    .is_some()
-                {}
-                previous
-                    .next_if(|cache| cache.start_byte() == span.start_byte())
-                    .and_then(|cache| cache.moved(*span, render_width))
-            })
-            .collect();
-        self.prefetch_top = usize::MAX;
-        self.prefetch_cursor = 0;
-        self.view.index_rows();
-        self.view
-            .prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);
         self.layout_matches = None;
         self.cursor = self.cursor.min(self.view.row_count().saturating_sub(1));
         if let Some(mode) = self.search().map(|s| s.mode) {
-            if mode == SearchMode::Lines {
+            if mode == SearchMode::Lines && crate::worker::WorkerPermit::current().is_some() {
                 let (start, end) = self.content_range();
                 let mut matches = Vec::new();
                 let origin = anchor_line
@@ -678,6 +700,8 @@ impl App {
                         &mut corpus,
                         origin_boundary,
                         crate::tui::search_ui::RebuildPurpose::ProjectionReplacement,
+                        &crate::worker::WorkerPermit::current()
+                            .expect("document projection search is worker-owned"),
                     )
                     .expect("document reflow cannot be cancelled");
                 matches.clear();
@@ -700,6 +724,8 @@ impl App {
                 search.matches = matches;
                 search.session = session;
                 search.line_anchor = origin;
+            } else if mode == SearchMode::Lines {
+                self.request_search_work();
             } else if let Some(item) = self.search().and_then(|s| s.matches.get(s.selected)) {
                 let offset = self.outline[*item].offset;
                 if let Some(heading) = self.view.headings.iter().find(|h| h.offset == offset) {

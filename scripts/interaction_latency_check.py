@@ -1,0 +1,458 @@
+#!/usr/bin/env python3
+"""Measure application traces and independent completed-frame PTY observations.
+
+Each group/width owns a fresh process. Dumps every --dump-every operations
+(default 10) retain current evidence; each chunk is checked before continuing,
+and cumulative reports are joined by EventId.
+Samples includes the first operation. Query and motion pairs measure both
+directions independently; --samples is the count per direction in those groups.
+Directory-query runs aa/a/ab/a once per sample; selection alternates two warm
+files, while traverse visits distinct previews. XD usable_listing is progressive
+feedback, not completed discovery. The application completed-visible boundary
+and query's final-count listing/preview observations are reported separately.
+No build is started. Requires the same optional pyte dependency as core_event_check.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter, defaultdict, deque
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import time
+
+from core_event_check import Viewer
+from interaction_stats_check import wait_dump
+
+GROUPS = ("source-motion", "source-edge", "xd-open", "directory-query", "directory-selection", "directory-traverse")
+DOWN, UP, BACK = b"\x1b[B", b"\x1b[A", b"\x7f"
+# Independent of sample count so exploratory and final runs use the same corpus.
+FILES_PER_PREFIX = 1200
+HARNESS_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
+
+class TimingViewer(Viewer):
+    """Timestamp raw frame receipt; pyte subsequently verifies its semantics."""
+    def __init__(self, *args, **kwargs):
+        self.received_bytes = 0
+        self.receipts = deque()
+        self.raw_tail = deque(maxlen=256)
+        self.last_frame_receipt_ns = 0
+        super().__init__(*args, **kwargs)
+
+    def _terminal_data(self, data: bytes) -> None:
+        received_at = time.perf_counter_ns()
+        self.received_bytes += len(data)
+        self.receipts.append((self.received_bytes, received_at))
+        self.raw_tail.append(data)
+
+    def _read_frame(self, deadline: float) -> bool:
+        read = super()._read_frame(deadline)
+        if read:
+            consumed = self.received_bytes - len(self.pending)
+            while self.receipts and self.receipts[0][0] < consumed:
+                self.receipts.popleft()
+            self.last_frame_receipt_ns = self.receipts[0][1]
+        return read
+
+
+def percentiles(values: list[float]) -> dict:
+    if not values:
+        return {"n": 0}
+    ordered = sorted(values)
+    return {"n": len(ordered), **{
+        key: ordered[max(0, math.ceil(len(ordered) * fraction) - 1)]
+        for key, fraction in [("p50", .5), ("p95", .95), ("p99", .99), ("max", 1)]}}
+
+
+def fixture(root: Path) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    for prefix, marker in [("aa", "A"), ("ab", "B")]:
+        for index in range(FILES_PER_PREFIX):
+            (root / f"{prefix}_{index:04}.org").write_text(
+                f"* Fixture {marker}{index:04}\nBODY_{marker}{index:04}\n", encoding="utf-8")
+    source = root / "zz_source.py"
+    source.write_text("".join(f'v_{index:06} = "STEP_{index:06}"\n'
+                              for index in range(2400))
+                      + 'long_identifier_' + 'x' * 300 + ' = 1\n', encoding="utf-8")
+    return source
+
+
+def drain_until(view: Viewer, deadline: float) -> None:
+    while time.monotonic() < deadline:
+        if not view._read_frame(deadline):
+            break
+
+
+def body(view: Viewer) -> tuple:
+    return (view.screen.cursor.x, view.screen.cursor.y, tuple(view.rows()[1:-2]))
+
+
+def query_visible(text: str, query: str) -> bool:
+    return re.search(r"Search:\s*" + re.escape(query) + r"(?:\s|$)", text) is not None
+
+
+def listing(text: str, query: str, count: int) -> bool:
+    return (query_visible(text, query) and re.search(rf"\b{count} matches\b", text) is not None
+            and "Limited scan" not in text and "limited scan" not in text)
+
+
+def selected(view: Viewer, name: str) -> bool:
+    for row, line in enumerate(view.rows()):
+        at = line.find(name)
+        if at >= 0 and view.screen.buffer[row][at].bg != "default":
+            return True
+    return False
+
+
+def manifest(corpus: Path, source: Path, owned: bool) -> dict:
+    paths = sorted(corpus.iterdir()) if owned else [source]
+    entries = [{"path": str(path.relative_to(corpus)),
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+               for path in paths if path.is_file()]
+    return {"scope": "complete deterministic corpus" if owned else "source only; project listing is external",
+            "files": entries,
+            "sha256": hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()}
+
+
+def observe(view: Viewer, data: bytes, conditions: dict, pace_ms: float) -> dict:
+    sent = time.perf_counter_ns()
+    initial_frames = view.frames
+    view.send(data)
+    observed = {}
+    deadline = time.monotonic() + 10
+    while len(observed) < len(conditions) and time.monotonic() < deadline:
+        if not view._read_frame(deadline):
+            break
+        verified = time.perf_counter_ns()
+        at = view.last_frame_receipt_ns
+        if at < sent:
+            continue
+        text = view.text()
+        for name, predicate in conditions.items():
+            if name not in observed and predicate(text):
+                observed[name] = (at - sent) / 1e6
+    result = {"sent_ns": sent, "pty_ms": observed, "frames": view.frames - initial_frames,
+              "last_semantic_decode_overhead_ms": (verified - at) / 1e6 if observed else None}
+    missing = sorted(set(conditions) - set(observed))
+    if missing:
+        result["missing_observations"] = missing
+    # Fixed minimum inter-input spacing; no latency sample is discarded here.
+    drain_until(view, sent / 1e9 + pace_ms / 1000)
+    return result
+
+
+def union(intervals: list[tuple[int, int]]) -> int:
+    total = 0
+    end = None
+    for left, right in sorted(intervals):
+        if right < left:
+            continue
+        total += max(0, right - max(left, end if end is not None else left))
+        end = max(right, end if end is not None else right)
+    return total
+
+
+def command_name(record: dict) -> str:
+    local = ((record["mode"] + "-") if record["mode"] else "") + record["name"]
+    return "/".join([*record["namespace"], local])
+
+
+def analyze(reports: list[dict], watermark: int, accepted: set[str]) -> dict:
+    records, samples = {}, {}
+    for report in reports:
+        for record in report["trace"]["records"]:
+            records[json.dumps(record, sort_keys=True)] = record
+        for sample in report["recent_samples"]:
+            if sample["event_id"] is not None:
+                samples[sample["event_id"]] = sample
+    by_event = defaultdict(list)
+    for record in records.values():
+        by_event[record["event_id"]].append(record)
+    commands = {}
+    for event, event_records in by_event.items():
+        for record in event_records:
+            if record["type"] == "command":
+                commands[event] = command_name(record)
+    groups = defaultdict(list)
+    evidence = []
+    for event in sorted(commands):
+        command = commands[event]
+        if event <= watermark or command not in accepted:
+            continue
+        sample = samples.get(event)
+        if sample is None:
+            groups[command].append({"event_id": event, "outcome": "missing_completion"})
+            continue
+        groups[command].append(sample)
+        event_records = by_event[event]
+        root_end = next((record for record in event_records if record["type"] == "event_ended"), None)
+        phases = defaultdict(list)
+        tasks = []
+        task_names = {int(record["span_id"], 16): record["value"] for record in event_records
+                      if record["type"] == "attribute" and record["key"] == "ov.task.name"}
+        for record in event_records:
+            if record["type"] == "span":
+                left, right = record["start_ns"], record["end_ns"]
+                if root_end:
+                    left, right = max(left, root_end["start_ns"]), min(right, root_end["end_ns"])
+                if right >= left:
+                    phases[record["phase"]].append((left, right))
+                if record["phase"] == "WorkerTask":
+                    tasks.append({"name": task_names.get(record["span_id"], "unlabeled"),
+                                  "retained_total_ms": (record["end_ns"] - record["start_ns"]) / 1e6,
+                                  "within_interaction_ms": max(0, right - left) / 1e6})
+        presentations = {(record["frame"], record["serial"]): record
+                         for record in event_records if record["type"] == "presentation"}
+        evidence.append({"event_id": event, "command": command,
+                         "outcome": sample["outcome"], "elapsed_ms": sample["outcome_elapsed_us"] / 1000,
+                         "first_response_ms": None if sample["first_response_us"] is None else sample["first_response_us"] / 1000,
+                         "phases_ms": {name: union(intervals) / 1e6 for name, intervals in phases.items()},
+                         "worker_tasks": tasks,
+                         "presentations": len(presentations),
+                         "changed_presentations": sum(record["changed"] for record in presentations.values()),
+                         "has_root_end": root_end is not None})
+    summary = {}
+    for command, values in groups.items():
+        command_evidence = [event for event in evidence if event["command"] == command]
+        completed = [value["completed_result_us"] / 1000 for value in values
+                     if value.get("outcome") == "presented"]
+        feedback = [value["first_response_us"] / 1000 for value in values
+                    if value.get("first_response_us") is not None]
+        summary[command] = {"outcomes": dict(Counter(value["outcome"] for value in values)),
+                            "completed_visible_ms": percentiles(completed),
+                            "actionable_feedback_ms": percentiles(feedback),
+                            "phase_union_ms": {phase: {**percentiles([
+                                event["phases_ms"][phase] for event in command_evidence
+                                if phase in event["phases_ms"]]),
+                                "without_retained_phase": sum(phase not in event["phases_ms"]
+                                                              for event in command_evidence)}
+                                for phase in sorted({phase for event in command_evidence
+                                                     for phase in event["phases_ms"]})},
+                            "first_operation": values[0] if values else None}
+    return {"commands": summary, "events": evidence,
+            "slowest": sorted(evidence, key=lambda value: value["elapsed_ms"], reverse=True)[:10],
+            "transport_dropped_max": max(report["trace"]["transport_records_dropped"] for report in reports),
+            "retained_records_evicted_max": max(report["trace"]["old_records_evicted"] for report in reports)}
+
+
+def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture: bool) -> dict:
+    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    root = args.outputdir / f"{group}-{width}"
+    root.mkdir(parents=True, exist_ok=True)
+    state = root / "state"
+    reports, files, operations = [], set(), []
+    accepted = {"core/next-line", "core/previous-line"} if group.startswith("source-") else {
+        "xd-open": {"core/directory-mode"},
+        "directory-query": {"core/directory-search-self-insert", "core/minibuffer-delete-backward-char"},
+        "directory-selection": {"core/menu-next", "core/menu-previous"},
+        "directory-traverse": {"core/menu-next"},
+    }[group]
+    def dump(view):
+        view.execute("interaction-stats-dump")
+        path, report = wait_dump(view, state, files)
+        files.add(path)
+        view.wait_text("Saved interaction statistics", timeout=10)
+        drain_until(view, time.monotonic() + .02)
+        reports.append(report)
+        return report
+    with TimingViewer(args.binary, [source], width, root, arguments=["--no-fps-wait", str(source)],
+                cwd=corpus, extra_env={"XDG_STATE_HOME": str(state)}) as view:
+        view.wait_for(lambda text: view.frames > 0 and source.name in text
+                      and any(row.strip() for row in view.rows()[1:-2])
+                      and "Loading source" not in text,
+                      "source filename and initial body publication", timeout=20)
+        drain_until(view, time.monotonic() + .15)
+        initial_directory = None
+        if group.startswith("directory-"):
+            initial_directory = observe(view, b"xd", {
+                "first_response": lambda text: "Search:" in text,
+                **({"usable_listing": lambda text: "aa_0000.org" in text} if owned_fixture else {}),
+            }, args.pace_ms)
+            if owned_fixture:
+                observe(view, b"a", {"listing": lambda text: listing(text, "a", FILES_PER_PREFIX * 2),
+                                     "preview": lambda text: "BODY_A0000" in text}, args.pace_ms)
+        if group == "source-edge":
+            for _ in range(45):
+                previous = body(view)
+                observe(view, DOWN, {"point": lambda _text, previous=previous: body(view) != previous}, 0)
+        first_report = dump(view)
+        watermark = max(record["event_id"] for record in first_report["trace"]["records"])
+        chunk_watermark = watermark
+        since_dump = 0
+        def validate_chunk(report, expected):
+            nonlocal chunk_watermark
+            analysis = analyze([report], chunk_watermark, accepted)
+            matched = sum(sum(value["outcomes"].values()) for value in analysis["commands"].values())
+            validity = {"expected_command_roots": expected, "matched_command_roots": matched,
+                        "missing_root_evidence": sum(not event["has_root_end"] for event in analysis["events"]),
+                        "missing_completions": sum(value["outcomes"].get("missing_completion", 0)
+                                                   for value in analysis["commands"].values()),
+                        "transport_loss": analysis["transport_dropped_max"]}
+            if (matched != expected or validity["missing_root_evidence"]
+                    or validity["missing_completions"] or validity["transport_loss"]):
+                validity["valid"] = False
+                failure = {"group": group, "width": width, "validity": validity,
+                           "reason": "Current chunk evidence incomplete; workload aborted immediately.",
+                           "operations": operations, "chunk_watermark": chunk_watermark,
+                           "dump_every": args.dump_every, "harness_sha256": HARNESS_SHA256,
+                           "fixture_manifest": args.fixture_manifest,
+                           **analyze(reports[1:], watermark, accepted)}
+                (root / "summary.json").write_text(json.dumps(failure, indent=2))
+                (root / "failure-screen.txt").write_text(view.text())
+                (root / "failure-output.raw").write_bytes(b"".join(view.raw_tail))
+                raise AssertionError(f"Incomplete chunk evidence: {root / 'summary.json'}: {validity}")
+            chunk_watermark = max(record["event_id"] for record in report["trace"]["records"])
+        for cycle in range(args.samples):
+            if group == "xd-open":
+                steps = [(b"xd", "open", {"first_response": lambda text: "Search:" in text,
+                          **({"usable_listing": lambda text: "aa_0000.org" in text} if owned_fixture else {})})]
+            elif group == "directory-query":
+                steps = [(b"a", "insert-aa", {"first_response": lambda text: query_visible(text, "aa"),
+                          "listing": lambda text: listing(text, "aa", FILES_PER_PREFIX),
+                          "preview": lambda text: "BODY_A0000" in text}),
+                         (BACK, "delete-aa", {"first_response": lambda text: query_visible(text, "a"),
+                          "listing": lambda text: listing(text, "a", FILES_PER_PREFIX * 2)}),
+                         (b"b", "insert-ab", {"first_response": lambda text: query_visible(text, "ab"),
+                          "listing": lambda text: listing(text, "ab", FILES_PER_PREFIX),
+                          "preview": lambda text: "BODY_B0000" in text}),
+                         (BACK, "delete-ab", {"first_response": lambda text: query_visible(text, "a"),
+                          "listing": lambda text: listing(text, "a", FILES_PER_PREFIX * 2)})]
+                if cycle == 0:
+                    del steps[0][2]["preview"]  # Initial query already selected this file.
+            elif group == "directory-selection":
+                steps = [(DOWN, "next", {"selection": lambda _text: selected(view, "aa_0001.org"),
+                          "preview": lambda text: "BODY_A0001" in text}),
+                         (UP, "previous", {"selection": lambda _text: selected(view, "aa_0000.org"),
+                          "preview": lambda text: "BODY_A0000" in text})]
+            elif group == "directory-traverse":
+                name, marker = f"aa_{cycle + 1:04}.org", f"BODY_A{cycle + 1:04}"
+                steps = [(DOWN, "next-distinct", {
+                    "selection": lambda _text, name=name: selected(view, name),
+                    "preview": lambda text, marker=marker: marker in text})]
+            else:
+                steps = [(DOWN, "down", {}), (UP, "up", {})] if group == "source-motion" else [(DOWN, "edge", {})]
+            for data, case, conditions in steps:
+                previous = body(view)
+                if group.startswith("source-"):
+                    conditions = {"point": lambda _text, previous=previous: body(view) != previous}
+                result = observe(view, data, conditions, args.pace_ms)
+                result.update({"cycle": cycle, "case": case})
+                if group == "directory-query":
+                    result["preview_policy"] = ("preserved selection; no preview replacement requested"
+                        if case.startswith("delete") else
+                        "replacement, except first aa narrows around the already selected file")
+                operations.append(result)
+                since_dump += 1
+                if result.get("missing_observations"):
+                    (root / "failure-screen.txt").write_text(view.text())
+                    (root / "failure-output.raw").write_bytes(b"".join(view.raw_tail) + bytes(view.pending))
+                    failure = {"group": group, "width": width, "operations": operations,
+                               "harness_sha256": HARNESS_SHA256,
+                               "fixture_manifest_sha256": args.fixture_manifest["sha256"],
+                               "watermark": watermark, "accepted_commands": sorted(accepted),
+                               "intervention": "Measurement stopped; C-g sent after the failed observation timeout, then a diagnostic dump requested."}
+                    view.send(b"\x07")
+                    drain_until(view, time.monotonic() + .1)
+                    try:
+                        failure["diagnostic_trace"] = dump(view)
+                        failure["partial_analysis"] = analyze(reports[1:], watermark, accepted)
+                    except (AssertionError, OSError) as error:
+                        failure["diagnostic_dump_error"] = str(error)
+                    (root / "failure.json").write_text(json.dumps(failure, indent=2))
+                    raise AssertionError(f"{group}/{width}/{cycle}: {result}")
+                if group == "xd-open":
+                    observe(view, b"\x07", {"return": lambda text: source.name in text and "Search:" not in text}, args.pace_ms)
+                if since_dump >= args.dump_every:
+                    validate_chunk(dump(view), since_dump)
+                    since_dump = 0
+        if since_dump:
+            validate_chunk(dump(view), since_dump)
+        (root / "final-screen.txt").write_text(view.text())
+    analysis = analyze(reports[1:], watermark, accepted)
+    observer = {}
+    for case in sorted({operation["case"] for operation in operations}):
+        relevant = [operation for operation in operations if operation["case"] == case]
+        observer[case] = {name: percentiles([operation["pty_ms"][name] for operation in relevant
+                                          if name in operation["pty_ms"]])
+                          for name in sorted({name for operation in relevant for name in operation["pty_ms"]})}
+    result = {"group": group, "width": width, "samples_per_case": args.samples,
+              "source": str(source), "corpus": str(corpus), "binary": str(args.binary),
+              "binary_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
+              "harness_sha256": HARNESS_SHA256,
+              "harness_sha256_after": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              "fixture_manifest": args.fixture_manifest,
+              "source_sha256": source_hash,
+              "source_sha256_after": hashlib.sha256(source.read_bytes()).hexdigest(),
+              "no_fps_wait": True, "pace_ms": args.pace_ms, "dump_every": args.dump_every,
+              "initial_directory": initial_directory,
+              "trace_selection": {"accepted_commands": sorted(accepted),
+                  "excluded_protocol": "Predeclared: startup, M-x dump, xd prefix, C-g return, and directory setup query are not measured command roots.",
+                  "initial_directory_trace": analyze([first_report], 0, {"core/directory-mode"}) if initial_directory else None},
+              "external_observer_ms": observer, "operations": operations, **analysis}
+    result["validity"] = {
+        "measured_operations": len(operations),
+        "matched_command_roots": sum(sum(value["outcomes"].values()) for value in analysis["commands"].values()),
+        "missing_root_evidence": sum(not event["has_root_end"] for event in analysis["events"]),
+        "transport_loss": analysis["transport_dropped_max"],
+        "source_unchanged": result["source_sha256"] == result["source_sha256_after"],
+        "harness_unchanged": result["harness_sha256"] == result["harness_sha256_after"],
+    }
+    result["validity"]["valid"] = (
+        result["validity"]["matched_command_roots"] == len(operations)
+        and result["validity"]["missing_root_evidence"] == 0
+        and result["validity"]["transport_loss"] == 0
+        and result["validity"]["source_unchanged"]
+        and result["validity"]["harness_unchanged"]
+        and all("missing_completion" not in value["outcomes"] for value in analysis["commands"].values()))
+    (root / "summary.json").write_text(json.dumps(result, indent=2))
+    print(json.dumps({key: result[key] for key in ("group", "width", "commands", "external_observer_ms")}), flush=True)
+    if not result["validity"]["valid"]:
+        raise AssertionError(f"Incomplete measurement evidence: {root / 'summary.json'}: {result['validity']}")
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--group", choices=GROUPS, action="append")
+    parser.add_argument("--samples", type=int, default=200)
+    parser.add_argument("--width", type=int, action="append")
+    parser.add_argument("--outputdir", type=Path, default=Path.home() / ".cache/org-view/latency" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+    parser.add_argument("--source", type=Path)
+    parser.add_argument("--root", type=Path, help="Existing source/project root; custom roots support source and xd-open groups.")
+    parser.add_argument("--pace-ms", type=float, default=50)
+    parser.add_argument("--dump-every", type=int, default=10,
+                        help="Validate and dump each bounded chunk (default: 10 operations).")
+    args = parser.parse_args()
+    if args.samples < 1 or args.pace_ms < 0:
+        parser.error("samples must be positive and pace-ms nonnegative")
+    if not 1 <= args.dump_every <= 50:
+        parser.error("dump-every must be between 1 and 50")
+    args.binary = args.binary.resolve()
+    args.outputdir = args.outputdir.resolve()
+    args.outputdir.mkdir(parents=True, exist_ok=True)
+    groups = args.group or list(GROUPS)
+    if "directory-traverse" in groups and args.samples >= FILES_PER_PREFIX:
+        parser.error(f"directory-traverse supports at most {FILES_PER_PREFIX - 1} samples in the fixed corpus")
+    if "source-edge" in groups and args.source is None and args.samples > 2300:
+        parser.error("source-edge exceeds the fixed source corpus; use at most 2300 samples")
+    if args.root and not args.source:
+        parser.error("--root requires --source; existing project roots are never populated with fixtures")
+    owned = args.root is None and args.source is None
+    if not owned and any(group.startswith("directory-") for group in groups):
+        parser.error("directory-query/selection require the deterministic default corpus; select source groups or xd-open with custom paths")
+    corpus = args.root.resolve() if args.root else (args.source.resolve().parent if args.source else args.outputdir / "corpus")
+    source = args.source.resolve() if args.source else fixture(corpus)
+    args.fixture_manifest = manifest(corpus, source, owned)
+    results = [run(args, group, width, source, corpus, owned)
+               for group in groups for width in args.width or [100, 54]]
+    (args.outputdir / "summary.json").write_text(json.dumps(results, indent=2))
+
+
+if __name__ == "__main__":
+    main()

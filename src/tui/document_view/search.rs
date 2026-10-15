@@ -9,7 +9,7 @@ use crate::tui::{
 };
 use crossterm::event::KeyEvent;
 
-pub(super) struct DocumentSearchRows<'a> {
+pub(in crate::tui) struct DocumentSearchRows<'a> {
     pub(super) view: &'a crate::render::RenderOutput,
     pub(super) document: &'a crate::document::OutlineDocument,
     pub(super) base: usize,
@@ -17,7 +17,7 @@ pub(super) struct DocumentSearchRows<'a> {
     pub(super) permit: Option<&'a crate::worker::WorkerPermit>,
 }
 
-pub(super) struct DocumentSearchProducer<'a> {
+pub(in crate::tui) struct DocumentSearchProducer<'a> {
     view: &'a crate::render::RenderOutput,
     document: &'a crate::document::OutlineDocument,
     base: usize,
@@ -80,7 +80,11 @@ impl crate::tui::search_ui::SearchRows for DocumentSearchRows<'_> {
 impl App {
     /// Open the headings and elements that hide a line matching `query`;
     /// the matching source lines (local, one-based) in document order.
-    pub(in crate::tui) fn reveal_line_matches(&mut self, query: &str) -> Vec<usize> {
+    pub(in crate::tui) fn reveal_line_matches(
+        &mut self,
+        query: &str,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Vec<usize> {
         if query.is_empty() || self.folded.is_empty() {
             return Vec::new();
         }
@@ -119,6 +123,9 @@ impl App {
             }
         };
         for &row in candidates {
+            if permit.check().is_err() {
+                return Vec::new();
+            }
             let line = &self.full_plain_lines[row];
             while headings.peek().is_some_and(|heading| heading.row <= row) {
                 let heading = headings.next().unwrap();
@@ -333,7 +340,12 @@ impl App {
         if self.search().is_none() && self.tree_search().is_none() {
             return false;
         }
-        self.refresh_buffer_state();
+        if !self
+            .search()
+            .is_some_and(|search| search.mode == SearchMode::Lines)
+        {
+            self.refresh_buffer_state();
+        }
         if command == Some(C::SearchHeadings) {
             return false;
         }
@@ -371,7 +383,8 @@ impl App {
             search_ui::SearchKeyAction::Cancel => self.cancel_search(),
             search_ui::SearchKeyAction::Accept => {
                 self.land_search_stage();
-                self.refresh_buffer_state();
+                let displayed_folds = self.folded.clone();
+                let peer_layout_changed = self.synchronize_buffer_state();
                 if let Some(mut search) = self.take_search() {
                     let row = search
                         .session
@@ -403,10 +416,10 @@ impl App {
                         if let Some(line) = landing_line.filter(|line| *line > 0) {
                             self.reveal_line_ancestors(line, false);
                         }
-                        if self.folded != before {
+                        if self.folded != before || peer_layout_changed {
                             // Point retains the selected source boundary across
                             // the layout that removes other matches' reveals.
-                            self.reflow(self.width, self.height);
+                            self.prepare_search_fold_return(displayed_folds, landing_line);
                         }
                     }
                     self.push_mark_if_point_changed(search.origin_mark);
@@ -447,6 +460,14 @@ impl App {
     }
 
     pub(in crate::tui) fn refresh_search(&mut self) {
+        if self
+            .search()
+            .is_some_and(|search| search.mode == SearchMode::Lines)
+            && crate::worker::WorkerPermit::current().is_none()
+        {
+            self.request_search_work();
+            return;
+        }
         let Some(search) = self.search() else { return };
         let (mode, query, origin, direction) = (
             search.mode,
@@ -476,7 +497,11 @@ impl App {
             if superseded {
                 displayed = self.folded.clone();
             }
-            let matched_lines = self.reveal_line_matches(&query);
+            let matched_lines = self.reveal_line_matches(
+                &query,
+                &crate::worker::WorkerPermit::current()
+                    .expect("folded search preparation is worker-owned"),
+            );
             if self.folded != displayed {
                 if self.source.len() > STAGED_FOLD_BYTES {
                     // The new layout renders in the background; the
@@ -527,6 +552,14 @@ impl App {
     /// one from the search's anchor; unless `staged` (the layout that shows
     /// the match is still rendering), put point on it.
     pub(in crate::tui) fn select_search_match(&mut self, staged: bool) {
+        if self
+            .search()
+            .is_some_and(|search| search.mode == SearchMode::Lines)
+            && crate::worker::WorkerPermit::current().is_none()
+        {
+            self.request_search_work();
+            return;
+        }
         let Some(search) = self.search() else { return };
         let (mode, query, origin, direction) = (
             search.mode,
@@ -573,6 +606,8 @@ impl App {
                     &mut corpus,
                     point,
                     crate::tui::search_ui::RebuildPurpose::QueryEdit,
+                    &crate::worker::WorkerPermit::current()
+                        .expect("document search preparation is worker-owned"),
                 )
                 .expect("UI search cannot be cancelled");
             matches.clear();
@@ -825,7 +860,7 @@ impl App {
         }
     }
 
-    fn undo_search_folds(&mut self) {
+    pub(super) fn undo_search_folds(&mut self) {
         let mut undo = self.search_mut().map(|s| std::mem::take(&mut s.fold_undo));
         if let Some(undo) = &mut undo {
             undo.undo(&mut self.folded, self.source_byte_base);
@@ -833,7 +868,11 @@ impl App {
     }
 
     pub(in crate::tui) fn cancel_search(&mut self) {
-        self.refresh_buffer_state();
+        if let Some(work) = self.search_work.as_mut() {
+            work.cancel();
+        }
+        let displayed_folds = self.folded.clone();
+        let peer_layout_changed = self.synchronize_buffer_state();
         if let Some(mut search) = self.take_search() {
             let disposition = search.session.finish(false);
             // The layout shown: the one a stage in flight started from.
@@ -846,8 +885,8 @@ impl App {
             search
                 .fold_undo
                 .undo(&mut self.folded, self.source_byte_base);
-            if self.folded != before {
-                self.reflow(self.width, self.height);
+            if self.folded != before || peer_layout_changed {
+                self.prepare_search_fold_return(displayed_folds, None);
             }
             self.set_point_row(search.origin);
             if let Some(mark) = &search.origin_mark {
@@ -859,6 +898,15 @@ impl App {
                 self.point = Some(position);
             }
             self.top = search.origin_top;
+        }
+    }
+
+    fn prepare_search_fold_return(&mut self, before: Folds, landing: Option<usize>) {
+        if crate::worker::WorkerPermit::current().is_some() {
+            self.reflow(self.width, self.height);
+        } else {
+            let proposed = std::mem::replace(&mut self.folded, before);
+            self.stage_start = Some(self.plan_stage((self.show_drawers, proposed, landing), false));
         }
     }
 
@@ -886,6 +934,7 @@ impl App {
 
     /// Starts a search in the contents, or with `None` ends one.
     pub(in crate::tui) fn set_search(&mut self, search: Option<Search>) {
+        self.search_work_generation = self.search_work_generation.wrapping_add(1);
         match search {
             Some(search) => {
                 debug_assert!(matches!(
@@ -903,6 +952,7 @@ impl App {
     }
 
     pub(in crate::tui) fn take_search(&mut self) -> Option<Search> {
+        self.search_work_generation = self.search_work_generation.wrapping_add(1);
         match std::mem::replace(&mut self.mode, ViewMode::Contents) {
             ViewMode::Search(search) => Some(search),
             other => {

@@ -1102,6 +1102,11 @@ uses the `isearch` face; other matches use `lazy-highlight`. The prompt counts
 matches (`2/7`), and tree search counts rows. A query with no positive matches,
 such as `!tree`, has one stop at the start of each matching line.
 
+Text-search matching and folded-content preparation run in the background.
+Typing and cancellation remain available while results are pending. The match
+count clears until results for the current query are ready; result-dependent
+commands wait for that query, and a newer edit cancels their stale intent.
+
 Result line-number colors stay relative to the point where the search began.
 In forward search, earlier source lines use `search-wrapped-line-number`; in
 reverse search, later lines use it. Other lines use `search-line-number`.
@@ -1138,6 +1143,12 @@ as well as paths below it, including in `ov pick`. Nested paths such as
 Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
 The starting directory is selected initially, with a blank preview and the tree
 using the full window body. Moving to a child enables the normal preview pane.
+
+For an opt-in startup experiment, launch with `OV_DIRECTORY_PREFETCH=1 ov FILE`.
+After the first painted frame, it prepares one directory listing in the background.
+Opening directory mode still rescans under the current ignore rules before reusing
+unchanged preparation. Changed facts, unsupported targets, or an unfinished
+preparation use the normal opening path. The experiment defaults to off.
 Directory navigation has no header line. Its preview has no header, modeline or
 echo area. On wide screens a faint closed border encloses the preview beside
 the tree. If that pane has fewer than twelve rows, it instead uses every row

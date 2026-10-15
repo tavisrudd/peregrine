@@ -239,6 +239,13 @@ pub(super) fn prove_occurrence(
     occurrence: SearchOccurrence,
 ) -> Option<(SnapshotPosition, SnapshotPosition)> {
     let producer = rows.producer(occurrence.row, true)?;
+    prove_text_occurrence(&producer, occurrence)
+}
+
+pub(super) fn prove_text_occurrence(
+    producer: &impl SearchTextProducer,
+    occurrence: SearchOccurrence,
+) -> Option<(SnapshotPosition, SnapshotPosition)> {
     if occurrence.start == occurrence.end {
         return producer
             .proved_row_start()
@@ -372,7 +379,9 @@ impl SearchSession {
         rows: &mut R,
         anchor: (usize, usize),
         purpose: RebuildPurpose,
+        permit: &crate::worker::WorkerPermit,
     ) -> Result<(), String> {
+        permit.check()?;
         let previous = (purpose == RebuildPurpose::QueryEdit)
             .then(|| {
                 self.occurrences
@@ -405,6 +414,7 @@ impl SearchSession {
             row_range.len()
         };
         for index in 0..row_count {
+            permit.check()?;
             rows.check()?;
             let row = if narrowed {
                 self.candidate_rows[index]
@@ -420,6 +430,7 @@ impl SearchSession {
                 }
             }
         }
+        rows.check()?;
         std::mem::swap(&mut self.candidate_rows, &mut self.candidate_work);
         self.candidate_work.clear();
         self.candidate_query.clone_from(&self.query);

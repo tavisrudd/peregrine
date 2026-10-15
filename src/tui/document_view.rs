@@ -14,6 +14,7 @@ mod projection;
 pub(in crate::tui) mod reload;
 mod search;
 pub(in crate::tui) mod search_transfer;
+mod search_worker;
 mod shared;
 pub(in crate::tui) mod viewport_preview;
 use interpretation::DocumentInterpretation;
@@ -150,6 +151,8 @@ pub(super) struct App {
     /// Set while the stage in flight (`pending_view`) carries the fold state
     /// of a line search; see [`App::refresh_search`].
     pub(super) search_stage: Option<SearchStage>,
+    pub(super) search_work_generation: u64,
+    pub(super) search_work: Option<Box<super::search_worker::SearchWork<search_worker::Source>>>,
     /// A search key's fold change for the loop to stage in the background
     /// once no input waits ([`run_search_stage`]).
     pub(super) stage_start: Option<StagePlan>,
@@ -299,6 +302,44 @@ impl App {
         show_drawers: bool,
         folded: Folds,
     ) -> Self {
+        let mut app =
+            Self::literal_shell(document, runtime, path, width, height, show_drawers, folded);
+        app.reflow(width, height);
+        app.start_below_leading_rows();
+        app
+    }
+
+    /// Worker preparation fills the final projection after calculating folds.
+    pub(super) fn prepare_literal_shell(
+        document: OutlineDocument,
+        runtime: crate::mode::runtime::Runtime,
+        path: &Path,
+        size: (usize, usize),
+        show_drawers: bool,
+        folded: Folds,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Self, String> {
+        permit.check()?;
+        Ok(Self::literal_shell(
+            document,
+            runtime,
+            path,
+            size.0,
+            size.1,
+            show_drawers,
+            folded,
+        ))
+    }
+
+    fn literal_shell(
+        document: OutlineDocument,
+        runtime: crate::mode::runtime::Runtime,
+        path: &Path,
+        width: usize,
+        height: usize,
+        show_drawers: bool,
+        folded: Folds,
+    ) -> Self {
         let range = document.canonical_range();
         let outline = prepared_outline_items(&document, range.clone(), show_drawers, true);
         let source = document.text_view();
@@ -312,7 +353,7 @@ impl App {
                 .text()
                 .is_ok_and(|text| survey.enabled_on_open(text))
         });
-        let mut app = Self {
+        Self {
             source_layout: super::line_wrap::Defaults::default(),
             entries: None,
             link_preview: None,
@@ -387,6 +428,8 @@ impl App {
             viewport_preview: None,
             pending_view: None,
             search_stage: None,
+            search_work: None,
+            search_work_generation: 0,
             stage_start: None,
             stage_drop: false,
             #[cfg(test)]
@@ -401,10 +444,7 @@ impl App {
             prefetch_direction: 1,
             prefetch_cursor: 0,
             survey_lighter: Default::default(),
-        };
-        app.reflow(width, height);
-        app.start_below_leading_rows();
-        app
+        }
     }
 
     /// A new window's point starts on the first row that has source

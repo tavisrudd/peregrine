@@ -5,6 +5,7 @@ mod interpretation;
 mod line_layout;
 mod projection;
 pub(in crate::tui) mod reload;
+mod search_work;
 mod service;
 mod visibility;
 use service::SourceDemand;
@@ -29,7 +30,7 @@ use super::search_ui::{
 pub(super) use super::search_ui::{edit_query, QueryEdit};
 use super::window::{FrameLayout, MouseTarget};
 use super::{
-    char_to_byte, first_visible_match, search_line_in_bytes, CurrentLine, CurrentLineHighlight,
+    first_visible_match, search_line_in_bytes, CurrentLine, CurrentLineHighlight,
     CurrentLineOptions, FileLink, FileMark, LineContext, LinkHit, Orderless, SEARCH_PROMPT_STYLE,
 };
 use crate::mode::{mode_for, MajorMode};
@@ -127,14 +128,22 @@ impl VisibleLines {
     }
 
     fn project(&mut self, lines: &[buffer::LiteralLine]) {
+        self.project_with(lines.len(), |line| lines[line - 1].rows.len());
+    }
+
+    fn project_counts(&mut self, counts: &[usize]) {
+        self.project_with(counts.len(), |line| counts[line - 1]);
+    }
+
+    fn project_with(&mut self, count: usize, rows: impl Fn(usize) -> usize) {
         self.projected.clear();
         self.first_rows.clear();
-        self.first_rows.resize(lines.len() + 1, None);
+        self.first_rows.resize(count + 1, None);
         for span in &self.spans {
             for line in span.start..=span.end {
                 self.first_rows[line] = Some(self.projected.len());
                 self.projected
-                    .extend((0..lines[line - 1].rows.len()).map(|part| (line, part)));
+                    .extend((0..rows(line)).map(|part| (line, part)));
             }
         }
         self.len = self.projected.len();
@@ -733,11 +742,11 @@ struct Request {
     /// the worker's queue.
     chunks: Vec<usize>,
     /// Exact row offsets per chunk for a viewport-only request. None uses
-    /// complete chunks and permits the normal background pass.
+    /// complete chunks; full_pass independently enables speculative warmup.
     visible: Option<Vec<Vec<usize>>>,
     full_pass: bool,
-    /// The syntax colours to highlight them in. A change starts the full
-    /// pass again in the new colours.
+    /// The syntax colours to highlight them in. A change restyles requested
+    /// rows and restarts an enabled full pass in the new colours.
     syntax_theme: Option<SyntaxTheme>,
 }
 
@@ -764,6 +773,15 @@ fn full_cache_eligible(mode: &'static MajorMode, bytes: usize, lines: usize) -> 
     mode.highlight().full_pass() && bytes <= 512 * 1024 && lines > CHUNK
 }
 
+/// Window demand separates precise previews, bounded prefetch, and speculative
+/// whole-file cache warmup without changing visible-readiness requirements.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HighlightDemand {
+    Visible,
+    Nearby,
+    FullCache,
+}
+
 /// What the highlight worker needs to know about one file.
 #[derive(Clone)]
 struct WorkerSetup {
@@ -774,7 +792,7 @@ struct WorkerSetup {
     total: usize,
     delta_rows: Option<Arc<Vec<String>>>,
     full_eligible: bool,
-    viewport_only: bool,
+    demand: HighlightDemand,
     typed_eligible: bool,
     /// The mode supplies text facts; this worker owns their preparation and
     /// the single syntax parser/checkpoint lifetime.
@@ -815,6 +833,30 @@ fn highlight_worker(
     requests: mpsc::Receiver<Request>,
     results: mpsc::Sender<HighlightResult>,
 ) {
+    highlight_worker_notifying(setup, requests, results, crate::wake::request);
+}
+
+/// Requested rows and terminal readiness transitions wake their consumer only
+/// after publication. Background parsing keeps the existing quiet policy.
+fn publish_highlight_result<T>(
+    results: &mpsc::Sender<T>,
+    result: T,
+    requested: bool,
+    notify: &mut impl FnMut(),
+) -> bool {
+    crate::worker::publish_result(results, result, || {
+        if requested {
+            notify();
+        }
+    })
+}
+
+fn highlight_worker_notifying(
+    setup: WorkerSetup,
+    requests: mpsc::Receiver<Request>,
+    results: mpsc::Sender<HighlightResult>,
+    mut notify: impl FnMut(),
+) {
     let WorkerSetup {
         #[cfg(test)]
         parsed_lines,
@@ -823,7 +865,7 @@ fn highlight_worker(
         total,
         delta_rows,
         full_eligible,
-        mut viewport_only,
+        demand,
         typed_eligible,
         highlight,
         mut syntax_theme,
@@ -854,7 +896,7 @@ fn highlight_worker(
                     typed: None,
                     syntax_theme: request.syntax_theme,
                 };
-                if results.send(message).is_err() {
+                if !publish_highlight_result(&results, message, true, &mut notify) {
                     return;
                 }
             }
@@ -873,7 +915,8 @@ fn highlight_worker(
     let mut broken = highlighter.as_ref().err().cloned();
     let mut queue: Vec<HighlightWork> = Vec::new();
     // Next chunk the full pass emits; `chunk_count` once it has finished.
-    let mut pass_enabled = full_eligible && !viewport_only;
+    let mut viewport_only = demand == HighlightDemand::Visible;
+    let mut pass_enabled = full_eligible && demand == HighlightDemand::FullCache;
     let mut full_next = if pass_enabled { 0 } else { chunk_count };
     let mut full_reported = !pass_enabled;
     let mut regions_prepared = false;
@@ -945,17 +988,20 @@ fn highlight_worker(
                     typed: None,
                     syntax_theme,
                 };
-                if results.send(message).is_err() {
+                if !publish_highlight_result(&results, message, true, &mut notify) {
                     return;
                 }
             }
             if !full_reported {
                 full_reported = true;
-                let _ = results.send(HighlightResult::FullComplete(
-                    Err(error),
-                    syntax_theme,
-                    epoch,
-                ));
+                if !publish_highlight_result(
+                    &results,
+                    HighlightResult::FullComplete(Err(error), syntax_theme, epoch),
+                    true,
+                    &mut notify,
+                ) {
+                    return;
+                }
             }
             continue;
         };
@@ -1038,10 +1084,12 @@ fn highlight_worker(
                         Some(error) => Err(error.clone()),
                         None => Ok(()),
                     };
-                    if results
-                        .send(HighlightResult::FullComplete(result, syntax_theme, epoch))
-                        .is_err()
-                    {
+                    if !publish_highlight_result(
+                        &results,
+                        HighlightResult::FullComplete(result, syntax_theme, epoch),
+                        true,
+                        &mut notify,
+                    ) {
                         return;
                     }
                 }
@@ -1090,7 +1138,7 @@ fn highlight_worker(
                             typed: None,
                             syntax_theme,
                         };
-                        if results.send(message).is_err() {
+                        if !publish_highlight_result(&results, message, true, &mut notify) {
                             return;
                         }
                     }
@@ -1109,7 +1157,7 @@ fn highlight_worker(
                 }
             }
         };
-        if results.send(message).is_err() {
+        if !publish_highlight_result(&results, message, from_queue, &mut notify) {
             return;
         }
     }
@@ -1292,6 +1340,9 @@ pub(super) struct SourceView {
     visible: VisibleLines,
     literal_lines: Vec<buffer::LiteralLine>,
     search_projection_cache: Option<(usize, usize, buffer::LiteralLine)>,
+    projection_counts: Arc<Vec<usize>>,
+    search_generation: u64,
+    search_work: Option<Box<super::search_worker::SearchWork<search_work::Capture>>>,
     literal_styled: Vec<bool>,
     projection_width: usize,
     projection_wrapped: bool,
@@ -1409,6 +1460,10 @@ impl SourceView {
 
     /// Starts a search in the source, or with `None` ends one.
     fn set_search(&mut self, search: Option<SourceSearch>) {
+        if let Some(work) = self.search_work.as_mut() {
+            work.cancel();
+        }
+        self.search_generation = self.search_generation.wrapping_add(1);
         match search {
             Some(search) => {
                 debug_assert!(matches!(
@@ -1428,6 +1483,10 @@ impl SourceView {
     }
 
     fn take_search(&mut self) -> Option<SourceSearch> {
+        if let Some(work) = self.search_work.as_mut() {
+            work.cancel();
+        }
+        self.search_generation = self.search_generation.wrapping_add(1);
         self.search_projection_cache = None;
         match std::mem::replace(&mut self.mode, SourceMode::Source) {
             SourceMode::Search(search) => Some(search),
@@ -1490,6 +1549,9 @@ impl SourceView {
     pub(super) fn suspend_highlighting(&mut self) {
         self.literal_style_job = None;
         self.highlighting = false;
+        if self.worker_setup.demand == HighlightDemand::FullCache {
+            self.worker_setup.demand = HighlightDemand::Nearby;
+        }
         self.highlight_epoch = self.highlight_epoch.wrapping_add(1);
         // An empty viewport request cancels queued chunks and the idle full
         // pass at the next chunk boundary, then the worker blocks on recv.
@@ -1509,7 +1571,6 @@ impl SourceView {
     pub(super) fn resume_highlighting(&mut self) -> bool {
         if !self.highlighting {
             self.highlighting = true;
-            self.worker_setup.viewport_only = true;
             self.pending.clear();
             self.pending_visible.clear();
             self.request_visible();
@@ -1553,7 +1614,9 @@ impl SourceView {
         self.pending_visible.clear();
         self.results_backlog = false;
         self.fully_cached = false;
-        self.full_pending = self.highlighting && self.worker_setup.full_eligible;
+        self.full_pending = self.highlighting
+            && self.worker_setup.full_eligible
+            && self.worker_setup.demand == HighlightDemand::FullCache;
         self.request_visible();
         true
     }
@@ -1655,7 +1718,10 @@ impl SourceView {
                 }
             } else if self.results_backlog {
                 continue;
-            } else if self.projection_job.is_some() || self.literal_style_job.is_some() {
+            } else if self.projection_job.is_some()
+                || self.literal_style_job.is_some()
+                || self.search_work_pending()
+            {
                 // Projection and syntax have independent result channels.
                 // Waiting on the syntax service would miss a completed reflow.
                 thread::sleep(Duration::from_millis(1));
@@ -1860,7 +1926,11 @@ impl SourceView {
             total,
             delta_rows,
             full_eligible,
-            viewport_only: picker.is_some(),
+            demand: if picker.is_some() {
+                HighlightDemand::Visible
+            } else {
+                HighlightDemand::FullCache
+            },
             typed_eligible,
             highlight: major_mode.highlight(),
             syntax_theme: faces::settings().syntax_theme,
@@ -1951,15 +2021,21 @@ impl SourceView {
         let SourceWindowStart {
             buffer,
             point,
-            worker_setup,
+            mut worker_setup,
             request_tx,
             result_rx,
             notice,
             #[cfg(test)]
             worker_token,
         } = start;
+        // An attached ordinary window accepts its source independently of a
+        // peer's preview scope. A retained nearby policy remains bounded.
+        if picker.is_none() && worker_setup.demand == HighlightDemand::Visible {
+            worker_setup.demand = HighlightDemand::FullCache;
+        }
         let total = buffer.total;
         let full_eligible = worker_setup.full_eligible;
+        let full_pending = full_eligible && worker_setup.demand == HighlightDemand::FullCache;
         Self {
             frame_id: super::window::FrameId(0),
             window_id: super::window::WindowId::FIRST,
@@ -2008,7 +2084,7 @@ impl SourceView {
             results_backlog: false,
             #[cfg(test)]
             full_eligible,
-            full_pending: full_eligible && picker.is_none(),
+            full_pending,
             fully_cached: false,
             outline_ready: false,
             outline_generation: 0,
@@ -2016,6 +2092,9 @@ impl SourceView {
             visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
             literal_lines: Vec::new(),
             search_projection_cache: None,
+            projection_counts: Arc::new(Vec::new()),
+            search_generation: 0,
+            search_work: None,
             literal_styled: Vec::new(),
             projection_width: usize::MAX,
             projection_wrapped: true,
@@ -2565,7 +2644,7 @@ impl SourceView {
             let source = Arc::clone(&self.buffer.source);
             let raw = self.buffer.resource.bytes.clone();
             let syntax = self.buffer.comment_link_syntax;
-            self.projection_job = Some(WorkerJob::spawn("Source reflow", move |permit| {
+            self.projection_job = Some(WorkerJob::spawn_waking("Source reflow", move |permit| {
                 LiteralProjection::prepare(
                     &source,
                     &raw,
@@ -2603,6 +2682,7 @@ impl SourceView {
             self.horizontal_offset = 0;
         }
         self.search_projection_cache = None;
+        self.projection_counts = prepared.counts;
         self.literal_lines = prepared.lines;
         self.literal_columns = prepared.columns;
         self.comment_links = prepared.links;
@@ -3625,141 +3705,231 @@ impl SourceView {
 
     fn refresh_search(&mut self) {
         let Some(search) = self.search() else { return };
-        let query = search.query.clone();
-        let mut matches = std::mem::take(&mut self.search_mut().unwrap().matches);
-        matches.clear();
-        let mut session = std::mem::take(&mut self.search_mut().unwrap().session);
-        let anchor = session
+        if search.query.is_empty() {
+            let origin = search.origin.clone();
+            let layout = search.layout.clone();
+            let search = self.search_mut().unwrap();
+            let old = (
+                std::mem::take(&mut search.session.occurrences),
+                std::mem::take(&mut search.matches),
+                search.session.selected_anchors.take(),
+            );
+            drop(super::entry_view::Retired::new(old));
+            self.queue_search_restore(layout, origin);
+            return;
+        }
+        let anchor = search
             .occurrences
             .selected()
-            .map(|match_| (match_.row, match_.start))
-            .unwrap_or_else(|| {
-                let mark = self.current_mark();
-                self.prepare_literal_line(mark.line);
-                let display_byte = self.display_byte_for_source_mark(&mark);
-                (mark.line, display_byte)
-            });
-        let mut corpus = SourceSearchRows {
-            view: self,
-            proof_line: None,
-            permit: None,
+            .map(|hit| (hit.row, hit.start))
+            .unwrap_or((self.point, usize::MAX));
+        let query = super::search_worker::Query {
+            query: search.query.clone(),
+            input_cursor: search.input_cursor,
+            direction: search.direction,
+            origin: search.session.origin.clone(),
+            anchor,
+            purpose: super::search_ui::RebuildPurpose::QueryEdit,
         };
-        session
-            .rebuild_from(
-                &mut corpus,
-                anchor,
-                super::search_ui::RebuildPurpose::QueryEdit,
-            )
-            .expect("UI search cannot be cancelled");
-        matches.clear();
-        matches.extend_from_slice(session.candidate_rows());
-        session.capture_selected_anchors(&mut corpus);
+        self.search_generation = self.search_generation.wrapping_add(1);
         let search = self.search_mut().unwrap();
-        search.matches = std::mem::take(&mut matches);
-        search.session = session;
-        search.rebase_if_wrapped();
-        let origin = search.origin.clone();
-        if query.is_empty() {
-            self.restore_mark(origin);
-        } else {
-            self.preview_search();
+        let old = (
+            std::mem::take(&mut search.session.occurrences),
+            std::mem::take(&mut search.matches),
+        );
+        drop(super::entry_view::Retired::new(old));
+        let capture = self.search_capture();
+        self.search_work
+            .get_or_insert_with(|| Box::new(super::search_worker::SearchWork::new()))
+            .query(capture, query);
+    }
+
+    pub(in crate::tui) fn search_work_generation(&self) -> u64 {
+        self.search_generation
+    }
+
+    pub(in crate::tui) fn search_work_pending(&self) -> bool {
+        self.search_work.as_ref().is_some_and(|work| work.pending())
+    }
+
+    pub(super) fn poll_search_work(&mut self) -> bool {
+        // A reflow result owns the map that search fold visibility references.
+        // Its adoption changes projection_generation before this result is checked.
+        if self.projection_job.is_some() {
+            return false;
+        }
+        let mut changed = false;
+        while let Some(result) = self.search_work.as_mut().and_then(|work| work.poll()) {
+            match result {
+                crate::worker::Latest::Stale(_) => continue,
+                crate::worker::Latest::Current(Err(error)) => {
+                    if self.search().is_some() {
+                        self.error = Some(error);
+                    }
+                    changed = true;
+                }
+                crate::worker::Latest::Current(Ok(completion)) => {
+                    if !completion.source.current(self) {
+                        let restore = completion
+                            .source
+                            .generation_matches(self)
+                            .then(|| completion.source.restore.clone())
+                            .flatten();
+                        drop(completion.source);
+                        if let Some(restore) = restore {
+                            self.queue_search_restore(restore.layout, restore.mark);
+                        } else if self.search().is_some() {
+                            self.refresh_search();
+                        }
+                        continue;
+                    }
+                    let restore = completion.source.restore.clone();
+                    drop(completion.source);
+                    let publication = completion.publication.into_inner();
+                    if let Some(reveal) = publication.reveal {
+                        if !self.install_search_reveal(reveal) {
+                            self.refresh_search();
+                            continue;
+                        }
+                    }
+                    if let Some(restore) = restore {
+                        let old_undo = self
+                            .search_mut()
+                            .map(|search| std::mem::take(&mut search.layout.undo));
+                        drop(super::entry_view::Retired::new(old_undo));
+                        self.point = restore.mark.line.clamp(1, self.buffer.total.max(1));
+                        self.point_column = Some((self.point, restore.mark.column));
+                        self.point_position = restore.mark.exact.clone();
+                        self.visual_point = None;
+                        self.point_part = None;
+                        self.cursor_visibility.explicit_motion();
+                        if let Some(position) = restore.mark.exact {
+                            self.install_source_anchor(super::cell_map::Hit {
+                                byte: position.byte(),
+                                affinity: position.affinity(),
+                            });
+                        }
+                        self.top = self
+                            .row_for_source_mark(restore.layout.top)
+                            .unwrap_or(self.top)
+                            .min(self.max_top());
+                        self.request_visible();
+                        changed = true;
+                        continue;
+                    }
+                    if let Some(session) = publication.session {
+                        let search = self.search_mut().unwrap();
+                        let old = (
+                            std::mem::replace(&mut search.session, session),
+                            std::mem::replace(
+                                &mut search.matches,
+                                publication.matches.unwrap_or_default(),
+                            ),
+                        );
+                        drop(super::entry_view::Retired::new(old));
+                        search.rebase_if_wrapped();
+                    } else {
+                        self.search_mut().unwrap().session.selected_anchors = publication.anchors;
+                    }
+                    if let Some(selected) = publication.selected {
+                        if let Some(crate::position::SnapshotPosition::Literal(position)) = self
+                            .search()
+                            .and_then(|search| search.session.selected_endpoint())
+                            .cloned()
+                        {
+                            self.point = selected.row;
+                            if self.install_source_anchor(super::cell_map::Hit {
+                                byte: position.byte(),
+                                affinity: position.affinity(),
+                            }) {
+                                self.cursor_visibility.explicit_motion();
+                                self.center_point(false);
+                            }
+                        }
+                    }
+                    self.request_visible();
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
+    #[cfg(test)]
+    pub(in crate::tui) fn wait_for_search_work(&mut self) {
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while self.search_work_pending() {
+            self.poll();
+            assert!(
+                Instant::now() < deadline,
+                "source search worker did not finish"
+            );
+            std::thread::yield_now();
         }
     }
 
     fn preview_search(&mut self) {
-        let Some(search) = self.search_mut() else {
+        let Some(search) = self.search() else { return };
+        let Some(selected) = search.occurrences.selected() else {
             return;
         };
-        let mut session = std::mem::take(&mut search.session);
-        let boundary = session.selected_boundary();
-        if boundary.is_none() {
-            self.search_mut().unwrap().session = session;
-            self.request_visible();
-            return;
-        }
-        let boundary = boundary.unwrap();
-        let mut corpus = SourceSearchRows {
-            view: self,
-            proof_line: None,
-            permit: None,
-        };
-        session.capture_selected_anchors(&mut corpus);
-        let selected_anchor = session.selected_endpoint().cloned();
-        self.search_mut().unwrap().session = session;
-        let hit = match selected_anchor {
-            Some(crate::position::SnapshotPosition::Literal(position)) => {
-                Some(super::cell_map::Hit {
-                    byte: position.byte(),
-                    affinity: position.affinity(),
-                })
-            }
-            _ => None,
-        };
-        if let Some(hit) = hit {
-            self.show_line(boundary.row);
-            if self.install_source_anchor(hit) {
-                self.cursor_visibility.explicit_motion();
-                self.center_point(false);
-            }
-        } else {
-            self.request_visible();
-        }
-    }
-
-    fn display_byte_for_source_mark(&mut self, mark: &SourceMark) -> usize {
-        let line = mark.line;
-        if let (Some(position), Some(raw_start)) = (
-            mark.exact.as_ref(),
-            self.buffer.line_starts.get(line.saturating_sub(1)).copied(),
-        ) {
-            if let Some(byte) = position.byte().checked_sub(raw_start) {
-                let raw = self
-                    .source_line_bytes(line.saturating_sub(1))
-                    .trim_end_matches(['\r', '\n']);
-                let links = self.comment_links.get(&line).cloned().unwrap_or_else(|| {
-                    CommentLinks::parse_with_syntax(raw, 0, self.buffer.comment_link_syntax)
-                });
-                let untransformed = self.search_identity_for_row(line, raw, &links);
-                if untransformed && raw.is_char_boundary(byte) {
-                    return byte;
+        let direction = search.direction;
+        if self.visible.row_of(selected.row).is_some() {
+            let source_start = self
+                .buffer
+                .line_starts
+                .get(selected.row.saturating_sub(1))
+                .copied();
+            let literal = self.literal_lines.get(selected.row.saturating_sub(1));
+            let identity = self.search_identity_fact(selected.row) == Some(true);
+            let anchors = source_start.and_then(|source_start| {
+                if !identity && literal.is_none() {
+                    return None;
                 }
-                let mut mapped = self.literal_lines.get(line - 1).and_then(|literal| {
-                    literal.plain_boundary_for_source(byte, position.affinity())
-                });
-                if mapped.is_none() && self.literal_lines.is_empty() {
-                    self.ensure_search_projection(line);
-                    mapped =
-                        self.search_projection_cache
-                            .as_ref()
-                            .and_then(|(_, _, projection)| {
-                                projection.plain_boundary_for_source(byte, position.affinity())
-                            });
-                }
-                if let Some(mapped) = mapped {
-                    return mapped;
+                let text = if identity {
+                    self.source_line_bytes(selected.row - 1)
+                        .trim_end_matches(['\r', '\n'])
+                } else {
+                    literal?.plain.as_str()
+                };
+                let producer = SourceSearchProducer {
+                    text: std::borrow::Cow::Borrowed(text),
+                    literal,
+                    resource: &self.buffer.resource,
+                    source_start,
+                    identity,
+                };
+                super::search_ui::prove_text_occurrence(&producer, selected)
+            });
+            if let Some(anchors) = anchors {
+                let endpoint = if direction < 0 {
+                    &anchors.0
+                } else {
+                    &anchors.1
+                };
+                if let crate::position::SnapshotPosition::Literal(position) = endpoint {
+                    let hit = super::cell_map::Hit {
+                        byte: position.byte(),
+                        affinity: position.affinity(),
+                    };
+                    let previous_top = self.top;
+                    if self.install_source_anchor(hit) {
+                        self.search_mut().unwrap().session.selected_anchors = Some(anchors);
+                        self.cursor_visibility.explicit_motion();
+                        self.center_point(false);
+                        if self.top != previous_top {
+                            self.request_visible();
+                        }
+                        return;
+                    }
                 }
             }
         }
-        self.display_byte_for_source_column(line, mark.column)
-    }
-
-    fn display_byte_for_source_column(&self, line: usize, source_column: usize) -> usize {
-        let Some(literal) = self.literal_lines.get(line.saturating_sub(1)) else {
-            return 0;
-        };
-        let raw = self.source_line_text(line);
-        let hidden = self
-            .comment_links
-            .get(&line)
-            .map_or(&[][..], |links| &links.hidden);
-        let mut display_char = 0;
-        for (source, glyph) in source_glyphs(&raw, hidden) {
-            if source >= source_column {
-                break;
-            }
-            display_char += glyph.chars().count();
-        }
-        char_to_byte(&literal.plain, display_char)
+        self.search_generation = self.search_generation.wrapping_add(1);
+        let capture = self.search_capture();
+        self.search_work
+            .get_or_insert_with(|| Box::new(super::search_worker::SearchWork::new()))
+            .select(capture, selected, direction);
     }
 
     fn start_search(&mut self, reverse: bool) {
@@ -3913,13 +4083,14 @@ impl SourceView {
                     SearchFinish::Cancelled(Some(crate::position::SnapshotPosition::Literal(
                         position,
                     ))) => {
-                        let mut origin = search.origin;
+                        let mut origin = search.origin.clone();
                         origin.exact = Some(position);
                         origin
                     }
-                    _ => search.origin,
+                    _ => search.origin.clone(),
                 };
-                self.restore_origin(search.layout, origin);
+                self.queue_search_restore(search.layout.clone(), origin);
+                drop(super::entry_view::Retired::new(search));
             }
             A::Accept => {
                 let mut search = self.take_search().unwrap();
@@ -3943,11 +4114,12 @@ impl SourceView {
                     || current.column != search.origin.column
                     || current.exact != search.origin.exact;
                 if has_matches && point_changed {
-                    self.push_mark(search.origin);
+                    self.push_mark(search.origin.clone());
                 } else if !has_matches {
-                    self.restore_origin(search.layout, search.origin);
+                    self.queue_search_restore(search.layout.clone(), search.origin.clone());
                 }
                 self.request_visible();
+                drop(super::entry_view::Retired::new(search));
             }
             A::Direction(direction) => self.switch_search_direction(direction < 0),
             A::Endpoint(last) => self.select_search_endpoint(last),
@@ -4381,9 +4553,13 @@ impl SourceView {
     }
 
     fn request_visible(&mut self) {
-        let viewport_only = self.previewing();
-        let scope_changed = self.worker_setup.viewport_only != viewport_only;
-        self.worker_setup.viewport_only = viewport_only;
+        self.request_visible_with_demand(self.worker_setup.demand);
+    }
+
+    fn request_visible_with_demand(&mut self, demand: HighlightDemand) {
+        let scope_changed = self.worker_setup.demand != demand;
+        self.worker_setup.demand = demand;
+        let viewport_only = demand == HighlightDemand::Visible;
         let first = self.frame_layout().content_top(self.top);
         if !self.highlighting || self.buffer.total == 0 || self.visible.line_at(first).is_none() {
             return;
@@ -4451,7 +4627,9 @@ impl SourceView {
             self.pending_visible
                 .extend(needed.iter().copied().zip(offsets.iter().cloned()));
         }
-        self.full_pending = self.worker_setup.full_eligible && !viewport_only && !self.fully_cached;
+        self.full_pending = self.worker_setup.full_eligible
+            && demand == HighlightDemand::FullCache
+            && !self.fully_cached;
         let _ = self.request.send(Request {
             epoch: self.highlight_epoch,
             chunks: needed,
@@ -4560,6 +4738,13 @@ impl SourceView {
     }
 
     pub(super) fn poll(&mut self) -> bool {
+        let changed = self.poll_preparation();
+        self.poll_search_work() || changed
+    }
+
+    // Style admission can collect geometry and syntax, but cannot install a
+    // semantic search result after the frame's contents have been composed.
+    fn poll_preparation(&mut self) -> bool {
         self.refresh_buffer_state();
         let old_projection = self.projection_generation;
         let layout = self.frame_layout();
@@ -4746,7 +4931,8 @@ impl SourceView {
     }
 
     pub(super) fn waiting(&self) -> bool {
-        self.projection_job.is_some()
+        self.search_work_pending()
+            || self.projection_job.is_some()
             || self.literal_style_job.is_some()
             || !self.pending.is_empty()
             || self.results_backlog
@@ -6005,7 +6191,11 @@ impl SourceView {
             .filter(|_| self.external_picker_rows.is_none())
         {
             let first_row = layout.panel.candidates.y - layout.rects.total.y;
-            let count = search.occurrences.occurrences.len();
+            let count = if self.search_work_pending() {
+                0
+            } else {
+                search.occurrences.occurrences.len()
+            };
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}  Isearch {}: \x1b[0m",
                 selection_counter(search.occurrences.selected, count, self.buffer.total),
@@ -6542,8 +6732,13 @@ impl super::point_information::PointInformation for SourceView {
 }
 
 impl buffer::InteractionReadiness for SourceView {
+    fn interaction_task_pending(&self) -> bool {
+        self.search_work_pending()
+    }
     fn interaction_pending(&self) -> bool {
-        self.projection_job.is_some() || (self.highlighting && !self.first_viewport_ready())
+        self.search_work_pending()
+            || self.projection_job.is_some()
+            || (self.highlighting && !self.first_viewport_ready())
     }
 }
 
@@ -6553,7 +6748,7 @@ impl buffer::StyledRows for SourceView {
     }
 
     fn visible_rows_styled(&mut self) -> bool {
-        self.poll();
+        self.poll_preparation();
         if self.projection_job.is_some() {
             return false;
         }
@@ -6568,6 +6763,7 @@ impl buffer::StyledRows for SourceView {
 
 impl buffer::PickerPanel for SourceView {
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
+        let was_previewing = self.previewing();
         self.external_picker_rows = picker.map(|picker| picker.rows);
         self.picker_contents_only = picker.is_none_or(|picker| picker.contents_only);
         self.current_line_highlight.set_picker(picker);
@@ -6575,7 +6771,14 @@ impl buffer::PickerPanel for SourceView {
             self.start_outline();
         }
         self.top = self.top.min(self.max_top());
-        self.request_visible();
+        let demand = if self.previewing() {
+            HighlightDemand::Visible
+        } else if was_previewing {
+            HighlightDemand::FullCache
+        } else {
+            self.worker_setup.demand
+        };
+        self.request_visible_with_demand(demand);
     }
 }
 
@@ -7149,6 +7352,8 @@ pub(super) struct XrefContext {
 
 #[cfg(test)]
 mod embedded_tests;
+#[cfg(test)]
+mod wake_tests;
 
 #[cfg(test)]
 mod tests {
@@ -7160,6 +7365,313 @@ mod tests {
         keymap::{Command, Keymap, Mode, Resolution},
         narrowing,
     };
+
+    #[test]
+    fn pending_source_query_edits_keep_the_last_accepted_occurrence_anchor() {
+        for width in [100, 54] {
+            let link = FileLink {
+                path: "pending-anchor.rs".into(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            let text = (0..40)
+                .map(|line| format!("// needle occurrence {line:02}\n"))
+                .collect::<String>();
+            let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+            let mut view = SourceView::from_resource(
+                &link,
+                &crate::mode::FUNDAMENTAL_MODE,
+                width,
+                30,
+                None,
+                resource,
+            )
+            .unwrap();
+            view.start_search(false);
+            view.search_mut().unwrap().query = "need".into();
+            view.refresh_search();
+            view.wait_for_search_work();
+            for _ in 0..3 {
+                view.step_search(1, true);
+            }
+            assert_eq!(view.point, 4);
+            for ch in ['l', 'e'] {
+                view.search_mut().unwrap().query.push(ch);
+                view.refresh_search();
+                assert!(view.search().unwrap().occurrences.occurrences.is_empty());
+            }
+            view.wait_for_search_work();
+            assert_eq!(view.point, 4, "a second pending edit keeps the accepted occurrence rather than starting after its end");
+            assert_eq!(
+                view.source_point().unwrap().byte(),
+                text.match_indices("needle").nth(3).unwrap().0 + 6
+            );
+        }
+    }
+
+    #[test]
+    fn reopened_forward_source_search_uses_accepted_point_instead_of_cached_selection() {
+        for width in [100, 54] {
+            let link = FileLink {
+                path: "reopen-point.rs".into(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            let text = (0..40)
+                .map(|line| format!("// needle occurrence {line:02}\n"))
+                .collect::<String>();
+            let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+            let mut view = SourceView::from_resource(
+                &link,
+                &crate::mode::FUNDAMENTAL_MODE,
+                width,
+                30,
+                None,
+                resource,
+            )
+            .unwrap();
+            view.start_search(false);
+            view.search_mut().unwrap().query = "needle".into();
+            view.refresh_search();
+            view.wait_for_search_work();
+            for _ in 0..3 {
+                view.step_search(1, true);
+            }
+            assert_eq!(view.point, 4);
+            view.apply_line_search_action(
+                super::super::search_ui::SearchKeyAction::Accept,
+                None,
+                None,
+            );
+            let accepted = view.source_point().unwrap().byte();
+            assert_eq!(accepted, text.match_indices("needle").nth(3).unwrap().0 + 6);
+            view.start_search(false);
+            view.search_mut().unwrap().query = "needle".into();
+            view.refresh_search();
+            view.wait_for_search_work();
+            assert_eq!(
+                view.point, 5,
+                "forward search begins after the accepted endpoint"
+            );
+            assert_eq!(
+                view.source_point().unwrap().byte(),
+                text.match_indices("needle").nth(4).unwrap().0 + 6
+            );
+        }
+    }
+
+    #[test]
+    fn source_style_admission_cannot_consume_a_semantic_search_publication() {
+        let link = FileLink {
+            path: "search-admission.rs".into(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let resource =
+            crate::resource::ResourceData::new(b"// needle one\n// needle two\n".to_vec(), None);
+        let mut view = SourceView::from_resource(
+            &link,
+            &crate::mode::FUNDAMENTAL_MODE,
+            100,
+            30,
+            None,
+            resource,
+        )
+        .unwrap();
+        view.wait_until("idle source", |view| !view.waiting());
+        view.start_search(false);
+        view.search_mut().unwrap().query = "needle".into();
+        view.refresh_search();
+        view.search_work.as_ref().unwrap().wait_finished();
+        assert!(buffer::StyledRows::visible_rows_styled(&mut view));
+        assert!(
+            view.search_work_pending(),
+            "style probes cannot consume a result after composing old search state"
+        );
+        assert!(view.search().unwrap().occurrences.occurrences.is_empty());
+        assert!(
+            view.poll(),
+            "the ordinary owner must report the semantic redraw"
+        );
+        assert_eq!(view.search().unwrap().occurrences.occurrences.len(), 2);
+    }
+
+    #[test]
+    fn idle_source_search_reopen_remains_waiting_until_its_result_is_adopted() {
+        for width in [100, 54] {
+            let link = FileLink {
+                path: "idle-search.rs".into(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            let resource = crate::resource::ResourceData::new(
+                (0..40)
+                    .map(|line| format!("// needle occurrence {line:02}\n"))
+                    .collect::<String>()
+                    .into_bytes(),
+                None,
+            );
+            let mut view = SourceView::from_resource(
+                &link,
+                &crate::mode::FUNDAMENTAL_MODE,
+                width,
+                30,
+                None,
+                resource,
+            )
+            .unwrap();
+            view.wait_until("idle syntax", |view| !view.waiting());
+            for cycle in 0..4 {
+                view.start_search(false);
+                view.search_mut().unwrap().query = "needle".into();
+                view.refresh_search();
+                assert!(
+                    view.waiting(),
+                    "the idle owner must poll a newly pending search"
+                );
+                view.wait_until("search result", |view| !view.waiting());
+                assert_eq!(view.search().unwrap().occurrences.occurrences.len(), 40);
+                for _ in 0..3 {
+                    view.step_search(1, true);
+                }
+                view.resize(if cycle % 2 == 0 { 54 } else { 100 }, 30);
+                view.apply_line_search_action(
+                    if cycle % 2 == 0 {
+                        super::super::search_ui::SearchKeyAction::Accept
+                    } else {
+                        super::super::search_ui::SearchKeyAction::Cancel
+                    },
+                    None,
+                    None,
+                );
+                view.wait_until("closed search", |view| !view.waiting());
+                assert!(view.search().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn source_search_query_edit_preserves_the_authoritative_warm_selection() {
+        for width in [100, 54] {
+            let link = FileLink {
+                path: "query-anchor.rs".into(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            let text = "needle first\nneedle second\n";
+            let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+            let mut view = SourceView::from_resource(
+                &link,
+                &crate::mode::FUNDAMENTAL_MODE,
+                width,
+                30,
+                None,
+                resource,
+            )
+            .unwrap();
+            view.start_search(false);
+            view.search_mut().unwrap().query = "need".into();
+            view.refresh_search();
+            view.wait_for_search_work();
+            view.step_search(1, true);
+            assert!(
+                !view.search_work_pending(),
+                "a prepared visible row proves warm selection immediately"
+            );
+            assert_eq!(view.point, 2);
+            view.search_mut().unwrap().query.push('l');
+            view.refresh_search();
+            view.wait_for_search_work();
+            assert_eq!(
+                view.point, 2,
+                "derived cache selection cannot override the captured UI selection"
+            );
+            assert_eq!(
+                view.source_point().unwrap().byte(),
+                text.find("needle second").unwrap() + 5
+            );
+            view.prepare_worker_view();
+            view.apply_line_search_action(
+                super::super::search_ui::SearchKeyAction::Cancel,
+                None,
+                None,
+            );
+            view.wait_for_search_work();
+            assert_eq!(
+                view.point, 1,
+                "private preparation restores locally without publishing canonical folds"
+            );
+            assert!(!view.publish_folds);
+        }
+    }
+
+    #[test]
+    fn source_isearch_worker_rejects_stale_queries_and_geometry_without_stale_counts() {
+        for width in [100, 54] {
+            let link = FileLink {
+                path: "search-worker.rs".into(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            let resource = crate::resource::ResourceData::new(
+                b"alpha needle\nbeta needle\ngamma target\n".to_vec(),
+                None,
+            );
+            let mut view = SourceView::from_resource(
+                &link,
+                &crate::mode::FUNDAMENTAL_MODE,
+                width,
+                30,
+                None,
+                resource,
+            )
+            .unwrap();
+            view.start_search(false);
+            view.search_mut().unwrap().query = "needle".into();
+            view.refresh_search();
+            assert!(view.search_work_pending());
+            assert!(view.search().unwrap().occurrences.occurrences.is_empty());
+            view.search_mut().unwrap().query = "target".into();
+            view.refresh_search();
+            view.resize(if width == 100 { 54 } else { 100 }, 30);
+            view.wait_for_search_work();
+            assert_eq!(view.search().unwrap().query, "target");
+            assert_eq!(view.search().unwrap().occurrences.occurrences.len(), 1);
+            assert_eq!(view.point, 3);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..32 {
+                    assert!(!view.poll_search_work());
+                    assert!(!view.search_work_pending());
+                }
+            });
+            assert_eq!(allocations, 0);
+            view.search_mut().unwrap().query = "needle".into();
+            view.refresh_search();
+            view.apply_line_search_action(
+                super::super::search_ui::SearchKeyAction::Cancel,
+                None,
+                None,
+            );
+            assert!(view.search().is_none());
+            view.wait_for_search_work();
+            assert_eq!(
+                view.point, 1,
+                "cancel cannot adopt an obsolete query landing"
+            );
+        }
+    }
 
     #[test]
     fn cursor_install_uses_prepared_column_at_a_long_lines_wrapped_tail() {
@@ -7586,6 +8098,7 @@ mod tests {
             )
         };
         view.handle(at(MouseEventKind::Moved, hit.row, hit.start));
+        view.wait_for_search_work();
         assert_eq!(view.hovered_link, Some((hit.row, hit.start, hit.end)));
         view.draw_in(&mut frame, layout, Instant::now()).unwrap();
         let cell = frame.row(layout.rects.total.y + hit.row)[layout.rects.total.x + hit.start];
@@ -7595,11 +8108,13 @@ mod tests {
             hit.row,
             hit.start,
         ));
+        view.wait_for_search_work();
         assert_eq!(
             view.take_pending_link(),
             Some(("https://example.com".to_owned(), false))
         );
         view.handle(at(MouseEventKind::Down(MouseButton::Left), hit.row + 1, 4));
+        view.wait_for_search_work();
         assert_eq!((view.point, view.editor_column()), (2, 5));
         assert!(view.hovered_link.is_none());
         std::fs::remove_file(path).unwrap();
@@ -7833,12 +8348,15 @@ mod tests {
                     .event
             };
             view.handle(Event::Mouse(at(tree.header.y)));
+            view.wait_for_search_work();
             assert_eq!(view.tree.cursor, 1);
             let first = at(tree.body.y);
             view.handle(Event::Mouse(first));
+            view.wait_for_search_work();
             assert_eq!(view.tree.cursor, 0);
             assert_eq!(view.point, 1);
             view.handle(Event::Mouse(first));
+            view.wait_for_search_work();
             assert!(!view.tree_only());
             assert_eq!(view.point, 1);
             std::fs::remove_file(path).unwrap();
@@ -8592,6 +9110,7 @@ mod tests {
             row,
             modifiers: KeyModifiers::NONE,
         }));
+        view.wait_for_search_work();
         let (text, kind) = view.echo().expect("the hover echoes");
         assert_eq!(text, "file:o.org");
         assert_eq!(kind, EchoKind::Transient);
@@ -8641,7 +9160,7 @@ mod tests {
             total: 1000,
             delta_rows: None,
             full_eligible: true,
-            viewport_only: true,
+            demand: HighlightDemand::Visible,
             typed_eligible: true,
             highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
             syntax_theme: None,
@@ -8795,6 +9314,95 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_source_returns_keep_prefetch_without_restarting_the_full_pass() {
+        use super::super::buffer::PickerPanel;
+        use std::sync::atomic::Ordering;
+        let source: String = (0..600)
+            .map(|row| format!("fn item_{row:03}() {{}}\n"))
+            .collect();
+        for width in [100, 54] {
+            let (mut view, path) = open_ready(
+                &format!("ordinary-return-demand-{width}"),
+                "rs",
+                &source,
+                None,
+            );
+            view.resize(width, 24);
+            view.wait_until("initial full syntax cache", |view| view.fully_cached);
+            assert_eq!(view.worker_setup.demand, HighlightDemand::FullCache);
+            let worker = view.highlight_worker_token();
+            let parsed = view.worker_setup.parsed_lines.clone();
+            for _ in 0..3 {
+                // The viewport stays in chunk zero, while its existing bounded
+                // ahead prefetch reaches chunk one.
+                let top = CHUNK - view.viewport() - 4;
+                view.go_to(top + 1);
+                view.top = top;
+                view.suspend_highlighting();
+                assert!(view.cache.is_empty());
+                let before = parsed.load(Ordering::Relaxed);
+                assert!(view.resume_highlighting());
+                assert_eq!(view.worker_setup.demand, HighlightDemand::Nearby);
+                assert!(!view.full_pending);
+                // Placement can repeat this call without an actual preview
+                // acceptance; it must preserve the resumed demand policy.
+                view.set_picker(None);
+                assert_eq!(view.worker_setup.demand, HighlightDemand::Nearby);
+                view.wait_until("returned visible and nearby rows", |view| {
+                    view.pending.is_empty() && view.first_viewport_ready()
+                });
+                assert!(view.cache.contains_key(&0));
+                assert!(view.cache.contains_key(&1), "ahead prefetch is retained");
+                assert_eq!(view.cache.len(), 2, "offscreen file tail stays unrequested");
+                assert!(!view.fully_cached && !view.full_pending);
+                assert!(parsed.load(Ordering::Relaxed) - before <= 3 * CHUNK);
+                assert_eq!(worker.strong_count(), 2, "the same parked worker resumes");
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..100 {
+                        view.request_visible();
+                        view.poll();
+                    }
+                });
+                assert_eq!(allocations, 0, "warm nearby demand and idle polling");
+            }
+            let themes = syntax_themes();
+            faces::activate(&[&themes.themes["nord"]]);
+            assert!(view.restyle());
+            assert_eq!(view.worker_setup.demand, HighlightDemand::Nearby);
+            assert!(!view.full_pending);
+            view.wait_until("returned rows in the new theme", |view| {
+                view.pending.is_empty() && view.first_viewport_ready()
+            });
+            faces::activate(&[]);
+            assert!(view.restyle());
+            assert_eq!(view.worker_setup.demand, HighlightDemand::Nearby);
+            assert!(!view.full_pending);
+            view.wait_until("returned rows in the default theme", |view| {
+                view.pending.is_empty() && view.first_viewport_ready()
+            });
+            view.set_picker(Some(buffer::PickerRows {
+                contents_only: true,
+                rows: 15,
+                current_line: false,
+            }));
+            assert_eq!(view.worker_setup.demand, HighlightDemand::Visible);
+            let attached = view.attached_view(width, 24);
+            assert_eq!(attached.worker_setup.demand, HighlightDemand::FullCache);
+            drop(attached);
+            view.suspend_highlighting();
+            assert_eq!(view.worker_setup.demand, HighlightDemand::Visible);
+            view.set_picker(None);
+            assert_eq!(view.worker_setup.demand, HighlightDemand::FullCache);
+            assert!(view.resume_highlighting());
+            assert_eq!(view.worker_setup.demand, HighlightDemand::FullCache);
+            view.wait_until("explicit preview acceptance warms the full cache", |view| {
+                view.fully_cached
+            });
+            fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
     fn buried_distant_previews_reuse_checkpoints_on_the_same_parked_worker() {
         use std::sync::atomic::Ordering;
         let source = (0..6000)
@@ -8888,7 +9496,7 @@ mod tests {
             total: 1000,
             delta_rows: None,
             full_eligible: true,
-            viewport_only: false,
+            demand: HighlightDemand::FullCache,
             typed_eligible: true,
             highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
             syntax_theme: None,
@@ -9084,6 +9692,7 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".to_owned();
         view.refresh_search();
+        view.wait_for_search_work();
         let state = view.view_state();
         let point = view.mark();
         let tree = (
@@ -9194,6 +9803,7 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".to_owned();
         view.refresh_search();
+        view.wait_for_search_work();
         let state = view.view_state();
         let point = view.mark();
         let tree = (
@@ -9231,6 +9841,7 @@ mod tests {
         // A peer publishes a fold immediately before the primary captures its
         // reload state. Primary's local snapshot has not yet refreshed.
         view.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+        view.wait_for_search_work();
         let gamma = view
             .outline
             .iter()
@@ -9383,10 +9994,12 @@ mod tests {
         first.start_search(false);
         first.search_mut().unwrap().query = "needle".to_owned();
         first.refresh_search();
+        first.wait_for_search_work();
         assert!(!first.folded.contains(&alpha));
         second.refresh_buffer_state();
         second.set_fold(beta, Some(true));
         first.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+        first.wait_for_search_work();
         assert!(first.folded.contains(&alpha));
         assert!(first.folded.contains(&beta));
         drop(first);
@@ -9449,7 +10062,7 @@ mod tests {
             total: 1000,
             delta_rows: None,
             full_eligible: true,
-            viewport_only: false,
+            demand: HighlightDemand::FullCache,
             typed_eligible: true,
             highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
             syntax_theme: None,
@@ -9893,7 +10506,9 @@ mod tests {
         });
         assert!(view.fully_cached);
         view.handle(Event::Resize(54, 20));
+        view.wait_for_search_work();
         view.handle(Event::Resize(120, 30));
+        view.wait_for_search_work();
         assert!(view.fully_cached);
         assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
         assert!(!view.waiting());
@@ -9904,15 +10519,20 @@ mod tests {
             KeyModifiers::NONE,
         )));
 
+        view.wait_for_search_work();
+
         view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('t'),
             KeyModifiers::NONE,
         )));
+
+        view.wait_for_search_work();
         assert!(view.tree_only());
         // Rows the contents need went missing while the tree was open.
         view.cache.clear();
         view.fully_cached = false;
         view.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+        view.wait_for_search_work();
         assert!(!view.tree_only());
         assert!(
             !view.pending.is_empty(),
@@ -10230,6 +10850,7 @@ mod tests {
             KeyCode::Char('r'),
             KeyModifiers::NONE,
         )));
+        view.wait_for_search_work();
         assert_eq!(view.input_mode(), None);
         assert!(view.accepts_global_mark_keys());
         // The view answers the picker with its own marks.
@@ -10431,6 +11052,7 @@ mod tests {
         assert!(view.outline_ready);
         let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Enter));
+        view.wait_for_search_work();
         assert!(view.folded.is_empty());
         assert_eq!(view.visible.line_at(1), Some(2));
         view.set_fold(0, None);
@@ -10447,8 +11069,10 @@ mod tests {
         assert_eq!(view.zoom, Some(0));
         assert_eq!(view.visible.line_at(view.visible.len - 1), Some(302));
         view.handle(key(KeyCode::Char('G')));
+        view.wait_for_search_work();
         assert_eq!(view.point, 302);
         view.handle(key(KeyCode::Char('g')));
+        view.wait_for_search_work();
         assert_eq!(view.point, 1);
         // Narrowed, the toggle widens.
         narrowing::run(&mut view, toggle).unwrap();
@@ -10456,8 +11080,10 @@ mod tests {
         assert_eq!(view.visible.line_at(view.visible.len - 1), Some(303));
         // From the symbol tree: the selected symbol, then widen.
         view.handle(key(KeyCode::Char('t')));
+        view.wait_for_search_work();
         if !view.tree_only() {
             view.handle(key(KeyCode::Char('t')));
+            view.wait_for_search_work();
         }
         narrowing::run(&mut view, toggle).unwrap();
         assert!(!view.tree_only());
@@ -10479,6 +11105,7 @@ mod tests {
         assert_eq!(view.zoom, None);
         // `z` and `w` are commands now: the view does not read the keys.
         view.handle(key(KeyCode::Char('z')));
+        view.wait_for_search_work();
         assert_eq!(view.zoom, None);
         std::fs::remove_file(path).unwrap();
     }
@@ -10726,6 +11353,7 @@ mod tests {
 
     fn key(view: &mut SourceView, code: KeyCode, modifiers: KeyModifiers) {
         view.handle(Event::Key(KeyEvent::new(code, modifiers)));
+        view.wait_for_search_work();
     }
 
     /// Rust with a short function (`short`, two lines) and a long one
@@ -11043,6 +11671,7 @@ mod tests {
             row: 2,
             modifiers: KeyModifiers::NONE,
         }));
+        view.wait_for_search_work();
         assert_eq!(view.point, 2);
         // Display column 12 is the `v` of `value`, the sixth character.
         assert_eq!(view.editor_column(), 6);
@@ -11067,6 +11696,7 @@ mod tests {
             row: modeline as u16,
             modifiers: KeyModifiers::NONE,
         }));
+        view.wait_for_search_work();
         assert_eq!(view.tree.cursor, selected);
         view.handle(Event::Mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
@@ -11074,6 +11704,7 @@ mod tests {
             row: 3,
             modifiers: KeyModifiers::NONE,
         }));
+        view.wait_for_search_work();
         assert_eq!(view.tree.cursor, view.tree.top + 2);
         std::fs::remove_file(path).unwrap();
     }
@@ -11179,11 +11810,13 @@ mod tests {
             KeyCode::Char('t'),
             KeyModifiers::ALT,
         )));
+        view.wait_for_search_work();
         for c in "api run".chars() {
             view.handle(Event::Key(crossterm::event::KeyEvent::new(
                 KeyCode::Char(c),
                 KeyModifiers::NONE,
             )));
+            view.wait_for_search_work();
         }
         assert_eq!(view.picker.as_ref().unwrap().matches.len(), 1);
         assert_eq!(view.point, 3);
@@ -11191,6 +11824,7 @@ mod tests {
             KeyCode::Esc,
             KeyModifiers::NONE,
         )));
+        view.wait_for_search_work();
         assert_eq!(view.point, 4);
         std::fs::remove_file(path).unwrap();
     }
@@ -11214,16 +11848,20 @@ mod tests {
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Char('g')));
+        view.wait_for_search_work();
         view.handle(key(KeyCode::Char('G')));
+        view.wait_for_search_work();
         assert_eq!(
             view.marks.iter().map(|mark| mark.line).collect::<Vec<_>>(),
             vec![10, 1]
         );
         // Back pops the view's own marks, newest first.
         view.handle(key(KeyCode::Char('b')));
+        view.wait_for_search_work();
         assert_eq!(view.point, 1);
         assert_eq!(view.link_flash.as_ref().map(|pulse| pulse.line), Some(1));
         view.handle(key(KeyCode::Char('b')));
+        view.wait_for_search_work();
         assert_eq!(view.point, 10);
         assert_eq!(view.link_flash.as_ref().map(|pulse| pulse.line), Some(10));
         std::fs::remove_file(path).unwrap();
@@ -11260,12 +11898,14 @@ mod tests {
         assert!(view.expire_link_flash(started + Duration::from_millis(800)));
         assert_eq!(view.marks.len(), 2);
         view.handle(key());
+        view.wait_for_search_work();
         assert_eq!(view.point, 1);
         view.record_link_origin();
         view.go_to(2);
         view.record_link_landing();
         view.go_to(3);
         view.handle(key());
+        view.wait_for_search_work();
         assert_eq!(view.point, 2);
         std::fs::remove_file(path).unwrap();
     }
@@ -11289,11 +11929,13 @@ mod tests {
             KeyCode::Char('t'),
             KeyModifiers::ALT,
         )));
+        view.wait_for_search_work();
         key(&mut view, KeyCode::Down, KeyModifiers::NONE);
         view.handle(Event::Key(crossterm::event::KeyEvent::new(
             KeyCode::Enter,
             KeyModifiers::NONE,
         )));
+        view.wait_for_search_work();
         assert_eq!(view.point, 2);
         assert_eq!(view.marks.last().unwrap().line, 1);
         let layout = view.frame_layout();
@@ -11304,6 +11946,7 @@ mod tests {
             row: mouse_row as u16,
             modifiers: KeyModifiers::NONE,
         }));
+        view.wait_for_search_work();
         assert_eq!(view.point, 3);
         assert_eq!(view.marks.last().unwrap().line, 2);
         std::fs::remove_file(path).unwrap();
@@ -11328,6 +11971,7 @@ mod tests {
             KeyCode::Char('t'),
             KeyModifiers::ALT,
         )));
+        view.wait_for_search_work();
         assert_eq!(view.picker.as_ref().unwrap().matches.len(), 3);
         let mouse = |kind, row| {
             Event::Mouse(crossterm::event::MouseEvent {
@@ -11338,10 +11982,12 @@ mod tests {
             })
         };
         view.handle(mouse(MouseEventKind::ScrollDown, 8));
+        view.wait_for_search_work();
         assert_eq!(view.picker.as_ref().unwrap().selected, 1);
         assert_eq!(view.point, 2);
         let first_result = view.frame_layout().frame_panel().candidates.y as u16;
         view.handle(mouse(MouseEventKind::Down(MouseButton::Left), first_result));
+        view.wait_for_search_work();
         assert_eq!(view.picker.as_ref().unwrap().selected, 0);
         assert_eq!(view.point, 1);
         std::fs::remove_file(path).unwrap();
@@ -11369,8 +12015,10 @@ mod tests {
         assert!(view.outline_ready);
         let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Char('t')));
+        view.wait_for_search_work();
         if !view.tree_only() {
             view.handle(key(KeyCode::Char('t')));
+            view.wait_for_search_work();
         }
         assert!(view.tree_only());
         let mut frame = Canvas::new(200, 60);
@@ -11384,15 +12032,20 @@ mod tests {
             row: 2,
             modifiers: KeyModifiers::NONE,
         }));
+        view.wait_for_search_work();
         view.handle(key(KeyCode::Enter));
+        view.wait_for_search_work();
         assert!(!view.tree_only());
         assert_eq!(view.point, 3);
         assert_eq!(view.marks.last().unwrap().line, 2);
         view.handle(key(KeyCode::Char('t')));
+        view.wait_for_search_work();
         view.handle(key(KeyCode::Esc));
+        view.wait_for_search_work();
         assert!(!view.tree_only());
         assert_eq!(view.point, 3);
         view.handle(key(KeyCode::Char('t')));
+        view.wait_for_search_work();
         assert!(!view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('g'),
             KeyModifiers::CONTROL,
@@ -11406,13 +12059,16 @@ mod tests {
             KeyCode::Char('t'),
             KeyModifiers::ALT,
         )));
+        view.wait_for_search_work();
         for ch in "inner".chars() {
             view.handle(key(KeyCode::Char(ch)));
+            view.wait_for_search_work();
         }
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
         assert!(frame.ansi().contains("\x1b[48;2;139;0;0m"));
         view.handle(key(KeyCode::Esc));
+        view.wait_for_search_work();
         assert!(!view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('g'),
             KeyModifiers::CONTROL,
@@ -11439,10 +12095,12 @@ mod tests {
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let key = |code, modifiers| Event::Key(crossterm::event::KeyEvent::new(code, modifiers));
         view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        view.wait_for_search_work();
         assert_eq!(view.picker_rows(), 4);
         assert!(view.search().unwrap().matches.is_empty());
         for ch in "item_20".chars() {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
+            view.wait_for_search_work();
         }
         assert_eq!(
             view.picker_rows(),
@@ -11453,6 +12111,7 @@ mod tests {
         assert_eq!(view.search().unwrap().matches, vec![20]);
         for _ in "item_20".chars() {
             view.handle(key(KeyCode::Backspace, KeyModifiers::NONE));
+            view.wait_for_search_work();
         }
         assert_eq!(view.picker_rows(), 4);
         assert_eq!(
@@ -11461,16 +12120,21 @@ mod tests {
         );
         for ch in "item_20".chars() {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
+            view.wait_for_search_work();
         }
         view.handle(key(KeyCode::Enter, KeyModifiers::NONE));
+        view.wait_for_search_work();
         assert!(view.search().is_none());
         assert_eq!(view.marks.last().unwrap().line, 10);
         view.handle(key(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        view.wait_for_search_work();
         for ch in "item_30".chars() {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
+            view.wait_for_search_work();
         }
         assert_eq!(view.point, 30);
         view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        view.wait_for_search_work();
         assert!(view.search().is_none());
         assert_eq!(view.point, 20);
         std::fs::remove_file(path).unwrap();
@@ -11514,6 +12178,7 @@ mod tests {
                 view.start_search(reverse);
                 view.search_mut().unwrap().query = "needle".into();
                 view.refresh_search();
+                view.wait_for_search_work();
                 let original = view.search().unwrap().origin.clone();
                 let check = |view: &mut SourceView, reverse: bool| {
                     let mut canvas = Canvas::new(view.width, view.height);
@@ -11539,12 +12204,15 @@ mod tests {
                         KeyCode::Char(if reverse { 'r' } else { 's' }),
                         KeyModifiers::CONTROL,
                     )));
+                    view.wait_for_search_work();
                 }
                 view.search_mut().unwrap().query = "needle ORIGIN".into();
                 view.refresh_search();
+                view.wait_for_search_work();
                 check(&mut view, reverse);
                 view.search_mut().unwrap().query = "needle".into();
                 view.refresh_search();
+                view.wait_for_search_work();
                 let old_rows = view.visible.len;
                 view.resize(if width == 100 { 54 } else { 100 }, 30);
                 assert_ne!(view.visible.len, old_rows, "resize changes wrapped rows");
@@ -11553,17 +12221,20 @@ mod tests {
                     KeyCode::Char(if reverse { 's' } else { 'r' }),
                     KeyModifiers::CONTROL,
                 )));
+                view.wait_for_search_work();
                 check(&mut view, !reverse);
                 view.handle(Event::Key(KeyEvent::new(
                     KeyCode::Char('g'),
                     KeyModifiers::CONTROL,
                 )));
+                view.wait_for_search_work();
                 assert!(view.search().is_none());
                 assert_eq!(view.point, 4);
                 view.land_on_link(6, None, None);
                 view.start_search(false);
                 view.search_mut().unwrap().query = "needle".into();
                 view.refresh_search();
+                view.wait_for_search_work();
                 let mut canvas = Canvas::new(view.width, view.height);
                 view.draw(&mut canvas).unwrap();
                 let rect = view.frame_layout().panel.candidates;
@@ -11599,15 +12270,19 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".to_owned();
         view.refresh_search();
+        view.wait_for_search_work();
         assert_eq!(view.search().unwrap().matches, [2, 3, 4, 5]);
         for _ in 0..3 {
             view.step_search(1, false);
+            view.wait_for_search_work();
         }
         assert_eq!(view.point, 2);
         assert_eq!(view.search().unwrap().matches, [2, 3, 4, 5]);
         view.step_search(1, false);
+        view.wait_for_search_work();
         assert_eq!(view.point, 3);
         view.switch_search_direction(true);
+        view.wait_for_search_work();
         assert_eq!(view.search().unwrap().matches, [2, 3, 4, 5]);
         assert_eq!(view.point, 3);
         std::fs::remove_file(path).unwrap();
@@ -11635,6 +12310,7 @@ mod tests {
         let mut matched = |query: &str| {
             view.search_mut().unwrap().query = query.to_owned();
             view.refresh_search();
+            view.wait_for_search_work();
             let mut lines = view.search().unwrap().matches.clone();
             lines.sort_unstable();
             lines
@@ -11669,6 +12345,7 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".to_owned();
         view.refresh_search();
+        view.wait_for_search_work();
         assert_eq!(view.search().unwrap().matches, [1]);
         assert_eq!(view.search().unwrap().occurrences.occurrences.len(), 3);
         let ends = [
@@ -11678,17 +12355,22 @@ mod tests {
         ];
         assert_eq!(view.source_point().unwrap().byte(), ends[0]);
         view.step_search(1, true);
+        view.wait_for_search_work();
         assert_eq!(view.source_point().unwrap().byte(), ends[1]);
         view.step_search(1, true);
+        view.wait_for_search_work();
         assert_eq!(view.source_point().unwrap().byte(), ends[2]);
         view.step_search(1, true);
+        view.wait_for_search_work();
         assert_eq!(view.source_point().unwrap().byte(), ends[0]);
         view.switch_search_direction(true);
+        view.wait_for_search_work();
         assert_eq!(
             view.search().unwrap().occurrences.selected().unwrap().start,
             3
         );
         view.step_search(-1, true);
+        view.wait_for_search_work();
         assert_eq!(
             view.search().unwrap().occurrences.selected().unwrap().start,
             17
@@ -11718,6 +12400,7 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".to_owned();
         view.refresh_search();
+        view.wait_for_search_work();
         let first = view.search().unwrap().occurrences.occurrences.clone();
         assert_eq!(first.len(), 2);
         assert_eq!(
@@ -11728,9 +12411,11 @@ mod tests {
             [8, 15]
         );
         view.refresh_search();
+        view.wait_for_search_work();
         let refreshed = view.search().unwrap().occurrences.occurrences.clone();
         assert_eq!(refreshed, first);
         view.step_search(1, true);
+        view.wait_for_search_work();
         assert_eq!(
             view.source_point().unwrap().byte(),
             text.rfind("needle").unwrap() + 6
@@ -11785,7 +12470,9 @@ mod tests {
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..32 {
                 view.step_search(1, true);
+                view.wait_for_search_work();
                 view.step_search(-1, true);
+                view.wait_for_search_work();
             }
         });
         assert_eq!(allocations, 0);
@@ -11805,6 +12492,7 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".to_owned();
         view.refresh_search();
+        view.wait_for_search_work();
         assert_eq!(
             view.search().unwrap().occurrences.occurrences.len(),
             100_000
@@ -11813,7 +12501,9 @@ mod tests {
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..64 {
                 view.step_search(1, true);
+                view.wait_for_search_work();
                 view.step_search(-1, true);
+                view.wait_for_search_work();
             }
         });
         assert_eq!(allocations, 0);
@@ -11836,6 +12526,7 @@ mod tests {
             view.start_search(false);
             view.search_mut().unwrap().query = "needle".to_owned();
             view.refresh_search();
+            view.wait_for_search_work();
             assert_eq!(view.search().unwrap().occurrences.occurrences.len(), count);
             assert_eq!(view.search_identity_fact(2), Some(true));
             let mut frame = Canvas::new(width, 24);
@@ -12267,22 +12958,29 @@ mod tests {
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Down));
+        view.wait_for_search_work();
         assert_eq!(view.point, 2);
         view.handle(key(KeyCode::Up));
+        view.wait_for_search_work();
         assert_eq!(view.point, 1);
         view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('s'),
             KeyModifiers::CONTROL,
         )));
+        view.wait_for_search_work();
         for ch in "target".chars() {
             view.handle(key(KeyCode::Char(ch)));
+            view.wait_for_search_work();
         }
         assert_eq!(view.point, 2);
         view.handle(key(KeyCode::Enter));
+        view.wait_for_search_work();
         assert!(view.search().is_none());
         view.handle(key(KeyCode::Down));
+        view.wait_for_search_work();
         assert_eq!(view.point, 3);
         view.handle(key(KeyCode::Up));
+        view.wait_for_search_work();
         assert_eq!(view.point, 2);
         std::fs::remove_file(path).unwrap();
     }
@@ -12312,16 +13010,19 @@ mod tests {
         let down = Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         assert!(named.named_input_command(super::super::keymap::Command::LineDown));
         raw.handle(down);
+        raw.wait_for_search_work();
         assert_eq!((named.point, named.top), (raw.point, raw.top));
 
         let space = Event::Key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
         assert!(named.named_input_command(super::super::keymap::Command::PageDown));
         raw.handle(space);
+        raw.wait_for_search_work();
         assert_eq!((named.point, named.top), (raw.point, raw.top));
 
         let control_s = Event::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
         assert!(named.named_input_command(super::super::keymap::Command::IsearchForward));
         raw.handle(control_s);
+        raw.wait_for_search_work();
         assert_eq!(named.search().is_some(), raw.search().is_some());
         assert_eq!(named.point, raw.point);
         std::fs::remove_file(named_path).unwrap();
@@ -12343,6 +13044,7 @@ mod tests {
         view.recenter.reset();
         view.go_to(after_motion);
         view.handle(control_l);
+        view.wait_for_search_work();
         assert_eq!(view.top, named_top);
         std::fs::remove_file(path).unwrap();
     }
@@ -12356,11 +13058,13 @@ mod tests {
         // Down walks point down the rows while the view stays put.
         for press in 1..rows {
             view.handle(key(KeyCode::Down));
+            view.wait_for_search_work();
             assert_eq!((view.point, view.top), (press + 1, 0), "press {press}");
         }
         // At the bottom edge each press scrolls one line.
         for press in 1..=3 {
             view.handle(key(KeyCode::Down));
+            view.wait_for_search_work();
             assert_eq!(view.point, rows + press);
             assert_eq!(view.top, press);
             assert_eq!(view.visible_row() - view.top, rows - 1);
@@ -12368,10 +13072,12 @@ mod tests {
         // Up walks back to the top edge without scrolling, then scrolls.
         for _ in 1..rows {
             view.handle(key(KeyCode::Up));
+            view.wait_for_search_work();
             assert_eq!(view.top, 3);
         }
         assert_eq!(view.visible_row(), view.top);
         view.handle(key(KeyCode::Up));
+        view.wait_for_search_work();
         assert_eq!((view.point, view.top), (3, 2));
         // The drawn rows start at the top line and point is on screen.
         let mut canvas = Canvas::default();
@@ -12388,8 +13094,10 @@ mod tests {
         let rows = view.viewport();
         let half = half_page(rows);
         view.handle(key(KeyCode::PageDown));
+        view.wait_for_search_work();
         assert_eq!((view.point, view.top), (1 + half, 0));
         view.handle(key(KeyCode::PageDown));
+        view.wait_for_search_work();
         assert_eq!(view.point, 1 + 2 * half);
         assert_eq!(view.visible_row() - view.top, rows - 1);
         // A coalesced key burst follows the same rule as single keys.
@@ -12407,8 +13115,11 @@ mod tests {
         assert_eq!(view.visible_row(), view.top + rows - 1);
         // Point on the last line shows the end-of-file padding.
         view.handle(key(KeyCode::Char('G')));
+        view.wait_for_search_work();
         view.handle(key(KeyCode::Up));
+        view.wait_for_search_work();
         view.handle(key(KeyCode::Down));
+        view.wait_for_search_work();
         assert_eq!((view.point, view.top), (200, view.max_top()));
         std::fs::remove_file(path).unwrap();
     }
@@ -12423,10 +13134,12 @@ mod tests {
         view.resize(80, 10);
         let rows = view.viewport();
         view.handle(key(KeyCode::Char('G')));
+        view.wait_for_search_work();
         assert_eq!((view.point, view.top), (200, view.max_top()));
         assert_eq!(view.max_top(), super::super::eof_max_top(0, 200, rows));
         assert_eq!(view.marks.last().unwrap().line, 1, "G leaves a mark");
         view.handle(key(KeyCode::Char('g')));
+        view.wait_for_search_work();
         assert_eq!((view.point, view.top), (1, 0));
         assert_eq!(view.marks.last().unwrap().line, 200);
         // `C-l` cycles middle, top, bottom; any other key restarts it.
@@ -12434,12 +13147,17 @@ mod tests {
         let rows = view.viewport();
         view.go_to(100);
         view.handle(control_l.clone());
+        view.wait_for_search_work();
         assert_eq!(view.top, 99 - rows / 2);
         view.handle(control_l.clone());
+        view.wait_for_search_work();
         assert_eq!(view.top, 99);
         view.handle(key(KeyCode::Down));
+        view.wait_for_search_work();
         view.handle(key(KeyCode::Up));
+        view.wait_for_search_work();
         view.handle(control_l);
+        view.wait_for_search_work();
         assert_eq!(view.top, 99 - rows / 2, "a key restarts the cycle");
         std::fs::remove_file(path).unwrap();
     }
@@ -12466,14 +13184,17 @@ mod tests {
         assert!(view.outline_ready);
         let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Char('t')));
+        view.wait_for_search_work();
         if !view.tree_only() {
             view.handle(key(KeyCode::Char('t')));
+            view.wait_for_search_work();
         }
         assert_eq!(view.tree.cursor, 0);
         let rows = view.tree_rows();
         let last = view.outline.len() - 1;
         let mut press = |code| {
             view.handle(key(code));
+            view.wait_for_search_work();
             (view.tree.cursor, view.tree.top)
         };
         assert_eq!(press(KeyCode::Char('k')).0, 1);
@@ -12544,6 +13265,7 @@ mod tests {
             Command::HalfPageDown,
         );
         view.handle(Event::Key(down));
+        view.wait_for_search_work();
         assert_eq!(search(&view), start + half);
         assert_eq!(view.search().unwrap().query, query);
         let up = event_for(
@@ -12552,6 +13274,7 @@ mod tests {
             Command::HalfPageUp,
         );
         view.handle(Event::Key(up));
+        view.wait_for_search_work();
         assert_eq!(search(&view), start);
         key(&mut view, KeyCode::PageDown, KeyModifiers::NONE);
         assert_eq!(search(&view), start + half);
@@ -12565,6 +13288,7 @@ mod tests {
             Command::SelectionStart,
         );
         view.handle(Event::Key(home));
+        view.wait_for_search_work();
         assert_eq!(search(&view), 0);
         assert_eq!(view.search().unwrap().query, query);
         assert_eq!(view.search().unwrap().input_cursor, cursor);
@@ -12574,6 +13298,7 @@ mod tests {
             Command::SelectionEnd,
         );
         view.handle(Event::Key(end));
+        view.wait_for_search_work();
         let last = view.search().unwrap().matches.len() - 1;
         assert_eq!(search(&view), last);
         let selected = search(&view);
@@ -12591,6 +13316,7 @@ mod tests {
         ] {
             let event = event_for(Mode::Isearch, key, command);
             view.handle(Event::Key(event));
+            view.wait_for_search_work();
             assert_eq!(search(&view), selected);
             assert_eq!(view.search().unwrap().input_cursor, expected_cursor);
         }
@@ -12609,6 +13335,7 @@ mod tests {
             Command::HalfPageDown,
         );
         view.handle(Event::Key(down));
+        view.wait_for_search_work();
         assert_eq!(view.picker.as_ref().unwrap().selected, half);
         assert_eq!(view.picker.as_ref().unwrap().query, query);
         let up = event_for(
@@ -12617,6 +13344,7 @@ mod tests {
             Command::HalfPageUp,
         );
         view.handle(Event::Key(up));
+        view.wait_for_search_work();
         assert_eq!(view.picker.as_ref().unwrap().selected, 0);
         key(&mut view, KeyCode::PageDown, KeyModifiers::NONE);
         assert_eq!(view.picker.as_ref().unwrap().selected, half);
@@ -12627,6 +13355,7 @@ mod tests {
             Command::SelectionStart,
         );
         view.handle(Event::Key(home));
+        view.wait_for_search_work();
         assert_eq!(view.picker.as_ref().unwrap().selected, 0);
         let last = view.picker.as_ref().unwrap().matches.len() - 1;
         let end = event_for(
@@ -12635,6 +13364,7 @@ mod tests {
             Command::SelectionEnd,
         );
         view.handle(Event::Key(end));
+        view.wait_for_search_work();
         assert_eq!(view.picker.as_ref().unwrap().selected, last);
         assert_eq!(view.picker.as_ref().unwrap().input_cursor, picker_cursor);
         std::fs::remove_file(path).unwrap();
@@ -12865,6 +13595,7 @@ mod tests {
             row: first_row as u16,
             modifiers: KeyModifiers::NONE,
         }));
+        view.wait_for_search_work();
         assert_eq!(
             view.take_pending_link(),
             Some(("file:other.org::*Target".to_owned(), false))
@@ -12875,6 +13606,7 @@ mod tests {
             row: first_row as u16,
             modifiers: KeyModifiers::ALT,
         }));
+        view.wait_for_search_work();
         assert_eq!(
             view.take_pending_link(),
             Some(("file:other.org::*Target".to_owned(), true))
@@ -12885,6 +13617,7 @@ mod tests {
             row: first_row as u16,
             modifiers: KeyModifiers::NONE,
         }));
+        view.wait_for_search_work();
         assert_eq!(view.take_pending_link(), None);
 
         // A click moves the hover with no pointer motion: hover the first
@@ -12907,15 +13640,18 @@ mod tests {
             })
         };
         view.handle(at(MouseEventKind::Moved, hits[0].start, first_row));
+        view.wait_for_search_work();
         assert_eq!(
             view.hovered_link,
             Some((first_row, hits[0].start, hits[0].end))
         );
         view.handle(at(MouseEventKind::Down(MouseButton::Left), 12, 2));
+        view.wait_for_search_work();
         assert_eq!(view.hovered_link, Some((2, 10, 20)));
         assert_eq!(view.take_pending_link().unwrap().0, "file:y.org");
         // A click off every link clears it.
         view.handle(at(MouseEventKind::Down(MouseButton::Left), 70, 5));
+        view.wait_for_search_work();
         assert_eq!(view.hovered_link, None);
 
         // Isearch sees the displayed link label, not its hidden target.
@@ -12923,15 +13659,18 @@ mod tests {
             KeyCode::Char('/'),
             KeyModifiers::NONE,
         )));
+        view.wait_for_search_work();
         for ch in "target".chars() {
             view.handle(Event::Key(KeyEvent::new(
                 KeyCode::Char(ch),
                 KeyModifiers::NONE,
             )));
+            view.wait_for_search_work();
         }
         assert_eq!(view.search().unwrap().matches, vec![1]);
         view.search_mut().unwrap().query = "file:other".into();
         view.refresh_search();
+        view.wait_for_search_work();
         assert!(view.search().unwrap().matches.is_empty());
         std::fs::remove_file(path).unwrap();
     }
@@ -13386,24 +14125,30 @@ mod tests {
         };
         // Hover echoes the hidden target and clicks follow it.
         view.handle(click(MouseEventKind::Moved, 9));
+        view.wait_for_search_work();
         assert_eq!(view.hovered_link, Some((0, 7, 12)));
         assert_eq!(view.echo_message(), Some("file:o.org"));
         view.handle(click(MouseEventKind::Moved, 14));
+        view.wait_for_search_work();
         assert_eq!(view.hovered_link, None);
         assert_eq!(view.echo_message(), None);
         // Moving the text under the pointer drops the hover and its echo.
         view.handle(click(MouseEventKind::Moved, 9));
+        view.wait_for_search_work();
         view.handle(click(MouseEventKind::ScrollDown, 9));
+        view.wait_for_search_work();
         assert_eq!(view.hovered_link, None);
         assert_eq!(view.echo_message(), None);
         view.draw(&mut Canvas::new(80, 24)).unwrap();
         view.handle(click(MouseEventKind::Down(MouseButton::Left), 11));
+        view.wait_for_search_work();
         assert_eq!(
             view.take_pending_link(),
             Some(("file:o.org".to_owned(), false))
         );
         // A click past the link lands on the source character drawn there.
         view.handle(click(MouseEventKind::Down(MouseButton::Left), 13));
+        view.wait_for_search_work();
         assert_eq!(view.take_pending_link(), None);
         assert_eq!(view.editor_column(), raw.find("then").unwrap() + 1);
         std::fs::remove_file(path).unwrap();
@@ -13567,22 +14312,29 @@ mod tests {
         view.wait_for_outline();
         let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
         view.handle(key(KeyCode::Char('t'), KeyModifiers::NONE));
+        view.wait_for_search_work();
         if !view.tree_only() {
             view.handle(key(KeyCode::Char('t'), KeyModifiers::NONE));
+            view.wait_for_search_work();
         }
         let origin = view.tree.cursor;
         view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        view.wait_for_search_work();
         assert!(view.tree_only() && view.tree_search().is_some());
         for ch in "second".chars() {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
+            view.wait_for_search_work();
         }
         assert_eq!(view.outline[view.tree.cursor].line, 3);
         view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        view.wait_for_search_work();
         assert!(view.tree_only() && view.tree_search().is_none());
         assert_eq!(view.tree.cursor, origin);
         view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        view.wait_for_search_work();
         for ch in "fn".chars() {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
+            view.wait_for_search_work();
         }
         let search = |view: &SourceView| view.tree_search().unwrap().selected;
         assert_eq!(view.tree_search().unwrap().matches.len(), 2);
@@ -13596,6 +14348,7 @@ mod tests {
             let key = KeyEvent::new(code, KeyModifiers::NONE);
             assert_eq!(map.feed(key), Resolution::Command(command));
             view.handle(Event::Key(key));
+            view.wait_for_search_work();
         };
         let query = view.tree_search().unwrap().query.clone();
         let input_cursor = view.tree_search().unwrap().input_cursor;
@@ -13617,6 +14370,7 @@ mod tests {
             let key = KeyEvent::new(KeyCode::Char(character), KeyModifiers::CONTROL);
             assert_eq!(keymap.feed(key), Resolution::Command(command));
             view.handle(Event::Key(key));
+            view.wait_for_search_work();
             assert_eq!(search(&view), 1);
             assert_eq!(view.tree_search().unwrap().input_cursor, expected_cursor);
         }
@@ -13736,10 +14490,12 @@ mod tests {
         let point = view.point;
         let marks = view.marks.len();
         view.handle(click(8));
+        view.wait_for_search_work();
         assert_eq!(view.point, point);
         assert_eq!(view.marks.len(), marks);
         assert!(view.point >= 1);
         view.handle(click(2));
+        view.wait_for_search_work();
         assert_eq!(view.point, 2);
         std::fs::remove_file(path).unwrap();
     }
@@ -13818,6 +14574,7 @@ mod tests {
             row: 3,
             modifiers: KeyModifiers::NONE,
         }));
+        view.wait_for_search_work();
         assert_eq!((view.point, view.editor_column()), (1, 17));
         view.restore_external_mark(mark);
         view.draw(&mut Canvas::new(8, 24)).unwrap();
@@ -13844,6 +14601,7 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "89abc".to_owned();
         view.refresh_search();
+        view.wait_for_search_work();
         assert_eq!(
             (view.point, view.editor_column(), view.visible_row()),
             (1, 14, 1)
@@ -13851,6 +14609,7 @@ mod tests {
         // A second match crosses the 7-column boundary.
         view.search_mut().unwrap().query = "6789".to_owned();
         view.refresh_search();
+        view.wait_for_search_work();
         let mut frame = Canvas::new(8, 24);
         view.draw(&mut frame).unwrap();
         assert_eq!(
@@ -14000,6 +14759,7 @@ mod tests {
                     view.start_search(false);
                     view.search_mut().unwrap().query = "needle".into();
                     view.refresh_search();
+                    view.wait_for_search_work();
                 }
                 let set_selected = |view: &mut SourceView, index| {
                     if imenu {
@@ -14115,6 +14875,7 @@ mod tests {
                 view.start_search(false);
                 view.search_mut().unwrap().query = "needle".into();
                 view.refresh_search();
+                view.wait_for_search_work();
             }
             for height in 4..=6 {
                 view.resize(54, height);
@@ -14173,6 +14934,7 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".into();
         view.refresh_search();
+        view.wait_for_search_work();
         view.search_mut().unwrap().selected = 20;
         let mut request = LayoutRequest::for_screen(
             super::super::ScreenSize {
@@ -14314,6 +15076,7 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".into();
         view.refresh_search();
+        view.wait_for_search_work();
         let before = (view.point, view.top, view.search().unwrap().selected);
         for kind in [
             MouseEventKind::ScrollDown,
@@ -14352,6 +15115,7 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".into();
         view.refresh_search();
+        view.wait_for_search_work();
         view.search_mut().unwrap().selected = 20;
         let app = App::new("* Placeholder\n", &path, 100, 30);
         let mut nav = Navigation::new(app, None, false, path.clone());

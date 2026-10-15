@@ -176,6 +176,62 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
+    pub(crate) fn reusable_retained_bytes(&self) -> Option<usize> {
+        // Projection resolves symlink target kinds from live metadata. Those
+        // facts are not retained here, so name/type equality cannot validate
+        // their cached target behavior.
+        (!self
+            .nodes
+            .iter()
+            .any(|node| node.kind == EntryKind::Symlink))
+        .then(|| self.retained_bytes())
+    }
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.root
+            .capacity()
+            .saturating_add(
+                self.nodes
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<Node>()),
+            )
+            .saturating_add(self.names.capacity())
+            .saturating_add(self.labels.capacity())
+    }
+
+    /// Compare accepted facts rather than arena offsets or discovery order.
+    /// A fresh scan remains authoritative for policy and ignore-file changes.
+    pub(crate) fn same_discovery(
+        &self,
+        other: &Self,
+        permit: &WorkerPermit,
+    ) -> Result<bool, String> {
+        permit.check()?;
+        if self.root != other.root
+            || self.policy != other.policy
+            || self.discovery_complete != other.discovery_complete
+            || self.limit != other.limit
+            || self.unreadable_directories != other.unreadable_directories
+            || self.nodes.len() != other.nodes.len()
+        {
+            return Ok(false);
+        }
+        for (left, right) in self.nodes.chunks(64).zip(other.nodes.chunks(64)) {
+            permit.check()?;
+            for (a, b) in left.iter().zip(right) {
+                if a.parent != b.parent
+                    || a.kind != b.kind
+                    || a.children != b.children
+                    || a.state != b.state
+                    || a.depth != b.depth
+                    || self.names[a.name.clone()] != other.names[b.name.clone()]
+                    || self.labels[a.label.clone()] != other.labels[b.label.clone()]
+                {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
     /// The initial directory row is useful before discovery finishes. It has
     /// the same root label and pending-child state as a full scan.
     pub(crate) fn seed(root: &Path, policy: Policy) -> Self {
@@ -229,6 +285,17 @@ impl Facts {
     /// Raw, unambiguous activation identity, reconstructed only when needed.
     pub(crate) fn path(&self, entry: usize) -> PathBuf {
         use std::os::unix::ffi::OsStrExt;
+        if self.nodes[entry].parent == Some(0) {
+            let root = self.root.as_os_str().as_bytes();
+            let name = &self.names[self.nodes[entry].name.clone()];
+            let separator = usize::from(!root.is_empty() && !root.ends_with(b"/"));
+            let mut path = PathBuf::with_capacity(root.len() + separator + name.len());
+            // Copy the root bytes verbatim, including existing separators; the
+            // ordinary PathBuf append retains the same raw activation spelling.
+            path.as_mut_os_string().push(self.root.as_os_str());
+            path.push(std::ffi::OsStr::from_bytes(name));
+            return path;
+        }
         let mut chain = Vec::new();
         let mut node = entry;
         while let Some(parent) = self.nodes[node].parent {
@@ -264,19 +331,33 @@ impl Facts {
 
     pub(crate) fn relative_label(&self, entry: usize) -> String {
         let mut chain = Vec::new();
+        let mut text = String::new();
+        self.write_relative_label(entry, &mut text, &mut chain);
+        text
+    }
+
+    /// Write the sanitized relative label and retain its root-to-leaf ancestry
+    /// for callers that also distribute character highlights over those nodes.
+    pub(crate) fn write_relative_label(
+        &self,
+        entry: usize,
+        text: &mut String,
+        chain: &mut Vec<usize>,
+    ) {
+        text.clear();
+        chain.clear();
         let mut node = entry;
         while let Some(parent) = self.nodes[node].parent {
             chain.push(node);
             node = parent;
         }
-        let mut text = String::new();
-        for node in chain.into_iter().rev() {
+        chain.reverse();
+        for &node in chain.iter() {
             if !text.is_empty() {
                 text.push('/');
             }
             text.push_str(self.label(node));
         }
-        text
     }
 }
 

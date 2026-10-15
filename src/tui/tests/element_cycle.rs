@@ -216,8 +216,8 @@ fn block_and_drawer_folds_follow_orgs_outline_commands_and_search() {
     assert!(!rows(&app).contains("echo first"), "{}", rows(&app));
     assert_eq!(app.folded.iter().count(), 4, "{:?}", app.folded);
     // A match inside a folded block or drawer opens that one alone.
-    app.reveal_line_matches("example line");
-    app.reveal_line_matches("logged note");
+    app.reveal_line_matches("example line", &crate::worker::WorkerPermit::for_test());
+    app.reveal_line_matches("logged note", &crate::worker::WorkerPermit::for_test());
     app.reflow(app.width, app.height);
     let text = rows(&app);
     assert!(
@@ -431,7 +431,7 @@ fn item_folds_survive_reflow_and_open_for_search_and_show_all() {
     app.reflow(40, 30);
     assert!(!rows(&app).contains("sub text"), "{}", rows(&app));
     // A match inside the folded item opens it.
-    app.reveal_line_matches("sub text");
+    app.reveal_line_matches("sub text", &crate::worker::WorkerPermit::for_test());
     app.reflow(app.width, app.height);
     let text = rows(&app);
     assert!(

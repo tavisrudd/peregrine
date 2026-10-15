@@ -16,6 +16,19 @@ from repeated same-snapshot refresh. The linked-heading tree corpus isolates
 canonical title preparation through the usual output-parity comparison.
 
 * Scripts and test support
+=scripts/interaction_surface_check.py= observes =M-x= and contents isearch
+through actual PTY frames and retained event roots at desktop and phone widths.
+Each edit is one physical key, with immediate feedback and completed-result
+timing kept separate. Query predicates require current results, rather than
+only prompt echo; dumps occur after cancellation. Every input outcome is
+retained, including coalesced and cancelled events, and transport loss rejects
+the cohort. Use =--samples 200 --pace-ms 0= for response-gated warm cohorts;
+the default smaller cohort is diagnostic. =--source-file= selects a real source
+file, while =--fixture-file= with one =--suffix= selects an existing document
+fixture, including startup-folded Org. First samples stay in the evidence.
+This observer measures local application and PTY boundaries, not SSH or display
+latency. CPU-counter comparisons and real-terminal screenshots remain separate.
+
 =src/tui/interaction_details.rs= prepares the explicit frozen slow-span report
 on the collector worker. Recent samples retain their real event IDs separately
 from completion ordinals. Retained intervals are clipped and unioned per phase;
@@ -176,6 +189,43 @@ outside the warm compositing claim.
   quiet settling and wheel comparison on complete PTY frames. It covers Org and
   Rust at desktop/phone widths with legacy and Kitty keys. Write-to-frame tails
   include scheduling and observation, not physical release or display timing.
+- =scripts/link_interaction_latency_check.py=: real SGR mouse press/release
+  episodes from Org and Markdown hosts to local Org, Markdown, source locations
+  and directories, at desktop and phone widths. The first click is retained
+  separately. Immediate feedback and the first semantically complete destination
+  have distinct timings. Completed click attribution requires recorded causal
+  links and matching presentation serials through the destination's flushed
+  transaction; missing evidence fails rather than selecting a later fade.
+  Raw press/release outcomes and return commands remain separate populations.
+  =--source-file= selects a real source file instead of the small fixture.
+  Directory links currently exercise FindFile, pending C576. Generated controller
+  links and physical display or SSH delivery are outside this local cohort.
+- =scripts/interaction_burst_check.py=: response-independent Down bursts on an
+  actual file, with FPS waiting disabled. Defaults are ten bursts of one hundred
+  keys at four-millisecond intervals, at desktop and phone widths. Select
+  =--expand-org= to open headings and bodies with =f 0= before the watermark.
+  A separate sender process avoids coupling admission to pyte's GIL or frame
+  completion; reported actual send gaps still include scheduler contention.
+  Another process continuously drains and timestamps raw PTY reads into a bounded
+  queue, separating terminal-output consumption from screen replay. Its payload
+  budget is sixteen MiB; overflow fails explicitly rather than silently dropping
+  bytes or postponing the reader behind pyte. Both helper processes are stopped
+  before the viewer is closed.
+  Per-burst dumps retain all key outcomes, validate starts, completions and
+  contradictory command identities, and expose transport loss or missing root
+  evidence as failure. Missing command metadata is reported by outcome without
+  excluding pre-dispatch coalescing from the declared Down-only cohort.
+  Final displacement also compares viewport text, so repeated continuation text
+  after a faded position notice does not falsely look stationary. That witness
+  does not change per-frame cursor-publication counting.
+  Visible point and marker checks bound observed point publications by admitted
+  keys; they do not prove exact source-byte displacement or associate every
+  physical frame with one key. Changed trace presentations can include background
+  styling. Application completed-result latency and raw-read receipt tails remain
+  separate: receipt timing includes reader scheduling and transport delivery,
+  while deferred pyte replay does not move a raw read's recorded timestamp.
+  Failures retain screen, recent terminal bytes and a diagnostic trace after an
+  explicitly recorded cancellation. The first sample is retained.
 - =scripts/frontend_startup_check.py=: complete-frame socket startup checks for
   initial resource admission, busy state, input and terminal-cleanup failures.
   It uses the shared PTY observer, not another renderer or provider loader.

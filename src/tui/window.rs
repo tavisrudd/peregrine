@@ -668,7 +668,9 @@ impl FrameLayout {
     /// preamble row. Wheels retain the logical scroll delta across that gap.
     pub(super) fn logical_top(self, top: usize, moved: super::motion::Moved) -> usize {
         match (self.preamble_end, moved) {
-            (Some(end), super::motion::Moved::Point) => top.saturating_sub(usize::from(top >= end)),
+            (Some(end), super::motion::Moved::Point) if self.rects.header.height != 0 => {
+                top.saturating_sub(usize::from(top >= end))
+            }
             _ => top.saturating_sub(self.covered_rows()),
         }
     }
@@ -3437,6 +3439,11 @@ mod tests {
             );
             assert!(!shown.body_input(target).unwrap().contains(2, 0));
             assert_eq!(hidden.logical_top(10, Moved::Wheel), 10);
+            assert_eq!(
+                hidden.logical_top(10, Moved::Point),
+                10,
+                "a hidden header must allow point motion to cross the preamble"
+            );
             assert_eq!(shown.logical_top(10, Moved::Wheel), 9);
             assert_eq!(shown.logical_top(10, Moved::Point), 9);
             assert_eq!(shown.logical_top(11, Moved::Point), 10);

@@ -24,6 +24,7 @@ pub(super) fn task_pending(runtime: &SessionRuntime) -> bool {
         || input.which_key_due.is_some()
         || input.window_wait.is_some()
         || input.pending_cursor.is_some()
+        || input.pending_search_command.is_some()
         || input.has_deferred_input()
         || input.replay_after_present.is_some()
         || input

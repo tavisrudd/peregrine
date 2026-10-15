@@ -2246,6 +2246,7 @@ impl HiddenEdges {
     }
 }
 
+#[derive(Clone)]
 struct Placement {
     kind: Kind,
     hidden_edges: HiddenEdges,
@@ -2263,12 +2264,13 @@ pub(super) struct Checkpoint {
     rows: usize,
 }
 
+#[derive(Clone)]
 struct RowRecipe {
     rendered: Range<usize>,
     placements: Range<usize>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Layout {
     #[cfg(test)]
     positions: positions::Index,

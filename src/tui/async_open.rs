@@ -127,7 +127,7 @@ pub(super) fn prepared_source(
         Option<std::time::SystemTime>,
     )>,
 ) -> WorkerJob<Opened> {
-    WorkerJob::spawn("Source preview", move |permit| {
+    WorkerJob::spawn_waking("Source preview", move |permit| {
         permit.check()?;
         let resource =
             resource.filter(|(data, modified)| captured_resource_is_usable(&link, data, *modified));
@@ -157,7 +157,7 @@ pub(super) fn resume_buried_source(
         .begin_work()
         .unwrap_or_else(|_| panic!("buried runtime is UI-owned"));
     view.prepare_worker_view();
-    WorkerJob::spawn("Source preview", move |permit| {
+    WorkerJob::spawn_waking("Source preview", move |permit| {
         if view.resume_highlighting() {
             if let Err(error) = view.wait_for_first_viewport(permit) {
                 if permit.cancelled() {
@@ -221,7 +221,7 @@ pub(super) fn prepare_resized_visit(
     height: usize,
 ) -> WorkerJob<Opened> {
     view.prepare_worker_view();
-    WorkerJob::spawn("Source preview", move |permit| {
+    WorkerJob::spawn_waking("Source preview", move |permit| {
         let (identity, payload) = view.split();
         resized_source(*payload, mark, width, height, None, permit).map(|view| {
             Opened::Source(super::buffer_store::Provider::join(
@@ -238,7 +238,7 @@ pub(super) fn prepare_resized_reload(
     width: usize,
     height: usize,
 ) -> WorkerJob<Opened> {
-    WorkerJob::spawn("Reload source resize", move |permit| {
+    WorkerJob::spawn_waking("Reload source resize", move |permit| {
         let Opened::Source(view) = reload.primary else {
             return Err("Reload resize requires a source view".to_owned());
         };

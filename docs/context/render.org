@@ -433,6 +433,12 @@ inputs count toward the query byte budget.
   Request construction remains in =src/tui/preparation.rs=. The event loop
   coordinates readiness and input order through the slot; installation does
   not reconstruct search matches or reflow rows.
+  Document search workers retain the complete prepared projection alongside
+  its fold snapshot. Initial preparation uses a lightweight App shell and
+  installs the worker-rendered rows through the shared projection installer.
+  Reused search projections copy their immutable rows and correspondence on a
+  worker; UI adoption moves the result. A cached search corpus cannot retain a
+  selected occurrence from a previous search session.
 - =src/resource.rs=: immutable loaded bytes, revision, modification stamp, disk
   backing path and raw line starts. A loaded file stamp and shared freshness
   status tie stale detection to that byte snapshot, not to a window. The shared

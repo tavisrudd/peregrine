@@ -56,6 +56,7 @@ fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wra
         app.start_search(1);
         app.search_mut().unwrap().query = "member-selected".to_owned();
         app.select_search_match(false);
+        super::support::settle_document_search(&mut app);
         let origin = app.editor_origin().unwrap();
         assert!(std::sync::Arc::ptr_eq(
             &origin.source.resource,
@@ -80,6 +81,7 @@ fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wra
     app.start_search(1);
     app.search_mut().unwrap().query = "selected".to_owned();
     app.select_search_match(false);
+    super::support::settle_document_search(&mut app);
     let saved = app.editor_origin().unwrap().offset;
     app.set_point_row(app.cursor + 1);
     assert_ne!(app.source_point().unwrap().byte(), saved);
@@ -94,12 +96,14 @@ fn c307_persistent_point_survives_search_cancel_fold_return_and_reflow() {
         app.start_search(1);
         app.search_mut().unwrap().query = "selected".to_owned();
         app.select_search_match(false);
+        super::support::settle_document_search(&mut app);
         app.take_search();
         let original = app.current_mark().unwrap();
         assert_eq!(app.editor_origin().unwrap().line_column(), (2, 18));
         app.start_search(1);
         app.search_mut().unwrap().query = "other".to_owned();
         app.select_search_match(false);
+        super::support::settle_document_search(&mut app);
         assert_eq!(app.editor_origin().unwrap().line_column(), (3, 6));
         app.cancel_search();
         assert_eq!(app.current_mark().unwrap().exact, original.exact);
@@ -293,6 +297,7 @@ fn c307_preview_editor_handoff_does_not_reuse_installed_point() {
     app.start_search(1);
     app.search_mut().unwrap().query = "selected".into();
     app.select_search_match(false);
+    super::support::settle_document_search(&mut app);
     app.take_search();
     assert_eq!(app.editor_origin().unwrap().line_column(), (4, 14));
     app.viewport_preview = app.prepare_viewport_preview(app.show_drawers, &app.folded, Some(2));
@@ -308,6 +313,7 @@ fn c307_joined_search_and_click_preserve_exact_physical_line() {
         app.start_search(1);
         app.search_mut().unwrap().query = "selected".to_owned();
         app.select_search_match(false);
+        super::support::settle_document_search(&mut app);
         assert_eq!(app.editor_origin().unwrap().line_column(), (3, 19));
         assert_eq!(app.current_mark().unwrap().source_line, 3);
         let candidate = app.cursor;

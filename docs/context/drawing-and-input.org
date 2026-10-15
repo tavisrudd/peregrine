@@ -65,6 +65,19 @@ The generic cursor boundary no-op closes explicitly before unrelated animation
 painting. This does not establish general per-cell causal attribution for every
 simultaneous input and autonomous update.
 
+The frame retains result-dependent isearch commands in a preallocated bounded
+sequence while its window's current query is pending. Their owner is the mode
+runtime, window and query generation. Repeats and direction changes retain their
+order; only an executed head can carry its followers across a selection-work
+generation change. Editing and cancellation continue through ordinary input;
+a changed owner or independently edited query revokes the retained sequence.
+Ready commands reuse the existing deferred dispatch slots with their original
+event identities and cursor permits. Named invocations remain named. Held intent
+is a readiness barrier but stays outside ready deferred input, so it cannot spin
+or prevent new terminal input. Overflow records a dropped input without growing
+the queue. This is a bounded continuation in the current runner, not the planned
+general dispatcher or arena-backed event API.
+
 =src/event_trace.rs= captures typed starts, ends, spans, milestones, attributes and
 links in fixed thread-local batches. UI and worker boundaries flush after event
 handling or presentation through bounded nonblocking transport. Context guards
@@ -1675,13 +1688,20 @@ before terminal publication. It permits four bounded passes, then yields to
 input and worker collection while retaining the previous screen. Keyboard
 geometry borrows either the accepted image or the composed draft; pointer
 authority still belongs exclusively to successfully presented cells.
+A cursor command whose retained point lies above or below that image first
+reveals the existing origin in private composition, then moves against its
+producer-proved cells. This also recovers keyboard movement after wrapping
+changes leave point below the viewport; wheel scrolling keeps its independent
+viewport anchor until a cursor command asks to reveal point.
 =Draft<Composing>= and =Draft<Ready>= use zero-sized phantom stages, and
 publication consumes the ready draft by value. A cursor admission owns one
 noncloneable zero-sized publication permit across continuation and async waits.
-Finalization consumes it; another publication requires a separately admitted
-event. The admission state occupies one byte and captures no event-ID set.
+Finalization consumes it; another cursor command requires its own ingress
+permit. Ordinary background and timer frames retain their independent rendering
+path. The admission state occupies one byte and captures no event-ID set.
 Named timers preserve an unconsumed cursor permit rather than authorizing an
-intermediate cursor frame.
+intermediate cursor frame. A yielded continuation probes physical terminal input
+directly; deferred commands cannot starve cancellation.
 
 The source painter reserves a left gutter and a right indicator cell when
 wrapping is off. =line-truncation-gutter= supplies the left background when text

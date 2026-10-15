@@ -1,7 +1,7 @@
 use super::{Children, EntryKind, Facts, Limit, Limits, Node, Policy};
 use crate::worker::WorkerPermit;
 use ignore::WalkBuilder;
-use std::{collections::VecDeque, ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
+use std::{collections::VecDeque, ffi::OsStr, ops::Range, os::unix::ffi::OsStrExt, path::Path};
 
 /// Mutable discovery state is moved between workers without rescanning parents.
 struct Scanner {
@@ -107,29 +107,26 @@ impl Scanner {
             if kind != EntryKind::Directory && crate::mode::excluded_listing_path(entry.path()) {
                 continue;
             }
-            let raw = name.as_bytes();
-            let label = ov_text::sanitize_label_owned(name.to_string_lossy().into_owned());
             if facts.nodes.len() >= limits.nodes {
                 facts.limit = Some(Limit::Nodes);
                 break;
             }
-            let bytes = facts.names.len()
+            let used = facts.names.len()
                 + facts.labels.len()
-                + (facts.nodes.len() + 1) * std::mem::size_of::<Node>()
-                + raw.len()
-                + label.len();
-            if bytes > limits.bytes {
+                + (facts.nodes.len() + 1) * std::mem::size_of::<Node>();
+            let Some((name, label)) = pack_name(
+                &mut facts.names,
+                &mut facts.labels,
+                name,
+                limits.bytes.saturating_sub(used),
+            ) else {
                 facts.limit = Some(Limit::Bytes);
                 break;
-            }
-            let name_start = facts.names.len();
-            facts.names.extend_from_slice(raw);
-            let label_start = facts.labels.len();
-            facts.labels.push_str(&label);
+            };
             facts.nodes.push(Node {
                 parent: Some(parent),
-                name: name_start..facts.names.len(),
-                label: label_start..facts.labels.len(),
+                name,
+                label,
                 kind,
                 children: 0..0,
                 state: if kind == EntryKind::Directory {
@@ -141,15 +138,7 @@ impl Scanner {
             });
         }
         let end = facts.nodes.len();
-        let names = &facts.names;
-        facts.nodes[start..end].sort_by(|a, b| {
-            let left = &names[a.name.clone()];
-            let right = &names[b.name.clone()];
-            left.iter()
-                .map(u8::to_ascii_lowercase)
-                .cmp(right.iter().map(u8::to_ascii_lowercase))
-                .then_with(|| left.cmp(right))
-        });
+        sort_children(&mut facts.nodes[start..end], &facts.names);
         facts.nodes[parent].children = start..end;
         if unreadable {
             facts.unreadable_directories += 1;
@@ -183,6 +172,42 @@ pub(super) fn scan(
     permit: &WorkerPermit,
 ) -> Result<Facts, String> {
     Scanner::new(root, policy, limits, permit)?.finish(permit)
+}
+
+/// Copy raw identity and safe display text into their packed arenas. Clean UTF-8
+/// borrows through both decoding and sanitation, allocating only arena growth.
+pub(super) fn pack_name(
+    names: &mut Vec<u8>,
+    labels: &mut String,
+    name: &OsStr,
+    available: usize,
+) -> Option<(Range<usize>, Range<usize>)> {
+    let raw = name.as_bytes();
+    let decoded = name.to_string_lossy();
+    let label = ov_text::sanitize_label(&decoded);
+    if raw.len().saturating_add(label.len()) > available {
+        return None;
+    }
+    let name_start = names.len();
+    let label_start = labels.len();
+    names.extend_from_slice(raw);
+    labels.push_str(&label);
+    Some((name_start..names.len(), label_start..labels.len()))
+}
+
+pub(super) fn sort_children(nodes: &mut [Node], names: &[u8]) {
+    nodes.sort_unstable_by(|a, b| {
+        let left = &names[a.name.clone()];
+        let right = &names[b.name.clone()];
+        left.iter()
+            .map(u8::to_ascii_lowercase)
+            .cmp(right.iter().map(u8::to_ascii_lowercase))
+            .then_with(|| left.cmp(right))
+            // Packed, nonempty filenames have unique increasing offsets. This
+            // preserves the old stable insertion order even if a changing
+            // directory enumeration repeats a raw filename.
+            .then_with(|| a.name.start.cmp(&b.name.start))
+    });
 }
 
 /// Admit one immutable prefix after whole-directory enumerations, retaining the

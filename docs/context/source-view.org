@@ -65,6 +65,33 @@ and query editor, applying existing source selection and finish operations.
 Symbol-search restart clears its query without replacing its origin or fold
 checkpoint. Unbound control keys have no native-search effect.
 
+=source_view/search_work.rs= supplies immutable source captures to the shared
+=search_worker::SearchWork= controller. Its named latest-request worker owns
+searchable-text preparation, query narrowing, occurrence scans and selected
+boundary proofs. The capture retains resource, interpretation, window, geometry,
+projection and fold identities; adoption rejects changed identities. Pending
+queries hide previous occurrences while retaining the last accepted source
+boundary proofs for coalesced edits. A fresh search has no accepted occurrence
+and starts at its window point; the derived narrowing cache cannot supply its
+previous session's selection. The existing source waiting predicate includes
+search work, so an otherwise idle source continues collecting its completion
+after syntax has finished, including reopened searches. Style admission only
+collects geometry and syntax; the ordinary source poll alone admits semantic
+search publications and reports their redraw. A post-composition style probe
+cannot consume a search result behind the canvas snapshot. Worker-prepared fold visibility and canonical
+fold sets install by ownership swap, preserving peer edits through generation
+checks. Clearing or cancelling a query prepares fold undo on the same worker.
+Canonical fold snapshots clone an immutable handle under the fold lock and copy
+bulk sets after releasing it. Ordinary fold commands retain their existing UI
+merge path. Warm selection steps use already prepared row correspondence or
+worker-validated identity facts; an unprepared or hidden row returns to the shared
+worker. Query work is model-owned preparation through the existing readiness
+path; the centralized command/effect design remains on
+[[file:../../notes/C569/index.org][the dispatcher card]].
+Selected-word =Tab= completion retains its synchronous selected-row producer;
+a pathological single row can therefore still delay that operation. Ordered
+worker-backed edits need the shared command lifecycle described on that card.
+
 Source link activation supplies immutable origin, target and local-search facts
 to the shared operation classifier and executor in =src/tui/link_activation.rs=.
 Its direct local search retains the loaded revision; explicit file forms use the
@@ -166,7 +193,11 @@ document facade. Resize continues to retain source caches and native owners.
   complete chunks before cached completion. Window-local outline generation tracks
   its projection, separately from immutable shared outline facts.
   =src/tui/source_view/visibility.rs=: buffer-wide source folds, merged from
-  window-local edits before visibility is rebuilt.
+  window-local edits before visibility is rebuilt. Search workers acquire an
+  immutable canonical set handle under the shared lock and copy its contents
+  after releasing the lock. Eligible search results swap a worker-prepared set
+  and visibility map into the window; displaced bulk data retires on a worker.
+  Existing ordinary fold merges still have synchronous work recorded on C569.
   =src/tui/source_view/projection.rs=: literal-line geometry and source-column
   adaptation for the shared =buffer::LiteralLine= projector.
   Plain-only search preparation and wrapped projection share =PlainBuilder= for
@@ -390,6 +421,12 @@ separate allocation cost. Source-worker lifecycle regressions live in
   number of results per poll, retains immutable Arc-backed readiness, and
   delivers relevant results with each window's own epoch. A later demand can
   replay readiness already ingested by another window.
+  Requested chunk results and full-pass completion notify the event loop only
+  after successful channel publication. Unrequested background parse progress
+  stays quiet; the existing readiness polling remains a fallback. Notification
+  does not inherit the file-opening input's context across the persistent
+  syntax thread's lifetime. The interpretation-owned raw thread remains existing
+  lifecycle debt; this notification path adds no worker or scheduler.
   Results carry the service epoch; each window separately discards answers from
   before its burial epoch. Parking one window leaves another's demand active;
   parking the final demand advances the service epoch and releases readiness.
@@ -425,11 +462,23 @@ separate allocation cost. Source-worker lifecycle regressions live in
   =g e=, a mark, a link, far paging or a picker moving point in place. The
   worker is asked for the rows on screen first, so the hold lasts as long as
   those chunks take (parsing forward from the nearest saved state).
+  Cursor movement across the initial preamble reveals the next rows using
+  the currently displayed header allocation. A hidden header does not consume
+  the forward scroll step that makes it visible. Generic edge continuation
+  requires the viewport owner to confirm progress after applying its bounds.
   A buried source window drops its local rows and suspends its demand. When
   no active window needs it, the service parks the worker, retaining
   bounded syntax checkpoints on that thread because syntect parser state is
   not Send. An empty viewport request cancels queued chunks and the idle
   full pass at the next chunk boundary, then the worker waits on its channel.
+  A single window demand policy distinguishes exact visible rows, nearby
+  chunks with bounded prefetch, and a speculative full-file cache. Fresh
+  ordinary sources and explicit preview acceptance request the full cache
+  where eligible. Returning to a buried ordinary source requests nearby
+  chunks without restarting the full pass; a repeated placement call retains
+  that policy. Previewing requests exact visible rows. Theme changes preserve
+  the window's demand policy, and shared service aggregation retains any
+  surviving window's independent full-cache request.
   Dropping the final interpretation/view owner closes the channel and releases
   its worker and checkpoints. A picker preview of it wakes the worker and shows it once its rows on screen
   are highlighted (see the preview pipeline in =docs/context/navigation-and-pickers.org=). A link, =q=
@@ -605,7 +654,10 @@ wrapped and truncated draws reuse storage, including slice caches.
 
 Layout requests are identified by width, style and wrapping state, independently
 of the installed projection. Replacing a request cancels its worker. Large
-physical-line styling also uses a cancellable worker; stale epoch or layout
+source reflow publishes its result before waking the event loop, so readiness
+does not depend on another input or the idle polling interval. The wake requests
+owner polling; it does not bypass projection identity or the presentation gate.
+Large physical-line styling also uses a cancellable worker; stale epoch or layout
 results cannot replace current geometry. Viewport-only syntax demand includes
 row offsets within a chunk, so a jump cannot be deduplicated against different
 rows merely because they share the same syntax chunk.

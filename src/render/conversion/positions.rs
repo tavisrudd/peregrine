@@ -49,7 +49,7 @@ pub(in crate::render) enum RowAuthority {
     Visible,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Index {
     ready: bool,
     occurrences: Vec<Occurrence>,

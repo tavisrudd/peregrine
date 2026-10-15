@@ -1791,16 +1791,38 @@ static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Extension("el"), &EMACS_LISP_MODE),
 ];
 
+/// Borrowed path decomposition shared by every ordered file-type rule.
+struct PathMatch<'a> {
+    path: &'a Path,
+    name: Option<&'a std::ffi::OsStr>,
+    extension: Option<&'a str>,
+}
+
+impl<'a> PathMatch<'a> {
+    fn new(path: &'a Path) -> Self {
+        let name = path.file_name();
+        Self {
+            path,
+            name,
+            extension: name
+                .and_then(|name| Path::new(name).extension())
+                .and_then(|extension| extension.to_str()),
+        }
+    }
+}
+
 impl Pattern {
-    fn matches(&self, path: &Path) -> bool {
+    fn matches(&self, facts: &PathMatch<'_>) -> bool {
         match self {
-            Self::Path(virtual_path) => path == Path::new(virtual_path),
-            Self::Name(name) => path.file_name().is_some_and(|file| file == *name),
-            Self::Extension(extension) => path
-                .extension()
-                .and_then(|found| found.to_str())
+            Self::Path(virtual_path) => facts.path == Path::new(virtual_path),
+            Self::Name(name) => facts.name.is_some_and(|file| file == *name),
+            Self::Extension(extension) => facts
+                .extension
                 .is_some_and(|found| found.eq_ignore_ascii_case(extension)),
-            Self::Commit => git_show_location(path).is_some(),
+            Self::Commit => facts
+                .name
+                .and_then(|name| git_show_location_with_name(facts.path, name))
+                .is_some(),
         }
     }
 }
@@ -1812,7 +1834,14 @@ pub(crate) fn git_show_virtual_path(root: &Path, sha: &str) -> PathBuf {
 
 /// The repository and commit a commit buffer's virtual path names.
 pub(crate) fn git_show_location(path: &Path) -> Option<(&Path, &str)> {
-    let sha = path.file_name()?.to_str()?;
+    git_show_location_with_name(path, path.file_name()?)
+}
+
+fn git_show_location_with_name<'a>(
+    path: &'a Path,
+    name: &'a std::ffi::OsStr,
+) -> Option<(&'a Path, &'a str)> {
+    let sha = name.to_str()?;
     if !(7..=40).contains(&sha.len())
         || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
         || path.parent()?.file_name()? != "org-view-commit"
@@ -1860,9 +1889,10 @@ pub(crate) fn listing_icon(path: &Path, directory: bool) -> Icon {
 
 /// The major mode a buffer visiting `path` starts in.
 pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
+    let facts = PathMatch::new(path);
     RULES
         .iter()
-        .find(|(pattern, _)| pattern.matches(path))
+        .find(|(pattern, _)| pattern.matches(&facts))
         .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode)
 }
 
@@ -2186,6 +2216,127 @@ mod tests {
         ] {
             assert_eq!(mode_for(Path::new(path)), mode, "{path}");
         }
+    }
+
+    #[test]
+    fn borrowed_path_matching_preserves_ordered_rule_semantics() {
+        fn reference(pattern: &Pattern, path: &Path) -> bool {
+            match pattern {
+                Pattern::Path(expected) => path == Path::new(expected),
+                Pattern::Name(expected) => path.file_name().is_some_and(|name| name == *expected),
+                Pattern::Extension(expected) => path
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case(expected)),
+                Pattern::Commit => (|| {
+                    let sha = path.file_name()?.to_str()?;
+                    if !(7..=40).contains(&sha.len())
+                        || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+                        || path.parent()?.file_name()? != "org-view-commit"
+                        || path.parent()?.parent()?.file_name()? != ".git"
+                    {
+                        return None;
+                    }
+                    path.parent()?.parent()?.parent()?;
+                    Some(())
+                })()
+                .is_some(),
+            }
+        }
+
+        let mut paths: Vec<PathBuf> = [
+            "",
+            "/",
+            ".",
+            "..",
+            "/a/..",
+            "/a/../",
+            "a/./",
+            "a.rs/..",
+            ".rs",
+            "a.rs/",
+            "a.rs/.",
+            "a.Rs",
+            "a.rs.",
+            "a.tar.rs",
+            "a.rs/unknown",
+            "a.unknown",
+            "*FILES*.org",
+            "nested/*directory*.org",
+            "nested/*directory*.ORG",
+            "nested/*files*.org/",
+            "/repo/.git/org-view-commit/abcdef0",
+            "/repo/.git/org-view-commit/ABCDEF0",
+            "/repo/.git/org-view-commit/abcdef",
+            "/repo/.git/org-view-commit/abcdefg",
+            "/repo/.git/org-view-commit/abcdef0.rs",
+            "/repo/.GIT/org-view-commit/abcdef0",
+            "/repo/org-view-commit/abcdef0",
+            "/repo/.git/org-view-commit/0123456789012345678901234567890123456789",
+            "/repo/.git/org-view-commit/01234567890123456789012345678901234567890",
+        ]
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+        for (pattern, _) in RULES {
+            match pattern {
+                Pattern::Path(path) => paths.push(PathBuf::from(*path)),
+                Pattern::Name(name) => paths.push(Path::new("nested").join(*name)),
+                Pattern::Extension(extension) => {
+                    paths.push(PathBuf::from(format!("nested/file.{extension}")));
+                    paths.push(PathBuf::from(format!(
+                        "nested/file.{}",
+                        extension.to_uppercase()
+                    )));
+                }
+                Pattern::Commit => {}
+            }
+        }
+        #[cfg(unix)]
+        {
+            use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+            for bytes in [
+                b"nested/\xff.rs".as_slice(),
+                b"nested/file.\xff",
+                b"\xff/.git/org-view-commit/abcdef0",
+            ] {
+                paths.push(PathBuf::from(OsStr::from_bytes(bytes)));
+            }
+        }
+        for path in &paths {
+            let facts = PathMatch::new(path);
+            for (pattern, _) in RULES {
+                assert_eq!(
+                    pattern.matches(&facts),
+                    reference(pattern, path),
+                    "{path:?}"
+                );
+            }
+            let expected = RULES
+                .iter()
+                .find(|(pattern, _)| reference(pattern, path))
+                .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode);
+            assert_eq!(mode_for(path), expected, "{path:?}");
+        }
+    }
+
+    #[test]
+    fn borrowed_mode_lookup_allocates_nothing() {
+        let paths = [
+            Path::new(LOG_PATH),
+            Path::new("nested/*directory*.org"),
+            Path::new("nested/file.RS"),
+            Path::new("nested/file.unknown"),
+            Path::new("/repo/.git/org-view-commit/abcdef0"),
+        ];
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                for path in paths {
+                    std::hint::black_box(mode_for(std::hint::black_box(path)));
+                }
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     #[test]

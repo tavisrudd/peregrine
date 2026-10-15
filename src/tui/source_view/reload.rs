@@ -353,6 +353,7 @@ impl State {
                     &mut corpus,
                     (anchor_line, 0),
                     crate::tui::search_ui::RebuildPurpose::ProjectionReplacement,
+                    permit,
                 )?;
                 search.matches = search.session.candidate_rows().to_vec();
                 if let (Some(start), Some(end)) = (selected_start, selected_end) {
@@ -636,7 +637,9 @@ mod tests {
             previous.start_search(false);
             previous.search_mut().unwrap().query = "needle".into();
             previous.refresh_search();
+            previous.wait_for_search_work();
             previous.step_search(1, true);
+            previous.wait_for_search_work();
             for (text, origin, expected) in [
                 (
                     &inserted,
@@ -805,6 +808,7 @@ mod tests {
         view.start_search(false);
         view.search_mut().unwrap().query = "needle".to_owned();
         view.refresh_search();
+        view.wait_for_search_work();
         let search = view.search().unwrap();
         assert_eq!(search.occurrences.occurrences.len(), 100_000);
         assert_eq!(search.occurrences.paint_spans.len(), 100_000);
@@ -859,11 +863,13 @@ mod tests {
                     search.query = "focused 12".into();
                     search.input_cursor = 7;
                     old.refresh_search();
+                    old.wait_for_search_work();
                 } else if kind == 1 {
                     old.handle(Event::Key(KeyEvent::new(
                         KeyCode::Char('t'),
                         KeyModifiers::ALT,
                     )));
+                    old.wait_for_search_work();
                     let picker = old.picker.as_mut().unwrap();
                     picker.query = "symbol_12".into();
                     picker.input_cursor = 6;
@@ -905,6 +911,7 @@ mod tests {
                     KeyCode::Char('g'),
                     KeyModifiers::CONTROL,
                 )));
+                new.wait_for_search_work();
                 if kind == 2 {
                     assert_eq!((new.tree.cursor, new.tree.top), (9, 4));
                 } else {

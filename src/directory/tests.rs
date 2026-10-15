@@ -7,6 +7,48 @@ use std::{
 };
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn fresh_discovery_equality_uses_raw_facts_instead_of_arena_offsets() {
+    let tree = Tree::new();
+    tree.file("a.org");
+    tree.file("B.rs");
+    let original = tree.facts();
+    let mut repacked = original.clone();
+    repacked.names.clear();
+    repacked.labels.clear();
+    for index in (0..original.nodes.len()).rev() {
+        let node = &original.nodes[index];
+        let start = repacked.names.len();
+        repacked
+            .names
+            .extend_from_slice(&original.names[node.name.clone()]);
+        repacked.nodes[index].name = start..repacked.names.len();
+        let start = repacked.labels.len();
+        repacked
+            .labels
+            .push_str(&original.labels[node.label.clone()]);
+        repacked.nodes[index].label = start..repacked.labels.len();
+    }
+    let permit = WorkerPermit::for_test();
+    assert!(original.same_discovery(&repacked, &permit).unwrap());
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..128 {
+            assert!(original.same_discovery(&repacked, &permit).unwrap());
+        }
+    });
+    assert_eq!(allocations, 0);
+    repacked.names[repacked.nodes[1].name.start] ^= 1;
+    assert!(!original.same_discovery(&repacked, &permit).unwrap());
+    let mut changed = original.clone();
+    changed.policy.hidden = !changed.policy.hidden;
+    assert!(!original.same_discovery(&changed, &permit).unwrap());
+    let mut changed = original.clone();
+    changed.discovery_complete = !changed.discovery_complete;
+    assert!(!original.same_discovery(&changed, &permit).unwrap());
+    assert!(original.retained_bytes() >= original.names.len() + original.labels.len());
+}
+
 pub(super) struct Tree(pub(super) PathBuf);
 impl Tree {
     pub(super) fn new() -> Self {
@@ -36,6 +78,151 @@ impl Tree {
 impl Drop for Tree {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn scanner_clean_name_packing_has_no_per_entry_allocations() {
+    use std::ffi::OsStr;
+    let fixtures: Vec<_> = (0..2400)
+        .map(|entry| format!("file-{entry:04}-λ.rs"))
+        .collect();
+    let bytes = fixtures.iter().map(String::len).sum();
+    let mut names = Vec::with_capacity(bytes);
+    let mut labels = String::with_capacity(bytes);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for fixture in &fixtures {
+            let (name, label) =
+                scan::pack_name(&mut names, &mut labels, OsStr::new(fixture), usize::MAX).unwrap();
+            assert_eq!(&names[name], fixture.as_bytes());
+            assert_eq!(&labels[label], fixture);
+        }
+    });
+    assert_eq!(
+        allocations, 0,
+        "clean filenames only copy into packed arenas"
+    );
+    assert_eq!(names.len(), bytes);
+    assert_eq!(labels.len(), bytes);
+}
+
+#[test]
+fn scanner_name_packing_preserves_legacy_sanitation_and_byte_limits() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    for raw in [
+        b"plain.rs".as_slice(),
+        "Unicode-λ.rs".as_bytes(),
+        b"tab\tline\n\x1b.rs",
+        "bidi-\u{202e}.rs".as_bytes(),
+        b"invalid-\xff.rs",
+        b"invalid-control-\xfe\n.rs",
+    ] {
+        let expected = ov_text::sanitize_label_owned(String::from_utf8_lossy(raw).into_owned());
+        let mut names = b"prefix".to_vec();
+        let mut labels = "prefix".to_owned();
+        let bytes = raw.len() + expected.len();
+        assert!(
+            scan::pack_name(&mut names, &mut labels, OsStr::from_bytes(raw), bytes - 1).is_none()
+        );
+        assert_eq!(names, b"prefix");
+        assert_eq!(labels, "prefix");
+        let (name, label) =
+            scan::pack_name(&mut names, &mut labels, OsStr::from_bytes(raw), bytes).unwrap();
+        assert_eq!(&names[name], raw);
+        assert_eq!(&labels[label], expected);
+    }
+}
+
+#[test]
+fn scanner_unstable_sort_matches_stable_order_including_repeated_raw_names() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let mut names = Vec::new();
+    let mut labels = String::new();
+    let mut nodes = Vec::new();
+    // Include ASCII-fold ties, display-label collisions and repeated raw names.
+    // Repeating enough rows also exercises the sort's non-small-array path.
+    for index in 0..2400 {
+        let raw = [
+            b"z.rs".as_slice(),
+            b"Alpha.rs",
+            b"alpha.rs",
+            b"ALPHA.rs",
+            b"raw-\xff.rs",
+            b"raw-\xfe.rs",
+            b"ctrl-\n.rs",
+            b"ctrl-\x1b.rs",
+            "unicode-λ.rs".as_bytes(),
+            b"Alpha.rs",
+        ][index % 10];
+        let (name, label) =
+            scan::pack_name(&mut names, &mut labels, OsStr::from_bytes(raw), usize::MAX).unwrap();
+        nodes.push(Node {
+            parent: Some(0),
+            name,
+            label,
+            kind: EntryKind::File,
+            children: 0..0,
+            state: Children::Complete,
+            depth: 1,
+        });
+    }
+    let mut expected: Vec<_> = nodes.iter().map(|node| node.name.clone()).collect();
+    expected.sort_by(|a, b| {
+        let left = &names[a.clone()];
+        let right = &names[b.clone()];
+        left.iter()
+            .map(u8::to_ascii_lowercase)
+            .cmp(right.iter().map(u8::to_ascii_lowercase))
+            .then_with(|| left.cmp(right))
+    });
+    let (_, allocations) =
+        crate::alloc_count::count_allocations(|| scan::sort_children(&mut nodes, &names));
+    assert_eq!(allocations, 0, "sorting uses no sibling scratch allocation");
+    assert_eq!(
+        nodes
+            .iter()
+            .map(|node| node.name.clone())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    for node in nodes {
+        let expected =
+            ov_text::sanitize_label_owned(String::from_utf8_lossy(&names[node.name]).into_owned());
+        assert_eq!(&labels[node.label], expected);
+    }
+}
+
+#[test]
+fn scanner_full_order_preserves_raw_paths_and_safe_labels() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let tree = Tree::new();
+    let mut raw_names = vec![
+        b"z.rs".to_vec(),
+        b"Alpha.rs".to_vec(),
+        b"alpha.rs".to_vec(),
+        b"ALPHA.rs".to_vec(),
+        b"ctrl-\n.rs".to_vec(),
+        b"ctrl-\x1b.rs".to_vec(),
+        "unicode-λ.rs".as_bytes().to_vec(),
+    ];
+    for raw in &raw_names {
+        fs::write(tree.0.join(OsStr::from_bytes(raw)), "text").unwrap();
+    }
+    raw_names.sort_by(|left, right| {
+        left.iter()
+            .map(u8::to_ascii_lowercase)
+            .cmp(right.iter().map(u8::to_ascii_lowercase))
+            .then_with(|| left.cmp(right))
+    });
+    let facts = tree.facts();
+    assert_eq!(facts.len(), raw_names.len() + 1);
+    for (entry, expected) in facts.nodes[0].children.clone().zip(&raw_names) {
+        assert_eq!(&facts.names[facts.nodes[entry].name.clone()], expected);
+        assert_eq!(facts.path(entry), tree.0.join(OsStr::from_bytes(expected)));
+        assert_eq!(
+            facts.label(entry),
+            ov_text::sanitize_label_owned(String::from_utf8_lossy(expected).into_owned())
+        );
     }
 }
 
@@ -439,6 +626,64 @@ fn limits_report_partial_and_protected_selection_can_overflow() {
     )
     .unwrap();
     assert_eq!(bytes.limit, Some(Limit::Bytes));
+}
+
+#[test]
+fn direct_child_paths_allocate_once_and_preserve_raw_spelling() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let roots = ["/", "/base", "/base/", "/base//", "relative", ""]
+        .into_iter()
+        .map(std::ffi::OsString::from)
+        .chain(std::iter::once(std::ffi::OsString::from_vec(
+            b"/raw-root-\xff/".to_vec(),
+        )));
+    for root in roots {
+        for name in [b"plain.rs".as_slice(), b"odd:\xff\n\x1b.rs".as_slice()] {
+            let mut facts = Facts::seed(Path::new(&root), Policy::default());
+            let label = ov_text::sanitize_label_owned(String::from_utf8_lossy(name).into_owned());
+            let label_start = facts.labels.len();
+            facts.labels.push_str(&label);
+            facts.names.extend_from_slice(name);
+            facts.nodes.push(Node {
+                parent: Some(0),
+                name: 0..name.len(),
+                label: label_start..facts.labels.len(),
+                kind: EntryKind::Directory,
+                children: 2..3,
+                state: Children::Complete,
+                depth: 1,
+            });
+            let mut expected = facts.root.clone();
+            expected.push(OsStr::from_bytes(name));
+            let (direct, allocations) = crate::alloc_count::count_allocations(|| facts.path(1));
+            assert_eq!(
+                allocations, 1,
+                "one owned path, without an ancestry allocation"
+            );
+            assert_eq!(
+                direct.as_os_str().as_bytes(),
+                expected.as_os_str().as_bytes()
+            );
+            let leaf = b"nested\xfe\n.rs";
+            let leaf_start = facts.names.len();
+            facts.names.extend_from_slice(leaf);
+            facts.nodes.push(Node {
+                parent: Some(1),
+                name: leaf_start..facts.names.len(),
+                label: 0..0,
+                kind: EntryKind::File,
+                children: 0..0,
+                state: Children::Complete,
+                depth: 2,
+            });
+            expected.push(OsStr::from_bytes(leaf));
+            assert_eq!(
+                facts.path(2).as_os_str().as_bytes(),
+                expected.as_os_str().as_bytes(),
+                "nested identity retains the existing generic reconstruction"
+            );
+        }
+    }
 }
 
 #[test]

@@ -493,6 +493,7 @@ pub(super) fn reconcile_visibility(
 /// replays the same named command before accepting further input.
 pub(super) fn reveal_cell_edge(view: &mut impl PointMotion, forward: bool, count: usize) -> bool {
     let mut rows = view.window_rows();
+    let previous_top = rows.top;
     let top = rows.top.max(0) as usize;
     // Keep the starting anchor visible while exposing a bounded batch.
     let anchor_margin = if forward {
@@ -519,7 +520,14 @@ pub(super) fn reveal_cell_edge(view: &mut impl PointMotion, forward: bool, count
     };
     rows.top = next as isize;
     view.set_window_rows(rows, Moved::Point);
-    true
+    // An owner may clamp or translate the requested viewport. A continuation
+    // needs actual progress, otherwise private composition would retry forever.
+    let installed_top = view.window_rows().top;
+    if forward {
+        installed_top > previous_top
+    } else {
+        installed_top < previous_top
+    }
 }
 
 pub(super) trait PointMotion {
@@ -861,6 +869,35 @@ mod tests {
         }
         fn recenter_cycle(&mut self) -> &mut RecenterCycle {
             &mut self.1
+        }
+    }
+
+    #[test]
+    fn cell_edge_reveal_requires_progress_from_the_viewport_owner() {
+        struct Clamped(Window);
+        impl PointMotion for Clamped {
+            fn motion_options(&self) -> MotionOptions {
+                self.0.motion_options()
+            }
+            fn window_rows(&self) -> WindowRows {
+                self.0.window_rows()
+            }
+            fn set_window_rows(&mut self, _: WindowRows, _: Moved) {}
+            fn recenter_cycle(&mut self) -> &mut RecenterCycle {
+                self.0.recenter_cycle()
+            }
+        }
+        for (forward, initial) in [(true, rows(8, 0, 100, 10)), (false, rows(11, 10, 100, 10))] {
+            let mut clamped = Clamped(Window(initial, RecenterCycle::default()));
+            let mut moving = Window(initial, RecenterCycle::default());
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                assert!(!reveal_cell_edge(&mut clamped, forward, 1));
+                assert!(reveal_cell_edge(&mut moving, forward, 1));
+            });
+            assert_eq!(allocations, 0);
+            assert_eq!(clamped.window_rows().top, initial.top);
+            assert_eq!(clamped.window_rows().point, initial.point);
+            assert_eq!(moving.window_rows().point, initial.point);
         }
     }
 

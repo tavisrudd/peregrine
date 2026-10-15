@@ -591,6 +591,11 @@ pub(super) fn initialize<'a>(
                 window_wait: None,
                 deferred_command,
                 pending_cursor: None,
+                pending_search_command: None,
+                pending_search_commands: VecDeque::with_capacity(
+                    super::input_orchestration::MAX_TYPEAHEAD,
+                ),
+                executing_search_command: None,
                 cursor_publication: super::frame_present::CursorPublicationState::default(),
                 current_cursor_publication: None,
                 burst: input_burst,

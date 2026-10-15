@@ -5,6 +5,7 @@ use super::*;
 pub(super) struct LiteralProjection {
     pub lines: Vec<buffer::LiteralLine>,
     pub columns: Vec<Vec<usize>>,
+    pub counts: Arc<Vec<usize>>,
     pub links: HashMap<usize, CommentLinks>,
     pub width: usize,
     pub wrapped: bool,
@@ -24,6 +25,7 @@ impl LiteralProjection {
         let mut result = Self {
             lines: Vec::new(),
             columns: Vec::new(),
+            counts: Arc::new(Vec::new()),
             links: HashMap::new(),
             width,
             wrapped,
@@ -82,6 +84,7 @@ impl LiteralProjection {
                 result.links.insert(index + 1, links);
             }
         }
+        result.counts = Arc::new(result.lines.iter().map(|line| line.rows.len()).collect());
         Ok(result)
     }
 }

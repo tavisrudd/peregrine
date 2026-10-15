@@ -32,6 +32,7 @@ fn initial_jump_targets_use_raw_lines_org_ids_and_heading_matches() {
 
     app.apply_initial_target(&InitialTarget::Search("needle".to_owned()))
         .unwrap();
+    super::support::settle_document_search(&mut app);
     assert_eq!(app.search().unwrap().mode, SearchMode::Lines);
     assert_eq!(app.search().unwrap().query, "needle");
     assert_eq!(app.view.source_lines[app.cursor], Some(9));

@@ -988,6 +988,7 @@ mod tests {
         app.start_search(1);
         app.search_mut().unwrap().query = "selected".into();
         app.select_search_match(false);
+        app.wait_for_search_work();
         app.take_search();
         let position = app.source_point().unwrap();
         let byte = position.byte();
@@ -1037,6 +1038,7 @@ mod tests {
         previous.start_search(1);
         previous.search_mut().unwrap().query = "selected".into();
         previous.select_search_match(false);
+        previous.wait_for_search_work();
         previous.take_search();
         let saved = previous.current_mark().unwrap();
         previous.buffer.marks().push(saved.clone());
@@ -1223,6 +1225,7 @@ mod tests {
             previous.start_search(1);
             previous.search_mut().unwrap().query = "needle".into();
             previous.refresh_search();
+            previous.wait_for_search_work();
             previous.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
             for (text, origin, expected) in [
                 (
@@ -1455,6 +1458,7 @@ mod tests {
             partial.search_mut().unwrap().query = "B2".into();
             partial.search_mut().unwrap().input_cursor = 1;
             partial.refresh_search();
+            partial.wait_for_search_work();
             let state = State::capture(&mut partial, true);
             let mut whole = App::from_document_with_runtime(
                 &document,
@@ -1496,29 +1500,35 @@ mod tests {
         let state = State::capture(&mut primary, false);
         let peer_state = State::capture_window(&mut peer, false, &state);
         assert!(Arc::ptr_eq(&state.buffer, &peer_state.buffer));
-        let permit = WorkerPermit::for_test();
         let target = primary.buffer.prepared_document().clone();
-        let map = Map::new(&state, &target, &[&peer_state], &permit).unwrap();
+        let (ready, started) = std::sync::mpsc::channel();
         let (send, recv) = std::sync::mpsc::channel();
         let (release, wait) = std::sync::mpsc::channel::<()>();
-        let job = WorkerJob::spawn("Transfer restore cancellation", move |_| {
-            send.send(WorkerPermit::current().unwrap()).unwrap();
-            let _ = wait.recv();
+        let job = WorkerJob::spawn("Transfer restore cancellation", move |permit| {
+            let map = Map::new(&state, &target, &[&peer_state], permit).unwrap();
+            ready.send(()).unwrap();
+            wait.recv().unwrap();
+            peer.cursor = 2;
+            let before = (
+                peer.cursor,
+                peer.top,
+                std::ptr::from_ref(peer.buffer.shared_state()),
+            );
+            let result = peer_state.restore_with_map(&mut peer, &map, permit, false);
+            send.send((
+                result.err(),
+                (peer.cursor, peer.top) == (before.0, before.1),
+                std::ptr::from_ref(peer.buffer.shared_state()) == before.2,
+            ))
+            .unwrap();
             Ok(())
         });
-        let cancelled = recv.recv().unwrap();
+        started.recv().unwrap();
         drop(job);
-        drop(release);
-        peer.cursor = 2;
-        let before = (
-            peer.cursor,
-            peer.top,
-            std::ptr::from_ref(peer.buffer.shared_state()),
-        );
-        assert!(peer_state
-            .restore_with_map(&mut peer, &map, &cancelled, false)
-            .is_err());
-        assert_eq!((peer.cursor, peer.top), (before.0, before.1));
-        assert_eq!(std::ptr::from_ref(peer.buffer.shared_state()), before.2);
+        release.send(()).unwrap();
+        let (error, same_position, same_shared_state) = recv.recv().unwrap();
+        assert_eq!(error.as_deref(), Some("cancelled"));
+        assert!(same_position);
+        assert!(same_shared_state);
     }
 }

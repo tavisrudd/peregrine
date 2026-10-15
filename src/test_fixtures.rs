@@ -38,6 +38,7 @@ pub(crate) const TEST_ONLY_SOURCES: &[&str] = &[
     "src/tui/cursor_tests.rs",
     "src/tui/window_model_spike.rs",
     "src/tui/source_view/scroll_harness.rs",
+    "src/tui/source_view/wake_tests.rs",
 ];
 
 /// The production part of a source file: the text before its inline test

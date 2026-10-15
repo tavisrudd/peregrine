@@ -470,18 +470,24 @@ mod tests {
 
     #[test]
     fn cancelled_transfer_mapping_propagates_an_error_without_fallback() {
+        let (ready, started) = std::sync::mpsc::channel();
         let (send, recv) = std::sync::mpsc::channel();
         let (release, wait) = std::sync::mpsc::channel::<()>();
-        let job = WorkerJob::spawn("Transfer cancellation", move |_| {
-            send.send(WorkerPermit::current().unwrap()).unwrap();
-            let _ = wait.recv();
+        let job = WorkerJob::spawn("Transfer cancellation", move |permit| {
+            ready.send(()).unwrap();
+            wait.recv().unwrap();
+            let text = "λ".repeat(65536);
+            let lines = LineMap::new(&text, &text, permit).err();
+            let matches =
+                unique_matches(&[(None, &text, false)], &[(None, &text, false)], permit).err();
+            send.send((lines, matches)).unwrap();
             Ok(())
         });
-        let permit = recv.recv().unwrap();
+        started.recv().unwrap();
         drop(job);
-        drop(release);
-        let text = "λ".repeat(65536);
-        assert!(LineMap::new(&text, &text, &permit).is_err());
-        assert!(unique_matches(&[(None, &text, false)], &[(None, &text, false)], &permit).is_err());
+        release.send(()).unwrap();
+        let (lines, matches) = recv.recv().unwrap();
+        assert_eq!(lines.as_deref(), Some("cancelled"));
+        assert_eq!(matches.as_deref(), Some("cancelled"));
     }
 }

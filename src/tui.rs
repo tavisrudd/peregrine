@@ -139,6 +139,7 @@ mod preview;
 mod preview_point;
 mod resize_events;
 mod search_ui;
+mod search_worker;
 pub(crate) mod selection;
 mod source_view;
 pub(crate) use source_view::highlight_excerpt;
@@ -222,7 +223,7 @@ use resize_events::{coalesce_ready_resizes, resize_on_size_change};
 #[cfg(test)]
 use search_ui::line_result_rows as line_search_result_rows;
 use search_ui::{
-    char_to_byte, draw_query_prompt, draw_result, first_visible_match, fixed_panel_rows,
+    draw_query_prompt, draw_result, first_visible_match, fixed_panel_rows,
     initial_selection as initial_search_selection, line_indicator, match_patch, selection_counter,
     wheel_direction, MatchedRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
@@ -1892,6 +1893,16 @@ impl App {
 
     #[cfg(test)]
     fn key(&mut self, key: KeyEvent) -> bool {
+        // This convenience adapter represents a settled test interaction.
+        // Pending-state tests call the production command/poll APIs directly.
+        tests::support::settle_document_search(self);
+        let closed = self.key_settled_search(key);
+        tests::support::settle_document_search(self);
+        closed
+    }
+
+    #[cfg(test)]
+    fn key_settled_search(&mut self, key: KeyEvent) -> bool {
         self.refresh_buffer_state();
         if key.kind == KeyEventKind::Release {
             return false;
@@ -3944,6 +3955,57 @@ fn run_core(
     result
 }
 
+fn pending_search_command_state(
+    runtime: &frame_state::SessionRuntime,
+) -> Option<(frame_state::SearchCommandOwner, bool)> {
+    if !runtime.frame.input.overlay.is_none() {
+        return None;
+    }
+    let navigation = &runtime.navigation;
+    let (generation, pending) = if let Some(view) = navigation.source_view.as_ref() {
+        if view.input_mode() != Some(KeyMode::Isearch) {
+            return None;
+        }
+        (view.search_work_generation(), view.search_work_pending())
+    } else {
+        if !navigation
+            .app
+            .search()
+            .is_some_and(|search| search.mode == SearchMode::Lines)
+        {
+            return None;
+        }
+        (
+            navigation.app.search_work_generation(),
+            navigation.app.search_work_pending(),
+        )
+    };
+    Some((
+        frame_state::SearchCommandOwner {
+            runtime: navigation.displayed_identity.as_ref()?.runtime()?,
+            window: navigation.selected_window_ref(),
+            generation,
+        },
+        pending,
+    ))
+}
+
+fn search_command_needs_results(command: Option<ViewCommand>, key: Option<KeyEvent>) -> bool {
+    use search_ui::{SearchKeyAction as Action, SearchTabAction};
+    matches!(
+        search_ui::interpret_search_command(command, key, 1, SearchTabAction::Complete),
+        Some(
+            Action::Recenter
+                | Action::Accept
+                | Action::Direction(_)
+                | Action::Endpoint(_)
+                | Action::Step { .. }
+                | Action::Page(_)
+                | Action::Complete
+        )
+    )
+}
+
 fn run_core_loop(
     source: &OutlineDocument,
     target: Option<InitialTarget>,
@@ -4189,6 +4251,17 @@ fn run_core_loop(
         }
         if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
             root_path = root;
+        }
+        if runtime.frame.input.pending_search_command.is_some() {
+            let state = pending_search_command_state(runtime);
+            let ready = state.is_some_and(|(_, pending)| !pending)
+                && !runtime.frame.input.has_deferred_input()
+                && runtime.frame.input.typeahead.is_empty()
+                && !key_input::poll(Duration::ZERO)?;
+            runtime
+                .frame
+                .input
+                .release_search_command(state.map(|(owner, _)| owner), ready);
         }
         cursor_dispatch::replay_stage_command(runtime);
         if !runtime.frame.input.has_deferred_input() {
@@ -4783,6 +4856,11 @@ fn run_core_loop(
                     )?;
                     if let Some(loading) = presented.startup_buffers {
                         runtime.navigation.startup_buffers = Some(loading);
+                    }
+                    if initial_source_ready {
+                        runtime
+                            .navigation
+                            .after_entry_present(runtime.frame.display.surface);
                     }
                     if let Some(link) = presented.link {
                         let activation = LinkActivation {
@@ -6783,6 +6861,22 @@ fn run_core_loop(
                         KeyResolution::Command(command) => Some(command),
                         _ => None,
                     };
+                    if let Some((owner, pending)) = pending_search_command_state(runtime) {
+                        if (pending || runtime.frame.input.pending_search_command.is_some())
+                            && runtime.frame.input.executing_search_command.is_none()
+                            && search_command_needs_results(command, original_key)
+                        {
+                            runtime.frame.input.hold_search_command(
+                                owner,
+                                command.expect("only named search actions depend on results"),
+                                event_input.clone().unwrap_or_else(|| {
+                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE))
+                                }),
+                                original_key.is_none(),
+                            );
+                            continue;
+                        }
+                    }
                     let handled = if let Some(view) = runtime.navigation.source_view.as_mut() {
                         view.search_input_command(command, original_key)
                     } else {
@@ -6792,6 +6886,15 @@ fn run_core_loop(
                             .search_input_command(command, original_key)
                     };
                     if handled {
+                        let state = pending_search_command_state(runtime);
+                        runtime
+                            .frame
+                            .input
+                            .finish_search_command(state.map(|(owner, _)| owner));
+                        runtime
+                            .frame
+                            .input
+                            .release_search_command(state.map(|(owner, _)| owner), false);
                         runtime.frame.display.redraw = true;
                         continue;
                     }

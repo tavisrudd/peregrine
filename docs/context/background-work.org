@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs
+#+routes: src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/search_worker.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -245,11 +245,22 @@ projection receiver -> provenance check -> compact window capture
   runs inside the [[file:../../notes/C344/index.org][shared link transaction]];
   eligible completion preserves short echo and full typed-error logging.
 - =src/worker.rs=: =WorkerJob=, =LatestWorker= and =WorkerPermit= own cancellable
-  background jobs. A long-lived socket pump uses an owner-cancelled service job;
+  background jobs. A permit is privately minted on its worker and has a
+  zero-sized thread-affinity marker: neither it nor a borrowed permit can cross
+  threads. Job handles transfer cancellation state and results, never execution
+  authority. This guards permit-required preparation; it does not prohibit an
+  unrelated direct filesystem call on the UI thread.
+  A long-lived socket pump uses an owner-cancelled service job;
   each resource operation still has a bounded deadline. Stage transfer and host
   refresh jobs opt into
   =spawn_waking=, which wakes the viewer only after queuing their result, including
-  errors. Ordinary jobs keep their existing completion policy. =run_command= runs child
+  errors. =spawn_waking_with_deadline= shares that publication policy while
+  preserving the caller's deadline; project-file scans use it so a completed
+  listing does not wait for the input loop's polling timeout.
+  =LatestWorker::spawn_waking= gives foreground query owners the same
+  publish-before-wake ordering, including errors. Speculative workers retain
+  their ordinary notification policy. Ordinary jobs keep
+  their existing completion policy. =run_command= runs child
   processes under the same deadline
   and cancellation token. The primitives do not depend on App or Navigation.
   Tests can block on =WorkerJob::wait_ready= without consuming the owner's
@@ -267,6 +278,10 @@ projection receiver -> provenance check -> compact window capture
   before waking the input loop through =WorkerJob::spawn_waking=; their
   consumers retain ordinary guarded admission, input priority and cancellation
   instead of waiting for a polling timeout.
+  UI-owned =PendingVisit= source preparation, buried-source resumption and
+  source resize/reload retries use the same completion notification, as do
+  document visits and explicit major-mode preparation. Initial-source jobs and
+  their geometry retries retain their separate startup polling policy.
 - =src/mode/runtime.rs=: buffer interpretations own optional mode providers.
   Preparation runs with an immutable resource and =WorkerPermit=. Provider
   initialization, polling and activation changes must return immediately;
@@ -313,7 +328,12 @@ and readiness checks before publication.
 
 * Current implementation and debt
 Worker trace handoff retains the static task label on its child span. Named
-command identity is one atomic copy-only record, so loss or eviction cannot
+worker subtasks use =WorkerPermit::trace_task= to retain nested causal spans
+without scheduling another job or allocating after capture is warm. The helper
+checks cancellation before entering, records success or error and restores the
+parent context on exit. Entry preparation names root resolution, loading,
+provider assembly, query facts, projection and installation independently.
+Named command identity is one atomic copy-only record, so loss or eviction cannot
 combine a previous mode with a later command name. Slow-span explanations are
 prepared on the suppressed collector worker during explicit capture. They show
 retained correlation and overlapping wall-time intervals; they do not infer
@@ -359,36 +379,32 @@ ordinary runner's ownership.
   fold keys on a large file runs one stage per key; none is coalesced, since each
   lands point where the one before left it. =scripts/frame_check.py='s
   stage run checks this.
-- A line search (isearch) in a buffer of more than 64 KiB stages the fold state its
-  query reveals on the same stage (=stage_view_change=, =spawn_view_update=), and never
-  lays the document out on the UI thread: a key that changes the revealed headings
-  leaves =App::stage_start= (=App::refresh_search=), the loop starts it once no input
-  waits (=run_search_stage=, so a burst of keys stages once, for its last key), and the
-  layout shown stays until the stage lands. A newer key drops the stage in flight
-  (=App::stage_drop=) and undoes that search's reveal edits while retaining
-  unrelated peer changes; the prompt, query and match list update at once.
-  The existing =stage_start= slot carries a =StagePlan= with its captured fold/drawer
-  baseline and explicit search intent. Generic queued changes resolve their actual
-  delta before preview and worker preparation; a query does not reset a peer's
-  drawer choice merely because it captured an older value. The stage lands with
-  the guarded =StageSlot= installer. Compact search captures retain the selected
-  match's source start and end, without copying occurrence or scratch arenas.
-  Worker reconstruction restores selection only through unique correspondence;
-  the shared isearch engine proves the directional endpoint before point moves.
-  =SearchStage::landing= remains a coarse source-line hint for newly revealed
-  content, separate from exact same-line match identity. =Esc= and =C-g= drop the stage
-  and undo its attributable fold edits and restore its point; =RET=, =C-s=, =C-r=, =C-n=, =C-p= and the
-  arrow keys land the pending layout once on the UI thread first
-  (=App::land_search_stage=), because they act on the match list and point of the
-  layout that shows the matches. A longer plain query scans only the rows the last one
-  matched (=search_ui::MatchedRows=, =narrows_query=), for the reveal scan over the
-  whole document and for the match list. Debt: the first key on a folded buffer still
-  renders the whole document unfolded on the UI thread (=full_plain_lines=); a key that
-  reveals tens of thousands of headings still costs several milliseconds there (the
-  reveal and the scan); the initial projection producer still runs to its end; dropping the slot cancels
-  its added transfer job, but renderer reflow remains cooperative-cancellation debt; the match count shown while a stage is pending is that of the layout
-  shown, not of the layout to come; heading search (=M-t= in isearch) and a
-  small buffer still reflow on the UI thread.
+- Contents isearch uses the shared =SearchWork= latest-request worker under the
+  existing window model. UI edits update the query immediately and replace the
+  pending request; the displayed projection stays until guarded adoption. A
+  pending query exposes zero matches rather than old matches for the new text.
+  The worker owns corpus preparation, occurrence discovery, source-boundary
+  proof and derived narrowing caches. Query, selection and cancellation remain
+  named commands through the existing frame input path; this is not a separate
+  search event loop or a completed central-dispatcher migration.
+  The document adapter captures immutable prepared text/runtime and cheap fold
+  snapshots. Its worker caches the full unfolded render and plain rows used to
+  discover hidden matches, prepares the proposed fold projection, and rebuilds
+  correspondence and native search state off UI. Publication checks resource
+  preparation, runtime, window, exact point, section, geometry, theme, query and
+  fold generations before using the existing prepared-stage adoption semantics.
+  Peer fold edits invalidate the request instead of being overwritten.
+  Background polling collects the result through the existing readiness path;
+  the waking worker notifies only after publishing its result. Accepting or
+  cancelling a search queues fold-return layout through the existing stage
+  rather than performing the whole-document render on UI. Compact search
+  captures retain selected source anchors without copying the occurrence arena.
+  The common frame continuation holds selection/acceptance commands while the
+  query is pending, preserving their original input identity. Renderer reflow
+  itself remains cooperative-cancellation debt: checks surround preparation and
+  scans poll their permit, but an in-progress renderer pass runs to its end.
+  Heading/tree searches retain their existing paths; this offload covers contents
+  isearch rather than claiming every search or rendering path is worker-only.
 - An Org or Markdown document highlights each code block on a worker
   thread (=CodeHighlightCache=), started when a row of the block is drawn,
   prefetched or about to be shown. A document frame whose code blocks on

@@ -20,12 +20,16 @@ fn drawer_reveals_drop_the_search_cache_rendered_without_drawers() {
         }
         let found = app.search().unwrap().matches.len();
         app.cancel_search();
+        super::support::settle_document_search(app);
         found
     };
     // Fold A, then fill the whole-document cache with a search.
     app.set_fold(Some(true));
     assert_eq!(search(&mut app, "body"), 1);
-    assert!(!app.full_plain_lines.is_empty());
+    assert!(
+        app.full_plain_lines.is_empty(),
+        "unfolded corpus stays on the worker"
+    );
     // A link into the drawer shows drawers.
     let target = InitialTarget::Jump(JumpTarget::Line(3));
     app.reveal_link_target(&target);
@@ -73,6 +77,7 @@ fn search_stays_inside_the_narrowed_subtree() {
     type_query(&mut app, "only under");
     assert!(app.search().unwrap().matches.is_empty());
     app.cancel_search();
+    super::support::settle_document_search(&mut app);
     app.start_search(1);
     type_query(&mut app, "shared");
     let matches = app.search().unwrap().matches.clone();
@@ -363,6 +368,7 @@ fn tree_preview_reveals_every_folded_ancestor() {
     assert!(!app.folded.contains(&root));
     assert!(!app.folded.contains(&mid));
     app.cancel_search();
+    super::support::settle_document_search(&mut app);
     assert!(app.folded.contains(&root));
     assert!(app.folded.contains(&mid));
 }
@@ -459,6 +465,7 @@ fn isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_direction() {
             app.start_search(direction);
             app.search_mut().unwrap().query = "needle".into();
             app.refresh_search();
+            super::support::settle_document_search(&mut app);
             let original = app.search().unwrap().origin_mark.clone();
             let check = |app: &mut App, reverse: bool| {
                 let mut canvas = Canvas::new(app.width, app.height);
@@ -484,11 +491,14 @@ fn isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_direction() {
             }
             app.search_mut().unwrap().query = "needle ORIGIN".into();
             app.refresh_search();
+            super::support::settle_document_search(&mut app);
             check(&mut app, direction < 0);
             app.search_mut().unwrap().query = "needle".into();
             app.refresh_search();
+            super::support::settle_document_search(&mut app);
             let old_rows = app.view.row_count();
             app.reflow(if width == 100 { 54 } else { 100 }, 30);
+            super::support::settle_document_search(&mut app);
             assert_ne!(
                 app.view.row_count(),
                 old_rows,
@@ -508,6 +518,7 @@ fn isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_direction() {
             app.start_search(1);
             app.search_mut().unwrap().query = "needle".into();
             app.refresh_search();
+            super::support::settle_document_search(&mut app);
             let mut canvas = Canvas::new(app.width, app.height);
             app.draw(&mut canvas).unwrap();
             let rect = app.frame_layout().panel.candidates;
@@ -542,6 +553,7 @@ fn isearch_origin_line_uses_section_base_and_explicit_missing_proof_policy() {
     app.start_search(1);
     app.search_mut().unwrap().query = "needle".into();
     app.refresh_search();
+    super::support::settle_document_search(&mut app);
     let painted = |app: &mut App| {
         let mut canvas = Canvas::new(app.width, app.height);
         app.draw(&mut canvas).unwrap();
@@ -593,6 +605,7 @@ fn isearch_origin_line_uses_section_base_and_explicit_missing_proof_policy() {
     );
     leading.search_mut().unwrap().query = "needle".into();
     leading.refresh_search();
+    super::support::settle_document_search(&mut leading);
     assert_eq!(painted(&mut leading), vec![(3, true)]);
 }
 

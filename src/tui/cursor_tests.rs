@@ -125,6 +125,7 @@ fn isearch_endpoints_across_markdown_markup_have_presented_cursor_cells() {
             nav.app
                 .edit_search(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
         }
+        super::tests::support::settle_document_search(&mut nav.app);
         for (direction, affinity) in [(1, Affinity::After), (-1, Affinity::Before)] {
             if direction < 0 {
                 nav.app.search_direction(direction);
@@ -133,6 +134,7 @@ fn isearch_endpoints_across_markdown_markup_have_presented_cursor_cells() {
                 if index > 0 {
                     nav.app.move_search_match(direction as isize, true);
                 }
+                super::tests::support::settle_document_search(&mut nav.app);
                 let point = nav
                     .app
                     .source_point()

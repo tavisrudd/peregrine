@@ -102,6 +102,9 @@ impl Capture {
             returning,
         })
     }
+    pub(super) fn selected_start(&self) -> Option<&Mark> {
+        self.selected_start.as_ref()
+    }
     pub(in crate::tui) fn still_current(&self, app: &App) -> bool {
         let Some(current) = app.search() else {
             return false;
@@ -284,6 +287,7 @@ impl Capture {
                 &mut corpus,
                 origin,
                 crate::tui::search_ui::RebuildPurpose::ProjectionReplacement,
+                permit,
             )?;
             native.matches = native.session.candidate_rows().to_vec();
             native.session.capture_selected_anchors(&mut corpus);
@@ -361,6 +365,7 @@ mod tests {
         app.start_search(1);
         app.search_mut().unwrap().query = "needle".into();
         app.refresh_search();
+        app.wait_for_search_work();
         assert_eq!(app.search().unwrap().occurrences.occurrences.len(), 100_000);
         assert!(!app.search().unwrap().session.candidate_rows().is_empty());
         assert_eq!(app.search().unwrap().occurrences.paint_spans.len(), 100_000);

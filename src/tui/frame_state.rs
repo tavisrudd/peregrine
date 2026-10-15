@@ -45,6 +45,9 @@ pub(super) struct FrameInput {
     /// One resolved continuation, optionally paired with its original event.
     /// An unkeyed operation is ready without fabricating terminal input.
     pub deferred_command: Option<ViewCommand>,
+    pub pending_search_command: Option<PendingSearchCommand>,
+    pub pending_search_commands: VecDeque<PendingSearchCommand>,
+    pub executing_search_command: Option<SearchCommandOwner>,
     pub pending_cursor: Option<super::cursor_dispatch::Pending>,
     pub cursor_publication: super::frame_present::CursorPublicationState,
     pub current_cursor_publication: Option<super::interaction_input::CursorPublication>,
@@ -61,7 +64,161 @@ pub(super) struct FrameInput {
     pub hover_window: Option<window::WindowId>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SearchCommandOwner {
+    pub runtime: super::buffer_store::RuntimeId,
+    pub window: window::WindowRef,
+    pub generation: u64,
+}
+
+pub(super) struct PendingSearchCommand {
+    owner: SearchCommandOwner,
+    command: ViewCommand,
+    event: Option<InputEvent>,
+    named: bool,
+    released: bool,
+    continuation: Option<crate::event_trace::EventId>,
+}
+
 impl FrameInput {
+    pub(super) fn hold_search_command(
+        &mut self,
+        owner: SearchCommandOwner,
+        command: ViewCommand,
+        event: Event,
+        named: bool,
+    ) {
+        if self
+            .pending_search_command
+            .as_ref()
+            .is_some_and(|held| held.owner != owner)
+        {
+            self.cancel_search_commands();
+        }
+        let context = self.interaction_timing.current_context();
+        let event = self.retain_input(event);
+        let continuation = event
+            .stamp
+            .is_none()
+            .then_some(context)
+            .flatten()
+            .map(|context| context.event_id);
+        let held = PendingSearchCommand {
+            owner,
+            command,
+            event: Some(event),
+            named,
+            released: false,
+            continuation,
+        };
+        if self.pending_search_commands.len() + usize::from(self.pending_search_command.is_some())
+            >= MAX_TYPEAHEAD
+        {
+            self.discard_search_command(held, interaction_statistics::Outcome::InputDropped);
+        } else if self.pending_search_command.is_none() {
+            self.pending_search_command = Some(held);
+        } else {
+            self.pending_search_commands.push_back(held);
+        }
+    }
+
+    fn discard_search_command(
+        &mut self,
+        mut held: PendingSearchCommand,
+        outcome: interaction_statistics::Outcome,
+    ) {
+        if held.released && self.deferred_command == Some(held.command) {
+            self.deferred_command = None;
+            if held.event.is_none() {
+                held.event = self.deferred_event.take();
+            }
+        }
+        if let Some(id) = held.continuation {
+            self.interaction_timing
+                .complete_event(id, outcome, Instant::now());
+        } else if let Some(event) = held.event {
+            self.interaction_timing
+                .discard(event, outcome, Instant::now());
+        }
+    }
+
+    fn cancel_search_commands(&mut self) {
+        if let Some(held) = self.pending_search_command.take() {
+            self.discard_search_command(held, interaction_statistics::Outcome::Cancelled);
+        }
+        while let Some(held) = self.pending_search_commands.pop_front() {
+            self.discard_search_command(held, interaction_statistics::Outcome::Cancelled);
+        }
+    }
+
+    fn take_released_search_command(
+        &mut self,
+        command: ViewCommand,
+    ) -> Option<PendingSearchCommand> {
+        if !self
+            .pending_search_command
+            .as_ref()
+            .is_some_and(|held| held.released && held.command == command)
+        {
+            return None;
+        }
+        let held = self.pending_search_command.take().unwrap();
+        self.executing_search_command = Some(held.owner);
+        self.pending_search_command = self.pending_search_commands.pop_front();
+        Some(held)
+    }
+
+    /// Only completion of the held head may carry ordered tail intents across
+    /// a work-generation change. An independent edit never enters this path.
+    pub(super) fn finish_search_command(&mut self, current: Option<SearchCommandOwner>) {
+        let Some(executed) = self.executing_search_command.take() else {
+            return;
+        };
+        let Some(current) = current
+            .filter(|owner| owner.runtime == executed.runtime && owner.window == executed.window)
+        else {
+            self.cancel_search_commands();
+            return;
+        };
+        if let Some(held) = self
+            .pending_search_command
+            .as_mut()
+            .filter(|held| held.owner == executed)
+        {
+            held.owner = current;
+        }
+        for held in &mut self.pending_search_commands {
+            if held.owner == executed {
+                held.owner = current;
+            }
+        }
+    }
+
+    /// A held command is not deferred input until its exact search is ready.
+    /// Query editing and cancellation continue to use ordinary terminal input.
+    pub(super) fn release_search_command(
+        &mut self,
+        owner: Option<SearchCommandOwner>,
+        ready: bool,
+    ) -> bool {
+        let Some(held) = self.pending_search_command.as_ref() else {
+            return false;
+        };
+        if owner != Some(held.owner) {
+            self.cancel_search_commands();
+            return false;
+        }
+        if !ready || self.has_deferred_input() || !self.typeahead.is_empty() {
+            return false;
+        }
+        let held = self.pending_search_command.as_mut().unwrap();
+        self.deferred_command = Some(held.command);
+        held.released = true;
+        if !held.named {
+            self.deferred_event = held.event.take();
+        }
+        true
+    }
     /// Take the physical event's immutable admission before telemetry unwraps it.
     /// Queueing may return this exact permit to its envelope before execution.
     pub(super) fn admit_input(&mut self, event: &mut InputEvent) {
@@ -171,7 +328,20 @@ impl FrameInput {
 
     pub(super) fn take_unkeyed_command(&mut self) -> Option<ViewCommand> {
         if self.deferred_event.is_none() {
-            self.deferred_command.take()
+            let command = self.deferred_command.take()?;
+            if let Some(mut held) = self.take_released_search_command(command) {
+                if let Some(mut event) = held.event.take() {
+                    self.admit_input(&mut event);
+                    if event.stamp.is_some() {
+                        self.interaction_timing.enter(event, Instant::now());
+                    } else if let Some(id) = held.continuation {
+                        self.interaction_timing.continue_event(id);
+                    }
+                } else if let Some(id) = held.continuation {
+                    self.interaction_timing.continue_event(id);
+                }
+            }
+            Some(command)
         } else {
             None
         }
@@ -183,6 +353,9 @@ impl FrameInput {
         let command = from_deferred
             .then(|| self.deferred_command.take())
             .flatten();
+        if let Some(command) = command {
+            self.take_released_search_command(command);
+        }
         command.map_or_else(|| self.keymap.feed(key), KeyResolution::Command)
     }
 
@@ -2404,6 +2577,9 @@ mod tests {
                 replay_after_present: None,
                 window_wait: None,
                 deferred_command: None,
+                pending_search_command: None,
+                pending_search_commands: VecDeque::with_capacity(MAX_TYPEAHEAD),
+                executing_search_command: None,
                 pending_cursor: None,
                 cursor_publication: super::frame_present::CursorPublicationState::default(),
                 current_cursor_publication: None,
@@ -2544,6 +2720,311 @@ mod tests {
 
     fn session(fixture: &Fixture, width: usize) -> SessionRuntime {
         session_on(fixture, "a.org", width, TEST_MINIMUM)
+    }
+
+    #[test]
+    fn held_search_command_waits_without_deferred_spin_and_keeps_ingress_authority() {
+        let fixture = Fixture::new("held-search-command");
+        let mut session = session(&fixture, 100);
+        let owner = SearchCommandOwner {
+            runtime: session
+                .navigation
+                .displayed_identity
+                .as_ref()
+                .unwrap()
+                .runtime()
+                .unwrap(),
+            window: session.navigation.selected_window_ref(),
+            generation: 7,
+        };
+        let input = &mut session.frame.input;
+        let mut event = InputEvent::observed(
+            Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            interaction_statistics::Kind::Key,
+            Instant::now(),
+        );
+        let id = event.stamp.as_ref().unwrap().id;
+        input.admit_input(&mut event);
+        let event = input.interaction_timing.enter(event, Instant::now());
+        input.hold_search_command(owner, ViewCommand::MenuAccept, event, false);
+        assert!(!input.has_deferred_input());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!input.release_search_command(Some(owner), false));
+            }
+        });
+        assert_eq!(allocations, 0);
+        let edit = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+        let next = input
+            .poll_input(
+                Duration::ZERO,
+                |_| Ok(true),
+                || Ok(InputEvent::synthetic(edit.clone())),
+            )
+            .unwrap()
+            .unwrap();
+        assert!(!next.1);
+        assert_eq!(
+            next.0.event, edit,
+            "typing reaches the normal dispatcher while held"
+        );
+        assert!(input.release_search_command(Some(owner), true));
+        let mut resumed = input.deferred_event.take().unwrap();
+        assert_eq!(resumed.stamp.as_ref().unwrap().id, id);
+        assert!(resumed.take_cursor_publication().is_some());
+        assert!(resumed.take_cursor_publication().is_none());
+        assert_eq!(input.take_unkeyed_command(), Some(ViewCommand::MenuAccept));
+        assert!(input.pending_search_command.is_none());
+    }
+
+    #[test]
+    fn held_search_command_is_cancelled_when_edit_cancel_or_owner_changes() {
+        let fixture = Fixture::new("held-search-invalidation");
+        let mut session = session(&fixture, 100);
+        let owner = SearchCommandOwner {
+            runtime: session
+                .navigation
+                .displayed_identity
+                .as_ref()
+                .unwrap()
+                .runtime()
+                .unwrap(),
+            window: session.navigation.selected_window_ref(),
+            generation: 7,
+        };
+        for replacement in [
+            None,
+            Some(SearchCommandOwner {
+                generation: 8,
+                ..owner
+            }),
+            Some(SearchCommandOwner {
+                window: window::WindowRef {
+                    frame: owner.window.frame,
+                    window: WindowId::at(3),
+                },
+                ..owner
+            }),
+        ] {
+            session.frame.input.hold_search_command(
+                owner,
+                ViewCommand::MenuAccept,
+                Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+                false,
+            );
+            assert!(!session
+                .frame
+                .input
+                .release_search_command(replacement, true));
+            assert!(session.frame.input.pending_search_command.is_none());
+            assert!(!session.frame.input.has_deferred_input());
+        }
+    }
+
+    #[test]
+    fn held_named_search_command_restores_cause_without_becoming_a_key_command() {
+        let fixture = Fixture::new("held-named-search");
+        let mut session = session(&fixture, 100);
+        let owner = SearchCommandOwner {
+            runtime: session
+                .navigation
+                .displayed_identity
+                .as_ref()
+                .unwrap()
+                .runtime()
+                .unwrap(),
+            window: session.navigation.selected_window_ref(),
+            generation: 1,
+        };
+        let input = &mut session.frame.input;
+        let mut event = InputEvent::observed(
+            Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            interaction_statistics::Kind::Key,
+            Instant::now(),
+        );
+        let id = event.stamp.as_ref().unwrap().id;
+        input.admit_input(&mut event);
+        let event = input.interaction_timing.enter(event, Instant::now());
+        input.hold_search_command(owner, ViewCommand::MenuAccept, event, true);
+        assert!(input.release_search_command(Some(owner), true));
+        assert!(input.deferred_event.is_none());
+        assert!(matches!(
+            input.take_input(None, None),
+            super::super::input_orchestration::InputChoice::Named(ViewCommand::MenuAccept)
+        ));
+        assert_eq!(
+            input
+                .interaction_timing
+                .current_context()
+                .unwrap()
+                .event_id
+                .0,
+            id
+        );
+        assert!(input.current_cursor_publication.is_some());
+        assert!(input.pending_search_command.is_none());
+    }
+
+    #[test]
+    fn held_search_steps_preserve_order_across_each_selection_work_generation() {
+        let fixture = Fixture::new("held-search-step-order");
+        for commands in [
+            vec![ViewCommand::IsearchForward; 3],
+            vec![
+                ViewCommand::IsearchForward,
+                ViewCommand::IsearchReverse,
+                ViewCommand::IsearchForward,
+                ViewCommand::IsearchReverse,
+            ],
+        ] {
+            let mut session = session(&fixture, 100);
+            let mut owner = SearchCommandOwner {
+                runtime: session
+                    .navigation
+                    .displayed_identity
+                    .as_ref()
+                    .unwrap()
+                    .runtime()
+                    .unwrap(),
+                window: session.navigation.selected_window_ref(),
+                generation: 1,
+            };
+            let input = &mut session.frame.input;
+            let mut ids = Vec::new();
+            for command in &commands {
+                let mut event = InputEvent::observed(
+                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+                    interaction_statistics::Kind::Key,
+                    Instant::now(),
+                );
+                ids.push(event.stamp.as_ref().unwrap().id);
+                input.admit_input(&mut event);
+                let event = input.interaction_timing.enter(event, Instant::now());
+                input.hold_search_command(owner, *command, event, false);
+            }
+            assert_eq!(input.pending_search_commands.len(), commands.len() - 1);
+            let mut actual = search_ui::SearchSession::default();
+            actual.occurrences.occurrences = (0..10)
+                .map(|row| search_ui::SearchOccurrence {
+                    row,
+                    start: 0,
+                    end: 1,
+                    paint_start: 0,
+                    paint_end: 0,
+                })
+                .collect();
+            let mut expected = actual.clone();
+            for (index, command) in commands.iter().enumerate() {
+                assert!(!input.release_search_command(Some(owner), false));
+                assert!(input.release_search_command(Some(owner), true));
+                let mut event = input.deferred_event.take().unwrap();
+                assert_eq!(event.stamp.as_ref().unwrap().id, ids[index]);
+                input.admit_input(&mut event);
+                input.interaction_timing.enter(event, Instant::now());
+                assert!(
+                    matches!(input.resolve_key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE), true),
+                    KeyResolution::Command(resolved) if resolved == *command)
+                );
+                let direction = if *command == ViewCommand::IsearchForward {
+                    1
+                } else {
+                    -1
+                };
+                actual.search_direction(direction);
+                expected.search_direction(direction);
+                owner.generation += 1;
+                input.finish_search_command(Some(owner));
+            }
+            assert_eq!(actual.occurrences, expected.occurrences);
+            if commands
+                .iter()
+                .all(|command| *command == ViewCommand::IsearchForward)
+            {
+                assert_eq!(actual.occurrences.selected, 3);
+            }
+            assert!(input.pending_search_command.is_none());
+            assert!(input.pending_search_commands.is_empty());
+        }
+    }
+
+    #[test]
+    fn held_search_queue_is_bounded_and_real_query_edits_cancel_every_intent() {
+        let fixture = Fixture::new("held-search-bounded");
+        let mut session = session(&fixture, 100);
+        let owner = SearchCommandOwner {
+            runtime: session
+                .navigation
+                .displayed_identity
+                .as_ref()
+                .unwrap()
+                .runtime()
+                .unwrap(),
+            window: session.navigation.selected_window_ref(),
+            generation: 1,
+        };
+        let input = &mut session.frame.input;
+        let capacity = input.pending_search_commands.capacity();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..MAX_TYPEAHEAD + 2 {
+                input.hold_search_command(
+                    owner,
+                    ViewCommand::IsearchForward,
+                    Event::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL)),
+                    false,
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(input.pending_search_commands.capacity(), capacity);
+        assert_eq!(input.pending_search_commands.len(), MAX_TYPEAHEAD - 1);
+        assert!(!input.release_search_command(
+            Some(SearchCommandOwner {
+                generation: 2,
+                ..owner
+            }),
+            true
+        ));
+        assert!(input.pending_search_command.is_none());
+        assert!(input.pending_search_commands.is_empty());
+        assert!(!input.has_deferred_input());
+    }
+
+    #[test]
+    fn pending_search_gate_uses_shared_action_interpretation() {
+        let key = KeyEvent::new(KeyCode::Null, KeyModifiers::NONE);
+        for command in [
+            ViewCommand::MenuAccept,
+            ViewCommand::IsearchForward,
+            ViewCommand::IsearchReverse,
+            ViewCommand::MenuNext,
+            ViewCommand::MenuPrevious,
+            ViewCommand::SelectionStart,
+            ViewCommand::SelectionEnd,
+            ViewCommand::PageDown,
+            ViewCommand::HalfPageUp,
+            ViewCommand::Recenter,
+            ViewCommand::IsearchCompleteWord,
+        ] {
+            assert!(super::super::search_command_needs_results(
+                Some(command),
+                Some(key)
+            ));
+        }
+        for command in [
+            ViewCommand::MenuCancel,
+            ViewCommand::InputDeleteBackward,
+            ViewCommand::InputBackwardChar,
+            ViewCommand::InputKillAll,
+        ] {
+            assert!(!super::super::search_command_needs_results(
+                Some(command),
+                Some(key)
+            ));
+        }
+        assert!(!super::super::search_command_needs_results(
+            None,
+            Some(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE))
+        ));
     }
 
     #[test]
@@ -3380,10 +3861,22 @@ mod tests {
                     });
                     assert_eq!(allocations, 0, "landed stage replay");
                     assert_eq!(waited.frame.input.deferred_command.take(), Some(command));
-                    assert_eq!(
-                        waited.frame.input.deferred_event.take(),
-                        Some(InputEvent::synthetic(Event::Key(original)))
-                    );
+                    let mut replay = waited.frame.input.deferred_event.take().unwrap();
+                    assert_eq!(replay.event, Event::Key(original));
+                    assert!(replay.stamp.is_none());
+                    let permit = replay
+                        .take_cursor_publication()
+                        .expect("stage transfers original admission");
+                    assert!(replay.take_cursor_publication().is_none());
+                    assert!(matches!(
+                        waited.frame.input.cursor_publication,
+                        super::super::frame_present::CursorPublicationState::None
+                    ));
+                    // The event-loop admission takes the transferred token;
+                    // neither the stage nor a synthetic replay mints another.
+                    replay.restore_cursor_publication(permit);
+                    waited.frame.input.admit_input(&mut replay);
+                    assert!(waited.frame.input.current_cursor_publication.is_some());
                     assert!(waited.navigation.stage_wait.is_none());
                     dispatch_and_drain(&mut waited, command, original);
                     assert!(waited.frame.input.typeahead.is_empty());
@@ -7665,6 +8158,7 @@ syntax-theme = "gruvbox-dark"
                 peer.app.start_search(1);
                 peer.app
                     .edit_search(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
+                peer.app.wait_for_search_work();
                 (
                     peer.app.cursor,
                     peer.app.folded.clone(),

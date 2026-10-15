@@ -42,7 +42,7 @@ fn isearch_keystroke_harness() {
         let reveal = {
             let started = std::time::Instant::now();
             let folds = app.folded.clone();
-            app.reveal_line_matches(text);
+            app.reveal_line_matches(text, &crate::worker::WorkerPermit::for_test());
             app.folded = folds;
             started.elapsed()
         };
