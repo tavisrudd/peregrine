@@ -451,6 +451,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-14 Wed 16:20] [[file:../C460/index.org][C460]] — CANCELLED: Superseded by user-requested, deployed C575 tmux workflow.
 - [2026-10-14 Wed 17:15] [[file:../C577/index.org][C577]] — 44f88d02; diagnostics verified in terminal and deployed with 583339c8.
 - [2026-10-14 Wed 17:15] [[file:../C578/index.org][C578]] — 583339c8; literal Fundamental and mapped comment links verified and deployed.
+- [2026-10-14 Wed 19:06] [[file:../C579/index.org][C579]] — Delivered in dfd3e948; workspace checks, allocation regressions, desktop/phone terminal checks and retained comparisons recorded on the card.
 * meta
 :PROPERTIES:
 :LANE:     org-view

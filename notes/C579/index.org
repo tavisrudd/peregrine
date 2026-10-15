@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C579
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requests asg/daemon-stats style histograms and visualization from ../sessions, measuring ov user interaction to completed screen update and cancelled/coalesced outcomes.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-14 Wed 17:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-14 Wed 19:06]
+  Note: Delivered in dfd3e948; workspace checks, allocation regressions, desktop/phone terminal checks and retained comparisons recorded on the card.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
