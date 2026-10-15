@@ -997,7 +997,7 @@ from the flat control.
 
 * Tmux popup startup
 
-=scripts/tmux_pick_check.py= measures from delivery of the actual tmux binding
+[[file-rev:5763aaa7:scripts/tmux_pick_check.py][The native tmux observer]] measures from delivery of the actual tmux binding
 key to a client screen containing the picker prompt and expected candidate.
 The comparison uses native and retained Python launchers, six rotating
 control/candidate/null orders and one discarded warm-up per arm at desktop and

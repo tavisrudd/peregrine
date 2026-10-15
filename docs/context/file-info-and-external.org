@@ -360,7 +360,7 @@ substituted in the common helper. No shell configuration is modified.
 :ADDED: [2026-10-14 Wed 16:09]
 :END:
 The packaged =ov-tmux-pick= command forwards to the native =ov tmux-pick=
-CLI adapter. =src/tmux_pick.rs= owns pane capture, popup lifetime and guarded
+CLI adapter. [[file-rev:5763aaa7:src/tmux_pick.rs][src/tmux_pick.rs]] owns pane capture, popup lifetime and guarded
 insertion; its text module owns one shell-quoting implementation for both popup
 commands and complete pasted words. =unicode-width= interprets the captured
 cursor columns, including joined emoji. The adapter captures an explicit pane
@@ -372,7 +372,7 @@ results directly, keeping the existing shared acceptance preflight. It does not
 start another viewer process or decode an internal JSONL batch. An explicit
 =OV_PICK_COMMAND= override runs through the
 same worker-owned child-process interface and the version-1 bounded decoder in
-=src/pick/protocol.rs=. Source locations retain their line and column suffixes.
+[[file-rev:5763aaa7:src/pick/protocol.rs][src/pick/protocol.rs]]. Source locations retain their line and column suffixes.
 The entire batch is preflighted before mutation; malformed records, controls,
 invalid UTF-8 and insertion payloads over 32 KiB are rejected.
 
