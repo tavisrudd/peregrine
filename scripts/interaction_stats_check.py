@@ -160,6 +160,17 @@ def validate_report(report: dict, pid: int) -> None:
     commands = [record for record in records if record["type"] == "command"]
     assert commands and all(record["namespace"] == ["core"] and record["name"] for record in commands)
     assert all(sample["event_id"] > 0 for sample in samples)
+    excluded = {record["event_id"] for record in records
+                if record["type"] == "event_ended"
+                and record.get("class") in {"animation", "diagnostic"}}
+    stats_commands = {record["event_id"] for record in commands
+                      if record["namespace"] == ["core"]
+                      and not record["mode"]
+                      and (record["name"] == "interaction-stats"
+                           or record["name"].startswith("interaction-stats-"))}
+    assert stats_commands, "observer must exercise statistics commands"
+    sample_ids = {sample["event_id"] for sample in samples}
+    assert sample_ids.isdisjoint(excluded | stats_commands), report["recent_samples"]
 
 
 def check(binary: Path, width: int, root: Path) -> None:
@@ -226,7 +237,7 @@ def check(binary: Path, width: int, root: Path) -> None:
                 unit_color = "aaaaaa" if match[2] == "µs" else "808080"
                 assert all(view.screen.buffer[y][x].fg == unit_color
                            for x in range(match.start(2), match.end(2))), view.text()
-                assert all(view.screen.buffer[y][x].fg in {"eeeeee", "dddddd", "cccccc", "e0913c", "b34a4a"}
+                assert all(view.screen.buffer[y][x].fg in {'96cd86', 'd07638', 'cc6f37', 'af402f', 'd8843a', '6aa464', 'a32c2c', 'b74e31', 'dc8a3b', '559053', '609a5c', '9bd28a', 'bf5b33', 'ab392e', '659f60', '80b975', 'd47d39', '90c882', 'c86936', '85be79', '7bb471', 'b34730', '4f8b4f', '70a968', '75af6d', 'a7332d', '5a9558', '8bc37d', 'e0913c', 'c46235', 'bb5432', '4a864b'}
                            for x in range(match.start(1), match.end(1))), view.text()
         assert unit_count, view.text()
         advance(view, b"\x06", "motion inside the frozen statistics buffer")

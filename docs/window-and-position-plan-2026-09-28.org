@@ -798,23 +798,18 @@ Zoom is per window, including when two windows display the same buffer.
   buffers become explicit, it becomes the first transient window with its
   own generated buffer; the keymap, commands, countdown and drawing carry
   over. Status: done in card C47.
-- <<decision-fast-scroll-rate>> Frame publication uses one of 30, 60 or
-  120 frames a second, defaulting at startup to 30 FPS at phone width (60 columns
-  or fewer) and 60 FPS otherwise (user direction 2026-10-14,
-  [[file:../notes/C563/index.org][C563]]). The selected rate applies at every terminal width and during
-  fast preview runs. =core/cycle-frame-rate= cycles 30, 60 and 120 FPS; the
-  startup setting is =[display] frame-rate= in =config.toml= and overrides the
-  width default. The first input
-  after an idle interval still responds immediately. This replaces the
-  earlier C193 width-dependent and fast-preview 30 FPS caps. Every selection
-  still requests its preview and cancels the one before, so the landed
-  selection's load starts at its own key and publishes when its rows are
-  styled and the selected frame interval admits it.
-  User direction, 2026-10-14: =--no-fps-wait= is an explicit CLI diagnostic
-  override, with no saved configuration value. It disables FPS waiting while
-  preserving demand-driven rendering and independent timer deadlines. Cycling
-  reenables 30 FPS. Completed preview state has no separate rate limiter; the
-  frame polls eligible owner results after its rate wait before composition.
+- <<decision-fast-scroll-rate>> Frame publication defaults to automatic policy:
+  unrestricted at desktop widths, 60 FPS at phone width (60 columns or fewer),
+  following terminal resize. User direction, 2026-10-15: =--fps auto|30|60|120=
+  replaces the unpaced diagnostic flag. It overrides =[display] frame-rate=,
+  which accepts ="auto"= or an explicit 30, 60 or 120. No terminal backpressure
+  heuristic is assumed. =core/cycle-frame-rate= selects explicit 30 FPS from
+  auto, then cycles 60, 120 and 30; explicit selections survive resize. The
+  first input after idle still responds immediately. Every selection requests
+  its preview and cancels the previous one; publication uses the shared frame
+  policy after eligible owner results are collected. These settings supersede
+  the earlier 30 FPS phone/60 FPS desktop startup defaults and unpaced CLI
+  diagnostic. Completed preview state has no separate rate limiter.
 - <<decision-survey-writes>> ov stays a viewer, with one exception: survey
   mode writes answers back to the file being surveyed (user request
   2026-10-05, card C360). The user answers yes, no or other on Org list
