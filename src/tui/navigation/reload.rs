@@ -1364,6 +1364,7 @@ mod tests {
         crate::mode::runtime::Content {
             resource: nav.app.buffer.resource().clone(),
             projection: crate::document::Projection {
+                appearance: Vec::new(),
                 text: Cow::Owned(text.to_owned()),
                 literals: crate::document::Literals::default(),
                 origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
@@ -1995,6 +1996,7 @@ mod tests {
         let content = crate::mode::runtime::Content {
             resource: nav.app.buffer.resource().clone(),
             projection: crate::document::Projection {
+                appearance: Vec::new(),
                 text: Cow::Owned(text),
                 literals: crate::document::Literals::default(),
                 origins: Some(origins),

@@ -80,18 +80,27 @@ impl TraceCapture {
             suppressed: crate::event_trace::is_suppressed(),
         }
     }
-    fn install(self, task: bool) -> WorkerTrace {
+    fn install(self, task: bool, label: &'static str) -> WorkerTrace {
         let suppression = self.suppressed.then(crate::event_trace::suppress);
         let context = self.context.map(crate::event_trace::context_guard);
         let span = if task {
             self.context.map(|context| {
-                crate::event_trace::SpanGuard::new(context, crate::event_trace::Phase::WorkerTask)
+                let span = crate::event_trace::SpanGuard::new(
+                    context,
+                    crate::event_trace::Phase::WorkerTask,
+                );
+                crate::event_trace::attribute(
+                    "ov.task.name",
+                    crate::event_trace::AttributeValue::Text(label),
+                );
+                span
             })
         } else {
             None
         };
         WorkerTrace {
             span,
+            _task_context: task.then(|| crate::wake::task_context(label)),
             _context: context,
             _suppression: suppression,
         }
@@ -100,6 +109,7 @@ impl TraceCapture {
 /// Drop the task span before restoring its context and suppression state.
 struct WorkerTrace {
     span: Option<crate::event_trace::SpanGuard>,
+    _task_context: Option<crate::wake::TaskContext>,
     _context: Option<crate::event_trace::ContextGuard>,
     _suppression: Option<crate::event_trace::SuppressionGuard>,
 }
@@ -747,7 +757,7 @@ impl<T: Send + 'static> WorkerJob<T> {
         let spawned = thread::Builder::new()
             .name(thread_name(label))
             .spawn(move || {
-                let mut scope = trace.install(trace_task);
+                let mut scope = trace.install(trace_task, label);
                 let result = with_job(&permit.control, || run_guarded(label, || work(&permit)));
                 scope.result(&result);
                 publish_result(&send, result, || {
@@ -898,7 +908,7 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                     let permit = WorkerPermit {
                         control: Arc::clone(&control),
                     };
-                    let mut scope = trace.install(true);
+                    let mut scope = trace.install(true, label);
                     let result =
                         with_job(&control, || run_guarded(label, || work(&permit, request)));
                     scope.result(&result);
@@ -1081,7 +1091,7 @@ mod tests {
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..1024 {
                 let capture = TraceCapture::capture();
-                let scope = capture.install(false);
+                let scope = capture.install(false, "Trace handoff");
                 assert_eq!(crate::event_trace::current(), Some(context));
                 drop(scope);
             }

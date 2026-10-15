@@ -45,7 +45,8 @@ def consistent(screen: pyte.Screen) -> bool:
 class MarkerViewer(Viewer):
     """Retain every transaction while reusing the core event-loop PTY fixture."""
 
-    def __init__(self, binary: Path, path: Path, width: int, root: Path):
+    def __init__(self, binary: Path, path: Path, width: int, root: Path,
+                 no_fps_wait: bool = False):
         self.fragmented = pyte.Screen(width, 30)
         self.fragment_stream = pyte.ByteStream(self.fragmented)
         self.raw = bytearray()
@@ -58,7 +59,8 @@ class MarkerViewer(Viewer):
         self.clock = time.perf_counter()
         faces = root / "faces.toml"
         faces.write_text("[faces]\nhl-line = { bg = '#262626' }\n")
-        super().__init__(binary, [path], width, root, extra_env={"OV_FACES": str(faces)})
+        arguments = [path, "--no-fps-wait"] if no_fps_wait else [path]
+        super().__init__(binary, arguments, width, root, extra_env={"OV_FACES": str(faces)})
 
     def _terminal_data(self, data: bytes) -> None:
         self.raw.extend(data)
@@ -108,7 +110,7 @@ class MarkerViewer(Viewer):
         clearing_counter = echo == "" and bool(old_echo)
         notice_only = (
             rows == [self.height - 1] and cursor == old_cursor and markers == old_markers
-            and since_input_ms is not None and 950 <= since_input_ms <= 1650
+            and since_input_ms is not None and 0 <= since_input_ms <= 1650
             and counter is not None and (old_echo == echo or clearing_counter)
             and all(column in counter_columns
                     and before[row][column].bg == self.screen.buffer[row][column].bg
@@ -120,6 +122,8 @@ class MarkerViewer(Viewer):
             cause = "cursor-only" if cursor != old_cursor else "empty"
         elif notice_only:
             # The fixture has no search, link pulse or other animated content.
+            # Wrapped-row movement can retain an earlier physical-line notice,
+            # whose fade begins less than a second after the latest key.
             # Only PositionNotice may alter the echo row after movement. This
             # exception cannot excuse body/header/modeline or point changes.
             cause = "position-notice-animation"
@@ -164,7 +168,7 @@ class MarkerViewer(Viewer):
             "bad_delivery_frames": sum(frame["bad_visible_prefixes"] != 0 for frame in checked),
         }
         for event in self.events:
-            if event["name"] not in ("down", "up", "alternating burst"):
+            if event["name"] not in ("down", "up", "edge down", "edge up", "alternating burst"):
                 continue
             frames = [frame for frame in checked if frame["event"] == event["id"]]
             movements = sum(frame["cause"] in ("movement", "cursor-only") for frame in frames)
@@ -173,17 +177,23 @@ class MarkerViewer(Viewer):
         return result
 
 
-def fixture(root: Path, suffix: str) -> Path:
+def fixture(root: Path, suffix: str, long_lines: bool = False) -> Path:
     prefix = {"org": "*", "md": "#", "rs": "//"}[suffix]
     path = root / f"marker.{suffix}"
-    path.write_text("\n".join(f"{prefix} Row{row:02d} plain text" for row in range(12)) + "\n")
+    tail = " continuation text" * 12 if long_lines else " plain text"
+    path.write_text("\n".join(f"{prefix} Row{row:02d}{tail}" for row in range(120)) + "\n")
     return path
 
 
-def check(binary: Path, root: Path, suffix: str, width: int, frame_rate: int | None) -> dict:
-    path = fixture(root, suffix)
-    with MarkerViewer(binary, path, width, root) as viewer:
+def check(binary: Path, root: Path, suffix: str, width: int, frame_rate: int | None,
+          no_fps_wait: bool = False, long_lines: bool = False,
+          truncate: bool = False) -> dict:
+    path = fixture(root, suffix, long_lines)
+    with MarkerViewer(binary, path, width, root, no_fps_wait) as viewer:
         viewer.wait_text("Row00")
+        if truncate:
+            viewer.execute("core/toggle-line-wrap")
+            viewer.pump(0.3)
         if frame_rate is not None:
             for rate in ((60, 120, 30) if width <= 60 else (120, 30, 60)):
                 viewer.execute("core/cycle-frame-rate")
@@ -209,6 +219,19 @@ def check(binary: Path, root: Path, suffix: str, width: int, frame_rate: int | N
         viewer.phase = "burst"
         viewer.input(b"\x1b[A\x1b[B" * 20, "alternating burst", keys=40)
         viewer.pump(0.3)
+        # Cross the viewport edge: the previous short fixture and alternating
+        # keys never exercised scroll-then-replay cursor continuations.
+        viewer.phase = "prime"
+        viewer.check_delivery = False
+        viewer.input(b"\x1b[B" * (viewer.height + 4), "prime viewport edge",
+                     keys=viewer.height + 4)
+        viewer.pump(0.5)
+        viewer.check_delivery = True
+        viewer.phase = "viewport-edge"
+        for down in (True, True, False, False):
+            viewer.input(b"\x1b[B" if down else b"\x1b[A",
+                         "edge down" if down else "edge up")
+            viewer.pump(max(0.2, 2 / frame_rate + 0.05) if frame_rate else 0.2)
         viewer.phase = "idle-animation"
         viewer.pump(1.65)
         result = viewer.evidence(root)
@@ -217,13 +240,15 @@ def check(binary: Path, root: Path, suffix: str, width: int, frame_rate: int | N
 
 
 def run(binary: Path, root: Path, widths: list[int], modes: list[str],
-        frame_rate: int | None) -> None:
+        frame_rate: int | None, no_fps_wait: bool = False,
+        long_lines: bool = False, truncate: bool = False) -> None:
     results = {}
     for suffix in modes:
         for width in widths:
             case = root / f"{suffix}-{width}"
             case.mkdir()
-            results[f"{suffix}-{width}"] = check(binary, case, suffix, width, frame_rate)
+            results[f"{suffix}-{width}"] = check(
+                binary, case, suffix, width, frame_rate, no_fps_wait, long_lines, truncate)
     (root / "summary.json").write_text(json.dumps(results, indent=2) + "\n")
     assert all(not result["bad_completed"] and not result["bad_delivery_frames"]
                for result in results.values()), "visible cursor/marker desynchronization; see frames.json"
@@ -235,8 +260,15 @@ def main() -> None:
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--width", type=int, choices=(100, 54), action="append")
     parser.add_argument("--mode", choices=("org", "md", "rs"), action="append")
-    parser.add_argument("--frame-rate", type=int, choices=(30, 60, 120),
+    parser.add_argument("--long-lines", action="store_true",
+                        help="exercise actual continuation rows at viewport edges")
+    parser.add_argument("--truncate", action="store_true",
+                        help="toggle wrapping off before movement (source mode only)")
+    pacing = parser.add_mutually_exclusive_group()
+    pacing.add_argument("--frame-rate", type=int, choices=(30, 60, 120),
                         help="cycle the live frame rate before checking movement")
+    pacing.add_argument("--no-fps-wait", action="store_true",
+                        help="pass the diagnostic override to the viewer")
     parser.add_argument("--evidence-dir", type=Path,
                         help="retain raw bytes and per-key transactions in this new directory")
     args = parser.parse_args()
@@ -245,14 +277,18 @@ def main() -> None:
     os.environ.pop("TMUX_PANE", None)
     widths = args.width or [100, 54]
     modes = args.mode or ["org", "md", "rs"]
+    if args.truncate and modes != ["rs"]:
+        parser.error("--truncate requires --mode rs")
     if args.evidence_dir is not None:
         args.evidence_dir.mkdir(parents=True)
-        run(args.binary.resolve(), args.evidence_dir, widths, modes, args.frame_rate)
+        run(args.binary.resolve(), args.evidence_dir, widths, modes, args.frame_rate,
+            args.no_fps_wait, args.long_lines, args.truncate)
     else:
         scratch = Path.home() / ".cache/org-view/scratch"
         scratch.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="cursor-marker-", dir=scratch) as name:
-            run(args.binary.resolve(), Path(name), widths, modes, args.frame_rate)
+            run(args.binary.resolve(), Path(name), widths, modes, args.frame_rate,
+                args.no_fps_wait, args.long_lines, args.truncate)
 
 
 if __name__ == "__main__":

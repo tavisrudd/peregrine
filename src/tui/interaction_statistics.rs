@@ -1,6 +1,8 @@
 //! Allocation-free interaction accounting and cold, frozen Org statistics.
+use super::faces::{self, FaceId};
 use crate::document::Projection;
-use crate::org_node::{write_document, OrgBlock, OrgNode, OrgText, Spacing};
+use crate::mode::SourceFace;
+use crate::org_node::{write_document, OrgBlock, OrgNode, OrgText, Spacing, StyledLine};
 use serde::Serialize;
 use serde_json::json;
 use std::collections::VecDeque;
@@ -39,7 +41,22 @@ impl Kind {
         Self::Worker,
     ];
 
-    fn name(self) -> &'static str {
+    fn face(self) -> FaceId {
+        match self {
+            Self::Key => faces::STATS_KEY,
+            Self::Mouse => faces::STATS_MOUSE,
+            Self::Wheel => faces::STATS_WHEEL,
+            Self::Resize => faces::STATS_RESIZE,
+            Self::Focus => faces::STATS_FOCUS,
+            Self::Paste => faces::STATS_PASTE,
+            Self::Timer => faces::STATS_TIMER,
+            Self::File => faces::STATS_FILE,
+            Self::Socket => faces::STATS_SOCKET,
+            Self::Worker => faces::STATS_WORKER,
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::Key => "Key",
             Self::Mouse => "Mouse",
@@ -94,6 +111,7 @@ impl Outcome {
 
 #[derive(Clone, Copy)]
 struct Sample {
+    event_id: Option<crate::event_trace::EventId>,
     kind: Kind,
     elapsed_us: u64,
     first_response_us: Option<u64>,
@@ -128,6 +146,15 @@ fn bucket(us: u64) -> usize {
 }
 
 impl Statistics {
+    fn plot_overflow(&self) -> usize {
+        self.recent
+            .iter()
+            .filter(|sample| {
+                sample.outcome == Outcome::Presented && sample.elapsed_us > TIMELINE_CEILING_US
+            })
+            .count()
+    }
+
     /// Payload storage only; allocator and container bookkeeping are excluded.
     pub(super) fn memory_capacity_report(&self) -> serde_json::Value {
         let sample_bytes = std::mem::size_of::<Sample>();
@@ -160,10 +187,22 @@ impl Statistics {
         self.record_with_feedback(kind, outcome, elapsed, None);
     }
 
-    /// Pair the terminal outcome with an actually observed first visible response.
-    /// Absence remains absent, including when an interaction is cancelled before paint.
+    #[cfg(test)]
     pub(crate) fn record_with_feedback(
         &mut self,
+        kind: Kind,
+        outcome: Outcome,
+        elapsed: Duration,
+        first_response: Option<Duration>,
+    ) {
+        self.record_event_with_feedback(None, kind, outcome, elapsed, first_response);
+    }
+
+    /// Pair the terminal outcome with its event identity and visible response.
+    /// Collection order is not event order, so the ordinal cannot replace the ID.
+    pub(crate) fn record_event_with_feedback(
+        &mut self,
+        event_id: Option<crate::event_trace::EventId>,
         kind: Kind,
         outcome: Outcome,
         elapsed: Duration,
@@ -189,6 +228,7 @@ impl Statistics {
             self.recent.pop_front();
         }
         self.recent.push_back(Sample {
+            event_id,
             kind,
             elapsed_us,
             first_response_us,
@@ -202,6 +242,7 @@ impl Statistics {
         let first_ordinal = self.version.saturating_sub(self.recent.len() as u64) + 1;
         let samples: Vec<_> = self.recent.iter().enumerate().map(|(offset, sample)| json!({
             "record_ordinal": first_ordinal.saturating_add(offset as u64),
+            "event_id": sample.event_id.map(|id| id.0),
             "kind": sample.kind,
             "outcome": sample.outcome,
             "outcome_elapsed_us": sample.elapsed_us,
@@ -238,6 +279,11 @@ impl Statistics {
             "lifetime_records": self.version,
             "lifetime_counts": kinds,
             "recent_capacity": self.recent_capacity,
+            "recent_plot": {
+                "floor_us": TIMELINE_FLOOR_US,
+                "ceiling_us": TIMELINE_CEILING_US,
+                "presented_above_ceiling": self.plot_overflow(),
+            },
             "recent_samples": samples,
         }).to_string()
     }
@@ -247,8 +293,28 @@ impl Statistics {
         self.counts[kind as usize][outcome as usize]
     }
 
-    /// Formatting is explicit and cold. The resulting buffer never refreshes itself.
+    pub(super) fn recent_events(&self) -> Vec<super::interaction_details::RecentEvent> {
+        let first = self.version.saturating_sub(self.recent.len() as u64) + 1;
+        self.recent
+            .iter()
+            .enumerate()
+            .map(|(index, sample)| super::interaction_details::RecentEvent {
+                event_id: sample.event_id,
+                ordinal: first.saturating_add(index as u64),
+                kind: sample.kind,
+                outcome: sample.outcome,
+                elapsed_us: sample.elapsed_us,
+            })
+            .collect()
+    }
+
+    #[cfg(test)]
     pub(crate) fn snapshot(&self, width: usize) -> Snapshot {
+        self.snapshot_details(width, Vec::new())
+    }
+
+    /// Formatting is explicit and cold. The resulting buffer never refreshes itself.
+    pub(super) fn snapshot_details(&self, width: usize, details: Vec<OrgNode>) -> Snapshot {
         let mut overview = OrgNode::new(None, "Interaction latency");
         overview.body.push(OrgBlock::Paragraph(vec![
             "Frozen snapshot. Start: application-observed event origin; end: completed-result frame flush. Hardware keypress, display paint and SSH arrival are excluded.".into(),
@@ -355,24 +421,40 @@ impl Statistics {
             .push(OrgBlock::Example(histogram(&self.presented, columns)));
 
         let mut recent = OrgNode::new(None, "Recent presented timeline");
+        recent.body.push(OrgBlock::Paragraph(vec![format!(
+            "Above 50 ms: {} recent presented results, pinned to the top row. Exact latencies remain in percentiles and event details when retained.", self.plot_overflow()
+        ).into()]));
         recent.body.push(OrgBlock::Paragraph(vec![
-            "Presented events by ordinal; gaps retain other outcomes. Log scale 4 µs–50 ms (clamped). Color follows the labeled latency band, not exact sample thresholds. Dots retain density; ─/┈/╌ trace p50/p75/p95; ┄ marks 60 FPS.".into(),
+            "Presented events by ordinal; gaps retain other outcomes. Height shows latency on a fixed log scale, 4 µs–50 ms (clamped). Color identifies event type. Each Braille cell uses its dominant type; equal leaders use Mixed. Dots retain density; green background shades show rolling p50/p75/p95 bands; ┄ marks 60 FPS.".into(),
         ]));
-        recent.body.push(OrgBlock::Example(vec![
-            "fast ≤1ms · responsive ≤8.33ms".into(),
-            "moderate ≤16.67ms · slow ≤33.33ms".into(),
-            "very slow >33.33ms".into(),
-        ]));
-        recent.body.push(OrgBlock::Example(timeline(
+        let plot = TimelinePlot::new(
             &self.recent,
             self.version,
             width.saturating_sub(26).clamp(1, 100),
-        )));
+        );
+        recent
+            .body
+            .push(OrgBlock::StyledExample(origin_legend(&self.recent, &plot)));
+        if self
+            .recent
+            .iter()
+            .any(|sample| sample.outcome == Outcome::Presented)
+        {
+            recent
+                .body
+                .push(OrgBlock::StyledExample(plot.styled_lines()));
+        } else {
+            recent.body.push(OrgBlock::Example(vec![
+                "No recent presented interactions.".to_owned()
+            ]));
+        }
         Snapshot {
             version: self.version,
             projection: write_document(
                 "",
-                [overview, recent, counts, origins, percentiles, distribution],
+                [overview, recent, counts, origins, percentiles, distribution]
+                    .into_iter()
+                    .chain(details),
                 8192,
                 Spacing::Blank,
             ),
@@ -392,7 +474,7 @@ fn quantile(sorted: &[u64], numerator: usize, denominator: usize) -> Option<u64>
     sorted.get(rank.saturating_sub(1)).copied()
 }
 
-fn format_us(us: u64) -> String {
+pub(super) fn format_us(us: u64) -> String {
     if us < 1000 {
         format!("{us} µs")
     } else if us < 1_000_000 {
@@ -446,6 +528,7 @@ pub(super) enum TimelineBand {
 pub(super) struct TimelineCell {
     pub(super) dots: u8,
     pub(super) count: u32,
+    pub(super) origins: [u32; 10],
     pub(super) band: TimelineBand,
     pub(super) reference: bool,
 }
@@ -476,6 +559,7 @@ impl TimelinePlot {
             TimelineCell {
                 dots: 0,
                 count: 0,
+                origins: [0; 10],
                 band: TimelineBand::None,
                 reference: false
             };
@@ -495,6 +579,8 @@ impl TimelinePlot {
             let cell = &mut cells[(y / 4) * columns + x / 2];
             cell.dots |= BITS[x % 2][y % 4];
             cell.count = cell.count.saturating_add(1);
+            let origin = &mut cell.origins[sample.kind as usize];
+            *origin = origin.saturating_add(1);
             column_samples[x / 2].push(sample.elapsed_us);
         }
         let half_window = (columns / 12).max(2);
@@ -538,19 +624,7 @@ impl TimelinePlot {
     }
 
     pub(super) fn lines(&self) -> Vec<String> {
-        let floor = (TIMELINE_FLOOR_US as f64).log10();
-        let ceiling = (TIMELINE_CEILING_US as f64).log10();
-        let mut labels: Vec<String> = (0..TIMELINE_ROWS)
-            .map(|row| {
-                let us = 10f64
-                    .powf(ceiling - (row as f64 + 0.5) / TIMELINE_ROWS as f64 * (ceiling - floor));
-                if us < 1000.0 {
-                    format!("{} µs", us.round() as u64)
-                } else {
-                    format!("{} ms", (us / 1000.0).round() as u64)
-                }
-            })
-            .collect();
+        let mut labels = vec![String::new(); TIMELINE_ROWS];
         for (us, label) in [
             (4, "4 µs"),
             (10, "10 µs"),
@@ -563,25 +637,16 @@ impl TimelinePlot {
             labels[timeline_row(us) / 4] = label.into();
         }
 
+        labels[timeline_row(TIMELINE_FRAME_US) / 4] = "60fps".into();
         let mut lines = Vec::with_capacity(TIMELINE_ROWS + 2);
         for (row, cells) in self.cells.chunks(self.columns).enumerate() {
             let glyphs: String = cells
                 .iter()
-                .enumerate()
-                .map(|(column, cell)| {
+                .map(|cell| {
                     if cell.count != 0 {
                         char::from_u32(0x2800 + u32::from(cell.dots)).unwrap()
                     } else if cell.reference {
                         '┄'
-                    } else if row == 0
-                        || self.cells[(row - 1) * self.columns + column].band != cell.band
-                    {
-                        match cell.band {
-                            TimelineBand::P50 => '─',
-                            TimelineBand::P75 => '┈',
-                            TimelineBand::P95 => '╌',
-                            TimelineBand::None => ' ',
-                        }
                     } else {
                         ' '
                     }
@@ -595,6 +660,123 @@ impl TimelinePlot {
     }
 }
 
+impl TimelineCell {
+    fn face(&self) -> FaceId {
+        let maximum = self.origins.iter().copied().max().unwrap_or(0);
+        let mut leaders = Kind::ALL
+            .into_iter()
+            .filter(|kind| self.origins[*kind as usize] == maximum);
+        match (leaders.next(), leaders.next()) {
+            (Some(kind), None) => kind.face(),
+            _ => faces::STATS_MIXED,
+        }
+    }
+}
+
+impl TimelinePlot {
+    fn styled_lines(&self) -> Vec<StyledLine> {
+        self.lines()
+            .into_iter()
+            .enumerate()
+            .map(|(row, text)| {
+                let mut spans = Vec::new();
+                if row < TIMELINE_ROWS {
+                    let prefix = text.find('│').unwrap() + '│'.len_utf8();
+                    for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
+                        let cell = &self.cells[row * self.columns + column];
+                        let face = if cell.count != 0 {
+                            Some(cell.face())
+                        } else if character == '┄' || cell.band != TimelineBand::None {
+                            Some(faces::STATS_GUIDE)
+                        } else {
+                            None
+                        };
+                        if let Some(face) = face {
+                            spans.push(SourceFace {
+                                start: prefix + offset,
+                                end: prefix + offset + character.len_utf8(),
+                                face,
+                                background: band_face(cell.band),
+                            });
+                        }
+                    }
+                }
+                StyledLine { text, faces: spans }
+            })
+            .collect()
+    }
+}
+
+fn band_face(band: TimelineBand) -> Option<FaceId> {
+    match band {
+        TimelineBand::None => None,
+        TimelineBand::P50 => Some(faces::STATS_P50),
+        TimelineBand::P75 => Some(faces::STATS_P75),
+        TimelineBand::P95 => Some(faces::STATS_P95),
+    }
+}
+
+fn origin_legend(samples: &VecDeque<Sample>, plot: &TimelinePlot) -> Vec<StyledLine> {
+    let mut entries: Vec<_> = Kind::ALL
+        .into_iter()
+        .filter(|kind| {
+            samples
+                .iter()
+                .any(|sample| sample.outcome == Outcome::Presented && sample.kind == *kind)
+        })
+        .map(|kind| (kind.name(), kind.face()))
+        .collect();
+    if plot
+        .cells
+        .iter()
+        .any(|cell| cell.count != 0 && cell.face() == faces::STATS_MIXED)
+    {
+        entries.push(("Mixed", faces::STATS_MIXED));
+    }
+    let mut lines = Vec::new();
+    for group in entries.chunks(3) {
+        let mut text = String::new();
+        let mut spans = Vec::new();
+        for (name, face) in group {
+            if !text.is_empty() {
+                text.push_str("  ");
+            }
+            let start = text.len();
+            text.push_str("● ");
+            text.push_str(name);
+            spans.push(SourceFace {
+                start,
+                end: text.len(),
+                face: *face,
+                background: None,
+            });
+        }
+        lines.push(StyledLine { text, faces: spans });
+    }
+    let mut text = String::new();
+    let mut spans = Vec::new();
+    for (label, band) in [
+        (" p50 ", TimelineBand::P50),
+        (" p75 ", TimelineBand::P75),
+        (" p95 ", TimelineBand::P95),
+    ] {
+        if !text.is_empty() {
+            text.push_str("  ");
+        }
+        let start = text.len();
+        text.push_str(label);
+        spans.push(SourceFace {
+            start,
+            end: text.len(),
+            face: faces::STATS_GUIDE,
+            background: band_face(band),
+        });
+    }
+    lines.push(StyledLine { text, faces: spans });
+    lines
+}
+
+#[cfg(test)]
 fn timeline(samples: &VecDeque<Sample>, version: u64, columns: usize) -> Vec<String> {
     if !samples
         .iter()
@@ -646,6 +828,24 @@ mod tests {
         let mut stats = Statistics::default();
         stats.record(Kind::Key, Outcome::Presented, Duration::MAX);
         assert_eq!(stats.presented[64], 1);
+    }
+
+    #[test]
+    fn timeline_overflow_count_is_explicit_and_excludes_other_outcomes() {
+        let mut stats = Statistics::default();
+        for (outcome, us) in [
+            (Outcome::Presented, 50_000),
+            (Outcome::Presented, 50_001),
+            (Outcome::Presented, 2_000_000),
+            (Outcome::Cancelled, 3_000_000),
+        ] {
+            stats.record(Kind::Key, outcome, Duration::from_micros(us));
+        }
+        assert_eq!(stats.plot_overflow(), 2);
+        assert!(stats.snapshot(54).projection.contains("Above 50 ms: 2"));
+        let dump: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
+        assert_eq!(dump["recent_plot"]["presented_above_ceiling"], 2);
+        assert_eq!(dump["recent_samples"][2]["completed_result_us"], 2_000_000);
     }
 
     #[test]
@@ -791,7 +991,7 @@ mod tests {
             .filter(|(index, _)| index % 5 == 2)
             .all(|(_, cell)| cell.count == 0));
         let reference = timeline_row(TIMELINE_FRAME_US) / 4;
-        assert!(plot.lines()[reference].contains("ms"));
+        assert!(plot.lines()[reference].contains("60fps"));
         assert!(plot.lines()[reference].contains("┄┄┄┄┄"));
     }
 
@@ -904,5 +1104,87 @@ mod tests {
             exported["recent_samples"][RECENT_CAPACITY - 1]["record_ordinal"],
             RECENT_CAPACITY * 3
         );
+    }
+    #[test]
+    fn event_types_survive_shared_braille_cells_and_frozen_projection() {
+        let mut stats = Statistics::default();
+        stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
+        stats.record(Kind::Mouse, Outcome::Presented, Duration::from_micros(100));
+        let plot = TimelinePlot::new(&stats.recent, stats.version, 1);
+        let cell = &plot.cells[timeline_row(100) / 4];
+        assert_eq!(cell.face(), faces::STATS_MIXED);
+        assert!(origin_legend(&stats.recent, &plot)
+            .iter()
+            .any(|line| line.text.contains("Mixed")));
+        stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
+        let plot = TimelinePlot::new(&stats.recent, stats.version, 1);
+        assert_eq!(plot.cells[timeline_row(100) / 4].face(), Kind::Key.face());
+        let frozen = stats.snapshot(54).projection;
+        assert!(!frozen.appearance.is_empty());
+        assert!(frozen
+            .appearance
+            .iter()
+            .all(|span| frozen.text.is_char_boundary(span.start)
+                && frozen.text.is_char_boundary(span.end)));
+        let text = frozen.text.clone();
+        stats.record(Kind::Worker, Outcome::Presented, Duration::from_millis(50));
+        assert_eq!(
+            frozen.text, text,
+            "the displayed snapshot cannot consult live telemetry"
+        );
+    }
+
+    #[test]
+    fn event_identity_is_distinct_from_completion_ordinal_and_details_are_last() {
+        let mut stats = Statistics::default();
+        for id in [91, 7] {
+            stats.record_event_with_feedback(
+                Some(crate::event_trace::EventId(id)),
+                Kind::Key,
+                Outcome::Presented,
+                Duration::from_millis(2),
+                None,
+            );
+        }
+        let events = stats.recent_events();
+        assert_eq!(
+            events
+                .iter()
+                .map(|sample| (sample.ordinal, sample.event_id.unwrap().0))
+                .collect::<Vec<_>>(),
+            vec![(1, 91), (2, 7)]
+        );
+        let dump: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
+        assert_eq!(dump["recent_samples"][0]["event_id"], 91);
+        let report = stats.snapshot_details(
+            54,
+            vec![
+                OrgNode::new(None, "Trace transport"),
+                OrgNode::new(None, "Slowest interaction spans"),
+            ],
+        );
+        let last = report.projection.text.rsplit_once("\n* ").unwrap().1;
+        assert!(last.starts_with("Slowest interaction spans\n"), "{last}");
+    }
+    #[test]
+    fn percentiles_are_background_bands_and_event_color_is_independent_of_latency() {
+        let mut stats = Statistics::default();
+        for us in [10, 100, 1_000, 10_000] {
+            stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
+        }
+        let plot = TimelinePlot::new(&stats.recent, stats.version, 1);
+        let styled = plot.styled_lines();
+        for face in [faces::STATS_P50, faces::STATS_P75, faces::STATS_P95] {
+            assert!(styled
+                .iter()
+                .flat_map(|line| &line.faces)
+                .any(|span| span.background == Some(face)));
+        }
+        for (row, line) in styled.iter().take(TIMELINE_ROWS).enumerate() {
+            assert!(!line.text.chars().any(|ch| matches!(ch, '─' | '┈' | '╌')));
+            if plot.cells[row].count != 0 {
+                assert_eq!(line.faces[0].face, Kind::Key.face());
+            }
+        }
     }
 }

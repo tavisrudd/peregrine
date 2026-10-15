@@ -158,12 +158,16 @@ fn evaluate(
     if blocks.is_empty() {
         return Ok((
             Projection {
+                appearance: document.appearance,
                 text: Cow::Owned(document.text.into_owned()),
                 literals: document.literals,
                 origins: document.origins,
             },
             QueryIndex::default(),
         ));
+    }
+    if !document.appearance.is_empty() {
+        return Err("Query expansion requires an unannotated host projection".into());
     }
     if &*document != source_text(&host) || document.origins.is_some() {
         return Err("Native queries require an identity host projection".into());
@@ -329,6 +333,7 @@ fn evaluate(
     let (out, origins) = origins.sanitize(out, permit)?;
     Ok((
         Projection {
+            appearance: Vec::new(),
             text: Cow::Owned(out),
             literals: Literals::new(literals),
             origins: Some(origins),

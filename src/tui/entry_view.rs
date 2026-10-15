@@ -2237,11 +2237,13 @@ impl EntryWindow {
             || self.accepting
             || self.preview.waiting()
     }
-    /// Query facts and explicit acceptance/opening are command work; row
-    /// projection is render preparation. Preview's existing waiting fact joins
-    /// loading and styling, so that part remains a conservative task boundary.
+    /// Installing projected rows chooses the selected preview and may start
+    /// another load or search. Keep that dependency inside the task barrier
+    /// rather than reporting completion before the preview task even exists.
+    /// Discovery and idle metadata remain outside this foreground boundary.
     pub(super) fn interaction_task_pending(&self) -> bool {
-        self.query_job.is_some()
+        self.job.is_some()
+            || self.query_job.is_some()
             || self.refresh.is_some()
             || self.opening_pending
             || self.pending_accept
@@ -3204,7 +3206,7 @@ mod tests {
         entries.schedule();
         assert!(entries.job.is_some());
         assert!(entries.interaction_pending());
-        assert!(!entries.interaction_task_pending());
+        assert!(entries.interaction_task_pending());
         settle(&mut entries);
         let (discovery, discovery_sender) = WorkerJob::expired_for_test();
         entries.buffer.current.lock().unwrap().discovery = Some(discovery);

@@ -14,8 +14,8 @@
 //! target in the buffer already previewed moves point in place, and the
 //! event loop holds that frame the same way.
 //!
-//! Publishing is paced to the frame-selected interval at every terminal width,
-//! and only the newest ready candidate is shown. A candidate
+//! The frame owns terminal publication and its pacing; adoption here has no
+//! independent timer. Only the newest ready candidate is shown. A candidate
 //! for a selection the picker moved past may still be shown while input
 //! keeps arriving, when the next selection comes, so the preview follows a
 //! held key; once input stops, only the landed selection is ever published.
@@ -410,6 +410,46 @@ fn ready_candidate(
     (ready, changed)
 }
 
+/// Collect completed preview work once more after frame pacing, before the
+/// canvas is composed. Non-waking workers can finish during the FPS wait;
+/// their already-ready result belongs to this frame rather than the next one.
+/// Each owner is polled once, without waiting or draining until completion.
+pub(super) fn poll_frame_boundary(runtime: &mut super::frame_state::SessionRuntime) -> bool {
+    let interval = runtime.frame.display.frame_rate.interval();
+    let layout = runtime.navigation.app.frame_layout();
+    let mut changed = false;
+    if let Some(entries) = &mut runtime.navigation.app.entries {
+        entries.set_preview_frame_interval(interval);
+        entries.fit(layout);
+        changed |= entries.poll();
+    }
+    if let super::overlay::Overlay::Zoxide(menu) = &mut runtime.frame.input.overlay {
+        menu.entries_mut().set_preview_frame_interval(interval);
+        menu.fit(menu.layout(runtime.frame.display.surface));
+        // Validation and acceptance remain with the menu owner. This boundary
+        // only collects its entry rows and shared auxiliary preview.
+        changed |= menu.entries_mut().poll();
+    }
+    if !runtime.frame.input.has_deferred_input() {
+        if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
+            preview.set_frame_interval(interval);
+            if let Some(accept) = preview.poll(&mut runtime.navigation) {
+                if accept {
+                    runtime.frame.input.deferred_event =
+                        Some(super::interaction_input::InputEvent::synthetic(
+                            crossterm::event::Event::Key(crossterm::event::KeyEvent::new(
+                                crossterm::event::KeyCode::Enter,
+                                crossterm::event::KeyModifiers::NONE,
+                            )),
+                        ));
+                }
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
 /// An auxiliary placement of the shared preview engine. The host remains the
 /// selected provider; target loading, retention and publication belong to Preview.
 pub(super) struct AuxiliaryPreview {
@@ -574,9 +614,14 @@ impl AuxiliaryPreview {
         self.engine.set_frame_interval(resolved);
     }
 
-    /// Keep the last complete terminal frame while a displayed provider refits.
+    /// Keep the last complete terminal frame while a displayed provider refits
+    /// or the first selected candidate is still being prepared. A new result
+    /// must not publish a blank auxiliary pane before its provider exists.
     pub(super) fn holding_frame(&self) -> bool {
-        self.engine.auxiliary_shown().is_some() && !self.engine.auxiliary_ready()
+        match self.engine.auxiliary_shown() {
+            Some(_) => !self.engine.auxiliary_ready(),
+            None => self.engine.selected.is_some() && self.engine.waiting(),
+        }
     }
 
     pub(super) fn poll_interval(&self) -> Duration {
@@ -842,8 +887,6 @@ pub(super) struct Preview {
     requested: Option<Target>,
     /// The latest target the picker selected.
     selected: Option<Target>,
-    /// When a candidate was last published, for the frame pacing.
-    published: Option<Instant>,
     /// Enter was pressed while the selection's preview was being readied.
     pub(super) pending_accept: bool,
     /// Why the latest preview failed.
@@ -877,7 +920,6 @@ impl Preview {
             worker: None,
             requested: None,
             selected: None,
-            published: None,
             pending_accept: false,
             error: None,
             window_highlights: None,
@@ -1401,7 +1443,7 @@ impl Preview {
     }
 
     /// Take a loaded preview and ready the selection's candidate; publish it
-    /// once its rows are styled and the frame pacing allows. `Some(accept)`
+    /// once its rows are styled. The frame owns terminal pacing. `Some(accept)`
     /// when the window changed, with `accept` when Enter waited for it.
     pub(super) fn poll(&mut self, nav: &mut Navigation) -> Option<bool> {
         self.poll_inner(Some(nav))
@@ -1478,7 +1520,7 @@ impl Preview {
         if let Some(error) = pending.search_error.take() {
             self.error = Some(format!("Preview search failed: {error}"));
         }
-        if !ready || !self.frame_allows() {
+        if !ready {
             return changed.then_some(false);
         }
         let pending = self.pending.take().unwrap();
@@ -1503,28 +1545,19 @@ impl Preview {
         Duration::from_millis(1)
     }
 
-    /// Whether a candidate may be published now: at most one per frame
-    /// interval resolved by its frame owner, so a burst of ready results
-    /// shows only the newest.
+    /// Lend the frame owner's interval to nested provider preparation. This
+    /// does not impose a second timer on adoption or terminal publication.
     pub(super) fn set_frame_interval(&mut self, resolved: Duration) {
         self.frame_interval = resolved;
     }
 
-    fn frame_allows(&self) -> bool {
-        self.published
-            .is_none_or(|published| published.elapsed() >= self.frame_interval)
-    }
-
-    /// Show the superseded candidate if it is ready and the frame pacing
-    /// allows; called only when a new selection arrives.
+    /// Adopt the superseded candidate if ready; called only when a new
+    /// selection arrives. The frame still limits actual terminal publication.
     fn follow_run(&mut self, mut nav: Option<&mut Navigation>) {
         if !self.options.publish_superseded {
             return;
         }
         let size = self.size(nav.as_deref_mut());
-        if !self.frame_allows() {
-            return;
-        }
         let picker = self.picker();
         let Some(superseded) = &mut self.superseded else {
             return;
@@ -1604,7 +1637,6 @@ impl Preview {
             if let Some(outgoing) = outgoing {
                 self.put_away(nav, outgoing.target, outgoing.buffer, outgoing.kept);
             }
-            self.published = Some(Instant::now());
             return;
         }
         let nav = nav.expect("window preview host");
@@ -1629,7 +1661,6 @@ impl Preview {
             rest,
             kept: pending.kept,
         });
-        self.published = Some(Instant::now());
     }
 
     /// Restore the same-buffer preview's origin without changing its focus.
@@ -1807,6 +1838,7 @@ mod auxiliary_tests {
             landing: Landing::Start,
             text: Some(Arc::new(
                 Projection {
+                    appearance: Vec::new(),
                     origins: None,
                     text: Cow::Owned(format!("* {name}\nPreview body\n")),
                     literals: Default::default(),
@@ -1905,6 +1937,7 @@ mod auxiliary_tests {
             .collect::<String>();
         target.text = Some(Arc::new(
             Projection {
+                appearance: Vec::new(),
                 text: Cow::Owned(text),
                 literals: Default::default(),
                 origins: None,
@@ -2448,7 +2481,6 @@ mod auxiliary_tests {
             *ready = false;
             preview.engine.superseded = Some(superseded);
             preview.engine.selected = Some(current);
-            preview.engine.published = None;
             preview.engine.follow_run(None);
             assert_eq!(preview.engine.auxiliary_shown().is_some(), follows);
             assert_eq!(preview.engine.superseded.is_none(), follows);
@@ -2576,26 +2608,36 @@ mod auxiliary_tests {
     }
 
     #[test]
-    fn auxiliary_publication_uses_frame_timing_independently_of_pane_width() {
+    fn first_selected_candidate_holds_an_empty_pane_until_it_is_complete() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        assert!(!preview.holding_frame());
+        let selected = target("first-complete-candidate");
+        preview.select(selected.clone(), 54, 14);
+        assert!(preview.holding_frame());
+        assert!(preview.engine.auxiliary_shown().is_none());
+        preview.engine.worker.as_ref().unwrap().wait_finished();
+        assert!(preview.holding_frame());
+        assert!(preview.poll());
+        assert!(!preview.holding_frame());
+        assert!(preview.ready_for(&selected));
+        preview.clear();
+        assert!(!preview.holding_frame());
+    }
+
+    #[test]
+    fn a_completed_non_waking_load_is_adopted_without_another_frame_interval() {
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
         preview.set_frame_interval(Duration::from_secs(10));
         let first = target("paced-first");
         let second = target("paced-second");
-        preview.select(first.clone(), 40, 20);
+        preview.select(first, 40, 20);
         settle(&mut preview);
         preview.select(second.clone(), 40, 20);
         preview.engine.worker.as_ref().unwrap().wait_finished();
-        preview.poll();
-        assert!(preview.engine.pending.is_some());
-        assert!(preview
-            .engine
-            .auxiliary_shown()
-            .unwrap()
-            .target
-            .same(&first));
-        assert!(!preview.ready_for(&second));
-        preview.set_frame_interval(Duration::ZERO);
-        settle(&mut preview);
+        assert!(preview.poll());
+        assert!(preview.engine.pending.is_none());
+        // A frame owner can draw this loaded candidate immediately after its
+        // own wait, even though the lent interval has not elapsed since first.
         assert!(preview.ready_for(&second));
     }
 

@@ -65,9 +65,22 @@ pub(super) fn replay_stage_command(runtime: &mut SessionRuntime) {
     }
     let (command, key) = runtime.navigation.take_stage_wait().unwrap();
     runtime.frame.input.deferred_command = Some(command);
-    runtime.frame.input.deferred_event = key.map(|key| {
-        super::interaction_input::InputEvent::synthetic(crossterm::event::Event::Key(key))
-    });
+    let permit = is_cursor_command(command)
+        .then(|| runtime.frame.input.cursor_publication.take_admitted())
+        .flatten();
+    if let Some(key) = key {
+        let mut event =
+            super::interaction_input::InputEvent::synthetic(crossterm::event::Event::Key(key));
+        if let Some(permit) = permit {
+            event.restore_cursor_publication(permit);
+        }
+        runtime.frame.input.deferred_event = Some(event);
+    } else {
+        runtime.frame.input.deferred_event = None;
+        if let Some(permit) = permit {
+            runtime.frame.input.current_cursor_publication = Some(permit);
+        }
+    }
 }
 
 fn same_owner(a: &Witness, b: &Witness) -> bool {
@@ -142,12 +155,12 @@ pub(super) fn point_changes_cell(
     let Some(hit) = view.character_hit() else {
         return true;
     };
-    current_cell(cells, &point.witness, hit, view.visual_point())
+    current_cell(&cells.keyboard(), &point.witness, hit, view.visual_point())
         .is_some_and(|previous| previous != point.target)
 }
 
 fn current_cell(
-    cells: &super::cell_map::PresentedCells,
+    cells: &super::cell_map::KeyboardCells<'_>,
     witness: &Witness,
     hit: Hit,
     visual: Option<&VisualPoint>,
@@ -226,7 +239,7 @@ fn start_from_nearest_cell(
 }
 
 fn follows(
-    input: &super::frame_state::FrameInput,
+    keymap: &super::keymap::Keymap,
     event: &crossterm::event::Event,
     chord: KeyChord,
     command: ViewCommand,
@@ -234,7 +247,7 @@ fn follows(
     matches!(event, crossterm::event::Event::Key(key)
         if key.kind != crossterm::event::KeyEventKind::Release
             && KeyChord::from(*key) == chord
-            && matches!(input.keymap.resolve_single(*key), Resolution::Command(next) if next == command))
+            && matches!(keymap.resolve_single(*key), Resolution::Command(next) if next == command))
 }
 
 fn finish_horizontal_reveal(runtime: &mut SessionRuntime) {
@@ -245,9 +258,43 @@ fn finish_horizontal_reveal(runtime: &mut SessionRuntime) {
     }
 }
 
+/// Cancel one owned continuation without deriving a new source position.
+/// Reveal the existing point again and let ordinary producer composition prove it.
+pub(super) fn cancel_pending(runtime: &mut SessionRuntime) -> bool {
+    let Some(pending) = runtime.frame.input.pending_cursor.take() else {
+        return false;
+    };
+    let same = runtime
+        .navigation
+        .position_witness(runtime.frame.display.presented)
+        .is_some_and(|witness| same_owner(&pending.owner, &witness));
+    if same {
+        if pending.horizontal_reveal {
+            finish_horizontal_reveal(runtime);
+        }
+        if let Some(view) = runtime.navigation.source_view.as_mut() {
+            motion::PointMotion::keep_point_visible(view);
+        } else {
+            motion::PointMotion::keep_point_visible(&mut runtime.navigation.app);
+        }
+    }
+    runtime.frame.input.cancel_deferred(pending.command);
+    runtime
+        .frame
+        .input
+        .cancel_typeahead(super::interaction_statistics::Outcome::Cancelled);
+    runtime.frame.input.interaction_timing.cancel_pending(
+        super::interaction_statistics::Outcome::Cancelled,
+        std::time::Instant::now(),
+    );
+    runtime.frame.input.cursor_publication.cancel_cursor();
+    runtime.frame.display.redraw = true;
+    true
+}
+
 fn move_in(
     view: &mut impl CursorWindow,
-    cells: &super::cell_map::PresentedCells,
+    cells: &super::cell_map::KeyboardCells<'_>,
     witness: &Witness,
     state: &CursorState,
     operation: CursorCommand,
@@ -260,6 +307,65 @@ pub(super) fn run(
     runtime: &mut SessionRuntime,
     command: ViewCommand,
     key: Option<crossterm::event::KeyEvent>,
+) {
+    if runtime.frame.input.pending_cursor.is_none() {
+        let Some(permit) = runtime.frame.input.current_cursor_publication.take() else {
+            return;
+        };
+        runtime.frame.input.cursor_publication.fresh_input(permit);
+        runtime.frame.input.cursor_publication.activate();
+    } else {
+        // An already-owned continuation uses its original admission. A caller
+        // coalescing another physical key must not leave its token available
+        // for a later synthetic redispatch.
+        runtime.frame.input.current_cursor_publication.take();
+    }
+    run_projection(runtime, command, key, Projection::Accepted);
+}
+
+#[derive(Clone, Copy)]
+enum Projection<'a> {
+    Accepted,
+    Composed(&'a super::window::FrameLayout),
+}
+impl Projection<'_> {
+    fn cells<'a>(
+        self,
+        cells: &'a super::cell_map::PresentedCells,
+    ) -> super::cell_map::KeyboardCells<'a> {
+        match self {
+            Self::Accepted => cells.keyboard(),
+            Self::Composed(_) => cells.staged_keyboard(),
+        }
+    }
+}
+
+/// Continue the original command from producer-proved composition, without a
+/// second interactive dispatch or granting any pointer authority.
+pub(super) fn resume_composed(
+    runtime: &mut SessionRuntime,
+    layout: super::window::FrameLayout,
+) -> bool {
+    if runtime.navigation.staging() || runtime.navigation.window().geometry_pending() {
+        return false;
+    }
+    if let Some(command) = runtime
+        .frame
+        .input
+        .pending_cursor
+        .as_ref()
+        .map(|pending| pending.command)
+    {
+        run_projection(runtime, command, None, Projection::Composed(&layout));
+    }
+    true
+}
+
+fn run_projection(
+    runtime: &mut SessionRuntime,
+    command: ViewCommand,
+    key: Option<crossterm::event::KeyEvent>,
+    projection: Projection<'_>,
 ) {
     let Some(operation) = cursor_command(command) else {
         return;
@@ -284,10 +390,10 @@ pub(super) fn run(
                 && matches!(runtime.frame.input.keymap.resolve_single(*key), Resolution::Command(next) if next == command))
             .map(KeyChord::from));
     runtime.navigation.refresh_buffer_state();
-    let Some(witness) = runtime
-        .navigation
-        .position_witness(runtime.frame.display.presented)
-    else {
+    let Some(witness) = runtime.navigation.position_witness(match projection {
+        Projection::Accepted => runtime.frame.display.presented,
+        Projection::Composed(layout) => *layout,
+    }) else {
         runtime.frame.input.pending_cursor = None;
         return;
     };
@@ -360,8 +466,8 @@ pub(super) fn run(
         || runtime.navigation.app.visual_point(),
         |view| view.visual_point(),
     );
-    let cells = &runtime.frame.display.canvas.positions;
-    let target = current_cell(cells, &witness, hit, visual);
+    let cells = projection.cells(&runtime.frame.display.canvas.positions);
+    let target = current_cell(&cells, &witness, hit, visual);
     let initial = target.map(|target| CursorState {
         target,
         goal_column: visual
@@ -427,17 +533,17 @@ pub(super) fn run(
         .as_ref()
         .is_some_and(|pending| pending.horizontal_reveal);
     loop {
-        let cells = &runtime.frame.display.canvas.positions;
+        let cells = projection.cells(&runtime.frame.display.canvas.positions);
         let continuation = pending
             .as_ref()
             .and_then(|pending| pending.continuation.as_ref());
         // Choose the window adapter once, outside the engine's bounded scan.
         let outcome = if let Some(view) = runtime.navigation.source_view.as_mut() {
-            move_in(view, cells, &witness, &state, operation, continuation)
+            move_in(view, &cells, &witness, &state, operation, continuation)
         } else {
             move_in(
                 &mut runtime.navigation.app,
-                cells,
+                &cells,
                 &witness,
                 &state,
                 operation,
@@ -458,11 +564,12 @@ pub(super) fn run(
                 pending = None;
                 let next = key.is_some_and(|key| {
                     runtime.frame.input.typeahead.front().is_some_and(|event| {
-                        follows(&runtime.frame.input, &event.event, key, command)
+                        follows(&runtime.frame.input.keymap, &event.event, key, command)
                     })
                 });
                 if next {
                     let event = runtime.frame.input.typeahead.pop_front().unwrap();
+                    super::interaction_context::input_command(&event, command);
                     runtime
                         .frame
                         .input
@@ -494,7 +601,7 @@ pub(super) fn run(
                         .iter()
                         .take(witness.body.height.saturating_sub(1))
                         .take_while(|event| {
-                            follows(&runtime.frame.input, &event.event, key, command)
+                            follows(&runtime.frame.input.keymap, &event.event, key, command)
                         })
                         .count()
                 });
@@ -566,5 +673,62 @@ pub(super) fn run(
             finish_horizontal_reveal(runtime);
         }
         break;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::event_trace::{Context, EventId, Record};
+    use crate::tui::interaction_input::{InputEvent, Stamp};
+    use crate::tui::interaction_statistics::Kind;
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+
+    #[test]
+    fn executed_cursor_follower_keeps_its_resolved_name_and_original_observation() {
+        let mut keymap = super::super::keymap::Keymap::document_defaults();
+        keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+        let key = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+        let follower = InputEvent::with_stamp(
+            Event::Key(key),
+            Some(Stamp {
+                id: 42,
+                kind: Kind::Key,
+                started: std::time::Instant::now(),
+            }),
+        );
+        let outer = Context::root(EventId(41));
+        let _scope = crate::event_trace::context_guard(outer);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(follows(
+                    &keymap,
+                    &follower.event,
+                    KeyChord::from(key),
+                    ViewCommand::LineDown
+                ));
+                assert!(matches!(
+                    super::super::interaction_context::input_command_record(&follower, ViewCommand::LineDown),
+                    Some(Record::Command { context, name: "next-line", .. })
+                        if context.event_id == EventId(42)
+                ));
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(crate::event_trace::current(), Some(outer));
+        assert_eq!(follower.stamp.as_ref().unwrap().id, 42);
+        keymap
+            .bind_kbd_in(
+                super::super::keymap::Scope::Override,
+                "<down>",
+                ViewCommand::BackwardChar,
+            )
+            .unwrap();
+        assert!(!follows(
+            &keymap,
+            &follower.event,
+            KeyChord::from(key),
+            ViewCommand::LineDown
+        ));
     }
 }

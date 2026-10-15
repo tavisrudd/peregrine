@@ -50,6 +50,7 @@ fn mode_provider_idle_harness() {
     let content = crate::mode::runtime::Content {
         resource,
         projection: crate::document::Projection {
+            appearance: Vec::new(),
             text: Cow::Owned(text.to_owned()),
             literals: Literals::default(),
             origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
@@ -58,5 +59,17 @@ fn mode_provider_idle_harness() {
     };
     crate::mode::runtime::test_provider::fixture(path)
         .schedule(Duration::from_millis(800), content);
-    run(&prepared, path, None, None, false, None, &[]).unwrap();
+    run(
+        &prepared,
+        path,
+        None,
+        None,
+        false,
+        crate::tui::DocumentStartup {
+            duplicate: None,
+            extra_files: &[],
+            no_fps_wait: false,
+        },
+    )
+    .unwrap();
 }

@@ -209,6 +209,7 @@ impl Aggregate {
 
     fn complete(&mut self, mut record: Record, start: Instant) {
         if let Record::EventEnded {
+            id,
             origin,
             outcome,
             started,
@@ -218,7 +219,8 @@ impl Aggregate {
         } = &mut record
         {
             *started = start;
-            self.statistics.record_with_feedback(
+            self.statistics.record_event_with_feedback(
+                Some(*id),
                 kind(*origin),
                 outcome_kind(*outcome),
                 ended.saturating_duration_since(start),
@@ -391,7 +393,45 @@ impl Aggregate {
             if index % 256 == 0 {
                 permit.check()?;
             }
+            if let Record::Command {
+                context,
+                namespace,
+                mode,
+                name,
+            } = *record
+            {
+                if let Some(index) = indices.get(&context.span_id) {
+                    let attributes = spans[*index]["attributes"]
+                        .as_array_mut()
+                        .expect("span attributes");
+                    attributes.retain(|value| value["key"] != "ov.command");
+                    attributes.push(json!({"key":"ov.command", "value": {"stringValue": super::interaction_details::command_label(namespace, mode, name)}}));
+                }
+                continue;
+            }
             let (owner, collection, value) = match *record {
+                Record::Presentation {
+                    id,
+                    frame,
+                    serial,
+                    at,
+                    changed,
+                    rows,
+                    bytes,
+                } => (
+                    Context::root(id).span_id,
+                    "events",
+                    json!({
+                        "name": "presentation", "timeUnixNano": unix_ns(at),
+                        "attributes": [
+                            {"key": "ov.presentation.frame", "value": {"intValue": frame.to_string()}},
+                            {"key": "ov.presentation.serial", "value": {"intValue": serial.to_string()}},
+                            {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
+                            {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
+                            {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
+                        ],
+                    }),
+                ),
                 Record::Milestone { id, name, at } => (
                     Context::root(id).span_id,
                     "events",
@@ -463,13 +503,32 @@ fn collect(
                 let _context = request.context.map(event_trace::context_guard);
                 let reply = match request.kind {
                     RequestKind::Snapshot(width) => {
-                        let mut snapshot = aggregate.statistics.snapshot(width);
+                        let details = super::interaction_details::slow_interactions(
+                            &aggregate.trace,
+                            &aggregate.statistics.recent_events(),
+                            super::interaction_details::Retention {
+                                transport_dropped: counters.dropped_count(),
+                                records_evicted: aggregate
+                                    .retained_total
+                                    .saturating_sub(aggregate.trace.len() as u64),
+                                unmatched_starts_evicted: aggregate.starts_evicted,
+                                unmatched_ends_evicted: aggregate.ends_evicted,
+                            },
+                            permit,
+                        )?;
+                        let mut transport = crate::org_node::OrgNode::new(None, "Trace transport");
+                        transport
+                            .body
+                            .push(crate::org_node::OrgBlock::Paragraph(vec![format!(
+                            "Lost trace records: {}. Trace retention: {} of {} received records.",
+                            counters.dropped_count(), aggregate.trace.len(), aggregate.records,
+                        )
+                            .into()]));
+                        let mut snapshot = aggregate
+                            .statistics
+                            .snapshot_details(width, vec![transport, details]);
                         snapshot_version = snapshot_version.saturating_add(1);
                         snapshot.version = snapshot_version;
-                        snapshot.projection.text.to_mut().push_str(&format!(
-                            "\n* Trace transport\nLost trace records: {}. Trace retention: {} of {} received records.\n",
-                            counters.dropped_count(), aggregate.trace.len(), aggregate.records,
-                        ));
                         Reply::Snapshot(snapshot)
                     }
                     RequestKind::Dump => {
@@ -555,10 +614,33 @@ fn record_json(record: Record, epoch: Instant) -> Value {
         Record::Milestone { id, name, at } => json!({
             "type": "milestone", "event_id": id.0, "name": format!("{name:?}"), "at_ns": ns(at),
         }),
+        Record::Presentation {
+            id,
+            frame,
+            serial,
+            at,
+            changed,
+            rows,
+            bytes,
+        } => json!({
+            "type": "presentation", "event_id": id.0, "at_ns": ns(at),
+            "frame": frame, "serial": serial,
+            "changed": changed, "rows": rows, "bytes": bytes,
+        }),
         Record::Link { context, target } => json!({
             "type": "link", "event_id": context.event_id.0,
             "trace_id": trace_id(context), "span_id": span_id(context),
             "target_trace_id": trace_id(target), "target_span_id": span_id(target),
+        }),
+        Record::Command {
+            context,
+            namespace,
+            mode,
+            name,
+        } => json!({
+            "type": "command", "event_id": context.event_id.0,
+            "trace_id": trace_id(context), "span_id": span_id(context),
+            "namespace": namespace, "mode": mode, "name": name,
         }),
         Record::Attribute {
             context,
@@ -608,6 +690,78 @@ fn attribute_value(value: event_trace::AttributeValue) -> Value {
 mod tests {
     use super::*;
     use crate::event_trace::{AttributeValue, EventId, Milestone, Phase, SpanId, SpanKind, Status};
+
+    #[test]
+    fn presentation_export_preserves_changed_flag_and_shared_output_counts() {
+        let epoch = Instant::now();
+        let mut aggregate = Aggregate::default();
+        aggregate.record(Record::EventStarted {
+            id: EventId(1),
+            origin: Origin::Key,
+            at: epoch,
+        });
+        aggregate.record(Record::Presentation {
+            id: EventId(1),
+            frame: 7,
+            serial: 42,
+            at: epoch + Duration::from_micros(10),
+            changed: false,
+            rows: 0,
+            bytes: 20,
+        });
+        aggregate.record(Record::EventEnded {
+            id: EventId(1),
+            origin: Origin::Key,
+            outcome: event_trace::Outcome::NoChange,
+            started: epoch,
+            ended: epoch + Duration::from_micros(10),
+            first_response: None,
+        });
+        let exported: Value = serde_json::from_str(
+            &aggregate
+                .dump(epoch, UNIX_EPOCH, 0, &WorkerPermit::for_test())
+                .unwrap(),
+        )
+        .unwrap();
+        let record = exported["trace"]["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|record| record["type"] == "presentation")
+            .unwrap();
+        assert_eq!(record["changed"], false);
+        assert_eq!(record["frame"], 7);
+        assert_eq!(record["serial"], 42);
+        assert_eq!(record["rows"], 0);
+        assert_eq!(record["bytes"], 20);
+        let spans = exported["resourceSpans"][0]["scopeSpans"][0]["spans"]
+            .as_array()
+            .unwrap();
+        let event = spans[0]["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|event| event["name"] == "presentation")
+            .unwrap();
+        assert!(event["attributes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|attribute| attribute["key"] == "ov.presentation.changed"
+                && attribute["value"]["boolValue"] == false));
+        for (key, value) in [
+            ("ov.presentation.frame", "7"),
+            ("ov.presentation.serial", "42"),
+        ] {
+            assert!(event["attributes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(
+                    |attribute| attribute["key"] == key && attribute["value"]["intValue"] == value
+                ));
+        }
+    }
 
     #[test]
     fn configured_trace_and_recent_rings_wrap_without_warm_allocations() {

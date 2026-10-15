@@ -14,6 +14,30 @@ use std::time::Instant;
 
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 
+thread_local! {
+    static TASK_NAME: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+}
+
+/// Static publication identity follows a worker scope, including its existing
+/// waking callback. It carries no user payload and cannot cross threads.
+pub(crate) struct TaskContext {
+    previous: Option<&'static str>,
+    _thread: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+
+pub(crate) fn task_context(name: &'static str) -> TaskContext {
+    TaskContext {
+        previous: TASK_NAME.with(|slot| slot.replace(Some(name))),
+        _thread: std::marker::PhantomData,
+    }
+}
+
+impl Drop for TaskContext {
+    fn drop(&mut self) {
+        TASK_NAME.with(|slot| slot.set(self.previous));
+    }
+}
+
 const ORIGINS: [Origin; 10] = [
     Origin::Key,
     Origin::Mouse,
@@ -90,6 +114,13 @@ pub(crate) fn record_origin(origin: Origin) -> Option<EventId> {
     let id = event_trace::new_event_id();
     let at = Instant::now();
     event_trace::emit(Record::EventStarted { id, origin, at });
+    if let Some(name) = TASK_NAME.with(std::cell::Cell::get) {
+        event_trace::emit(Record::Attribute {
+            context: Context::root(id),
+            key: "ov.task.name",
+            value: event_trace::AttributeValue::Text(name),
+        });
+    }
     if let Some(parent) = event_trace::current() {
         event_trace::emit(Record::Link {
             context: Context::root(id),
@@ -162,6 +193,22 @@ fn take_wake(requested: &AtomicBool, input: &Event, width: usize, height: usize)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn worker_publication_label_is_thread_local_nested_and_zero_alloc() {
+        assert_eq!(TASK_NAME.with(std::cell::Cell::get), None);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            let _outer = task_context("query");
+            assert_eq!(TASK_NAME.with(std::cell::Cell::get), Some("query"));
+            {
+                let _inner = task_context("projection");
+                assert_eq!(TASK_NAME.with(std::cell::Cell::get), Some("projection"));
+            }
+            assert_eq!(TASK_NAME.with(std::cell::Cell::get), Some("query"));
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(TASK_NAME.with(std::cell::Cell::get), None);
+    }
 
     #[test]
     fn typed_origins_coalesce_independently_and_take_without_allocations() {

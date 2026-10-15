@@ -444,6 +444,7 @@ mod tests {
         let document = crate::document::OutlineDocument::from_projection(
             &crate::mode::ORG_MODE,
             Projection {
+                appearance: Vec::new(),
                 text: std::borrow::Cow::Borrowed(text),
                 literals: Literals::default(),
                 origins: Some(

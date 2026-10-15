@@ -28,6 +28,145 @@ pub(super) struct PresentedOutcome {
     pub startup_buffers: Option<navigation::StartupBuffers>,
 }
 
+use super::interaction_input::CursorPublication;
+
+#[derive(Default)]
+pub(super) enum CursorPublicationState {
+    #[default]
+    None,
+    Available(CursorPublication),
+    Admitted(CursorPublication),
+    Published,
+}
+impl CursorPublicationState {
+    /// Only real input/controller ingress may issue fresh cursor authority.
+    pub(super) fn fresh_input(&mut self, permit: CursorPublication) {
+        if !matches!(self, Self::Admitted(_)) {
+            *self = Self::Available(permit);
+        }
+    }
+    pub(super) fn take_admitted(&mut self) -> Option<CursorPublication> {
+        if matches!(self, Self::Admitted(_)) {
+            let Self::Admitted(permit) = std::mem::take(self) else {
+                unreachable!()
+            };
+            Some(permit)
+        } else {
+            None
+        }
+    }
+    /// Resolution activates already-issued authority; replay cannot mint it.
+    pub(super) fn activate(&mut self) {
+        if matches!(self, Self::Available(_)) {
+            let Self::Available(permit) = std::mem::take(self) else {
+                unreachable!()
+            };
+            *self = Self::Admitted(permit);
+        }
+    }
+    /// Explicit cancellation retires unfinished cursor authority; restoring the
+    /// existing point belongs to the cancellation's independent update.
+    pub(super) fn cancel_cursor(&mut self) {
+        if matches!(self, Self::Admitted(_)) {
+            *self = Self::None;
+        } else {
+            self.independent();
+        }
+    }
+    /// Ordinary input and background rendering never need cursor authority.
+    /// Retire consumed admission bookkeeping without disturbing pending work.
+    pub(super) fn independent(&mut self) {
+        if matches!(self, Self::Published) {
+            *self = Self::None;
+        }
+    }
+}
+
+/// Every terminal publication states its cause. Cursor authority is consumed
+/// by value; private composition and continuation cannot manufacture it.
+enum PublicationCause {
+    Independent,
+    Cursor(CursorPublication),
+}
+
+struct Composing;
+pub(super) struct Ready;
+pub(super) struct Draft<Stage = Ready> {
+    pub layout: window::FrameLayout,
+    frame_started: Instant,
+    writing: Instant,
+    cause: PublicationCause,
+    stage: std::marker::PhantomData<Stage>,
+}
+impl Draft<Composing> {
+    fn ready(self, cause: PublicationCause) -> Draft<Ready> {
+        Draft {
+            layout: self.layout,
+            frame_started: self.frame_started,
+            writing: self.writing,
+            cause,
+            stage: std::marker::PhantomData,
+        }
+    }
+}
+
+/// Compose keyboard continuation privately. Work beyond this small turn budget
+/// yields to the input loop without publishing a viewport with unfinished point.
+pub(super) fn prepare(
+    runtime: &mut frame_state::SessionRuntime,
+    ghosting: bool,
+    menu_active: bool,
+) -> io::Result<Option<Draft>> {
+    if matches!(
+        runtime.frame.input.cursor_publication,
+        CursorPublicationState::Admitted(_)
+    ) && runtime.navigation.stage_wait.is_some()
+    {
+        return Ok(None);
+    }
+    let started = Instant::now();
+    for _ in 0..4 {
+        let mut draft = compose(
+            PresentFacets {
+                navigation: &mut runtime.navigation,
+                frame: &mut runtime.frame,
+                messages: &mut runtime.messages,
+            },
+            ghosting,
+            menu_active,
+        )?;
+        if runtime.frame.input.pending_cursor.is_none() {
+            // Continuation can demand new projection or syntax after the loop's
+            // earlier admission check. Keep the accepted whole image until the
+            // same shared visible-window owners permit publication again.
+            if !ghosting
+                && (runtime.navigation.window().geometry_pending()
+                    || runtime.other_window_geometry_pending()
+                    || runtime.hold_visible_window_frame(Instant::now()))
+            {
+                return Ok(None);
+            }
+            draft.frame_started = started;
+            let cause = match std::mem::take(&mut runtime.frame.input.cursor_publication) {
+                CursorPublicationState::None | CursorPublicationState::Available(_) => {
+                    PublicationCause::Independent
+                }
+                CursorPublicationState::Admitted(permit) => {
+                    runtime.frame.input.cursor_publication = CursorPublicationState::Published;
+                    PublicationCause::Cursor(permit)
+                }
+                CursorPublicationState::Published => PublicationCause::Independent,
+            };
+            return Ok(Some(draft.ready(cause)));
+        }
+        if !super::cursor_dispatch::resume_composed(runtime, draft.layout) {
+            break;
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
 pub(super) fn present(
     facets: PresentFacets<'_>,
     output: &mut impl FrameOutput,
@@ -35,18 +174,50 @@ pub(super) fn present(
     menu_active: bool,
     startup: Option<StartupAdmission<'_, '_>>,
 ) -> io::Result<PresentedOutcome> {
+    let PresentFacets {
+        navigation,
+        frame,
+        messages,
+    } = facets;
+    let draft = compose(
+        PresentFacets {
+            navigation,
+            frame,
+            messages,
+        },
+        ghosting,
+        menu_active,
+    )?;
+    publish(
+        PresentFacets {
+            navigation,
+            frame,
+            messages,
+        },
+        output,
+        draft.ready(PublicationCause::Independent),
+        startup,
+    )
+}
+
+fn compose(
+    facets: PresentFacets<'_>,
+    ghosting: bool,
+    menu_active: bool,
+) -> io::Result<Draft<Composing>> {
     // Anchor cadence before canvas work and transport, so their elapsed time
     // belongs to this interval rather than delaying the next one again.
     let frame_started = Instant::now();
     let PresentFacets {
         navigation,
         frame,
-        messages,
+        messages: _,
     } = facets;
     frame
         .input
         .interaction_timing
         .phase(crate::event_trace::Phase::Composite, frame_started);
+    frame.echo.refresh_position(navigation, menu_active);
     // Build a complete frame before touching the terminal, then
     // paint only changed body rows. Fixed rows remain intact.
     let ScreenSize {
@@ -191,6 +362,39 @@ pub(super) fn present(
     if let Some(preview) = frame.input.overlay.preview_mut() {
         preview.stage_window_paint(navigation, layout);
     }
+    // Cursor resolution and an asynchronous yield are task work, not canvas
+    // composition. A later private pass opens its own Composite interval.
+    frame
+        .input
+        .interaction_timing
+        .phase(crate::event_trace::Phase::Task, Instant::now());
+    Ok(Draft {
+        layout,
+        frame_started,
+        writing,
+        cause: PublicationCause::Independent,
+        stage: std::marker::PhantomData,
+    })
+}
+
+pub(super) fn publish(
+    facets: PresentFacets<'_>,
+    output: &mut impl FrameOutput,
+    draft: Draft,
+    startup: Option<StartupAdmission<'_, '_>>,
+) -> io::Result<PresentedOutcome> {
+    let PresentFacets {
+        navigation,
+        frame,
+        messages,
+    } = facets;
+    let Draft {
+        layout,
+        frame_started,
+        writing,
+        cause: _cause,
+        stage: _,
+    } = draft;
     if output.region_changed() {
         frame.display.presenter.invalidate();
     }
@@ -208,6 +412,7 @@ pub(super) fn present(
         .interaction_timing
         .phase(crate::event_trace::Phase::Encode, composite_done);
     let mut flushed_at = None;
+    let mut changed_at_flush = false;
     let timing = &mut frame.input.interaction_timing;
     let presented =
         frame
@@ -221,8 +426,8 @@ pub(super) fn present(
                         timing.phase(crate::event_trace::Phase::Write, now);
                     }
                     super::presenter::PresentationEvent::Flushed { changed } => {
-                        timing.milestone(crate::event_trace::Milestone::Flushed, now);
-                        timing.feedback(now, changed);
+                        timing.flushed(now, changed);
+                        changed_at_flush = changed;
                         flushed_at = Some(now);
                     }
                 }
@@ -232,6 +437,18 @@ pub(super) fn present(
         frame.display.accepted_parked.clear();
     }
     presented?;
+    let written = frame.display.presenter.last_written();
+    frame.input.interaction_timing.presentation(
+        flushed_at.expect("successful presentation flushes output"),
+        changed_at_flush,
+        frame.selection.id(),
+        frame
+            .display
+            .presenter
+            .presented_serial()
+            .expect("successful presentation has an identity"),
+        written,
+    );
     frame.commit_parked_link_witnesses(navigation);
     key_input::accept_terminal_region(output.origin(), frame.display.canvas.height());
     output.mark_presented(frame.display.canvas.cursor());
@@ -298,4 +515,55 @@ pub(super) fn present(
         flushed_at: flushed_at.expect("successful presentation reports its flush"),
         startup_buffers,
     })
+}
+
+#[cfg(test)]
+mod publication_tests {
+    use super::*;
+
+    #[test]
+    fn cursor_publication_has_no_payload_or_allocation() {
+        assert_eq!(std::mem::size_of::<CursorPublication>(), 0);
+        assert_eq!(std::mem::size_of::<CursorPublicationState>(), 1);
+        assert_eq!(
+            std::mem::size_of::<Draft<Composing>>(),
+            std::mem::size_of::<Draft<Ready>>()
+        );
+        let mut state = CursorPublicationState::default();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            state.fresh_input(CursorPublication::controller());
+            state.activate();
+            let CursorPublicationState::Admitted(_permit) = std::mem::take(&mut state) else {
+                panic!("fresh admission owns a permit");
+            };
+            state = CursorPublicationState::Published;
+            state.independent();
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn synthetic_resolution_cannot_issue_cursor_authority() {
+        let mut state = CursorPublicationState::default();
+        state.activate();
+        assert!(matches!(state, CursorPublicationState::None));
+        state = CursorPublicationState::Published;
+        state.activate();
+        assert!(matches!(state, CursorPublicationState::Published));
+        state.independent();
+        state.activate();
+        assert!(matches!(state, CursorPublicationState::None));
+    }
+
+    #[test]
+    fn independent_work_preserves_an_unpublished_cursor_admission() {
+        let mut state = CursorPublicationState::default();
+        state.fresh_input(CursorPublication::controller());
+        state.activate();
+        state.independent();
+        assert!(matches!(state, CursorPublicationState::Admitted(_)));
+        state = CursorPublicationState::Published;
+        state.independent();
+        assert!(matches!(state, CursorPublicationState::None));
+    }
 }

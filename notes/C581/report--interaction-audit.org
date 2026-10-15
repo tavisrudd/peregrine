@@ -1,0 +1,176 @@
+#+title: Interaction telemetry audit
+
+* Findings
+:PROPERTIES:
+:ID: org:01a13dda-0b23-7729-b109-99718a5b7b51
+:ADDED: [2026-10-14 Wed 21:37]
+:END:
+
+The deployed uncommitted preview exposes real extra frame waits and several
+reporting defects. Timing records are internally consistent, but the current
+phase boundaries and completion barriers can explain those records incorrectly.
+No application code changed during this audit.
+
+** Post-flush phase attribution
+:PROPERTIES:
+:ID: org:01a13dda-0b23-7729-b109-9970a566e2e6
+:ADDED: [2026-10-14 Wed 21:37]
+:END:
+
+Priority: high. The UI leaves an incomplete event in the Write phase after a
+successful flush. Later task polling and deliberate deadline waits accumulate
+as terminal output time. One dump command reports 19.127 ms in Write, while
+its encoded-to-flushed milestone intervals total 20.568 microseconds. A prefix
+key awaiting the configured which-key deadline reports a 500.622 ms Write span.
+This is waiting after output, not measured terminal backpressure.
+
+The successful flush boundary in
+[[file-rev:6a9ea325:src/tui/frame_present.rs][frame presentation]] records its milestone and feedback but does not end the
+Write phase. [[file-rev:6a9ea325:src/tui/interaction_timing.rs][Interaction timing]] ends that phase only at the next transition
+or event completion. End Write at flush and classify subsequent waits by their
+actual owner. Regression coverage must retain an incomplete interaction across
+an intermediate flush and a deliberate wait.
+
+** Completion borrowed from later events
+:PROPERTIES:
+:ID: org:01a13dda-0b23-7729-b109-996f1008ba19
+:ADDED: [2026-10-14 Wed 21:37]
+:END:
+
+Priority: high. Completion checks current whole-view readiness and then closes
+all pending event groups. An earlier event can therefore inherit unrelated
+work introduced by later input. A resize record lasts 116.631 ms across seven
+flushes. Its task-ready milestone is at 16.745 ms, while later directory query
+keys begin at 31.970, 66.606 and 99.343 ms. They keep the resize record open
+until the final query presentation. This does not establish a 116 ms isolated
+resize cost.
+
+The [[file-rev:6a9ea325:src/tui.rs][event loop]] combines
+[[file-rev:6a9ea325:src/tui/interaction_readiness.rs][whole-view readiness]] with the tracker's group-wide completion. Completion
+needs the admitted event's actual result generation or explicit supersession;
+newer independent work must not silently extend its lifetime.
+
+** Serial query and preview presentation
+:PROPERTIES:
+:ID: org:01a13dda-0b23-7729-b109-996e07e9d884
+:ADDED: [2026-10-14 Wed 21:37]
+:END:
+
+Priority: medium. Two directory search keys finish in roughly 35 ms at 60 FPS
+although their query tasks take less than a millisecond. An isolated insertion
+at 120 FPS produces three changed terminal transactions: the prompt at
+0.298 ms, result layout with an empty preview area at 9.240 ms, and the filled
+preview at 18.543 ms. Its task-ready milestone is at 1.097 ms. A direct output
+capture proves the middle transaction changes cells; these are not merely
+repeated no-op flush milestones.
+
+Query adoption and selection-preview preparation need examination as a pipeline
+across frame deadlines. Immediate prompt feedback is useful. The additional
+empty-preview frame and second rate interval deserve a bounded fix that retains
+complete old content until the replacement can be presented.
+
+The preview's latest-worker load and search jobs publish without waking the
+terminal loop. Owners are polled near the loop top, before the frame-rate wait,
+then painted without another result poll. A preview completing during that wait
+misses the imminent slot. New auxiliary candidates do not hold an empty preview
+frame. In the isolated edit, a worker notification appears at 2.809 ms, before
+the 9.240 ms empty-preview flush. Adopting eligible already-completed work after
+the rate wait could use the same slot without changing the frame-rate policy.
+
+Preview also applies its own publication interval before the frame's rate wait.
+A ready candidate can fail that earlier interval check even when it becomes
+eligible during the frame wait. The owner is not polled again before painting.
+This is another route to missing an otherwise usable frame slot.
+
+The one-shot TaskComplete milestone is also premature for this dependency
+chain: query facts can finish before row projection installs and requests the
+new preview. Its 1.097 ms timestamp proves query readiness, not completion of
+all tasks that the interaction will subsequently require.
+
+** Admission and command identity gaps
+:PROPERTIES:
+:ID: org:01a13dda-0b23-7729-b109-996d3d5d9018
+:ADDED: [2026-10-14 Wed 21:37]
+:END:
+
+Priority: medium. Worker notification starts are timestamped before the UI
+admits them, but UI phases begin at admission. Even without retention loss,
+worker events have uncovered initial intervals, including a 17.154 ms gap in a
+31.999 ms event. The report currently explains partial intervals chiefly in
+terms of retention; it also needs explicit admission coverage.
+
+Executed typeahead movement survivors can have no command metadata. The
+[[file-rev:6a9ea325:src/tui/cursor_dispatch.rs][cursor burst path]] and
+[[file-rev:6a9ea325:src/tui/input_orchestration.rs][scroll burst path]] absorb follower events without recording the already
+resolved executing command against those event IDs. Undispatched coalesced keys
+may legitimately have no command; an executed final survivor should retain it.
+
+Timer records identify only Timer, without a static deadline reason. The
+which-key timer probe completes in 1.158 ms but cannot identify itself in the
+report. Capture the timer kind without recording raw keys or user text.
+
+** Retention and explanation mismatch
+:PROPERTIES:
+:ID: org:01a13dda-0b23-7729-b109-996cb43aafa9
+:ADDED: [2026-10-14 Wed 21:37]
+:END:
+
+Priority: medium. The default recent history holds 4096 outcomes while the raw
+trace holds 8192 individual records. The workload averages many raw records per
+outcome. After continued typing, 265 of 359 retained presented samples no longer
+have their EventEnded trace record. All eight slowest samples selected for the
+bottom report have no retained trace detail. Transport drops remain zero.
+
+The current report chooses slow samples first and only then discovers their
+explanations have expired. Retain bounded explanatory evidence for selected
+slow interactions, or distinguish samples without traces from the slowest
+interactions whose spans can still be explained. Defaults should express a
+coherent retention horizon rather than unrelated record counts.
+
+** Presentation evidence and readiness labels
+:PROPERTIES:
+:ID: org:01a13dda-0b23-7729-b109-996b44c4b26d
+:ADDED: [2026-10-14 Wed 21:37]
+:END:
+
+Priority: medium. Raw trace export omits the successful flush's changed flag,
+written rows and bytes. Milestones therefore cannot distinguish visible output
+from an unchanged presentation attempt. The external terminal capture was
+needed to establish the extra changed frames above.
+
+RenderStateReady is sampled after the frame-rate wait, immediately before
+composition. Its near-zero phase duration does not show when the render state
+actually became ready. It cannot currently answer how long an already-ready
+result waited for its frame slot. Separate ready-at evidence from admission to
+compositing.
+
+The fixed plot ceiling clamps both a roughly 50 ms delay and the intentional
+501 ms prefix wait to the same top row. The ceiling is documented, but extreme
+outliers need an overflow indication or a scale that keeps them distinguishable.
+
+* Verification
+:PROPERTIES:
+:ID: org:01a13dda-0b23-7729-b109-996a521f0a3e
+:ADDED: [2026-10-14 Wed 21:37]
+:END:
+
+The audit drove a private tmux server at 100 columns by 45 rows and 54 columns
+by 50 rows, using the deployed release preview and default telemetry capacities.
+The frame rate was explicitly 60 FPS, then changed through the named command
+to 120 FPS. Work covered isolated and burst source movement, paging, directory
+query typing, generated statistics refresh and directory return, resize, a
+which-key deadline, and sustained query edits. Explicit dumps captured the
+current process; synchronized terminal output captured two isolated edits.
+Desktop and phone screenshots were opened. Opener stubs preceded external tools
+on PATH. The private server and viewer were stopped afterward.
+
+The first three dumps have no transport loss, trace eviction, unmatched-start
+eviction, duplicate event completion, broken span parent or duplicate exported
+span identity. Sample elapsed values match their raw event ends, and retained
+milestones stay inside their event lifetime. Pending roots at each dump cutoff
+are consistent with in-flight work, not evidence of a leak. Later stress
+intentionally evicts raw trace records and confirms the explanation mismatch.
+
+These are application-observed local terminal timings. They do not measure SSH
+delivery or physical paint and are not an interleaved control/candidate benchmark.
+The audit did not reproduce the user's 720 ms timer event or a UI deadlock.

@@ -138,6 +138,17 @@ pub(crate) enum Record {
         name: Milestone,
         at: Instant,
     },
+    /// Evidence for one successful terminal transaction, including unchanged
+    /// attempts. This is separate from an interaction's final completion.
+    Presentation {
+        id: EventId,
+        frame: u64,
+        serial: u64,
+        at: Instant,
+        changed: bool,
+        rows: u64,
+        bytes: u64,
+    },
     Link {
         context: Context,
         target: Context,
@@ -146,6 +157,14 @@ pub(crate) enum Record {
         context: Context,
         key: &'static str,
         value: AttributeValue,
+    },
+    /// One indivisible identity: retaining or dropping part of a command must
+    /// never combine fields from different admissions on the same event.
+    Command {
+        context: Context,
+        namespace: &'static [&'static str],
+        mode: Option<&'static str>,
+        name: &'static str,
     },
     EventEnded {
         id: EventId,
@@ -333,6 +352,20 @@ pub(crate) fn current() -> Option<Context> {
         CONTEXT.get()
     }
 }
+/// Attach static metadata to the active span without formatting or ownership
+/// changes. Suppressed and disabled capture contributes no records.
+pub(crate) fn attribute(key: &'static str, value: AttributeValue) {
+    if !enabled() {
+        return;
+    }
+    if let Some(context) = current() {
+        emit(Record::Attribute {
+            context,
+            key,
+            value,
+        });
+    }
+}
 pub(crate) struct ContextGuard {
     previous: Option<Context>,
     _thread_bound: PhantomData<Rc<()>>,
@@ -410,8 +443,9 @@ pub(crate) fn post_event() {
     }
 }
 fn post_event_to(recorder: &Recorder) {
-    // One logical dispatch contributes at most sixteen lifecycle records.
-    if BUFFER.with_borrow(|batch| batch.len >= recorder.capture_capacity.saturating_sub(16)) {
+    // Leave room for an ordinary lifecycle and its static command identity.
+    // Capacity remains fixed; larger cohorts report overflow explicitly.
+    if BUFFER.with_borrow(|batch| batch.len >= recorder.capture_capacity.saturating_sub(24)) {
         flush_to(recorder);
     }
 }
@@ -608,6 +642,85 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn atomic_command_identity_keeps_record_size_and_capture_allocation_free() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
+        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        let context = Context::root(new_event_id());
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            emit_to(
+                &recorder,
+                Record::Command {
+                    context,
+                    namespace: &["extension", "nested"],
+                    mode: None,
+                    name: "move",
+                },
+            );
+            flush_to(&recorder);
+        });
+        assert_eq!(allocations, 0);
+        let batch = reader.try_recv().unwrap();
+        assert_eq!(batch.len, 1);
+        assert!(matches!(batch.records[0], Some(Record::Command {
+            context: observed,
+            namespace: &["extension", "nested"],
+            mode: None,
+            name: "move",
+        }) if observed == context));
+        assert_eq!(RECORD_BYTES, 96);
+    }
+
+    #[test]
+    fn capture_overflow_drops_a_whole_command_and_next_global_has_no_stale_mode() {
+        let (recorder, mut reader) = transport(MIN_CAPTURE_CAPACITY, 1);
+        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        let context = Context::root(new_event_id());
+        for _ in 0..MIN_CAPTURE_CAPACITY - 1 {
+            emit_to(&recorder, record());
+        }
+        emit_to(
+            &recorder,
+            Record::Command {
+                context,
+                namespace: &["core"],
+                mode: Some("directory-search"),
+                name: "self-insert",
+            },
+        );
+        let global = Record::Command {
+            context,
+            namespace: &["core"],
+            mode: None,
+            name: "forward-char",
+        };
+        emit_to(&recorder, global);
+        flush_to(&recorder);
+        assert_eq!(recorder.shared.dropped.load(Ordering::Relaxed), 1);
+        let batch = reader.try_recv().unwrap();
+        assert!(matches!(
+            batch.records[MIN_CAPTURE_CAPACITY - 1],
+            Some(Record::Command {
+                mode: Some("directory-search"),
+                name: "self-insert",
+                ..
+            })
+        ));
+        emit_to(&recorder, global);
+        flush_to(&recorder);
+        let next = reader.try_recv().unwrap();
+        assert_eq!(next.len, 1);
+        assert!(matches!(
+            next.records[0],
+            Some(Record::Command {
+                mode: None,
+                name: "forward-char",
+                namespace: &["core"],
+                ..
+            })
+        ));
     }
     #[test]
     fn a_transferred_context_preserves_trace_and_parent_without_ending_it() {

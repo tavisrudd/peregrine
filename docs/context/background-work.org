@@ -312,6 +312,13 @@ that provider intact. A resize during loading must pass the normal preparation
 and readiness checks before publication.
 
 * Current implementation and debt
+Worker trace handoff retains the static task label on its child span. Named
+command identity is one atomic copy-only record, so loss or eviction cannot
+combine a previous mode with a later command name. Slow-span explanations are
+prepared on the suppressed collector worker during explicit capture. They show
+retained correlation and overlapping wall-time intervals; they do not infer
+foreground hold reasons or source ownership from a later live window.
+
 
 The shared process runner optionally caps stdout and stderr independently.
 =WorkerPermit::run_bounded= enforces those caps in pipe readers before channel
@@ -557,3 +564,9 @@ adoption rejects stale results, and geometry adoption, suspension and theme
 changes cancel outstanding work. Their producer geometry remains unchanged
 while styling is pending. Bounded row styling retains the existing synchronous
 path, and syntax caches remain buffer-owned and independent of wrapping.
+
+Worker notification roots retain the publishing worker's static task name through
+a thread-bound scope, including existing waking callbacks. The label owns no user
+payload and does not change publication or cancellation policy. Notification ingress
+precedes UI adoption; reports distinguish that known admission interval from lost
+phase records.

@@ -44,6 +44,7 @@ fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wra
     let document = crate::document::OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
         Projection {
+            appearance: Vec::new(),
             text: std::borrow::Cow::Borrowed(text),
             literals: Literals::default(),
             origins: Some(origins),
@@ -385,6 +386,7 @@ fn explicit_origin_gaps_keep_buffer_history_but_reject_physical_resolution() {
     let content = crate::mode::runtime::Content {
         resource,
         projection: crate::document::Projection {
+            appearance: Vec::new(),
             text: Cow::Owned(text.to_owned()),
             literals: Literals::default(),
             origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),

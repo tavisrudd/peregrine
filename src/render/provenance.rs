@@ -2140,6 +2140,7 @@ mod tests {
         let document = OutlineDocument::from_projection(
             &ORG_MODE,
             Projection {
+                appearance: Vec::new(),
                 text: std::borrow::Cow::Borrowed(source),
                 origins: None,
                 literals: Literals::new(vec![LiteralSpan {

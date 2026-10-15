@@ -38,6 +38,7 @@ mod bootstrap;
 use bootstrap::Startup;
 pub(crate) use bootstrap::{
     run, run_directory_launcher, run_frontend, run_pick, run_source, take_terminal_input,
+    DocumentStartup,
 };
 mod buffer;
 mod buffer_store;
@@ -57,6 +58,8 @@ mod document_outline;
 mod document_view;
 mod external;
 mod fold_state;
+mod interaction_context;
+mod interaction_details;
 mod mark_ring;
 mod visit_ring;
 #[cfg(test)]
@@ -210,7 +213,7 @@ use outline_tree::{
     Companion, OutlineTree, TreeEntries, TreeRows, TreeSearch, TreeViewport, TreeWindow,
 };
 use overlay::{command_overlay, Overlay};
-use position_notice::{should_show_position_notice, NoticeFade, PositionData, PositionNotice};
+use position_notice::{NoticeFade, PositionData, PositionNotice};
 use preparation::{
     fit_active_view, fit_shown_document, run_search_stage, spawn_view_update, stage_view_change,
 };
@@ -4405,11 +4408,10 @@ fn run_core_loop(
             .which_key_due
             .is_some_and(|due| now >= due)
         {
-            runtime
-                .frame
-                .input
-                .interaction_timing
-                .timer(runtime.frame.input.which_key_due.unwrap_or(now));
+            runtime.frame.input.timer(
+                runtime.frame.input.which_key_due.unwrap_or(now),
+                "which-key",
+            );
             runtime.frame.input.which_key_due = None;
             runtime.frame.input.which_key_visible = true;
             runtime.frame.display.redraw = true;
@@ -4418,18 +4420,18 @@ fn run_core_loop(
             || runtime.navigation.app.expire_link_flash(now),
             |view| view.expire_link_flash(now),
         ) {
-            runtime.frame.input.interaction_timing.timer(now);
+            runtime.frame.input.timer(now, "link-pulse-expired");
             runtime.frame.display.redraw = true;
         }
         // These independent deadline events do not become additional user input.
         // Their observation begins when the UI notices the due transition.
         // A held header ends at its hold or with the fast scrolling.
         if runtime.navigation.header_mut().expire(now) {
-            runtime.frame.input.interaction_timing.timer(now);
+            runtime.frame.input.timer(now, "header-hold-expired");
             runtime.frame.display.redraw = true;
         }
         if runtime.frame.echo.expire_pulse(now) {
-            runtime.frame.input.interaction_timing.timer(now);
+            runtime.frame.input.timer(now, "echo-pulse-expired");
             runtime.frame.display.redraw = true;
         }
         if let Some(amount) = runtime
@@ -4438,7 +4440,7 @@ fn run_core_loop(
             .wheel_ramp
             .take_due(&mut runtime.navigation.pace, Instant::now())
         {
-            runtime.frame.input.interaction_timing.timer(now);
+            runtime.frame.input.timer(now, "wheel-ramp");
             let tree = runtime
                 .frame
                 .input
@@ -4462,11 +4464,11 @@ fn run_core_loop(
             match confirmation.tick(now) {
                 Tick::Unchanged => {}
                 Tick::Changed => {
-                    runtime.frame.input.interaction_timing.timer(now);
+                    runtime.frame.input.timer(now, "confirmation-tick");
                     runtime.frame.display.redraw = true;
                 }
                 Tick::Expired => {
-                    runtime.frame.input.interaction_timing.timer(now);
+                    runtime.frame.input.timer(now, "confirmation-expired");
                     if let Some(confirmation) = runtime.frame.input.overlay.take_confirmation() {
                         settle_confirmation(
                             &mut runtime.navigation,
@@ -4493,7 +4495,7 @@ fn run_core_loop(
         if let Some(notice) = &runtime.frame.echo.mtime_notice {
             let phase = notice.phase(Instant::now());
             if phase != runtime.frame.echo.last_mtime_phase {
-                runtime.frame.input.interaction_timing.timer(now);
+                runtime.frame.input.timer(now, "mtime-notice-fade");
                 runtime.frame.echo.last_mtime_phase = phase;
                 if notice.expired(Instant::now()) {
                     runtime.frame.echo.mtime_notice = None;
@@ -4504,7 +4506,7 @@ fn run_core_loop(
         if let Some(notice) = &runtime.frame.echo.position_notice {
             let phase = notice.phase(Instant::now());
             if phase != runtime.frame.echo.last_position_phase {
-                runtime.frame.input.interaction_timing.timer(now);
+                runtime.frame.input.timer(now, "position-notice-fade");
                 runtime.frame.echo.last_position_phase = phase;
                 if notice.expired(Instant::now()) {
                     runtime.frame.echo.position_notice = None;
@@ -4640,74 +4642,19 @@ fn run_core_loop(
         let mut early_event = None;
         if runtime.frame.display.redraw && !runtime.frame.display.initial_resource.pending() {
             let menu_active = runtime.frame.input.overlay.is_menu();
-            let panel_active = menu_active
-                || runtime.navigation.source_view.as_ref().map_or(
-                    runtime.navigation.app.search().is_some()
-                        || runtime.navigation.app.tree_search().is_some(),
-                    |view| !view.position_notice_allowed(),
-                );
-            if panel_active {
-                runtime.frame.echo.position_notice = None;
-            }
-            if menu_active {
-                runtime.frame.echo.mtime_notice = None;
-            }
-            let position: &dyn PositionData = runtime
-                .navigation
-                .source_view
-                .as_ref()
-                .map_or(&runtime.navigation.app as &dyn PositionData, |view| {
-                    view as &dyn PositionData
-                });
-            let (tree, line) = position.position_key();
-            if position.link_pulse_line() == Some(line) {
-                runtime.frame.echo.position_notice = None;
-            }
-            let position_changed = runtime.frame.echo.last_position_key.as_ref().is_none_or(
-                |(path, old_tree, old_line)| {
-                    path != position.position_path() || *old_tree != tree || *old_line != line
-                },
-            );
-            if position_changed {
-                let show_notice = should_show_position_notice(
-                    runtime
-                        .frame
-                        .echo
-                        .last_position_key
-                        .as_ref()
-                        .map(|(path, _, _)| path.as_path()),
-                    position,
-                    line,
-                    panel_active,
-                );
-                runtime.frame.echo.last_position_key =
-                    Some((position.position_path().to_owned(), tree, line));
-                if show_notice {
-                    runtime.frame.echo.position_notice = Some(PositionNotice {
-                        label: position.position_label(),
-                        since: Instant::now(),
-                        fade: NoticeFade::Position,
-                    });
-                    runtime.frame.echo.last_position_phase = 0;
-                } else {
-                    runtime.frame.echo.position_notice = None;
-                }
-            }
             let task_ready = pending_visit.is_none()
                 && pending_entries.is_none()
                 && !runtime.frame.interaction_dump.pending()
                 && !runtime.frame.input.interaction_timing.collector.waiting()
                 && !interaction_readiness::task_pending(runtime);
+            let render_ready = task_ready
+                && !interaction_readiness::pending(runtime)
+                && !runtime.other_window_geometry_pending();
             runtime
                 .frame
                 .input
                 .interaction_timing
-                .ready(Instant::now(), task_ready, false);
-            runtime
-                .frame
-                .input
-                .interaction_timing
-                .phase(crate::event_trace::Phase::FpsWait, Instant::now());
+                .ready(Instant::now(), task_ready, render_ready);
             let frame_deadline = runtime
                 .frame
                 .display
@@ -4716,6 +4663,11 @@ fn run_core_loop(
             let remaining = frame_wait(frame_deadline, Instant::now());
             if !remaining.is_zero() {
                 let pacing = Instant::now();
+                runtime
+                    .frame
+                    .input
+                    .interaction_timing
+                    .phase(crate::event_trace::Phase::FpsWait, pacing);
                 early_event = runtime.frame.input.poll_input(
                     remaining,
                     key_input::poll,
@@ -4735,6 +4687,10 @@ fn run_core_loop(
             // views to their new columns before this frame is drawn.
             if early_event.is_none() && runtime.apply_divider_drag() {
                 continue;
+            }
+            if early_event.is_none() {
+                let preview_changed = preview::poll_frame_boundary(runtime);
+                runtime.frame.display.redraw |= preview_changed;
             }
             let companion_pending = companion_view(&mut runtime.navigation).tree_focused()
                 && companion_view(&mut runtime.navigation)
@@ -4778,6 +4734,11 @@ fn run_core_loop(
                 }
             }
             if early_event.is_none() {
+                let task_ready = pending_visit.is_none()
+                    && pending_entries.is_none()
+                    && !runtime.frame.interaction_dump.pending()
+                    && !runtime.frame.input.interaction_timing.collector.waiting()
+                    && !interaction_readiness::task_pending(runtime);
                 let render_ready = task_ready
                     && !interaction_readiness::pending(runtime)
                     && !runtime.other_window_geometry_pending();
@@ -4789,54 +4750,82 @@ fn run_core_loop(
                 runtime.frame.display.timer.drawing(now);
                 runtime.frame.display.timer.canvas(Instant::now());
                 let initial_source_ready = runtime.navigation.pending_initial_source.is_none();
-                let presented = frame_present::present(
-                    frame_present::PresentFacets {
-                        navigation: &mut runtime.navigation,
-                        frame: &mut runtime.frame,
-                        messages: &mut runtime.messages,
-                    },
-                    output,
-                    ghosting,
-                    menu_active,
-                    Some(frame_present::StartupAdmission {
-                        extras: &mut extras,
-                        initial_source_ready,
-                        path: start_path,
-                    }),
-                )?;
-                if let Some(loading) = presented.startup_buffers {
-                    runtime.navigation.startup_buffers = Some(loading);
-                }
-                if let Some(link) = presented.link {
-                    let activation = LinkActivation {
-                        link: link.target,
-                        prepared_offset: link.prepared_offset,
-                        external: false,
-                        pointer: None,
-                    };
-                    if let Some(job) = activate_selected_link_other(runtime, source, activation) {
-                        runtime.frame.echo.notice = None;
-                        runtime.navigation.pending_source_open = Some(job);
+                let ready_draft = frame_present::prepare(runtime, ghosting, menu_active)?;
+                if let Some(draft) = ready_draft {
+                    // Private cursor composition may have settled the last
+                    // readiness barrier after the pre-frame observation.
+                    let task_ready = pending_visit.is_none()
+                        && pending_entries.is_none()
+                        && !runtime.frame.interaction_dump.pending()
+                        && !runtime.frame.input.interaction_timing.collector.waiting()
+                        && !interaction_readiness::task_pending(runtime);
+                    let render_ready = task_ready
+                        && !interaction_readiness::pending(runtime)
+                        && !runtime.other_window_geometry_pending();
+                    runtime.frame.input.interaction_timing.ready(
+                        Instant::now(),
+                        task_ready,
+                        render_ready,
+                    );
+                    let presented = frame_present::publish(
+                        frame_present::PresentFacets {
+                            navigation: &mut runtime.navigation,
+                            frame: &mut runtime.frame,
+                            messages: &mut runtime.messages,
+                        },
+                        output,
+                        draft,
+                        Some(frame_present::StartupAdmission {
+                            extras: &mut extras,
+                            initial_source_ready,
+                            path: start_path,
+                        }),
+                    )?;
+                    if let Some(loading) = presented.startup_buffers {
+                        runtime.navigation.startup_buffers = Some(loading);
                     }
-                    runtime.frame.display.redraw = true;
-                }
-                if let Some(pending) = runtime.frame.input.pending_cursor.as_ref() {
-                    runtime.frame.input.deferred_command = Some(pending.command);
-                    runtime.frame.input.deferred_event = None;
-                }
-                let written = runtime.frame.display.presenter.last_written();
-                if pending_visit.is_none()
-                    && pending_entries.is_none()
-                    && !runtime.frame.interaction_dump.pending()
-                    && !runtime.frame.input.interaction_timing.collector.waiting()
-                    && !interaction_readiness::pending(runtime)
-                    && !runtime.other_window_geometry_pending()
-                {
-                    runtime
-                        .frame
-                        .input
-                        .interaction_timing
-                        .complete(presented.flushed_at, written.bytes > 0);
+                    if let Some(link) = presented.link {
+                        let activation = LinkActivation {
+                            link: link.target,
+                            prepared_offset: link.prepared_offset,
+                            external: false,
+                            pointer: None,
+                        };
+                        if let Some(job) = activate_selected_link_other(runtime, source, activation)
+                        {
+                            runtime.frame.echo.notice = None;
+                            runtime.navigation.pending_source_open = Some(job);
+                        }
+                        runtime.frame.display.redraw = true;
+                    }
+                    let written = runtime.frame.display.presenter.last_written();
+                    if pending_visit.is_none()
+                        && pending_entries.is_none()
+                        && !runtime.frame.interaction_dump.pending()
+                        && !runtime.frame.input.interaction_timing.collector.waiting()
+                        && !interaction_readiness::pending(runtime)
+                        && !runtime.other_window_geometry_pending()
+                    {
+                        runtime
+                            .frame
+                            .input
+                            .interaction_timing
+                            .complete(presented.flushed_at, written.bytes > 0);
+                    }
+                } else {
+                    // A bounded turn never publishes preparation. Wait briefly
+                    // for work/input while preserving the last accepted image.
+                    // Deferred intent cannot suppress a physical input probe.
+                    // In particular, cancellation must reach an unresolved
+                    // cursor continuation instead of replaying it forever.
+                    if key_input::poll(CODE_HOLD_POLL)? {
+                        let event = key_input::read_observed()?;
+                        runtime.frame.input.interaction_timing.observe(&event);
+                        early_event = Some((event, false));
+                    }
+                    if early_event.is_none() {
+                        continue;
+                    }
                 }
             }
         } else if !runtime.frame.display.redraw {
@@ -4878,6 +4867,7 @@ fn run_core_loop(
                 service.finish(&runtime.navigation, &runtime.frame.selection);
             }
             if let Some(queued) = service.client.take() {
+                runtime.frame.input.admit_controller();
                 if let Some(context) = queued.context {
                     runtime
                         .frame
@@ -5099,12 +5089,12 @@ fn run_core_loop(
             // before a header hold or pulse deadline can put the loop to sleep.
             let companion_waiting = runtime.navigation.source_view.is_none()
                 && runtime.navigation.app.link_preview_waiting();
-            if let Some(due) = pulse_due.filter(|_| !companion_waiting) {
+            if let Some((due, reason)) = pulse_due.filter(|_| !companion_waiting) {
                 if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
                     // Run the ordinary result collection on each animation
                     // deadline. Its waits are disabled for this already-paced
                     // frame, so one pending job cannot delay the others.
-                    runtime.frame.input.interaction_timing.timer(due);
+                    runtime.frame.input.timer(due, reason);
                     deadline_frame = true;
                 }
             }
@@ -5579,6 +5569,8 @@ fn run_core_loop(
                         runtime.frame.input.deferred_command = None;
                     }
                 }
+                let mut event = event;
+                runtime.frame.input.admit_input(&mut event);
                 let event = runtime
                     .frame
                     .input
@@ -5651,6 +5643,8 @@ fn run_core_loop(
                         runtime.frame.input.deferred_command = None;
                     }
                 }
+                let mut event = event;
+                runtime.frame.input.admit_input(&mut event);
                 let event = runtime
                     .frame
                     .input
@@ -5907,7 +5901,7 @@ fn run_core_loop(
                     match typeahead_input(&input) {
                         TypeaheadInput::Quit | TypeaheadInput::Queue => {
                             if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
-                                let held = runtime.frame.input.interaction_timing.retain(input);
+                                let held = runtime.frame.input.retain_input(input);
                                 runtime.frame.input.typeahead.push_back(held);
                             } else {
                                 runtime.frame.input.interaction_timing.cancel_current(
@@ -5929,6 +5923,13 @@ fn run_core_loop(
                             .interaction_timing
                             .cancel_current(InteractionOutcome::NoChange, Instant::now()),
                     }
+                    continue;
+                }
+                if runtime.frame.input.pending_cursor.is_some()
+                    && cancels_pending_open(&input)
+                    && matches!(&input, Event::Key(key) if key.kind != KeyEventKind::Release)
+                {
+                    cursor_dispatch::cancel_pending(runtime);
                     continue;
                 }
                 let selection_pending = runtime
@@ -5971,7 +5972,7 @@ fn run_core_loop(
                         }
                         TypeaheadInput::Quit | TypeaheadInput::Queue => {
                             if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
-                                let held = runtime.frame.input.interaction_timing.retain(input);
+                                let held = runtime.frame.input.retain_input(input);
                                 runtime.frame.input.typeahead.push_back(held);
                             } else {
                                 runtime.frame.input.interaction_timing.cancel_current(
@@ -6080,6 +6081,7 @@ fn run_core_loop(
                                 && mouse.row as usize >= in_body.y
                                 && (mouse.row as usize) < in_body.y.saturating_add(in_body.height)
                             {
+                                interaction_context::command(command);
                                 if let Some(mark) = preview.pointer(
                                     &mut runtime.navigation,
                                     command,
@@ -6100,6 +6102,7 @@ fn run_core_loop(
                                     mouse.row as usize,
                                     mouse.column as usize,
                                 ) {
+                                    interaction_context::command(command);
                                     if command == ViewCommand::PreviewOpenPoint
                                         && runtime.navigation.primary.pick_invocation.is_some()
                                     {
@@ -6177,6 +6180,7 @@ fn run_core_loop(
                             None
                         };
                         if let Some(binding) = binding {
+                            interaction_context::command(ViewCommand::SelectAndHideTree);
                             select_input_window(
                                 &mut runtime.frame.selection,
                                 window::MouseTarget::Window(runtime.frame.display.presented.window),
@@ -6520,6 +6524,7 @@ fn run_core_loop(
                     if let Some(key) = original_key {
                         if let Some(command) = runtime.frame.input.keymap.which_key_control(key) {
                             if runtime.frame.display.prefix_menu.command(command) {
+                                interaction_context::command(command);
                                 runtime.frame.display.redraw = true;
                                 continue;
                             }
@@ -6557,6 +6562,9 @@ fn run_core_loop(
                             _ => resolution,
                         };
                     }
+                }
+                if let KeyResolution::Command(command) = resolution {
+                    interaction_context::command(command);
                 }
                 runtime.frame.input.which_key_visible = false;
                 runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
@@ -7700,6 +7708,7 @@ fn run_core_loop(
                         )
                     });
                     if let Some(link) = hit {
+                        interaction_context::command(ViewCommand::OpenLinkOtherWindow);
                         let origin = runtime
                             .navigation
                             .source_view
@@ -7736,6 +7745,7 @@ fn run_core_loop(
                 (close, clicked)
             };
             if let Some((origin, link, external)) = clicked {
+                interaction_context::command(ViewCommand::MouseFollowLink);
                 if let Some(job) = activate_source_link(
                     &mut runtime.navigation,
                     &mut runtime.messages,
@@ -7886,6 +7896,7 @@ fn run_core_loop(
             if runtime.frame.input.overlay.is_none() {
                 match runtime.frame.input.keymap.feed_paste() {
                     keymap::Resolution::Command(command) => {
+                        interaction_context::command(command);
                         let action = runtime
                             .navigation
                             .app
@@ -7980,6 +7991,7 @@ fn run_core_loop(
                         };
                         let command = runtime.frame.input.keymap.mouse_command(area, mouse);
                         if command == Some(ViewCommand::OrgAnchorBacklinks) {
+                            interaction_context::command(ViewCommand::OrgAnchorBacklinks);
                             start_anchor_backlinks(runtime, link);
                             runtime.frame.display.redraw = true;
                             continue;
@@ -7990,6 +8002,7 @@ fn run_core_loop(
                         ) {
                             continue;
                         }
+                        interaction_context::command(command.expect("admitted link command"));
                         let activation = LinkActivation {
                             link: link.target,
                             prepared_offset: link.prepared_offset,

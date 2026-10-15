@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs
+#+routes: src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -73,20 +73,38 @@ cross-trace dependencies use links. Typed wake causes remain distinct from the
 synthetic resize envelope used to wake terminal input. Fade deadlines remain
 independent timer observations rather than additional keystrokes.
 
+Successful flush ends the Write phase immediately, even for an interaction that
+still awaits a result. Presentation records retain frame/transaction identity,
+changed state, written rows and the presenter's damage/cursor payload byte count
+(excluding control envelopes). New intentional input explicitly coalesces
+older pending notification observations, so later query work cannot extend an
+earlier resize or worker lifetime. Replayed input and independent controller
+requests preserve their admitted identities. Timer observations carry static
+owner reasons; executing burst followers retain their own resolved command.
+Render readiness is observed before the frame-rate wait and again after bounded
+owner adoption, rather than only immediately before composition.
+The =--no-fps-wait= CLI diagnostic is explicit launch state passed through
+bootstrap to a frame-local unpaced rate. Its zero interval skips FPS polling and
+emits no FpsWait span. Configured rates remain 30/60/120; cycling reenables 30.
+
 The named statistics command opens an ordinary generated Org buffer from a
 background-prepared frozen projection. Its =g= refresh and =d= dump bindings
 belong to =core/interaction-stats-mode=; ordinary recording cannot refresh that
 buffer or create a rendering feedback loop.
 
-The statistics mode supplies chart foreground spans through the optional
-=RowAppearance= capability. Cold document layout caches character ranges and
-named face identities with the final rendered rows. Painting reads those spans
-before search, pulse and current-line effects; no chart parsing or formatting
-runs in the draw loop. Face identities resolve against the current theme, and
-normal reflow, mode replacement and refresh replace the matching row cache.
-Viewport stand-ins for staged changes do not retain these foreground spans;
-the bounded statistics projection stays below that staging threshold. A future
-large provider must extend that preview contract before using this capability.
+Generated chart appearance spans belong to the immutable projected text, with
+UTF-8 byte coordinates validated by canonical document preparation. Cold layout
+maps copied producer runs into character spans in the final row cache. Painting
+resolves named foreground and optional background faces before search, pulse and current-line effects. No chart
+parsing or formatting runs in the draw loop. Reflow maps the same annotations
+again; mode replacement and refresh install the new prepared revision. Large
+viewport stand-ins do not retain these spans; a future large styled provider
+must extend that preview contract before using it.
+
+=src/tui/interaction_context.rs= captures one atomic static command identity at
+admitted named dispatch boundaries, including replay. Worker child spans carry
+their existing static task labels. Capture copies records without formatting,
+allocation or new event identities; raw key and paste contents are excluded.
 
 - [[file-rev:de5f254d:src/tui/frame_present.rs][src/tui/frame_present.rs]]: one complete-frame transaction over borrowed
   Navigation producers, FrameRuntime and the frame-budget message sink. The
@@ -1645,12 +1663,25 @@ window-local horizontal position, and asynchronous large-line style adoption.
 
 The generic cursor engine can request a horizontal reveal through =CursorWindow=.
 It retains an exact continuation, rebases displayed-cell coordinates and resumes
-only on the newly accepted projection. Owner, snapshot, folds and scope must
+against producer-proved keyboard cells from private composition. Owner, snapshot, folds and scope must
 remain valid. A completed or canceled reveal releases its temporary viewport
 hold. A row-edge reveal jumps directly to the cached physical boundary, then
 resumes the same global displayed row against the new presented cells. The
 default capability does nothing, preserving wrapped and document row semantics.
 Horizontal panning does not guess source bytes or duplicate mode movement.
+
+=frame_present::prepare= composes and resolves a pending cursor continuation
+before terminal publication. It permits four bounded passes, then yields to
+input and worker collection while retaining the previous screen. Keyboard
+geometry borrows either the accepted image or the composed draft; pointer
+authority still belongs exclusively to successfully presented cells.
+=Draft<Composing>= and =Draft<Ready>= use zero-sized phantom stages, and
+publication consumes the ready draft by value. A cursor admission owns one
+noncloneable zero-sized publication permit across continuation and async waits.
+Finalization consumes it; another publication requires a separately admitted
+event. The admission state occupies one byte and captures no event-ID set.
+Named timers preserve an unconsumed cursor permit rather than authorizing an
+intermediate cursor frame.
 
 The source painter reserves a left gutter and a right indicator cell when
 wrapping is off. =line-truncation-gutter= supplies the left background when text

@@ -155,6 +155,9 @@ struct Cli {
     /// Treat `-` as this file: its extension picks the type, its directory resolves links, its base name is the name
     #[arg(long = "as", value_name = "PATH", help_heading = "Standard input")]
     as_path: Option<PathBuf>,
+    /// Disable FPS waiting for this session; cycling frame rate restores pacing
+    #[arg(long, help_heading = "Internal / developer", conflicts_with_all = ["print", "plain", "pretty", "tree", "bench"])]
+    no_fps_wait: bool,
     /// Version-1 sidecar identifying the original containing document of stdin
     #[arg(long, value_name = "PATH", help_heading = "Internal / developer")]
     source_context: Option<PathBuf>,
@@ -221,6 +224,9 @@ struct PickCli {
     /// Inline terminal height as rows, a percentage, or auto
     #[arg(long, value_name = "HEIGHT")]
     height: Option<crate::tui::terminal_region::Height>,
+    /// Disable FPS waiting for this picker session; cycling frame rate restores pacing
+    #[arg(long, help_heading = "Internal / developer")]
+    no_fps_wait: bool,
 }
 
 fn parse_pick_invocation(arguments: &[OsString]) -> Result<Option<PickCli>, clap::Error> {
@@ -314,7 +320,7 @@ impl PickCli {
             }),
         };
         tui::faces::load_user_faces();
-        match tui::run_pick(launch, options, self.height)? {
+        match tui::run_pick(launch, options, self.height, self.no_fps_wait)? {
             crate::pick::Outcome::Accepted(accepted) => {
                 // run_pick has completed terminal cleanup and encoding preflight.
                 let mut stdout = io::stdout().lock();
@@ -681,7 +687,7 @@ pub(crate) fn run() {
                         io::Error::other("--frontend-fd needs an initial resource URI")
                     })?;
                 tui::faces::load_user_faces();
-                tui::run_frontend(uri.to_owned())
+                tui::run_frontend(uri.to_owned(), args.no_fps_wait)
             });
             if let Err(error) = result {
                 eprintln!("org-view: {error}");
@@ -736,12 +742,15 @@ pub(crate) fn run() {
             eprintln!("org-view: could not read current directory: {error}");
             process::exit(1);
         });
-        if let Err(error) = tui::run_directory_launcher(tui::entry_view::EntryLaunch {
-            mode: crate::mode::launcher_mode(),
-            invocation_directory: directory,
-            root: tui::entry_view::EntryRootStart::Project,
-            pick_startup: None,
-        }) {
+        if let Err(error) = tui::run_directory_launcher(
+            tui::entry_view::EntryLaunch {
+                mode: crate::mode::launcher_mode(),
+                invocation_directory: directory,
+                root: tui::entry_view::EntryRootStart::Project,
+                pick_startup: None,
+            },
+            args.no_fps_wait,
+        ) {
             eprintln!("org-view: {error}");
             process::exit(1);
         }
@@ -772,12 +781,15 @@ pub(crate) fn run() {
                 eprintln!("org-view: could not read current directory: {error}");
                 process::exit(1);
             });
-            if let Err(error) = tui::run_directory_launcher(tui::entry_view::EntryLaunch {
-                mode: crate::mode::launcher_mode(),
-                invocation_directory,
-                root: tui::entry_view::EntryRootStart::Explicit(directory),
-                pick_startup: None,
-            }) {
+            if let Err(error) = tui::run_directory_launcher(
+                tui::entry_view::EntryLaunch {
+                    mode: crate::mode::launcher_mode(),
+                    invocation_directory,
+                    root: tui::entry_view::EntryRootStart::Explicit(directory),
+                    pick_startup: None,
+                },
+                args.no_fps_wait,
+            ) {
                 eprintln!("org-view: {error}");
                 process::exit(1);
             }
@@ -875,8 +887,13 @@ pub(crate) fn run() {
     }
     if mode.document().is_none() {
         if interactive {
-            if let Err(error) = tui::run_source(&file, initial_target, args.zoom, &args.files[1..])
-            {
+            if let Err(error) = tui::run_source(
+                &file,
+                initial_target,
+                args.zoom,
+                &args.files[1..],
+                args.no_fps_wait,
+            ) {
                 eprintln!("org-view: {error}");
                 process::exit(1);
             }
@@ -1093,8 +1110,11 @@ pub(crate) fn run() {
             initial_target,
             source_location,
             args.zoom,
-            duplicate.as_ref(),
-            &args.files[1..],
+            tui::DocumentStartup {
+                duplicate: duplicate.as_ref(),
+                extra_files: &args.files[1..],
+                no_fps_wait: args.no_fps_wait,
+            },
         ) {
             // The viewer never showed the warning, so it goes to stderr.
             if let Some(duplicate) = &duplicate {
@@ -1793,6 +1813,36 @@ mod tests {
                 .plain
         );
         assert!(Cli::try_parse_from(["ov", "a.org", "--tui", "--pretty"]).is_err());
+    }
+
+    #[test]
+    fn no_fps_wait_is_explicit_for_every_interactive_cli_route() {
+        for arguments in [
+            vec!["ov", "--no-fps-wait"],
+            vec!["ov", "notes.org", "--no-fps-wait"],
+            vec!["ov", "source.rs", "--tui", "--no-fps-wait"],
+            vec!["ov", "directory/", "--no-fps-wait"],
+            vec!["ov", "--frontend-fd", "3", "cards:C1", "--no-fps-wait"],
+        ] {
+            assert!(Cli::try_parse_from(arguments).unwrap().no_fps_wait);
+        }
+        assert!(
+            !Cli::try_parse_from(["ov", "notes.org"])
+                .unwrap()
+                .no_fps_wait
+        );
+        let picker = super::PickCli::try_parse_from(["ov pick", "--no-fps-wait"]).unwrap();
+        assert!(picker.no_fps_wait);
+        assert!(
+            !super::PickCli::try_parse_from(["ov pick"])
+                .unwrap()
+                .no_fps_wait
+        );
+        for incompatible in ["--print", "--plain", "--pretty", "--tree", "--bench"] {
+            assert!(
+                Cli::try_parse_from(["ov", "notes.org", "--no-fps-wait", incompatible]).is_err()
+            );
+        }
     }
 
     #[test]

@@ -120,6 +120,29 @@ impl Tracker {
             self.cancel_snapshot();
             self.continuation = None;
         }
+        // A new intentional interaction takes ownership of the next result.
+        // Earlier notification cohorts are explicitly superseded; their
+        // lifetime must not inherit queries started by this newer input.
+        // Replay keeps its original cohort and independent controller requests
+        // retain their separately admitted lifetimes.
+        if let Some(stamp) = input.stamp.as_ref() {
+            let intentional = matches!(&input.event, Event::Key(key)
+                    if stamp.kind == Kind::Key
+                        && key.kind != crossterm::event::KeyEventKind::Release
+                        && key.code != crossterm::event::KeyCode::Null)
+                || matches!(&input.event, Event::Paste(_))
+                || matches!(&input.event, Event::Mouse(mouse)
+                    if matches!(mouse.kind, MouseEventKind::Down(_) | MouseEventKind::Drag(_)
+                        | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+                        | MouseEventKind::ScrollLeft | MouseEventKind::ScrollRight));
+            if intentional && !self.pending.contains(&Some(stamp.id)) {
+                for group in 1..=6 {
+                    if let Some(id) = self.pending[group].take() {
+                        self.record(id, Outcome::Coalesced, now);
+                    }
+                }
+            }
+        }
         let registered = self.observe(&input);
         let (event, stamp) = input.into_parts();
         self.current = stamp.filter(|_| registered).map(|stamp| stamp.id);
@@ -248,8 +271,14 @@ impl Tracker {
         self.record(id.0, outcome, at);
     }
 
-    pub(super) fn timer(&mut self, due: Instant) {
-        self.external(trace::new_event_id(), Kind::Timer, due, false);
+    pub(super) fn timer(&mut self, due: Instant, reason: &'static str) {
+        let id = trace::new_event_id();
+        self.external(id, Kind::Timer, due, false);
+        trace::emit(Record::Attribute {
+            context: Context::root(id),
+            key: "ov.timer.reason",
+            value: trace::AttributeValue::Text(reason),
+        });
     }
 
     pub(super) fn absorb(&mut self, input: InputEvent, now: Instant) {
@@ -360,6 +389,35 @@ impl Tracker {
                     }
                 }
             }
+        }
+    }
+
+    /// Close transport work at its actual boundary even when the event still
+    /// awaits another result. Subsequent polling/deadlines belong to Task.
+    pub(super) fn flushed(&mut self, now: Instant, changed: bool) {
+        self.milestone(Milestone::Flushed, now);
+        self.feedback(now, changed);
+        self.phase(Phase::Task, now);
+    }
+
+    pub(super) fn presentation(
+        &self,
+        at: Instant,
+        changed: bool,
+        frame: super::window::FrameId,
+        serial: u64,
+        written: super::presenter::Written,
+    ) {
+        for id in self.pending.into_iter().flatten() {
+            trace::emit(Record::Presentation {
+                id: EventId(id),
+                frame: frame.0 as u64,
+                serial,
+                at,
+                changed,
+                rows: written.rows as u64,
+                bytes: written.bytes as u64,
+            });
         }
     }
 
@@ -655,6 +713,96 @@ mod lifecycle_tests {
     }
 
     #[test]
+    fn intermediate_flush_ends_write_before_later_task_wait() {
+        let mut tracker = Tracker::default();
+        let start = Instant::now();
+        tracker.enter(key(42, start), start);
+        tracker.settle(start);
+        tracker.phase(Phase::Write, start + Duration::from_micros(10));
+        let flushed = start + Duration::from_micros(20);
+        tracker.flushed(flushed, true);
+        assert_eq!(tracker.observed[&42].phase, Phase::Task);
+        assert_eq!(tracker.observed[&42].phase_since, flushed);
+        tracker.presentation(
+            flushed,
+            true,
+            super::super::window::FrameId(0),
+            1,
+            super::super::presenter::Written { rows: 1, bytes: 32 },
+        );
+        let finish = start + Duration::from_secs(1);
+        tracker.complete(finish, false);
+        assert!(matches!(tracker.last_terminal_phase,
+            Some(Record::Span { phase: Phase::Task, start, end, .. })
+            if start == flushed && end == finish));
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 1);
+    }
+
+    #[test]
+    fn new_user_input_supersedes_notification_without_borrowing_its_future_work() {
+        let mut tracker = Tracker::default();
+        let start = Instant::now();
+        tracker.external(EventId(40), Kind::Resize, start, false);
+        tracker.external(EventId(41), Kind::Worker, start, false);
+        tracker.external_command(EventId(43), start);
+        tracker.feedback(start + Duration::from_millis(1), true);
+        tracker.enter(
+            key(42, start + Duration::from_millis(2)),
+            start + Duration::from_millis(2),
+        );
+        assert_eq!(
+            tracker.statistics.count(Kind::Resize, Outcome::Coalesced),
+            1
+        );
+        assert_eq!(
+            tracker.statistics.count(Kind::Worker, Outcome::Coalesced),
+            1
+        );
+        assert!(!tracker.observed.contains_key(&40));
+        assert!(!tracker.observed.contains_key(&41));
+        assert!(
+            tracker.observed.contains_key(&43),
+            "independent controller request survives"
+        );
+        tracker.settle(start + Duration::from_millis(3));
+        // Replaying that same input is a continuation, not a new request.
+        tracker.external(
+            EventId(44),
+            Kind::Worker,
+            start + Duration::from_millis(4),
+            false,
+        );
+        tracker.enter(
+            key(42, start + Duration::from_millis(2)),
+            start + Duration::from_millis(5),
+        );
+        assert!(tracker.observed.contains_key(&44));
+    }
+
+    #[test]
+    fn ignored_inline_pointer_does_not_supersede_pending_notification() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        tracker.external(EventId(41), Kind::Worker, now, false);
+        tracker.enter(
+            InputEvent::with_stamp(
+                Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+                Some(Stamp {
+                    id: 42,
+                    started: now,
+                    kind: Kind::Mouse,
+                }),
+            ),
+            now,
+        );
+        assert!(tracker.observed.contains_key(&41));
+        assert_eq!(
+            tracker.statistics.count(Kind::Worker, Outcome::Coalesced),
+            0
+        );
+    }
+
+    #[test]
     fn external_duplicate_keeps_original_phase_feedback_and_authoritative_start() {
         let mut tracker = Tracker::default();
         let start = Instant::now();
@@ -692,7 +840,7 @@ mod lifecycle_tests {
         let mut tracker = Tracker::default();
         let start = Instant::now();
         tracker.enter(key(trace::new_event_id().0, start), start);
-        tracker.timer(start);
+        tracker.timer(start, "test-deadline");
         tracker.no_change_foreground(start);
         tracker.feedback(start + Duration::from_millis(1), true);
         tracker.complete(start + Duration::from_millis(1), true);
@@ -739,13 +887,17 @@ mod lifecycle_tests {
         tracker.complete_event(EventId(101), Outcome::Failed, now);
         tracker.complete_event(EventId(101), Outcome::Failed, now);
         assert_eq!(tracker.current, Some(300));
-        assert_eq!(tracker.observed.len(), 5);
+        assert_eq!(tracker.observed.len(), 4);
         assert!(!tracker.observed.contains_key(&101));
-        assert!(tracker.observed.contains_key(&201));
+        assert!(!tracker.observed.contains_key(&201));
+        assert_eq!(
+            tracker.statistics.count(Kind::Socket, Outcome::Coalesced),
+            2
+        );
         tracker.complete(now, false);
         assert!(tracker.observed.is_empty());
         assert_eq!(tracker.statistics.count(Kind::Socket, Outcome::Failed), 1);
-        assert_eq!(tracker.statistics.count(Kind::Socket, Outcome::NoChange), 4);
+        assert_eq!(tracker.statistics.count(Kind::Socket, Outcome::NoChange), 3);
         assert_eq!(tracker.statistics.count(Kind::Key, Outcome::NoChange), 1);
     }
 

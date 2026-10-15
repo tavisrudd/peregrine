@@ -13,7 +13,8 @@
 //! child headings, and an enum variant the heading. A type overrides
 //! `to_org_node` (or implements `From<&T> for OrgNode`) for a nicer shape.
 
-use crate::document::{LiteralKind, LiteralSpan, Projection};
+use crate::document::{validate_appearance, LiteralKind, LiteralSpan, Projection};
+use crate::mode::SourceFace;
 use crate::paths::display_home_path;
 use ov_text::sanitize_label;
 use serde::ser::SerializeMap as _;
@@ -105,6 +106,13 @@ pub(crate) struct OrgNode {
     pub(crate) children: Vec<OrgNode>,
 }
 
+/// Literal line text and byte-addressed appearance, prepared together.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StyledLine {
+    pub text: String,
+    pub faces: Vec<SourceFace>,
+}
+
 /// A block of a heading's body.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum OrgBlock {
@@ -112,6 +120,8 @@ pub(crate) enum OrgBlock {
     Paragraph(Vec<OrgText>),
     /// Lines shown exactly as they are.
     Example(Vec<String>),
+    /// Typed literal lines; faces never carry terminal control sequences.
+    StyledExample(Vec<StyledLine>),
     /// A plain list, one item per string.
     List(Vec<OrgText>),
     /// A table; the first row is the header.
@@ -168,6 +178,7 @@ fn link_safe(text: &str) -> bool {
 struct Writer {
     out: String,
     literals: Vec<LiteralSpan>,
+    appearance: Vec<SourceFace>,
 }
 
 /// Writes `text` as Org source, sanitized. Free text is a literal span, so
@@ -180,7 +191,7 @@ struct Writer {
 /// become spaces. In a table `cell`, a `|` shows as `¦`, so it cannot split
 /// the cell.
 fn write_text(writer: &mut Writer, text: &OrgText, first_line: bool, cell: bool) {
-    let Writer { out, literals } = writer;
+    let Writer { out, literals, .. } = writer;
     for part in &text.0 {
         let shown = match part {
             OrgInline::Link { target, label } if link_safe(target) && link_safe(label) => {
@@ -246,12 +257,15 @@ pub(crate) fn write_document(
     let mut writer = Writer {
         out: String::with_capacity(header.len() + capacity),
         literals: Vec::new(),
+        appearance: Vec::new(),
     };
     writer.out.push_str(header);
     for node in nodes {
         write_node(&mut writer, &node, 1, spacing);
     }
-    Projection::generated(writer.out, writer.literals)
+    let mut projection = Projection::generated(writer.out, writer.literals);
+    projection.appearance = writer.appearance;
+    projection
 }
 
 /// Serialize standalone typed blocks through the same writer as documents.
@@ -259,11 +273,14 @@ pub(crate) fn write_blocks(blocks: &[OrgBlock], capacity: usize) -> Projection<'
     let mut writer = Writer {
         out: String::with_capacity(capacity),
         literals: Vec::new(),
+        appearance: Vec::new(),
     };
     for block in blocks {
         write_block(&mut writer, block);
     }
-    Projection::generated(writer.out, writer.literals)
+    let mut projection = Projection::generated(writer.out, writer.literals);
+    projection.appearance = writer.appearance;
+    projection
 }
 
 /// Ends the text so far with a blank line, unless it is empty or already
@@ -342,6 +359,7 @@ fn write_block(writer: &mut Writer, block: &OrgBlock) {
             }
         }
         OrgBlock::Example(lines) => write_example(&mut writer.out, lines),
+        OrgBlock::StyledExample(lines) => write_styled_example(writer, lines),
         OrgBlock::List(items) => {
             for item in items {
                 writer.out.push_str("- ");
@@ -523,6 +541,37 @@ fn write_example(out: &mut String, lines: &[String]) {
     out.push_str("#+end_example\n");
 }
 
+fn write_styled_example(writer: &mut Writer, lines: &[StyledLine]) {
+    writer.out.push_str("#+begin_example\n");
+    for line in lines {
+        writer.out.push_str("  ");
+        let base = writer.out.len();
+        let safe = sanitize_label(&line.text);
+        let lead = safe.len() - safe.trim_start().len();
+        let tail = safe[lead..].trim_start_matches(',');
+        // Quote structural/comma-quoted block text so the renderer removes
+        // exactly our inserted comma and preserves the producer's own bytes.
+        let quoted = tail.starts_with('*') || tail.starts_with("#+");
+        writer.out.push_str(&safe[..lead]);
+        if quoted {
+            writer.out.push(',');
+        }
+        writer.out.push_str(&safe[lead..]);
+        if safe == line.text && validate_appearance(&safe, &line.faces).is_ok() {
+            writer
+                .appearance
+                .extend(line.faces.iter().map(|face| SourceFace {
+                    background: face.background,
+                    start: base + face.start + usize::from(quoted && face.start >= lead),
+                    end: base + face.end + usize::from(quoted && face.end > lead),
+                    face: face.face,
+                }));
+        }
+        writer.out.push('\n');
+    }
+    writer.out.push_str("#+end_example\n");
+}
+
 /// A line Org would read as a heading, keyword, block, drawer or table.
 fn structural(line: &str) -> bool {
     let trimmed = line.trim_start();
@@ -623,6 +672,7 @@ mod tests {
             let mut writer = super::Writer {
                 out: String::new(),
                 literals: Vec::new(),
+                appearance: Vec::new(),
             };
             super::write_text(&mut writer, &file_link(p, s, l).into(), true, false);
             writer.out
@@ -761,5 +811,92 @@ mod tests {
             write_document("#+title: T\n", [node, next], 0, Spacing::Blank).text,
             "#+title: T\n\n* Area\n\nIntro.\n\n| Keys |\n|-\n| q |\n\n** Detail\n\n* Next\n"
         );
+    }
+
+    #[test]
+    fn styled_examples_preserve_canonical_unicode_and_comma_quote_offsets() {
+        use super::{write_blocks, StyledLine};
+        use crate::mode::SourceFace;
+        use crate::tui::faces;
+        let lines = ["⠿界e\u{301}", "  ,* literal", "#+end_example"];
+        let projection = write_blocks(
+            &[OrgBlock::StyledExample(
+                lines
+                    .iter()
+                    .map(|text| StyledLine {
+                        text: (*text).into(),
+                        faces: vec![SourceFace {
+                            background: Some(faces::ORG_BLOCK),
+                            start: 0,
+                            end: text.len(),
+                            face: faces::LINK,
+                        }],
+                    })
+                    .collect(),
+            )],
+            100,
+        );
+        assert_eq!(projection.appearance.len(), lines.len());
+        assert!(projection
+            .appearance
+            .iter()
+            .all(|span| span.background == Some(faces::ORG_BLOCK)));
+        assert_eq!(
+            &projection[projection.appearance[0].start..projection.appearance[0].end],
+            lines[0]
+        );
+        assert_eq!(
+            &projection[projection.appearance[1].start..projection.appearance[1].end],
+            "  ,,* literal"
+        );
+        assert_eq!(
+            &projection[projection.appearance[2].start..projection.appearance[2].end],
+            "#+end_example"
+        );
+        assert!(projection.contains("  ,#+end_example\n"));
+        crate::document::validate_appearance(&projection, &projection.appearance).unwrap();
+    }
+
+    #[test]
+    fn styled_example_discards_faces_when_line_sanitation_or_validation_changes_them() {
+        use super::{write_blocks, StyledLine};
+        use crate::mode::SourceFace;
+        use crate::tui::faces;
+        let projection = write_blocks(
+            &[OrgBlock::StyledExample(vec![
+                StyledLine {
+                    text: "a\tb".into(),
+                    faces: vec![SourceFace {
+                        background: None,
+                        start: 0,
+                        end: 3,
+                        face: faces::LINK,
+                    }],
+                },
+                StyledLine {
+                    text: "é".into(),
+                    faces: vec![SourceFace {
+                        background: None,
+                        start: 0,
+                        end: 1,
+                        face: faces::LINK,
+                    }],
+                },
+                StyledLine {
+                    text: "ok".into(),
+                    faces: vec![SourceFace {
+                        background: None,
+                        start: 0,
+                        end: 2,
+                        face: faces::LINK,
+                    }],
+                },
+            ])],
+            100,
+        );
+        assert!(projection.contains("a b"));
+        assert_eq!(projection.appearance.len(), 1);
+        let face = projection.appearance[0];
+        assert_eq!(&projection[face.start..face.end], "ok");
     }
 }

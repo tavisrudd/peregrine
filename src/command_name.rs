@@ -16,6 +16,11 @@ impl Namespace {
     /// name.
     pub(crate) const SEPARATOR: char = '/';
 
+    /// Borrow static name components without formatting a qualified name.
+    pub(crate) const fn segments(self) -> &'static [&'static str] {
+        self.0
+    }
+
     /// A namespace from its path, root first.
     #[cfg(test)]
     pub(crate) const fn new(path: &'static [&'static str]) -> Self {

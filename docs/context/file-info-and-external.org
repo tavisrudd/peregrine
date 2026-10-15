@@ -337,3 +337,8 @@ control characters, invalid UTF-8 and insertion payloads over 32 KiB before
 any pane mutation. Delivery uses one tmux command queue; concurrent target
 changes after validation are not locked against unrelated clients. These
 operations run outside the viewer and do not change its event loop or workers.
+
+The interactive =--no-fps-wait= diagnostic passes explicit startup state through
+document, source, directory, frontend and standalone picker adapters. It changes
+no saved configuration and reads no event-path environment variable. Ordinary
+frame-rate choices remain 30, 60 and 120; the cycle command reenables 30 FPS.

@@ -25,14 +25,19 @@ use std::{
     time::Instant,
 };
 
+pub(crate) struct DocumentStartup<'a> {
+    pub duplicate: Option<&'a crate::paths::DuplicateId>,
+    pub extra_files: &'a [PathBuf],
+    pub no_fps_wait: bool,
+}
+
 pub(crate) fn run(
     source: &crate::document::Prepared,
     path: &Path,
     target: Option<InitialTarget>,
     source_location: Option<ResolvedSource>,
     zoom: bool,
-    duplicate: Option<&crate::paths::DuplicateId>,
-    extra_files: &[PathBuf],
+    options: DocumentStartup<'_>,
 ) -> io::Result<()> {
     run_interactive(
         source,
@@ -42,14 +47,15 @@ pub(crate) fn run(
         Startup {
             initial_mode_runtime: Some(source.runtime.clone()),
             source_location,
-            duplicate,
-            extra_files,
+            duplicate: options.duplicate,
+            extra_files: options.extra_files,
+            no_fps_wait: options.no_fps_wait,
             ..Startup::default()
         },
     )
 }
 
-pub(crate) fn run_frontend(uri: String) -> io::Result<()> {
+pub(crate) fn run_frontend(uri: String, no_fps_wait: bool) -> io::Result<()> {
     let path = Path::new("*frontend*");
     let empty = OutlineDocument::from_projection(
         crate::mode::placeholder_mode(),
@@ -63,6 +69,7 @@ pub(crate) fn run_frontend(uri: String) -> io::Result<()> {
         false,
         Startup {
             frontend_uri: Some(uri),
+            no_fps_wait,
             ..Startup::default()
         },
     )
@@ -75,7 +82,10 @@ pub(crate) fn take_terminal_input() -> io::Result<()> {
     key_input::use_controlling_terminal()
 }
 
-pub(crate) fn run_directory_launcher(launch: entry_view::EntryLaunch) -> io::Result<()> {
+pub(crate) fn run_directory_launcher(
+    launch: entry_view::EntryLaunch,
+    no_fps_wait: bool,
+) -> io::Result<()> {
     let launcher = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_projection(
         crate::mode::placeholder_mode(),
@@ -89,6 +99,7 @@ pub(crate) fn run_directory_launcher(launch: entry_view::EntryLaunch) -> io::Res
         false,
         Startup {
             entry_launch: Some(launch),
+            no_fps_wait,
             ..Startup::default()
         },
     )
@@ -105,12 +116,14 @@ pub(super) struct Startup<'a> {
     frontend_uri: Option<String>,
     pick: Option<crate::pick::Options>,
     terminal_height: Option<terminal_region::Height>,
+    no_fps_wait: bool,
 }
 
 pub(crate) fn run_pick(
     launch: entry_view::EntryLaunch,
     options: crate::pick::Options,
     terminal_height: Option<terminal_region::Height>,
+    no_fps_wait: bool,
 ) -> io::Result<crate::pick::Outcome> {
     let launch = launch.with_pick_options(&options);
     let path = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
@@ -128,6 +141,7 @@ pub(crate) fn run_pick(
             entry_launch: Some(launch),
             pick: Some(options),
             terminal_height,
+            no_fps_wait,
             ..Startup::default()
         },
     )
@@ -193,6 +207,7 @@ pub(crate) fn run_source(
     target: Option<InitialTarget>,
     zoom: bool,
     extra_files: &[PathBuf],
+    no_fps_wait: bool,
 ) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
@@ -261,6 +276,7 @@ pub(crate) fn run_source(
         Startup {
             initial_source_job: Some(job),
             extra_files,
+            no_fps_wait,
             ..Startup::default()
         },
     )
@@ -331,6 +347,7 @@ pub(super) fn initialize<'a>(
         frontend_uri,
         pick,
         terminal_height,
+        no_fps_wait,
     } = startup;
     // Before the first size query, so a resize from here on is never lost.
     let winch = WinchFlag::register();
@@ -574,6 +591,8 @@ pub(super) fn initialize<'a>(
                 window_wait: None,
                 deferred_command,
                 pending_cursor: None,
+                cursor_publication: super::frame_present::CursorPublicationState::default(),
+                current_cursor_publication: None,
                 burst: input_burst,
                 wheel_ramp,
                 wheel_window,
@@ -597,7 +616,11 @@ pub(super) fn initialize<'a>(
                 canvas: frame,
                 presenter,
                 last_frame,
-                frame_rate: super::frame_rate::FrameRate::startup(config.frame_rate, screen.width),
+                frame_rate: super::frame_rate::FrameRate::startup(
+                    config.frame_rate,
+                    screen.width,
+                    no_fps_wait,
+                ),
                 timer: frame_timer,
                 redraw,
                 ghost: false,

@@ -291,6 +291,7 @@ mod tests {
         let document = OutlineDocument::from_projection(
             &crate::mode::ORG_MODE,
             Projection {
+                appearance: Vec::new(),
                 text: Cow::Borrowed(&text),
                 literals: Literals::default(),
                 origins: Some(
@@ -375,6 +376,7 @@ mod tests {
         let content = crate::mode::runtime::Content {
             resource: app.buffer.resource().clone(),
             projection: crate::document::Projection {
+                appearance: Vec::new(),
                 text: Cow::Owned("* New derived result\nnew value\n".into()),
                 literals: Literals::default(),
                 origins: Some(crate::document::origins::Origins::default()),

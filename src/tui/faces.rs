@@ -330,18 +330,36 @@ faces! {
     LINE_TRUNCATION_GUTTER "line-truncation-gutter" = bg(39, 65, 80);
     /// The ellipsis when source text is hidden to the right.
     LINE_TRUNCATION_INDICATOR "line-truncation-indicator" = fg(92, 165, 206);
-    /// Latency chart ink at or below 1 ms.
-    LATENCY_FAST "latency-fast" = fg(123, 194, 117);
-    /// Latency chart ink above 1 ms through 8.33 ms.
-    LATENCY_RESPONSIVE "latency-responsive" = fg(86, 190, 205);
-    /// Latency chart ink above 8.33 ms through 16.67 ms.
-    LATENCY_MODERATE "latency-moderate" = fg(224, 192, 104);
-    /// Latency chart ink above 16.67 ms through 33.33 ms.
-    LATENCY_SLOW "latency-slow" = fg(235, 151, 83);
-    /// Latency chart ink above 33.33 ms.
-    LATENCY_VERY_SLOW "latency-very-slow" = fg(229, 105, 115);
-    /// Latency chart percentile contours and frame reference guides.
-    LATENCY_GUIDE "latency-guide" = fg(105, 145, 155);
+    /// Keyboard events.
+    STATS_KEY "stats-key" = fg(109, 190, 119);
+    /// Mouse button and motion events.
+    STATS_MOUSE "stats-mouse" = fg(220, 139, 197);
+    /// Mouse wheel events.
+    STATS_WHEEL "stats-wheel" = fg(90, 195, 210);
+    /// Terminal resize events.
+    STATS_RESIZE "stats-resize" = fg(239, 166, 92);
+    /// Terminal focus events.
+    STATS_FOCUS "stats-focus" = fg(170, 148, 222);
+    /// Paste events.
+    STATS_PASTE "stats-paste" = fg(181, 202, 115);
+    /// Timer events.
+    STATS_TIMER "stats-timer" = fg(145, 154, 165);
+    /// File change events.
+    STATS_FILE "stats-file" = fg(231, 196, 100);
+    /// Socket and controller events.
+    STATS_SOCKET "stats-socket" = fg(100, 159, 226);
+    /// Worker completion events.
+    STATS_WORKER "stats-worker" = fg(225, 117, 124);
+    /// Equal dominant event types in one aggregated chart cell.
+    STATS_MIXED "stats-mixed" = fg(220, 220, 220);
+    /// Statistics labels and frame reference guides.
+    STATS_GUIDE "stats-guide" = fg(105, 145, 155);
+    /// The rolling p50 latency band background.
+    STATS_P50 "stats-p50" = bg(0, 12, 0);
+    /// The rolling p75 latency band background.
+    STATS_P75 "stats-p75" = bg(0, 8, 0);
+    /// The rolling p95 latency band background.
+    STATS_P95 "stats-p95" = bg(0, 4, 0);
     /// The title in a document header.
     DOCUMENT_HEADER_TITLE "document-header-title" = fg(197, 123, 219).bold();
     /// The file name in a document header.

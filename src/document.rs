@@ -9,7 +9,7 @@
 pub(crate) mod origins;
 pub(crate) mod structure;
 
-use crate::mode::{Document, MajorMode};
+use crate::mode::{Document, MajorMode, SourceFace};
 use crate::org_scan::StartupVisibility;
 use crate::render::StableHashMap;
 use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
@@ -196,6 +196,7 @@ pub(crate) struct Projection<'a> {
     pub(crate) text: Cow<'a, str>,
     pub(crate) literals: Literals,
     pub(crate) origins: Option<origins::Origins>,
+    pub(crate) appearance: Vec<SourceFace>,
 }
 
 impl<'a> Projection<'a> {
@@ -205,6 +206,7 @@ impl<'a> Projection<'a> {
             text,
             literals: Literals::default(),
             origins: None,
+            appearance: Vec::new(),
         }
     }
 
@@ -230,8 +232,25 @@ impl Projection<'static> {
             text: Cow::Owned(text),
             literals: Literals::new(spans),
             origins: None,
+            appearance: Vec::new(),
         }
     }
+}
+
+pub(crate) fn validate_appearance(text: &str, spans: &[SourceFace]) -> Result<(), String> {
+    let mut previous = 0;
+    for span in spans {
+        if span.start < previous
+            || span.start >= span.end
+            || span.end > text.len()
+            || !text.is_char_boundary(span.start)
+            || !text.is_char_boundary(span.end)
+        {
+            return Err("Appearance annotations must be ordered, disjoint UTF-8 ranges".into());
+        }
+        previous = span.end;
+    }
+    Ok(())
 }
 
 /// Immutable coordinates in mode-prepared text, shared by its window views.
@@ -267,6 +286,7 @@ struct PreparedDocument {
     /// The canonical text's TODO keywords, which every section reads.
     todo: std::sync::OnceLock<Arc<crate::render::TodoKeywords>>,
     diagnostics: crate::mode::runtime::Diagnostics,
+    appearance: Vec<SourceFace>,
     origins: origins::Origins,
     facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
     text: crate::resource::SharedText,
@@ -489,6 +509,7 @@ impl OutlineDocument {
             text,
             literals,
             origins,
+            appearance,
         } = projection;
         // Provider transformation is distinct from the viewer's common safety
         // projection. An identity provider may still contain raw controls.
@@ -499,7 +520,7 @@ impl OutlineDocument {
             return Err("Transformed mode content requires explicit source origins".into());
         }
         let sanitized = ov_text::sanitize_text(Cow::Borrowed(text.as_ref()));
-        if origins.is_some() && sanitized != text {
+        if (origins.is_some() || !appearance.is_empty()) && sanitized != text {
             return Err("Source mappings require sanitized prepared text".into());
         }
         // A clean owned projection can transfer its allocation directly.
@@ -513,7 +534,16 @@ impl OutlineDocument {
             None => origins::Origins::identity(&text, path, resource.clone()),
         };
         origins.validate(&text)?;
-        let document = Self::build(mode, resource, text, literals, origins, diagnostics);
+        validate_appearance(&text, &appearance)?;
+        let document = Self::build(
+            mode,
+            resource,
+            text,
+            literals,
+            origins,
+            diagnostics,
+            appearance,
+        );
         if structure {
             document.prepare_structure()
         } else {
@@ -676,13 +706,16 @@ impl OutlineDocument {
             text,
             literals,
             origins,
+            appearance,
         } = projection;
         let mut resource = crate::resource::ResourceData::new(text.into_owned().into_bytes(), None);
         Arc::get_mut(&mut resource)
             .expect("new generated resource")
             .navigation = navigation;
         let raw = resource.text().expect("projection is UTF-8");
-        if origins.is_some() && ov_text::sanitize_text(Cow::Borrowed(raw)) != raw {
+        if (origins.is_some() || !appearance.is_empty())
+            && ov_text::sanitize_text(Cow::Borrowed(raw)) != raw
+        {
             return Err("Source mappings require sanitized prepared text".into());
         }
         let text = crate::resource::SharedText::prepared(
@@ -691,7 +724,17 @@ impl OutlineDocument {
         );
         let origins = origins.unwrap_or_default();
         origins.validate(&text)?;
-        Self::build(mode, resource, text, literals, origins, Default::default()).prepare_structure()
+        validate_appearance(&text, &appearance)?;
+        Self::build(
+            mode,
+            resource,
+            text,
+            literals,
+            origins,
+            Default::default(),
+            appearance,
+        )
+        .prepare_structure()
     }
 
     pub(crate) fn from_content(
@@ -712,6 +755,7 @@ impl OutlineDocument {
             None => return Err("Transformed mode content requires explicit source origins".into()),
         };
         origins.validate(&text)?;
+        validate_appearance(&text, &content.projection.appearance)?;
         Self::build(
             mode,
             content.resource.clone(),
@@ -719,6 +763,7 @@ impl OutlineDocument {
             content.projection.literals.clone(),
             origins,
             content.diagnostics.clone(),
+            content.projection.appearance.clone(),
         )
         .prepare_structure()
     }
@@ -751,7 +796,15 @@ impl OutlineDocument {
         literals: Literals,
     ) -> Self {
         let origins = origins::Origins::default();
-        Self::build(mode, resource, text, literals, origins, Default::default())
+        Self::build(
+            mode,
+            resource,
+            text,
+            literals,
+            origins,
+            Default::default(),
+            Vec::new(),
+        )
     }
     fn build(
         mode: &'static MajorMode,
@@ -760,6 +813,7 @@ impl OutlineDocument {
         literals: Literals,
         origins: origins::Origins,
         diagnostics: crate::mode::runtime::Diagnostics,
+        appearance: Vec<SourceFace>,
     ) -> Self {
         let facts = Arc::new(std::sync::OnceLock::new());
         let prepared = Arc::new(PreparedDocument {
@@ -767,6 +821,7 @@ impl OutlineDocument {
             structure: std::sync::OnceLock::new(),
             todo: std::sync::OnceLock::new(),
             diagnostics,
+            appearance,
             origins,
             facts: facts.clone(),
             text: text.clone(),
@@ -804,6 +859,11 @@ impl OutlineDocument {
     /// The major mode that prepared the text.
     pub(crate) fn mode(&self) -> &'static MajorMode {
         self.mode
+    }
+
+    /// Canonical byte annotations shared by every section of this preparation.
+    pub(crate) fn appearance(&self) -> &[SourceFace] {
+        &self.prepared.appearance
     }
 
     /// The spans of the text that show as typed.
@@ -883,6 +943,7 @@ impl Document for MarkdownDocument {
     ) -> Projection<'a> {
         let (text, literals) = markdown_projection(source, path, escapes);
         Projection {
+            appearance: Vec::new(),
             text: Cow::Owned(text),
             literals: Literals::new(literals),
             origins: None,
@@ -2118,6 +2179,7 @@ mod tests {
         let document = super::OutlineDocument::from_projection(
             &crate::mode::ORG_MODE,
             super::Projection {
+                appearance: Vec::new(),
                 text: Cow::Borrowed(&text),
                 literals: Default::default(),
                 origins: Some(origins),
@@ -2416,6 +2478,7 @@ mod tests {
             &crate::mode::HELP_MODE,
             crate::mode::GeneratedContent {
                 projection: super::Projection {
+                    appearance: Vec::new(),
                     text: std::borrow::Cow::Borrowed(text),
                     literals: Default::default(),
                     origins: Some(
@@ -2539,6 +2602,7 @@ mod tests {
         let document = OutlineDocument::from_projection(
             &crate::mode::ORG_MODE,
             Projection {
+                appearance: Vec::new(),
                 text: std::borrow::Cow::Borrowed("ab"),
                 literals: Literals::default(),
                 origins: Some(origins),
@@ -3257,6 +3321,7 @@ mod preparation_diagnostic_tests {
         let content = crate::mode::runtime::Content {
             resource: resource.clone(),
             projection: Projection {
+                appearance: Vec::new(),
                 text: Cow::Owned(resource.text().unwrap().to_owned()),
                 literals: Literals::default(),
                 origins: None,
@@ -3277,5 +3342,79 @@ mod preparation_diagnostic_tests {
         assert!(document.whole().claim_diagnostics().is_none());
         assert!(content.diagnostics.claim().is_none());
         assert_eq!(document.diagnostics().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod foreground_tests {
+    use super::*;
+    use crate::tui::faces;
+
+    #[test]
+    fn foreground_admission_rejects_invalid_and_unsanitized_coordinates() {
+        for spans in [
+            vec![SourceFace {
+                background: None,
+                start: 0,
+                end: 1,
+                face: faces::LINK,
+            }],
+            vec![SourceFace {
+                background: None,
+                start: 0,
+                end: 4,
+                face: faces::LINK,
+            }],
+            vec![SourceFace {
+                background: None,
+                start: 2,
+                end: 2,
+                face: faces::LINK,
+            }],
+            vec![
+                SourceFace {
+                    background: None,
+                    start: 0,
+                    end: 2,
+                    face: faces::LINK,
+                },
+                SourceFace {
+                    background: None,
+                    start: 0,
+                    end: 2,
+                    face: faces::LINK,
+                },
+            ],
+        ] {
+            let mut projection = Projection::generated("éx".into(), Vec::new());
+            projection.appearance = spans;
+            assert!(OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection).is_err());
+        }
+        let mut unsafe_text = Projection::generated("a\x1b[31mb".into(), Vec::new());
+        unsafe_text.appearance.push(SourceFace {
+            background: None,
+            start: 0,
+            end: 1,
+            face: faces::LINK,
+        });
+        assert!(OutlineDocument::from_projection(&crate::mode::ORG_MODE, unsafe_text).is_err());
+    }
+
+    #[test]
+    fn sections_share_canonical_appearance_with_the_prepared_revision() {
+        let mut projection = Projection::generated("prefix\néx\n".into(), Vec::new());
+        projection.appearance.push(SourceFace {
+            background: None,
+            start: 7,
+            end: 9,
+            face: faces::LINK,
+        });
+        let document =
+            OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection).unwrap();
+        let section = document.section(7..document.len());
+        assert_eq!(&*section, "éx\n");
+        assert!(section.revision() == document.revision());
+        assert!(std::ptr::eq(section.appearance(), document.appearance()));
+        assert_eq!(section.appearance()[0].start, 7);
     }
 }

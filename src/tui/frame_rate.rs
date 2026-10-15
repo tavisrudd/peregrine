@@ -7,6 +7,8 @@ pub(super) enum FrameRate {
     #[default]
     Fps60,
     Fps120,
+    /// Explicit CLI diagnostic override; configuration never produces this.
+    Unpaced,
 }
 
 impl FrameRate {
@@ -21,7 +23,10 @@ impl FrameRate {
 
     /// Resolve the startup default once from the whole terminal, never a pane.
     /// Explicit configuration and later interactive choices retain precedence.
-    pub(super) fn startup(configured: Option<Self>, columns: usize) -> Self {
+    pub(super) fn startup(configured: Option<Self>, columns: usize, no_fps_wait: bool) -> Self {
+        if no_fps_wait {
+            return Self::Unpaced;
+        }
         configured.unwrap_or(if columns <= 60 {
             Self::Fps30
         } else {
@@ -34,6 +39,7 @@ impl FrameRate {
             Self::Fps30 => Self::Fps60,
             Self::Fps60 => Self::Fps120,
             Self::Fps120 => Self::Fps30,
+            Self::Unpaced => Self::Fps30,
         }
     }
 
@@ -42,17 +48,24 @@ impl FrameRate {
             Self::Fps30 => 30,
             Self::Fps60 => 60,
             Self::Fps120 => 120,
+            Self::Unpaced => 0,
         }
     }
 
     pub(super) fn interval(self) -> Duration {
+        if self == Self::Unpaced {
+            return Duration::ZERO;
+        }
         Duration::from_nanos(1_000_000_000u64.div_ceil(self.fps()))
     }
 }
 
 impl fmt::Display for FrameRate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} fps", self.fps())
+        match self {
+            Self::Unpaced => f.write_str("unlimited (no FPS wait)"),
+            _ => write!(f, "{} fps", self.fps()),
+        }
     }
 }
 
@@ -74,16 +87,30 @@ mod tests {
     #[test]
     fn startup_uses_phone_default_unless_configured() {
         for width in [0, 1, 54, 60] {
-            assert_eq!(FrameRate::startup(None, width), FrameRate::Fps30);
+            assert_eq!(FrameRate::startup(None, width, false), FrameRate::Fps30);
         }
         for width in [61, 100, 157] {
-            assert_eq!(FrameRate::startup(None, width), FrameRate::Fps60);
+            assert_eq!(FrameRate::startup(None, width, false), FrameRate::Fps60);
         }
         for width in [54, 100] {
             for rate in [FrameRate::Fps30, FrameRate::Fps60, FrameRate::Fps120] {
-                assert_eq!(FrameRate::startup(Some(rate), width), rate);
+                assert_eq!(FrameRate::startup(Some(rate), width, false), rate);
             }
         }
+    }
+
+    #[test]
+    fn explicit_no_wait_overrides_startup_defaults_and_cycle_restores_pacing() {
+        for width in [54, 100] {
+            for configured in [None, Some(FrameRate::Fps30), Some(FrameRate::Fps120)] {
+                let rate = FrameRate::startup(configured, width, true);
+                assert_eq!(rate, FrameRate::Unpaced);
+                assert_eq!(rate.interval(), Duration::ZERO);
+                assert_eq!(rate.to_string(), "unlimited (no FPS wait)");
+                assert_eq!(rate.cycle(), FrameRate::Fps30);
+            }
+        }
+        assert!(FrameRate::from_fps(0).is_none());
     }
 
     #[test]

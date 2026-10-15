@@ -561,12 +561,19 @@ retain their worker ownership. Literal property drawers remain inert, and absent
 bases or absolute/home-relative links retain their existing target behavior.
 
 * Current implementation and debt
-- Optional mode =RowAppearance= supplies foreground spans over final plain
-  rendered rows. =RenderOutput= retains these typed character ranges separately
-  from text, source correspondence and link authority. Cold document layout
-  prepares them after row indexing; indexing invalidates previous spans.
-  Ordinary modes have no appearance provider and retain an empty cache.
-  The custom statistics mode uses this capability for latency bands and bars.
+- Generated =Projection.appearance= may carry typed =SourceFace= foreground and optional background spans
+  in final prepared-text byte coordinates. Admission validates ordered disjoint
+  UTF-8 ranges and rejects annotated text changed by sanitation. The canonical
+  =PreparedDocument= owns these immutable annotations; sections and windows share
+  its revision rather than retaining live statistics or row-number identities.
+  =OrgBlock::StyledExample= translates safe line-local annotations through its
+  indentation and comma quoting; sanitation changes discard that line's faces.
+  Cold document layout maps annotations only through existing copied output runs
+  after final row indexing. =RenderOutput= retains separate character spans for
+  painting; text, source correspondence, links and synthetic chrome do not change.
+  Reindexing invalidates that cache, and empty annotations add no row scan or
+  allocation. Temporary large-document =ViewportPreview= rows do not yet carry
+  these annotations; the bounded statistics buffer uses final document rows.
 - =RenderOutput::position_at_plain_byte_with_affinity= resolves a displayed UTF-8
   boundary through current producer correspondence. Forward isearch requests
   after affinity at the selected match end; reverse search requests before

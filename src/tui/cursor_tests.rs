@@ -87,7 +87,7 @@ fn step_in_window(
     command: CursorCommand,
 ) -> CursorState {
     match super::cursor_motion::move_cursor_in_window(
-        &canvas.positions,
+        &canvas.positions.keyboard(),
         witness,
         &state,
         command,
@@ -539,7 +539,7 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
                 goal_column: None,
             });
             let outcome = move_cursor_in_window(
-                &canvas.positions,
+                &canvas.positions.keyboard(),
                 &witness,
                 &state,
                 command,

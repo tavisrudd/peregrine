@@ -1384,6 +1384,24 @@ impl Navigation {
         {
             return false;
         }
+        // The refreshed view and its retained whole source must name one
+        // immutable revision. Otherwise bury/return mistakes the new view for
+        // a partial projection of the previous generated snapshot.
+        let source = self.app.buffer.prepared_document().clone();
+        if let Some(runtime) = self
+            .displayed_identity
+            .as_ref()
+            .and_then(ProviderIdentity::runtime)
+        {
+            self.store
+                .admit_resource(runtime, source.resource().clone())
+                .expect("shown generated runtime remains available");
+        }
+        self.stage_rx = None;
+        self.partial_zoom = false;
+        self.fold_return = None;
+        self.switched_source = Some(source);
+        self.rebind_attached_windows();
         self.generated_at.insert(self.current_path.clone(), version);
         true
     }
@@ -7594,6 +7612,42 @@ mod tests {
         assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
         step(&mut nav, true);
         assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn refreshed_generated_snapshot_returns_without_reopening_a_file() {
+        let files = Files::new("generated-refresh-return");
+        let mut nav = navigation_at(&files.a);
+        let path = Path::new(crate::mode::LOG_PATH);
+        let mut log = MessageLog::default();
+        log.push("first".to_owned());
+        nav.open_generated(path, &SessionData::with_log(&log), WIDTH, HEIGHT);
+        let original = nav.app.buffer.prepared_document().revision();
+        log.push("a second entry changes the generated snapshot length".to_owned());
+        assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+        let refreshed = nav.app.buffer.prepared_document().clone();
+        assert_ne!(original, refreshed.revision());
+        assert_eq!(
+            nav.switched_source.as_ref().unwrap().revision(),
+            refreshed.revision()
+        );
+        assert!(Arc::ptr_eq(
+            &nav.resource_snapshot().unwrap().0,
+            refreshed.resource()
+        ));
+        let state = document_state(&nav.app);
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, path);
+        assert_eq!(
+            nav.app.buffer.prepared_document().revision(),
+            refreshed.revision()
+        );
+        assert_eq!(document_state(&nav.app), state);
+        assert!(Arc::ptr_eq(
+            &nav.resource_snapshot().unwrap().0,
+            refreshed.resource()
+        ));
     }
 
     #[test]

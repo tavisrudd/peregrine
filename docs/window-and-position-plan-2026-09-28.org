@@ -129,9 +129,12 @@ Zoom is per window, including when two windows display the same buffer.
   identities, parents, events, attributes, statuses and links even with a custom
   harness. Ring capacities are configurable, and disk export is explicit.
   Use the asg daemon statistics ordinal time series as the visual reference.
-  The user explicitly authorizes a custom statistics mode for immediate
-  fast-to-slow latency colors, using the shared canvas and named faces.
-  [[file:../notes/C579/index.org][Interaction telemetry]] records the implementation.
+  The user explicitly authorizes a custom statistics mode using the shared
+  canvas and named faces. Colors identify event types, height shows latency,
+  and percentile bands use backgrounds. Slow interaction details appear at the
+  bottom, with explicit retained-evidence limits.
+  [[file:../notes/C579/index.org][Interaction telemetry]] and
+  [[file:../notes/C581/index.org][correlated explanations]] record the implementation.
   Extension and Wasm APIs precede the later scripted-event and introspection API.
 - <<decision-paging-defaults>> User direction, 2026-10-13: remove C-v and M-v
   from default window and minibuffer bindings. PageDown and PageUp remain the
@@ -793,6 +796,11 @@ Zoom is per window, including when two windows display the same buffer.
   still requests its preview and cancels the one before, so the landed
   selection's load starts at its own key and publishes when its rows are
   styled and the selected frame interval admits it.
+  User direction, 2026-10-14: =--no-fps-wait= is an explicit CLI diagnostic
+  override, with no saved configuration value. It disables FPS waiting while
+  preserving demand-driven rendering and independent timer deadlines. Cycling
+  reenables 30 FPS. Completed preview state has no separate rate limiter; the
+  frame polls eligible owner results after its rate wait before composition.
 - <<decision-survey-writes>> ov stays a viewer, with one exception: survey
   mode writes answers back to the file being surveyed (user request
   2026-10-05, card C360). The user answers yes, no or other on Org list

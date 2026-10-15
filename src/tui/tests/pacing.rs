@@ -12,35 +12,35 @@ use std::{
 fn position_flash_requires_movement_within_buffer_away_from_link_pulse() {
     let path = Path::new("sample.org");
     let mut app = App::new("* Heading\nBody\n", path, 80, 24);
-    assert!(!crate::tui::should_show_position_notice(
+    assert!(!crate::tui::position_notice::should_show_position_notice(
         None, &app, 1, false
     ));
-    assert!(!crate::tui::should_show_position_notice(
+    assert!(!crate::tui::position_notice::should_show_position_notice(
         Some(Path::new("other.org")),
         &app,
         1,
         false
     ));
-    assert!(crate::tui::should_show_position_notice(
+    assert!(crate::tui::position_notice::should_show_position_notice(
         Some(path),
         &app,
         1,
         false
     ));
     app.link_flash = Some(LinkPulse::new(1, String::new()));
-    assert!(!crate::tui::should_show_position_notice(
+    assert!(!crate::tui::position_notice::should_show_position_notice(
         Some(path),
         &app,
         1,
         false
     ));
-    assert!(crate::tui::should_show_position_notice(
+    assert!(crate::tui::position_notice::should_show_position_notice(
         Some(path),
         &app,
         2,
         false
     ));
-    assert!(!crate::tui::should_show_position_notice(
+    assert!(!crate::tui::position_notice::should_show_position_notice(
         Some(path),
         &app,
         2,

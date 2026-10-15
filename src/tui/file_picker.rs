@@ -3793,83 +3793,64 @@ mod tests {
     }
 
     #[test]
-    fn previews_are_published_at_most_once_a_frame() {
+    fn loaded_preview_adoption_does_not_wait_for_a_second_frame_clock() {
         let unique = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = std::env::temp_dir().join(format!("ov-preview-pace-{unique}"));
+        let root = std::env::temp_dir().join(format!("ov-preview-adoption-{unique}"));
         fs::create_dir_all(&root).unwrap();
         let origin = root.join("origin.org");
         fs::write(&origin, "* Origin\n").unwrap();
-        let files = notes(&root, 30, 1);
+        let files = notes(&root, 4, 1);
         let mut picker = FilePicker::marked_buffers(&origin, &files, test_origin());
         let mut nav = window(&origin, 24);
-        let interval = crate::tui::frame_rate::FrameRate::default().interval();
-        // Small files load in well under a frame; move on each time one is
-        // shown, and record when the window changed.
-        let mut published = Vec::new();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        // The frame's output clock is tested by frame pacing. Lending an
+        // interval to nested preparation must not gate state adoption too.
+        picker
+            .preview
+            .set_frame_interval(std::time::Duration::from_secs(10));
         for _ in 0..files.len() {
+            let expected = picker.selected_path().unwrap().to_owned();
             picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
-            while picker.preview.waiting() {
-                if picker.preview.poll(&mut nav).is_some() {
-                    published.push(std::time::Instant::now());
-                }
-                assert!(std::time::Instant::now() < deadline);
-                std::thread::sleep(std::time::Duration::from_micros(200));
-            }
+            picker.preview.wait_loaded();
+            assert!(picker.preview.poll(&mut nav).is_some());
+            assert!(!picker.preview.waiting());
+            assert_eq!(nav.app.buffer.path(), expected);
             picker.step(1, false);
-        }
-        assert!(published.len() > 5, "{published:?}");
-        for pair in published.windows(2) {
-            assert!(
-                pair[1] - pair[0] >= interval,
-                "two previews {:?} apart",
-                pair[1] - pair[0]
-            );
         }
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
-    fn a_fast_run_keeps_the_selected_preview_frame_interval() {
+    fn ready_previews_adopt_during_scroll_runs_at_phone_and_desktop_widths() {
         use crate::tui::input_pace::Motion;
         let unique = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = std::env::temp_dir().join(format!("ov-preview-fast-{unique}"));
+        let root = std::env::temp_dir().join(format!("ov-preview-scroll-adoption-{unique}"));
         fs::create_dir_all(&root).unwrap();
         let origin = root.join("origin.org");
         fs::write(&origin, "* Origin\n").unwrap();
-        let files = notes(&root, 30, 1);
-        let mut picker = FilePicker::marked_buffers(&origin, &files, test_origin());
-        let mut nav = window(&origin, 24);
-        // Every move is a scroll motion close to the one before, as a held
-        // key records them, so the whole run is fast.
-        let mut published = Vec::new();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        for _ in 0..files.len() {
-            nav.pace.motion(Motion::Line(1), std::time::Instant::now());
-            picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
-            while picker.preview.waiting() {
+        let files = notes(&root, 4, 1);
+        for width in [54, 100] {
+            let mut picker = FilePicker::marked_buffers(&origin, &files, test_origin());
+            let mut nav = window(&origin, 24);
+            nav.window_mut().fit(width, 24);
+            picker
+                .preview
+                .set_frame_interval(std::time::Duration::from_secs(10));
+            for _ in 0..files.len() {
                 nav.pace.motion(Motion::Line(1), std::time::Instant::now());
-                if picker.preview.poll(&mut nav).is_some() {
-                    published.push(std::time::Instant::now());
-                }
-                assert!(std::time::Instant::now() < deadline);
-                std::thread::sleep(std::time::Duration::from_micros(200));
+                let expected = picker.selected_path().unwrap().to_owned();
+                picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
+                picker.preview.wait_loaded();
+                assert!(picker.preview.poll(&mut nav).is_some());
+                assert!(!picker.preview.waiting());
+                assert_eq!(nav.app.buffer.path(), expected);
+                picker.step(1, false);
             }
-            picker.step(1, false);
-        }
-        assert!(published.len() > 5, "{published:?}");
-        for pair in published.windows(2) {
-            assert!(
-                pair[1] - pair[0] >= crate::tui::frame_rate::FrameRate::default().interval(),
-                "two previews {:?} apart during a fast run",
-                pair[1] - pair[0]
-            );
         }
         fs::remove_dir_all(root).unwrap();
     }

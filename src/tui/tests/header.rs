@@ -217,6 +217,7 @@ fn header_target_offsets_resolve_copied_member_and_historical_origins() {
         let document = crate::document::OutlineDocument::from_projection(
             &crate::mode::ORG_MODE,
             crate::document::Projection {
+                appearance: Vec::new(),
                 text: std::borrow::Cow::Borrowed(&text),
                 literals: Default::default(),
                 origins: Some(

@@ -1,0 +1,224 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C581
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   User request: latency charts show where interactions are slow, but not why or what caused them.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a13d8d-0507-776b-aa5e-d84bac54c535
+:ADDED: [2026-10-14 Wed 20:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-14 Wed 20:19]
+  Note: User requests event-type colors and explanations of slow interactions.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → WAITING [2026-10-14 Wed 22:55]
+  Note: Pre-commit preview deployed; interactive feedback and final closeout remain while requested latency work moves to C582.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C581 — Explain slow interactions with correlated task and phase details
+#+date: 2026-10-14
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a13d8d-0507-776b-aa5e-d84a92619689
+:ADDED: [2026-10-14 Wed 20:13]
+:END:
+
+The user wants the charts to explain what was slow and why. They clarified
+that colors identify event types, while the vertical latency axis shows speed.
+The initial latency-colored presentation on [[file:../C579/index.org][the telemetry card]] does not meet
+that meaning. The frozen sample currently drops event identity, and traces do
+not retain resolved command names or worker labels.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a13d8d-0507-776b-aa5e-d84903a54c95
+:ADDED: [2026-10-14 Wed 20:13]
+:END:
+
+Allowed paths: generic generated foreground annotations and their serializer,
+canonical prepared documents and cold row-face mapping; statistics plot and
+collector reporting; bounded static command and worker trace attributes;
+generated snapshot refresh and return consistency; generic staged keyboard
+projection and cursor-frame composition; focused tests, observer scripts,
+and affected context/user documentation.
+
+Finish in one coherent batch with two bounded components: event-type colors
+and the typed appearance bridge, plus correlated slow-interaction explanations.
+The user also authorized fixing the terminal audit findings and repeating the
+workload, including a =--no-fps-wait= diagnostic CLI override. Preserve ordinary
+30/60/120 rate choices, cursor publication and default first-response visibility;
+repair the audited lifecycle attribution and result-adoption boundaries.
+
+Gate: categorical colors and legend identify origins; mixed Braille cells
+never imply a unique event. Recent samples retain event IDs. Slow presented
+interactions expose recorded command/task and clipped phase intervals, with
+overlap and incomplete-retention limits explicit. Capture and warmed drawing
+allocate nothing. Formatting, sorting and correlation run on the background
+collector during explicit frozen capture. Verify desktop and phone UI, normal
+workspace checks, independent ownership review and retained overhead.
+
+* TODO Event-type colors
+:PROPERTIES:
+:ID: org:01a13d8d-0507-776b-aa5e-d8488b9068ed
+:ADDED: [2026-10-14 Wed 20:13]
+:END:
+
+Preserve origin counts in each Braille cell and select the dominant type,
+with a neutral mixed face for ties. Use faint green background shades for rolling p50/p75/p95, matching asg.
+Keep the aggregate distribution bars neutral and label the fixed frame guide
+as 60fps rather than a rounded latency row value. The legend lists observed origins. Immutable typed source-byte
+foreground spans belong to the frozen generated projection and its canonical
+prepared revision. Cold layout maps copied producer correspondence into the
+existing row-face cache; paint resolves named faces without interpreting text.
+No raw ANSI, hidden tags, live-statistics lookup or duplicated painter.
+
+* TODO Slow interaction details
+:PROPERTIES:
+:ID: org:01a13d92-98ac-71fd-9e02-e0a8a34cddbd
+:ADDED: [2026-10-14 Wed 20:19]
+:END:
+
+Retain EventId with recent samples and capture static command identity parts
+and worker labels without formatting or allocation. Rank retained presented
+interactions by completed-result latency and expose event/ordinal, origin,
+command/task, milestones and phase intervals in the frozen statistics buffer.
+
+Treat frame phases as shared elapsed intervals and worker spans as overlapping
+correlated work. Clip to the root interval, do not sum thread durations as CPU
+time or infer a critical path, and show unknown/uncovered time and retention
+loss. This is an observation report, not proof of a particular implementation
+cause. Event scripting and extension APIs remain subsequent work.
+
+Current state: the user requests an uncommitted deployment for interactive
+feedback. Workspace tests, strict Clippy, formatting and desktop/phone terminal
+checks pass, including actual event foregrounds and percentile backgrounds,
+frozen refresh, the bottom slow-span heading and explicit correlated dumps.
+Opened private-terminal screenshots verify the bands and ranked span report.
+The complete warmed chart draw and annotation mapper allocate nothing.
+
+The preview uses a separate =org-view-preview= Nix profile entry at priority 3;
+the committed-main entry remains at priority 4. Its build identity is
+=6a9ea325-c581-cursor-fairness-preview= and is explicitly dirty. Remove the preview entry when
+returning to a verified committed deployment, or it will continue to shadow main.
+The preview was deployed before committing for the user's test. The retained control is clean
+6a9ea325a9c3; the new retained overhead comparison and final closeout remain.
+
+Command identity is one atomic typed record with static namespace, mode and
+short name. This prevents partial trace eviction from inventing a name out of
+multiple dispatches. Worker tasks retain static labels. Record size remains
+96 bytes; event handling still uses bounded nonblocking capture. Recent sample
+IDs correlate independently of collector completion order. Shared phase spans
+and worker overlaps are reported as retained elapsed intervals, with missing
+coverage explicit rather than inferred from a later live window.
+
+The preview exposed a generated-buffer return defect: refresh replaced the view
+while navigation retained the previous whole source and registry resource. A
+later return treated the mismatched revisions as partial file contents. Generic
+refresh now adopts one prepared revision across these owners, cancels obsolete
+staging and rebinds attached windows. Regression coverage checks retained state
+and resource identity, plus directory cancellation from refreshed statistics at
+desktop and phone widths.
+
+Preview reports also expose explanation limits still to address: worker wake
+records can lack their originating task identity, timer records lack a timer
+reason, and recent latency samples can outlive all correlated trace records.
+A directory-search sample retained three presentation flushes and two frame
+intervals despite a sub-millisecond query. Flush milestones alone do not prove
+changed cells; the precise readiness dependency needs attribution before
+claiming an avoidable extra redraw or pacing interval.
+
+The dedicated terminal audit is recorded in
+[[file:report--interaction-audit.org][Interaction telemetry audit]]. It identifies post-flush Write inflation,
+completion extended by later events, serial preview frames, attribution gaps
+and incompatible recent-sample versus trace retention horizons.
+
+The user authorized fixing and repeating the terminal audit. The bounded fix
+batch covers post-flush phase closure and presentation evidence, explicit
+supersession of pending notification cohorts by newer user interactions,
+post-rate-wait adoption of completed preview work, accurate preview task
+barriers, burst command and timer identity, and reporting the shorter retained
+evidence horizon separately from recent samples. The user has now authorized committing the reviewed changes after the pending
+preview checks. Earlier precommit-only requests no longer prevent commit closeout.
+
+The predicted latency improvement is one publication interval for ready preview
+results that currently miss a slot: about 16.7 ms at 60 FPS or 8.3 ms at 120 FPS.
+A bounded nonblocking owner poll replaces that wait; it must not start work on
+the UI thread or allocate on the warmed presentation path. Additional capture
+uses fixed-size records and static metadata, with no event-path formatting.
+The retained clean control from before this coherent card remains the
+performance comparison arm.
+
+** TODO Viewport-edge cursor publication
+:PROPERTIES:
+:ID: org:01a13dff-3954-74dc-bd5b-2ccce1da9cca
+:ADDED: [2026-10-14 Wed 22:18]
+:END:
+
+The no-FPS-wait rerun reveals a real cursor presentation defect in addition to
+the reporting faults. At the bottom edge, next-line first presents the newly
+scrolled rows, then replays against their accepted cells and presents point and
+the marker separately. A phone sample's flush at 24.31 ms and completion near
+58.56 ms are consistent with two genuine frame-rate waits, not 58 ms of CPU.
+The corrected observer now uses a document longer than the viewport and primes
+point at its edge. One Down key fails its maximum-one-changed-update assertion
+with a viewport frame followed by a marker/cursor frame.
+
+Fix through a distinct producer-proved staged keyboard projection: compose,
+resume the same validated continuation, recompose final state, then write once.
+Do not mark draft cells accepted or grant them pointer authority. Preserve
+owner, snapshot, fold, scope and anchor checks and yield when asynchronous work
+is still needed. Verify isolated edge keys at phone and desktop widths in Org,
+Markdown and source, with and without FPS waiting and on wrapped source rows.
+
+The implementation resolves keyboard continuations against private composed
+cells and publishes one finalized frame. Pointer authority remains tied to the
+successfully presented image. Phantom draft stages and a move-only zero-sized
+permit protect the publication boundary; physical input envelopes retain their
+unique permit through queueing, while synthetic replay cannot issue one. The
+runtime admission discriminator occupies one byte. Ordinary background and timer frames remain independent of cursor authority;
+synthetic cursor redispatch cannot reuse a consumed input permit.
+
+An unpaced live Python session exposed a second consequence of the old replay
+path: it wrote roughly 42,000 unchanged transactions per second while terminal
+input remained unread. An unfinished cursor command repeatedly queued itself
+as an unkeyed command, whose priority prevented terminal reads. The new bounded
+private-composition path probes physical input on yield. Cancellation drops the
+continuation and queued movement while preserving the existing source point.
+The liveness observer reproduces the installed preview's spin on the repository
+Python benchmark and passes after the fix at desktop and phone widths, including
+240 Down keys, command acknowledgement, quiet output and terminal quit.
+
+The expanded cursor observer passes edge movement in Org, Markdown and source
+at desktop and phone widths, including wrapped and truncated long source lines
+and the phone's 30 FPS cadence. It checks both completed transactions and each
+fragmented byte prefix for cursor and marker agreement. Private composition
+intervals end before yielding, and final readiness is observed after cursor
+resolution so its work and waits remain distinct in the span report.
+
+The cursor-fairness preview is deployed before commit. The installed release
+passes the Python scrolling liveness workload at desktop and phone widths;
+ordinary asynchronous publication remains permitted after cursor completion.
+The retained linear types protect admission and finalized cursor publication,
+not arbitrary causal attribution of every background frame. The full affected-
+path performance comparison and committed closeout remain outside this preview.
+
+
+The first committed foundation retains event-type colors, correlated slow-event
+reports, generated-buffer return consistency and finalized cursor publication.
+It uses the reviewed cursor-fairness source boundary. Subsequent source-search,
+directory and chart refinements remain separate changes rather than being mixed
+into this commit. The foundation's workspace tests, strict Clippy and formatting
+pass, and deployed desktop/phone checks cover liveness and fragmented cursor
+publication. The retained control comparison preserves output parity and has no
+meaningful instruction regression in the document/source harness; the bounded
+picker comparison improves final-preview settling while listing readiness stays
+within control variation. These measurements do not establish remote latency or
+a six-millisecond interaction p99. The inherited source-preamble progress guard
+is addressed with the next performance batch.

@@ -266,9 +266,15 @@ fn statistics_chart_draws_cached_colors_without_warm_allocations() {
         Canvas,
     };
     let mut statistics = Statistics::default();
-    for us in [100, 2_000, 10_000, 20_000, 40_000] {
+    for (kind, us) in [
+        (Kind::Key, 100),
+        (Kind::Wheel, 2_000),
+        (Kind::Resize, 10_000),
+        (Kind::File, 20_000),
+        (Kind::Socket, 40_000),
+    ] {
         statistics.record(
-            Kind::Key,
+            kind,
             Outcome::Presented,
             std::time::Duration::from_micros(us),
         );
@@ -295,7 +301,7 @@ fn statistics_chart_draws_cached_colors_without_warm_allocations() {
             .collect();
         assert!(
             colors.len() >= 3,
-            "latency bands need distinct chart colors: {colors:?}"
+            "event types need distinct chart colors: {colors:?}"
         );
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..20 {

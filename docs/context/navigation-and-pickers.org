@@ -80,10 +80,10 @@ window link + source witness -> typed request -----+
 #+end_example
 
 * Modules
-The custom statistics mode supplies bounded chart foreground spans through
-=RowAppearance=. The cold rendered-row cache owns their character ranges;
-mode descriptors retain only the stateless classifier. Shared canvas painting
-resolves named faces and keeps search, selection and cursor precedence.
+Generated projections may supply validated source-byte foreground spans. Their
+canonical prepared revision owns them, and cold layout maps copied producer
+correspondence to the displayed character cache. Shared canvas painting resolves
+named faces and retains search, selection and cursor precedence.
 
 - [[file-rev:fae7084b:src/tui/link_activation.rs][src/tui/link_activation.rs]]: shared link request preparation, operation
   classification, placement and execution. Document and source adapters provide
@@ -301,6 +301,9 @@ window owners.
   admits a new interpretation on the live BufferId before disposing the old one.
   Real load/preview/section/stage and mode routes carry shared ResourceData;
   unchanged alternate modes reuse it, while changed files load a new snapshot.
+  Generated refresh adopts the new prepared document into the retained whole source
+  and registry resource together, cancels obsolete staging, and rebinds attached
+  windows. Burying and returning therefore retain the refreshed in-memory revision.
   DocumentInterpretation and SourceInterpretation group mode/facts/folds/marks;
   window point/search/zoom/projections remain in their view facades. Canonical document fold authority is shared through window-local projections.
   =navigation/windows.rs= owns real managed attachments and each window's selected
@@ -866,11 +869,16 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   has no private readiness wait. The generic pipeline configures picker
   geometry before resuming a buried provider's highlighting, asks
   =StyledRows= for readiness, and owns the hold, cancellation and publication.
-  The candidate is readied off screen and published only
-  once its rows on screen are styled, at most one publish per terminal
-  frame interval (30, 60 or 120 FPS; startup defaults are 30 at phone width
-  and 60 otherwise), so the previous
-  preview stays whole. The frame's selected rate applies at every width and
+  The candidate is readied off screen and adopted only once its visible rows are
+  styled. Terminal presentation uses the frame's single rate limit (30, 60 or
+  120 FPS; startup defaults are 30 at phone width and 60 otherwise), so the previous
+  preview stays whole. Completed owner work is polled once more after the frame's
+  rate wait, before geometry/readiness admission and composition. Preview state
+  adoption has no separate rate gate. The first auxiliary candidate holds its
+  result frame until ready instead of painting an empty preview; prompt feedback
+  remains independently available. Overlay acceptance waits behind already
+  deferred intent. Projection installation remains a task barrier because it can
+  request the next selection preview. The frame's selected rate applies at every width and
   during fast input runs. A candidate whose selection the picker moved past is shown
   only when the next selection arrives, if it is ready by then, so the
   preview follows a held key; once input stops, only the landed selection

@@ -3,7 +3,9 @@
 //! becomes another message owner.
 use super::canvas::{self, Canvas};
 use super::label::push_elided;
-use super::position_notice::PositionNotice;
+use super::position_notice::{
+    should_show_position_notice, NoticeFade, PositionData, PositionNotice,
+};
 use super::pulse::{draw_link_pulse, LinkPulse};
 #[cfg(test)]
 use super::ScreenSize;
@@ -67,6 +69,58 @@ pub(super) struct PromptDisplay<'a> {
 }
 
 impl FrameEcho {
+    /// Resolve notices from the same point as the privately composed frame.
+    pub(super) fn refresh_position(&mut self, navigation: &super::Navigation, menu_active: bool) {
+        let panel_active = menu_active
+            || navigation.source_view.as_ref().map_or(
+                navigation.app.search().is_some() || navigation.app.tree_search().is_some(),
+                |view| !view.position_notice_allowed(),
+            );
+        if panel_active {
+            self.position_notice = None;
+        }
+        if menu_active {
+            self.mtime_notice = None;
+        }
+        let position: &dyn PositionData = navigation
+            .source_view
+            .as_ref()
+            .map_or(&navigation.app as &dyn PositionData, |view| {
+                view as &dyn PositionData
+            });
+        let (tree, line) = position.position_key();
+        if position.link_pulse_line() == Some(line) {
+            self.position_notice = None;
+        }
+        let position_changed =
+            self.last_position_key
+                .as_ref()
+                .is_none_or(|(path, old_tree, old_line)| {
+                    path != position.position_path() || *old_tree != tree || *old_line != line
+                });
+        if position_changed {
+            let show_notice = should_show_position_notice(
+                self.last_position_key
+                    .as_ref()
+                    .map(|(path, _, _)| path.as_path()),
+                position,
+                line,
+                panel_active,
+            );
+            self.last_position_key = Some((position.position_path().to_owned(), tree, line));
+            if show_notice {
+                self.position_notice = Some(PositionNotice {
+                    label: position.position_label(),
+                    since: Instant::now(),
+                    fade: NoticeFade::Position,
+                });
+                self.last_position_phase = 0;
+            } else {
+                self.position_notice = None;
+            }
+        }
+    }
+
     pub(super) fn paint(
         &mut self,
         canvas: &mut Canvas,

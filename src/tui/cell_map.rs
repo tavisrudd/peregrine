@@ -241,46 +241,59 @@ impl PresentedCells {
         self.pending.cursor = cursor;
         self.pending.cursor_hit = hit;
     }
+    pub fn keyboard(&self) -> KeyboardCells<'_> {
+        KeyboardCells {
+            image: &self.accepted,
+            known: self.known,
+        }
+    }
+    /// Producer proof for keyboard continuation only. Pointer APIs never read
+    /// this image; successful terminal publication alone accepts it.
+    pub fn staged_keyboard(&self) -> KeyboardCells<'_> {
+        KeyboardCells {
+            image: &self.pending,
+            known: true,
+        }
+    }
+    #[cfg(test)]
     pub fn accepted_cursor(&self, witness: &Witness, hit: Hit) -> Option<(usize, usize)> {
-        if self.accepted.cursor_hit != Some(hit) {
-            return None;
-        }
-        let cursor = self.accepted.cursor?;
-        self.motion_cell(witness, cursor.1, cursor.0)
-            .map(|_| cursor)
+        self.keyboard().accepted_cursor(witness, hit)
     }
-    fn motion_cell(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
-        if !self.known {
-            return None;
-        }
-        Self::image_cell(&self.accepted, witness, row, column)
+    #[cfg(test)]
+    pub fn edge_cell(&self, witness: &Witness, forward: bool) -> Option<CellTarget> {
+        self.keyboard().edge_cell(witness, forward)
     }
-    fn image_cell(
-        image: &Image,
+    pub fn row_edge(&self, witness: &Witness, row: usize, end: bool) -> Option<CellTarget> {
+        self.keyboard().row_edge(witness, row, end)
+    }
+    pub fn nearest_row_cell(
+        &self,
         witness: &Witness,
         row: usize,
-        column: usize,
+        backward: bool,
     ) -> Option<CellTarget> {
-        if column < witness.body.x
-            || column >= witness.body.x.saturating_add(witness.body.width)
-            || row < witness.body.y
-            || row >= witness.body.y.saturating_add(witness.body.height)
-        {
-            return None;
-        }
-        let cell = image
-            .cells
-            .get(row.checked_mul(image.width)?.checked_add(column)?)?
-            .as_ref()?;
-        (image.owners.get(cell.owner) == Some(witness)).then_some(CellTarget {
-            hit: cell.motion_hit,
-            column,
-            row,
-        })
+        self.keyboard().nearest_row_cell(witness, row, backward)
+    }
+    #[cfg(test)]
+    pub fn nearest_cell(&self, witness: &Witness, row: usize, goal: usize) -> Option<CellTarget> {
+        self.keyboard().nearest_cell(witness, row, goal)
+    }
+    #[cfg(test)]
+    pub fn next_cell(
+        &self,
+        witness: &Witness,
+        current: (usize, usize),
+        forward: bool,
+    ) -> Option<CellTarget> {
+        self.keyboard().next_cell(witness, current, forward)
+    }
+    #[cfg(test)]
+    pub fn cell_for_hit(&self, witness: &Witness, hit: Hit) -> Option<CellTarget> {
+        self.keyboard().cell_for_hit(witness, hit)
     }
     /// Exact point authority for a clicked, successfully presented cell.
     pub fn cell_at(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
-        self.motion_cell(witness, row, column)
+        self.keyboard().motion_cell(witness, row, column)
     }
     /// A click beyond the row's text shares its displayed end with C-e.
     pub fn pointer_cell(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
@@ -304,7 +317,7 @@ impl PresentedCells {
         if column < witness.body.x || column >= witness.body.x.saturating_add(witness.body.width) {
             return None;
         }
-        Self::image_cell(&self.pending, witness, row, column).or_else(|| {
+        KeyboardCells::image_cell(&self.pending, witness, row, column).or_else(|| {
             (witness.body.x
                 ..witness
                     .body
@@ -312,158 +325,9 @@ impl PresentedCells {
                     .saturating_add(witness.body.width)
                     .min(self.pending.width))
                 .rev()
-                .find_map(|at| Self::image_cell(&self.pending, witness, row, at))
+                .find_map(|at| KeyboardCells::image_cell(&self.pending, witness, row, at))
                 .filter(|end| column > end.column)
         })
-    }
-    /// The first or last proved point in the presented body.
-    pub fn edge_cell(&self, witness: &Witness, forward: bool) -> Option<CellTarget> {
-        if !self.current(witness) || self.accepted.width == 0 {
-            return None;
-        }
-        let target = |index| {
-            self.motion_cell(
-                witness,
-                index / self.accepted.width,
-                index % self.accepted.width,
-            )
-        };
-        if forward {
-            (0..self.accepted.cells.len()).find_map(target)
-        } else {
-            (0..self.accepted.cells.len()).rev().find_map(target)
-        }
-    }
-    /// The first or last proved point on one presented visual row.
-    pub fn row_edge(&self, witness: &Witness, row: usize, end: bool) -> Option<CellTarget> {
-        if !self.current(witness)
-            || self.accepted.width == 0
-            || row < witness.body.y
-            || row >= witness.body.y.saturating_add(witness.body.height)
-        {
-            return None;
-        }
-        let mut columns = witness.body.x
-            ..witness
-                .body
-                .x
-                .saturating_add(witness.body.width)
-                .min(self.accepted.width);
-        if end {
-            columns
-                .rev()
-                .find_map(|column| self.motion_cell(witness, row, column))
-        } else {
-            columns.find_map(|column| self.motion_cell(witness, row, column))
-        }
-    }
-    /// The nearest proved cell to a screen row that has none of its own: the
-    /// first cell at or after it, or, when `backward`, the last cell at or
-    /// before it, falling back to the first after it. Leftmost on a row.
-    pub fn nearest_row_cell(
-        &self,
-        witness: &Witness,
-        row: usize,
-        backward: bool,
-    ) -> Option<CellTarget> {
-        if !self.current(witness) {
-            return None;
-        }
-        let rows = self.accepted.cells.len().checked_div(self.accepted.width)?;
-        let first_on = |row: usize| {
-            (witness.body.x..witness.body.x.saturating_add(witness.body.width))
-                .find_map(|column| self.motion_cell(witness, row, column))
-        };
-        let before = backward
-            .then(|| {
-                (0..=row.min(rows.saturating_sub(1)))
-                    .rev()
-                    .find_map(first_on)
-            })
-            .flatten();
-        before.or_else(|| (row..rows).find_map(first_on))
-    }
-    /// The nearest proved cell to a preferred terminal column on a row.
-    pub fn nearest_cell(&self, witness: &Witness, row: usize, goal: usize) -> Option<CellTarget> {
-        if !self.current(witness) {
-            return None;
-        }
-        (witness.body.x
-            ..witness
-                .body
-                .x
-                .saturating_add(witness.body.width)
-                .min(self.accepted.width))
-            .filter_map(|column| self.motion_cell(witness, row, column))
-            .min_by_key(|target| target.column.abs_diff(goal))
-    }
-    /// Classification belongs to the painted glyph, never its concealed source.
-    pub fn cell_word(&self, witness: &Witness, current: (usize, usize)) -> Option<bool> {
-        self.motion_cell(witness, current.1, current.0)?;
-        self.accepted
-            .cells
-            .get(
-                current
-                    .1
-                    .checked_mul(self.accepted.width)?
-                    .checked_add(current.0)?,
-            )?
-            .as_ref()
-            .map(|cell| cell.word)
-    }
-
-    /// Moves in painted row order, skipping cells without producer authority.
-    /// The image is bounded to the successfully presented viewport.
-    pub fn next_cell(
-        &self,
-        witness: &Witness,
-        current: (usize, usize),
-        forward: bool,
-    ) -> Option<CellTarget> {
-        if !self.current(witness) || self.accepted.width == 0 {
-            return None;
-        }
-        let at = current
-            .1
-            .checked_mul(self.accepted.width)?
-            .checked_add(current.0)?;
-        if forward {
-            (at.checked_add(1)?..self.accepted.cells.len()).find_map(|index| {
-                self.motion_cell(
-                    witness,
-                    index / self.accepted.width,
-                    index % self.accepted.width,
-                )
-            })
-        } else {
-            (0..at.min(self.accepted.cells.len()))
-                .rev()
-                .find_map(|index| {
-                    self.motion_cell(
-                        witness,
-                        index / self.accepted.width,
-                        index % self.accepted.width,
-                    )
-                })
-        }
-    }
-    /// Finds the first proved visual cell for a source point after a jump.
-    pub fn cell_for_hit(&self, witness: &Witness, hit: Hit) -> Option<CellTarget> {
-        if !self.current(witness) || self.accepted.width == 0 {
-            return None;
-        }
-        self.accepted
-            .cells
-            .iter()
-            .enumerate()
-            .find_map(|(index, _)| {
-                self.motion_cell(
-                    witness,
-                    index / self.accepted.width,
-                    index % self.accepted.width,
-                )
-                .filter(|target| target.hit == hit)
-            })
     }
     pub fn completed(&mut self) {
         std::mem::swap(&mut self.pending, &mut self.accepted);
@@ -488,6 +352,181 @@ impl PresentedCells {
         (self.accepted.owners.get(cell.owner)? == witness)
             .then_some(cell.mouse_hit)
             .flatten()
+    }
+}
+
+/// Bounded, producer-proved keyboard geometry. It deliberately has no pointer
+/// or presentation-commit operations; its lifetime cannot outlive composition.
+pub(super) struct KeyboardCells<'a> {
+    image: &'a Image,
+    known: bool,
+}
+impl KeyboardCells<'_> {
+    pub fn accepted_cursor(&self, witness: &Witness, hit: Hit) -> Option<(usize, usize)> {
+        if self.image.cursor_hit != Some(hit) {
+            return None;
+        }
+        let cursor = self.image.cursor?;
+        self.motion_cell(witness, cursor.1, cursor.0)
+            .map(|_| cursor)
+    }
+    fn motion_cell(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
+        if !self.known {
+            return None;
+        }
+        Self::image_cell(self.image, witness, row, column)
+    }
+    fn image_cell(
+        image: &Image,
+        witness: &Witness,
+        row: usize,
+        column: usize,
+    ) -> Option<CellTarget> {
+        if column < witness.body.x
+            || column >= witness.body.x.saturating_add(witness.body.width)
+            || row < witness.body.y
+            || row >= witness.body.y.saturating_add(witness.body.height)
+        {
+            return None;
+        }
+        let cell = image
+            .cells
+            .get(row.checked_mul(image.width)?.checked_add(column)?)?
+            .as_ref()?;
+        (image.owners.get(cell.owner) == Some(witness)).then_some(CellTarget {
+            hit: cell.motion_hit,
+            column,
+            row,
+        })
+    }
+    /// The first or last proved point in the presented body.
+    pub fn edge_cell(&self, witness: &Witness, forward: bool) -> Option<CellTarget> {
+        if !self.current(witness) || self.image.width == 0 {
+            return None;
+        }
+        let target =
+            |index| self.motion_cell(witness, index / self.image.width, index % self.image.width);
+        if forward {
+            (0..self.image.cells.len()).find_map(target)
+        } else {
+            (0..self.image.cells.len()).rev().find_map(target)
+        }
+    }
+    /// The first or last proved point on one presented visual row.
+    pub fn row_edge(&self, witness: &Witness, row: usize, end: bool) -> Option<CellTarget> {
+        if !self.current(witness)
+            || self.image.width == 0
+            || row < witness.body.y
+            || row >= witness.body.y.saturating_add(witness.body.height)
+        {
+            return None;
+        }
+        let mut columns = witness.body.x
+            ..witness
+                .body
+                .x
+                .saturating_add(witness.body.width)
+                .min(self.image.width);
+        if end {
+            columns
+                .rev()
+                .find_map(|column| self.motion_cell(witness, row, column))
+        } else {
+            columns.find_map(|column| self.motion_cell(witness, row, column))
+        }
+    }
+    /// The nearest proved cell to a screen row that has none of its own: the
+    /// first cell at or after it, or, when `backward`, the last cell at or
+    /// before it, falling back to the first after it. Leftmost on a row.
+    pub fn nearest_row_cell(
+        &self,
+        witness: &Witness,
+        row: usize,
+        backward: bool,
+    ) -> Option<CellTarget> {
+        if !self.current(witness) {
+            return None;
+        }
+        let rows = self.image.cells.len().checked_div(self.image.width)?;
+        let first_on = |row: usize| {
+            (witness.body.x..witness.body.x.saturating_add(witness.body.width))
+                .find_map(|column| self.motion_cell(witness, row, column))
+        };
+        let before = backward
+            .then(|| {
+                (0..=row.min(rows.saturating_sub(1)))
+                    .rev()
+                    .find_map(first_on)
+            })
+            .flatten();
+        before.or_else(|| (row..rows).find_map(first_on))
+    }
+    /// The nearest proved cell to a preferred terminal column on a row.
+    pub fn nearest_cell(&self, witness: &Witness, row: usize, goal: usize) -> Option<CellTarget> {
+        if !self.current(witness) {
+            return None;
+        }
+        (witness.body.x
+            ..witness
+                .body
+                .x
+                .saturating_add(witness.body.width)
+                .min(self.image.width))
+            .filter_map(|column| self.motion_cell(witness, row, column))
+            .min_by_key(|target| target.column.abs_diff(goal))
+    }
+    /// Classification belongs to the painted glyph, never its concealed source.
+    pub fn cell_word(&self, witness: &Witness, current: (usize, usize)) -> Option<bool> {
+        self.motion_cell(witness, current.1, current.0)?;
+        self.image
+            .cells
+            .get(
+                current
+                    .1
+                    .checked_mul(self.image.width)?
+                    .checked_add(current.0)?,
+            )?
+            .as_ref()
+            .map(|cell| cell.word)
+    }
+
+    /// Moves in painted row order, skipping cells without producer authority.
+    /// The image is bounded to the successfully presented viewport.
+    pub fn next_cell(
+        &self,
+        witness: &Witness,
+        current: (usize, usize),
+        forward: bool,
+    ) -> Option<CellTarget> {
+        if !self.current(witness) || self.image.width == 0 {
+            return None;
+        }
+        let at = current
+            .1
+            .checked_mul(self.image.width)?
+            .checked_add(current.0)?;
+        if forward {
+            (at.checked_add(1)?..self.image.cells.len()).find_map(|index| {
+                self.motion_cell(witness, index / self.image.width, index % self.image.width)
+            })
+        } else {
+            (0..at.min(self.image.cells.len())).rev().find_map(|index| {
+                self.motion_cell(witness, index / self.image.width, index % self.image.width)
+            })
+        }
+    }
+    /// Finds the first proved visual cell for a source point after a jump.
+    pub fn cell_for_hit(&self, witness: &Witness, hit: Hit) -> Option<CellTarget> {
+        if !self.current(witness) || self.image.width == 0 {
+            return None;
+        }
+        self.image.cells.iter().enumerate().find_map(|(index, _)| {
+            self.motion_cell(witness, index / self.image.width, index % self.image.width)
+                .filter(|target| target.hit == hit)
+        })
+    }
+    pub fn current(&self, witness: &Witness) -> bool {
+        self.known && self.image.owners.iter().any(|owner| owner == witness)
     }
 }
 
@@ -546,6 +585,47 @@ mod tests {
         nav.app.position_witness(id, layout)
     }
     struct Failing;
+    #[test]
+    fn staged_keyboard_proof_never_changes_accepted_pointer_authority() {
+        let nav = navigation("* H\nbody\n");
+        let witness = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let (x, y) = (witness.body.x, witness.body.y);
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        let owner = cells.owner(&witness);
+        cells.glyph(owner, y, x..x + 1, 1, 2, true);
+        cells.completed();
+        cells.begin(54, 30);
+        let owner = cells.owner(&witness);
+        cells.glyph(owner, y, x..x + 1, 3, 4, true);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert_eq!(
+                    cells
+                        .staged_keyboard()
+                        .edge_cell(&witness, true)
+                        .unwrap()
+                        .hit
+                        .byte,
+                    3
+                );
+                assert_eq!(cells.pointer_cell(&witness, y, x).unwrap().hit.byte, 1);
+            }
+        });
+        assert_eq!(allocations, 0);
+        let mut stale = witness.clone();
+        stale.top += 1;
+        assert!(!cells.staged_keyboard().current(&stale));
+        cells.failed();
+        assert!(cells.pointer_cell(&witness, y, x).is_none());
+        assert!(!cells.keyboard().current(&witness));
+        assert!(cells.staged_keyboard().current(&witness));
+        cells.completed();
+        assert_eq!(cells.pointer_cell(&witness, y, x).unwrap().hit.byte, 3);
+    }
+
     #[test]
     fn keyboard_cells_keep_wide_and_tab_positions_and_skip_decoration() {
         let nav = navigation("* H\nwide and tab\n");

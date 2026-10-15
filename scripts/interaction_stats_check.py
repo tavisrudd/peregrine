@@ -115,6 +115,24 @@ def validate_report(report: dict, pid: int) -> None:
     assert trace["total_records_received"] >= len(records)
     assert all(isinstance(record["event_id"], int) and record["event_id"] > 0
                for record in records)
+    presentations = [record for record in records if record["type"] == "presentation"]
+    assert presentations, "trace must retain actual presentation evidence"
+    assert any(record["changed"] for record in presentations), presentations
+    assert all(isinstance(record["changed"], bool) and record["rows"] >= 0
+               and record["bytes"] >= 0 for record in presentations)
+    flushes: dict[int, list[int]] = {}
+    for record in records:
+        if record["type"] == "milestone" and record["name"] == "Flushed":
+            flushes.setdefault(record["event_id"], []).append(record["at_ns"])
+    # An intermediate flush must end Write immediately, even when its event
+    # stays open for task preparation or an intentional timer deadline.
+    for record in records:
+        if record["type"] != "span" or record["phase"] != "Write":
+            continue
+        retained = [at for at in flushes.get(record["event_id"], [])
+                    if at >= record["start_ns"]]
+        if retained:
+            assert record["end_ns"] <= min(retained), record
     phases = {record["phase"] for record in records if record["type"] == "span"}
     assert {"Composite", "Encode", "Write"} <= phases, phases
     milestones = {record["name"] for record in records if record["type"] == "milestone"}
@@ -139,6 +157,9 @@ def validate_report(report: dict, pid: int) -> None:
             if parent in index:
                 assert index[parent]["traceId"] == span["traceId"], span
     assert any(event["name"] == "flushed" for span in roots for event in span["events"])
+    commands = [record for record in records if record["type"] == "command"]
+    assert commands and all(record["namespace"] == ["core"] and record["name"] for record in commands)
+    assert all(sample["event_id"] > 0 for sample in samples)
 
 
 def check(binary: Path, width: int, root: Path) -> None:
@@ -195,17 +216,41 @@ def check(binary: Path, width: int, root: Path) -> None:
         view.wait_for(lambda _text: (snapshot_version(view) or 0) > version,
                       "explicit snapshot refresh", timeout=10)
         assert not files_under(state), files_under(state)
+        refreshed_version = snapshot_version(view)
+        view.execute("directory-mode")
+        view.wait_for(lambda text: "Search:" in text and "*interaction-stats*" not in text,
+                      "directory opened from refreshed statistics", timeout=10)
+        view.send(b"\x07")
+        view.wait_for(lambda text: "*interaction-stats*" in text and "Search:" not in text,
+                      "return to retained statistics snapshot", timeout=10)
+        assert snapshot_version(view) == refreshed_version, view.text()
+        assert "Could not reopen file" not in view.text(), view.text()
+
+        # Inspect actual Braille sample colors and percentile backgrounds.
+        view.send(b"\x1360fps\r")
+        view.wait_for(lambda text: "60fps" in text, "frame reference and plot", timeout=10)
+        drain(view)
+        cells = [cell for row in view.screen.buffer.values() for cell in row.values()]
+        dots = [cell for cell in cells if len(cell.data) == 1 and 0x2801 <= ord(cell.data) <= 0x28ff]
+        event_colors = {"6dbe77", "dc8bc5", "5ac3d2", "efa65c", "aa94de", "b5ca73",
+                        "919aa5", "e7c464", "649fe2", "e1757c", "dcdcdc"}
+        assert dots and all(cell.fg in event_colors for cell in dots), view.text()
+        assert any(cell.bg in {"000c00", "000800", "000400"} for cell in cells), view.text()
+        view.send(b"/Slowest interaction spans\r")
+        view.wait_for(lambda text: "Slowest interaction spans" in text and "With phase evidence" in text,
+                      "bottom slow-span report and evidence horizon", timeout=10)
+        view.send(b"/Longest retained phases\r")
+        view.wait_for(lambda text: "Longest retained phases" in text,
+                      "retained phase ranking", timeout=10)
 
         # The presented distribution is drawn at both widths. First response
         # remains retained in JSON without adding a second series to this chart.
         view.send(b"/Presented distribution\r")
         view.wait_for(lambda text: "Presented distribution" in text and "█" in text,
                       "completed-result histogram", timeout=10)
-        # Inspect actual terminal cell attributes, rather than accepting a
-        # colored legend while the histogram itself remains monochrome.
-        bars = [cell for row in view.screen.buffer.values()
-                for cell in row.values() if cell.data == "█"]
-        assert bars and all(cell.fg not in ("default", "") for cell in bars), view.text()
+        # The lifetime histogram aggregates all event types and stays neutral.
+        assert any(cell.data == "█" for row in view.screen.buffer.values()
+                   for cell in row.values()), view.text()
         assert "First response distribution" not in view.text()
         assert "First-response distribution" not in view.text()
         assert not files_under(state), files_under(state)

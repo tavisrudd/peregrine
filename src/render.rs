@@ -21,7 +21,7 @@ use table::table_layouts;
 use crate::document::{LiteralKind, LiteralSpan, LiteralView};
 use crate::folds::{Fold, Folds};
 use crate::latex;
-use crate::mode::{KeywordFaces, MajorMode, RowAppearance, RowFace};
+use crate::mode::{KeywordFaces, MajorMode, RowFace};
 use crate::paths::display_path;
 use crate::tui::faces::{self, FaceId};
 use orgize::{
@@ -1981,34 +1981,74 @@ impl RenderOutput {
         }
     }
 
-    /// Prepare optional mode appearance after final row indexing. Ordinary
-    /// modes do no additional row walk or allocation. Storage remains warm
-    /// across relayouts, and source/provenance bytes are never changed.
-    pub(crate) fn prepare_row_appearance(&mut self, appearance: Option<&dyn RowAppearance>) {
+    /// Map immutable prepared-text appearance through existing copied output
+    /// runs after final row indexing. Styling grants no source authority and
+    /// never changes text, correspondence, synthetic chrome or hidden bytes.
+    pub(crate) fn prepare_source_appearance(
+        &mut self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+    ) {
         self.row_face_spans.clear();
         self.row_face_rows.clear();
-        let Some(appearance) = appearance else {
+        let faces = document.appearance();
+        if faces.is_empty()
+            || !self
+                .map_revision
+                .as_ref()
+                .is_some_and(|(revision, map_base)| {
+                    *revision == document.revision() && *map_base == base
+                })
+        {
             return;
-        };
-        for &(start, end) in &self.index.plain_rows {
-            let plain = &self.index.plain[start..end];
+        }
+        let plain = &self.index.plain;
+        for &(row_start, row_end) in &self.index.plain_rows {
             let first = self.row_face_spans.len();
-            appearance.faces(plain, &mut self.row_face_spans);
-            let characters = plain.chars().count();
-            let mut previous = 0;
-            let valid = self.row_face_spans[first..].iter().all(|span| {
-                let ordered = previous <= span.start;
-                previous = span.end;
-                ordered && span.start < span.end && span.end <= characters
-            });
-            if !valid {
-                self.row_face_spans.truncate(first);
+            let mut character_byte = row_start;
+            let mut characters = 0;
+            let first_run = self
+                .index
+                .position_runs
+                .partition_point(|run| run.rendered.end <= row_start);
+            for run in self.index.position_runs[first_run..]
+                .iter()
+                .take_while(|run| run.rendered.start < row_end)
+            {
+                if run.kind != provenance::Kind::Copied {
+                    continue;
+                }
+                let from = run.rendered.start.max(row_start);
+                let to = run.rendered.end.min(row_end);
+                let source_start = base + run.source.start + from - run.rendered.start;
+                let source_end = base + run.source.start + to - run.rendered.start;
+                let first_face = faces.partition_point(|face| face.end <= source_start);
+                for face in faces[first_face..]
+                    .iter()
+                    .take_while(|face| face.start < source_end)
+                {
+                    let start = from + face.start.max(source_start) - source_start;
+                    let end = from + face.end.min(source_end) - source_start;
+                    if start >= end {
+                        continue;
+                    }
+                    characters += plain[character_byte..start].chars().count();
+                    let count = plain[start..end].chars().count();
+                    self.row_face_spans.push(RowFace {
+                        background: face.background,
+                        start: characters,
+                        end: characters + count,
+                        face: face.face,
+                    });
+                    character_byte = end;
+                    characters += count;
+                }
             }
             self.row_face_rows.push(first..self.row_face_spans.len());
         }
     }
 
-    /// Cached foreground annotations for one row; painting does no parsing.
+    /// Cached appearance annotations for one row; painting does no parsing.
     pub(crate) fn row_faces(&self, row: usize) -> &[RowFace] {
         self.row_face_rows
             .get(row)
@@ -12578,98 +12618,110 @@ mod tests {
 }
 
 #[cfg(test)]
-mod row_appearance_tests {
+mod source_foreground_tests {
     use super::*;
+    use crate::document::{OutlineDocument, Projection};
+    use crate::mode::{SourceFace, ORG_MODE};
 
-    struct Tint;
-    impl RowAppearance for Tint {
-        fn faces(&self, row: &str, spans: &mut Vec<RowFace>) {
-            if row.starts_with('a') {
-                spans.push(RowFace {
-                    start: 1,
-                    end: 4,
-                    face: faces::LINK,
-                });
-            }
-        }
+    fn annotated_document() -> OutlineDocument {
+        let source = "* Before\nplain\n* Plot\n#+begin_example\na界e\u{301}⠿abcdefghijklmnopqrstuvxyz\n#+end_example\n";
+        let start = source.find("a界").unwrap();
+        let end = source[start..].find('\n').unwrap() + start;
+        let mut projection = Projection::generated(source.into(), Vec::new());
+        projection.appearance.push(SourceFace {
+            background: Some(faces::ORG_BLOCK),
+            start,
+            end,
+            face: faces::LINK,
+        });
+        OutlineDocument::from_projection(&ORG_MODE, projection).unwrap()
     }
 
-    #[test]
-    fn cached_foregrounds_use_plain_character_ranges_and_reindex_invalidates_them() {
-        let text = format!("{}a界e\u{301}⠿z\x1b[0m\nplain\n", faces::BOLD.ansi);
-        let mut output = RenderOutput {
-            text,
-            ..RenderOutput::default()
-        };
-        output.index_rows();
-        let text = output.text.clone();
-        let plain = output.index.plain.clone();
-        let positions = output.provenance.clone();
-        output.prepare_row_appearance(Some(&Tint));
-        assert_eq!(
-            output.row_faces(0),
-            &[RowFace {
-                start: 1,
-                end: 4,
-                face: faces::LINK
-            }]
+    fn render(
+        document: &OutlineDocument,
+        base: usize,
+        width: usize,
+        folds: &Folds,
+    ) -> RenderOutput {
+        let mut output = RenderOutput::default();
+        let mut renderer = PositionRenderer::default();
+        renderer.set_conversion_facts(document.conversion_facts(), base);
+        renderer.render(
+            &RenderInput {
+                source: document,
+                width,
+                color: true,
+                folded: folds,
+                show_drawers: true,
+                highlight_source_blocks: false,
+                layout: ParagraphLayout::for_mode(&ORG_MODE),
+                literals: document.literals().view(0..document.len()),
+                todo: Some(document.todo_keywords()),
+            },
+            &mut output,
         );
-        assert!(output.row_faces(1).is_empty());
-        assert!(output.row_faces(usize::MAX).is_empty());
-        assert_eq!(output.text, text);
-        assert_eq!(output.index.plain, plain);
-        assert_eq!(output.provenance, positions);
+        output.bind_positions(document, base);
         output.index_rows();
-        assert!(output.row_faces(0).is_empty());
-        output.prepare_row_appearance(Some(&Tint));
-        output.prepare_row_appearance(None);
-        assert!(output.row_faces(0).is_empty());
+        output.prepare_source_appearance(document, base);
+        output
     }
 
     #[test]
-    fn invalid_mode_ranges_are_discarded_without_affecting_following_rows() {
-        struct Invalid;
-        impl RowAppearance for Invalid {
-            fn faces(&self, row: &str, spans: &mut Vec<RowFace>) {
-                let ranges = match row {
-                    "bounds" => [(0, 2), (2, 99)],
-                    "order" => [(2, 4), (1, 2)],
-                    "empty" => [(0, 0), (1, 2)],
-                    _ => [(0, 1), (1, 2)],
-                };
-                spans.extend(ranges.map(|(start, end)| RowFace {
-                    start,
-                    end,
-                    face: faces::LINK,
-                }));
+    fn copied_appearance_follows_wrapping_and_sections_without_coloring_chrome() {
+        let document = annotated_document();
+        for width in [14, 54, 100] {
+            let mut output = render(&document, 0, width, &Folds::new());
+            let before = output.text.clone();
+            let provenance = output.provenance.clone();
+            let mut painted = String::new();
+            for row in 0..output.row_count() {
+                let plain: Vec<_> = output.plain_row(row).chars().collect();
+                for face in output.row_faces(row) {
+                    assert_eq!(face.background, Some(faces::ORG_BLOCK));
+                    painted.extend(&plain[face.start..face.end]);
+                }
             }
+            assert_eq!(painted, "a界e\u{301}⠿abcdefghijklmnopqrstuvxyz");
+            assert_eq!(output.text, before);
+            assert_eq!(output.provenance, provenance);
+            let start = document.find("* Plot").unwrap();
+            let section = document.section(start..document.len());
+            let section_output = render(&section, start, width, &Folds::new());
+            assert!(!section_output.row_face_spans.is_empty());
+            // A different preparation cannot reuse otherwise identical ranges.
+            let other = annotated_document();
+            output.prepare_source_appearance(&other, 0);
+            assert!(output.row_faces(0).is_empty());
+            assert!(output.row_face_spans.is_empty());
         }
-        let mut output = RenderOutput {
-            text: "bounds\norder\nempty\ngood\n".into(),
-            ..RenderOutput::default()
-        };
-        output.index_rows();
-        output.prepare_row_appearance(Some(&Invalid));
-        for row in 0..3 {
-            assert!(output.row_faces(row).is_empty());
-        }
-        assert_eq!(output.row_faces(3).len(), 2);
     }
 
     #[test]
-    fn warm_cache_preparation_and_queries_allocate_nothing() {
-        let mut output = RenderOutput {
-            text: "a界e\u{301}⠿z\nplain\n".repeat(64),
-            ..RenderOutput::default()
-        };
+    fn hidden_folds_and_reindex_never_reuse_old_appearance() {
+        let document = annotated_document();
+        let mut output = render(&document, 0, 54, &Folds::new());
+        assert!(!output.row_face_spans.is_empty());
         output.index_rows();
-        output.prepare_row_appearance(Some(&Tint));
+        assert!(output.row_face_spans.is_empty());
+        let mut folded = Folds::new();
+        folded.set(document.find("* Plot").unwrap(), Some(Fold::Subtree));
+        let output = render(&document, 0, 54, &folded);
+        assert!(output.row_face_spans.is_empty());
+    }
+
+    #[test]
+    fn warm_source_annotation_mapping_and_queries_allocate_nothing() {
+        let document = annotated_document();
+        let mut output = render(&document, 0, 14, &Folds::new());
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
                 output.index_rows();
-                output.prepare_row_appearance(Some(&Tint));
-                assert_eq!(output.row_faces(0).len(), 1);
-                assert!(output.row_faces(1).is_empty());
+                output.prepare_source_appearance(&document, 0);
+                for row in 0..output.row_count() {
+                    for face in output.row_faces(row) {
+                        assert!(face.start < face.end);
+                    }
+                }
             }
         });
         assert_eq!(allocations, 0);

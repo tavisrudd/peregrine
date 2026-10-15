@@ -340,6 +340,7 @@ pub(super) fn collect_scroll_burst(
         first,
         &mut input.deferred_event,
         &mut input.interaction_timing,
+        &input.keymap,
         layout,
         target,
         || {
@@ -356,6 +357,7 @@ fn collect_scroll_burst_with(
     first: ScrollBurst,
     deferred: &mut Option<InputEvent>,
     tracker: &mut interaction_timing::Tracker,
+    keymap: &Keymap,
     layout: window::FrameLayout,
     target: Option<window::MouseTarget>,
     mut next_ready: impl FnMut() -> io::Result<Option<InputEvent>>,
@@ -384,12 +386,26 @@ fn collect_scroll_burst_with(
         };
         if matching {
             count += 1;
+            if let Some(command) = resolved_scroll_command(keymap, &next.event) {
+                super::interaction_context::input_command(&next, command);
+            }
             tracker.absorb(next, Instant::now());
         } else {
             *deferred = Some(next);
         }
     }
     Ok(count)
+}
+
+fn resolved_scroll_command(keymap: &Keymap, event: &Event) -> Option<ViewCommand> {
+    let Event::Key(key) = event else {
+        // Body wheel motion currently has no named map admission to preserve.
+        return None;
+    };
+    match keymap.resolve_single(*key) {
+        KeyResolution::Command(command) => Some(command),
+        _ => None,
+    }
 }
 
 /// The live contents window's interaction mode, supplied to frame dispatch.
@@ -584,7 +600,7 @@ pub(super) fn refreshes_screen(input: &Event, minibuffer_open: bool) -> bool {
 }
 
 #[cfg(test)]
-mod observed_burst_tests {
+mod tests {
     use super::*;
     use crate::tui::interaction_input::Stamp;
     #[test]
@@ -619,6 +635,7 @@ mod observed_burst_tests {
             ScrollBurst::Line(1),
             &mut deferred,
             &mut tracker,
+            &Keymap::document_defaults(),
             app.frame_layout(),
             None,
             || Ok(events.next()),
@@ -636,5 +653,68 @@ mod observed_burst_tests {
         assert_eq!(tracker.statistics.snapshot(80).version, 2);
         tracker.complete(Instant::now(), true);
         assert_eq!(tracker.statistics.snapshot(80).version, 3);
+    }
+
+    #[test]
+    fn named_burst_followers_resolve_without_allocating_and_keep_their_event_ids() {
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+        let started = Instant::now();
+        let events = [
+            (KeyCode::Down, ViewCommand::LineDown, "next-line"),
+            (
+                KeyCode::PageDown,
+                ViewCommand::HalfPageDown,
+                "scroll-up-half-command",
+            ),
+            (
+                KeyCode::PageUp,
+                ViewCommand::HalfPageUp,
+                "scroll-down-half-command",
+            ),
+        ];
+        let mut tracker = interaction_timing::Tracker::default();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for (index, (code, expected, name)) in events.into_iter().enumerate() {
+                let id = index as u64 + 10;
+                let event = InputEvent::with_stamp(
+                    Event::Key(KeyEvent::new(code, KeyModifiers::NONE)),
+                    Some(Stamp {
+                        id,
+                        kind: interaction_statistics::Kind::Key,
+                        started,
+                    }),
+                );
+                let resolved = resolved_scroll_command(&keymap, &event.event).unwrap();
+                assert_eq!(resolved, expected);
+                assert!(matches!(
+                    super::super::interaction_context::input_command_record(&event, resolved),
+                    Some(crate::event_trace::Record::Command { context, name: captured, .. })
+                        if context.event_id == crate::event_trace::EventId(id) && captured == name
+                ));
+                super::super::interaction_context::input_command(&event, resolved);
+                tracker.absorb(event, started);
+                assert_eq!(
+                    tracker.current_context().unwrap().event_id,
+                    crate::event_trace::EventId(id)
+                );
+            }
+            tracker.complete(started, true);
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            tracker.statistics.count(
+                interaction_statistics::Kind::Key,
+                interaction_statistics::Outcome::Coalesced
+            ),
+            2
+        );
+        assert_eq!(
+            tracker.statistics.count(
+                interaction_statistics::Kind::Key,
+                interaction_statistics::Outcome::Presented
+            ),
+            1
+        );
     }
 }

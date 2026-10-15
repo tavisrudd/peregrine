@@ -1,5 +1,5 @@
 #+title: Measurement
-#+routes: src/alloc_count.rs src/test_fixtures.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
+#+routes: src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
 
 This document covers the tools that compare a change against a retained control and the
 figures they have recorded: retained executables, the comparison harness, allocation
@@ -16,6 +16,21 @@ from repeated same-snapshot refresh. The linked-heading tree corpus isolates
 canonical title preparation through the usual output-parity comparison.
 
 * Scripts and test support
+=src/tui/interaction_details.rs= prepares the explicit frozen slow-span report
+on the collector worker. Recent samples retain their real event IDs separately
+from completion ordinals. Retained intervals are clipped and unioned per phase;
+worker durations remain separate, and missing spans are unknown rather than zero.
+Detailed slow-event ranking requires retained root bounds and phase evidence;
+its horizon summary counts presented samples without that evidence. The recent
+sample and raw-record rings retain their independently configured bounds. Raw
+presentation events expose frame/transaction IDs and changed/rows/bytes evidence;
+bytes retain the presenter's damage/cursor payload measure, excluding control
+envelopes, rather than claiming complete wire throughput.
+Write spans stop at the actual flush even when subsequent work remains pending.
+The final statistics heading ranks individual spans and slow recent interactions
+with atomic command identities and static task labels. Sorting, joining and
+formatting do not run during event handling or painting.
+
 Interaction telemetry measures application-observed event ingress through the
 completed-result frame flush; it does not observe physical terminal painting or
 SSH delivery. First visible response is retained separately and remains absent

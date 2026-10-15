@@ -13,7 +13,6 @@
 //! and this module is the only code that names file types. Everything else
 //! asks the buffer's mode.
 
-mod interaction_stats;
 pub(crate) mod runtime;
 mod yaml;
 
@@ -78,7 +77,6 @@ pub(crate) struct MajorMode {
     /// mode's text may contain, as in Emacs's syntax table: `-` in Lisp.
     symbol_chars: Option<&'static str>,
     keyword_faces: Option<&'static dyn KeywordFaces>,
-    row_appearance: Option<&'static dyn RowAppearance>,
     special: Option<&'static dyn Special>,
     preparation: Option<&'static dyn runtime::Preparation>,
     query_blocks: Option<&'static dyn crate::query::QueryBlocks>,
@@ -119,7 +117,6 @@ impl MajorMode {
         language_server: None,
         symbol_chars: None,
         keyword_faces: None,
-        row_appearance: None,
         special: None,
         preparation: None,
         query_blocks: None,
@@ -262,11 +259,6 @@ impl MajorMode {
     /// Faces for the TODO keywords the mode's text declares beyond Org's.
     pub(crate) fn keyword_faces(&'static self) -> Option<&'static dyn KeywordFaces> {
         self.lineage().find_map(|mode| mode.keyword_faces)
-    }
-
-    /// Optional foreground spans prepared from final, plain displayed rows.
-    pub(crate) fn row_appearance(&'static self) -> Option<&'static dyn RowAppearance> {
-        self.lineage().find_map(|mode| mode.row_appearance)
     }
 
     /// The `xref-dumb-jump` rules for lines that define a name in files of
@@ -938,20 +930,24 @@ pub(crate) static LEAN_LOCALS: LocalsGrammar = LocalsGrammar::new(
     ],
 );
 
-/// A foreground face over Unicode character offsets in one plain rendered row.
+/// Foreground and optional background faces over one plain rendered row.
 /// These ranges affect appearance only and grant no source-position authority.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RowFace {
     pub start: usize,
     pub end: usize,
     pub face: FaceId,
+    pub background: Option<FaceId>,
 }
 
-/// Pure cold preparation of foreground appearance for displayed text. Spans
-/// must be ordered, nonoverlapping and bounded by the row's character count.
-/// The renderer retains the result; painting never calls the classifier.
-pub(crate) trait RowAppearance: Sync {
-    fn faces(&self, plain_row: &str, spans: &mut Vec<RowFace>);
+/// Immutable appearance in prepared-text UTF-8 byte coordinates.
+/// Styling is independent of source correspondence and navigation authority.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct SourceFace {
+    pub start: usize,
+    pub end: usize,
+    pub face: FaceId,
+    pub background: Option<FaceId>,
 }
 
 /// Faces for TODO keywords a mode's text declares beyond Org's own, such as
@@ -1571,7 +1567,6 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
         ("C-g", Command::KillBuffer),
     ],
     special: Some(&InteractionStatsBuffer),
-    row_appearance: Some(&interaction_stats::InteractionStatsAppearance),
     ..MajorMode::BASE
 };
 
@@ -2616,17 +2611,5 @@ mod tests {
             "fn syntax_extension(language: &str) -> &str {\n    match language {\n        \"md\" => \"md\",\n    }\n}"
         ));
         assert!(!check("src/cli.rs", "let label = format!(\"x\");"));
-    }
-
-    #[test]
-    fn row_appearance_is_an_explicit_inherited_mode_capability() {
-        static DERIVED: MajorMode = MajorMode {
-            parent: Some(&INTERACTION_STATS_MODE),
-            ..MajorMode::BASE
-        };
-        assert!(ORG_MODE.row_appearance().is_none());
-        assert!(HELP_MODE.row_appearance().is_none());
-        assert!(INTERACTION_STATS_MODE.row_appearance().is_some());
-        assert!(DERIVED.row_appearance().is_some());
     }
 }

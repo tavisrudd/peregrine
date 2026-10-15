@@ -529,6 +529,7 @@ mod tests {
         let document = OutlineDocument::from_projection(
             crate::mode::mode_for(&host),
             Projection {
+                appearance: Vec::new(),
                 text: Cow::Owned(raw),
                 literals: Default::default(),
                 origins: Some(origins),

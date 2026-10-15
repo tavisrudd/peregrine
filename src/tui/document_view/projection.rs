@@ -645,7 +645,7 @@ impl App {
         self.prefetch_cursor = 0;
         self.view.index_rows();
         self.view
-            .prepare_row_appearance(self.buffer.major_mode().row_appearance());
+            .prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);
         self.layout_matches = None;
         self.cursor = self.cursor.min(self.view.row_count().saturating_sub(1));
         if let Some(mode) = self.search().map(|s| s.mode) {
@@ -743,5 +743,48 @@ impl App {
         self.height = height;
         self.prefetch_top = usize::MAX;
         self.prefetch_cursor = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mode::SourceFace;
+
+    #[test]
+    fn final_row_appearance_stays_with_each_window_after_title_and_resize() {
+        let source = "#+title: Chart\n* Plot\n#+begin_example\n⠿界e\u{301}⠇\n#+end_example\n";
+        let start = source.find('⠿').unwrap();
+        let end = start + "⠿界e\u{301}⠇".len();
+        let mut projection = crate::document::Projection::generated(source.into(), Vec::new());
+        projection.appearance.push(SourceFace {
+            background: None,
+            start,
+            end,
+            face: faces::LINK,
+        });
+        let document =
+            OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection).unwrap();
+        for width in [100, 54] {
+            let mut app = App::from_document(&document, Path::new("chart.org"), width, 30);
+            assert!(app.view.plain_row(0).contains("Chart"));
+            assert!(app.view.row_faces(0).is_empty());
+            let painted = |app: &App| {
+                (0..app.view.row_count())
+                    .map(|row| {
+                        let plain: Vec<_> = app.view.plain_row(row).chars().collect();
+                        app.view
+                            .row_faces(row)
+                            .iter()
+                            .flat_map(|face| plain[face.start..face.end].to_vec())
+                            .collect::<String>()
+                    })
+                    .collect::<String>()
+            };
+            assert_eq!(painted(&app), "⠿界e\u{301}⠇");
+            app.reflow(20, 30);
+            assert_eq!(painted(&app), "⠿界e\u{301}⠇");
+            assert!(app.view.row_faces(0).is_empty());
+        }
     }
 }

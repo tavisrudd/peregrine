@@ -1,5 +1,8 @@
-//! Cursor commands over successfully presented viewport cells.
-use super::cell_map::{CellTarget, PresentedCells, Witness};
+//! Cursor commands over producer-proved viewport cells. Fresh commands use
+//! accepted cells; owned continuations may use a private composed image.
+#[cfg(test)]
+use super::cell_map::PresentedCells;
+use super::cell_map::{CellTarget, KeyboardCells, Witness};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum CursorCommand {
@@ -142,16 +145,21 @@ pub(super) fn move_cursor(
     command: CursorCommand,
     continuation: Option<&Continuation>,
 ) -> Outcome {
-    move_cursor_with_reveal(cells, witness, state, command, continuation, &mut |_, _| {
-        None
-    })
+    move_cursor_with_reveal(
+        &cells.keyboard(),
+        witness,
+        state,
+        command,
+        continuation,
+        &mut |_, _| None,
+    )
 }
 
 /// Run the shared cell engine, then let a clipped window reveal an exact line
 /// edge before accepting its displayed-row result. No unpresented source byte
 /// becomes a stop: a requested reveal replays against the next complete image.
 pub(super) fn move_cursor_in_window(
-    cells: &PresentedCells,
+    cells: &KeyboardCells<'_>,
     witness: &Witness,
     state: &CursorState,
     command: CursorCommand,
@@ -184,7 +192,7 @@ pub(super) fn move_cursor_in_window(
 /// A window may reveal an adjacent horizontal slice without granting source
 /// authority. The next successfully presented image proves the next stop.
 pub(super) fn move_cursor_with_reveal(
-    cells: &PresentedCells,
+    cells: &KeyboardCells<'_>,
     witness: &Witness,
     state: &CursorState,
     command: CursorCommand,
@@ -268,7 +276,7 @@ fn global_row(witness: &Witness, target: CellTarget) -> usize {
 }
 
 fn next_after(
-    cells: &PresentedCells,
+    cells: &KeyboardCells<'_>,
     witness: &Witness,
     last: &OwnedStop,
     forward: bool,
@@ -289,7 +297,7 @@ fn next_after(
 }
 
 fn row_motion(
-    cells: &PresentedCells,
+    cells: &KeyboardCells<'_>,
     witness: &Witness,
     mut row: usize,
     forward: bool,
@@ -338,7 +346,7 @@ fn columns(mut continuation: Continuation, delta: isize) -> Outcome {
 }
 
 fn resume(
-    cells: &PresentedCells,
+    cells: &KeyboardCells<'_>,
     witness: &Witness,
     continuation: &Continuation,
     reveal: &mut impl FnMut(&OwnedStop, bool) -> Option<isize>,
@@ -408,7 +416,7 @@ fn resume(
 }
 
 fn word(
-    cells: &PresentedCells,
+    cells: &KeyboardCells<'_>,
     witness: &Witness,
     mut current: OwnedStop,
     forward: bool,
@@ -677,7 +685,7 @@ mod tests {
                 CursorCommand::BackwardCell
             };
             let pending = horizontal_continuation(move_cursor_with_reveal(
-                &cells,
+                &cells.keyboard(),
                 &frame,
                 &current,
                 command,
@@ -693,7 +701,7 @@ mod tests {
             next_frame.layout = frame.layout.wrapping_add(1);
             let cells = horizontal_image(&next_frame, next_origin, "abcdefghijkl");
             let (stop, _) = target(move_cursor_with_reveal(
-                &cells,
+                &cells.keyboard(),
                 &next_frame,
                 &current,
                 command,
@@ -716,7 +724,7 @@ mod tests {
         cells.completed();
         let current = state(&cells, &frame, 0, 5);
         let pending = horizontal_continuation(move_cursor_with_reveal(
-            &cells,
+            &cells.keyboard(),
             &frame,
             &current,
             CursorCommand::ForwardCell,
@@ -730,7 +738,7 @@ mod tests {
         cells.glyph(owner, 0, 5..6, 1, 2, true);
         cells.completed();
         let (stop, _) = target(move_cursor_with_reveal(
-            &cells,
+            &cells.keyboard(),
             &frame,
             &current,
             CursorCommand::ForwardCell,
@@ -762,7 +770,7 @@ mod tests {
                 (stop.target.column == if forward { 5 } else { 0 }).then_some(delta)
             };
             let pending = horizontal_continuation(move_cursor_with_reveal(
-                &cells,
+                &cells.keyboard(),
                 &frame,
                 &current,
                 command,
@@ -774,7 +782,7 @@ mod tests {
             next_frame.layout = frame.layout.wrapping_add(1);
             let cells = horizontal_image(&next_frame, next_origin, text);
             let (stop, _) = target(move_cursor_with_reveal(
-                &cells,
+                &cells.keyboard(),
                 &next_frame,
                 &current,
                 command,
@@ -796,7 +804,7 @@ mod tests {
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..32 {
                 std::hint::black_box(move_cursor_with_reveal(
-                    &cells,
+                    &cells.keyboard(),
                     &frame,
                     &current,
                     CursorCommand::ForwardCell,

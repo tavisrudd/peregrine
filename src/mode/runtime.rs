@@ -321,6 +321,7 @@ impl Runtime {
             runtime.0.context.wake();
             Ok(PreparedProjection {
                 projection: Projection {
+                    appearance: projection.projection.appearance,
                     text: std::borrow::Cow::Owned(projection.projection.text.into_owned()),
                     literals: projection.projection.literals,
                     origins: projection.projection.origins,
@@ -451,6 +452,7 @@ impl Runtime {
                                 diagnostics,
                             } = prepared;
                             let projection = Projection {
+                                appearance: projection.appearance,
                                 text: std::borrow::Cow::Owned(projection.text.into_owned()),
                                 literals: projection.literals,
                                 origins: projection.origins,

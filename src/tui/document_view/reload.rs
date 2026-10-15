@@ -1024,6 +1024,7 @@ mod tests {
             OutlineDocument::from_projection(
                 &crate::mode::ORG_MODE,
                 Projection {
+                    appearance: Vec::new(),
                     text: std::borrow::Cow::Borrowed(text),
                     literals: Literals::default(),
                     origins: Some(Origins::new(text, rows).unwrap()),
@@ -1132,6 +1133,7 @@ mod tests {
         OutlineDocument::from_projection(
             &crate::mode::ORG_MODE,
             Projection {
+                appearance: Vec::new(),
                 text: std::borrow::Cow::Borrowed(text),
                 literals: Literals::default(),
                 origins: Some(Origins::new(text, rows).unwrap()),

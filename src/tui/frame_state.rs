@@ -46,6 +46,8 @@ pub(super) struct FrameInput {
     /// An unkeyed operation is ready without fabricating terminal input.
     pub deferred_command: Option<ViewCommand>,
     pub pending_cursor: Option<super::cursor_dispatch::Pending>,
+    pub cursor_publication: super::frame_present::CursorPublicationState,
+    pub current_cursor_publication: Option<super::interaction_input::CursorPublication>,
     pub burst: usize,
     pub wheel_ramp: WheelRamp,
     pub wheel_window: Option<window::MouseTarget>,
@@ -60,6 +62,36 @@ pub(super) struct FrameInput {
 }
 
 impl FrameInput {
+    /// Take the physical event's immutable admission before telemetry unwraps it.
+    /// Queueing may return this exact permit to its envelope before execution.
+    pub(super) fn admit_input(&mut self, event: &mut InputEvent) {
+        self.current_cursor_publication = event.take_cursor_publication();
+        if self.current_cursor_publication.is_some() {
+            self.cursor_publication.independent();
+        }
+    }
+
+    pub(super) fn admit_controller(&mut self) {
+        self.current_cursor_publication =
+            Some(super::interaction_input::CursorPublication::controller());
+        self.cursor_publication.independent();
+    }
+
+    pub(super) fn retain_input(&mut self, event: Event) -> InputEvent {
+        let mut retained = self.interaction_timing.retain(event);
+        if let Some(permit) = self.current_cursor_publication.take() {
+            retained.restore_cursor_publication(permit);
+        }
+        retained
+    }
+
+    /// A named deadline is an independent observation, never another cursor
+    /// continuation. Pending cursor authority survives concurrent timers.
+    pub(super) fn timer(&mut self, due: Instant, reason: &'static str) {
+        self.cursor_publication.independent();
+        self.interaction_timing.timer(due, reason);
+    }
+
     /// Deferred intent may be a named operation without a physical input event.
     /// Both forms must run before held input or a new terminal read.
     pub(super) fn has_deferred_input(&self) -> bool {
@@ -1730,22 +1762,31 @@ impl FrameRuntime {
         navigation: &mut Navigation,
         frontend: Option<&frontend::Service>,
         mode_updates_allowed: bool,
-    ) -> Option<Instant> {
+    ) -> Option<(Instant, &'static str)> {
         [
-            navigation.landing_deadline(),
-            self.display.initial_resource.deadline(),
-            frontend.and_then(frontend::Service::readiness_deadline),
-            self.echo.pulse.as_ref().map(LinkPulse::next_deadline),
-            navigation.header().due(),
-            mode_updates_allowed
-                .then(|| navigation.mode_update_due())
-                .flatten(),
-            self.input.overlay.due(),
-            self.point_information.due(),
+            (navigation.landing_deadline(), "landing-pulse"),
+            (self.display.initial_resource.deadline(), "initial-resource"),
+            (
+                frontend.and_then(frontend::Service::readiness_deadline),
+                "socket-readiness",
+            ),
+            (
+                self.echo.pulse.as_ref().map(LinkPulse::next_deadline),
+                "echo-pulse",
+            ),
+            (navigation.header().due(), "header-hold"),
+            (
+                mode_updates_allowed
+                    .then(|| navigation.mode_update_due())
+                    .flatten(),
+                "mode-update",
+            ),
+            (self.input.overlay.due(), "overlay-deadline"),
+            (self.point_information.due(), "point-information"),
         ]
         .into_iter()
-        .flatten()
-        .min()
+        .filter_map(|(at, reason)| at.map(|at| (at, reason)))
+        .min_by_key(|(at, _)| *at)
     }
 
     #[cfg(test)]
@@ -2364,6 +2405,8 @@ mod tests {
                 window_wait: None,
                 deferred_command: None,
                 pending_cursor: None,
+                cursor_publication: super::frame_present::CursorPublicationState::default(),
+                current_cursor_publication: None,
                 burst: 0,
                 wheel_ramp: WheelRamp::default(),
                 wheel_window: None,
@@ -2418,7 +2461,7 @@ mod tests {
             session
                 .frame
                 .readiness_deadline(&mut session.navigation, None, false),
-            Some(due)
+            Some((due, "initial-resource"))
         );
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
@@ -2426,7 +2469,7 @@ mod tests {
                     session
                         .frame
                         .readiness_deadline(&mut session.navigation, None, false),
-                    Some(due)
+                    Some((due, "initial-resource"))
                 );
             }
         });
@@ -2907,8 +2950,20 @@ mod tests {
         path
     }
 
+    fn run_cursor_fixture(
+        runtime: &mut SessionRuntime,
+        command: ViewCommand,
+        key: Option<KeyEvent>,
+    ) {
+        runtime.frame.input.admit_controller();
+        super::super::cursor_dispatch::run(runtime, command, key);
+    }
+
     fn rust_session(fixture: &Fixture, width: usize) -> SessionRuntime {
-        let path = arrow_fixture(fixture);
+        rust_session_from_path(fixture, width, arrow_fixture(fixture))
+    }
+
+    fn rust_session_from_path(fixture: &Fixture, width: usize, path: PathBuf) -> SessionRuntime {
         let mut navigation = Navigation::new_initial(
             App::new("", &path, width, 30),
             None,
@@ -3080,10 +3135,10 @@ mod tests {
         cells.owner(&witness);
         cells.completed();
         let count = runtime.messages.entry_count();
-        cursor_dispatch::run(&mut runtime, ViewCommand::ForwardChar, None);
+        run_cursor_fixture(&mut runtime, ViewCommand::ForwardChar, None);
         assert!(runtime.frame.input.pending_cursor.is_some());
         assert_eq!(runtime.messages.entry_count(), count);
-        cursor_dispatch::run(&mut runtime, ViewCommand::ForwardChar, None);
+        run_cursor_fixture(&mut runtime, ViewCommand::ForwardChar, None);
         assert!(runtime.frame.input.pending_cursor.is_none());
         assert_eq!(runtime.messages.entry_count(), count + 1);
         assert_eq!(cursor_hit(&runtime), before);
@@ -3155,7 +3210,7 @@ mod tests {
     }
 
     fn dispatch_and_drain(session: &mut SessionRuntime, command: ViewCommand, key: KeyEvent) {
-        cursor_dispatch::run(session, command, Some(key));
+        run_cursor_fixture(session, command, Some(key));
         for _ in 0..16 {
             present_cursor_frame(session, session.frame.display.requested.width);
             let Some(pending) = session
@@ -3167,7 +3222,7 @@ mod tests {
             else {
                 return;
             };
-            cursor_dispatch::run(session, pending, None);
+            run_cursor_fixture(session, pending, None);
         }
         panic!("cursor continuation did not settle");
     }
@@ -3183,7 +3238,7 @@ mod tests {
     fn offset_cursor_cells(session: &mut SessionRuntime, count: usize) {
         let mut previous = cursor_hit(session);
         for _ in 0..count {
-            cursor_dispatch::run(session, ViewCommand::ForwardChar, None);
+            run_cursor_fixture(session, ViewCommand::ForwardChar, None);
             let current = cursor_hit(session);
             assert_ne!(
                 current, previous,
@@ -3309,7 +3364,7 @@ mod tests {
                             ))));
                     }
                     let (_, allocations) = crate::alloc_count::count_allocations(|| {
-                        cursor_dispatch::run(&mut waited, command, Some(original));
+                        run_cursor_fixture(&mut waited, command, Some(original));
                         cursor_dispatch::replay_stage_command(&mut waited);
                     });
                     assert_eq!(allocations, 0, "stage admission and blocked replay");
@@ -3435,7 +3490,7 @@ mod tests {
         let mut session = session(&fixture, 100);
         set_cursor_to_edge(&mut session, true);
         present_cursor_frame(&mut session, 100);
-        cursor_dispatch::run(
+        run_cursor_fixture(
             &mut session,
             ViewCommand::LineDown,
             Some(arrow_key(true, KeyEventKind::Press)),
@@ -3445,7 +3500,7 @@ mod tests {
         show(&mut session, &fixture, "b.org");
         present_cursor_frame(&mut session, 100);
         let before = cursor_state(&session);
-        cursor_dispatch::run(&mut session, ViewCommand::LineDown, None);
+        run_cursor_fixture(&mut session, ViewCommand::LineDown, None);
         assert_eq!(cursor_state(&session), before);
         assert!(session.frame.input.pending_cursor.is_none());
     }
@@ -3460,7 +3515,7 @@ mod tests {
         let mut batched = session(&fixture, 100);
         set_cursor_to_edge(&mut batched, true);
         present_cursor_frame(&mut batched, 100);
-        cursor_dispatch::run(
+        run_cursor_fixture(
             &mut batched,
             ViewCommand::LineDown,
             Some(arrow_key(true, KeyEventKind::Press)),
@@ -3479,7 +3534,7 @@ mod tests {
         }
 
         let before_replay = cursor_hit(&batched);
-        cursor_dispatch::run(&mut batched, ViewCommand::LineDown, None);
+        run_cursor_fixture(&mut batched, ViewCommand::LineDown, None);
         assert!(batched.frame.input.pending_cursor.is_some());
         assert_ne!(
             cursor_hit(&batched),
@@ -3498,7 +3553,7 @@ mod tests {
             else {
                 break;
             };
-            cursor_dispatch::run(&mut batched, pending, None);
+            run_cursor_fixture(&mut batched, pending, None);
         }
         assert!(batched.frame.input.pending_cursor.is_none());
         assert!(batched.frame.input.typeahead.is_empty());
@@ -3521,7 +3576,7 @@ mod tests {
                     KeyEventKind::Repeat,
                 ))));
         }
-        cursor_dispatch::run(
+        run_cursor_fixture(
             &mut session,
             ViewCommand::LineDown,
             Some(arrow_key(true, KeyEventKind::Press)),
@@ -3554,7 +3609,7 @@ mod tests {
             keymap::Resolution::Command(keymap::Command::PageDown)
         );
         present_cursor_frame(&mut session, 100);
-        cursor_dispatch::run(&mut session, ViewCommand::LineDown, None);
+        run_cursor_fixture(&mut session, ViewCommand::LineDown, None);
         assert_eq!(session.frame.input.typeahead.len(), 2);
         assert!(session.frame.input.pending_cursor.is_none());
     }
@@ -3704,7 +3759,7 @@ mod tests {
 
             let mut batched = overview(&shifttab);
             shifttab(&mut batched);
-            cursor_dispatch::run(&mut batched, ViewCommand::LineDown, Some(down));
+            run_cursor_fixture(&mut batched, ViewCommand::LineDown, Some(down));
             assert_eq!(batched.navigation.stage_wait, Some(ViewCommand::LineDown));
             assert!(batched.frame.input.pending_cursor.is_none());
             land_stage(&mut batched);
@@ -3740,7 +3795,7 @@ mod tests {
                 ))));
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            cursor_dispatch::run(
+            run_cursor_fixture(
                 &mut session,
                 ViewCommand::LineDown,
                 Some(arrow_key(true, KeyEventKind::Press)),
@@ -3749,7 +3804,7 @@ mod tests {
         assert_eq!(allocations, 0, "warm cursor batch dispatch");
         present_cursor_frame(&mut session, 100);
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            cursor_dispatch::run(&mut session, ViewCommand::LineDown, None)
+            run_cursor_fixture(&mut session, ViewCommand::LineDown, None)
         });
         assert_eq!(allocations, 0, "warm cursor batch replay");
         assert!(session.frame.input.typeahead.is_empty());
@@ -4909,7 +4964,8 @@ mod tests {
                     code: KeyCode::Null,
                     ..
                 }),
-                stamp: None
+                stamp: None,
+                ..
             })
         ));
     }
@@ -5181,6 +5237,401 @@ mod tests {
             session.navigation.app.top, 0,
             "the selected window stays put"
         );
+    }
+
+    #[test]
+    fn queued_observed_keys_keep_individual_permits_while_cursor_waits() {
+        let fixture = Fixture::new("queued-cursor-admission");
+        let mut runtime = session(&fixture, 54);
+        runtime
+            .frame
+            .input
+            .cursor_publication
+            .fresh_input(super::super::interaction_input::CursorPublication::controller());
+        runtime.frame.input.cursor_publication.activate();
+        for _ in 0..2 {
+            let mut event = InputEvent::observed(
+                Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+                interaction_statistics::Kind::Key,
+                Instant::now(),
+            );
+            runtime.frame.input.admit_input(&mut event);
+            let raw = runtime
+                .frame
+                .input
+                .interaction_timing
+                .enter(event, Instant::now());
+            let queued = runtime.frame.input.retain_input(raw);
+            assert!(runtime.frame.input.current_cursor_publication.is_none());
+            runtime.frame.input.typeahead.push_back(queued);
+        }
+        assert!(matches!(
+            runtime.frame.input.cursor_publication,
+            super::super::frame_present::CursorPublicationState::Admitted(_)
+        ));
+        while let Some(mut event) = runtime.frame.input.typeahead.pop_front() {
+            runtime.frame.input.admit_input(&mut event);
+            assert!(runtime
+                .frame
+                .input
+                .current_cursor_publication
+                .take()
+                .is_some());
+        }
+        let mut replay =
+            InputEvent::synthetic(Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)));
+        runtime.frame.input.admit_input(&mut replay);
+        assert!(runtime.frame.input.current_cursor_publication.is_none());
+    }
+
+    #[test]
+    fn cancelling_pending_cursor_keeps_proved_point_and_discards_queued_motion() {
+        let fixture = Fixture::new("cancel-cursor-continuation");
+        let mut runtime = rust_session(&fixture, 54);
+        present_cursor_frame(&mut runtime, 54);
+        for _ in 0..60 {
+            runtime
+                .frame
+                .input
+                .cursor_publication
+                .fresh_input(super::super::interaction_input::CursorPublication::controller());
+            run_cursor_fixture(&mut runtime, ViewCommand::LineDown, None);
+            if runtime.frame.input.pending_cursor.is_some() {
+                break;
+            }
+            present_cursor_frame(&mut runtime, 54);
+        }
+        assert!(runtime.frame.input.pending_cursor.is_some());
+        let point = cursor_hit(&runtime);
+        runtime
+            .frame
+            .input
+            .typeahead
+            .push_back(InputEvent::synthetic(Event::Key(KeyEvent::new(
+                KeyCode::Down,
+                KeyModifiers::NONE,
+            ))));
+        assert!(cursor_dispatch::cancel_pending(&mut runtime));
+        assert!(runtime.frame.input.pending_cursor.is_none());
+        assert!(runtime.frame.input.typeahead.is_empty());
+        assert_eq!(cursor_hit(&runtime), point);
+        assert!(!cursor_dispatch::cancel_pending(&mut runtime));
+        assert!(matches!(
+            runtime.frame.input.cursor_publication,
+            super::super::frame_present::CursorPublicationState::None
+        ));
+    }
+
+    #[test]
+    fn viewport_edge_cursor_continuation_is_composed_before_one_terminal_update() {
+        use crate::tui::motion::CursorWindow;
+        #[derive(Default)]
+        struct Output {
+            writes: usize,
+            flushes: usize,
+        }
+        impl io::Write for Output {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.writes += 1;
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.flushes += 1;
+                Ok(())
+            }
+        }
+        let fixture = Fixture::new("private-cursor-continuation");
+        for width in [100, 54] {
+            for (mode, wrapped) in [
+                (&crate::mode::RUST_MODE, true),
+                (&crate::mode::RUST_MODE, false),
+                (&crate::mode::ORG_MODE, true),
+                (&crate::mode::MARKDOWN_MODE, true),
+            ] {
+                let mut runtime = if mode == &crate::mode::RUST_MODE {
+                    use super::super::line_wrap::{Defaults, LineWrapOwner, Style};
+                    let path = fixture.path("long-cursor-lines.rs");
+                    let source = (0..120)
+                        .map(|row| {
+                            format!("    // ROW_{row:03} {}\n", "long source words ".repeat(14))
+                        })
+                        .collect::<String>();
+                    fs::write(&path, source).unwrap();
+                    let mut runtime = rust_session_from_path(&fixture, width, path);
+                    let view = runtime.navigation.source_view.as_mut().unwrap();
+                    view.configure_line_wrap(Defaults {
+                        style: if wrapped { Style::Indented } else { Style::Off },
+                    });
+                    view.wait_until("wrapped cursor geometry", SourceView::first_viewport_ready);
+                    runtime
+                } else {
+                    let mut runtime = session(&fixture, width);
+                    let path = fixture.path("cursor-content");
+                    let source = (0..120)
+                        .map(|line| format!("ROW_{line:03} body\n\n"))
+                        .collect::<String>();
+                    let prepared = OutlineDocument::from_source(mode, &source, &path);
+                    let app = App::from_document(&prepared, &path, width, 30);
+                    runtime.navigation.switch_buffer(
+                        (path, None),
+                        navigation::Buffer::Document(Box::new(navigation::DocumentBuffer::new(
+                            app, prepared,
+                        ))),
+                        navigation::Leave::BACK,
+                    );
+                    runtime
+                };
+                present_cursor_frame(&mut runtime, width);
+                for _ in 0..60 {
+                    runtime.frame.input.cursor_publication.fresh_input(
+                        super::super::interaction_input::CursorPublication::controller(),
+                    );
+                    run_cursor_fixture(&mut runtime, ViewCommand::LineDown, None);
+                    if runtime.frame.input.pending_cursor.is_some() {
+                        break;
+                    }
+                    present_cursor_frame(&mut runtime, width);
+                }
+                assert!(
+                    runtime.frame.input.pending_cursor.is_some(),
+                    "{} width {width}",
+                    mode.name.local
+                );
+                let previous_serial = runtime.frame.display.presenter.presented_serial();
+                let old_witness = runtime
+                    .frame
+                    .display
+                    .canvas
+                    .positions
+                    .diagnostic_owner(
+                        &runtime
+                            .navigation
+                            .position_witness(runtime.frame.display.presented)
+                            .unwrap(),
+                    )
+                    .unwrap()
+                    .clone();
+                let old_cell = runtime
+                    .frame
+                    .display
+                    .canvas
+                    .positions
+                    .edge_cell(&old_witness, true)
+                    .unwrap();
+                let old_pointer = runtime.frame.display.canvas.positions.pointer_cell(
+                    &old_witness,
+                    old_cell.row,
+                    old_cell.column,
+                );
+                let previous = runtime
+                    .navigation
+                    .source_view
+                    .as_ref()
+                    .map_or_else(
+                        || runtime.navigation.app.character_hit(),
+                        |view| view.character_hit(),
+                    )
+                    .unwrap();
+                let deadline = Instant::now() + Duration::from_secs(5);
+                let draft = loop {
+                    if let Some(view) = runtime.navigation.source_view.as_mut() {
+                        view.poll();
+                    }
+                    if let Some(draft) =
+                        super::super::frame_present::prepare(&mut runtime, false, false).unwrap()
+                    {
+                        break draft;
+                    }
+                    assert!(Instant::now() < deadline);
+                    std::thread::sleep(Duration::from_millis(1));
+                };
+                assert!(runtime.frame.input.pending_cursor.is_none());
+                assert_eq!(
+                    runtime.frame.display.presenter.presented_serial(),
+                    previous_serial
+                );
+                assert_eq!(
+                    runtime.frame.display.canvas.positions.pointer_cell(
+                        &old_witness,
+                        old_cell.row,
+                        old_cell.column
+                    ),
+                    old_pointer
+                );
+                let next = runtime
+                    .navigation
+                    .source_view
+                    .as_ref()
+                    .map_or_else(
+                        || runtime.navigation.app.character_hit(),
+                        |view| view.character_hit(),
+                    )
+                    .unwrap();
+                assert!(
+                    next.byte > previous.byte,
+                    "{} width {width}",
+                    mode.name.local
+                );
+                assert!(runtime.frame.display.canvas.cursor().is_some());
+                let mut output = Output::default();
+                runtime
+                    .frame
+                    .display
+                    .presenter
+                    .present(&mut output, &mut runtime.frame.display.canvas)
+                    .unwrap();
+                assert_eq!((output.writes, output.flushes), (1, 1));
+                assert_eq!(
+                    runtime.frame.display.presenter.presented_serial(),
+                    previous_serial.map(|serial| serial + 1)
+                );
+                assert!(runtime
+                    .frame
+                    .display
+                    .canvas
+                    .positions
+                    .current(&runtime.navigation.position_witness(draft.layout).unwrap()));
+                let point = cursor_hit(&runtime);
+                super::super::cursor_dispatch::run(&mut runtime, ViewCommand::LineDown, None);
+                assert_eq!(
+                    cursor_hit(&runtime),
+                    point,
+                    "synthetic redispatch has no admission"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn frame_preview_adoption_preserves_an_unkeyed_deferred_command() {
+        let fixture = Fixture::new("deferred-frame-preview-adoption");
+        let mut session = session(&fixture, 100);
+        let document = session.navigation.app.buffer.prepared_document().clone();
+        let mut picker = super::super::mark_picker::MarkPicker::new(
+            &session.navigation,
+            &document,
+            super::super::mark_picker::Ring::Global,
+        );
+        picker.preview.select(
+            super::super::preview::Target {
+                key: (fixture.path("prepared-preview.org"), None),
+                landing: super::super::preview::Landing::Start,
+                text: Some(std::sync::Arc::new(
+                    crate::document::Projection::generated(
+                        "* Ready preview\nbody\n".into(),
+                        Vec::new(),
+                    )
+                    .into(),
+                )),
+                preparation: None,
+                search: None,
+            },
+            &mut session.navigation,
+        );
+        picker.preview.wait_loaded();
+        picker.preview.pending_accept = true;
+        session.frame.input.overlay = Overlay::MarkPicker(Box::new(picker));
+        session.frame.input.deferred_command = Some(ViewCommand::Recenter);
+        assert!(session.frame.input.deferred_event.is_none());
+        assert!(!super::super::preview::poll_frame_boundary(&mut session));
+        assert_eq!(
+            session.frame.input.deferred_command,
+            Some(ViewCommand::Recenter)
+        );
+        assert!(session.frame.input.deferred_event.is_none());
+        assert!(
+            session
+                .frame
+                .input
+                .overlay
+                .preview_mut()
+                .unwrap()
+                .pending_accept
+        );
+        session.frame.input.deferred_command = None;
+        assert!(super::super::preview::poll_frame_boundary(&mut session));
+        assert_eq!(
+            session.frame.input.deferred_event,
+            Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
+                KeyCode::Enter,
+                KeyModifiers::NONE,
+            ))))
+        );
+    }
+
+    #[test]
+    fn warmed_frame_preview_adoption_allocates_nothing_and_keeps_the_host_selection() {
+        let fixture = Fixture::new("idle-frame-preview-adoption");
+        for width in [100, 54] {
+            let mut session = session(&fixture, width);
+            let opening = entry_view::Opening::start(
+                &session.navigation,
+                &crate::mode::DIRECTORY_MODE,
+                fixture.root.clone(),
+                session.frame.display.requested,
+            )
+            .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while opening.poll(&mut session.navigation).is_none() {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            while session.navigation.app.entries.as_ref().unwrap().waiting() {
+                super::super::preview::poll_frame_boundary(&mut session);
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            session.navigation.app.entries.as_mut().unwrap().command(
+                ViewCommand::MenuNext,
+                KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+            );
+            while session.navigation.app.entries.as_ref().unwrap().waiting() {
+                super::super::preview::poll_frame_boundary(&mut session);
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let selected = session
+                .navigation
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .cloned();
+            assert!(selected.is_some());
+            for covered in [false, true] {
+                if covered {
+                    session.frame.input.overlay = Overlay::CommandPalette(
+                        super::super::command_palette::CommandPalette::new(
+                            &session.frame.input.keymap,
+                            session.navigation.major_mode(),
+                        ),
+                    );
+                }
+                for _ in 0..8 {
+                    super::super::preview::poll_frame_boundary(&mut session);
+                }
+                let generation = session
+                    .navigation
+                    .app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .pointer_generation();
+                let owner = session.navigation.selected_window_ref();
+                let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..100 {
+                        super::super::preview::poll_frame_boundary(&mut session);
+                    }
+                });
+                assert_eq!(allocations, 0);
+                let entries = session.navigation.app.entries.as_ref().unwrap();
+                assert_eq!(entries.selected_target(), selected.as_ref());
+                assert_eq!(entries.pointer_generation(), generation);
+                assert_eq!(session.navigation.selected_window_ref(), owner);
+                assert!(session.frame.input.deferred_event.is_none());
+            }
+        }
     }
 
     #[test]
@@ -7782,6 +8233,7 @@ syntax-theme = "gruvbox-dark"
         );
     }
 
+    include!("tests/cursor_publication.rs");
     include!("tests/frame_present.rs");
     include!("tests/input_order.rs");
 }
