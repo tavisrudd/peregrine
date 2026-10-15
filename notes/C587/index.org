@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C587
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: after navigating ov pick to ~/src/sessions, Enter on the displayed project/root directory must select that directory; fix root acceptance generally and support shell zoxide target picking.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -11,7 +11,11 @@
 :ADDED: [2026-10-15 Thu 11:26]
 :END:
 :LOGBOOK:
-- Card state TODO → STARTED [2026-10-15 Thu 11:30]
+- Card state TODO → STARTED [2026-10-15 Thu 11:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
+- Card state STARTED → DONE [2026-10-15 Thu 11:56]
+  Note: Reviewed focused-root acceptance; workspace checks and release terminal validation pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
 :END:
@@ -45,10 +49,15 @@ acceptance path for the Bash wrapper.
 Read the navigation, file-information, background-work, drawing, measurement and
 UI-testing context documents before defining allowed code paths.
 
-* TODO Accept the focused root directory in ov pick
+* DONE Accept the focused root directory in ov pick
 :PROPERTIES:
 :ID: org:01a140d0-fa9b-71e9-91d1-430c95b3886e
 :ADDED: [2026-10-15 Thu 11:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 11:56] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
 :END:
 
 Verify that choosing =~/src/sessions/= through the zoxide menu, followed by Enter
@@ -57,5 +66,43 @@ Verify the same root acceptance after ordinary descent and at startup, with
 JSONL and path output, allowed target types, existing collections, cancellation
 and unavailable roots. Test desktop and phone widths in a real terminal.
 
-This general fix supports [[file:notes/C588/index.org][Bash directory jumping]];
-the planned tree interaction is on [[file:notes/C584/index.org][the zoxide tree card]].
+This general fix supports [[file:../C588/index.org][Bash directory jumping]];
+the planned tree interaction is on the separate C584 zoxide tree design.
+
+Allowed paths are the shared standalone invocation, its event-loop call sites,
+existing picker and zoxide regression observers, CLI help, README and navigation
+context. Root acceptance is based on the focused root candidate, not remembered
+descent history. Returning focus to an eligible root after query editing can
+therefore accept it directly. Child-directory Enter still descends.
+
+Review confirms that root acceptance uses the same cancellable validation and
+owner, query, facts, focus and collection authority as other results. It appends
+the focused root once to an existing collection, refuses excluded directory
+results and leaves child Enter as navigation. Removing descent state also removes
+its invalidation wiring; there is no new cache, background job or frame loop.
+
+Validation covers startup root acceptance, descent followed by acceptance,
+returning to root focus after clearing a query, collections, type exclusions and
+zoxide-selected roots in JSONL and NUL-delimited output at desktop and phone
+widths. Private terminal screenshots were inspected at both widths. The retained
+control reproduces the root acceptance defect.
+
+The full release picker observer passes at both widths. The debug observer
+hit a selected-result marker assertion; the retained release control passes
+that isolated case, so no debug-wide success is claimed. The broader zoxide observer has a phone-width prompt assertion that expects
+unclipped query text. Focused root and directory observer
+cases pass independently; these broader observer limitations are not represented
+as passing sweeps.
+
+The expected performance effect is neutral or a small reduction: an existing
+focused-path comparison replaces the saved-descent checks, with no new row or
+frame work.
+
+Formatting, workspace tests and warning-free workspace clippy pass. The release
+picker observer passes at both widths. A six-round interleaved release comparison
+against =6a9ea325= uses Rust 1.99.0, CPU 18, A/A nulls and output parity at widths
+100 and 54. Printed outputs match; median instruction ratios stay near 1.0
+(approximately 0.997 to 1.003), within layout variation. Picker median key latency
+is approximately 7 ms in both arms; tail variation is also present in the null,
+so this supports no performance regression rather than a latency improvement.
+No drawing path changes require a source-scroll comparison.

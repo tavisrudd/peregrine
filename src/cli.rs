@@ -200,7 +200,7 @@ enum PickType {
     bin_name = "ov pick",
     styles = HELP_STYLES,
     about = "Pick files, directories or content-search locations; accepted results go to stdout",
-    after_help = "The UI uses the controlling terminal, including when stdout is redirected; standard input is left unread. Tab toggles eligible selections. Enter descends a focused directory, then accepts it from the narrowed root; M-x picker-accept accepts explicitly. Escape cancels. Use ./pick or -- pick to view a literal file named pick."
+    after_help = "The UI uses the controlling terminal, including when stdout is redirected; standard input is left unread. Tab toggles eligible selections. Enter descends a focused directory, accepts the focused root directory; M-x picker-accept accepts explicitly. Escape cancels. Use ./pick or -- pick to view a literal file named pick."
 )]
 struct PickCli {
     /// Local directory to search (default: the current project or invocation directory)

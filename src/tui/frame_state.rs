@@ -3592,7 +3592,6 @@ mod tests {
             destination.clone(),
             fixture.root.clone(),
         ] {
-            pick_invocation::note_directory_enter(&mut runtime.navigation, &root);
             let jump_menu = menu(&runtime);
             finish_zoxide_menu(
                 jump_menu,
@@ -3609,14 +3608,14 @@ mod tests {
             assert_eq!(entries.root(), root);
             assert_eq!(entries.minibuffer_prompt().unwrap().query, "");
             assert!(
-                !runtime
+                runtime
                     .navigation
                     .primary
                     .pick_invocation
                     .as_ref()
                     .unwrap()
                     .handles_enter(entries),
-                "an external root choice must not inherit second-Enter directory acceptance"
+                "the focused externally chosen root is an acceptable directory target"
             );
             let collection = runtime
                 .navigation

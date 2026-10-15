@@ -1327,9 +1327,11 @@ Errors repaint immediately and keep the collection usable. Geometry and hover
 preserve acceptance. The frame owns named-command admission and FIFO input,
 not a second acceptance queue. Entry policy keeps single selection and runtime
 =--types= eligibility explicit. In standalone picking, =RET= descends a focused
-directory even when the collection has members. A second =RET= on the newly
-focused root accepts that directory along with existing members; query edits or
-focus movement end this shortcut. Ordinary directory-mode navigation is unchanged.
+child directory even when the collection has members. On the focused root,
+=RET= accepts that directory along with existing members, including at startup
+and after zoxide navigation. Acceptance uses the current focused candidate
+rather than a remembered descent flag; ordinary query and focus authority still
+reject stale validation results. Ordinary directory-mode navigation is unchanged.
 The named =picker-accept= command finalizes from any row.
 The standalone invocation prevents departure into
 ordinary files; ordinary collection mode still opens its focused entry.

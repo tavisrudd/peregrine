@@ -134,6 +134,7 @@ impl EntryWindow {
             focus: self.selected,
         }
     }
+    #[cfg(test)]
     pub(in crate::tui) fn pick_query_focus(&self) -> (u64, usize) {
         (self.query_generation, self.selected)
     }

@@ -5,7 +5,6 @@ use super::selection::SelectionSession;
 use super::window::WindowRef;
 use crate::pick::{self, Options, Outcome};
 use crate::worker::WorkerJob;
-use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Authority {
@@ -18,16 +17,11 @@ struct Acceptance {
     authority: Authority,
     job: WorkerJob<pick::Accepted>,
 }
-struct Descent {
-    root: PathBuf,
-    query_focus: Option<(u64, usize)>,
-}
 pub(in crate::tui) struct Invocation {
     options: Options,
     initial_query: Option<String>,
     acceptance: Option<Acceptance>,
     pending_explicit: bool,
-    descent: Option<Descent>,
 }
 impl Invocation {
     pub(in crate::tui) fn new(mut options: Options) -> Self {
@@ -36,7 +30,6 @@ impl Invocation {
             options,
             acceptance: None,
             pending_explicit: false,
-            descent: None,
         }
     }
     pub(in crate::tui) fn configure(&mut self, entries: &mut EntryWindow) {
@@ -53,33 +46,10 @@ impl Invocation {
             };
             entries.configure_pick(&self.options, query);
         }
-        if let Some(descent) = self.descent.as_mut() {
-            if entries.root() == descent.root {
-                let current = entries.pick_query_focus();
-                if descent.query_focus.is_some_and(|saved| saved != current) {
-                    self.descent = None;
-                } else {
-                    descent.query_focus = Some(current);
-                }
-            }
-        }
     }
-    pub(in crate::tui) fn note_directory_enter(&mut self, root: PathBuf) {
-        self.descent = Some(Descent {
-            root,
-            query_focus: None,
-        });
-    }
-    pub(in crate::tui) fn clear_descent(&mut self) {
-        self.descent = None;
-    }
-    fn narrowed_root(&self, entries: &EntryWindow) -> bool {
-        self.descent.as_ref().is_some_and(|descent| {
-            entries.root() == descent.root
-                && descent.query_focus == Some(entries.pick_query_focus())
-                && entries.focused_candidate().is_some_and(|candidate| {
-                    matches!(&candidate.target, crate::selection::Target::Directory(path) if path == &descent.root)
-                })
+    fn focused_root(entries: &EntryWindow) -> bool {
+        entries.focused_candidate().is_some_and(|candidate| {
+            matches!(&candidate.target, crate::selection::Target::Directory(path) if path == entries.root())
         })
     }
     pub(in crate::tui) fn single(&self) -> bool {
@@ -127,12 +97,12 @@ impl Invocation {
             entries.defer_pick_accept();
             return None;
         }
-        let narrowed_root = !explicit && self.narrowed_root(entries);
+        let focused_root = !explicit && Self::focused_root(entries);
         let mut members = session
             .filter(|_| !self.options.single)
             .map(|value| value.members().to_vec())
             .unwrap_or_default();
-        if narrowed_root {
+        if focused_root {
             if !self.options.types.contains(pick::Types::DIRECTORY) {
                 entries.pick_notice("Directory results are excluded by --types".to_owned());
                 return None;
@@ -168,19 +138,7 @@ impl Invocation {
         None
     }
     pub(in crate::tui) fn handles_enter(&self, entries: &EntryWindow) -> bool {
-        !entries.pick_ready() || !entries.focused_directory() || self.narrowed_root(entries)
-    }
-}
-
-pub(in crate::tui) fn note_directory_enter(nav: &mut Navigation, root: &Path) {
-    if let Some(invocation) = nav.primary.pick_invocation.as_mut() {
-        invocation.note_directory_enter(root.to_owned());
-    }
-}
-
-pub(in crate::tui) fn clear_descent(nav: &mut Navigation) {
-    if let Some(invocation) = nav.primary.pick_invocation.as_mut() {
-        invocation.clear_descent();
+        !entries.pick_ready() || !entries.focused_directory() || Self::focused_root(entries)
     }
 }
 
@@ -246,9 +204,10 @@ mod tests {
     use super::*;
     use crate::test_fixtures::{fixture, FixtureDir};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use std::path::Path;
     use std::time::{Duration, Instant};
 
-    fn navigation(root: &std::path::Path) -> Navigation {
+    fn navigation(root: &Path) -> Navigation {
         let document = crate::document::OutlineDocument::from_source(
             &crate::mode::ORG_MODE,
             "",

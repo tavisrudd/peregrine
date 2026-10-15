@@ -570,8 +570,9 @@ and opened screenshots remain required for inline presentation.
 [[file-rev:e44cf42a:scripts/pick_cli_check.py][scripts/pick_cli_check.py]] uses the completed-frame observer with a controlling
 PTY and independently redirected stdin, stdout and stderr. Desktop and phone
 runs verify default/single selection, mixed file, directory and location targets,
-directory descent, second-Enter acceptance with existing marks, parent-root
-return, deselection, typed directory JSONL and
+directory descent, focused-root acceptance at startup and after query clearing,
+second-Enter acceptance with existing marks, parent-root return, deselection,
+typed directory JSONL and
 path NUL output, JSONL coordinates, text preflight errors, cancellation,
 stale-file recovery, rapid query/toggle/Enter ordering and startup cancellation.
 Actual shell command substitution and result-write failure use the same fixture.
@@ -636,6 +637,8 @@ interface. Source, directory and file-picker cancellation retain their query,
 cursor or buffer; repeated and same-root choices start fresh searches.
 The checker also exercises missing and failed commands, empty choices,
 unavailable destinations, and desktop pointer selection and wheel previews.
+The =standalone_root_acceptance= cases verify that Enter on the root selected
+through zoxide returns that directory in JSONL and NUL-delimited output.
 Standalone cases verify menu cancellation with retained query/cursor and picks,
 named invocation, repeated and same-root jumps, ordered mixed JSONL targets,
 file-only text and NUL results, and revocation of pending final acceptance.

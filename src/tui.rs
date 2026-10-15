@@ -3939,7 +3939,6 @@ fn finish_zoxide_menu(
                 );
                 runtime.frame.input.overlay = Overlay::FilePicker(picker);
             } else {
-                pick_invocation::clear_descent(&mut runtime.navigation);
                 *pending_entries = entry_view::Opening::jump(
                     &runtime.navigation,
                     root,
@@ -6988,14 +6987,6 @@ fn run_core_loop(
                             entry_view::Action::Root(root)
                             | entry_view::Action::EnterDirectory(root) => {
                                 runtime.cancel_entry_acceptance();
-                                if enter_directory {
-                                    pick_invocation::note_directory_enter(
-                                        &mut runtime.navigation,
-                                        &root,
-                                    );
-                                } else {
-                                    pick_invocation::clear_descent(&mut runtime.navigation);
-                                }
                                 let root_policy = runtime
                                     .navigation
                                     .app
@@ -7029,7 +7020,6 @@ fn run_core_loop(
                             }
                             entry_view::Action::ToggleRoot => {
                                 runtime.cancel_entry_acceptance();
-                                pick_invocation::clear_descent(&mut runtime.navigation);
                                 match entry_view::Opening::toggle_root(
                                     &runtime.navigation,
                                     pending_entries.as_ref(),

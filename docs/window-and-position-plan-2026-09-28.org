@@ -134,6 +134,12 @@ Zoom is per window, including when two windows display the same buffer.
   offload stays surgical and uses existing worker, readiness and guarded result
   adoption contracts. [[file:../notes/C569/index.org][Dispatcher and ownership safeguards]] owns the
   broader architecture, including restricted animation exceptions.
+
+- <<decision-picker-root-enter>> User direction, 2026-10-15: in standalone picking,
+  Enter on the focused root directory accepts that directory, including after a
+  zoxide jump and at startup. Enter on a child directory still descends first.
+  The shared picker owns acceptance; shell integration uses the same behavior.
+  [[file:../notes/C587/index.org][Focused root acceptance]] records the implementation.
 - <<decision-interaction-telemetry>> User direction, 2026-10-14: collect
   process-local latency for all event origins through completed-result frame
   flush, including explicit coalescing and cancellation. Collect immediate

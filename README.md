@@ -216,9 +216,9 @@ collection. Enter continues to open the focused entry; standalone picking is bel
 
 `ov pick [DIR]` opens the same search and preview with collection enabled. Press
 `Tab` to collect an allowed file, directory or matching location, and `M-RET` to
-collect a containing file. `RET` first descends a focused directory, even with
-collected targets. A second `RET` on its newly focused root, before editing the
-query or moving focus, accepts that directory alongside any collected targets.
+collect a containing file. `RET` descends a focused child directory, even with
+collected targets. On the focused root row, `RET` accepts that directory alongside any collected targets.
+This also works at startup and after choosing a root through `M-z`.
 On a file or location, `RET` returns the collection in toggle order, or the
 focused result when empty. `M-x picker-accept` explicitly accepts the collection
 from any row, or the focused allowed target when empty. `Esc`, `C-g` and

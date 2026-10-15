@@ -300,7 +300,7 @@ def directories(binary, fixture, width, scratch):
 
     with Picker(binary, [str(fixture), "--single", "--query", "folder", "--types",
                          "directory", "--format", "jsonl"], width,
-                scratch / "directory-query-invalidates-second-enter", fixture) as view:
+                scratch / "directory-query-cleared-root", fixture) as view:
         view.wait_text("Search: folder")
         view.send(b"\r")
         view.wait_for(lambda screen: "Search: folder" not in screen and "nested.txt" in screen,
@@ -310,12 +310,7 @@ def directories(binary, fixture, width, scratch):
         view.send(b"\x15")
         view.wait_for(lambda screen: "Search: nested" not in screen and "nested.txt" in screen,
                       "cleared narrowed query")
-        before = view.frames
         view.send(b"\r")
-        view.wait_for(lambda _: view.frames > before, "handled root Enter")
-        assert view.process.poll() is None, "a query edit left second-Enter acceptance active"
-        view.quiet()
-        view.execute("picker-accept")
         record = json.loads(view.finish())
         assert record["kind"] == "directory", record
 
@@ -360,7 +355,7 @@ def directories(binary, fixture, width, scratch):
                          "--format", "jsonl"], width,
                 scratch / "directory-root", fixture) as view:
         view.wait_text("Search:")
-        view.execute("picker-accept")
+        view.send(b"\r")
         record = json.loads(view.finish())
         assert record["kind"] == "directory", record
         assert base64.b64decode(record["path_bytes_base64"]) == os.fsencode(fixture)

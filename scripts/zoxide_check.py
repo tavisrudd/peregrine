@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import tempfile
@@ -43,7 +44,8 @@ def wait_menu(view: Viewer) -> None:
 def menu_query(view: Viewer, query: str) -> None:
     view.send(query.encode())
     view.wait_for(lambda text: menu_open(text) and any(
-        row.partition("Zoxide: ")[2].strip() == query for row in view.rows()
+        re.fullmatch(re.escape(query) + r"(?:\s{2,}\d+ matches.*)?",
+                     row.partition("Zoxide: ")[2].rstrip()) is not None for row in view.rows()
         if "Zoxide: " in row),
                   f"zoxide query {query!r}")
 
@@ -413,6 +415,29 @@ def standalone_menu(binary: Path, start: Path, target: Path, width: int,
         assert view.finish(status=1) == b""
 
 
+def standalone_root_acceptance(binary: Path, start: Path, target: Path, width: int,
+                               scratch: Path, environment: dict[str, str]) -> None:
+    for output_format in ("jsonl", "paths0"):
+        with Picker(binary, [str(start.parent), "--single", "--types", "directory",
+                             "--format", output_format], width,
+                    scratch / ("root-" + output_format), start.parent,
+                    extra_env=environment) as view:
+            view.wait_text("start.org")
+            view.send(JUMP)
+            wait_menu(view)
+            choose_target(view)
+            wait_listing(view)
+            view.quiet()
+            view.send(b"\r")
+            output = view.finish()
+            if output_format == "jsonl":
+                record = json.loads(output)
+                assert record["kind"] == "directory", record
+                assert record["path"] == str(target), record
+            else:
+                assert output == os.fsencode(target) + b"\0", output
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
@@ -428,6 +453,8 @@ def main() -> None:
             file_menu(args.binary.resolve(), start, width, root / f"file-{width}", environment)
             errors(args.binary.resolve(), start, width, root / f"errors-{width}", environment)
             standalone_menu(args.binary.resolve(), start, target, width, root / f"standalone-{width}", environment)
+            standalone_root_acceptance(args.binary.resolve(), start, target, width,
+                                       root / f"root-{width}", environment)
             print(f"zoxide {width}x30: native preview, source/directory/file menus, fresh roots and cancellation passed")
         requests = [json.loads(line) for line in log.read_text().splitlines()]
         assert requests and all(request == ["query", "--list"] for request in requests), requests
