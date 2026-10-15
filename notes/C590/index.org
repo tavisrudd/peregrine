@@ -1,0 +1,83 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C590
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: follow up after the statistics and FPS batch on split-window-right at 46 ms and delete-other-windows at 37 ms
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a140ee-cb52-77f4-b187-b1a0222ae6e6
+:ADDED: [2026-10-15 Thu 11:59]
+:END:
+#+title: C590 — Investigate split and window deletion interaction latency
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a140ee-cb52-77f4-b187-b19ffdf4e044
+:ADDED: [2026-10-15 Thu 11:59]
+:END:
+
+The user observed =core/split-window-right= at 46 ms and
+=core/delete-other-windows= at 37 ms in interaction statistics. Investigate
+after the current statistics, chart inspection and frame-policy batch. These
+single samples identify candidates; they do not establish a percentile.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a140ee-cb52-77f4-b187-b19e90cd0adf
+:ADDED: [2026-10-15 Thu 11:59]
+:END:
+
+Allowed paths: shared window layout and preparation, interaction timing and
+reporting, focused observers, and their context documentation. Read drawing,
+background-work, measurement and UI-testing context before implementation.
+
+Gate: reproduce both named commands with desktop =--fps auto=, retain exact
+event spans and distinguish preparation, compositing, output and any pacing.
+Fix the dominant verified cost without moving blocking work onto the UI thread
+or duplicating mode-specific layout. Verify window points, shared buffers,
+phone layout and one completed update per interaction. Record remaining limits.
+
+* TODO Investigate split and window deletion interaction latency
+:PROPERTIES:
+:ID: org:01a140ee-cb52-77f4-b187-b19d097d1905
+:ADDED: [2026-10-15 Thu 11:59]
+:END:
+
+Profile both commands on Org and Rust buffers before changing code. Compare
+first-use and repeated split/delete cycles and inspect source-size dependence.
+Use the interaction span evidence to select one bounded fix; measure it against
+a retained control under the repository comparison recipe.
+
+
+The initial bounded reproduction identifies source reflow as the dominant cost,
+with no frame-pacing delay. Twenty split/delete cycles per buffer and width on
+Rust and Org files at 100 and 157 columns produced exactly one changed
+presentation per command. First response and completion coincided. These small
+cohorts establish a reproducible cost, not a p99 estimate.
+
+| Buffer | Width | Split first | Split warm median | Delete first | Delete warm median |
+|--------+-------+-------------+-------------------+--------------+--------------------|
+| Rust   |   100 |     92.5 ms |           54.7 ms |      69.3 ms |            34.0 ms |
+| Rust   |   157 |     83.7 ms |           54.4 ms |      67.3 ms |            33.5 ms |
+| Org    |   100 |     11.1 ms |            5.8 ms |       2.1 ms |             3.9 ms |
+| Org    |   157 |      3.5 ms |            4.7 ms |       1.5 ms |             2.1 ms |
+
+Source splitting retains a named source-reflow worker span of roughly 50 ms
+when warm and 78–79 ms in slower samples. Composite, encoding and output are
+usually below one millisecond. Source deletion also retains 6–14 ms of dispatch
+work and 26–53 ms classified as task time, but the deferred selected-window
+refit loses its causal worker context. That task interval cannot yet be
+classified as UI CPU time or worker waiting from the retained evidence.
+
+The source projection reconstructs full-file literal rows for each width.
+Splitting prepares an independent attached view and refits the original, even
+when both resulting windows have the same width. Deleting recomputes the full
+width and can destroy large attached-view projection vectors during dispatch.
+The bounded candidates are shared immutable projections keyed by source revision
+and width, worker retirement of discarded projection storage, and causal-context
+retention through deferred refitting. Preserve independent window point and
+viewport ownership while sharing prepared facts.
