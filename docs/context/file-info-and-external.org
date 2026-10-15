@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/headless.rs src/main.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
+#+routes: src/headless.rs src/main.rs src/cli.rs src/file_link.rs src/fix_org_links.rs tests/fix_org_links.rs src/pick.rs src/pick/* src/tmux_pick.rs src/tmux_pick/* src/tui/external.rs src/tui/external/* src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs shell/* scripts/test_pick_shell.py scripts/test_tmux_pick.py
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -359,21 +359,39 @@ substituted in the common helper. No shell configuration is modified.
 :ID: org:01a13cad-a070-70c6-bd32-4c4705895f14
 :ADDED: [2026-10-14 Wed 16:09]
 :END:
-The packaged =ov-tmux-pick= wrapper in [[file-rev:039ca13b:shell/tmux-pick.py][shell/tmux-pick.py]] captures an explicit
-pane ID, directory, cursor and line before opening a popup. The popup child
-runs the existing picker and shared typed result decoder, preserving location
-coordinates. It validates the complete batch and unchanged target snapshot
-before replacing the typed token and delivering bracketed paste without Enter.
-The directory can be supplied by an application-aware launcher. Copy-mode
-exits only after acceptance. Automatic @ prefixes inspect the target TTY for
-Claude, Codex or Gemini, or retain an explicit typed @. No shell evaluation is
-used for path seeds. Unknown quoted editing contexts remain outside its scope.
+The packaged =ov-tmux-pick= command forwards to the native =ov tmux-pick=
+CLI adapter. =src/tmux_pick.rs= owns pane capture, popup lifetime and guarded
+insertion; its text module owns one shell-quoting implementation for both popup
+commands and complete pasted words. =unicode-width= interprets the captured
+cursor columns, including joined emoji. The adapter captures an explicit pane
+ID, directory, cursor, mode, TTY and line before opening a popup. One metadata
+request obtains pane facts, invocation directory and client width.
 
-The wrapper owns popup lifetime and private context/result cleanup. It rejects
-control characters, invalid UTF-8 and insertion payloads over 32 KiB before
-any pane mutation. Delivery uses one tmux command queue; concurrent target
-changes after validation are not locked against unrelated clients. These
-operations run outside the viewer and do not change its event loop or workers.
+The popup reuses the existing native picker entry point and typed accepted
+results directly, keeping the existing shared acceptance preflight. It does not
+start another viewer process or decode an internal JSONL batch. An explicit
+=OV_PICK_COMMAND= override runs through the
+same worker-owned child-process interface and the version-1 bounded decoder in
+=src/pick/protocol.rs=. Source locations retain their line and column suffixes.
+The entire batch is preflighted before mutation; malformed records, controls,
+invalid UTF-8 and insertion payloads over 32 KiB are rejected.
+
+The launcher retains a private context directory until the popup closes.
+Workers own tmux metadata children and enforce deadlines; the popup's persistent
+worker lifetime permits human interaction without a fixed timeout. Normal
+success, cancellation and failure remove the context directory. Abrupt process
+termination can leave it behind. No live viewer window or buffer acquires this
+external transport state.
+
+Delivery validates the unchanged exact target snapshot, then replaces the typed
+token and sends one bracketed paste without Enter. Copy-mode exits only after
+acceptance. Automatic @ prefixes inspect only the target TTY for Claude, Codex
+or Gemini, or retain an explicit typed @. Seeds expand home and environment
+variables without shell evaluation. Unknown quoted editing contexts remain
+outside this adapter's scope. Delivery uses one tmux command queue; concurrent
+target changes after validation are not locked against unrelated clients.
+Neither the packaged launcher nor its default popup path needs Python. Bash
+completion and directory jumps retain their separate Python result consumer.
 
 The interactive =--fps auto|30|60|120= option passes typed startup policy through
 document, source, directory, frontend and standalone picker adapters. Explicit

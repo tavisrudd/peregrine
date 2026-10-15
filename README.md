@@ -419,8 +419,12 @@ fills clients below 220 columns and uses 90% of larger clients.
 
 Use this at a simple word boundary in a shell or AI prompt. Arbitrary quoted
 commands and application-specific editing syntax are not parsed. It requires
-tmux and Python 3 with `wcwidth`; `OV_PICK_COMMAND` selects the picker executable. The Nix
-package installs `ov-tmux-pick` alongside `ov`.
+tmux and the native viewer; the launcher and popup do not start Python. The Nix
+package installs `ov-tmux-pick` alongside `ov`. From a checkout, use
+`ov tmux-pick` with the same options or put `shell/tmux-pick` on your command path.
+The default popup calls the shared picker directly. `OV_PICK_COMMAND` optionally
+selects an external picker executable using the same bounded typed JSONL contract.
+Bash completion and directory-jump wrappers retain their Python decoder dependency.
 
 #### Multiple files
 

@@ -1020,6 +1020,7 @@ dependencies = [
 name = "org-view"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bat",
  "chrono",
  "clap",
@@ -1041,6 +1042,7 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "syntect",
+ "tempfile",
  "toml",
  "tree-sitter",
  "tree-sitter-bash",

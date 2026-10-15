@@ -994,3 +994,20 @@ and connector formatter; the real-terminal tree observer separately checks the
 new output, immediate leaf acceptance and two-Enter stem interaction, whose
 presentation intentionally differs
 from the flat control.
+
+* Tmux popup startup
+
+=scripts/tmux_pick_check.py= measures from delivery of the actual tmux binding
+key to a client screen containing the picker prompt and expected candidate.
+The comparison uses native and retained Python launchers, six rotating
+control/candidate/null orders and one discarded warm-up per arm at desktop and
+phone widths. =--control= selects the retained viewer and =--control-python=
+selects a Python environment with =wcwidth=. The script reconstructs the old
+adapter from the committed control revision; the candidate uses its own native
+entry point. =--output= retains disposable raw observations.
+
+This interval includes tmux IPC, popup creation and the first useful picker
+frame. It is application-output readiness, not physical display or SSH latency.
+The affected transport comparison supplements the shared picker regressions;
+it does not claim a renderer improvement. Startup measurements run pinned to
+one core after heavy builds finish.

@@ -39,6 +39,7 @@ mod source_outline;
 mod target_selection;
 #[cfg(test)]
 mod test_fixtures;
+mod tmux_pick;
 mod tui;
 mod wake;
 mod worker;

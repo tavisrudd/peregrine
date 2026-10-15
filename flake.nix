@@ -45,9 +45,8 @@
               install -Dm644 shell/pick-files.py "$out/share/org-view/shell/pick-files.py"
               substituteInPlace "$out/share/org-view/shell/pick-common.bash" \
                 --replace-fail ':-python3}' ':-${pkgs.python3}/bin/python3}'
-              install -Dm644 shell/tmux-pick.py "$out/share/org-view/shell/tmux-pick.py"
-              makeWrapper "${pkgs.python3.withPackages (p: [ p.wcwidth ])}/bin/python3" "$out/bin/ov-tmux-pick" \
-                --add-flags "$out/share/org-view/shell/tmux-pick.py" \
+              makeWrapper "$out/bin/org-view" "$out/bin/ov-tmux-pick" \
+                --add-flags "tmux-pick" \
                 --prefix PATH : "$out/bin:${lib.makeBinPath [ pkgs.tmux ]}"
               ln -s org-view "$out/bin/ov"
               ln -s org-view "$out/bin/c-org-preview"

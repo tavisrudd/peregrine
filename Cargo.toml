@@ -33,6 +33,8 @@ debug = "line-tables-only"
 # rust_foregrounds_match_bats_ansi_reference); upgrade them together.
 # orgize is an alpha, whose API changes between prereleases.
 [dependencies]
+base64 = "0.23"
+tempfile = "3.27"
 bat = { version = "=0.26.1", default-features = false, features = ["regex-onig"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "color", "wrap_help"] }

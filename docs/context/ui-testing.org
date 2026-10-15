@@ -757,3 +757,15 @@ requiring the cursor to land on the same first source character in each case.
 The left continuation and right wrap marks have separate face checks. Private tmux
 screenshots check continuation indentation and the appearance of both overflow
 indicators. Both wrapping and truncation must be viewed at both widths.
+
+* Native tmux popup
+
+=scripts/tmux_pick_check.py --binary PATH= drives an actual tmux key binding
+through an attached private client at desktop and phone widths. It observes
+the client screen, including the popup layer that =capture-pane= omits, and
+checks acceptance without Enter, cancellation, changed-pane rejection and
+multi-selection. Optional =--screenshots DIR= renders the observed client cells
+for visual inspection. All private servers and clients are stopped on exit.
+=scripts/test_tmux_pick.py= uses private command stubs to check native transport
+failure, copy-mode, exact quoting, locations, bounds and context cleanup. Set
+=OV_TEST_BINARY= to the native candidate when running its unittest module.

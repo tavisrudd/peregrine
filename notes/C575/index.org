@@ -68,6 +68,9 @@ and phone widths and inspect screenshots.
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
+The Python adapter implementation described below is superseded by
+[[file:../C592/index.org][the native tmux launcher]].
+
 Use the shared typed result decoder. Keep tmux delivery and quoting outside
 the viewer, preflight the entire batch before modifying the pane, and remove
 private results after every ordinary outcome. The installed tavis-nix launcher

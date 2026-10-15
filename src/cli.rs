@@ -92,8 +92,8 @@ const HELP_STYLES: Styles = Styles::styled()
     version,
     styles = HELP_STYLES,
     about = "Read-only terminal viewer for Org, Markdown, and source files",
-    before_help = "Commands:\n  ov FILE... Open files in the interactive viewer\n  ov peek TARGET [FILE] [OPTIONS] Narrow a document to a line, heading, anchor or Org ID\n  ov pick [DIR] [OPTIONS] Pick files, directories or locations\n  ov fix-org-links [OPTIONS] [PATH...] Repair revision-pinned Org links",
-    after_help = "Examples:\n  ov notes.org\n  ov peek id:org:example notes.org\n  ov pick --types file,directory\n  ov fix-org-links --dry-run\n\nUse ov peek --help, ov pick --help or ov fix-org-links --help for command options. Use ./peek, ./pick or ./fix-org-links to open literal files with those names."
+    before_help = "Commands:\n  ov FILE... Open files in the interactive viewer\n  ov peek TARGET [FILE] [OPTIONS] Narrow a document to a line, heading, anchor or Org ID\n  ov pick [DIR] [OPTIONS] Pick files, directories or locations\n  ov tmux-pick [OPTIONS] Pick paths in a tmux popup\n  ov fix-org-links [OPTIONS] [PATH...] Repair revision-pinned Org links",
+    after_help = "Examples:\n  ov notes.org\n  ov peek id:org:example notes.org\n  ov pick --types file,directory\n  ov fix-org-links --dry-run\n\nUse ov peek --help, ov pick --help, ov tmux-pick --help or ov fix-org-links --help for command options. Use ./peek, ./pick, ./tmux-pick or ./fix-org-links to open literal files with those names."
 )]
 struct Cli {
     /// Org, Markdown, or source files to open; FILE:LINE[:COLUMN] starts at a source position in the viewer
@@ -270,8 +270,7 @@ impl PickCli {
         })
     }
 
-    fn run(self) -> io::Result<i32> {
-        let invocation_cwd = env::current_dir()?;
+    fn choose(self, invocation_cwd: PathBuf) -> io::Result<crate::pick::Outcome> {
         let launch = self.launch(&invocation_cwd)?;
         let types = if self.types.is_empty() {
             if matches!(self.format, PickFormat::Paths0) {
@@ -323,7 +322,11 @@ impl PickCli {
             }),
         };
         tui::faces::load_user_faces();
-        match tui::run_pick(launch, options, self.height, self.fps, self.zoxide)? {
+        tui::run_pick(launch, options, self.height, self.fps, self.zoxide)
+    }
+
+    fn run(self) -> io::Result<i32> {
+        match self.choose(env::current_dir()?)? {
             crate::pick::Outcome::Accepted(accepted) => {
                 // run_pick has completed terminal cleanup and encoding preflight.
                 let mut stdout = io::stdout().lock();
@@ -632,6 +635,23 @@ const DEFAULT_MIME: &str = "text/x-org";
 pub(crate) fn run() {
     install_worker_panic_hook();
     let arguments: Vec<_> = env::args_os().collect();
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "tmux-pick")
+    {
+        let args =
+            crate::tmux_pick::Args::parse_from(arguments[..1].iter().chain(arguments[2..].iter()));
+        let status = crate::tmux_pick::run(args, |request| {
+            let arguments = request.arguments();
+            let args = PickCli::try_parse_from(arguments).map_err(|error| error.to_string())?;
+            args.choose(request.cwd).map_err(|error| error.to_string())
+        })
+        .unwrap_or_else(|error| {
+            eprintln!("ov tmux: {error}");
+            2
+        });
+        process::exit(status);
+    }
     if arguments
         .get(1)
         .is_some_and(|argument| argument == "fix-org-links")
