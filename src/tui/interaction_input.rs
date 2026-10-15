@@ -1,5 +1,5 @@
-//! Input payload and move-only observation provenance. Telemetry retains Stamp,
-//! never key text, paste contents, pointer coordinates or other payload data.
+//! Input payload and move-only observation provenance. Telemetry retains decoded
+//! keys and bounded binding sequences, but no paste contents or pointer positions.
 use super::interaction_statistics::Kind;
 use crossterm::event::Event;
 use std::time::Instant;

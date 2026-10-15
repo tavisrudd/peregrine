@@ -1,4 +1,5 @@
 //! Generic generated entry buffers: immutable facts, window search and previews.
+mod publication;
 pub(super) mod speculative;
 use super::{
     canvas::{Canvas, Rect},
@@ -756,6 +757,8 @@ impl std::ops::Deref for OwnedSnapshot {
 
 struct SharedEntries {
     revision: u64,
+    revision_context: Option<crate::event_trace::Context>,
+    revision_reason: publication::Reason,
     refresh_generation: u64,
     snapshot: OwnedSnapshot,
     policy: EntryPolicy,
@@ -1034,6 +1037,7 @@ pub(super) struct EntryWindow {
     theme: u64,
     pointer_generation: u64,
     pointer_presentation: super::entry_pointer::Presentation,
+    publication: publication::Evidence,
     opening_pending: bool,
     unprepared: bool,
     invocation: EntryInvocation,
@@ -1085,6 +1089,8 @@ impl EntryWindow {
                 root_policy,
                 current: Mutex::new(SharedEntries {
                     revision: 0,
+                    revision_context: crate::event_trace::current(),
+                    revision_reason: publication::Reason::Open,
                     refresh_generation: 0,
                     snapshot: snapshot.clone(),
                     policy,
@@ -1145,6 +1151,7 @@ impl EntryWindow {
             theme: super::faces::generation(),
             pointer_generation: 0,
             pointer_presentation: Default::default(),
+            publication: publication::Evidence::new(crate::event_trace::current()),
             opening_pending: false,
             unprepared: false,
             invocation: EntryInvocation::Buffer,
@@ -1259,6 +1266,16 @@ impl EntryWindow {
         }
     }
     fn schedule(&mut self) {
+        self.schedule_for(
+            crate::event_trace::current(),
+            publication::Reason::Projection,
+        );
+    }
+    fn schedule_for(
+        &mut self,
+        context: Option<crate::event_trace::Context>,
+        reason: publication::Reason,
+    ) {
         if self.opening_pending || self.unprepared {
             return;
         }
@@ -1270,6 +1287,14 @@ impl EntryWindow {
                 || key.query != self.query
                 || key.options != self.search_options
         });
+        let reason = if !self.publication.has_rows() && reason == publication::Reason::Projection {
+            publication::Reason::Open
+        } else if changed && reason == publication::Reason::Projection {
+            publication::Reason::Query
+        } else {
+            reason
+        };
+        self.publication.request(context, reason);
         if changed {
             let retry_unfiltered = self.startup_query_error.is_some()
                 && self
@@ -1378,16 +1403,25 @@ impl EntryWindow {
         })
     }
     fn select_preview(&mut self) {
+        self.select_preview_for(crate::event_trace::current());
+    }
+    fn select_preview_for(&mut self, context: Option<crate::event_trace::Context>) {
         self.select_metadata();
         if !self.previewing || self.presentation == EntryPresentation::Preview {
             self.preview.clear();
+            self.publication.clear_preview();
             return;
         }
         if let Some(target) = self.preview_target() {
-            self.preview
-                .select_in(target, self.preview_allocation(self.preview_rect));
+            if self
+                .preview
+                .select_in(target, self.preview_allocation(self.preview_rect))
+            {
+                self.publication.select_preview(context);
+            }
         } else {
             self.preview.clear();
+            self.publication.clear_preview();
         }
     }
     fn select_metadata(&mut self) {
@@ -1503,6 +1537,9 @@ impl EntryWindow {
         }
     }
     fn install_projection(&mut self, mut prepared: Prepared) {
+        let accepted_generation = prepared.generation;
+        let context = self.publication.context();
+        let reason = self.publication.reason();
         if self.presentation == EntryPresentation::Navigation {
             if let Some(row) = prepared.projection.rows.first_mut().filter(|row| {
                 row.level == 0
@@ -1556,11 +1593,17 @@ impl EntryWindow {
         self.selected = prepared.selected;
         self.tree.range_end = self.projection.rows.len();
         self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
+        self.publication.accept_rows(accepted_generation);
         if let Some(layout) = self.fitted_layout {
-            self.fit(layout);
+            if self.adopt_geometry(layout) {
+                // A new selection may add a preview and change the listing's
+                // width. This projection continues the accepted query; polling
+                // has no ambient input context from which to reconstruct it.
+                self.schedule_for(context, reason);
+            }
         }
         self.keep_visible();
-        self.select_preview();
+        self.select_preview_for(context);
         if !self.snapshot.discovery_complete()
             || (self.presentation == EntryPresentation::Navigation && self.query.trim().is_empty())
         {
@@ -1636,7 +1679,16 @@ impl EntryWindow {
     }
     pub(super) fn fit(&mut self, layout: FrameLayout) {
         if self.adopt_geometry(layout) {
-            self.schedule();
+            let context = crate::event_trace::current();
+            if context.is_none()
+                && (self.job.is_some()
+                    || self.query_job.is_some()
+                    || !self.publication.initial_published())
+            {
+                self.schedule_for(self.publication.context(), self.publication.reason());
+            } else {
+                self.schedule_for(context, publication::Reason::Projection);
+            }
         }
     }
     /// Wait for currently scheduled facts without changing ordinary publication.
@@ -1686,6 +1738,11 @@ impl EntryWindow {
         let mut changed = false;
         if let Ok(mut shared) = self.buffer.current.try_lock() {
             if let Some(result) = shared.discovery.as_ref().and_then(WorkerJob::poll) {
+                shared.revision_context = shared
+                    .discovery
+                    .as_ref()
+                    .and_then(WorkerJob::initiating_context);
+                shared.revision_reason = publication::Reason::Discovery;
                 shared.discovery = None;
                 match result {
                     Ok(snapshot) => {
@@ -1708,6 +1765,10 @@ impl EntryWindow {
             changed = true;
         }
         if let Some(result) = self.refresh.as_ref().and_then(WorkerJob::poll) {
+            let context = self
+                .refresh
+                .as_ref()
+                .and_then(WorkerJob::initiating_context);
             self.refresh = None;
             match result {
                 Ok(snapshot) => {
@@ -1716,6 +1777,8 @@ impl EntryWindow {
                             && shared.refresh_generation == self.refresh_generation
                         {
                             shared.revision += 1;
+                            shared.revision_context = context;
+                            shared.revision_reason = publication::Reason::Refresh;
                             shared.snapshot = snapshot;
                             shared.policy = self.refresh_policy;
                         }
@@ -1732,14 +1795,21 @@ impl EntryWindow {
             changed = true;
         }
         let update = self.buffer.current.try_lock().ok().and_then(|shared| {
-            (shared.revision != self.revision)
-                .then(|| (shared.revision, shared.snapshot.clone(), shared.policy))
+            (shared.revision != self.revision).then(|| {
+                (
+                    shared.revision,
+                    shared.snapshot.clone(),
+                    shared.policy,
+                    shared.revision_context,
+                    shared.revision_reason,
+                )
+            })
         });
-        if let Some((revision, snapshot, policy)) = update {
+        if let Some((revision, snapshot, policy, context, reason)) = update {
             self.revision = revision;
             self.snapshot = snapshot;
             self.refresh_policy = policy;
-            self.schedule();
+            self.schedule_for(context, reason);
             changed = true;
         }
         if let Some(result) = self.query_job.as_ref().and_then(WorkerJob::poll) {
@@ -1756,7 +1826,7 @@ impl EntryWindow {
                         // Resize, selection or theme may supersede geometry
                         // without invalidating these immutable query facts.
                         drop(queried.projection);
-                        self.schedule();
+                        self.schedule_for(self.publication.context(), self.publication.reason());
                     }
                 }
                 Ok(_) => {}
@@ -2237,14 +2307,25 @@ impl EntryWindow {
         layout: FrameLayout,
     ) {
         let pair = self.allocations(layout);
+        self.publication.stage(
+            layout.frame.0 as u64,
+            !self.opening_pending
+                && !self.unprepared
+                && pair.entries.width > 0
+                && pair.entries.height > 0,
+            !self.preview.waiting() && self.preview.error().is_none(),
+        );
         self.preview.stage_allocated(
             owner,
             layout,
             Self::preview_allocation_for(pair.preview, pair.entries),
         );
     }
-    pub(super) fn commit_preview_paint(&mut self, serial: Option<u64>) {
+    pub(super) fn commit_preview_paint(&mut self, serial: Option<u64>, at: std::time::Instant) {
         self.preview.commit_paint(serial);
+        let preview_painted =
+            self.publication.preview_pending() && self.preview.committed_selection(serial);
+        self.publication.commit(serial, preview_painted, at);
     }
     pub(super) fn preview_pointer(
         &mut self,
@@ -2805,6 +2886,9 @@ fn prepare_project_provider(
                     .same_entries(load.snapshot.as_ref(), permit)
             })?;
         if same_facts {
+            entries
+                .publication
+                .reset_initial_context(crate::event_trace::current());
             entries
                 .buffer
                 .current
@@ -3502,6 +3586,76 @@ mod tests {
         });
         assert_eq!(allocations, 0);
         drop((discovery_sender, metadata_sender));
+    }
+    #[test]
+    fn query_preview_geometry_keeps_its_request_context_through_poll_and_flush() {
+        let fixture = FileFixture::new("publication-query-preview");
+        let owner_path = fixture.0.join("owner.org");
+        let nav = Navigation::new(
+            App::new("* Owner\n", &owner_path, 100, 30),
+            None,
+            false,
+            owner_path,
+        );
+        let layout = nav.app.frame_layout();
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let opening = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        let mut entries = {
+            let _context = crate::event_trace::context_guard(opening);
+            let mut entries = fixture.entries();
+            // Ordinary directory opening initially selects the protected root.
+            // The low-level fixture constructor otherwise selects its first
+            // child and already reserves preview space before this query.
+            entries.preferred_target = Some(EntryIdentity {
+                path: fixture.0.clone(),
+                location: None,
+                matched: false,
+            });
+            entries.fit(layout);
+            entries
+        };
+        settle(&mut entries);
+        assert_eq!(entries.selected_target(), Some(&(fixture.0.clone(), true)));
+        let full_width = entries.size.0;
+        assert_eq!(entries.publication.accepted_context(), Some(opening));
+        let mut canvas = Canvas::new(100, 30);
+        entries.draw_inner(&mut canvas, layout).unwrap();
+        entries.stage_preview_paint(owner, layout);
+        entries.commit_preview_paint(Some(1), Instant::now());
+        assert!(entries.publication.initial_published());
+
+        let query = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+        {
+            let _context = crate::event_trace::context_guard(query);
+            for character in "chosen".chars() {
+                assert!(matches!(
+                    entries.command(Command::EntrySelfInsert, key(KeyCode::Char(character))),
+                    Action::Handled
+                ));
+            }
+        }
+        assert!(crate::event_trace::current().is_none());
+        settle(&mut entries);
+        assert_eq!(
+            entries.selected_target(),
+            Some(&(fixture.0.join("chosen.org"), false))
+        );
+        assert!(
+            entries.size.0 < full_width,
+            "the selected preview forces a second listing projection"
+        );
+        assert_eq!(entries.publication.accepted_context(), Some(query));
+        assert_eq!(entries.publication.preview_context(), Some(query));
+        entries.draw_inner(&mut canvas, layout).unwrap();
+        entries.stage_preview_paint(owner, layout);
+        entries.commit_preview_paint(Some(2), Instant::now());
+        assert!(!entries.publication.preview_pending());
     }
     fn settle(window: &mut EntryWindow) {
         let due = Instant::now() + Duration::from_secs(3);

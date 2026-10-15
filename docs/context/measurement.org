@@ -963,6 +963,14 @@ invalid parents, delimiter-bearing local paths and mixed-origin includes at
 widths 100 and 54. Same-file snapshot and controller wire boundaries have unit
 regressions in the shared follow and preview paths.
 
+Interaction details and chart contributor labels join decoded input, full
+binding sequences, owning major mode and winning keymap by exact EventId. Cold
+report formatting builds one evidence index per contributor group. Evicted keys
+or sequence chunks remain explicit; command names never imply a map or mode.
+Typed result publications retain atomic stage/reason/generation/frame/serial and
+successful-flush timestamp, including async publications after command completion.
+Their elapsed time requires a retained start; absence is not zero latency.
+
 The =scripts/interaction_stats_check.py= observer drives the real terminal loop
 at 100 and 54 columns. It checks a source burst, cursor boundary no-ops, an
 asynchronous directory query and preview, frozen statistics and explicit

@@ -35,6 +35,17 @@ def advance(view: Viewer, data: bytes, description: str) -> None:
     drain(view)
 
 
+def find_text(view: Viewer, query: str) -> None:
+    """Wait for the asynchronous current search before accepting its point."""
+    view.send(b"\x13" + query.encode())
+    view.wait_for(lambda text: "Isearch" in text
+                  and re.search(r"[1-9]\d*/[1-9]\d*\s+Isearch", text),
+                  f"ready search for {query}", timeout=10)
+    view.send(b"\r")
+    view.wait_for(lambda text: "Isearch" not in text,
+                  f"accepted search for {query}", timeout=10)
+
+
 def snapshot_version(view: Viewer) -> int | None:
     match = re.search(r"Snapshot\s+#(\d+)", " ".join(view.rows()))
     return int(match.group(1)) if match else None
@@ -173,6 +184,69 @@ def validate_report(report: dict, pid: int) -> None:
     assert sample_ids.isdisjoint(excluded | stats_commands), report["recent_samples"]
 
 
+def check_dispatch_context(binary: Path, width: int, root: Path) -> None:
+    """Keep the prefix/adoption episode small enough for exact retained proof."""
+    root.mkdir()
+    source = root / "origin.rs"
+    source.write_text("fn source_owner() {}\n")
+    (root / "needle.org").write_text("* Needle\nUNIQUE_DIRECTORY_PREVIEW\n")
+    config = root / "config/org-view"
+    config.mkdir(parents=True)
+    (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
+    state = root / "state"
+    with Viewer(binary, [source], width, root,
+                extra_env={"XDG_CONFIG_HOME": str(root / "config"),
+                           "XDG_STATE_HOME": str(state)}) as view:
+        view.wait_text("fn source_owner")
+        view.send(b"xd")
+        view.wait_for(lambda text: "Search:" in text and "needle.org" in text,
+                      "physical x d directory initial content", timeout=10)
+        drain(view)
+        view.send(b"needle")
+        view.wait_for(lambda text: "Search: needle" in text
+                      and "UNIQUE_DIRECTORY_PREVIEW" in text,
+                      "directory updated rows and selected preview", timeout=10)
+        drain(view)
+        assert not files_under(state), files_under(state)
+        previous = set(state.glob("org-view/interaction-stats-*.json"))
+        view.execute("interaction-stats-dump")
+        _, report = wait_dump(view, state, previous)
+        records = report["trace"]["records"]
+        commands = [record for record in records if record["type"] == "command"
+                    and record["name"] == "directory-mode"]
+        assert len(commands) == 1, commands
+        event_id = commands[0]["event_id"]
+        own = [record for record in records if record["event_id"] == event_id]
+        sequence = sorted((record for record in own if record["type"] == "key_sequence"),
+                          key=lambda record: record["offset"])
+        assert [key["key"] for chunk in sequence for key in chunk["keys"]] == ["x", "d"], sequence
+        assert all(chunk["total"] == 2 for chunk in sequence), sequence
+        assert any(record["type"] == "input_key" and record["key"] == "d"
+                   and record["modifier_bits"] == 0 for record in own), own
+        assert any(record["type"] == "owner_mode" and record["name"] == "rust-mode"
+                   for record in own), own
+        assert any(record["type"] == "keymap" and record["kind"] == "global"
+                   and record["sequence_len"] == 2 for record in own), own
+        publications = [record for record in records if record["type"] == "result_publication"]
+        assert {"initial_content", "updated_content", "preview"} <= {
+            record["stage"] for record in publications}, publications
+        presentations = [record for record in records if record["type"] == "presentation"]
+        for publication in publications:
+            assert any(record["serial"] == publication["serial"]
+                       and record["frame"] == publication["frame"]
+                       and record["at_ns"] == publication["at_ns"]
+                       for record in presentations), publication
+        # Publication evidence annotates existing causes; it cannot mint an
+        # interaction or add an extra terminal outcome for the same event.
+        ended = [record["event_id"] for record in records if record["type"] == "event_ended"]
+        assert len(ended) == len(set(ended)), ended
+        assert all(publication["event_id"] in {
+            record["event_id"] for record in records if record["type"] == "event_started"}
+            for publication in publications), publications
+    print(f"PASS exact key sequence, owner/map and flushed directory publications at {width} columns",
+          flush=True)
+
+
 def check(binary: Path, width: int, root: Path) -> None:
     root.mkdir()
     contents = root / "files"
@@ -265,8 +339,8 @@ def check(binary: Path, width: int, root: Path) -> None:
         assert "Could not reopen file" not in view.text(), view.text()
 
         # Inspect actual Braille sample colors and percentile backgrounds.
-        view.send(b"/Recent presented timeline\r")
-        view.wait_for(lambda text: "Recent presented timeline" in text, "frame reference and plot", timeout=10)
+        find_text(view, "Recent events")
+        view.wait_for(lambda text: "Recent events" in text, "frame reference and plot", timeout=10)
         drain(view)
         cells = [cell for row in view.screen.buffer.values() for cell in row.values()]
         dots = [cell for cell in cells if len(cell.data) == 1 and 0x2801 <= ord(cell.data) <= 0x28ff]
@@ -274,16 +348,16 @@ def check(binary: Path, width: int, root: Path) -> None:
                         "919aa5", "e7c464", "649fe2", "e1757c", "dcdcdc"}
         assert dots and all(cell.fg in event_colors for cell in dots), view.text()
         assert any(cell.bg in {"001800", "000e00", "000600"} for cell in cells), view.text()
-        view.send(b"/Slowest interaction spans\r")
+        find_text(view, "Slowest interaction spans")
         view.wait_for(lambda text: "Slowest interaction spans" in text and "With phase evidence" in text,
                       "bottom slow-span report and evidence horizon", timeout=10)
-        view.send(b"/Longest retained phases\r")
+        find_text(view, "Longest retained phases")
         view.wait_for(lambda text: "Longest retained phases" in text,
                       "retained phase ranking", timeout=10)
 
         # The presented distribution is drawn at both widths. First response
         # remains retained in JSON without adding a second series to this chart.
-        view.send(b"/Latency breakdowns\r")
+        find_text(view, "Latency breakdowns")
         view.wait_for(lambda text: "Latency breakdowns" in text and any("▁" <= char <= "█" for char in text),
                       "completed-result histogram", timeout=10)
         # All event and command breakdown bars share the aggregate's grey.
@@ -335,6 +409,7 @@ def main() -> None:
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
         for width in args.width or [100, 54, 200]:
+            check_dispatch_context(args.binary.resolve(), width, Path(directory) / f"context-{width}")
             check(args.binary.resolve(), width, Path(directory) / str(width))
 
 

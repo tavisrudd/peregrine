@@ -5821,6 +5821,14 @@ fn run_core_loop(
             .interaction_timing
             .current_context()
             .map(crate::event_trace::context_guard);
+        if matches!(event_input.as_ref(), Some(Event::Key(_))) {
+            if let Some(context) = crate::event_trace::current() {
+                crate::event_trace::emit(crate::event_trace::Record::OwnerMode {
+                    id: context.event_id,
+                    mode: runtime.navigation.major_mode().name,
+                });
+            }
+        }
         let (mouse_target, cancelled_step, cancelled_mode_toggle, pending_redraw) =
             if let Some(mut input) = event_input.take() {
                 let terminal_changed = if matches!(input, Event::Resize(..)) && output.inline() {
@@ -6559,7 +6567,9 @@ fn run_core_loop(
                             ),
                             &[],
                         );
-                        match runtime.frame.input.keymap.feed(key) {
+                        let resolved = runtime.frame.input.keymap.feed(key);
+                        interaction_context::resolved_keymap(&runtime.frame.input.keymap);
+                        match resolved {
                             KeyResolution::Command(command) => Some(command),
                             _ => None,
                         }
@@ -6702,8 +6712,11 @@ fn run_core_loop(
                     && runtime.navigation.window().minibuffer_prompt().is_none()
                 {
                     if let Some(key) = original_key {
-                        if let Some(command) = runtime.frame.input.keymap.which_key_control(key) {
+                        if let Some((command, evidence)) =
+                            runtime.frame.input.keymap.which_key_resolution(key)
+                        {
                             if runtime.frame.display.prefix_menu.command(command) {
+                                interaction_context::resolution(Some(evidence));
                                 runtime.frame.input.admit_command(command);
                                 interaction_context::command(
                                     command,

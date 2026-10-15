@@ -1,0 +1,172 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C599
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User requests key/modifier, keymap and major-mode evidence for key events, and distinct directory initial paint versus asynchronous updates.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a1417a-086b-721a-92ee-6a05a787b014
+:ADDED: [2026-10-15 Thu 14:31]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 14:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C599 — Refine interaction context and directory presentation phases
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1417a-086b-721a-92ee-6a045e9bab7b
+:ADDED: [2026-10-15 Thu 14:31]
+:END:
+
+Key interactions need retained key and modifier evidence, the resolving keymap,
+and the owning major mode. Contributor lists must expose mode and key before
+opening an individual event. Directory presentations need distinct initial
+listing and later asynchronous update evidence. This is an open-ended refinement
+card driven by user testing; land bounded slices without closing the card.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1417a-086b-721a-92ee-6a039c7ce6a3
+:ADDED: [2026-10-15 Thu 14:31]
+:END:
+
+Allowed paths: shared input/keymap resolution, bounded event trace records,
+collector export, interaction reports and contributor lists, generic successful
+frame publication, directory producer witnesses, focused observers and tests,
+and their documentation. Preserve allocation-free input capture and bounded
+retention. Missing or evicted evidence stays explicit. Do not add redraws, block
+input or extend command completion to wait for idle directory discovery.
+
+Each slice needs focused lifecycle/allocation regressions, combined code checks,
+real terminal verification at desktop and phone widths, and independent review.
+Compare affected-path costs for performance-risky changes. Keep the card active
+while testing continues.
+
+* DONE Key and dispatch context
+:PROPERTIES:
+:ID: org:01a1417a-086b-721a-92ee-6a027a73ff14
+:ADDED: [2026-10-15 Thu 14:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 15:08] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Capture terminal-decoded key, modifiers and press/repeat/release at ingress;
+retain exact winning map separately from owner major mode and command identity.
+Show mode and key in contributor links and expanded event details. Preserve
+prefix, fallback and deferred-command provenance without guessing from names.
+
+Decoded key and raw modifiers are retained independently of the normalized
+binding sequence. Contributor rows use ordinal, Emacs key description and owner
+mode; details retain the actual winning map and key event kind/state. The
+completed sequence is captured before prefix cancellation, bounded to eight
+chords with explicit partial/truncated evidence. Replays preserve the retained
+resolution and burst followers keep their own identities.
+
+Capture remains allocation-free after warmup and fixed records remain 96 bytes.
+For an ordinary isolated key, four additional fixed records copy about 384 bytes
+into the existing trace batches; no new draw, worker or terminal transaction is
+requested. The expected cost is small relative to layout/presentation, but
+retained history covers fewer events at the same record capacity. Affected-path
+comparison must separate this cost from scheduling variation and explicit dump
+work.
+
+Six rotating control/candidate/repeated-control orders compare the retained
+032b57e6 control and this slice's capture/publication implementation with the
+same Rust 1.99.0 release profile at 100 columns and unrestricted automatic FPS.
+Each fresh cohort sends 32 response-gated operations. All 1,152 measured roots
+complete with no trace loss or eviction; every source movement has exactly one
+changed publication. Median-of-run medians are:
+
+| Operation        | Control  | Candidate | Control null |
+|------------------+----------+-----------+--------------|
+| Down             | 52.5 µs  | 53.0 µs   | 52.5 µs      |
+| Up               | 50.25 µs | 52.5 µs   | 51.0 µs      |
+| Directory insert | 1.539 ms | 1.460 ms  | 1.648 ms     |
+| Directory delete | 3.254 ms | 3.242 ms  | 3.241 ms     |
+
+Differences overlap control variation, so these observations demonstrate no
+meaningful latency change. Directory queries legitimately publish provisional
+and completed results in separate frames; their immediate feedback, listing and
+preview observations remain distinct. This is a small warm local-terminal
+cohort, without CPU counters, cold-start, burst, SSH or stable-p99 claims. Later
+changes in this slice rename a heading and add a cold detail-report join; they
+do not change the measured input or publication path.
+
+* DONE Directory presentation stages
+:PROPERTIES:
+:ID: org:01a1417c-c80e-7711-8884-c2da9d6f11bf
+:ADDED: [2026-10-15 Thu 14:34]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 15:08] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+Distinguish the first successfully presented listing from later accepted
+asynchronous listing and preview updates. Record publication evidence after
+successful flush, retaining generation and cause where proven. Opening feedback
+is not an initial listing paint. Preserve existing completion semantics.
+
+Accepted listing and preview generations publish typed stage/reason evidence
+with the exact successful flush timestamp and frame/transaction identity.
+Repeated warm paints emit nothing. Failed flushes preserve pending evidence.
+Post-completion async publications remain visible without extending the original
+command lifetime. Query-driven preview layout changes retain their initiating
+context and distinguish the installed generation from a newly scheduled one.
+
+Initial content requires accepted rows, so the provisional root-only opening
+seed cannot emit it. Empty directories can legitimately publish only their
+accepted root. Publication records prove accepted state reached a successful
+flush; the paired Presentation.changed field separately identifies physical cell
+changes. Worker details join other causal owners' results only by exact shared
+frame/transaction identity and label them co-presented effects, not causality.
+
+Workspace tests, strict Clippy, formatting and desktop/phone terminal checks
+pass. The real observer verifies initial content, updated content and selected
+preview against actual successful transaction timestamps, exact key/sequence,
+owner mode, winning map, unique terminal outcomes and unchanged ring bounds.
+Opened screenshots cover contributor rows, click-through details and the
+renamed Recent events heading. The card remains active for the audit, mouse
+context and further user testing.
+
+* TODO Unattributed key audit
+:PROPERTIES:
+:ID: org:01a1417c-c80e-7711-8884-c2d94594c439
+:ADDED: [2026-10-15 Thu 14:34]
+:END:
+After context and directory stages, hunt key events lacking an identifiable
+command. Distinguish genuinely unrecorded commands, prefix/unbound/ignored keys
+and retained sample events whose trace evidence was evicted. Repair missing
+shared admission paths and reporting ambiguity; never infer a command from
+neighboring events or the current view.
+
+The initial audit separates ordinary prefix and unbound keys from actual command
+capture gaps. Override quit, confirmation answers and several search/palette
+editing handlers can return before named-command capture. Retained samples can
+also outlive their trace records; aggregate eviction counters alone cannot prove
+why one event lacks a command. The next slice must retain typed resolution
+outcomes and repair proven admission gaps without reverse lookup or a separate
+feature dispatcher.
+
+* TODO Mouse gesture and target context
+:PROPERTIES:
+:ID: org:01a1418b-5786-708b-8cee-afd15c111ac2
+:ADDED: [2026-10-15 Thu 14:50]
+:END:
+Retain decoded mouse gesture, button, modifiers and screen coordinates before
+local-coordinate rewriting. Record actual accepted hit targets with frame,
+window and presentation identity: contents, link/action, companion, preview,
+modeline or divider. Drags retain their initiating target even when the pointer
+moves elsewhere. Link/directory destinations use existing proven target facts;
+missing hit or destination evidence remains unavailable. Show this context in
+contributor and event details without adding pointer-path allocation.

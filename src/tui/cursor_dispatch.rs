@@ -571,6 +571,7 @@ fn run_projection(
                 });
                 if next {
                     let event = runtime.frame.input.typeahead.pop_front().unwrap();
+                    super::interaction_context::input_context(&event, &runtime.frame.input.keymap);
                     super::interaction_context::input_command(&event, command);
                     runtime
                         .frame

@@ -1659,6 +1659,16 @@ query key prevents the same invalid text from being resubmitted on resize.
 
 The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 1 and 2 in =performance.org=.
 
+Directory entry windows retain publication evidence in
+=src/tui/entry_view/publication.rs=. Accepted projections advance the listing
+generation; real selected-target changes advance preview evidence. Existing
+shared composition stages the visible allocation, and successful frame flush
+commits initial content, updated content or selected-preview evidence with its
+captured cause. Discovery and refresh preserve their worker's initiating context;
+query and selection retain their admitted context. Opening feedback without
+accepted rows is not a listing paint. A new entry window resets initial state.
+Publication tracking does not change readiness, selection or physical redraws.
+
 * Directory window chrome
 The protected current-directory row displays a prepared full home-relative path.
 Its raw target and basename search identity remain unchanged. Entry windows retain

@@ -131,6 +131,25 @@ pub(crate) enum EventClass {
     Diagnostic,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PublicationStage {
+    InitialContent,
+    UpdatedContent,
+    Preview,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PublicationReason {
+    Open,
+    Query,
+    Projection,
+    Discovery,
+    Refresh,
+    Selection,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Record {
     EventStarted {
@@ -174,6 +193,43 @@ pub(crate) enum Record {
         context: Context,
         key: &'static str,
         value: AttributeValue,
+    },
+    /// Producer evidence committed with a successful shared frame transaction.
+    /// Its causal root may already have completed; this is not another input.
+    ResultPublication {
+        context: Context,
+        stage: PublicationStage,
+        reason: PublicationReason,
+        generation: u64,
+        frame: u64,
+        serial: u64,
+        at: Instant,
+    },
+    /// Decoded terminal input before dispatch rewrites or deferred replay.
+    InputKey {
+        id: EventId,
+        key: crossterm::event::KeyEvent,
+    },
+    /// Bounded chunks of the actual completed binding sequence. Missing chunks
+    /// cannot be filled from another event's input or current prefix state.
+    KeySequence {
+        id: EventId,
+        offset: u8,
+        len: u8,
+        total: u32,
+        keys: [crossterm::event::KeyEvent; 4],
+    },
+    /// The owning buffer mode at dispatch, independently of command naming.
+    OwnerMode {
+        id: EventId,
+        mode: crate::command_name::Name,
+    },
+    /// Winning lookup evidence, never inferred by reverse command lookup.
+    Keymap {
+        id: EventId,
+        kind: &'static str,
+        mode: Option<crate::command_name::Name>,
+        sequence_len: u32,
     },
     /// One indivisible identity: retaining or dropping part of a command must
     /// never combine fields from different admissions on the same event.

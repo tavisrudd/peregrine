@@ -328,6 +328,48 @@ pub(super) enum Resolution {
     Undefined,
 }
 
+/// The winning lookup, independent of the command's declaring namespace/mode.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ResolvedMap {
+    Scope(Scope),
+    Fallback(Mode),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct ResolutionEvidence {
+    pub map: ResolvedMap,
+    /// Complete chord count, including the prefix, before it is consumed.
+    pub sequence_len: usize,
+}
+
+/// Bounded normalized keyboard description of the command's actual sequence.
+/// `total > len` reports truncation; non-keyboard sequences have no witness.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct ResolvedKeySequence {
+    pub keys: [KeyEvent; 8],
+    pub len: usize,
+    pub total: usize,
+}
+
+impl ResolvedKeySequence {
+    fn capture(chords: &[KeyChord]) -> Option<Self> {
+        let mut result = Self {
+            keys: [KeyEvent::new(KeyCode::Null, KeyModifiers::NONE); 8],
+            len: chords.len().min(8),
+            total: chords.len(),
+        };
+        for (index, chord) in chords.iter().enumerate() {
+            let ChordKey::Key(code) = chord.key else {
+                return None;
+            };
+            if index < result.len {
+                result.keys[index] = KeyEvent::new(code, chord.modifiers);
+            }
+        }
+        Some(result)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[allow(dead_code)] // Custom modes are registered by the planned extension host.
 pub(crate) enum Mode {
@@ -517,6 +559,8 @@ pub(crate) struct Keymap {
     state: KeyState,
     parked: Vec<(WindowId, KeyState)>,
     generation: u64,
+    last_resolution: Option<ResolutionEvidence>,
+    last_key_sequence: Option<ResolvedKeySequence>,
 }
 
 /// One next chord accepted under the current pending prefix.
@@ -531,6 +575,13 @@ pub(super) struct WhichKeyChoices {
 }
 
 impl Keymap {
+    /// The explicit owner mode installed with this window's active scope stack.
+    pub(super) fn active_major_mode(&self) -> Option<Name> {
+        self.state.active.iter().find_map(|scope| match scope {
+            Scope::Major(name) => Some(*name),
+            _ => None,
+        })
+    }
     /// Focus moves from window `left` to window `entered`: park the focused
     /// state under `left` and take `entered`'s own. The left window's
     /// unfinished prefix is cancelled first, so it cannot complete in another
@@ -1058,7 +1109,17 @@ impl Keymap {
         })
     }
 
+    pub(super) fn last_resolution(&self) -> Option<ResolutionEvidence> {
+        self.last_resolution
+    }
+
+    pub(super) fn last_key_sequence(&self) -> Option<ResolvedKeySequence> {
+        self.last_key_sequence
+    }
+
     pub(super) fn cancel(&mut self) {
+        self.last_resolution = None;
+        self.last_key_sequence = None;
         if !self.state.pending.is_empty() {
             self.state.pending.clear();
             self.generation = self.generation.wrapping_add(1);
@@ -1133,7 +1194,15 @@ impl Keymap {
 
     /// Menu controls are a named minor map, consulted only while the menu is
     /// visible. Overrides and real continuations of the pending prefix win.
+    #[cfg(test)]
     pub(super) fn which_key_control(&self, key: KeyEvent) -> Option<Command> {
+        self.which_key_resolution(key).map(|(command, _)| command)
+    }
+
+    pub(super) fn which_key_resolution(
+        &self,
+        key: KeyEvent,
+    ) -> Option<(Command, ResolutionEvidence)> {
         let chord = KeyChord::from(key);
         if self.state.pending.is_empty() || self.override_lookup(chord).is_some() {
             return None;
@@ -1149,7 +1218,13 @@ impl Keymap {
         {
             return None;
         }
-        Some(control)
+        Some((
+            control,
+            ResolutionEvidence {
+                map: ResolvedMap::Scope(Scope::Minor(Mode::WhichKey)),
+                sequence_len: 1,
+            },
+        ))
     }
 
     /// The command `key` runs from the override scope, whatever mode,
@@ -1161,8 +1236,15 @@ impl Keymap {
     }
 
     fn override_chord(&mut self, chord: KeyChord) -> Option<Command> {
+        self.last_resolution = None;
+        self.last_key_sequence = None;
         let command = self.override_lookup(chord)?;
         self.cancel();
+        self.last_resolution = Some(ResolutionEvidence {
+            map: ResolvedMap::Scope(Scope::Override),
+            sequence_len: 1,
+        });
+        self.last_key_sequence = ResolvedKeySequence::capture(&[chord]);
         Some(command)
     }
 
@@ -1207,13 +1289,17 @@ impl Keymap {
         area: PointerArea,
         mouse: MouseEvent,
     ) -> Option<Command> {
+        self.last_resolution = None;
+        self.last_key_sequence = None;
         let keys = Self::pointer_keys(area, mouse)?;
         self.cancel();
-        if self.state.active.is_empty() {
+        let found = if self.state.active.is_empty() {
             self.mouse_binding(&keys, std::iter::once(Scope::Global))
         } else {
             self.mouse_binding(&keys, self.state.active.iter().copied())
-        }
+        };
+        self.last_resolution = found.map(|(_, evidence)| evidence);
+        found.map(|(command, _)| command)
     }
 
     /// Resolve another window's maps without changing focused maps or pending prefixes.
@@ -1224,6 +1310,19 @@ impl Keymap {
         area: PointerArea,
         mouse: MouseEvent,
     ) -> Option<Command> {
+        self.mouse_resolution_for(major, minors, area, mouse)
+            .map(|(command, _)| command)
+    }
+
+    /// Explicit witness for a query against another window; pure queries never
+    /// replace the focused window's last admitted resolution.
+    pub(super) fn mouse_resolution_for(
+        &self,
+        major: &'static MajorMode,
+        minors: &[Mode],
+        area: PointerArea,
+        mouse: MouseEvent,
+    ) -> Option<(Command, ResolutionEvidence)> {
         let keys = Self::pointer_keys(area, mouse)?;
         self.mouse_binding(
             &keys,
@@ -1241,7 +1340,7 @@ impl Keymap {
         &self,
         keys: &[KeyChord],
         scopes: impl Iterator<Item = Scope>,
-    ) -> Option<Command> {
+    ) -> Option<(Command, ResolutionEvidence)> {
         for scope in scopes {
             if let Some(command) = self
                 .bindings
@@ -1250,7 +1349,13 @@ impl Keymap {
                 .and_then(|root| root.at(keys))
                 .and_then(|node| node.command)
             {
-                return Some(command);
+                return Some((
+                    command,
+                    ResolutionEvidence {
+                        map: ResolvedMap::Scope(scope),
+                        sequence_len: keys.len(),
+                    },
+                ));
             }
             if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
                 break;
@@ -1262,10 +1367,45 @@ impl Keymap {
     /// Resolve a fresh key without consuming input or changing prefix state.
     /// Prefix nodes and shadowing use the same lookup as ordinary dispatch.
     pub(super) fn resolve_single(&self, key: KeyEvent) -> Resolution {
-        if let Some(command) = self.command_in(Scope::Override, key) {
-            return Resolution::Command(command);
+        self.resolve_single_with_evidence(key).0
+    }
+
+    /// Fresh-key resolution with the same implicit typing fallback as feed,
+    /// without consuming a pending prefix or replacing admission evidence.
+    pub(super) fn resolve_single_with_evidence(
+        &self,
+        key: KeyEvent,
+    ) -> (Resolution, Option<ResolutionEvidence>) {
+        if let Some(command) = self.override_lookup(key.into()) {
+            return (
+                Resolution::Command(command),
+                Some(ResolutionEvidence {
+                    map: ResolvedMap::Scope(Scope::Override),
+                    sequence_len: 1,
+                }),
+            );
         }
-        self.resolve_sequence(&[key.into()])
+        let resolved = self.resolve_with_evidence(std::iter::once(key.into()));
+        if resolved.0 == Resolution::Unbound {
+            if let Some(evidence) = self.typing_fallback(key) {
+                return (
+                    Resolution::Command(Command::EntrySelfInsert),
+                    Some(evidence),
+                );
+            }
+        }
+        resolved
+    }
+
+    fn typing_fallback(&self, key: KeyEvent) -> Option<ResolutionEvidence> {
+        typed_char(key)?;
+        self.state.active.iter().find_map(|scope| match scope {
+            Scope::Minor(mode @ (Mode::EntrySearch | Mode::Zoxide)) => Some(ResolutionEvidence {
+                map: ResolvedMap::Fallback(*mode),
+                sequence_len: 1,
+            }),
+            _ => None,
+        })
     }
 
     fn resolve_sequence(&self, keys: &[KeyChord]) -> Resolution {
@@ -1273,6 +1413,14 @@ impl Keymap {
     }
 
     fn resolve_iter(&self, keys: impl Iterator<Item = KeyChord> + Clone) -> Resolution {
+        self.resolve_with_evidence(keys).0
+    }
+
+    fn resolve_with_evidence(
+        &self,
+        keys: impl Iterator<Item = KeyChord> + Clone,
+    ) -> (Resolution, Option<ResolutionEvidence>) {
+        let sequence_len = keys.clone().count();
         let scopes = if self.state.active.is_empty() {
             &[Scope::Global][..]
         } else {
@@ -1286,33 +1434,35 @@ impl Keymap {
                 .and_then(|root| root.at_iter(keys.clone()))
             {
                 if let Some(command) = node.command {
-                    return Resolution::Command(command);
+                    return (
+                        Resolution::Command(command),
+                        Some(ResolutionEvidence {
+                            map: ResolvedMap::Scope(*scope),
+                            sequence_len,
+                        }),
+                    );
                 }
                 if !node.children.is_empty() {
-                    return Resolution::Prefix;
+                    return (Resolution::Prefix, None);
                 }
             }
             if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
                 break;
             }
         }
-        Resolution::Unbound
+        (Resolution::Unbound, None)
     }
 
     pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {
         let resolution = self.feed_chord(key.into());
-        if resolution == Resolution::Unbound
-            && self
-                .state
-                .active
-                .iter()
-                .any(|scope| matches!(scope, Scope::Minor(Mode::EntrySearch | Mode::Zoxide)))
-            && typed_char(key).is_some()
-        {
-            Resolution::Command(Command::EntrySelfInsert)
-        } else {
-            resolution
+        if resolution == Resolution::Unbound {
+            if let Some(evidence) = self.typing_fallback(key) {
+                self.last_resolution = Some(evidence);
+                self.last_key_sequence = ResolvedKeySequence::capture(&[key.into()]);
+                return Resolution::Command(Command::EntrySelfInsert);
+            }
         }
+        resolution
     }
 
     pub(super) fn feed_paste(&mut self) -> Resolution {
@@ -1328,9 +1478,12 @@ impl Keymap {
         }
         let was_pending = !self.state.pending.is_empty();
         self.state.pending.push(chord);
-        let resolution = self.resolve_sequence(&self.state.pending);
+        let (resolution, evidence) = self.resolve_with_evidence(self.state.pending.iter().copied());
         if matches!(resolution, Resolution::Command(_)) {
+            let sequence = ResolvedKeySequence::capture(&self.state.pending);
             self.cancel();
+            self.last_resolution = evidence;
+            self.last_key_sequence = sequence;
             return resolution;
         }
         if matches!(resolution, Resolution::Prefix) {
@@ -2673,6 +2826,227 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
 mod tests {
     use super::*;
     use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
+
+    #[test]
+    fn resolved_keyboard_sequence_preserves_prefix_and_explicit_truncation() {
+        let mut map = Keymap::default();
+        map.bind_kbd("C-x C-f", Command::Start).unwrap();
+        map.bind_kbd("a b c d e f g h i j", Command::End).unwrap();
+        let control = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::CONTROL);
+        assert_eq!(map.feed(control('x')), Resolution::Prefix);
+        assert_eq!(map.last_key_sequence(), None);
+        assert_eq!(map.feed(control('f')), Resolution::Command(Command::Start));
+        let sequence = map.last_key_sequence().unwrap();
+        assert_eq!((sequence.len, sequence.total), (2, 2));
+        assert_eq!(sequence.keys[..sequence.len], [control('x'), control('f')]);
+        let description = sequence.keys[..sequence.len]
+            .iter()
+            .map(|key| KeyChord::from(*key).label())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(description, "C-x C-f");
+        for ch in "abcdefghij".chars() {
+            map.feed(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        let sequence = map.last_key_sequence().unwrap();
+        assert_eq!((sequence.len, sequence.total), (8, 10));
+        assert_eq!(
+            sequence.keys.map(|key| key.code),
+            ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(KeyCode::Char)
+        );
+        map.cancel();
+        assert_eq!(map.last_key_sequence(), None);
+        map.feed(control('x'));
+        assert_eq!(map.last_key_sequence(), None);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE)),
+            Resolution::Undefined
+        );
+        assert_eq!(map.last_key_sequence(), None);
+    }
+
+    #[test]
+    fn resolved_keyboard_sequence_does_not_invent_paste_or_pointer_keys() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[Mode::EntrySearch], &[]);
+        let key = KeyEvent::new(KeyCode::Char('~'), KeyModifiers::NONE);
+        map.feed(key);
+        let sequence = map.last_key_sequence().unwrap();
+        assert_eq!(
+            (sequence.len, sequence.total, sequence.keys[0]),
+            (1, 1, key)
+        );
+        map.override_command(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::ALT));
+        assert_eq!(map.last_key_sequence().unwrap().total, 1);
+        assert_eq!(
+            map.feed_paste(),
+            Resolution::Command(Command::EntrySelfInsert)
+        );
+        assert_eq!(map.last_key_sequence(), None);
+        map.mouse_command(
+            PointerArea::PreparedAction,
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 1,
+                row: 1,
+                modifiers: KeyModifiers::NONE,
+            },
+        );
+        assert_eq!(map.last_key_sequence(), None);
+    }
+
+    #[test]
+    fn resolution_evidence_records_winning_map_and_complete_prefix() {
+        let mut map = Keymap::default();
+        let key = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
+        map.bind_kbd("j", Command::LineDown).unwrap();
+        map.bind_kbd_in(Scope::Major(ORG_MODE.name), "j", Command::LineUp)
+            .unwrap();
+        map.bind_kbd_in(Scope::Minor(Mode::Isearch), "j", Command::IsearchForward)
+            .unwrap();
+        map.bind_kbd_in(Scope::Major(ORG_MODE.name), "g j", Command::End)
+            .unwrap();
+        map.set_modes(&ORG_MODE, &[Mode::Isearch], &[]);
+        assert_eq!(
+            map.feed(key('j')),
+            Resolution::Command(Command::IsearchForward)
+        );
+        assert_eq!(
+            map.last_resolution(),
+            Some(ResolutionEvidence {
+                map: ResolvedMap::Scope(Scope::Minor(Mode::Isearch)),
+                sequence_len: 1
+            })
+        );
+        // A pure help/eligibility query cannot replace the admitted evidence.
+        map.resolve_single(key('g'));
+        assert_eq!(
+            map.last_resolution().unwrap().map,
+            ResolvedMap::Scope(Scope::Minor(Mode::Isearch))
+        );
+        map.set_modes(&ORG_MODE, &[], &[]);
+        assert_eq!(map.last_resolution(), None);
+        assert_eq!(map.feed(key('j')), Resolution::Command(Command::LineUp));
+        assert_eq!(
+            map.last_resolution().unwrap().map,
+            ResolvedMap::Scope(Scope::Major(ORG_MODE.name))
+        );
+        assert_eq!(map.feed(key('g')), Resolution::Prefix);
+        assert_eq!(map.last_resolution(), None);
+        assert_eq!(map.feed(key('j')), Resolution::Command(Command::End));
+        assert_eq!(
+            map.last_resolution(),
+            Some(ResolutionEvidence {
+                map: ResolvedMap::Scope(Scope::Major(ORG_MODE.name)),
+                sequence_len: 2
+            })
+        );
+        map.cancel();
+        assert_eq!(map.last_resolution(), None);
+        map.set_modes(&FUNDAMENTAL_MODE, &[], &[]);
+        assert_eq!(map.feed(key('j')), Resolution::Command(Command::LineDown));
+        assert_eq!(
+            map.last_resolution().unwrap().map,
+            ResolvedMap::Scope(Scope::Global)
+        );
+        assert_eq!(map.feed(key('z')), Resolution::Unbound);
+        assert_eq!(map.last_resolution(), None);
+        map.set_modes(&ORG_MODE, &[Mode::Confirm], &[]);
+        assert_eq!(map.feed(key('j')), Resolution::Unbound);
+        assert_eq!(map.last_resolution(), None);
+    }
+
+    #[test]
+    fn fallback_override_and_failed_prefix_evidence_never_reuse_a_map() {
+        let mut map = Keymap::default();
+        let key = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
+        map.bind_kbd("g j", Command::End).unwrap();
+        map.bind_kbd_in(Scope::Override, "M--", Command::Quit)
+            .unwrap();
+        map.set_modes(&ORG_MODE, &[Mode::EntrySearch], &[]);
+        assert_eq!(
+            map.feed(key('a')),
+            Resolution::Command(Command::EntrySelfInsert)
+        );
+        assert_eq!(
+            map.resolve_single_with_evidence(key('b')),
+            (
+                Resolution::Command(Command::EntrySelfInsert),
+                Some(ResolutionEvidence {
+                    map: ResolvedMap::Fallback(Mode::EntrySearch),
+                    sequence_len: 1
+                })
+            )
+        );
+        assert_eq!(
+            map.last_resolution().unwrap().map,
+            ResolvedMap::Fallback(Mode::EntrySearch)
+        );
+        assert_eq!(map.feed(key('g')), Resolution::Prefix);
+        assert_eq!(map.last_resolution(), None);
+        assert_eq!(map.feed(key('z')), Resolution::Undefined);
+        assert_eq!(map.last_resolution(), None);
+        assert_eq!(map.feed(key('g')), Resolution::Prefix);
+        assert_eq!(
+            map.override_command(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::ALT)),
+            Some(Command::Quit)
+        );
+        assert_eq!(
+            map.last_resolution(),
+            Some(ResolutionEvidence {
+                map: ResolvedMap::Scope(Scope::Override),
+                sequence_len: 1
+            })
+        );
+        assert_eq!(map.override_command(key('x')), None);
+        assert_eq!(map.last_resolution(), None);
+    }
+
+    #[test]
+    fn warmed_resolution_evidence_and_explicit_pointer_queries_allocate_nothing() {
+        let mut map = Keymap::document_defaults();
+        map.bind_kbd_in(
+            Scope::Major(ORG_MODE.name),
+            "<prepared-action> <down-mouse-1>",
+            Command::Start,
+        )
+        .unwrap();
+        map.set_modes(&FUNDAMENTAL_MODE, &[], &[]);
+        let key = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
+        map.feed(key('g'));
+        map.feed(key('s'));
+        let mouse = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 1,
+            row: 1,
+            modifiers: KeyModifiers::NONE,
+        };
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert_eq!(map.feed(key('g')), Resolution::Prefix);
+                assert_eq!(map.feed(key('s')), Resolution::Command(Command::Start));
+                assert_eq!(map.last_resolution().unwrap().sequence_len, 2);
+                assert_eq!(map.last_key_sequence().unwrap().total, 2);
+                let (_, evidence) = map
+                    .mouse_resolution_for(&ORG_MODE, &[], PointerArea::PreparedAction, mouse)
+                    .unwrap();
+                assert_eq!(
+                    evidence.map,
+                    ResolvedMap::Scope(Scope::Major(ORG_MODE.name))
+                );
+                assert_eq!(map.last_resolution().unwrap().sequence_len, 2);
+                assert_eq!(
+                    map.mouse_command(PointerArea::PreparedAction, mouse),
+                    Some(Command::InspectAction)
+                );
+                assert_eq!(
+                    map.last_resolution().unwrap().map,
+                    ResolvedMap::Scope(Scope::Global)
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn explicit_companion_close_map_yields_to_search_and_keeps_hot_modes_static() {

@@ -458,17 +458,26 @@ pub(super) fn publish(
     }
     if frame.input.overlay.is_none() {
         if let Some(entries) = &mut navigation.app.entries {
-            entries.commit_preview_paint(serial);
+            entries.commit_preview_paint(
+                serial,
+                flushed_at.expect("successful presentation flushes output"),
+            );
         }
     }
 
     if let Overlay::Zoxide(menu) = &mut frame.input.overlay {
         entry_pointer::commit_window(menu.entries_mut(), serial);
-        menu.entries_mut().commit_preview_paint(serial);
+        menu.entries_mut().commit_preview_paint(
+            serial,
+            flushed_at.expect("successful presentation flushes output"),
+        );
     }
     entry_pointer::commit(navigation, frame.display.presenter.presented_serial());
     navigation.window_mut().commit_auxiliary_paint(serial);
-    frame.commit_other_entry_rows(navigation);
+    frame.commit_other_entry_rows(
+        navigation,
+        flushed_at.expect("successful presentation flushes output"),
+    );
     frame.display.presented = layout;
     if frame.input.deferred_event.is_none()
         && matches!(

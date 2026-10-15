@@ -427,7 +427,13 @@ impl FrameInput {
         if let Some(command) = command {
             self.take_released_search_command(command);
         }
-        command.map_or_else(|| self.keymap.feed(key), KeyResolution::Command)
+        if let Some(command) = command {
+            KeyResolution::Command(command)
+        } else {
+            let resolution = self.keymap.feed(key);
+            super::interaction_context::resolved_keymap(&self.keymap);
+            resolution
+        }
     }
 
     /// Only intentional interaction interrupts a queued open. Key releases,
@@ -1674,7 +1680,8 @@ impl SessionRuntime {
 
     #[cfg(test)]
     pub(super) fn commit_other_entry_rows(&mut self) {
-        self.frame.commit_other_entry_rows(&mut self.navigation)
+        self.frame
+            .commit_other_entry_rows(&mut self.navigation, Instant::now())
     }
 
     #[cfg(test)]
@@ -2127,7 +2134,7 @@ impl FrameRuntime {
         }
     }
 
-    pub(super) fn commit_other_entry_rows(&mut self, navigation: &mut Navigation) {
+    pub(super) fn commit_other_entry_rows(&mut self, navigation: &mut Navigation, at: Instant) {
         let serial = self.display.presenter.presented_serial();
         for index in 0..self.display.others.len() {
             let layout = self.display.others[index];
@@ -2137,7 +2144,7 @@ impl FrameRuntime {
             }
             if let Some((_, _, entries)) = navigation.parked_entry_window(reference) {
                 entry_pointer::commit_window(entries, serial);
-                entries.commit_preview_paint(serial);
+                entries.commit_preview_paint(serial, at);
             }
         }
     }

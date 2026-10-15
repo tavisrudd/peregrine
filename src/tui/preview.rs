@@ -519,8 +519,10 @@ impl AuxiliaryPreview {
         &mut self,
         target: Target,
         allocation: super::window::AuxiliaryAllocation,
-    ) {
+    ) -> bool {
+        let changed = !self.engine.is_selected(&target);
         self.select(target, allocation.fit().width, allocation.fit().height);
+        changed
     }
     pub(super) fn resize_in(&mut self, allocation: super::window::AuxiliaryAllocation) {
         self.resize(allocation.fit().width, allocation.fit().height);
@@ -718,6 +720,19 @@ impl AuxiliaryPreview {
     }
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
         self.engine.commit_paint(serial);
+    }
+    /// A successful image contains the currently selected candidate, rather
+    /// than a retained previous preview while its replacement is preparing.
+    pub(super) fn committed_selection(&self, serial: Option<u64>) -> bool {
+        self.engine.painted.as_ref().is_some_and(|painted| {
+            serial == Some(painted.serial)
+                && self.engine.auxiliary_ready()
+                && self.engine.selected.as_ref().is_some_and(|selected| {
+                    self.engine
+                        .auxiliary_shown()
+                        .is_some_and(|shown| shown.target.same(selected))
+                })
+        })
     }
     pub(super) fn painted_owner(&self) -> Option<super::buffer_store::BufferId> {
         self.engine
@@ -1930,6 +1945,42 @@ mod auxiliary_tests {
             false,
             path.to_owned(),
         )
+    }
+
+    #[test]
+    fn publication_requires_the_committed_current_selection_and_reports_real_changes() {
+        let nav = pointer_host();
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let layout = nav.app.frame_layout();
+        let allocation = super::super::window::AuxiliaryAllocation::inset(layout.rects.body);
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let first = target("publication-first");
+        assert!(preview.select_in(first.clone(), allocation));
+        assert!(!preview.select_in(first, allocation));
+        assert!(!preview.committed_selection(Some(1)));
+        preview.settle_for_test();
+        preview.stage_allocated(owner, layout, allocation);
+        preview.commit_paint(Some(1));
+        assert!(preview.committed_selection(Some(1)));
+        assert!(!preview.committed_selection(Some(2)));
+        assert!(preview.select_in(target("publication-second"), allocation));
+        assert!(
+            !preview.committed_selection(Some(1)),
+            "retained old preview is not the selected result"
+        );
+        preview.settle_for_test();
+        preview.stage_allocated(owner, layout, allocation);
+        preview.commit_paint(None);
+        assert!(!preview.committed_selection(Some(2)));
+        preview.stage_allocated(owner, layout, allocation);
+        preview.commit_paint(Some(2));
+        assert!(preview.committed_selection(Some(2)));
     }
 
     #[test]

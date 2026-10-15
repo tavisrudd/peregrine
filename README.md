@@ -1822,6 +1822,19 @@ Detailed ranking uses events with retained bounds and phase evidence; a summary
 counts older results whose traces have expired and shows their slowest latency.
 Durations are elapsed wall time; shared frame phases and worker spans can overlap.
 Worker admission waits and incomplete retained coverage are shown explicitly.
+Key contributor rows start with the interaction ordinal, Emacs-style key
+sequence and owning major mode, for example `#309 · C-x C-f · core/rust-mode`.
+Expanded details also show the decoded final key, modifiers, press/repeat/release,
+and the keymap that won resolution. Binding sequences retain up to eight chords;
+missing or truncated evidence is marked explicitly. Keys are retained in memory
+and included in an explicit dump; paste contents are excluded.
+
+Directory result publications distinguish initial content, later updated content
+and the selected preview. Details show the cause, elapsed time from the retained
+event start, and successful frame/transaction identity. An async result may be
+published after its initiating command completes; it does not extend that
+command's measured latency or count as an additional input.
+
 Presentation evidence includes changed versus unchanged attempts, written rows
 and damage/cursor payload bytes, with frame and transaction IDs for correlation.
 The byte count excludes synchronized-update and other envelope controls.

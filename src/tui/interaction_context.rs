@@ -46,6 +46,98 @@ pub(super) fn command(command: Command, owner: &std::path::Path) {
     }
 }
 
+pub(super) fn resolved_keymap(keymap: &super::keymap::Keymap) {
+    resolution(keymap.last_resolution());
+    let Some(context) = trace::current() else {
+        return;
+    };
+    let Some(sequence) = keymap.last_key_sequence() else {
+        return;
+    };
+    for (chunk, slice) in sequence.keys[..sequence.len].chunks(4).enumerate() {
+        let mut keys = [crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Null,
+            crossterm::event::KeyModifiers::NONE,
+        ); 4];
+        keys[..slice.len()].copy_from_slice(slice);
+        trace::emit(Record::KeySequence {
+            id: context.event_id,
+            offset: (chunk * 4) as u8,
+            len: slice.len() as u8,
+            total: sequence.total.min(u32::MAX as usize) as u32,
+            keys,
+        });
+    }
+}
+
+/// Capture only evidence returned by the winning lookup. Formatting is cold.
+pub(super) fn resolution(evidence: Option<super::keymap::ResolutionEvidence>) {
+    if let Some(context) = trace::current() {
+        resolution_for(context.event_id, evidence);
+    }
+}
+
+pub(super) fn resolution_for(
+    id: trace::EventId,
+    evidence: Option<super::keymap::ResolutionEvidence>,
+) {
+    use super::keymap::{ResolvedMap, Scope};
+    let Some(evidence) = evidence else { return };
+    let (kind, mode) = match evidence.map {
+        ResolvedMap::Scope(Scope::Override) => ("override", None),
+        ResolvedMap::Scope(Scope::Global) => ("global", None),
+        ResolvedMap::Scope(Scope::Major(name)) => ("major", Some(name)),
+        ResolvedMap::Scope(Scope::Minor(mode)) => ("minor", Some(mode.name())),
+        ResolvedMap::Scope(Scope::Context(context)) => {
+            use super::keymap::Context as MapContext;
+            let kind = match context {
+                MapContext::Link => "context/link",
+                MapContext::Heading => "context/heading",
+                MapContext::TableCell => "context/table-cell",
+                MapContext::BabelBlock => "context/babel-block",
+                MapContext::Drawer => "context/drawer",
+                MapContext::Timestamp => "context/timestamp",
+                MapContext::Selection => "context/selection",
+                MapContext::Custom(number) => {
+                    trace::emit(Record::Attribute {
+                        context: Context::root(id),
+                        key: "ov.keymap.context_id",
+                        value: trace::AttributeValue::U64(u64::from(number)),
+                    });
+                    "context/custom"
+                }
+            };
+            (kind, None)
+        }
+        ResolvedMap::Fallback(mode) => ("self-insert fallback", Some(mode.name())),
+    };
+    trace::emit(Record::Keymap {
+        id,
+        kind,
+        mode,
+        sequence_len: evidence.sequence_len.min(u32::MAX as usize) as u32,
+    });
+}
+
+/// Burst followers resolve under the same stable window maps but retain their
+/// own event identity rather than borrowing the initiator's thread context.
+pub(super) fn input_context(
+    input: &super::interaction_input::InputEvent,
+    keymap: &super::keymap::Keymap,
+) {
+    let Some(stamp) = input.stamp.as_ref() else {
+        return;
+    };
+    let id = trace::EventId(stamp.id);
+    if let Some(mode) = keymap.active_major_mode() {
+        trace::emit(Record::OwnerMode { id, mode });
+    }
+    if let crossterm::event::Event::Key(key) = input.event {
+        let (_, evidence) = keymap.resolve_single_with_evidence(key);
+        resolution_for(id, evidence);
+    }
+}
+
 /// A burst follower executes under its own ingress identity even while the
 /// outer dispatch still has the first event's thread-local context installed.
 pub(super) fn input_command(input: &super::interaction_input::InputEvent, command: Command) {
@@ -122,6 +214,38 @@ fn command_record(context: Context, name: CommandName) -> Record {
 mod tests {
     use super::*;
     use crate::command_name::Namespace;
+
+    #[test]
+    fn warm_sequence_and_burst_context_capture_allocate_nothing() {
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+        let mut keymap = super::super::keymap::Keymap::document_defaults();
+        keymap.set_modes(&crate::mode::RUST_MODE, &[], &[]);
+        let input = super::super::interaction_input::InputEvent::with_stamp(
+            Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            Some(super::super::interaction_input::Stamp {
+                id: 919,
+                kind: super::super::interaction_statistics::Kind::Key,
+                started: std::time::Instant::now(),
+            }),
+        );
+        let _context = trace::context_guard(Context::root(trace::EventId(918)));
+        let prefix = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
+        let finish = KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL);
+        keymap.feed(prefix);
+        keymap.feed(finish);
+        resolved_keymap(&keymap);
+        input_context(&input, &keymap);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                keymap.feed(prefix);
+                keymap.feed(finish);
+                resolved_keymap(&keymap);
+                input_context(&input, &keymap);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(trace::RECORD_BYTES, 96);
+    }
 
     #[test]
     fn statistics_exclusion_matches_only_the_exact_core_command_prefix() {

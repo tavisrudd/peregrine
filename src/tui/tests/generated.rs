@@ -295,7 +295,7 @@ fn statistics_chart_draws_cached_colors_without_warm_allocations() {
         let timeline = app
             .view
             .plain_rows()
-            .position(|row| row.contains("Recent presented timeline"))
+            .position(|row| row.contains("Recent events"))
             .expect("timeline heading");
         app.set_point_row(timeline);
         app.top = timeline;

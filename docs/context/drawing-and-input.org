@@ -152,7 +152,22 @@ through the existing =stats-p50=, =stats-p75= and =stats-p95= faces.
 =src/tui/interaction_context.rs= captures one atomic static command identity at
 admitted named dispatch boundaries, including replay. Worker child spans carry
 their existing static task labels. Capture copies records without formatting,
-allocation or new event identities; raw key and paste contents are excluded.
+allocation or new event identities. Decoded key/modifier/kind/state evidence is
+captured once at observation before rewriting. Winning-map evidence comes from
+the resolver, independently of the owning major mode and command name. Stateful
+resolution retains at most eight keyboard chords before clearing its prefix;
+typed fixed chunks preserve explicit total length and missing/truncated evidence.
+No paste contents are retained. Burst followers use their own EventId and the
+same stable window maps, never the initiator's thread-local identity.
+
+=entry_view/publication.rs= retains accepted listing and selected-preview
+generations. The existing shared stage/commit hooks publish one typed
+=ResultPublication= only after a successful flush, using its exact timestamp,
+frame and transaction serial. Initial content, updated content and preview
+stages retain their initiating context and reason. Failed flushes do not consume
+evidence, and warm paints emit nothing for the same accepted generation. A later
+publication can outlive its initiating command without extending its lifecycle.
+These are producer facts on the shared publication path, not extra renders.
 
 Shared command admission also copies at most 64 bytes from its borrowed owner
 path into one independent Resource record. Long paths retain their suffix and

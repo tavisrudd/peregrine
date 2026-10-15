@@ -394,7 +394,7 @@ impl Statistics {
             }
         }
 
-        let mut recent = OrgNode::new(None, "Recent presented timeline");
+        let mut recent = OrgNode::new(None, "Recent events");
         recent.body.push(OrgBlock::Paragraph(vec![format!(
             "Event color · rolling percentile bands · ┄ 60 FPS · Above 50 ms: {} (clamped).",
             self.plot_overflow()
@@ -1911,10 +1911,7 @@ mod tests {
             assert!(snapshot.projection.contains("Lifetime origins"));
             assert!(snapshot.projection.contains("Latency breakdowns"));
             let histogram = snapshot.projection.find("cnt:").unwrap();
-            let timeline = snapshot
-                .projection
-                .find("Recent presented timeline")
-                .unwrap();
+            let timeline = snapshot.projection.find("Recent events").unwrap();
             let breakdowns = snapshot.projection.find("Latency breakdowns").unwrap();
             assert!(histogram < timeline && timeline < breakdowns);
             assert!(snapshot.projection.contains("Telemetry dropped"));
@@ -2018,10 +2015,7 @@ mod tests {
         assert_eq!(plot.cells[0].band, TimelineBand::None);
         let snapshot = stats.snapshot(54);
         assert!(
-            snapshot
-                .projection
-                .find("Recent presented timeline")
-                .unwrap()
+            snapshot.projection.find("Recent events").unwrap()
                 < snapshot.projection.find("Lifetime outcomes").unwrap()
         );
     }

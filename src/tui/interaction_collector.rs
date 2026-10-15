@@ -665,6 +665,57 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             "trace_id": trace_id(context), "span_id": span_id(context),
             "target_trace_id": trace_id(target), "target_span_id": span_id(target),
         }),
+        Record::ResultPublication {
+            context,
+            stage,
+            reason,
+            generation,
+            frame,
+            serial,
+            at,
+        } => json!({
+            "type": "result_publication", "event_id": context.event_id.0,
+            "trace_id": trace_id(context), "span_id": span_id(context),
+            "stage": stage, "reason": reason, "generation": generation,
+            "frame": frame, "serial": serial, "at_ns": ns(at),
+        }),
+        Record::InputKey { id, key } => json!({
+            "type": "input_key", "event_id": id.0,
+            "key": super::keymap::key_label(key),
+            "code": format!("{:?}", key.code),
+            "modifiers": format!("{:?}", key.modifiers),
+            "modifier_bits": key.modifiers.bits(),
+            "kind": format!("{:?}", key.kind),
+            "state_bits": key.state.bits(),
+        }),
+        Record::KeySequence {
+            id,
+            offset,
+            len,
+            total,
+            keys,
+        } => json!({
+            "type": "key_sequence", "event_id": id.0,
+            "offset": offset, "total": total,
+            "keys": keys[..usize::from(len).min(keys.len())].iter()
+                .map(|key| json!({"key":super::keymap::key_label(*key),
+                    "code":format!("{:?}",key.code),"modifier_bits":key.modifiers.bits(),
+                    "kind":format!("{:?}",key.kind),"state_bits":key.state.bits()})).collect::<Vec<_>>(),
+        }),
+        Record::OwnerMode { id, mode } => json!({
+            "type": "owner_mode", "event_id": id.0,
+            "namespace": mode.namespace.segments(), "name": mode.local,
+        }),
+        Record::Keymap {
+            id,
+            kind,
+            mode,
+            sequence_len,
+        } => json!({
+            "type": "keymap", "event_id": id.0, "kind": kind,
+            "namespace": mode.map(|name| name.namespace.segments()),
+            "name": mode.map(|name| name.local), "sequence_len": sequence_len,
+        }),
         Record::Command {
             context,
             namespace,

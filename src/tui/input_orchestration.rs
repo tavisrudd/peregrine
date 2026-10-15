@@ -387,6 +387,7 @@ fn collect_scroll_burst_with(
         if matching {
             count += 1;
             if let Some(command) = resolved_scroll_command(keymap, &next.event) {
+                super::interaction_context::input_context(&next, keymap);
                 super::interaction_context::input_command(&next, command);
             }
             tracker.absorb(next, Instant::now());

@@ -79,6 +79,14 @@ impl Tracker {
         if self.observed.contains_key(&stamp.id) {
             return true;
         }
+        if let Event::Key(key) = input.event {
+            if stamp.kind == Kind::Key {
+                trace::emit(Record::InputKey {
+                    id: EventId(stamp.id),
+                    key,
+                });
+            }
+        }
         self.insert(stamp, event_group(&input.event, stamp.kind), false)
     }
 

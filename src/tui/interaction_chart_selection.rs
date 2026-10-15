@@ -121,21 +121,29 @@ impl ActionProvider for Provider {
             }
             let mut node = OrgNode::new(None, group.label.as_str());
             node.body.push(OrgBlock::Paragraph(vec![format!("{} retained contributors, slowest first. Select an event. Click outside or C-g to close.",group.members.len()).into()]));
+            let contexts =
+                super::interaction_details::contributor_contexts(&data.frozen.trace, permit)?;
             let mut lines = Vec::with_capacity(group.members.len());
             for membership in group.members.clone() {
                 permit.check()?;
                 let sample = data.frozen.samples[data.members[membership]];
-                let label = sample.event_id.map_or_else(
-                    || format!("record {} · EventId unavailable", sample.ordinal),
-                    |id| {
-                        format!(
-                            "E{} · {} · {}",
-                            id.0,
-                            sample.kind.name(),
-                            format_us(sample.elapsed_us)
-                        )
-                    },
-                );
+                let context = sample.event_id.and_then(|id| contexts.get(&id));
+                let mode = context.map_or("mode unavailable", |context| context.mode.as_str());
+                let label = if sample.kind == super::interaction_statistics::Kind::Key {
+                    let key = context.map_or("key unavailable", |context| context.key.as_str());
+                    format!(
+                        "#{} · {key} · {mode} · {}",
+                        sample.ordinal,
+                        format_us(sample.elapsed_us)
+                    )
+                } else {
+                    format!(
+                        "#{} · {} · {} · {mode}",
+                        sample.ordinal,
+                        sample.kind.name(),
+                        format_us(sample.elapsed_us)
+                    )
+                };
                 if sample.event_id.is_some() {
                     let id = ActionId(
                         u32::try_from(data.groups.len() + membership)
@@ -265,8 +273,8 @@ mod tests {
         let result = crate::worker::WorkerJob::spawn("Inspect test", move |permit| {
             let list = provider.prepare(id, permit)?;
             let text = list.projection.text.as_ref();
-            assert!(text.find("E99").unwrap() < text.find("E31").unwrap());
-            assert!(text.find("E31").unwrap() < text.find("E7").unwrap());
+            assert!(text.find("#1 ·").unwrap() < text.find("#0 ·").unwrap());
+            assert!(text.find("#0 ·").unwrap() < text.find("#2 ·").unwrap());
             let mut projection = list.projection.clone();
             projection.actions.provider = Some(provider.clone());
             let document = crate::mode::inspection_document(projection)?;
@@ -280,7 +288,7 @@ mod tests {
                 .map(|row| app.view.row(row))
                 .collect::<Vec<_>>()
                 .join("\n");
-            assert!(rows.contains("E99"), "prepared inspection rows: {rows:?}");
+            assert!(rows.contains("#1 ·"), "prepared inspection rows: {rows:?}");
             let mut canvas = super::super::canvas::Canvas::new(100, 30);
             for row in 0..30 {
                 canvas.text(row, 0, "RETAINED HOST", 100);
@@ -299,7 +307,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n");
             assert!(
-                painted.contains("E99"),
+                painted.contains("#1"),
                 "painted inspection rows: {painted:?}; render {rows:?}"
             );
 
@@ -310,5 +318,65 @@ mod tests {
             Ok(())
         });
         result.wait_result().unwrap();
+    }
+    #[test]
+    fn contributor_labels_join_mode_and_key_by_exact_event_without_changing_actions() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let frozen = Arc::new(FrozenDetails {
+            trace: VecDeque::from([
+                Record::InputKey {
+                    id: EventId(31),
+                    key: KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL),
+                },
+                Record::OwnerMode {
+                    id: EventId(31),
+                    mode: crate::command_name::Name::core("org-mode"),
+                },
+                Record::Keymap {
+                    id: EventId(31),
+                    kind: "global",
+                    mode: None,
+                    sequence_len: 2,
+                },
+                Record::KeySequence {
+                    id: EventId(31),
+                    offset: 0,
+                    len: 2,
+                    total: 2,
+                    keys: [
+                        KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL),
+                        KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL),
+                        KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+                        KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+                    ],
+                },
+            ]),
+            samples: [31, 99]
+                .into_iter()
+                .map(|id| RecentEvent {
+                    event_id: Some(EventId(id)),
+                    ordinal: id,
+                    kind: Kind::Key,
+                    outcome: Outcome::Presented,
+                    elapsed_us: id,
+                })
+                .collect(),
+        });
+        let mut builder = Builder::new(frozen);
+        let group = builder.group("Both".into(), [0, 1]).unwrap();
+        let provider = builder.finish();
+        crate::worker::WorkerJob::spawn("Contributor context test", move |permit| {
+            let document = provider.prepare(group, permit)?;
+            let text = &document.projection.text;
+            let known = text.lines().find(|line| line.contains("#31 ·")).unwrap();
+            assert!(known.contains("#31 · C-x C-f · core/org-mode ·"));
+            let missing = text.lines().find(|line| line.contains("#99 ·")).unwrap();
+            assert!(missing.contains("#99 · key unavailable · mode unavailable ·"));
+            let event = provider.prepare(document.projection.actions.spans[0].id, permit)?;
+            assert_eq!(event.label, "*interaction-E99*");
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
     }
 }
