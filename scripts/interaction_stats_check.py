@@ -292,6 +292,52 @@ def check_pointer_context(binary: Path, width: int, root: Path) -> None:
           flush=True)
 
 
+def check_retention_context(binary: Path, width: int, root: Path) -> None:
+    """A long right-only run must keep identity after the raw trace ring wraps."""
+    root.mkdir()
+    state = root / "state"
+    readme = Path(__file__).resolve().parents[1] / "README.md"
+    with Viewer(binary, [readme], width, root,
+                extra_env={"XDG_STATE_HOME": str(state)}) as view:
+        view.wait_text("Org")
+        drain(view)
+        for step in range(400):
+            before = view.frames
+            view.send(b"\x1b[C")
+            view.wait_for(lambda _text: view.frames > before,
+                          f"right-only retention step {step}", timeout=5)
+        view.execute("interaction-stats-dump")
+        _, report = wait_dump(view, state, set())
+        raw = report["trace"]["records"]
+        contexts = report["retained_event_contexts"]["records"]
+        rights = {record["event_id"] for record in contexts
+                  if record["type"] == "input_key" and record["key"] == "<right>"}
+        assert len(rights) == 400, len(rights)
+        samples = [sample for sample in report["recent_samples"] if sample["event_id"] in rights]
+        assert len(samples) == len({sample["event_id"] for sample in samples}) == 400
+        assert all(sample["outcome"] == "presented" for sample in samples), samples
+        commands = {record["event_id"]: record for record in contexts if record["type"] == "command"}
+        modes = {record["event_id"]: record for record in contexts if record["type"] == "owner_mode"}
+        assert all(commands[event_id]["name"] == "forward-char" for event_id in rights)
+        assert all(modes[event_id]["name"] == "markdown-mode" for event_id in rights)
+        raw_rights = {record["event_id"] for record in raw if record["type"] == "input_key"
+                      and record["key"] == "<right>"}
+        assert raw_rights < rights, (len(raw_rights), len(rights))
+        assert report["trace"]["old_records_evicted"] > 0
+        assert report["trace"]["transport_records_dropped"] == 0
+        assert report["memory_budget"]["pending_event_contexts"]["events_evicted"] == 0
+        before = len(samples)
+        view.execute("interaction-stats")
+        view.wait_text("Recent completed results", timeout=10)
+        assert "By UI command (all origins)" in view.text(), view.text()
+        assert re.search(r"C\d+.*\b400\b", view.text()), view.text()
+        if width >= 100:
+            assert "core/forward-char" in view.text(), view.text()
+        assert before == 400
+    print(f"PASS retained identity for 400 right-arrow samples after raw trace eviction at {width} columns",
+          flush=True)
+
+
 def check(binary: Path, width: int, root: Path) -> None:
     root.mkdir()
     contents = root / "files"
@@ -454,6 +500,7 @@ def main() -> None:
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
         for width in args.width or [100, 54, 200]:
+            check_retention_context(args.binary.resolve(), width, Path(directory) / f"retention-{width}")
             check_dispatch_context(args.binary.resolve(), width, Path(directory) / f"context-{width}")
             check_pointer_context(args.binary.resolve(), width, Path(directory) / f"pointer-{width}")
             check(args.binary.resolve(), width, Path(directory) / str(width))

@@ -120,6 +120,7 @@ impl Collector {
 struct Aggregate {
     settings: super::config::Telemetry,
     statistics: Statistics,
+    pending_contexts: super::interaction_event_context::PendingContexts,
     trace: VecDeque<Record>,
     trace_capacity: usize,
     records: u64,
@@ -144,6 +145,9 @@ impl Aggregate {
         Self {
             settings,
             statistics: Statistics::with_capacity(settings.recent_capacity),
+            pending_contexts: super::interaction_event_context::PendingContexts::with_capacity(
+                MATCH_CAPACITY,
+            ),
             trace: VecDeque::with_capacity(settings.span_capacity),
             trace_capacity: settings.span_capacity,
             records: 0,
@@ -159,6 +163,11 @@ impl Aggregate {
 
     fn record(&mut self, record: Record) {
         self.records = self.records.saturating_add(1);
+        if let Some(id) = super::interaction_event_context::record_event_id(record) {
+            if !self.statistics.observe_context(id, record) {
+                self.pending_contexts.observe(id, record);
+            }
+        }
         match record {
             Record::EventStarted { id, at, .. } => {
                 self.push_trace(record);
@@ -221,13 +230,26 @@ impl Aggregate {
         {
             *started = start;
             if *class == event_trace::EventClass::Interaction {
-                self.statistics.record_event_with_feedback(
+                let mut context = self.pending_contexts.take(*id).unwrap_or_default();
+                context.observe(Record::EventEnded {
+                    id: *id,
+                    class: *class,
+                    origin: *origin,
+                    outcome: *outcome,
+                    started: *started,
+                    ended: *ended,
+                    first_response: *first_response,
+                });
+                self.statistics.record_event_with_context(
                     Some(*id),
                     kind(*origin),
                     outcome_kind(*outcome),
                     ended.saturating_duration_since(start),
                     first_response.map(|at| at.saturating_duration_since(start)),
+                    context,
                 );
+            } else {
+                self.pending_contexts.take(*id);
             }
         }
         self.push_trace(record);
@@ -269,6 +291,11 @@ impl Aggregate {
                 "allocated_payload_bytes": self.trace.capacity() * event_trace::RECORD_BYTES,
             },
             "recent_samples": self.statistics.memory_capacity_report(),
+            "pending_event_contexts": {
+                "configured_event_capacity": self.pending_contexts.capacity(),
+                "allocated_payload_bytes": self.pending_contexts.allocated_bytes(),
+                "events_evicted": self.pending_contexts.evictions(),
+            },
             "scope": "platform payload sizes; capture is per participating thread; excludes allocator/channel bookkeeping, correlation maps, fixed statistics, and explicit dump serialization",
         });
         let mut records = Vec::with_capacity(self.trace.len());
@@ -278,6 +305,12 @@ impl Aggregate {
             }
             records.push(record_json(*record, epoch));
         }
+        let contexts = self.statistics.context_records(permit)?;
+        output["retained_event_contexts"] = json!({
+            "scope": "latest semantic context owned by each retained interaction; independent of raw span retention",
+            "event_capacity": self.settings.recent_capacity,
+            "records": contexts.into_iter().map(|record| record_json(record, epoch)).collect::<Vec<_>>(),
+        });
         output["interaction_population"] = json!({
             "included_class": "interaction",
             "excluded_classes": ["animation", "diagnostic"],
@@ -528,8 +561,11 @@ fn collect(
                 let _context = request.context.map(event_trace::context_guard);
                 let reply = match request.kind {
                     RequestKind::Snapshot(width) => {
+                        let report_trace = aggregate
+                            .statistics
+                            .report_trace(&aggregate.trace, permit)?;
                         let details = super::interaction_details::slow_interactions(
-                            &aggregate.trace,
+                            &report_trace,
                             &aggregate.statistics.recent_events(),
                             super::interaction_details::Retention {
                                 transport_dropped: counters.dropped_count(),
@@ -552,10 +588,10 @@ fn collect(
                         let mut snapshot = aggregate.statistics.snapshot_details(
                             width,
                             vec![transport, details],
-                            &super::interaction_details::command_names(&aggregate.trace, permit)?,
+                            &super::interaction_details::command_names(&report_trace, permit)?,
                             Some(std::sync::Arc::new(
                                 super::interaction_chart_selection::FrozenDetails {
-                                    trace: aggregate.trace.clone(),
+                                    trace: report_trace,
                                     samples: aggregate.statistics.recent_events(),
                                 },
                             )),
@@ -678,6 +714,16 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             "trace_id": trace_id(context), "span_id": span_id(context),
             "stage": stage, "reason": reason, "generation": generation,
             "frame": frame, "serial": serial, "at_ns": ns(at),
+        }),
+        Record::WorkerCause {
+            id,
+            initiating,
+            command,
+        } => json!({
+            "type": "worker_cause", "event_id": id.0,
+            "initiating_event_id": initiating.event_id.0,
+            "initiating_trace_id": trace_id(initiating), "initiating_span_id": initiating.span_id.0,
+            "command": command.map(|command| json!({"namespace": command.namespace, "mode": command.mode, "name": command.name})),
         }),
         Record::InputDisposition {
             id,
@@ -814,6 +860,297 @@ fn attribute_value(value: event_trace::AttributeValue) -> Value {
 mod tests {
     use super::*;
     use crate::event_trace::{AttributeValue, EventId, Milestone, Phase, SpanId, SpanKind, Status};
+
+    fn retained_right(aggregate: &mut Aggregate, id: u64, at: Instant) {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let id = EventId(id);
+        let key = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
+        aggregate.record(Record::EventStarted {
+            id,
+            origin: Origin::Key,
+            at,
+        });
+        aggregate.record(Record::InputKey { id, key });
+        aggregate.record(Record::OwnerMode {
+            id,
+            mode: crate::command_name::Name::core("markdown-mode"),
+        });
+        aggregate.record(Record::Keymap {
+            id,
+            kind: "global",
+            mode: None,
+            sequence_len: 1,
+        });
+        aggregate.record(Record::KeySequence {
+            id,
+            offset: 0,
+            len: 1,
+            total: 1,
+            keys: [key; 4],
+        });
+        aggregate.record(Record::Command {
+            context: Context::root(id),
+            namespace: &["core"],
+            mode: None,
+            name: "forward-char",
+        });
+        let mut bytes = [0; 64];
+        bytes[..9].copy_from_slice(b"README.md");
+        aggregate.record(Record::Resource {
+            id,
+            role: event_trace::ResourceRole::OwnerAtDispatch,
+            original_len: 9,
+            bytes,
+            truncated: false,
+        });
+        aggregate.record(Record::EventEnded {
+            id,
+            class: event_trace::EventClass::Interaction,
+            origin: Origin::Key,
+            outcome: event_trace::Outcome::Presented,
+            started: at,
+            ended: at + Duration::from_micros(261),
+            first_response: None,
+        });
+    }
+
+    #[test]
+    fn worker_attribution_survives_parent_eviction_without_following_generic_links() {
+        let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
+            span_capacity: 16,
+            recent_capacity: 2,
+            ..Default::default()
+        });
+        let at = Instant::now();
+        retained_right(&mut aggregate, 1, at);
+        for id in [2, 3] {
+            aggregate.record(Record::EventStarted {
+                id: EventId(id),
+                origin: Origin::Worker,
+                at,
+            });
+            aggregate.record(Record::Link {
+                context: Context::root(EventId(id)),
+                target: Context::root(EventId(1)),
+            });
+            aggregate.record(Record::EventEnded {
+                id: EventId(id),
+                class: event_trace::EventClass::Interaction,
+                origin: Origin::Worker,
+                outcome: event_trace::Outcome::Presented,
+                started: at,
+                ended: at + Duration::from_micros(10),
+                first_response: None,
+            });
+        }
+        // This typed cause arrives after completion and after the initiating
+        // command has left both the sample population and raw trace.
+        for _ in 0..16 {
+            aggregate.record(Record::Milestone {
+                id: EventId(999),
+                name: Milestone::Flushed,
+                at,
+            });
+        }
+        aggregate.record(Record::WorkerCause {
+            id: EventId(2),
+            initiating: Context::root(EventId(1)),
+            command: Some(event_trace::CommandIdentity {
+                namespace: &["core"],
+                mode: None,
+                name: "forward-char",
+            }),
+        });
+        let permit = WorkerPermit::for_test();
+        let report = aggregate
+            .statistics
+            .report_trace(&aggregate.trace, &permit)
+            .unwrap();
+        let names = super::super::interaction_details::command_names(&report, &permit).unwrap();
+        assert_eq!(
+            names.get(&EventId(2)).map(String::as_str),
+            Some("core/forward-char")
+        );
+        assert!(
+            !names.contains_key(&EventId(3)),
+            "a generic link cannot establish a command cause"
+        );
+        assert_eq!(aggregate.statistics.count(Kind::Key, Outcome::Presented), 1);
+        assert_eq!(
+            aggregate.statistics.count(Kind::Worker, Outcome::Presented),
+            2
+        );
+        let detail = super::super::interaction_details::event_report(
+            &report,
+            aggregate.statistics.recent_events()[0],
+            &permit,
+        )
+        .unwrap();
+        let text =
+            crate::org_node::write_document("", [detail], 4096, crate::org_node::Spacing::Compact)
+                .text;
+        assert!(text.contains("UI command: core/forward-char"), "{text}");
+        assert!(!text.contains("key unavailable"), "{text}");
+        aggregate.record(Record::Command {
+            context: Context::root(EventId(2)),
+            namespace: &["core"],
+            mode: None,
+            name: "actual-dispatch",
+        });
+        let report = aggregate
+            .statistics
+            .report_trace(&aggregate.trace, &permit)
+            .unwrap();
+        let names = super::super::interaction_details::command_names(&report, &permit).unwrap();
+        assert_eq!(names[&EventId(2)], "core/actual-dispatch");
+    }
+
+    #[test]
+    fn sample_owned_identity_survives_complete_raw_trace_eviction() {
+        let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
+            span_capacity: 256,
+            recent_capacity: 64,
+            ..Default::default()
+        });
+        let at = Instant::now();
+        for id in 1..=64 {
+            retained_right(&mut aggregate, id, at);
+        }
+        for _ in 0..256 {
+            aggregate.record(Record::Milestone {
+                id: EventId(9999),
+                name: Milestone::Flushed,
+                at,
+            });
+        }
+        assert!(!aggregate
+            .trace
+            .iter()
+            .any(|record| matches!(record, Record::Command { .. })));
+        let permit = WorkerPermit::for_test();
+        let report = aggregate
+            .statistics
+            .report_trace(&aggregate.trace, &permit)
+            .unwrap();
+        let names = super::super::interaction_details::command_names(&report, &permit).unwrap();
+        assert_eq!(names.len(), 64);
+        assert!(names.values().all(|name| name == "core/forward-char"));
+        let contributors =
+            super::super::interaction_details::contributor_contexts(&report, &permit).unwrap();
+        for id in 1..=64 {
+            let contributor = &contributors[&EventId(id)];
+            assert_eq!(contributor.key, "<right>");
+            assert_eq!(contributor.mode, "core/markdown-mode");
+        }
+        let sample = aggregate.statistics.recent_events()[0];
+        let detail =
+            super::super::interaction_details::event_report(&report, sample, &permit).unwrap();
+        let text =
+            crate::org_node::write_document("", [detail], 4096, crate::org_node::Spacing::Compact)
+                .text;
+        for expected in [
+            "<right>",
+            "core/forward-char",
+            "core/markdown-mode",
+            "Map: global",
+            "README.md",
+            "No intervals retained",
+        ] {
+            assert!(text.contains(expected), "{expected}: {text}");
+        }
+        assert!(!text.contains("event end not retained"));
+        assert_eq!(
+            aggregate.statistics.count(Kind::Key, Outcome::Presented),
+            64
+        );
+        let dump: Value =
+            serde_json::from_str(&aggregate.dump(at, UNIX_EPOCH, 0, &permit).unwrap()).unwrap();
+        assert_eq!(dump["recent_samples"].as_array().unwrap().len(), 64);
+        assert_eq!(
+            dump["retained_event_contexts"]["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|record| record["type"] == "command")
+                .count(),
+            64
+        );
+    }
+
+    #[test]
+    fn reordered_and_late_context_updates_only_its_still_retained_sample() {
+        let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
+            span_capacity: 16,
+            recent_capacity: 2,
+            ..Default::default()
+        });
+        let at = Instant::now();
+        aggregate.record(Record::EventEnded {
+            id: EventId(1),
+            class: event_trace::EventClass::Interaction,
+            origin: Origin::Key,
+            outcome: event_trace::Outcome::Presented,
+            started: at + Duration::from_micros(2),
+            ended: at + Duration::from_micros(10),
+            first_response: None,
+        });
+        aggregate.record(Record::EventStarted {
+            id: EventId(1),
+            origin: Origin::Key,
+            at,
+        });
+        let command = |id, name| Record::Command {
+            context: Context::root(EventId(id)),
+            namespace: &["core"],
+            mode: None,
+            name,
+        };
+        aggregate.record(command(1, "late-before-eviction"));
+        let permit = WorkerPermit::for_test();
+        let report = aggregate
+            .statistics
+            .report_trace(&aggregate.trace, &permit)
+            .unwrap();
+        assert!(report.iter().any(|record| matches!(record, Record::EventEnded { id: EventId(1), started, .. } if *started == at)));
+        retained_right(&mut aggregate, 2, at);
+        retained_right(&mut aggregate, 3, at);
+        aggregate.record(command(1, "late-after-eviction"));
+        let contexts = aggregate.statistics.context_records(&permit).unwrap();
+        assert!(!contexts.iter().any(|record| {
+            super::super::interaction_event_context::record_event_id(*record) == Some(EventId(1))
+        }));
+        assert_eq!(
+            aggregate
+                .statistics
+                .recent_events()
+                .iter()
+                .map(|sample| sample.event_id.unwrap().0)
+                .collect::<Vec<_>>(),
+            [2, 3]
+        );
+        let names = super::super::interaction_details::command_names(&contexts, &permit).unwrap();
+        assert_eq!(names[&EventId(2)], "core/forward-char");
+        assert_eq!(names[&EventId(3)], "core/forward-char");
+        assert_eq!(aggregate.statistics.count(Kind::Key, Outcome::Presented), 3);
+    }
+
+    #[test]
+    fn full_semantic_ingestion_and_repeated_ring_reuse_allocate_nothing() {
+        let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
+            span_capacity: 256,
+            recent_capacity: 64,
+            ..Default::default()
+        });
+        let at = Instant::now();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for id in 1..=4096 {
+                retained_right(&mut aggregate, id, at);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(aggregate.statistics.recent_events().len(), 64);
+        assert_eq!(aggregate.pending_contexts.evictions(), 0);
+    }
 
     #[test]
     fn excluded_classes_remain_raw_but_never_enter_interaction_statistics() {

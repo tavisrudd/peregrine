@@ -60,6 +60,7 @@ mod external;
 mod fold_state;
 mod interaction_context;
 mod interaction_details;
+mod interaction_event_context;
 mod mark_ring;
 mod pointer_context;
 mod visit_ring;

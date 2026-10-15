@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs
+#+routes: src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -197,9 +197,39 @@ original byte length, with explicit truncation. Generic resource installation
 records admitted destinations; an entry-opening job retains its initiating
 Copy context through WorkerJob so its validated result can identify that same
 event. Resource evidence is indexed by exact EventId and is not merged into an
-atomic command/path identity. Missing or evicted records stay unavailable;
-collector formatting never consults a later live window. Path decoding,
-sanitation and export formatting run only on the statistics worker.
+atomic command/path identity. Collector formatting never consults a later live
+window. Path decoding, sanitation and export formatting run only on the
+statistics worker.
+
+=src/tui/interaction_event_context.rs= owns the fixed semantic context embedded
+in each recent statistics sample. The sample ring is the sole retention owner
+for its command, decoded input, mode, winning map/sequence, latest pointer and
+latest resource snapshot for each role, and normalized lifecycle bounds. A
+preallocated exact-ID index maps events to live completion ordinals; sample
+eviction removes that entry before reusing storage. Late records update only
+the matching retained sample. A separate fixed pending-context pool holds at
+most 512 unfinished or orphan event contexts and reports eviction; it cannot
+resurrect completed samples. Both indices use bounded open addressing with
+backshift deletion, avoiding growth and accumulating tombstones.
+
+All accumulator slots, free lists and indices allocate at collector creation.
+Ordinary ingestion and repeated wraparound reuse them without allocation. UI
+capture, batching and transport are unchanged. On an explicit snapshot request,
+the collector projects sample-owned semantic records and retained raw detail
+records into one immutable report input. It replaces raw semantic duplicates
+for retained samples, so table grouping, chart contributors and event details
+share the same identity lifetime. Detailed spans, milestones and links keep
+the independent raw trace horizon; their expiration never reclassifies a known
+command as Unknown. Worker publications retain a typed initiating context and
+static UI command identity with the same sample lifetime. Generic correlation
+links, including coalescing links, never establish that attribution. Both command
+grouping and event details prefer a direct command when present and otherwise
+use the typed publication cause. Origin and command table partitions have
+separate headers and equal indentation, because command groups span all origins.
+Dumps expose compact context separately from the unchanged raw trace and include
+its memory budget. Missing capture or pending-pool overflow
+can still leave fields unavailable; no neighboring or current-window facts fill
+the gap.
 
 - [[file-rev:de5f254d:src/tui/frame_present.rs][src/tui/frame_present.rs]]: one complete-frame transaction over borrowed
   Navigation producers, FrameRuntime and the frame-budget message sink. The

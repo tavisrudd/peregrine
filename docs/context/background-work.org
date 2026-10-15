@@ -364,7 +364,16 @@ that provider intact. A resize during loading must pass the normal preparation
 and readiness checks before publication.
 
 * Current implementation and debt
-Worker trace handoff retains the static task label on its child span. Named
+Worker trace handoff retains the static task label on its child span. It also
+copies the admitted UI command identity, keyed to the initiating EventId, into
+the immutable task envelope. Task installation restores that identity with a
+thread-bound guard; LatestWorker captures it per request rather than per thread.
+Task-scoped worker publication emits a typed WorkerCause containing the exact
+initiating context and optional static command. Generic correlation links and
+pending-event coalescing never establish a command cause. Worker-thread nested
+jobs inherit the same command; unrelated events and UI reentry under a fresh
+worker root remain unattributed unless they receive explicit named admission.
+No global identity lookup, allocation or additional shared lock is involved. Named
 worker subtasks use =WorkerPermit::trace_task= to retain nested causal spans
 without scheduling another job or allocating after capture is warm. The helper
 checks cancellation before entering, records success or error and restores the

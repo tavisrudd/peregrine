@@ -94,6 +94,14 @@ impl Context {
         }
     }
 }
+/// Static admitted command identity, copied across worker boundaries without
+/// looking up another event or retaining user input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CommandIdentity {
+    pub namespace: &'static [&'static str],
+    pub mode: Option<&'static str>,
+    pub name: &'static str,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Status {
@@ -221,6 +229,13 @@ pub(crate) enum Record {
     Link {
         context: Context,
         target: Context,
+    },
+    /// A task-scoped publication's proven initiating context and command.
+    /// Unlike Link, this never represents pending-event coalescing.
+    WorkerCause {
+        id: EventId,
+        initiating: Context,
+        command: Option<CommandIdentity>,
     },
     Attribute {
         context: Context,
@@ -398,6 +413,7 @@ static NEXT_THREAD: AtomicU32 = AtomicU32::new(1);
 thread_local! {
     static BUFFER: RefCell<Batch> = const { RefCell::new(Batch::EMPTY) };
     static CONTEXT: Cell<Option<Context>> = const { Cell::new(None) };
+    static COMMAND: Cell<Option<(EventId, CommandIdentity)>> = const { Cell::new(None) };
     static SUPPRESSED: Cell<bool> = const { Cell::new(false) };
     static THREAD: Cell<u32> = const { Cell::new(0) };
 }
@@ -486,6 +502,41 @@ pub(crate) fn current() -> Option<Context> {
         None
     } else {
         CONTEXT.get()
+    }
+}
+/// A previous dispatch's identity cannot leak into a different event's work.
+pub(crate) fn current_command() -> Option<CommandIdentity> {
+    let context = current()?;
+    COMMAND
+        .get()
+        .and_then(|(id, command)| (id == context.event_id).then_some(command))
+}
+
+pub(crate) fn set_command(command: CommandIdentity) {
+    if let Some(context) = current() {
+        COMMAND.set(Some((context.event_id, command)));
+    }
+}
+
+pub(crate) struct CommandGuard {
+    previous: Option<(EventId, CommandIdentity)>,
+    _thread_bound: PhantomData<Rc<()>>,
+}
+
+pub(crate) fn command_guard(command: Option<CommandIdentity>) -> CommandGuard {
+    CommandGuard {
+        previous: COMMAND.replace(
+            current()
+                .zip(command)
+                .map(|(context, command)| (context.event_id, command)),
+        ),
+        _thread_bound: PhantomData,
+    }
+}
+
+impl Drop for CommandGuard {
+    fn drop(&mut self) {
+        COMMAND.set(self.previous);
     }
 }
 /// Attach static metadata to the active span without formatting or ownership
@@ -694,6 +745,34 @@ impl Drop for SpanGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn command_identity_is_event_local_nested_suppressed_and_zero_alloc() {
+        let first = Context::root(new_event_id());
+        let second = Context::root(new_event_id());
+        let identity = CommandIdentity {
+            namespace: &["core"],
+            mode: None,
+            name: "next-line",
+        };
+        let _context = context_guard(first);
+        let _command = command_guard(Some(identity));
+        assert_eq!(current_command(), Some(identity));
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            let _other = context_guard(second);
+            assert_eq!(current_command(), None);
+            {
+                let _task = command_guard(Some(identity));
+                assert_eq!(current_command(), Some(identity));
+                let _suppressed = suppress();
+                assert_eq!(current_command(), None);
+            }
+            assert_eq!(current_command(), None);
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(current_command(), Some(identity));
+        assert_eq!(RECORD_BYTES, 96);
+    }
     fn record() -> Record {
         Record::EventStarted {
             id: EventId(1),

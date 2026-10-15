@@ -25,6 +25,15 @@ pub(super) fn command_names(
         } = record
         {
             names.insert(context.event_id, command_label(namespace, *mode, name));
+        } else if let Record::WorkerCause {
+            id,
+            command: Some(command),
+            ..
+        } = record
+        {
+            names
+                .entry(*id)
+                .or_insert_with(|| command_label(command.namespace, command.mode, command.name));
         }
     }
     Ok(names)
@@ -241,7 +250,15 @@ impl DispatchEvidence {
         }
         if let Some(command) = command {
             rows.extend(summary_row([
-                ("Command: ".to_owned(), faces::STATS_SUMMARY),
+                (
+                    if sample.kind == Kind::Worker {
+                        "UI command: "
+                    } else {
+                        "Command: "
+                    }
+                    .to_owned(),
+                    faces::STATS_SUMMARY,
+                ),
                 (format!("{command}."), faces::MODELINE_FILENAME),
             ]));
         }
@@ -759,7 +776,8 @@ impl<'a> TraceIndex<'a> {
                 | Record::KeySequence { id, .. }
                 | Record::InputDisposition { id, .. }
                 | Record::InputMouse { id, .. }
-                | Record::PointerTarget { id, .. } => id,
+                | Record::PointerTarget { id, .. }
+                | Record::WorkerCause { id, .. } => id,
                 Record::Attribute { context, .. }
                 | Record::Command { context, .. }
                 | Record::ResultPublication { context, .. } => context.event_id,
@@ -884,6 +902,7 @@ pub(super) fn command_label(namespace: &[&str], mode: Option<&str>, name: &str) 
 
 fn command(records: &[&Record], permit: &WorkerPermit) -> Result<Option<String>, String> {
     let mut latest = None;
+    let mut initiating = None;
     for (position, record) in records.iter().enumerate() {
         if position % 256 == 0 {
             permit.check()?;
@@ -896,9 +915,15 @@ fn command(records: &[&Record], permit: &WorkerPermit) -> Result<Option<String>,
         } = **record
         {
             latest = Some((namespace, mode, name));
+        } else if let Record::WorkerCause {
+            command: Some(command),
+            ..
+        } = **record
+        {
+            initiating = Some((command.namespace, command.mode, command.name));
         }
     }
-    let Some((namespace, mode, name)) = latest else {
+    let Some((namespace, mode, name)) = latest.or(initiating) else {
         return Ok(None);
     };
     Ok(Some(command_label(namespace, mode, name)))
@@ -1062,6 +1087,28 @@ fn event_details(
     }
     if attempts != 0 {
         trace_details.body.push(OrgBlock::Paragraph(vec![format!("Shared presentation attempts: {attempts}; changed frames: {changed}; rows: {rows}; bytes: {bytes}. Frame work can serve several events." ).into()]));
+    }
+    for (position, record) in records.iter().enumerate() {
+        if position % 256 == 0 {
+            permit.check()?;
+        }
+        if let Record::WorkerCause {
+            initiating,
+            command,
+            ..
+        } = **record
+        {
+            trace_details.body.push(OrgBlock::Paragraph(vec![format!(
+                "Worker publication from event {}, span {}. Initiating UI command: {}.",
+                initiating.event_id.0,
+                initiating.span_id.0,
+                command.map_or_else(
+                    || "unavailable".to_owned(),
+                    |command| command_label(command.namespace, command.mode, command.name)
+                )
+            )
+            .into()]));
+        }
     }
     let mut causes = Vec::new();
     for (position, record) in records.iter().enumerate() {

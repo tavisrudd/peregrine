@@ -1,0 +1,813 @@
+//! Sample-owned semantic evidence, independent of the higher-volume span ring.
+//! Capture uses fixed Copy fields; only explicit cold reports rebuild records.
+use crate::command_name::Name;
+use crate::event_trace::{
+    Context, EventClass, EventId, InputDispositionKind, Origin, Outcome, PointerRegion, Record,
+    ResourceRole,
+};
+use crossterm::event::{KeyEvent, MouseEvent};
+use std::{collections::VecDeque, time::Instant};
+
+#[derive(Clone, Copy, Debug)]
+struct Command {
+    context: Context,
+    namespace: &'static [&'static str],
+    mode: Option<&'static str>,
+    name: &'static str,
+}
+#[derive(Clone, Copy, Debug)]
+struct Resource {
+    original_len: u64,
+    bytes: [u8; 64],
+    truncated: bool,
+}
+#[derive(Clone, Copy, Debug)]
+struct Pointer {
+    frame: u64,
+    window: Option<(u32, u32)>,
+    serial: u64,
+    region: PointerRegion,
+    point_byte: Option<u64>,
+    action: Option<u32>,
+}
+#[derive(Clone, Copy, Debug)]
+struct Sequence {
+    offset: u8,
+    len: u8,
+    total: u32,
+    keys: [KeyEvent; 4],
+}
+#[derive(Clone, Copy, Debug)]
+struct End {
+    class: EventClass,
+    origin: Origin,
+    outcome: Outcome,
+    started: Instant,
+    ended: Instant,
+    first_response: Option<Instant>,
+}
+
+/// Owned by one exact event's retained sample, never reconstructed from neighbors.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct EventContext {
+    event_id: Option<EventId>,
+    start: Option<(Origin, Instant)>,
+    end: Option<End>,
+    key: Option<KeyEvent>,
+    mouse: Option<MouseEvent>,
+    command: Option<Command>,
+    disposition: Option<(InputDispositionKind, Option<&'static str>)>,
+    mode: Option<Name>,
+    map: Option<(&'static str, Option<Name>, u32)>,
+    sequence: [Option<Sequence>; 2],
+    pointer: Option<Pointer>,
+    resources: [Option<Resource>; 4],
+    worker_cause: Option<(Context, Option<crate::event_trace::CommandIdentity>)>,
+}
+
+fn resource_index(role: ResourceRole) -> usize {
+    match role {
+        ResourceRole::OwnerAtDispatch => 0,
+        ResourceRole::RequestedDestination => 1,
+        ResourceRole::Destination => 2,
+        ResourceRole::PointerTarget => 3,
+    }
+}
+
+/// Only records whose compact semantic fields are retained with a sample.
+pub(super) fn record_event_id(record: Record) -> Option<EventId> {
+    match record {
+        Record::EventStarted { id, .. }
+        | Record::EventEnded { id, .. }
+        | Record::InputKey { id, .. }
+        | Record::InputMouse { id, .. }
+        | Record::InputDisposition { id, .. }
+        | Record::OwnerMode { id, .. }
+        | Record::Keymap { id, .. }
+        | Record::KeySequence { id, .. }
+        | Record::PointerTarget { id, .. }
+        | Record::Resource { id, .. }
+        | Record::WorkerCause { id, .. } => Some(id),
+        Record::Command { context, .. } => Some(context.event_id),
+        _ => None,
+    }
+}
+
+impl EventContext {
+    /// The collector routes exact event IDs before calling this method.
+    pub(super) fn observe(&mut self, record: Record) {
+        let Some(id) = record_event_id(record) else {
+            return;
+        };
+        if let Some(owner) = self.event_id {
+            assert_eq!(owner, id, "semantic context belongs to one event");
+        } else {
+            self.event_id = Some(id);
+        }
+        match record {
+            Record::EventStarted { origin, at, .. } => {
+                if self.start.is_none_or(|(_, previous)| at < previous) {
+                    self.start = Some((origin, at));
+                }
+            }
+            Record::EventEnded {
+                class,
+                origin,
+                outcome,
+                started,
+                ended,
+                first_response,
+                ..
+            } => {
+                self.end = Some(End {
+                    class,
+                    origin,
+                    outcome,
+                    started,
+                    ended,
+                    first_response,
+                });
+            }
+            Record::WorkerCause {
+                initiating,
+                command,
+                ..
+            } => self.worker_cause = Some((initiating, command)),
+            Record::InputKey { key, .. } => self.key = Some(key),
+            Record::InputMouse { mouse, .. } => self.mouse = Some(mouse),
+            Record::InputDisposition {
+                status, handler, ..
+            } => self.disposition = Some((status, handler)),
+            Record::OwnerMode { mode, .. } => self.mode = Some(mode),
+            Record::Command {
+                context,
+                namespace,
+                mode,
+                name,
+            } => {
+                self.command = Some(Command {
+                    context,
+                    namespace,
+                    mode,
+                    name,
+                });
+            }
+            Record::Keymap {
+                kind,
+                mode,
+                sequence_len,
+                ..
+            } => {
+                self.map = Some((kind, mode, sequence_len));
+                self.sequence = [None; 2];
+            }
+            Record::KeySequence {
+                offset,
+                len,
+                total,
+                keys,
+                ..
+            } => {
+                let slot = usize::from(offset) / 4;
+                if offset == 0
+                    || self
+                        .sequence
+                        .iter()
+                        .flatten()
+                        .any(|chunk| chunk.total != total)
+                {
+                    self.sequence = [None; 2];
+                }
+                // Capture emits aligned chunks; malformed offsets cannot claim other cells.
+                if offset % 4 == 0 && slot < self.sequence.len() {
+                    self.sequence[slot] = Some(Sequence {
+                        offset,
+                        len: len.min(4),
+                        total,
+                        keys,
+                    });
+                }
+            }
+            Record::PointerTarget {
+                frame,
+                window,
+                serial,
+                region,
+                point_byte,
+                action,
+                ..
+            } => {
+                self.pointer = Some(Pointer {
+                    frame,
+                    window,
+                    serial,
+                    region,
+                    point_byte,
+                    action,
+                });
+            }
+            Record::Resource {
+                role,
+                original_len,
+                bytes,
+                truncated,
+                ..
+            } => {
+                self.resources[resource_index(role)] = Some(Resource {
+                    original_len,
+                    bytes,
+                    truncated,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    /// Cold reports combine these authoritative identities with retained raw phases.
+    /// Callers exclude raw copies of these variants before appending this projection.
+    pub(super) fn append_records(&self, id: EventId, out: &mut VecDeque<Record>) {
+        if let Some(owner) = self.event_id {
+            assert_eq!(owner, id, "semantic projection preserves its event owner");
+        }
+        if let Some((origin, at)) = self.start {
+            out.push_back(Record::EventStarted { id, origin, at });
+        }
+        if let Some(key) = self.key {
+            out.push_back(Record::InputKey { id, key });
+        }
+        if let Some(mouse) = self.mouse {
+            out.push_back(Record::InputMouse { id, mouse });
+        }
+        if let Some((status, handler)) = self.disposition {
+            out.push_back(Record::InputDisposition {
+                id,
+                status,
+                handler,
+            });
+        }
+        if let Some(mode) = self.mode {
+            out.push_back(Record::OwnerMode { id, mode });
+        }
+        if let Some((kind, mode, sequence_len)) = self.map {
+            out.push_back(Record::Keymap {
+                id,
+                kind,
+                mode,
+                sequence_len,
+            });
+        }
+        for chunk in self.sequence.iter().flatten() {
+            out.push_back(Record::KeySequence {
+                id,
+                offset: chunk.offset,
+                len: chunk.len,
+                total: chunk.total,
+                keys: chunk.keys,
+            });
+        }
+        if let Some(command) = self.command {
+            out.push_back(Record::Command {
+                context: command.context,
+                namespace: command.namespace,
+                mode: command.mode,
+                name: command.name,
+            });
+        }
+        if let Some(pointer) = self.pointer {
+            out.push_back(Record::PointerTarget {
+                id,
+                frame: pointer.frame,
+                window: pointer.window,
+                serial: pointer.serial,
+                region: pointer.region,
+                point_byte: pointer.point_byte,
+                action: pointer.action,
+            });
+        }
+        for role in [
+            ResourceRole::OwnerAtDispatch,
+            ResourceRole::RequestedDestination,
+            ResourceRole::Destination,
+            ResourceRole::PointerTarget,
+        ] {
+            if let Some(resource) = self.resources[resource_index(role)] {
+                out.push_back(Record::Resource {
+                    id,
+                    role,
+                    original_len: resource.original_len,
+                    bytes: resource.bytes,
+                    truncated: resource.truncated,
+                });
+            }
+        }
+        if let Some((initiating, command)) = self.worker_cause {
+            out.push_back(Record::WorkerCause {
+                id,
+                initiating,
+                command,
+            });
+        }
+        if let Some(end) = self.end {
+            out.push_back(Record::EventEnded {
+                id,
+                class: end.class,
+                origin: end.origin,
+                outcome: end.outcome,
+                started: end.started,
+                ended: end.ended,
+                first_response: end.first_response,
+            });
+        }
+    }
+}
+
+/// Preallocated exact-ID lookup with bounded occupancy and no deletion tombstones.
+/// Values are owner-defined ordinals or slot indices, never borrowed pointers.
+pub(super) struct FixedIndex {
+    slots: Vec<Option<(EventId, u64)>>,
+    max_entries: usize,
+    len: usize,
+}
+
+impl FixedIndex {
+    pub(super) fn with_capacity(max_entries: usize) -> Self {
+        assert!(max_entries > 0, "event index capacity is nonempty");
+        let slots = max_entries
+            .checked_mul(2)
+            .and_then(usize::checked_next_power_of_two)
+            .expect("bounded event index capacity");
+        Self {
+            slots: vec![None; slots],
+            max_entries,
+            len: 0,
+        }
+    }
+
+    fn home(&self, id: EventId) -> usize {
+        // SplitMix64 finalizer: neighboring and sparse process-global IDs both
+        // distribute across the power-of-two table rather than sharing low bits.
+        let mut mixed = id.0;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d049bb133111eb);
+        ((mixed ^ (mixed >> 31)) as usize) & (self.slots.len() - 1)
+    }
+
+    fn find(&self, id: EventId) -> usize {
+        let mask = self.slots.len() - 1;
+        let mut index = self.home(id);
+        while self.slots[index].is_some_and(|(key, _)| key != id) {
+            index = (index + 1) & mask;
+        }
+        index
+    }
+
+    pub(super) fn get(&self, id: EventId) -> Option<u64> {
+        self.slots[self.find(id)].map(|(_, value)| value)
+    }
+
+    /// Updating a retained key is legal at capacity; admitting a new key is not.
+    /// The owning ring must remove its evicted event before installing another.
+    pub(super) fn insert(&mut self, id: EventId, value: u64) -> Option<u64> {
+        let index = self.find(id);
+        let previous = self.slots[index];
+        if previous.is_none() {
+            assert!(
+                self.len < self.max_entries,
+                "event index owner exceeded its fixed capacity"
+            );
+            self.len += 1;
+        }
+        self.slots[index] = Some((id, value));
+        previous.map(|(_, value)| value)
+    }
+
+    pub(super) fn remove(&mut self, id: EventId) -> Option<u64> {
+        let mut hole = self.find(id);
+        let (_, value) = self.slots[hole].take()?;
+        self.len -= 1;
+        let mask = self.slots.len() - 1;
+        let mut scan = (hole + 1) & mask;
+        while let Some((key, _)) = self.slots[scan] {
+            let home = self.home(key);
+            // Move an entry only when its probe path crosses the current hole.
+            // Wrapping distances also cover clusters crossing the table edge.
+            if scan.wrapping_sub(home) & mask >= hole.wrapping_sub(home) & mask {
+                self.slots[hole] = self.slots[scan].take();
+                hole = scan;
+            }
+            scan = (scan + 1) & mask;
+        }
+        Some(value)
+    }
+
+    pub(super) fn allocated_bytes(&self) -> usize {
+        self.slots.capacity() * std::mem::size_of::<Option<(EventId, u64)>>()
+    }
+}
+
+/// Semantic evidence awaiting a completed sample. Free holes are reused before
+/// the oldest outstanding event is evicted; late records never grow the pool.
+pub(super) struct PendingContexts {
+    slots: Vec<Option<(EventId, EventContext)>>,
+    free: Vec<usize>,
+    order: VecDeque<EventId>,
+    index: FixedIndex,
+    evicted: u64,
+}
+
+impl PendingContexts {
+    pub(super) fn with_capacity(capacity: usize) -> Self {
+        assert!(capacity > 0, "pending context capacity is nonempty");
+        Self {
+            slots: vec![None; capacity],
+            free: (0..capacity).rev().collect(),
+            order: VecDeque::with_capacity(capacity),
+            index: FixedIndex::with_capacity(capacity),
+            evicted: 0,
+        }
+    }
+
+    pub(super) fn observe(&mut self, id: EventId, record: Record) {
+        if let Some(slot) = self.index.get(id) {
+            self.slots[slot as usize]
+                .as_mut()
+                .expect("indexed context is live")
+                .1
+                .observe(record);
+            return;
+        }
+        if self.free.is_empty() {
+            let oldest = self
+                .order
+                .pop_front()
+                .expect("full context pool has an oldest event");
+            self.take(oldest).expect("oldest context is live");
+            self.evicted = self.evicted.saturating_add(1);
+        }
+        if self.order.len() == self.slots.len() {
+            let index = &self.index;
+            self.order.retain(|id| index.get(*id).is_some());
+        }
+        // Removal can leave a tombstone at the front even below the bound.
+        // Strip it before any later full-pool eviction relies on FIFO order.
+        while self
+            .order
+            .front()
+            .is_some_and(|id| self.index.get(*id).is_none())
+        {
+            self.order.pop_front();
+        }
+        let slot = self.free.pop().expect("new context has a free slot");
+        let mut context = EventContext::default();
+        context.observe(record);
+        self.slots[slot] = Some((id, context));
+        self.index.insert(id, slot as u64);
+        self.order.push_back(id);
+    }
+
+    pub(super) fn take(&mut self, id: EventId) -> Option<EventContext> {
+        let slot = self.index.remove(id)? as usize;
+        let (retained, context) = self.slots[slot].take().expect("indexed context is live");
+        debug_assert_eq!(retained, id);
+        self.free.push(slot);
+        // IDs can reappear after completion when a worker publishes late
+        // evidence. Remove their old FIFO entry before that ID is reusable;
+        // an ID-only tombstone would otherwise revive in its former position.
+        self.order.retain(|queued| *queued != id);
+        Some(context)
+    }
+
+    pub(super) fn capacity(&self) -> usize {
+        self.slots.len()
+    }
+
+    pub(super) fn evictions(&self) -> u64 {
+        self.evicted
+    }
+
+    pub(super) fn allocated_bytes(&self) -> usize {
+        self.slots.capacity() * std::mem::size_of::<Option<(EventId, EventContext)>>()
+            + self.free.capacity() * std::mem::size_of::<usize>()
+            + self.order.capacity() * std::mem::size_of::<EventId>()
+            + self.index.allocated_bytes()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crossterm::event::{KeyCode, KeyModifiers};
+
+    #[test]
+    #[should_panic(expected = "semantic context belongs to one event")]
+    fn context_cannot_accept_another_events_evidence() {
+        let mut context = EventContext::default();
+        context.observe(Record::InputKey {
+            id: EventId(1),
+            key: KeyEvent::new(KeyCode::Right, KeyModifiers::NONE),
+        });
+        context.observe(Record::InputKey {
+            id: EventId(2),
+            key: KeyEvent::new(KeyCode::Left, KeyModifiers::NONE),
+        });
+    }
+
+    #[test]
+    fn semantic_context_is_fixed_and_observation_allocates_nothing() {
+        let id = EventId(9);
+        let key = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
+        let mut evidence = EventContext::default();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..128 {
+                evidence.observe(Record::InputKey { id, key });
+                evidence.observe(Record::OwnerMode {
+                    id,
+                    mode: Name::core("markdown-mode"),
+                });
+                evidence.observe(Record::Resource {
+                    id,
+                    role: ResourceRole::OwnerAtDispatch,
+                    original_len: 64,
+                    bytes: [b'a'; 64],
+                    truncated: false,
+                });
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert!(
+            std::mem::size_of::<EventContext>() <= 1024,
+            "context stride: {}",
+            std::mem::size_of::<EventContext>()
+        );
+        let mut records = VecDeque::new();
+        evidence.append_records(id, &mut records);
+        assert_eq!(records.len(), 3);
+        assert!(records
+            .iter()
+            .all(|record| record_event_id(*record) == Some(id)));
+    }
+
+    #[test]
+    fn newest_command_is_atomic_and_replayed_map_resets_sequence() {
+        let id = EventId(2);
+        let mut evidence = EventContext::default();
+        evidence.observe(Record::Command {
+            context: Context::root(id),
+            namespace: &["old"],
+            mode: Some("old-mode"),
+            name: "old",
+        });
+        evidence.observe(Record::Command {
+            context: Context::root(id),
+            namespace: &["new"],
+            mode: None,
+            name: "new",
+        });
+        let key = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
+        evidence.observe(Record::KeySequence {
+            id,
+            offset: 0,
+            len: 1,
+            total: 1,
+            keys: [key; 4],
+        });
+        evidence.observe(Record::Keymap {
+            id,
+            kind: "global",
+            mode: None,
+            sequence_len: 1,
+        });
+        let mut records = VecDeque::new();
+        evidence.append_records(id, &mut records);
+        assert!(!records
+            .iter()
+            .any(|record| matches!(record, Record::KeySequence { .. })));
+        assert!(records.iter().any(|record| matches!(
+            record,
+            Record::Command {
+                namespace: &["new"],
+                mode: None,
+                name: "new",
+                ..
+            }
+        )));
+    }
+    #[test]
+    fn index_removes_collisions_including_wrapped_clusters() {
+        let mut index = FixedIndex::with_capacity(4);
+        let home = index.slots.len() - 1;
+        let ids: Vec<_> = (0..1000)
+            .map(EventId)
+            .filter(|id| index.home(*id) == home)
+            .take(4)
+            .collect();
+        assert_eq!(ids.len(), 4);
+        for (value, id) in ids.iter().enumerate() {
+            assert_eq!(index.insert(*id, value as u64), None);
+        }
+        assert_eq!(index.insert(ids[2], 22), Some(2));
+        assert_eq!(index.remove(ids[1]), Some(1));
+        assert_eq!(index.remove(ids[1]), None);
+        assert_eq!(index.get(ids[0]), Some(0));
+        assert_eq!(index.get(ids[2]), Some(22));
+        assert_eq!(index.get(ids[3]), Some(3));
+        assert_eq!(index.remove(ids[0]), Some(0));
+        assert_eq!(index.get(ids[2]), Some(22));
+        assert_eq!(index.get(ids[3]), Some(3));
+        assert_eq!(index.insert(ids[1], 11), None);
+        assert_eq!(index.get(ids[1]), Some(11));
+    }
+
+    #[test]
+    fn index_sparse_id_churn_never_allocates_or_loses_survivors() {
+        let mut index = FixedIndex::with_capacity(64);
+        let bytes = index.allocated_bytes();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for cycle in 0..1000u64 {
+                let base = cycle * 64;
+                for offset in 0..64u64 {
+                    let id = EventId((base + offset).wrapping_mul(0x100000001));
+                    assert_eq!(index.insert(id, base + offset), None);
+                }
+                for offset in (0..64u64).step_by(2) {
+                    let id = EventId((base + offset).wrapping_mul(0x100000001));
+                    assert_eq!(index.remove(id), Some(base + offset));
+                }
+                for offset in (1..64u64).step_by(2) {
+                    let id = EventId((base + offset).wrapping_mul(0x100000001));
+                    assert_eq!(index.get(id), Some(base + offset));
+                    assert_eq!(index.remove(id), Some(base + offset));
+                }
+                assert_eq!(index.len, 0);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(index.allocated_bytes(), bytes);
+    }
+
+    #[test]
+    #[should_panic(expected = "event index owner exceeded its fixed capacity")]
+    fn index_rejects_owner_overflow() {
+        let mut index = FixedIndex::with_capacity(1);
+        index.insert(EventId(1), 1);
+        index.insert(EventId(2), 2);
+    }
+    #[test]
+    fn pending_contexts_reuse_holes_and_evict_only_oldest_live() {
+        let mut pending = PendingContexts::with_capacity(3);
+        let record = |id| Record::OwnerMode {
+            id: EventId(id),
+            mode: Name::core("markdown-mode"),
+        };
+        for id in 1..=3 {
+            pending.observe(EventId(id), record(id));
+        }
+        assert!(pending.take(EventId(1)).is_some());
+        pending.observe(EventId(4), record(4));
+        assert_eq!(pending.evictions(), 0);
+        pending.observe(EventId(5), record(5));
+        assert_eq!(pending.evictions(), 1);
+        assert!(pending.take(EventId(2)).is_none());
+        assert!(pending.take(EventId(3)).is_some());
+        assert!(pending.take(EventId(4)).is_some());
+        assert!(pending.take(EventId(5)).is_some());
+    }
+
+    #[test]
+    fn pending_context_churn_and_updates_allocate_nothing() {
+        let mut pending = PendingContexts::with_capacity(8);
+        let bytes = pending.allocated_bytes();
+        let key = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for cycle in 0..1000u64 {
+                let base = cycle * 16;
+                for offset in 0..8 {
+                    let id = EventId(base + offset);
+                    pending.observe(id, Record::InputKey { id, key });
+                }
+                for offset in (0..8).step_by(2) {
+                    assert!(pending.take(EventId(base + offset)).is_some());
+                }
+                for offset in 8..12 {
+                    let id = EventId(base + offset);
+                    pending.observe(
+                        id,
+                        Record::OwnerMode {
+                            id,
+                            mode: Name::core("rust-mode"),
+                        },
+                    );
+                    pending.observe(id, Record::InputKey { id, key });
+                }
+                // Evict two oldest live entries, then remove all survivors.
+                for offset in 12..14 {
+                    let id = EventId(base + offset);
+                    pending.observe(id, Record::InputKey { id, key });
+                }
+                for offset in 0..14 {
+                    pending.take(EventId(base + offset));
+                }
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(pending.allocated_bytes(), bytes);
+        assert_eq!(pending.evictions(), 2000);
+    }
+    #[test]
+    fn pending_late_metadata_does_not_revive_an_old_fifo_position() {
+        let mut pending = PendingContexts::with_capacity(2);
+        let record = |id| Record::OwnerMode {
+            id: EventId(id),
+            mode: Name::core("markdown-mode"),
+        };
+        pending.observe(EventId(1), record(1));
+        pending.observe(EventId(2), record(2));
+        pending.take(EventId(1));
+        pending.observe(EventId(1), record(1));
+        pending.observe(EventId(3), record(3));
+        assert!(pending.take(EventId(2)).is_none());
+        assert!(pending.take(EventId(1)).is_some());
+        assert!(pending.take(EventId(3)).is_some());
+    }
+    #[test]
+    fn context_roundtrip_keeps_partial_sequences_bounds_and_each_resource_role() {
+        let id = EventId(7);
+        let mut context = EventContext::default();
+        let now = Instant::now();
+        context.observe(Record::EventStarted {
+            id,
+            origin: Origin::Key,
+            at: now,
+        });
+        context.observe(Record::EventStarted {
+            id,
+            origin: Origin::Key,
+            at: now + std::time::Duration::from_millis(1),
+        });
+        context.observe(Record::EventEnded {
+            id,
+            class: EventClass::Interaction,
+            origin: Origin::Key,
+            outcome: Outcome::Presented,
+            started: now,
+            ended: now + std::time::Duration::from_millis(2),
+            first_response: Some(now),
+        });
+        let key = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
+        context.observe(Record::Keymap {
+            id,
+            kind: "global",
+            mode: None,
+            sequence_len: 8,
+        });
+        context.observe(Record::KeySequence {
+            id,
+            offset: 4,
+            len: 4,
+            total: 8,
+            keys: [key; 4],
+        });
+        for role in [
+            ResourceRole::OwnerAtDispatch,
+            ResourceRole::RequestedDestination,
+            ResourceRole::Destination,
+            ResourceRole::PointerTarget,
+        ] {
+            context.observe(Record::Resource {
+                id,
+                role,
+                original_len: 65,
+                bytes: [b'x'; 64],
+                truncated: true,
+            });
+        }
+        let mut records = VecDeque::new();
+        context.append_records(id, &mut records);
+        assert!(matches!(records.front(), Some(Record::EventStarted { at, .. }) if *at == now));
+        assert!(
+            matches!(records.back(), Some(Record::EventEnded { ended, .. }) if *ended == now + std::time::Duration::from_millis(2))
+        );
+        assert_eq!(
+            records
+                .iter()
+                .filter(|record| matches!(record, Record::Resource { .. }))
+                .count(),
+            4
+        );
+        assert_eq!(
+            records
+                .iter()
+                .filter(|record| matches!(record, Record::KeySequence { .. }))
+                .count(),
+            1
+        );
+        assert!(records.iter().any(|record| matches!(
+            record,
+            Record::KeySequence {
+                offset: 4,
+                total: 8,
+                ..
+            }
+        )));
+    }
+}

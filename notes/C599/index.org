@@ -248,3 +248,94 @@ the deterministic directory fixture comes from
 =122a530f19bf75256b8b99a1b04055f68b29f1d401f907168421beb91503de85=.
 Both retained arms used the shared release target and
 [[file-rev:e30b6578:scripts/retain-bin.sh][the retention script]]; the candidate included this slice's source changes.
+
+* DONE Sample-owned event context
+:PROPERTIES:
+:ID: org:01a141d1-82ac-77f0-a6b9-addb799b049b
+:ADDED: [2026-10-15 Thu 16:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 16:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Retained interaction samples must own their essential identity for their entire
+ring lifetime. Detailed phase records may expire independently without changing
+a known command into Unknown. Preallocate bounded context slots, pending-event
+storage and lookup indices; reuse them across wraparound without allocations or
+new UI capture. Exercise retention overflow, reordered metadata, late arrivals
+and stable grouping, contributors and event details.
+
+* DONE Worker command attribution and table partitions
+:PROPERTIES:
+:ID: org:01a141dd-5b1c-707e-9b8a-c8bb6e028b3f
+:ADDED: [2026-10-15 Thu 16:19]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 16:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Attribute worker publication events to their proven initiating UI command while
+retaining worker completion as the technical origin. Carry static identity with
+the existing task context rather than joining arbitrary correlation links or
+consulting expired parent traces. Keep origin and command breakdowns visibly
+separate: both partition the same event population, and command rows must never
+appear nested under Worker.
+
+The retention mismatch is corrected at the data owner: a sample owns its compact
+semantic context until that same sample leaves the recent ring. A fixed exact-ID
+index and bounded pending pool reuse preallocated storage. Late records can
+update only the matching retained event, never the next occupant of a reused
+slot. Detailed spans retain their independent history; reports cannot reconstruct
+missing timings from the compact identity. The cold shared projection supplies
+the same identities to grouping, contributors and event details.
+
+On this 64-bit host, each context occupies 896 bytes and each complete sample
+944 bytes. At default settings, the sample ring, its index and the pending pool
+use about 4.35 MiB of preallocated payload. Steady ingestion with complete key,
+mode, map, command and resource metadata performs zero allocations across repeated
+ring reuse. Reordered completion, late metadata, collision deletion and orphan
+evidence have bounded regression coverage.
+
+The right-arrow-only README observer retains all 400 key identities after raw
+trace eviction at desktop and phone widths, with one completed event per input.
+Private terminal screenshots show the same keys and major mode in old histogram
+contributors. The table separately labels origin and UI-command partitions,
+with equal indentation. Proven worker publications retain their launch-time
+command even when the parent event has expired, without being counted as another
+key. Unrelated links, missing command capture and fresh UI reentry under worker
+roots cannot manufacture an attribution.
+
+Independent File, Timer, Focus and Resize observations now have explicit No UI
+command categories. Worker publications without a proven initiating command are
+Unattributed worker; neither is conflated with unidentified interactive input.
+The initial file-monitor baseline is an observation, not evidence of a named
+file-open command. Historical records without resource evidence cannot identify
+the observed path retrospectively.
+
+The release comparison used the retained clean =2de8f7a0= control and this slice's
+candidate, both Rust 1.99.0 release builds from the shared target. At width 100
+with unrestricted automatic pacing on CPU 18, six interleaved permutations
+compared source motion and deterministic directory query edits, including an
+identical-control null. Median run medians for control, candidate and null were
+52, 53 and 52.5 µs for next-line; 51, 52.5 and 51 µs for previous-line; 1.401,
+1.414 and 1.372 ms for insertion; and 3.101, 3.052 and 3.067 ms for deletion.
+Source movement showed a small 1–1.5 µs median difference with overlapping run
+variation; directory results varied in both directions. The bounded semantic
+storage is accepted for the required identity guarantee. No CPU-instruction or
+stable tail-latency claim follows from this comparison.
+
+All measured source roots had one changed presentation, with no missing roots
+or transport loss. The source and deterministic fixture hashes and observer
+recipe remain the same as the preceding comparison. This comparison covers
+capture, worker command handoff and collector retention; later changes to cold
+category labels and cancellation checks do not run on those measured paths.
+
+The combined workspace suite, strict clippy, formatting and card checks pass.
+Opened desktop and phone screenshots confirm separate table partitions, an
+explicit No UI command File category, and intact identities in old contributor
+rows. The diagnostic collector and dump paths remain explicitly suppressed;
+worker command propagation does not reintroduce statistics commands.

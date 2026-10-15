@@ -1,5 +1,6 @@
 //! Allocation-free interaction accounting and cold, frozen Org statistics.
 use super::faces::{self, FaceId};
+use super::interaction_event_context::{EventContext, FixedIndex};
 use crate::document::Projection;
 use crate::mode::SourceFace;
 use crate::org_node::{write_document, OrgBlock, OrgNode, OrgText, Spacing, StyledLine};
@@ -112,6 +113,7 @@ impl Outcome {
 #[derive(Clone, Copy)]
 struct Sample {
     event_id: Option<crate::event_trace::EventId>,
+    context: EventContext,
     kind: Kind,
     elapsed_us: u64,
     first_response_us: Option<u64>,
@@ -126,6 +128,7 @@ pub(crate) struct Statistics {
     feedback_counts: [[u64; 7]; 10],
     recent: VecDeque<Sample>,
     recent_capacity: usize,
+    recent_index: FixedIndex,
 }
 
 impl Default for Statistics {
@@ -164,6 +167,8 @@ impl Statistics {
             "allocated_sample_capacity": self.recent.capacity(),
             "configured_payload_bytes": self.recent_capacity * sample_bytes,
             "allocated_payload_bytes": self.recent.capacity() * sample_bytes,
+            "context_bytes_per_sample": std::mem::size_of::<EventContext>(),
+            "event_index_bytes": self.recent_index.allocated_bytes(),
         })
     }
 
@@ -177,6 +182,7 @@ impl Statistics {
             feedback_counts: [[0; 7]; 10],
             recent: VecDeque::with_capacity(recent_capacity),
             recent_capacity,
+            recent_index: FixedIndex::with_capacity(recent_capacity),
         }
     }
 
@@ -200,6 +206,7 @@ impl Statistics {
 
     /// Pair the terminal outcome with its event identity and visible response.
     /// Collection order is not event order, so the ordinal cannot replace the ID.
+    #[cfg(test)]
     pub(crate) fn record_event_with_feedback(
         &mut self,
         event_id: Option<crate::event_trace::EventId>,
@@ -207,6 +214,25 @@ impl Statistics {
         outcome: Outcome,
         elapsed: Duration,
         first_response: Option<Duration>,
+    ) {
+        self.record_event_with_context(
+            event_id,
+            kind,
+            outcome,
+            elapsed,
+            first_response,
+            EventContext::default(),
+        );
+    }
+
+    pub(super) fn record_event_with_context(
+        &mut self,
+        event_id: Option<crate::event_trace::EventId>,
+        kind: Kind,
+        outcome: Outcome,
+        elapsed: Duration,
+        first_response: Option<Duration>,
+        context: EventContext,
     ) {
         let elapsed_us = elapsed.as_micros().min(u64::MAX as u128) as u64;
         let first_response_us =
@@ -225,15 +251,80 @@ impl Statistics {
             *count = count.saturating_add(1);
         }
         if self.recent.len() == self.recent_capacity {
-            self.recent.pop_front();
+            if let Some(id) = self.recent.pop_front().and_then(|sample| sample.event_id) {
+                self.recent_index.remove(id);
+            }
+        }
+        if let Some(id) = event_id {
+            self.recent_index.insert(id, self.version);
         }
         self.recent.push_back(Sample {
             event_id,
+            context,
             kind,
             elapsed_us,
             first_response_us,
             outcome,
         });
+    }
+
+    /// The same owner controls sample and identity lifetime. A late record can
+    /// update only the exact still-retained event, never a reused ring slot.
+    pub(super) fn observe_context(
+        &mut self,
+        id: crate::event_trace::EventId,
+        record: crate::event_trace::Record,
+    ) -> bool {
+        let Some(ordinal) = self.recent_index.get(id) else {
+            return false;
+        };
+        let first = self.version.saturating_sub(self.recent.len() as u64) + 1;
+        let offset = usize::try_from(ordinal - first).expect("retained completion ordinal");
+        let sample = &mut self.recent[offset];
+        assert_eq!(
+            sample.event_id,
+            Some(id),
+            "context index matches its owning sample"
+        );
+        sample.context.observe(record);
+        true
+    }
+
+    /// Explicit cold projection: identity survives independently of raw phases.
+    pub(super) fn context_records(
+        &self,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<VecDeque<crate::event_trace::Record>, String> {
+        let mut records = VecDeque::new();
+        for (position, sample) in self.recent.iter().enumerate() {
+            if position % 256 == 0 {
+                permit.check()?;
+            }
+            if let Some(id) = sample.event_id {
+                sample.context.append_records(id, &mut records);
+            }
+        }
+        Ok(records)
+    }
+
+    pub(super) fn report_trace(
+        &self,
+        raw: &VecDeque<crate::event_trace::Record>,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<VecDeque<crate::event_trace::Record>, String> {
+        let mut records = VecDeque::with_capacity(raw.len());
+        for (position, record) in raw.iter().enumerate() {
+            if position % 256 == 0 {
+                permit.check()?;
+            }
+            let replaced = super::interaction_event_context::record_event_id(*record)
+                .is_some_and(|id| self.recent_index.get(id).is_some());
+            if !replaced {
+                records.push_back(*record);
+            }
+        }
+        records.extend(self.context_records(permit)?);
+        Ok(records)
     }
 
     /// Serialize process-memory observations only when explicitly requested.
@@ -419,7 +510,7 @@ impl Statistics {
         }
         let mut caveats = OrgNode::new(None, "Details");
         caveats.body.push(OrgBlock::Paragraph(vec![format!(
-            "Frozen snapshot; {} lifetime records. Summary and distributions use the same retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event; missing metadata is Unknown. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unknown is always separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: ordinal gaps retain other outcomes; latency is log-scaled from 45 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
+            "Frozen snapshot; {} lifetime records. Summary and distributions use the same retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event. Unknown denotes unavailable interactive-input command metadata. Independent File, Timer, Focus and Resize events have no UI command; worker publications without a proven cause are Unattributed worker. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unnamed categories always remain separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: ordinal gaps retain other outcomes; latency is log-scaled from 45 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
         ).into()]));
         let mut command_names = OrgNode::new(None, "Command names");
         for (index, group) in groups.iter().filter(|group| group.command).enumerate() {
@@ -469,16 +560,59 @@ struct Distribution {
     name: String,
     kind: Option<Kind>,
     command: bool,
-    unknown: bool,
+    unnamed: bool,
     values: Vec<u64>,
     members: Vec<usize>,
+}
+
+/// A command partition is independent of event origin. Known non-command
+/// origins are not evidence that interactive dispatch metadata was lost.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum CommandCategory {
+    Named(String),
+    FileEvent,
+    TimerEvent,
+    FocusEvent,
+    ResizeEvent,
+    UnattributedWorker,
+    UnknownInput,
+}
+
+impl CommandCategory {
+    fn for_sample(sample: &Sample, command: Option<&String>) -> Self {
+        if let Some(command) = command {
+            return Self::Named(command.clone());
+        }
+        match sample.kind {
+            Kind::File => Self::FileEvent,
+            Kind::Timer => Self::TimerEvent,
+            Kind::Focus => Self::FocusEvent,
+            Kind::Resize => Self::ResizeEvent,
+            Kind::Worker => Self::UnattributedWorker,
+            Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste | Kind::Socket => {
+                Self::UnknownInput
+            }
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            Self::Named(name) => name,
+            Self::FileEvent => "No UI command · File".into(),
+            Self::TimerEvent => "No UI command · Timer".into(),
+            Self::FocusEvent => "No UI command · Focus".into(),
+            Self::ResizeEvent => "No UI command · Resize".into(),
+            Self::UnattributedWorker => "Unattributed worker".into(),
+            Self::UnknownInput => "Unknown".into(),
+        }
+    }
 }
 
 fn distribution_groups(
     samples: &VecDeque<Sample>,
     commands: &HashMap<crate::event_trace::EventId, String>,
 ) -> Vec<Distribution> {
-    let make = |name, kind, command, unknown, members: Vec<usize>| {
+    let make = |name, kind, command, unnamed, members: Vec<usize>| {
         let mut values: Vec<_> = members
             .iter()
             .map(|index| samples[*index].elapsed_us)
@@ -488,7 +622,7 @@ fn distribution_groups(
             name,
             kind,
             command,
-            unknown,
+            unnamed,
             values,
             members,
         }
@@ -516,28 +650,21 @@ fn distribution_groups(
             groups.push(make(kind.name().into(), Some(kind), false, false, members));
         }
     }
-    let mut by_command = BTreeMap::<Option<String>, Vec<usize>>::new();
+    let mut by_command = BTreeMap::<CommandCategory, Vec<usize>>::new();
     for index in presented {
         by_command
-            .entry(
-                samples[index]
-                    .event_id
-                    .and_then(|id| commands.get(&id))
-                    .cloned(),
-            )
+            .entry(CommandCategory::for_sample(
+                &samples[index],
+                samples[index].event_id.and_then(|id| commands.get(&id)),
+            ))
             .or_default()
             .push(index);
     }
     let mut named: Vec<_> = by_command
         .into_iter()
-        .map(|(name, members)| {
-            make(
-                name.clone().unwrap_or_else(|| "Unknown".into()),
-                None,
-                true,
-                name.is_none(),
-                members,
-            )
+        .map(|(category, members)| {
+            let unnamed = !matches!(category, CommandCategory::Named(_));
+            make(category.label(), None, true, unnamed, members)
         })
         .collect();
     named.sort_by(|left, right| {
@@ -555,15 +682,15 @@ fn chart_groups(groups: &[Distribution]) -> Vec<Distribution> {
     let mut others = Vec::new();
     let mut other_members = Vec::new();
     for group in groups {
-        if !group.command || group.unknown || named < 12 {
-            if group.command && !group.unknown {
+        if !group.command || group.unnamed || named < 12 {
+            if group.command && !group.unnamed {
                 named += 1;
             }
             charts.push(Distribution {
                 name: group.name.clone(),
                 kind: group.kind,
                 command: group.command,
-                unknown: group.unknown,
+                unnamed: group.unnamed,
                 values: group.values.clone(),
                 members: group.members.clone(),
             });
@@ -578,7 +705,7 @@ fn chart_groups(groups: &[Distribution]) -> Vec<Distribution> {
             name: "Other commands".into(),
             kind: None,
             command: true,
-            unknown: false,
+            unnamed: false,
             values: others,
             members: other_members,
         });
@@ -660,11 +787,34 @@ fn summary_rows(groups: &[Distribution], width: usize) -> Vec<StyledLine> {
         text: header,
     }];
     let mut command_index = 0;
+    let mut origin_heading = false;
+    let mut command_heading = false;
     for group in groups {
+        let section = if group.command && !command_heading {
+            command_heading = true;
+            Some("By UI command (all origins)")
+        } else if group.kind.is_some() && !origin_heading {
+            origin_heading = true;
+            Some("By event origin")
+        } else {
+            None
+        };
+        if let Some(section) = section {
+            rows.push(StyledLine {
+                actions: Vec::new(),
+                faces: vec![SourceFace {
+                    start: 0,
+                    end: section.len(),
+                    face: faces::STATS_TABLE_HEADER,
+                    background: None,
+                }],
+                text: section.into(),
+            });
+        }
         let (label, face) = if group.command {
             command_index += 1;
             let id = format!("C{command_index}");
-            let indent = 2.min(label_width.saturating_sub(id.len()));
+            let indent = 1.min(label_width.saturating_sub(id.len()));
             let remaining = label_width.saturating_sub(indent + id.len());
             let label = if remaining >= 2 {
                 format!(
@@ -1454,6 +1604,7 @@ mod tests {
     fn grouped_distributions_share_retained_presented_population_and_exact_commands() {
         let samples = VecDeque::from([
             Sample {
+                context: EventContext::default(),
                 event_id: Some(crate::event_trace::EventId(1)),
                 kind: Kind::Key,
                 elapsed_us: 10,
@@ -1461,6 +1612,7 @@ mod tests {
                 outcome: Outcome::Presented,
             },
             Sample {
+                context: EventContext::default(),
                 event_id: Some(crate::event_trace::EventId(2)),
                 kind: Kind::Mouse,
                 elapsed_us: 200,
@@ -1468,6 +1620,7 @@ mod tests {
                 outcome: Outcome::Presented,
             },
             Sample {
+                context: EventContext::default(),
                 event_id: Some(crate::event_trace::EventId(3)),
                 kind: Kind::Key,
                 elapsed_us: 9000,
@@ -1505,13 +1658,188 @@ mod tests {
     }
 
     #[test]
+    fn summary_separates_origin_and_command_partitions_without_implied_worker_parent() {
+        let samples: VecDeque<_> = [Kind::Key, Kind::Key, Kind::Worker]
+            .into_iter()
+            .enumerate()
+            .map(|(index, kind)| Sample {
+                context: EventContext::default(),
+                event_id: Some(crate::event_trace::EventId(index as u64 + 1)),
+                kind,
+                elapsed_us: 100,
+                first_response_us: None,
+                outcome: Outcome::Presented,
+            })
+            .collect();
+        let commands = HashMap::from([(crate::event_trace::EventId(3), "core/test-worker".into())]);
+        let groups = distribution_groups(&samples, &commands);
+        let total = groups[0].values.len();
+        let origin_total: usize = groups
+            .iter()
+            .filter(|group| group.kind.is_some())
+            .map(|group| group.values.len())
+            .sum();
+        let command_total: usize = groups
+            .iter()
+            .filter(|group| group.command)
+            .map(|group| group.values.len())
+            .sum();
+        assert_eq!((total, origin_total, command_total), (3, 3, 3));
+        assert_eq!(
+            groups
+                .iter()
+                .find(|group| group.kind == Some(Kind::Worker))
+                .unwrap()
+                .values
+                .len(),
+            1
+        );
+        assert_eq!(
+            groups
+                .iter()
+                .find(|group| group.unnamed)
+                .unwrap()
+                .values
+                .len(),
+            2
+        );
+        let rows = summary_rows(&groups, 94);
+        let origin = rows
+            .iter()
+            .position(|row| row.text == "By event origin")
+            .unwrap();
+        let worker = rows
+            .iter()
+            .position(|row| row.text.starts_with(" Worker"))
+            .unwrap();
+        let command = rows
+            .iter()
+            .position(|row| row.text == "By UI command (all origins)")
+            .unwrap();
+        let unknown = rows
+            .iter()
+            .position(|row| row.text.contains("Unknown"))
+            .unwrap();
+        assert!(origin < worker && worker < command && command < unknown);
+        assert!(rows[unknown].text.starts_with(" C"));
+        assert!(!rows[unknown].text.starts_with("  "));
+        assert_eq!(rows[origin].faces[0].face, faces::STATS_TABLE_HEADER);
+        assert_eq!(rows[command].faces[0].face, faces::STATS_TABLE_HEADER);
+    }
+
+    #[test]
+    fn command_categories_separate_known_origins_from_missing_dispatch_and_survive_chart_cap() {
+        let kinds = [
+            Kind::Key,
+            Kind::Mouse,
+            Kind::Wheel,
+            Kind::Paste,
+            Kind::Socket,
+            Kind::File,
+            Kind::Timer,
+            Kind::Focus,
+            Kind::Resize,
+            Kind::Worker,
+            Kind::File,
+        ];
+        let samples: VecDeque<_> = kinds
+            .into_iter()
+            .chain(std::iter::repeat_n(Kind::Key, 15))
+            .enumerate()
+            .map(|(index, kind)| Sample {
+                context: EventContext::default(),
+                event_id: Some(crate::event_trace::EventId(index as u64 + 1)),
+                kind,
+                elapsed_us: 100 + index as u64,
+                first_response_us: None,
+                outcome: Outcome::Presented,
+            })
+            .collect();
+        let commands: HashMap<_, _> = (11..=26)
+            .map(|id| {
+                (
+                    crate::event_trace::EventId(id),
+                    format!("core/command-{id}"),
+                )
+            })
+            .collect();
+        let groups = distribution_groups(&samples, &commands);
+        let unknown = groups.iter().find(|group| group.name == "Unknown").unwrap();
+        assert_eq!(unknown.members, vec![0, 1, 2, 3, 4]);
+        for (label, member) in [
+            ("No UI command · File", 5),
+            ("No UI command · Timer", 6),
+            ("No UI command · Focus", 7),
+            ("No UI command · Resize", 8),
+            ("Unattributed worker", 9),
+        ] {
+            let group = groups.iter().find(|group| group.name == label).unwrap();
+            assert!(group.command && group.unnamed);
+            assert_eq!(group.members, vec![member]);
+        }
+        assert_eq!(
+            groups
+                .iter()
+                .find(|group| group.name == "core/command-11")
+                .unwrap()
+                .members,
+            vec![10]
+        );
+        for partition in [false, true] {
+            let mut members: Vec<_> = groups
+                .iter()
+                .filter(|group| {
+                    if partition {
+                        group.command
+                    } else {
+                        group.kind.is_some()
+                    }
+                })
+                .flat_map(|group| group.members.iter().copied())
+                .collect();
+            members.sort_unstable();
+            assert_eq!(members, (0..samples.len()).collect::<Vec<_>>());
+        }
+        let charts = chart_groups(&groups);
+        for group in groups.iter().filter(|group| group.command && group.unnamed) {
+            assert!(charts
+                .iter()
+                .any(|chart| chart.name == group.name && chart.members == group.members));
+        }
+        assert_eq!(
+            charts
+                .iter()
+                .filter(|group| group.command && !group.unnamed && group.name != "Other commands")
+                .count(),
+            12
+        );
+        assert_eq!(
+            charts
+                .iter()
+                .find(|group| group.name == "Other commands")
+                .unwrap()
+                .values
+                .len(),
+            4
+        );
+        assert_eq!(
+            charts
+                .iter()
+                .filter(|group| group.command)
+                .map(|group| group.values.len())
+                .sum::<usize>(),
+            samples.len()
+        );
+    }
+
+    #[test]
     fn rare_slow_command_keeps_chart_and_other_commands_preserves_population() {
         let mut groups = vec![Distribution {
             members: Vec::new(),
             name: "All".into(),
             kind: None,
             command: false,
-            unknown: false,
+            unnamed: false,
             values: vec![1; 20],
         }];
         for i in 0..20 {
@@ -1520,7 +1848,7 @@ mod tests {
                 name: format!("command-{i}"),
                 kind: None,
                 command: true,
-                unknown: false,
+                unnamed: false,
                 values: vec![20 - i],
             });
         }
@@ -1529,7 +1857,7 @@ mod tests {
             name: "Unknown".into(),
             kind: None,
             command: true,
-            unknown: true,
+            unnamed: true,
             values: vec![4],
         });
         let charts = chart_groups(&groups);
@@ -1552,7 +1880,7 @@ mod tests {
                 .len(),
             8
         );
-        assert_eq!(summary_rows(&groups, 48).len(), groups.len() + 1);
+        assert_eq!(summary_rows(&groups, 48).len(), groups.len() + 2);
     }
 
     #[test]
@@ -1563,7 +1891,7 @@ mod tests {
                 name: "All interactions".into(),
                 kind: None,
                 command: false,
-                unknown: false,
+                unnamed: false,
                 values: vec![10, 1000, 1_000_000],
             },
             Distribution {
@@ -1571,7 +1899,7 @@ mod tests {
                 name: "Key".into(),
                 kind: Some(Kind::Key),
                 command: false,
-                unknown: false,
+                unnamed: false,
                 values: vec![10, 1000, 1_000_000],
             },
             Distribution {
@@ -1579,7 +1907,7 @@ mod tests {
                 name: "ext/δ-source-lookup".into(),
                 kind: None,
                 command: true,
-                unknown: false,
+                unnamed: false,
                 values: vec![10, 1000, 1_000_000],
             },
         ];
@@ -1595,9 +1923,11 @@ mod tests {
                 "wide tables must stay compact"
             );
             assert!(rows[1].text.starts_with("All"));
-            assert!(rows[2].text.starts_with(" Key"));
-            assert!(rows[3].text.starts_with("  C1"));
-            for (row, face) in rows.iter().skip(1).zip([
+            assert_eq!(rows[2].text, "By event origin");
+            assert!(rows[3].text.starts_with(" Key"));
+            assert_eq!(rows[4].text, "By UI command (all origins)");
+            assert!(rows[5].text.starts_with(" C1"));
+            for (row, face) in [1, 3, 5].into_iter().map(|index| &rows[index]).zip([
                 faces::STATS_TABLE_AGGREGATE,
                 faces::STATS_TABLE_EVENT,
                 faces::STATS_TABLE_COMMAND,
@@ -1696,7 +2026,7 @@ mod tests {
                 name: "All interactions".into(),
                 kind: None,
                 command: false,
-                unknown: false,
+                unnamed: false,
                 values: vec![us],
             }];
             let rows = summary_rows(&groups, 94);
@@ -1739,7 +2069,7 @@ mod tests {
             name: "Key".into(),
             kind: Some(Kind::Key),
             command: false,
-            unknown: false,
+            unnamed: false,
             values: vec![0, 1, 10, 50, 100, 1000, 100_000],
         };
         for width in [54usize, 100, 200] {

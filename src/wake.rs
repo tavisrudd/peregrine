@@ -81,6 +81,17 @@ impl PendingOrigins {
 }
 static PENDING_ORIGINS: PendingOrigins = PendingOrigins::new();
 
+fn worker_cause(id: EventId, origin: Origin) -> Option<Record> {
+    if origin != Origin::Worker || TASK_NAME.with(std::cell::Cell::get).is_none() {
+        return None;
+    }
+    Some(Record::WorkerCause {
+        id,
+        initiating: event_trace::current()?,
+        command: event_trace::current_command(),
+    })
+}
+
 /// One latest root per origin; iteration is bounded and borrows only atomics.
 pub(crate) struct OriginEvents<'a> {
     pending: &'a PendingOrigins,
@@ -122,6 +133,9 @@ pub(crate) fn record_origin(origin: Origin) -> Option<EventId> {
         });
     }
     if let Some(parent) = event_trace::current() {
+        if let Some(cause) = worker_cause(id, origin) {
+            event_trace::emit(cause);
+        }
         event_trace::emit(Record::Link {
             context: Context::root(id),
             target: parent,
@@ -194,6 +208,37 @@ fn take_wake(requested: &AtomicBool, input: &Event, width: usize, height: usize)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_task_scoped_worker_publication_has_command_cause_without_allocating() {
+        let initiating = Context::root(event_trace::new_event_id());
+        let _context = event_trace::context_guard(initiating);
+        let command = event_trace::CommandIdentity {
+            namespace: &["core"],
+            mode: Some("directory"),
+            name: "search-self-insert",
+        };
+        let _command = event_trace::command_guard(Some(command));
+        let id = event_trace::new_event_id();
+        assert!(worker_cause(id, Origin::Worker).is_none());
+        let _task = task_context("entry-query");
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            assert!(
+                matches!(worker_cause(id, Origin::Worker), Some(Record::WorkerCause {
+                id: actual, initiating: parent, command: Some(actual_command)
+            }) if actual == id && parent == initiating && actual_command == command)
+            );
+            assert!(worker_cause(id, Origin::File).is_none());
+            let _independent = event_trace::without_context();
+            assert!(worker_cause(id, Origin::Worker).is_none());
+        });
+        assert_eq!(allocations, 0);
+        let _different = event_trace::context_guard(Context::root(event_trace::new_event_id()));
+        assert!(matches!(
+            worker_cause(id, Origin::Worker),
+            Some(Record::WorkerCause { command: None, .. })
+        ));
+    }
 
     #[test]
     fn worker_publication_label_is_thread_local_nested_and_zero_alloc() {

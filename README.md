@@ -1809,7 +1809,13 @@ and p95 bands; the dashed `60fps` line marks 16.67 ms. Distributions show
 aggregate, event-type and named-command results, with logarithmic latency and
 count axes, percentile markers and a `60fps` reference. A `30fps` guide appears
 when that interval falls within the plotted range. Summary rows and charts
-use the same retained presented results. All command groups appear in the summary;
+use the same retained presented results. The table separates event origins from
+UI commands; both are partitions of the same event records. Worker publications
+use their proven initiating UI command when available, while retaining Worker as
+the technical origin. Counts are event records, including associated asynchronous
+publications, rather than counts of command invocations. Missing attribution is
+explicit; generic correlation links do not establish command ownership.
+All command groups appear in the summary;
 charts show the twelve slowest by p99, with remaining commands combined as Other.
 The compact table uses bright labels and counts, grey unit suffixes, and
 indentation with greyscale shades for aggregate, event-type and command rows.
@@ -1819,7 +1825,10 @@ results and progressively darker toward 8 ms. From 8 to 33 ms, they shift from
 orange toward dark red; 33 ms and above stay dark red. The 32-step palette uses
 exact recorded timings before display rounding.
 Distribution bars are consistently grey; event-type colors appear only in the
-timeline. Missing command records remain Unknown. Narrow summaries use command IDs whose
+timeline. Command identity stays with each retained sample even after detailed spans expire.
+Interactive inputs whose command identity was never captured remain Unknown.
+Independent File, Timer, Focus and Resize events use `No UI command` categories;
+worker publications without a proven initiating command use `Unattributed worker`. Narrow summaries use command IDs whose
 full names are listed under Details. The timeline reports how many retained
 presented results exceed its 50 ms ceiling. Customize the `stats-*` faces to change the palette.
 
@@ -1841,8 +1850,8 @@ the retained event identity visible while unavailable evidence is marked missing
 At the bottom, **Slowest interaction spans** shows the longest retained phase
 and worker spans, followed by details for slow recent interactions. It includes
 command or task names, timer reasons, event IDs, phase timing and milestones.
-Resource evidence shows the owner path at dispatch, requested buffer destinations,
-and validated adopted destinations
+Resource evidence shows the latest retained owner path at dispatch, requested buffer destination,
+and validated adopted destination
 when their initiating context is available. These are separate event snapshots,
 not an atomic part of the command name. Long paths retain a marked 64-byte
 suffix and their original length; absent evidence stays unavailable.
@@ -1892,7 +1901,10 @@ correlated phase spans and milestones.
 
 Statistics stay in memory until you explicitly run `M-x interaction-stats-dump`,
 or press `d` in the statistics buffer. The dump contains current process data,
-including retained correlated spans and both latency observations. A worker
+including retained correlated spans, sample-owned event context and both latency
+observations. Event context shares the recent-sample lifetime; raw detailed spans
+have a separate ring. Context slots and lookup storage are preallocated and
+reused when the ring wraps. A worker
 writes a new `interaction-stats-PID-SERIAL.json` in `$XDG_STATE_HOME/org-view`
 or `~/.local/state/org-view`; existing files are never replaced. Export uses
 OpenTelemetry-style trace, span, event, link and status semantics inside a

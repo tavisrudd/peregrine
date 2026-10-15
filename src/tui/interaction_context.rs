@@ -42,6 +42,12 @@ pub(super) fn command_at(command: Command, owner: Option<&std::path::Path>) {
         return;
     }
     if let Some(context) = trace::current() {
+        let identity = command.identity();
+        trace::set_command(trace::CommandIdentity {
+            namespace: identity.namespace.segments(),
+            mode: identity.mode.map(|mode| mode.stem()),
+            name: identity.short,
+        });
         trace::emit(command_record(context, command.identity()));
         // Fresh key resolution already records its disposition. Other command
         // paths are proved by this Command record, without duplicate metadata.

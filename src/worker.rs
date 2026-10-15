@@ -78,18 +78,21 @@ fn with_job<T>(control: &Arc<JobControl>, work: impl FnOnce() -> T) -> T {
 #[derive(Clone, Copy)]
 struct TraceCapture {
     context: Option<crate::event_trace::Context>,
+    command: Option<crate::event_trace::CommandIdentity>,
     suppressed: bool,
 }
 impl TraceCapture {
     fn capture() -> Self {
         Self {
             context: crate::event_trace::current(),
+            command: crate::event_trace::current_command(),
             suppressed: crate::event_trace::is_suppressed(),
         }
     }
     fn install(self, task: bool, label: &'static str) -> WorkerTrace {
         let suppression = self.suppressed.then(crate::event_trace::suppress);
         let context = self.context.map(crate::event_trace::context_guard);
+        let command = crate::event_trace::command_guard(self.command);
         let span = if task {
             self.context.map(|context| {
                 let span = crate::event_trace::SpanGuard::new(
@@ -108,6 +111,7 @@ impl TraceCapture {
         WorkerTrace {
             span,
             _task_context: task.then(|| crate::wake::task_context(label)),
+            _command: command,
             _context: context,
             _suppression: suppression,
         }
@@ -117,6 +121,7 @@ impl TraceCapture {
 struct WorkerTrace {
     span: Option<crate::event_trace::SpanGuard>,
     _task_context: Option<crate::wake::TaskContext>,
+    _command: crate::event_trace::CommandGuard,
     _context: Option<crate::event_trace::ContextGuard>,
     _suppression: Option<crate::event_trace::SuppressionGuard>,
 }
@@ -1425,13 +1430,25 @@ mod tests {
     fn causal_handoff_and_restore_allocate_nothing() {
         let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
         let _context = crate::event_trace::context_guard(context);
+        let command = crate::event_trace::CommandIdentity {
+            namespace: &["core"],
+            mode: None,
+            name: "next-line",
+        };
+        let _command = crate::event_trace::command_guard(Some(command));
         let _warm = TraceCapture::capture();
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..1024 {
                 let capture = TraceCapture::capture();
                 let scope = capture.install(false, "Trace handoff");
                 assert_eq!(crate::event_trace::current(), Some(context));
+                assert_eq!(crate::event_trace::current_command(), Some(command));
+                let nested = TraceCapture::capture();
+                let nested_scope = nested.install(false, "Nested handoff");
+                assert_eq!(crate::event_trace::current_command(), Some(command));
+                drop(nested_scope);
                 drop(scope);
+                assert_eq!(crate::event_trace::current_command(), Some(command));
             }
         });
         assert_eq!(allocations, 0);
@@ -1478,19 +1495,32 @@ mod tests {
 
     #[test]
     fn persistent_worker_installs_each_request_context_independently() {
-        let mut worker =
-            LatestWorker::spawn("Trace requests", |_, ()| Ok(crate::event_trace::current()));
-        for _ in 0..2 {
+        let mut worker = LatestWorker::spawn("Trace requests", |_, ()| {
+            Ok((
+                crate::event_trace::current(),
+                crate::event_trace::current_command(),
+            ))
+        });
+        for name in ["next-line", "previous-line"] {
             let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
             let guard = crate::event_trace::context_guard(context);
+            let command = crate::event_trace::CommandIdentity {
+                namespace: &["core"],
+                mode: None,
+                name,
+            };
+            let command_guard = crate::event_trace::command_guard(Some(command));
             worker.request(());
+            drop(command_guard);
             drop(guard);
             let until = Instant::now() + Duration::from_secs(5);
             loop {
                 if let Some(Latest::Current(result)) = worker.poll() {
-                    let child = result.unwrap().unwrap();
+                    let (child, child_command) = result.unwrap();
+                    let child = child.unwrap();
                     assert_eq!(child.event_id, context.event_id);
                     assert_eq!(child.trace_id, context.trace_id);
+                    assert_eq!(child_command, Some(command));
                     break;
                 }
                 assert!(Instant::now() < until);
@@ -1501,7 +1531,7 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(5);
         loop {
             if let Some(Latest::Current(result)) = worker.poll() {
-                assert_eq!(result.unwrap(), None);
+                assert_eq!(result.unwrap(), (None, None));
                 break;
             }
             assert!(Instant::now() < until);
