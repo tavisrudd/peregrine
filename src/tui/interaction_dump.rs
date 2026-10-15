@@ -35,9 +35,14 @@ impl Controller {
             .checked_add(1)
             .ok_or("Interaction statistics dump serial exhausted")?;
         let serial = self.serial;
+        // Export is a diagnostic producer, including its completion notification.
+        // Worker capture carries suppression; the caller's tracing resumes below.
+        let suppressed = crate::event_trace::suppress();
         self.job = Some(WorkerJob::spawn_waking(
             "Interaction statistics dump",
             move |permit| {
+                #[cfg(test)]
+                assert!(crate::event_trace::is_suppressed());
                 permit.check()?;
                 fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
                 permit.check()?;
@@ -68,6 +73,7 @@ impl Controller {
                 Ok(path)
             },
         ));
+        drop(suppressed);
         Ok(())
     }
 
@@ -88,6 +94,22 @@ mod tests {
     fn finish(controller: &mut Controller) -> Result<PathBuf, String> {
         controller.job.as_mut().unwrap().wait_ready();
         controller.poll().unwrap()
+    }
+
+    #[test]
+    fn diagnostic_write_suppression_does_not_escape_to_other_work() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+        let mut controller = Controller::new(Some(fixture.path().join("exports")));
+        assert!(!crate::event_trace::is_suppressed());
+        controller.request("{}".into()).unwrap();
+        assert!(!crate::event_trace::is_suppressed());
+        let mut ordinary = WorkerJob::spawn("Ordinary worker after diagnostic dump", |_| {
+            Ok(crate::event_trace::is_suppressed())
+        });
+        ordinary.wait_ready();
+        assert!(!ordinary.poll().unwrap().unwrap());
+        finish(&mut controller).unwrap();
+        assert!(!crate::event_trace::is_suppressed());
     }
 
     #[test]

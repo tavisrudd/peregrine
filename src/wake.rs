@@ -129,6 +129,7 @@ pub(crate) fn record_origin(origin: Origin) -> Option<EventId> {
     }
     if let Some(previous) = PENDING_ORIGINS.replace(origin, id) {
         event_trace::emit(Record::EventEnded {
+            class: crate::event_trace::EventClass::Interaction,
             id: previous,
             origin,
             outcome: Outcome::Coalesced,

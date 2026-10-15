@@ -118,7 +118,17 @@ pub(crate) enum AttributeValue {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ResourceRole {
     OwnerAtDispatch,
+    RequestedDestination,
     Destination,
+}
+
+/// Autonomous visual transitions remain traceable but are not interactions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EventClass {
+    Interaction,
+    Animation,
+    Diagnostic,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -184,6 +194,7 @@ pub(crate) enum Record {
     },
     EventEnded {
         id: EventId,
+        class: EventClass,
         origin: Origin,
         outcome: Outcome,
         started: Instant,

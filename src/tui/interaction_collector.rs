@@ -210,6 +210,7 @@ impl Aggregate {
     fn complete(&mut self, mut record: Record, start: Instant) {
         if let Record::EventEnded {
             id,
+            class,
             origin,
             outcome,
             started,
@@ -219,13 +220,15 @@ impl Aggregate {
         } = &mut record
         {
             *started = start;
-            self.statistics.record_event_with_feedback(
-                Some(*id),
-                kind(*origin),
-                outcome_kind(*outcome),
-                ended.saturating_duration_since(start),
-                first_response.map(|at| at.saturating_duration_since(start)),
-            );
+            if *class == event_trace::EventClass::Interaction {
+                self.statistics.record_event_with_feedback(
+                    Some(*id),
+                    kind(*origin),
+                    outcome_kind(*outcome),
+                    ended.saturating_duration_since(start),
+                    first_response.map(|at| at.saturating_duration_since(start)),
+                );
+            }
         }
         self.push_trace(record);
     }
@@ -275,6 +278,11 @@ impl Aggregate {
             }
             records.push(record_json(*record, epoch));
         }
+        output["interaction_population"] = json!({
+            "included_class": "interaction",
+            "excluded_classes": ["animation", "diagnostic"],
+            "raw_trace_includes_animations": true,
+        });
         output["trace"] = json!({
             "time_unit": "nanoseconds since process trace installation",
             "record_capacity": self.trace_capacity,
@@ -286,8 +294,8 @@ impl Aggregate {
             "unmatched_starts_evicted": self.starts_evicted,
             "ends_missing_start_evicted": self.ends_evicted,
             "ends_waiting_for_start": self.pending_ends.values().map(|record| match *record {
-                Record::EventEnded {id, origin, outcome, ended, first_response, ..} => json!({
-                    "event_id": id.0, "origin": kind(origin), "outcome": outcome_kind(outcome),
+                Record::EventEnded {id, class, origin, outcome, ended, first_response, ..} => json!({
+                    "event_id": id.0, "class": class, "origin": kind(origin), "outcome": outcome_kind(outcome),
                     "start_ns": null,
                     "end_ns": ended.saturating_duration_since(epoch).as_nanos().to_string(),
                     "first_response_ns": first_response.map(|at| at.saturating_duration_since(epoch).as_nanos().to_string()),
@@ -334,6 +342,7 @@ impl Aggregate {
             let (span_id, value) = match *record {
                 Record::EventEnded {
                     id,
+                    class,
                     origin,
                     outcome,
                     started,
@@ -355,6 +364,7 @@ impl Aggregate {
                             "name": format!("event.{origin:?}"), "kind": "INTERNAL",
                             "startTimeUnixNano": unix_ns(started), "endTimeUnixNano": unix_ns(ended),
                             "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
+                                {"key": "ov.event.class", "value": {"stringValue": serde_json::to_value(class).unwrap()}},
                                 {"key": "ov.origin", "value": {"stringValue": serde_json::to_value(origin).unwrap()}},
                                 {"key": "ov.outcome", "value": {"stringValue": serde_json::to_value(outcome).unwrap()}}],
                             "events": [], "links": [], "status": {"code": status_code(status)},
@@ -681,13 +691,14 @@ fn record_json(record: Record, epoch: Instant) -> Value {
         }),
         Record::EventEnded {
             id,
+            class,
             origin,
             outcome,
             started,
             ended,
             first_response,
         } => json!({
-            "type": "event_ended", "event_id": id.0, "origin": kind(origin),
+            "type": "event_ended", "event_id": id.0, "class": class, "origin": kind(origin),
             "outcome": outcome_kind(outcome), "start_ns": ns(started), "end_ns": ns(ended),
             "first_response_ns": first_response.map(ns),
         }),
@@ -721,6 +732,83 @@ mod tests {
     use crate::event_trace::{AttributeValue, EventId, Milestone, Phase, SpanId, SpanKind, Status};
 
     #[test]
+    fn excluded_classes_remain_raw_but_never_enter_interaction_statistics() {
+        for reordered in [false, true] {
+            let epoch = Instant::now();
+            let mut aggregate = Aggregate::default();
+            for (id, origin, class) in [
+                (1, Origin::Timer, event_trace::EventClass::Animation),
+                (2, Origin::Timer, event_trace::EventClass::Interaction),
+                (3, Origin::Key, event_trace::EventClass::Interaction),
+                (4, Origin::Key, event_trace::EventClass::Diagnostic),
+            ] {
+                let start = Record::EventStarted {
+                    id: EventId(id),
+                    origin,
+                    at: epoch,
+                };
+                let end = Record::EventEnded {
+                    id: EventId(id),
+                    class,
+                    origin,
+                    outcome: event_trace::Outcome::Presented,
+                    started: epoch,
+                    ended: epoch + Duration::from_millis(id),
+                    first_response: Some(epoch + Duration::from_micros(100)),
+                };
+                if class == event_trace::EventClass::Diagnostic {
+                    aggregate.record(Record::Command {
+                        context: Context::root(EventId(id)),
+                        namespace: &["core"],
+                        mode: None,
+                        name: "interaction-stats",
+                    });
+                }
+                if reordered {
+                    aggregate.record(end);
+                    aggregate.record(start);
+                } else {
+                    aggregate.record(start);
+                    aggregate.record(end);
+                }
+            }
+            assert_eq!(
+                aggregate.statistics.count(Kind::Timer, Outcome::Presented),
+                1
+            );
+            assert_eq!(aggregate.statistics.count(Kind::Key, Outcome::Presented), 1);
+            assert_eq!(aggregate.statistics.recent_events().len(), 2);
+            assert!(aggregate.trace.iter().any(|record| matches!(
+                record,
+                Record::Command {
+                    name: "interaction-stats",
+                    ..
+                }
+            )));
+            assert!(aggregate.trace.iter().any(|record| matches!(
+                record,
+                Record::EventEnded {
+                    class: event_trace::EventClass::Animation,
+                    ..
+                }
+            )));
+            let exported = aggregate
+                .dump(epoch, SystemTime::now(), 0, &WorkerPermit::for_test())
+                .unwrap();
+            let exported: Value = serde_json::from_str(&exported).unwrap();
+            assert_eq!(
+                exported["interaction_population"]["excluded_classes"],
+                json!(["animation", "diagnostic"])
+            );
+            assert!(exported["trace"]["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|record| record["type"] == "event_ended" && record["class"] == "animation"));
+        }
+    }
+
+    #[test]
     fn presentation_export_preserves_changed_flag_and_shared_output_counts() {
         let epoch = Instant::now();
         let mut aggregate = Aggregate::default();
@@ -739,6 +827,7 @@ mod tests {
             bytes: 20,
         });
         aggregate.record(Record::EventEnded {
+            class: crate::event_trace::EventClass::Interaction,
             id: EventId(1),
             origin: Origin::Key,
             outcome: event_trace::Outcome::NoChange,
@@ -809,6 +898,7 @@ mod tests {
                     at: epoch,
                 });
                 aggregate.record(Record::EventEnded {
+                    class: crate::event_trace::EventClass::Interaction,
                     id: EventId(id),
                     origin: Origin::Worker,
                     outcome: event_trace::Outcome::NoChange,
@@ -863,6 +953,7 @@ mod tests {
                     at: now,
                 });
                 aggregate.record(Record::EventEnded {
+                    class: crate::event_trace::EventClass::Interaction,
                     id: EventId(index as u64 + 1),
                     origin: Origin::Worker,
                     outcome: event_trace::Outcome::NoChange,
@@ -926,6 +1017,7 @@ mod tests {
             target,
         });
         aggregate.record(Record::EventEnded {
+            class: crate::event_trace::EventClass::Interaction,
             id: root.event_id,
             origin: Origin::Key,
             outcome: event_trace::Outcome::Coalesced,
@@ -994,6 +1086,7 @@ mod tests {
         let mut aggregate = Aggregate::default();
         let epoch = Instant::now();
         aggregate.record(Record::EventEnded {
+            class: crate::event_trace::EventClass::Interaction,
             id: EventId(9),
             origin: Origin::Worker,
             outcome: event_trace::Outcome::Presented,
@@ -1033,6 +1126,7 @@ mod tests {
             at: epoch,
         };
         let ended = |id, outcome, duration| Record::EventEnded {
+            class: crate::event_trace::EventClass::Interaction,
             id: EventId(id),
             origin: Origin::Worker,
             outcome,
@@ -1095,6 +1189,7 @@ mod tests {
         let epoch = Instant::now();
         for index in 0..MATCH_CAPACITY + 1 {
             aggregate.record(Record::EventEnded {
+                class: crate::event_trace::EventClass::Interaction,
                 id: EventId(index as u64 + 1),
                 origin: Origin::Socket,
                 outcome: event_trace::Outcome::NoChange,

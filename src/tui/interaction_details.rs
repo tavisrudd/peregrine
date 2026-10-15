@@ -69,6 +69,9 @@ fn resource_context(records: &[&Record], permit: &WorkerPermit) -> Result<OrgNod
             if retained <= 8 {
                 let role = match role {
                     crate::event_trace::ResourceRole::OwnerAtDispatch => "Owner at dispatch",
+                    crate::event_trace::ResourceRole::RequestedDestination => {
+                        "Requested destination"
+                    }
                     crate::event_trace::ResourceRole::Destination => "Adopted destination",
                 };
                 section.body.push(OrgBlock::Paragraph(vec![format!(
@@ -132,6 +135,8 @@ struct TraceIndex<'a> {
     links: HashMap<EventId, Vec<&'a Record>>,
     bounds: HashMap<EventId, Interval>,
     starts: HashSet<EventId>,
+    interactions: HashSet<EventId>,
+    excluded: HashSet<EventId>,
     first_ui: HashMap<EventId, (Instant, Phase)>,
 }
 
@@ -142,11 +147,24 @@ impl<'a> TraceIndex<'a> {
             links: HashMap::new(),
             bounds: HashMap::new(),
             starts: HashSet::new(),
+            interactions: HashSet::new(),
+            excluded: HashSet::new(),
             first_ui: HashMap::new(),
         };
         for (position, record) in trace.iter().enumerate() {
             if position % 256 == 0 {
                 permit.check()?;
+            }
+            if let Record::Command {
+                context,
+                namespace,
+                mode,
+                name,
+            } = *record
+            {
+                if super::interaction_context::is_statistics_name(namespace, mode, name) {
+                    index.excluded.insert(context.event_id);
+                }
             }
             let id = match *record {
                 Record::EventStarted { id, .. }
@@ -175,11 +193,23 @@ impl<'a> TraceIndex<'a> {
                     index.bounds.insert(id, (started, ended));
                 }
             }
-            if let Record::EventStarted { .. } = *record {
+            if let Record::EventStarted { origin, .. } = *record {
                 index.starts.insert(id);
+                // Only explicit timer lifecycles can be autonomous animations.
+                if origin != crate::event_trace::Origin::Timer {
+                    index.interactions.insert(id);
+                }
+            }
+            if let Record::EventEnded { class, .. } = *record {
+                if class == crate::event_trace::EventClass::Interaction {
+                    index.interactions.insert(id);
+                } else {
+                    index.excluded.insert(id);
+                }
             }
             index.events.entry(id).or_default().push(record);
         }
+        index.interactions.retain(|id| !index.excluded.contains(id));
         for (position, record) in trace.iter().enumerate() {
             if position % 256 == 0 {
                 permit.check()?;
@@ -604,7 +634,10 @@ fn event_details(
         } else {
             context.event_id
         };
-        if !linked.contains(&other) && linked.len() < MAX_LINKS {
+        if index.interactions.contains(&other)
+            && !linked.contains(&other)
+            && linked.len() < MAX_LINKS
+        {
             linked.push(other);
             work.push(format!(
                 "Explicit link: event {}, span {} → event {}, span {}.",
@@ -658,7 +691,7 @@ fn longest_phases(
         else {
             continue;
         };
-        if start > end {
+        if !index.interactions.contains(&id) || start > end {
             continue;
         }
         let bounds = index.bounds.get(&id).copied();
@@ -682,7 +715,7 @@ fn longest_phases(
         selected.truncate(MAX_EVENTS);
     }
     let mut node = OrgNode::new(None, "Longest retained phases");
-    node.body.push(OrgBlock::Paragraph(vec!["Individual retained wall-time spans, including overlapping worker tasks. Root bounds clip spans when retained; otherwise the original span interval is shown explicitly as unclipped. These durations must not be added together.".into()]));
+    node.body.push(OrgBlock::Paragraph(vec!["Individual retained wall-time spans, including overlapping worker tasks. Root bounds clip spans when retained; otherwise the original span interval is shown explicitly as unclipped. These durations must not be added together. Autonomous animations, statistics commands and spans without retained interaction classification are omitted.".into()]));
     let mut lines = Vec::new();
     for (duration, id, span, phase, bounded) in selected {
         permit.check()?;
@@ -864,6 +897,7 @@ mod tests {
 
     fn end(id: u64, epoch: Instant) -> Record {
         Record::EventEnded {
+            class: crate::event_trace::EventClass::Interaction,
             id: EventId(id),
             origin: Origin::Key,
             outcome: crate::event_trace::Outcome::Presented,
@@ -975,6 +1009,86 @@ mod tests {
     }
 
     #[test]
+    fn autonomous_animation_spans_never_enter_slowest_rankings() {
+        let epoch = Instant::now();
+        let mut animation = end(2, epoch);
+        if let Record::EventEnded { class, origin, .. } = &mut animation {
+            *class = crate::event_trace::EventClass::Animation;
+            *origin = crate::event_trace::Origin::Timer;
+        }
+        let text = render(
+            vec![
+                end(1, epoch),
+                animation,
+                span(1, 100, Phase::Write, epoch, 0, 1),
+                span(2, 200, Phase::Write, epoch, 0, 99),
+                // An orphan timer span lacks the terminal classification witness.
+                Record::EventStarted {
+                    id: EventId(3),
+                    origin: crate::event_trace::Origin::Timer,
+                    at: epoch,
+                },
+                span(3, 300, Phase::Write, epoch, 0, 98),
+            ],
+            &[sample(1, 1, 100_000)],
+        );
+        assert!(text.contains("1.00 ms"));
+        assert!(!text.contains("event 2, span 200"));
+        assert!(!text.contains("event 3, span 300"));
+    }
+
+    #[test]
+    fn diagnostic_classification_excludes_ranked_spans_after_reordering() {
+        let epoch = Instant::now();
+        let mut diagnostic = end(2, epoch);
+        if let Record::EventEnded { class, .. } = &mut diagnostic {
+            *class = crate::event_trace::EventClass::Diagnostic;
+        }
+        let text = render(
+            vec![
+                end(1, epoch),
+                span(1, 100, Phase::Write, epoch, 0, 1),
+                diagnostic,
+                Record::EventStarted {
+                    id: EventId(2),
+                    origin: Origin::Key,
+                    at: epoch,
+                },
+                span(2, 200, Phase::Write, epoch, 0, 99),
+            ],
+            &[sample(1, 1, 100_000)],
+        );
+        assert!(text.contains("event 1, span 100"));
+        assert!(!text.contains("event 2, span 200"));
+    }
+
+    #[test]
+    fn pending_statistics_command_is_not_ranked_before_its_terminal_classification() {
+        let epoch = Instant::now();
+        let text = render(
+            vec![
+                end(1, epoch),
+                span(1, 100, Phase::Write, epoch, 0, 1),
+                Record::EventStarted {
+                    id: EventId(2),
+                    origin: Origin::Key,
+                    at: epoch,
+                },
+                Record::Command {
+                    context: Context::root(EventId(2)),
+                    namespace: &["core"],
+                    mode: None,
+                    name: "interaction-stats",
+                },
+                span(2, 200, Phase::Dispatch, epoch, 0, 99),
+            ],
+            &[sample(1, 1, 100_000)],
+        );
+        assert!(text.contains("event 1, span 100"));
+        assert!(!text.contains("event 2, span 200"));
+    }
+
+    #[test]
     fn resource_evidence_never_borrows_another_events_path_or_invents_missing_context() {
         let path = std::path::Path::new("/retained/project/target.rs");
         let other = super::super::interaction_context::resource_record(
@@ -993,6 +1107,14 @@ mod tests {
         let text = render_event(vec![own], sample(1, 1, 100_000));
         assert!(text.contains("Adopted destination: /retained/project/target.rs"));
         assert!(text.contains("separately from its command identity"));
+        let requested = super::super::interaction_context::resource_record(
+            EventId(1),
+            crate::event_trace::ResourceRole::RequestedDestination,
+            path,
+        );
+        let text = render_event(vec![requested], sample(1, 1, 100_000));
+        assert!(text.contains("Requested destination: /retained/project/target.rs"));
+        assert!(!text.contains("Adopted destination:"));
     }
 
     #[test]
@@ -1084,6 +1206,11 @@ mod tests {
                     context: completion,
                     target: source,
                 },
+                Record::EventStarted {
+                    id: EventId(2),
+                    origin: crate::event_trace::Origin::Worker,
+                    at: epoch + Duration::from_millis(90),
+                },
                 span(2, 200, Phase::WorkerTask, epoch, 90, 150),
                 attribute(
                     Context {
@@ -1157,6 +1284,11 @@ mod tests {
             vec![
                 end(1, epoch),
                 span(1, 100, Phase::Write, epoch, 90, 500),
+                Record::EventStarted {
+                    id: EventId(2),
+                    origin: crate::event_trace::Origin::Worker,
+                    at: epoch,
+                },
                 span(2, 200, Phase::WorkerTask, epoch, 0, 50),
                 Record::Milestone {
                     id: EventId(1),

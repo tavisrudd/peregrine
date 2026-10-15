@@ -125,14 +125,22 @@ impl FrameInput {
 
     /// Command identity, rather than raw keys or timers, owns repeat sequences.
     pub(super) fn admit_command(&mut self, command: ViewCommand) -> bool {
-        Self::admit_command_to(&mut self.last_admitted_command, command)
+        Self::admit_command_to(
+            &mut self.last_admitted_command,
+            &mut self.interaction_timing,
+            command,
+        )
     }
 
     /// Split field borrowing keeps an overlay's owner borrowed during admission.
     pub(super) fn admit_command_to(
         previous: &mut Option<ViewCommand>,
+        timing: &mut interaction_timing::Tracker,
         command: ViewCommand,
     ) -> bool {
+        if super::interaction_context::is_statistics_command(command.identity()) {
+            timing.exclude_statistics_command();
+        }
         let repeated = *previous == Some(command);
         *previous = Some(command);
         repeated
@@ -304,6 +312,11 @@ impl FrameInput {
     pub(super) fn timer(&mut self, due: Instant, reason: &'static str) {
         self.cursor_publication.independent();
         self.interaction_timing.timer(due, reason);
+    }
+
+    pub(super) fn animation(&mut self, due: Instant, reason: &'static str) {
+        self.cursor_publication.independent();
+        self.interaction_timing.animation(due, reason);
     }
 
     /// Deferred intent may be a named operation without a physical input event.
@@ -1993,31 +2006,43 @@ impl FrameRuntime {
         navigation: &mut Navigation,
         frontend: Option<&frontend::Service>,
         mode_updates_allowed: bool,
-    ) -> Option<(Instant, &'static str)> {
+    ) -> Option<(Instant, &'static str, crate::event_trace::EventClass)> {
+        use crate::event_trace::EventClass::{Animation, Interaction};
         [
-            (navigation.landing_deadline(), "landing-pulse"),
-            (self.display.initial_resource.deadline(), "initial-resource"),
+            (navigation.landing_deadline(), "landing-pulse", Animation),
+            (
+                self.display.initial_resource.deadline(),
+                "initial-resource",
+                Interaction,
+            ),
             (
                 frontend.and_then(frontend::Service::readiness_deadline),
                 "socket-readiness",
+                Interaction,
             ),
             (
                 self.echo.pulse.as_ref().map(LinkPulse::next_deadline),
                 "echo-pulse",
+                Animation,
             ),
-            (navigation.header().due(), "header-hold"),
+            (navigation.header().due(), "header-hold", Animation),
             (
                 mode_updates_allowed
                     .then(|| navigation.mode_update_due())
                     .flatten(),
                 "mode-update",
+                Interaction,
             ),
-            (self.input.overlay.due(), "overlay-deadline"),
-            (self.point_information.due(), "point-information"),
+            (self.input.overlay.due(), "overlay-deadline", Animation),
+            (
+                self.point_information.due(),
+                "point-information",
+                Interaction,
+            ),
         ]
         .into_iter()
-        .filter_map(|(at, reason)| at.map(|at| (at, reason)))
-        .min_by_key(|(at, _)| *at)
+        .filter_map(|(at, reason, class)| at.map(|at| (at, reason, class)))
+        .min_by_key(|(at, _, _)| *at)
     }
 
     #[cfg(test)]
@@ -2769,7 +2794,11 @@ mod tests {
             session
                 .frame
                 .readiness_deadline(&mut session.navigation, None, false),
-            Some((due, "initial-resource"))
+            Some((
+                due,
+                "initial-resource",
+                crate::event_trace::EventClass::Interaction
+            ))
         );
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
@@ -2777,7 +2806,11 @@ mod tests {
                     session
                         .frame
                         .readiness_deadline(&mut session.navigation, None, false),
-                    Some((due, "initial-resource"))
+                    Some((
+                        due,
+                        "initial-resource",
+                        crate::event_trace::EventClass::Interaction
+                    ))
                 );
             }
         });

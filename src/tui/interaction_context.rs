@@ -2,6 +2,34 @@
 use super::keymap::{Command, CommandName};
 use crate::event_trace::{self as trace, Context, Record};
 
+/// Match the user-visible local command prefix in the exact core namespace.
+/// Classification happens at admission, before bounded trace metadata can evict.
+pub(super) fn is_statistics_command(name: CommandName) -> bool {
+    is_statistics_name(
+        name.namespace.segments(),
+        name.mode.map(|mode| mode.stem()),
+        name.short,
+    )
+}
+
+/// The same predicate accepts retained static identity components without formatting.
+pub(super) fn is_statistics_name(namespace: &[&str], mode: Option<&str>, name: &str) -> bool {
+    if namespace != ["core"] {
+        return false;
+    }
+    let mut local = mode
+        .into_iter()
+        .flat_map(str::bytes)
+        .chain(mode.map(|_| b'-'))
+        .chain(name.bytes());
+    for expected in b"interaction-stats" {
+        if local.next() != Some(*expected) {
+            return false;
+        }
+    }
+    matches!(local.next(), None | Some(b'-'))
+}
+
 /// Keep the admitted/replayed command on its existing causal context. Names
 /// remain separate static components; qualified-name formatting is cold work.
 pub(super) fn command(command: Command, owner: &std::path::Path) {
@@ -68,6 +96,19 @@ pub(super) fn destination(context: Option<Context>, path: &std::path::Path) {
     }
 }
 
+/// Semantic selection before loading is evidence of intent, not adoption.
+pub(super) fn requested_destination(path: &std::path::Path) {
+    if trace::enabled() {
+        if let Some(context) = trace::current() {
+            trace::emit(resource_record(
+                context.event_id,
+                trace::ResourceRole::RequestedDestination,
+                path,
+            ));
+        }
+    }
+}
+
 fn command_record(context: Context, name: CommandName) -> Record {
     Record::Command {
         context,
@@ -81,6 +122,44 @@ fn command_record(context: Context, name: CommandName) -> Record {
 mod tests {
     use super::*;
     use crate::command_name::Namespace;
+
+    #[test]
+    fn statistics_exclusion_matches_only_the_exact_core_command_prefix() {
+        for short in [
+            "interaction-stats",
+            "interaction-stats-dump",
+            "interaction-stats-refresh-or-recenter",
+            "interaction-stats-mode",
+        ] {
+            assert!(is_statistics_command(CommandName {
+                namespace: Namespace::CORE,
+                mode: None,
+                short
+            }));
+            assert!(!is_statistics_command(CommandName {
+                namespace: Namespace::new(&["extension"]),
+                mode: None,
+                short
+            }));
+            assert!(!is_statistics_command(CommandName {
+                namespace: Namespace::new(&["core", "extension"]),
+                mode: None,
+                short
+            }));
+        }
+        for short in [
+            "inspect-action",
+            "interaction-statsx",
+            "my-interaction-stats",
+            "interaction-stat",
+        ] {
+            assert!(!is_statistics_command(CommandName {
+                namespace: Namespace::CORE,
+                mode: None,
+                short
+            }));
+        }
+    }
 
     #[test]
     fn resource_capture_is_bounded_allocation_free_and_keeps_the_target_suffix() {

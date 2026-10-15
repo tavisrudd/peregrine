@@ -355,6 +355,10 @@ or I/O is added to capture. Byte decoding and presentation stay on the collector
 worker, including escaped non-UTF-8 fragments. Synchronous buffer installation
 and guarded directory completion use the shared admission paths. A continuation
 without an honest initiating context does not acquire an inferred destination.
+The shared visit boundary records a requested destination before lookup or
+loading under the actual initiating event. Generated-buffer creation records
+the same intent. This role remains distinct from validated adoption and can
+survive a failed or cancelled load.
 Coalesced input followers can carry command identity without a resource record.
 These snapshots have no timestamp and do not define phase intervals.
 

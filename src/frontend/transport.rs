@@ -142,6 +142,7 @@ impl QueuedControl {
     fn finish(&self, outcome: crate::event_trace::Outcome) {
         if let Some(context) = self.context {
             crate::event_trace::emit(crate::event_trace::Record::EventEnded {
+                class: crate::event_trace::EventClass::Interaction,
                 id: context.event_id,
                 origin: crate::event_trace::Origin::Socket,
                 outcome,

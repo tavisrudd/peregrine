@@ -2322,6 +2322,7 @@ impl Navigation {
         width: usize,
         height: usize,
     ) {
+        super::interaction_context::requested_destination(path);
         let mode = mode_for(path);
         let Some(generator) = mode.generator() else {
             return;
@@ -2419,6 +2420,7 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> Visit {
+        super::interaction_context::requested_destination(&saved.path);
         let key = (saved.path.clone(), saved.revision.clone());
         let to_mark = route == Return::MarkRing;
         if self.shows(&key) {

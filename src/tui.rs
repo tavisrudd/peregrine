@@ -4501,18 +4501,18 @@ fn run_core_loop(
             || runtime.navigation.app.expire_link_flash(now),
             |view| view.expire_link_flash(now),
         ) {
-            runtime.frame.input.timer(now, "link-pulse-expired");
+            runtime.frame.input.animation(now, "link-pulse-expired");
             runtime.frame.display.redraw = true;
         }
         // These independent deadline events do not become additional user input.
         // Their observation begins when the UI notices the due transition.
         // A held header ends at its hold or with the fast scrolling.
         if runtime.navigation.header_mut().expire(now) {
-            runtime.frame.input.timer(now, "header-hold-expired");
+            runtime.frame.input.animation(now, "header-hold-expired");
             runtime.frame.display.redraw = true;
         }
         if runtime.frame.echo.expire_pulse(now) {
-            runtime.frame.input.timer(now, "echo-pulse-expired");
+            runtime.frame.input.animation(now, "echo-pulse-expired");
             runtime.frame.display.redraw = true;
         }
         if let Some(amount) = runtime
@@ -4545,7 +4545,7 @@ fn run_core_loop(
             match confirmation.tick(now) {
                 Tick::Unchanged => {}
                 Tick::Changed => {
-                    runtime.frame.input.timer(now, "confirmation-tick");
+                    runtime.frame.input.animation(now, "confirmation-tick");
                     runtime.frame.display.redraw = true;
                 }
                 Tick::Expired => {
@@ -4576,7 +4576,7 @@ fn run_core_loop(
         if let Some(notice) = &runtime.frame.echo.mtime_notice {
             let phase = notice.phase(Instant::now());
             if phase != runtime.frame.echo.last_mtime_phase {
-                runtime.frame.input.timer(now, "mtime-notice-fade");
+                runtime.frame.input.animation(now, "mtime-notice-fade");
                 runtime.frame.echo.last_mtime_phase = phase;
                 if notice.expired(Instant::now()) {
                     runtime.frame.echo.mtime_notice = None;
@@ -4587,7 +4587,7 @@ fn run_core_loop(
         if let Some(notice) = &runtime.frame.echo.position_notice {
             let phase = notice.phase(Instant::now());
             if phase != runtime.frame.echo.last_position_phase {
-                runtime.frame.input.timer(now, "position-notice-fade");
+                runtime.frame.input.animation(now, "position-notice-fade");
                 runtime.frame.echo.last_position_phase = phase;
                 if notice.expired(Instant::now()) {
                     runtime.frame.echo.position_notice = None;
@@ -5175,12 +5175,22 @@ fn run_core_loop(
             // before a header hold or pulse deadline can put the loop to sleep.
             let companion_waiting = runtime.navigation.source_view.is_none()
                 && runtime.navigation.app.link_preview_waiting();
-            if let Some((due, reason)) = pulse_due.filter(|_| !companion_waiting) {
+            if let Some((due, reason, class)) = pulse_due.filter(|_| !companion_waiting) {
                 if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
                     // Run the ordinary result collection on each animation
                     // deadline. Its waits are disabled for this already-paced
                     // frame, so one pending job cannot delay the others.
-                    runtime.frame.input.timer(due, reason);
+                    match class {
+                        crate::event_trace::EventClass::Interaction => {
+                            runtime.frame.input.timer(due, reason)
+                        }
+                        crate::event_trace::EventClass::Animation => {
+                            runtime.frame.input.animation(due, reason)
+                        }
+                        crate::event_trace::EventClass::Diagnostic => {
+                            unreachable!("readiness deadlines are not diagnostic commands")
+                        }
+                    }
                     deadline_frame = true;
                 }
             }
@@ -6175,6 +6185,7 @@ fn run_core_loop(
                             {
                                 frame_state::FrameInput::admit_command_to(
                                     &mut runtime.frame.input.last_admitted_command,
+                                    &mut runtime.frame.input.interaction_timing,
                                     command,
                                 );
                                 interaction_context::command(

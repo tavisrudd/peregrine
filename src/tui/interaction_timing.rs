@@ -26,6 +26,7 @@ struct Observation {
     task_done: bool,
     render_ready: bool,
     started_recorded: bool,
+    class: trace::EventClass,
 }
 
 pub(super) struct Tracker {
@@ -82,8 +83,18 @@ impl Tracker {
     }
 
     fn insert(&mut self, stamp: &Stamp, group: usize, prestarted: bool) -> bool {
+        self.insert_class(stamp, group, prestarted, trace::EventClass::Interaction)
+    }
+
+    fn insert_class(
+        &mut self,
+        stamp: &Stamp,
+        group: usize,
+        prestarted: bool,
+        class: trace::EventClass,
+    ) -> bool {
         if self.observed.len() == CAPACITY {
-            for record in overflow_records(stamp, prestarted, Instant::now())
+            for record in overflow_records_class(stamp, prestarted, Instant::now(), class)
                 .into_iter()
                 .flatten()
             {
@@ -104,6 +115,7 @@ impl Tracker {
                 task_done: false,
                 render_ready: false,
                 started_recorded: prestarted,
+                class,
             },
         );
         true
@@ -160,6 +172,15 @@ impl Tracker {
                 .map(|id| id.0))
             .or(self.pending[0])
             .map(|id| Context::root(EventId(id)))
+    }
+
+    /// Terminal classification survives command metadata eviction and reordering.
+    pub(super) fn exclude_statistics_command(&mut self) {
+        if let Some(context) = self.current_context() {
+            if let Some(observation) = self.observed.get_mut(&context.event_id.0) {
+                observation.class = trace::EventClass::Diagnostic;
+            }
+        }
     }
 
     /// Retain the explicit cause of an accepted controller command across its
@@ -220,6 +241,17 @@ impl Tracker {
     }
 
     pub(super) fn external(&mut self, id: EventId, kind: Kind, at: Instant, prestarted: bool) {
+        self.external_class(id, kind, at, prestarted, trace::EventClass::Interaction);
+    }
+
+    fn external_class(
+        &mut self,
+        id: EventId,
+        kind: Kind,
+        at: Instant,
+        prestarted: bool,
+        class: trace::EventClass,
+    ) {
         if self.observed.contains_key(&id.0) {
             return;
         }
@@ -228,8 +260,13 @@ impl Tracker {
             started: at,
             kind,
         };
-        let group = group(kind);
-        if self.insert(&stamp, group, prestarted) {
+        // Cosmetic deadlines cannot supersede a functional timer's result.
+        let group = if class == trace::EventClass::Animation {
+            7
+        } else {
+            group(kind)
+        };
+        if self.insert_class(&stamp, group, prestarted, class) {
             self.ensure_start(id.0);
             self.replace_pending(group, id.0, Instant::now());
         }
@@ -272,8 +309,16 @@ impl Tracker {
     }
 
     pub(super) fn timer(&mut self, due: Instant, reason: &'static str) {
+        self.timer_class(due, reason, trace::EventClass::Interaction);
+    }
+
+    pub(super) fn animation(&mut self, due: Instant, reason: &'static str) {
+        self.timer_class(due, reason, trace::EventClass::Animation);
+    }
+
+    fn timer_class(&mut self, due: Instant, reason: &'static str, class: trace::EventClass) {
         let id = trace::new_event_id();
-        self.external(id, Kind::Timer, due, false);
+        self.external_class(id, Kind::Timer, due, false, class);
         trace::emit(Record::Attribute {
             context: Context::root(id),
             key: "ov.timer.reason",
@@ -573,6 +618,7 @@ impl Tracker {
             }
             trace::emit(final_phase);
             trace::emit(Record::EventEnded {
+                class: value.class,
                 id: EventId(id),
                 origin: origin(value.kind),
                 outcome: outcome_record(outcome),
@@ -581,19 +627,30 @@ impl Tracker {
                 first_response: value.first_response,
             });
             #[cfg(test)]
-            self.statistics.record_with_feedback(
-                value.kind,
-                outcome,
-                now.saturating_duration_since(value.started),
-                value
-                    .first_response
-                    .map(|at| at.saturating_duration_since(value.started)),
-            );
+            if value.class == trace::EventClass::Interaction {
+                self.statistics.record_with_feedback(
+                    value.kind,
+                    outcome,
+                    now.saturating_duration_since(value.started),
+                    value
+                        .first_response
+                        .map(|at| at.saturating_duration_since(value.started)),
+                );
+            }
         }
     }
 }
 
 fn overflow_records(stamp: &Stamp, prestarted: bool, now: Instant) -> [Option<Record>; 2] {
+    overflow_records_class(stamp, prestarted, now, trace::EventClass::Interaction)
+}
+
+fn overflow_records_class(
+    stamp: &Stamp,
+    prestarted: bool,
+    now: Instant,
+    class: trace::EventClass,
+) -> [Option<Record>; 2] {
     [
         (!prestarted).then_some(Record::EventStarted {
             id: EventId(stamp.id),
@@ -601,6 +658,7 @@ fn overflow_records(stamp: &Stamp, prestarted: bool, now: Instant) -> [Option<Re
             at: stamp.started,
         }),
         Some(Record::EventEnded {
+            class,
             id: EventId(stamp.id),
             origin: origin(stamp.kind),
             outcome: trace::Outcome::Dropped,
@@ -684,6 +742,52 @@ mod lifecycle_tests {
                 kind: Kind::Key,
             }),
         )
+    }
+
+    #[test]
+    fn diagnostic_admission_excludes_only_its_own_lifecycle_without_allocating() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        tracker.enter(key(trace::new_event_id().0, now), now);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            tracker.exclude_statistics_command();
+            tracker.feedback(now, true);
+            tracker.complete(now, true);
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 0);
+        tracker.enter(key(trace::new_event_id().0, now), now);
+        tracker.feedback(now, true);
+        tracker.complete(now, true);
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 1);
+    }
+
+    #[test]
+    fn animations_preserve_user_and_functional_timer_results_without_allocating() {
+        let mut tracker = Tracker::default();
+        let start = Instant::now();
+        tracker.enter(key(trace::new_event_id().0, start), start);
+        tracker.settle(start);
+        tracker.timer(start, "functional-timeout");
+        let timer = tracker.pending[3];
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            tracker.animation(start, "landing-pulse");
+            assert!(tracker.pending[0].is_some());
+            assert_eq!(tracker.pending[3], timer);
+            tracker.feedback(start, true);
+            tracker.complete(start, true);
+            // Cosmetic cleanup cannot extend or replace either completed sample.
+            for _ in 0..100 {
+                tracker.animation(start, "link-pulse-expired");
+                tracker.feedback(start, true);
+                tracker.complete(start, true);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 1);
+        assert_eq!(tracker.statistics.count(Kind::Timer, Outcome::Presented), 1);
+        assert_eq!(tracker.statistics.count(Kind::Timer, Outcome::Coalesced), 0);
+        assert_eq!(trace::RECORD_BYTES, 96);
     }
 
     #[test]

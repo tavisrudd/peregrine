@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C583
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: replace verbose interaction-stats prose with asg-style distribution charts, retain timeline, and break aggregates down by event type and command; reference ../sessions/src/daemon/status.rs
 :CREATED_BY: gpt-6.1-sol-medium
@@ -20,6 +20,14 @@
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 - Card state WAITING → STARTED [2026-10-15 Thu 10:51]
   Note: Preview feedback: timeline floor and percentile contrast.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → WAITING [2026-10-15 Thu 12:21]
+  Note: Combined precommit preview deployed for user testing; remaining chart inspection validation is on C585 and editor handoff work is C591.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state WAITING → DONE [2026-10-15 Thu 13:44]
+  Note: ad064696 and fb29b1c3 plus verified population/resource completion; desktop/phone charts and attribution checked.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -47,8 +55,7 @@ breakdowns by interaction event type and named command. The reference is
 
 Allowed paths: interaction statistics aggregation/report formatting, worker
 snapshot correlation, chart faces/projection, focused observers and regressions,
-shared frame pacing, CLI/configuration and observers, and relevant user/context
-documentation. Keep interaction admission, span
+and relevant user/context documentation. Keep interaction admission, span
 capture and background aggregation allocation-free as before.
 
 Gate: match the reference layout of titles, compact summary rows, logarithmic
@@ -58,13 +65,18 @@ command distributions with explicit unknown attribution when evidence is absent.
 Use the same sample population for summary, quantiles and charts. Explanations
 belong in a short caption or a separate detail heading. Verify actual colored
 cells and opened desktop/phone screenshots, relevant checks and a report
-preparation cost comparison. Build on [[file:../C582/index.org][the source and directory responsiveness work]];
-keep unrelated pending work outside this batch.
+preparation cost comparison. Build on the committed source/search performance work while preserving
+unrelated changes.
 
-* TODO Distribution charts
+* DONE Distribution charts
 :PROPERTIES:
 :ID: org:01a1408b-dc84-713b-9d41-dce634569e42
 :ADDED: [2026-10-15 Thu 10:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 13:44] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Study the reference distribution renderer and reproduce its layout through the
@@ -89,37 +101,67 @@ section without hiding rare slow commands behind a frequency ranking. Phone
 summaries use command IDs with full names under Details. Grouping and formatting
 stay on the existing statistics worker; they add no formatting to input capture.
 
-The first chart batch includes the compact overview, 45 µs timeline floor,
-percentile background bands, neutral distribution bars, and the =g i= / =C-l=
-command bindings. Numeric table values use the complete 32-stop theme-backed
-latency palette: green below 8 ms and an orange-to-red range from 8 to 33 ms.
-Exact durations choose faces before display rounding; units retain independent
-grey faces. The palette adds no hot-path formatting or per-frame allocation.
+The deployed uncommitted preview includes the compact overview, 45 µs timeline
+floor, stronger percentile backgrounds, grey distribution bars and table, and
+=g i= / =C-l= command bindings. Workspace
+tests, strict Clippy and formatting pass. Actual prepared rows retain alignment
+at 54, 100 and 200 columns; cached chart drawing allocates nothing. Opened
+private-terminal screenshots confirm unboxed plots, full-width axes and colored
+markers. The installed package passes snapshot refresh, directory return, chart
+cell colors, explicit dumps and ring-accounting checks at all three widths.
+One combined observer run missed its wide-screen heading-jump predicate; an
+isolated repeat passed. That intermittent search observation remains with
+[[file:../C582/index.org][the ongoing search validation]], rather than proving every burst ordering.
 
-The retained chart implementation has desktop, phone and wide prepared-row and
-real-terminal validation. The isolated completed-palette candidate passes full workspace tests, strict
-Clippy and formatting. Desktop and phone terminal checks of the same chart
-layout and complete palette retain the expected grey bars, units and numeric
-colors. Existing
-report-cost comparisons found no material increase under identical movement
-inputs; they do not establish a latency p99 improvement or validate every burst
-ordering.
+A six-order comparison with a control null uses identical 64-movement inputs,
+unpaced local terminals at 100 and 54 columns, and the previous and new preview
+packages built with Rust 1.98.1. Completed statistics-command medians are
+5.43/5.53 ms, compared with 5.79/5.88 ms in the previous preview. These small
+cohorts show no material report-cost increase; they do not establish an
+interaction p99 improvement. Changed report bytes are intentional. This is
+end-to-end report preparation evidence, without hardware-counter attribution.
+The user has authorized committing the reviewed batches after preview feedback.
 
 Slow-event details retain independent resource snapshots for the owner path at
-named dispatch and for validated destinations. Directory-opening jobs retain
-their initiating event through the existing worker owner. Bounded path suffixes
-are copied without allocation or I/O; missing evidence remains unavailable.
-Resource evidence is separate from atomic command names.
+named dispatch and for validated destinations. Shared navigation installation
+covers buffer changes; a directory-opening job retains its initiating context
+through the existing worker owner. Paths are copied without allocation or I/O,
+with a marked 64-byte suffix for long names. Missing trace records remain
+unavailable, and the report does not infer an old command's target from the live
+window. The snapshots are event evidence, separately from atomic command names.
+The resource-context extension passes combined checks. Terminal checks found
+that a narrow-screen asynchronous next-buffer request can retain the owner but
+lose the original event’s destination. Shared requested-destination evidence now records intent separately from
+validated adoption on the original event; absent evidence stays explicit.
 
-Automatic frame pacing and exclusions for autonomous animations and statistics
-commands form a separate shared-policy batch. Inspectable chart actions are a separate follow-up and are absent from this
-first chart batch. The retained report keeps its existing frame-rate API here.
+The table palette uses lighter microsecond units than millisecond units. Good
+durations follow a bright-to-dark green ramp below 8 ms. An orange-to-dark-red
+ramp covers 8–33 ms, with dark red retained above 33 ms. Thresholds use exact recorded
+durations before display rounding. Animation ticks, including link-pulse
+timers, are excluded from the interaction population through typed terminal
+classification. Clickable chart outliers use the existing preview
+contract under [[file:../C585/index.org][the chart inspection card]].
+
+Animation side effects and the =core/interaction-stats= command family do not
+enter interaction counts, latency charts or slowest-phase rankings. Typed
+terminal classification preserves this rule when command metadata is missing;
+retained raw traces still identify the excluded lifecycles. The initiating
+user action and functional timer retain their own measured completion, without
+waiting for a cosmetic fade. Diagnostic dump writes inherit trace suppression
+so their completion does not return as an Unknown worker interaction.
+
+The requested frame policy uses =--fps auto|30|60|120=. Automatic policy is
+unrestricted on desktop and 60 FPS at phone width, and follows terminal resize.
+Explicit CLI or saved rates override the default, and cycling selects a fixed
+rate. This replaces the previous no-wait flag; phone automatic runs are now
+paced and cannot be compared directly with former unpaced phone cohorts.
 
 
-The frame-policy batch replaces --no-fps-wait with --fps auto|30|60|120.
-Automatic policy is unrestricted above phone width and 60 FPS at 60 columns
-or fewer. Whole-terminal resize re-evaluates auto; explicit CLI/configuration
-rates and the cycle command select fixed rates. The CLI and live observers use
-the same policy vocabulary. Former unpaced phone measurements do not describe
-automatic phone pacing. Standalone workspace tests, strict Clippy and formatting pass. Animation and diagnostic filtering remain the
-next reporting-policy batch.
+The chart and frame-policy batches are committed as ad064696 and fb29b1c3.
+The final population/resource batch passes standalone workspace tests, strict
+Clippy and formatting. Resource acceptance checks cover ordinary and asynchronous
+buffer changes, directory adoption and truncated path evidence at desktop and
+phone widths. Reporting observers verify that animation/diagnostic event IDs do
+not appear in retained interaction summaries. The diagnostic raw trace preserves
+those classifications. These checks complete this card; clickable inspection
+and asynchronous editor launch retain their own card gates.

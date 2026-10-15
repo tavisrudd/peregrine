@@ -110,7 +110,18 @@ invocation captures a snapshot, consecutive invocations use the shared recenter
 cycle, and another admitted command restarts the sequence. During refresh the
 existing bounded typeahead retains input until snapshot adoption; the ordinary
 pending-open interrupt cancels immediately. Internal snapshot completion does
-not count as another command. Ordinary recording cannot refresh that
+not count as another command. Autonomous visual deadlines carry an explicit
+=EventClass::Animation= on their terminal trace record. They use a separate
+bounded cohort so they cannot supersede functional timers; the collector omits
+them from the shared interaction population. Their raw records remain available
+in explicit dumps. Initiating user interactions still complete at their normal
+ready result flush, including immediate visual feedback, without waiting for a
+fade. Longest-phase ranking requires retained interaction classification, so
+orphan timer spans cannot reintroduce animation rows. Named-command admission
+also marks the exact =core/interaction-stats= and =core/interaction-stats-*= prefix
+as =Diagnostic= before collector ingestion. Terminal classification survives
+command-record loss and reordering; raw trace export retains the classification
+and command while all statistics share the filtered population. Ordinary recording cannot refresh that
 buffer or create a rendering feedback loop.
 
 =OrgBlock::StyledLiteral= supplies generic unframed typed rows for aligned

@@ -1724,7 +1724,10 @@ The aggregate table and distribution appear first, followed by the timeline.
 Press `C-l` to capture again or rebuild the chart for a changed window width.
 Consecutive `C-l` presses then center the current line, place it at the top,
 and place it at the bottom. Any other command makes the next `C-l` refresh again.
-Cancelled, coalesced, unchanged and dropped events
+Autonomous animation ticks and fades, and commands named `core/interaction-stats`
+or `core/interaction-stats-*`, are excluded from all interaction statistics. The interaction that triggers
+an animation keeps its normal response latency; functional timer events remain
+included. Cancelled, coalesced, unchanged and dropped events
 remain separate from presented results; telemetry loss is separate from dropped
 input.
 
@@ -1755,10 +1758,13 @@ presented results exceed its 50 ms ceiling. Customize the `stats-*` faces to cha
 At the bottom, **Slowest interaction spans** shows the longest retained phase
 and worker spans, followed by details for slow recent interactions. It includes
 command or task names, timer reasons, event IDs, phase timing and milestones.
-Resource evidence shows the owner path at dispatch and validated destinations
+Resource evidence shows the owner path at dispatch, requested buffer destinations,
+and validated adopted destinations
 when their initiating context is available. These are separate event snapshots,
 not an atomic part of the command name. Long paths retain a marked 64-byte
 suffix and their original length; absent evidence stays unavailable.
+Requested destinations describe intent even when loading fails or is cancelled;
+they do not imply that the buffer was displayed.
 Coalesced burst followers can retain a command name without a resource snapshot.
 Resource evidence has no timestamp and does not imply a timed phase.
 Detailed ranking uses events with retained bounds and phase evidence; a summary
