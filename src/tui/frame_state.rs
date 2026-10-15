@@ -1661,6 +1661,7 @@ impl SessionRuntime {
         let panel = self.navigation.window().frame_layout();
         let display = &mut self.frame.display;
         display.surface = surface;
+        display.frame_rate = display.frame_rate.resized(surface.width);
         let selected = self.frame.selection.selected();
         let requested = self.frame.selection.layout_with_panel(
             surface,

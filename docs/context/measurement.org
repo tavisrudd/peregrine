@@ -50,6 +50,11 @@ SSH delivery. First visible response is retained separately and remains absent
 from the default completed-result charts. Task completion and render-state
 readiness are separate milestones. Independent origins, no-change, cancellation,
 coalescing and transport loss must not be pooled as successful fast renders.
+Observers that launch =--fps auto= use unrestricted desktop pacing and 60 FPS
+at phone width. Retained measurements made with the former unpaced diagnostic
+at phone width are a different cadence; compare those cohorts explicitly rather
+than treating automatic policy as universally unpaced.
+
 The explicit frozen snapshot and dump are background collector work; the hot
 path appends fixed records and flushes only at event/render boundaries.
 
@@ -201,7 +206,7 @@ outside the warm compositing claim.
   Directory links currently exercise FindFile, pending C576. Generated controller
   links and physical display or SSH delivery are outside this local cohort.
 - =scripts/interaction_burst_check.py=: response-independent Down bursts on an
-  actual file, with FPS waiting disabled. Defaults are ten bursts of one hundred
+  actual file, with automatic policy (unrestricted desktop, 60 FPS at phone width). Defaults are ten bursts of one hundred
   keys at four-millisecond intervals, at desktop and phone widths. Select
   =--expand-org= to open headings and bodies with =f 0= before the watermark.
   A separate sender process avoids coupling admission to pyte's GIL or frame

@@ -46,7 +46,7 @@ class MarkerViewer(Viewer):
     """Retain every transaction while reusing the core event-loop PTY fixture."""
 
     def __init__(self, binary: Path, path: Path, width: int, root: Path,
-                 no_fps_wait: bool = False):
+                 fps: str | None = None):
         self.fragmented = pyte.Screen(width, 30)
         self.fragment_stream = pyte.ByteStream(self.fragmented)
         self.raw = bytearray()
@@ -59,7 +59,7 @@ class MarkerViewer(Viewer):
         self.clock = time.perf_counter()
         faces = root / "faces.toml"
         faces.write_text("[faces]\nhl-line = { bg = '#262626' }\n")
-        arguments = [path, "--no-fps-wait"] if no_fps_wait else [path]
+        arguments = [path, "--fps", fps] if fps else [path]
         super().__init__(binary, arguments, width, root, extra_env={"OV_FACES": str(faces)})
 
     def _terminal_data(self, data: bytes) -> None:
@@ -186,16 +186,16 @@ def fixture(root: Path, suffix: str, long_lines: bool = False) -> Path:
 
 
 def check(binary: Path, root: Path, suffix: str, width: int, frame_rate: int | None,
-          no_fps_wait: bool = False, long_lines: bool = False,
+          fps: str | None = None, long_lines: bool = False,
           truncate: bool = False) -> dict:
     path = fixture(root, suffix, long_lines)
-    with MarkerViewer(binary, path, width, root, no_fps_wait) as viewer:
+    with MarkerViewer(binary, path, width, root, fps) as viewer:
         viewer.wait_text("Row00")
         if truncate:
             viewer.execute("core/toggle-line-wrap")
             viewer.pump(0.3)
         if frame_rate is not None:
-            for rate in ((60, 120, 30) if width <= 60 else (120, 30, 60)):
+            for rate in (30, 60, 120):
                 viewer.execute("core/cycle-frame-rate")
                 viewer.wait_text(f"Frame rate: {rate} fps")
                 if rate == frame_rate:
@@ -240,7 +240,7 @@ def check(binary: Path, root: Path, suffix: str, width: int, frame_rate: int | N
 
 
 def run(binary: Path, root: Path, widths: list[int], modes: list[str],
-        frame_rate: int | None, no_fps_wait: bool = False,
+        frame_rate: int | None, fps: str | None = None,
         long_lines: bool = False, truncate: bool = False) -> None:
     results = {}
     for suffix in modes:
@@ -248,7 +248,7 @@ def run(binary: Path, root: Path, widths: list[int], modes: list[str],
             case = root / f"{suffix}-{width}"
             case.mkdir()
             results[f"{suffix}-{width}"] = check(
-                binary, case, suffix, width, frame_rate, no_fps_wait, long_lines, truncate)
+                binary, case, suffix, width, frame_rate, fps, long_lines, truncate)
     (root / "summary.json").write_text(json.dumps(results, indent=2) + "\n")
     assert all(not result["bad_completed"] and not result["bad_delivery_frames"]
                for result in results.values()), "visible cursor/marker desynchronization; see frames.json"
@@ -267,8 +267,8 @@ def main() -> None:
     pacing = parser.add_mutually_exclusive_group()
     pacing.add_argument("--frame-rate", type=int, choices=(30, 60, 120),
                         help="cycle the live frame rate before checking movement")
-    pacing.add_argument("--no-fps-wait", action="store_true",
-                        help="pass the diagnostic override to the viewer")
+    pacing.add_argument("--fps", choices=("auto", "30", "60", "120"),
+                        help="pass the frame-rate policy to the viewer (auto: desktop unrestricted, phone 60)")
     parser.add_argument("--evidence-dir", type=Path,
                         help="retain raw bytes and per-key transactions in this new directory")
     args = parser.parse_args()
@@ -282,13 +282,13 @@ def main() -> None:
     if args.evidence_dir is not None:
         args.evidence_dir.mkdir(parents=True)
         run(args.binary.resolve(), args.evidence_dir, widths, modes, args.frame_rate,
-            args.no_fps_wait, args.long_lines, args.truncate)
+            args.fps, args.long_lines, args.truncate)
     else:
         scratch = Path.home() / ".cache/org-view/scratch"
         scratch.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="cursor-marker-", dir=scratch) as name:
             run(args.binary.resolve(), Path(name), widths, modes, args.frame_rate,
-                args.no_fps_wait, args.long_lines, args.truncate)
+                args.fps, args.long_lines, args.truncate)
 
 
 if __name__ == "__main__":

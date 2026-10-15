@@ -40,7 +40,7 @@ impl Default for Telemetry {
 #[derive(Debug, PartialEq)]
 pub(super) struct Config {
     /// The frame-wide startup publication rate.
-    pub(super) frame_rate: Option<super::frame_rate::FrameRate>,
+    pub(super) frame_rate: Option<super::frame_rate::FpsPolicy>,
     /// The directory the disk log writes to, when the log is on.
     pub(super) log_dir: Option<PathBuf>,
     /// A content window's minimum width in columns (`windows.min-width`).
@@ -194,13 +194,16 @@ fn parse_display(display: &toml::Table, config: &mut Config) {
         }
         if let Some(rate) = value
             .as_integer()
-            .and_then(super::frame_rate::FrameRate::from_fps)
+            .and_then(super::frame_rate::FpsPolicy::from_fps)
+            .or_else(|| {
+                (value.as_str() == Some("auto")).then_some(super::frame_rate::FpsPolicy::Auto)
+            })
         {
             config.frame_rate = Some(rate);
         } else {
             config
                 .problems
-                .push("display.frame-rate: expected 30, 60 or 120".to_owned());
+                .push("display.frame-rate: expected auto, 30, 60 or 120".to_owned());
         }
     }
 }
@@ -312,19 +315,22 @@ mod tests {
     }
 
     #[test]
-    fn display_frame_rate_accepts_only_supported_integers() {
-        use super::super::frame_rate::FrameRate;
+    fn display_frame_rate_accepts_auto_or_supported_integers() {
+        use super::super::frame_rate::FpsPolicy;
         let config = parse("", None);
         assert_eq!(config.frame_rate, None);
         assert!(config.problems.is_empty());
+        assert_eq!(
+            parse("[display]\nframe-rate='auto'", None).frame_rate,
+            Some(FpsPolicy::Auto)
+        );
         for rate in [30, 60, 120] {
             let config = parse(&format!("[display]\nframe-rate={rate}"), None);
-            assert_eq!(config.frame_rate, FrameRate::from_fps(rate));
+            assert_eq!(config.frame_rate, FpsPolicy::from_fps(rate));
             assert!(config.problems.is_empty());
         }
         for value in [
-            "0", "1", "5", "10", "15", "240", "241", "-1", "60.0", "true", "'60'", "'auto'",
-            "'fast'", "[]",
+            "0", "1", "5", "10", "15", "240", "241", "-1", "60.0", "true", "'60'", "'fast'", "[]",
         ] {
             let config = parse(&format!("[display]\nframe-rate={value}"), None);
             assert_eq!(config.frame_rate, None);

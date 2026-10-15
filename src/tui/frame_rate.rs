@@ -1,17 +1,61 @@
 //! Frame-owned publication timing. Previews borrow resolved intervals.
 use std::{fmt, time::Duration};
 
+/// Startup policy shared by configuration and every interactive CLI route.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum FpsPolicy {
+    #[default]
+    Auto,
+    Fps30,
+    Fps60,
+    Fps120,
+}
+
+impl std::str::FromStr for FpsPolicy {
+    type Err = &'static str;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "auto" => Ok(Self::Auto),
+            "30" => Ok(Self::Fps30),
+            "60" => Ok(Self::Fps60),
+            "120" => Ok(Self::Fps120),
+            _ => Err("expected auto, 30, 60 or 120"),
+        }
+    }
+}
+
+impl FpsPolicy {
+    pub(super) fn from_fps(value: i64) -> Option<Self> {
+        match value {
+            30 => Some(Self::Fps30),
+            60 => Some(Self::Fps60),
+            120 => Some(Self::Fps120),
+            _ => None,
+        }
+    }
+    fn resolve(self, columns: usize) -> FrameRate {
+        match self {
+            Self::Auto if columns <= 60 => FrameRate::AutoPhone,
+            Self::Auto => FrameRate::AutoDesktop,
+            Self::Fps30 => FrameRate::Fps30,
+            Self::Fps60 => FrameRate::Fps60,
+            Self::Fps120 => FrameRate::Fps120,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum FrameRate {
     Fps30,
-    #[default]
     Fps60,
     Fps120,
-    /// Explicit CLI diagnostic override; configuration never produces this.
-    Unpaced,
+    #[default]
+    AutoDesktop,
+    AutoPhone,
 }
 
 impl FrameRate {
+    #[cfg(test)]
     pub(super) fn from_fps(rate: i64) -> Option<Self> {
         match rate {
             30 => Some(Self::Fps30),
@@ -21,17 +65,21 @@ impl FrameRate {
         }
     }
 
-    /// Resolve the startup default once from the whole terminal, never a pane.
-    /// Explicit configuration and later interactive choices retain precedence.
-    pub(super) fn startup(configured: Option<Self>, columns: usize, no_fps_wait: bool) -> Self {
-        if no_fps_wait {
-            return Self::Unpaced;
+    /// An explicit CLI policy, including auto, overrides configuration.
+    pub(super) fn startup(
+        configured: Option<FpsPolicy>,
+        columns: usize,
+        cli: Option<FpsPolicy>,
+    ) -> Self {
+        cli.or(configured).unwrap_or_default().resolve(columns)
+    }
+
+    /// Automatic policy follows the whole terminal; explicit selections persist.
+    pub(super) fn resized(self, columns: usize) -> Self {
+        match self {
+            Self::AutoDesktop | Self::AutoPhone => FpsPolicy::Auto.resolve(columns),
+            _ => self,
         }
-        configured.unwrap_or(if columns <= 60 {
-            Self::Fps30
-        } else {
-            Self::Fps60
-        })
     }
 
     pub(super) fn cycle(self) -> Self {
@@ -39,21 +87,21 @@ impl FrameRate {
             Self::Fps30 => Self::Fps60,
             Self::Fps60 => Self::Fps120,
             Self::Fps120 => Self::Fps30,
-            Self::Unpaced => Self::Fps30,
+            Self::AutoDesktop | Self::AutoPhone => Self::Fps30,
         }
     }
 
     fn fps(self) -> u64 {
         match self {
             Self::Fps30 => 30,
-            Self::Fps60 => 60,
+            Self::Fps60 | Self::AutoPhone => 60,
             Self::Fps120 => 120,
-            Self::Unpaced => 0,
+            Self::AutoDesktop => 0,
         }
     }
 
     pub(super) fn interval(self) -> Duration {
-        if self == Self::Unpaced {
+        if self == Self::AutoDesktop {
             return Duration::ZERO;
         }
         Duration::from_nanos(1_000_000_000u64.div_ceil(self.fps()))
@@ -63,7 +111,8 @@ impl FrameRate {
 impl fmt::Display for FrameRate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unpaced => f.write_str("unlimited (no FPS wait)"),
+            Self::AutoDesktop => f.write_str("auto (unrestricted)"),
+            Self::AutoPhone => f.write_str("auto (60 fps)"),
             _ => write!(f, "{} fps", self.fps()),
         }
     }
@@ -74,7 +123,7 @@ mod tests {
     use super::*;
     #[test]
     fn cycle_and_validation() {
-        assert_eq!(FrameRate::default(), FrameRate::Fps60);
+        assert_eq!(FrameRate::default(), FrameRate::AutoDesktop);
         let mut rate = FrameRate::Fps30;
         for expected in [60, 120, 30] {
             rate = rate.cycle();
@@ -85,32 +134,50 @@ mod tests {
         }
     }
     #[test]
-    fn startup_uses_phone_default_unless_configured() {
+    fn auto_resolves_desktop_and_phone_and_tracks_terminal_resize() {
         for width in [0, 1, 54, 60] {
-            assert_eq!(FrameRate::startup(None, width, false), FrameRate::Fps30);
+            let rate = FrameRate::startup(None, width, None);
+            assert_eq!(rate, FrameRate::AutoPhone);
+            assert_eq!(rate.interval(), FrameRate::Fps60.interval());
+            assert_eq!(rate.resized(100), FrameRate::AutoDesktop);
         }
         for width in [61, 100, 157] {
-            assert_eq!(FrameRate::startup(None, width, false), FrameRate::Fps60);
-        }
-        for width in [54, 100] {
-            for rate in [FrameRate::Fps30, FrameRate::Fps60, FrameRate::Fps120] {
-                assert_eq!(FrameRate::startup(Some(rate), width, false), rate);
-            }
+            let rate = FrameRate::startup(None, width, None);
+            assert_eq!(rate, FrameRate::AutoDesktop);
+            assert_eq!(rate.interval(), Duration::ZERO);
+            assert_eq!(rate.resized(54), FrameRate::AutoPhone);
         }
     }
 
     #[test]
-    fn explicit_no_wait_overrides_startup_defaults_and_cycle_restores_pacing() {
+    fn cli_overrides_configuration_and_explicit_rates_survive_resize() {
         for width in [54, 100] {
-            for configured in [None, Some(FrameRate::Fps30), Some(FrameRate::Fps120)] {
-                let rate = FrameRate::startup(configured, width, true);
-                assert_eq!(rate, FrameRate::Unpaced);
-                assert_eq!(rate.interval(), Duration::ZERO);
-                assert_eq!(rate.to_string(), "unlimited (no FPS wait)");
-                assert_eq!(rate.cycle(), FrameRate::Fps30);
+            for policy in [
+                FpsPolicy::Auto,
+                FpsPolicy::Fps30,
+                FpsPolicy::Fps60,
+                FpsPolicy::Fps120,
+            ] {
+                assert_eq!(
+                    FrameRate::startup(Some(FpsPolicy::Fps120), width, Some(policy)),
+                    policy.resolve(width)
+                );
+                assert_eq!(
+                    FrameRate::startup(Some(policy), width, None),
+                    policy.resolve(width)
+                );
             }
         }
-        assert!(FrameRate::from_fps(0).is_none());
+        for policy in [FpsPolicy::Fps30, FpsPolicy::Fps60, FpsPolicy::Fps120] {
+            let rate = policy.resolve(100);
+            assert_eq!(rate.resized(54), rate);
+        }
+        assert_eq!(FrameRate::AutoDesktop.cycle(), FrameRate::Fps30);
+        assert_eq!(FrameRate::AutoPhone.cycle(), FrameRate::Fps30);
+        assert_eq!(FrameRate::AutoDesktop.cycle().resized(54), FrameRate::Fps30);
+        for invalid in ["0", "unrestricted", "fast", "240", "AUTO"] {
+            assert!(invalid.parse::<FpsPolicy>().is_err());
+        }
     }
 
     #[test]

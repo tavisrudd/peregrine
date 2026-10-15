@@ -20,8 +20,10 @@ cursor/marker agreement in completed frames and at every delivered byte prefix.
 Run it with =--binary PATH=; =--width= and =--mode= narrow a failing case. Real
 terminal inspection remains necessary to assess visible cursor flicker.
 The fixture crosses viewport edges and asserts at most one changed movement
-transaction per key, including the cursor. =--no-fps-wait= disables pacing;
-=--frame-rate 30= checks the phone cadence. =--long-lines= adds actual wrapped
+transaction per key, including the cursor. =--fps auto= uses the viewer's
+automatic policy: unrestricted desktop and 60 FPS at phone width; =--fps 30=
+checks explicit pacing. Old unpaced phone cohorts are not directly comparable
+to this automatic policy. =--long-lines= adds actual wrapped
 continuations, and =--mode rs --long-lines --truncate= checks unwrapped source.
 
 =scripts/cursor_input_fairness_check.py= exercises sustained downward movement

@@ -50,7 +50,7 @@ def fixture(root: Path) -> Path:
 def check(binary: Path, source: Path | None, root: Path, width: int) -> dict:
     source = source or fixture(root)
     with CountingViewer(binary, [], width, root,
-                        arguments=[str(source), "--no-fps-wait"]) as viewer:
+                        arguments=[str(source), "--fps", "auto"]) as viewer:
         viewer.wait_for(lambda _: viewer.frames > 0, "initial source frame")
         viewer.pump(0.4, 100)
         start_frames = viewer.frames
@@ -66,7 +66,7 @@ def check(binary: Path, source: Path | None, root: Path, width: int) -> dict:
         # unkeyed deferred replay. The named command is an observable receipt.
         viewer.send(b"\x07")
         viewer.execute("core/cycle-frame-rate")
-        # Cycling the diagnostic unpaced override starts at 30 FPS.
+        # Cycling automatic policy selects explicit 30 FPS.
         viewer.wait_text("Frame rate: 30 fps", timeout=3.0)
         movement_frames = viewer.frames - start_frames
         assert movement_frames <= keys * 4 + 100, (

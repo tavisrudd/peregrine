@@ -80,6 +80,7 @@ mod fill_column;
 mod frame_echo;
 mod frame_present;
 mod frame_rate;
+pub(crate) use frame_rate::FpsPolicy;
 mod frame_state;
 mod line_layout;
 mod line_wrap;

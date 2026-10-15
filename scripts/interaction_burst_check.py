@@ -228,7 +228,7 @@ def run(args, width):
     state, files, chunks, operations = root / "state", set(), [], []
     source_hash = hashlib.sha256(args.source.read_bytes()).hexdigest()
     with BurstViewer(args.binary, [args.source], width, root,
-                     arguments=["--no-fps-wait", str(args.source)],
+                     arguments=["--fps", "auto", str(args.source)],
                      cwd=args.root, extra_env={"XDG_STATE_HOME": str(state)}) as view:
         def dump():
             view.execute("interaction-stats-dump")
@@ -347,7 +347,7 @@ def run(args, width):
               "harness_sha256": HARNESS_SHA256, "width": width, "expand_org": args.expand_org,
               "keys_per_burst": args.keys, "bursts": args.bursts, "requested_interval_ms": args.interval_ms,
               "raw_receiver": view.raw_status(),
-              "no_fps_wait": True, "operations": operations, "chunks": chunks,
+              "fps_policy": "auto", "operations": operations, "chunks": chunks,
               "outcomes": dict(sum((Counter(chunk["outcomes"]) for chunk in chunks), Counter())),
               "completed_visible_ms": percentiles([sample["completed_result_us"] / 1000 for chunk in chunks
                   for sample in chunk["key_samples"] if sample["completed_result_us"] is not None]),

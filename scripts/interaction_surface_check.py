@@ -102,7 +102,7 @@ def run(args, group: str, suffix: str, width: int, path: Path) -> dict:
     if group == "isearch":
         assert path.read_text().casefold().count(query.casefold()) >= 2, "fixture needs at least two repeatable query matches"
     with LinkViewer(args.binary, [], width, root,
-                    arguments=["--no-fps-wait", str(path)], cwd=path.parent,
+                    arguments=["--fps", "auto", str(path)], cwd=path.parent,
                     extra_env={"XDG_STATE_HOME": str(state)}) as view:
         view.wait_for(lambda text: path.name in text and not view.screen.cursor.hidden and
                       any(row.strip() for row in view.rows()[1:-2]) and "Loading source" not in text,

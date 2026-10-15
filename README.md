@@ -1691,29 +1691,28 @@ also shows moves that window to the buffer the killing window shows next.
 
 ### Frame rate
 
-`M-x cycle-frame-rate` cycles the current frame through 30, 60 and 120 FPS,
-then back to 30. The startup default is 30 FPS at phone width (60 columns or
-fewer), and 60 FPS otherwise. The echo area shows the selected rate.
-The command has no default key binding and does not change saved configuration.
+The default `auto` policy is unrestricted on desktop terminals and 60 FPS at
+phone width (60 columns or fewer). Automatic pacing follows terminal width
+changes. Rendering remains demand driven; worker readiness and intentional timer
+deadlines still apply. No terminal backpressure detection is assumed.
 
-Set the startup rate in `config.toml`:
+Use `ov --fps auto|30|60|120 FILE` to override the startup policy for one session.
+The same option works with directory startup and `ov pick`. An explicit CLI
+policy, including `auto`, overrides saved configuration:
 
 ```toml
 [display]
-frame-rate = 60
+frame-rate = "auto"
 ```
 
-The accepted rates are 30, 60 and 120. An explicit startup value overrides the
-width default. The selected rate applies to the entire frame, including menus
-and previews; splitting or resizing does not replace the selected rate. It limits sustained updates;
-drawing remains demand driven, and the first input after a pause responds
-immediately. The 8 ms work budget is independent of this setting.
+Configuration accepts `"auto"` or the integers 30, 60 and 120. Explicit rates
+apply to the entire frame, including menus and previews, and survive splitting
+and resizing. They limit sustained updates; the first input after a pause
+responds immediately. The 8 ms work budget is independent of this setting.
 
-For latency diagnostics, `ov --no-fps-wait FILE` disables FPS waiting for the
-session. It also works with directory startup and `ov pick --no-fps-wait`.
-Rendering remains demand driven; worker readiness and intentional timer deadlines
-still apply. The flag overrides the configured startup rate without saving a
-setting. `M-x cycle-frame-rate` restores 30 FPS, then cycles normally.
+`M-x cycle-frame-rate` selects 30 FPS from automatic policy, then cycles through
+60, 120 and 30 FPS. This makes the current frame's rate explicit and leaves saved
+configuration unchanged. The echo area shows the selected rate.
 
 ### Interaction statistics
 

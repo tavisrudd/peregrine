@@ -252,7 +252,7 @@ fn same_direction_scroll_burst_matches_sequential_document_movement() {
 #[test]
 fn first_input_after_a_pause_skips_frame_pacing() {
     let now = Instant::now();
-    let interval = crate::tui::frame_rate::FrameRate::default().interval();
+    let interval = crate::tui::frame_rate::FrameRate::Fps60.interval();
     let mut pace = crate::tui::InputPace::default();
     assert!(pace.input(now, interval));
     assert!(pace.input(now + interval, interval));

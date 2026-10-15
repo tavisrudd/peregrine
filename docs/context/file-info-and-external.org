@@ -338,7 +338,9 @@ any pane mutation. Delivery uses one tmux command queue; concurrent target
 changes after validation are not locked against unrelated clients. These
 operations run outside the viewer and do not change its event loop or workers.
 
-The interactive =--no-fps-wait= diagnostic passes explicit startup state through
-document, source, directory, frontend and standalone picker adapters. It changes
-no saved configuration and reads no event-path environment variable. Ordinary
-frame-rate choices remain 30, 60 and 120; the cycle command reenables 30 FPS.
+The interactive =--fps auto|30|60|120= option passes typed startup policy through
+document, source, directory, frontend and standalone picker adapters. Explicit
+CLI policy overrides configuration without changing it or reading event-path
+environment state. Automatic policy is unrestricted on desktop and 60 FPS at
+phone width; explicit rates survive resize. The cycle command selects 30 FPS
+from automatic policy.

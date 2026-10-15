@@ -47,7 +47,8 @@ breakdowns by interaction event type and named command. The reference is
 
 Allowed paths: interaction statistics aggregation/report formatting, worker
 snapshot correlation, chart faces/projection, focused observers and regressions,
-and relevant user/context documentation. Keep interaction admission, span
+shared frame pacing, CLI/configuration and observers, and relevant user/context
+documentation. Keep interaction admission, span
 capture and background aggregation allocation-free as before.
 
 Gate: match the reference layout of titles, compact summary rows, logarithmic
@@ -113,3 +114,12 @@ Resource evidence is separate from atomic command names.
 Automatic frame pacing and exclusions for autonomous animations and statistics
 commands form a separate shared-policy batch. Inspectable chart actions are a separate follow-up and are absent from this
 first chart batch. The retained report keeps its existing frame-rate API here.
+
+
+The frame-policy batch replaces --no-fps-wait with --fps auto|30|60|120.
+Automatic policy is unrestricted above phone width and 60 FPS at 60 columns
+or fewer. Whole-terminal resize re-evaluates auto; explicit CLI/configuration
+rates and the cycle command select fixed rates. The CLI and live observers use
+the same policy vocabulary. Former unpaced phone measurements do not describe
+automatic phone pacing. Standalone workspace tests, strict Clippy and formatting pass. Animation and diagnostic filtering remain the
+next reporting-policy batch.

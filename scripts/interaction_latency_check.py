@@ -260,7 +260,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
         drain_until(view, time.monotonic() + .02)
         reports.append(report)
         return report
-    with TimingViewer(args.binary, [source], width, root, arguments=["--no-fps-wait", str(source)],
+    with TimingViewer(args.binary, [source], width, root, arguments=["--fps", "auto", str(source)],
                 cwd=corpus, extra_env={"XDG_STATE_HOME": str(state)}) as view:
         view.wait_for(lambda text: view.frames > 0 and source.name in text
                       and any(row.strip() for row in view.rows()[1:-2])
@@ -388,7 +388,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
               "fixture_manifest": args.fixture_manifest,
               "source_sha256": source_hash,
               "source_sha256_after": hashlib.sha256(source.read_bytes()).hexdigest(),
-              "no_fps_wait": True, "pace_ms": args.pace_ms, "dump_every": args.dump_every,
+              "fps_policy": "auto", "pace_ms": args.pace_ms, "dump_every": args.dump_every,
               "initial_directory": initial_directory,
               "trace_selection": {"accepted_commands": sorted(accepted),
                   "excluded_protocol": "Predeclared: startup, M-x dump, xd prefix, C-g return, and directory setup query are not measured command roots.",

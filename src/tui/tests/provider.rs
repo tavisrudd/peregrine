@@ -68,7 +68,7 @@ fn mode_provider_idle_harness() {
         crate::tui::DocumentStartup {
             duplicate: None,
             extra_files: &[],
-            no_fps_wait: false,
+            fps: None,
         },
     )
     .unwrap();

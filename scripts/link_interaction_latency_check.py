@@ -182,7 +182,7 @@ def run(args, width: int, suffix: str, paths: dict[str, Path]) -> dict:
     reports = root / "reports"
     reports.mkdir(exist_ok=True)
     with LinkViewer(args.binary, [], width, root,
-                      arguments=["--no-fps-wait", str(paths[f"host.{suffix}"])],
+                      arguments=["--fps", "auto", str(paths[f"host.{suffix}"])],
                       cwd=paths["host.org"].parent,
                       extra_env={"XDG_STATE_HOME": str(state)}) as view:
         view.wait_text("ORIGIN_BODY", timeout=10)
