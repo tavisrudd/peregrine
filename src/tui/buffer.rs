@@ -614,6 +614,267 @@ impl PlainBuilder {
     }
 }
 
+/// Reusable line measurement storage. It retains no source authority or rows.
+#[derive(Default)]
+pub(super) struct LiteralMeasureScratch {
+    text: String,
+    plain: PlainBuilder,
+    glyphs: Vec<LiteralGlyph>,
+    opportunities: Vec<super::line_layout::BreakOpportunity>,
+}
+impl LiteralMeasureScratch {
+    fn reset(&mut self, bytes: usize) {
+        self.text.clear();
+        self.text.reserve(bytes);
+        self.plain.plain.clear();
+        self.plain.plain.reserve(bytes);
+        self.plain.column = 0;
+        self.plain.previous = ' ';
+        self.plain.last_start = 0;
+        self.plain.last_width = 0;
+        self.glyphs.clear();
+        self.opportunities.clear();
+    }
+}
+
+fn measure_literal<'a, const CHECKED: bool, const MAPPED: bool, const HIDDEN: bool>(
+    styled: &str,
+    source: Option<LiteralSource<'a>>,
+    scratch: &mut LiteralMeasureScratch,
+    positions: &mut Vec<crate::render::provenance::Run>,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<Option<LiteralEvidence<'a>>, String> {
+    scratch.reset(styled.len());
+    let LiteralMeasureScratch {
+        text,
+        plain,
+        glyphs,
+        opportunities,
+    } = scratch;
+    let mut evidence = source
+        .map(|source| LiteralEvidence::new(source, check))
+        .transpose()?;
+    let mut canvas_bytes = 0;
+    let mut chars = styled
+        .trim_end_matches(['\r', '\n'])
+        .char_indices()
+        .peekable();
+    let mut pending = 0;
+    let mut checkpoint = 0;
+    if CHECKED {
+        check()?;
+    }
+    while let Some((at, ch)) = chars.next() {
+        if CHECKED && at >= checkpoint {
+            check()?;
+            checkpoint = at.saturating_add(8192);
+        }
+        if ch == '\x1b' {
+            let mut end = at + 1;
+            for (index, code) in chars.by_ref() {
+                if CHECKED && index >= checkpoint {
+                    check()?;
+                    checkpoint = index.saturating_add(8192);
+                }
+                end = index + code.len_utf8();
+                if code.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+            if styled[at..end].starts_with("\x1b[") && styled[at..end].ends_with('m') {
+                text.push_str(&styled[at..end]);
+            }
+            continue;
+        }
+        if ch == '\t' {
+            let (span, column) = plain.push_tab();
+            let canvas = canvas_bytes..canvas_bytes + 1;
+            canvas_bytes += 1;
+            for byte in span.clone() {
+                text.push(' ');
+                glyphs.push(LiteralGlyph {
+                    bytes: pending..text.len(),
+                    plain: byte..byte + 1,
+                    canvas: canvas.clone(),
+                    characters: 1,
+                    column: column + byte - span.start,
+                    width: 1,
+                });
+                pending = text.len();
+            }
+            if MAPPED {
+                evidence
+                    .as_mut()
+                    .expect("mapped source evidence")
+                    .record::<HIDDEN>(ch, span, true, positions, check)?;
+            }
+            continue;
+        }
+        if ch.is_control() {
+            if MAPPED {
+                evidence.as_mut().expect("mapped source evidence").valid = false;
+            }
+            continue;
+        }
+        text.push(ch);
+        let (span, column, joined) = plain.push_char(ch).expect("visible character");
+        let canvas_start = canvas_bytes;
+        canvas_bytes += ch.len_utf8();
+        if MAPPED {
+            evidence
+                .as_mut()
+                .expect("mapped source evidence")
+                .record::<HIDDEN>(ch, span.clone(), false, positions, check)?;
+        }
+        if joined {
+            if let Some(last) = glyphs.last_mut() {
+                last.bytes.end = text.len();
+                last.plain.end = span.end;
+                last.canvas.end = canvas_bytes;
+                last.characters += 1;
+                let new_width = crate::render::visible_width(&text[last.bytes.clone()]);
+                last.width = new_width;
+                pending = text.len();
+                continue;
+            }
+        }
+        let size = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+        glyphs.push(LiteralGlyph {
+            bytes: pending..text.len(),
+            plain: span,
+            canvas: canvas_start..canvas_bytes,
+            characters: 1,
+            column,
+            width: size,
+        });
+        pending = text.len();
+    }
+    if let Some(last) = glyphs.last_mut() {
+        last.bytes.end = text.len();
+    }
+    if HIDDEN {
+        if let Some(evidence) = evidence.as_mut() {
+            evidence.skip_hidden(plain.plain.len(), positions, check)?;
+        }
+    }
+    if evidence
+        .as_ref()
+        .is_none_or(|evidence| !evidence.complete())
+    {
+        positions.clear();
+    }
+    let mut seen_word = false;
+    opportunities.reserve(glyphs.len());
+    for (index, glyph) in glyphs.iter().enumerate() {
+        if CHECKED && index % 4096 == 0 {
+            check()?;
+        }
+        let whitespace = plain.plain[glyph.plain.clone()]
+            .chars()
+            .all(char::is_whitespace);
+        let word_end = whitespace && seen_word;
+        seen_word |= !whitespace;
+        opportunities.push(super::line_layout::BreakOpportunity {
+            word_end,
+            byte_end: glyph.plain.end,
+        });
+    }
+    Ok(evidence)
+}
+
+struct LiteralBreak {
+    first: usize,
+    end: usize,
+    indent: usize,
+    oversized: bool,
+}
+
+/// The one measured break policy for literal rows.
+struct LiteralBreaks<'a> {
+    glyphs: &'a [LiteralGlyph],
+    plain: &'a str,
+    opportunities: &'a [super::line_layout::BreakOpportunity],
+    width: usize,
+    columns: usize,
+    continuation_indent: usize,
+    first: usize,
+    wrapper: &'a dyn super::line_layout::LineWrapper,
+}
+impl<'a> LiteralBreaks<'a> {
+    fn new(
+        glyphs: &'a [LiteralGlyph],
+        plain: &'a str,
+        opportunities: &'a [super::line_layout::BreakOpportunity],
+        width: usize,
+        columns: usize,
+        options: super::line_layout::WrapOptions,
+        wrapper: &'a dyn super::line_layout::LineWrapper,
+    ) -> Self {
+        let leading = plain.chars().take_while(|ch| *ch == ' ').count();
+        Self {
+            glyphs,
+            plain,
+            opportunities,
+            width,
+            columns,
+            continuation_indent: options.continuation_indent(leading, width),
+            first: 0,
+            wrapper,
+        }
+    }
+    fn next<const CHECKED: bool>(
+        &mut self,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<Option<LiteralBreak>, String> {
+        let first = self.first;
+        if first >= self.glyphs.len() {
+            return Ok(None);
+        }
+        if CHECKED {
+            check()?;
+        }
+        let start_column = self.glyphs[first].column;
+        let indent = if first == 0 {
+            0
+        } else {
+            self.continuation_indent
+        };
+        let available = self.width.saturating_sub(indent);
+        let continued = self.columns - start_column > available;
+        let limit = if continued {
+            available.saturating_sub(1)
+        } else {
+            available
+        }
+        .max(1);
+        let mut end = first;
+        while end < self.glyphs.len()
+            && self.glyphs[end].column + self.glyphs[end].width - start_column <= limit
+        {
+            if CHECKED && end.is_multiple_of(4096) {
+                check()?;
+            }
+            end += 1;
+        }
+        let oversized = end == first;
+        if oversized {
+            end += 1;
+        } else if continued {
+            end = self
+                .wrapper
+                .break_at(self.plain, self.opportunities, first, end)
+                .clamp(first + 1, end);
+        }
+        self.first = end;
+        Ok(Some(LiteralBreak {
+            first,
+            end,
+            indent,
+            oversized,
+        }))
+    }
+}
+
 impl LiteralLine {
     /// Plain displayed text shared by wrapped and clipped literal producers.
     /// It applies the same ANSI, tab, control and Unicode-width rules as the
@@ -1120,140 +1381,22 @@ impl LiteralLine {
         retain_slicing: bool,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
-        let mut text = String::with_capacity(styled.len());
-        let mut plain = PlainBuilder::with_capacity(styled.len());
+        let mut scratch = LiteralMeasureScratch::default();
         let mut positions = Vec::new();
-        let mut evidence = source
-            .map(|source| LiteralEvidence::new(source, check))
-            .transpose()?;
-        let mut glyphs: Vec<LiteralGlyph> = Vec::new();
-        let mut canvas_bytes = 0;
-        let mut chars = styled
-            .trim_end_matches(['\r', '\n'])
-            .char_indices()
-            .peekable();
-        let mut pending = 0;
-        let mut checkpoint = 0;
-        if CHECKED {
-            check()?;
-        }
-        while let Some((at, ch)) = chars.next() {
-            if CHECKED && at >= checkpoint {
-                check()?;
-                checkpoint = at.saturating_add(8192);
-            }
-            if ch == '\x1b' {
-                let mut end = at + 1;
-                for (index, code) in chars.by_ref() {
-                    if CHECKED && index >= checkpoint {
-                        check()?;
-                        checkpoint = index.saturating_add(8192);
-                    }
-                    end = index + code.len_utf8();
-                    if code.is_ascii_alphabetic() {
-                        break;
-                    }
-                }
-                if styled[at..end].starts_with("\x1b[") && styled[at..end].ends_with('m') {
-                    text.push_str(&styled[at..end]);
-                }
-                continue;
-            }
-            if ch == '\t' {
-                let (span, column) = plain.push_tab();
-                let canvas = canvas_bytes..canvas_bytes + 1;
-                canvas_bytes += 1;
-                for byte in span.clone() {
-                    text.push(' ');
-                    glyphs.push(LiteralGlyph {
-                        bytes: pending..text.len(),
-                        plain: byte..byte + 1,
-                        canvas: canvas.clone(),
-                        characters: 1,
-                        column: column + byte - span.start,
-                        width: 1,
-                    });
-                    pending = text.len();
-                }
-                if MAPPED {
-                    evidence
-                        .as_mut()
-                        .expect("mapped source evidence")
-                        .record::<HIDDEN>(ch, span, true, &mut positions, check)?;
-                }
-                continue;
-            }
-            if ch.is_control() {
-                if MAPPED {
-                    evidence.as_mut().expect("mapped source evidence").valid = false;
-                }
-                continue;
-            }
-            text.push(ch);
-            let (span, column, joined) = plain.push_char(ch).expect("visible character");
-            let canvas_start = canvas_bytes;
-            canvas_bytes += ch.len_utf8();
-            if MAPPED {
-                evidence
-                    .as_mut()
-                    .expect("mapped source evidence")
-                    .record::<HIDDEN>(ch, span.clone(), false, &mut positions, check)?;
-            }
-            if joined {
-                if let Some(last) = glyphs.last_mut() {
-                    last.bytes.end = text.len();
-                    last.plain.end = span.end;
-                    last.canvas.end = canvas_bytes;
-                    last.characters += 1;
-                    let new_width = crate::render::visible_width(&text[last.bytes.clone()]);
-                    last.width = new_width;
-                    pending = text.len();
-                    continue;
-                }
-            }
-            let size = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-            glyphs.push(LiteralGlyph {
-                bytes: pending..text.len(),
-                plain: span,
-                canvas: canvas_start..canvas_bytes,
-                characters: 1,
-                column,
-                width: size,
-            });
-            pending = text.len();
-        }
-        if let Some(last) = glyphs.last_mut() {
-            last.bytes.end = text.len();
-        }
-        if HIDDEN {
-            if let Some(evidence) = evidence.as_mut() {
-                evidence.skip_hidden(plain.plain.len(), &mut positions, check)?;
-            }
-        }
-        if evidence
-            .as_ref()
-            .is_none_or(|evidence| !evidence.complete())
-        {
-            positions.clear();
-        }
-        let leading_indent = plain.plain.chars().take_while(|ch| *ch == ' ').count();
-        let continuation_indent = options.continuation_indent(leading_indent, width);
-        let mut seen_word = false;
-        let mut opportunities = Vec::with_capacity(glyphs.len());
-        for (index, glyph) in glyphs.iter().enumerate() {
-            if CHECKED && index % 4096 == 0 {
-                check()?;
-            }
-            let whitespace = plain.plain[glyph.plain.clone()]
-                .chars()
-                .all(char::is_whitespace);
-            let word_end = whitespace && seen_word;
-            seen_word |= !whitespace;
-            opportunities.push(super::line_layout::BreakOpportunity {
-                word_end,
-                byte_end: glyph.plain.end,
-            });
-        }
+        let evidence = measure_literal::<CHECKED, MAPPED, HIDDEN>(
+            styled,
+            source,
+            &mut scratch,
+            &mut positions,
+            check,
+        )?;
+        let LiteralMeasureScratch {
+            text,
+            plain,
+            glyphs,
+            opportunities,
+        } = scratch;
+        let columns = plain.column;
         let mut result = Self {
             rows: Vec::new(),
             plain: plain.plain,
@@ -1262,45 +1405,27 @@ impl LiteralLine {
         };
         let mut slice_states = Vec::new();
         let mut character = 0;
-        let mut first = 0;
         let mut state = super::canvas::SgrState::default();
-        while first < glyphs.len() {
-            if CHECKED {
-                check()?;
-            }
+        let mut breaks = LiteralBreaks::new(
+            &glyphs,
+            &result.plain,
+            &opportunities,
+            width,
+            columns,
+            options,
+            wrapper,
+        );
+        while let Some(LiteralBreak {
+            first,
+            end,
+            indent,
+            oversized,
+        }) = breaks.next::<CHECKED>(check)?
+        {
             if retain_slicing {
                 slice_states.push((first, state.prefix().to_owned()));
             }
             let start_column = glyphs[first].column;
-            let indent = if first == 0 { 0 } else { continuation_indent };
-            let available = width.saturating_sub(indent);
-            let remaining = plain.column - start_column;
-            let continued = remaining > available;
-            let limit = if continued {
-                available.saturating_sub(1)
-            } else {
-                available
-            }
-            .max(1);
-            let mut end = first;
-            while end < glyphs.len()
-                && glyphs[end].column + glyphs[end].width - start_column <= limit
-            {
-                if CHECKED && end % 4096 == 0 {
-                    check()?;
-                }
-                end += 1;
-            }
-            // A glyph wider than the body still consumes one source glyph.
-            let oversized = end == first;
-            if oversized {
-                end += 1;
-            } else if continued {
-                // Clamp a replacement strategy to a valid, progressing boundary.
-                end = wrapper
-                    .break_at(&result.plain, &opportunities, first, end)
-                    .clamp(first + 1, end);
-            }
             let bytes = glyphs[first].bytes.start..glyphs[end - 1].bytes.end;
             let mut row = String::with_capacity(state.prefix().len() + bytes.len() + 4);
             row.push_str(state.prefix());
@@ -1380,7 +1505,6 @@ impl LiteralLine {
                 ),
             });
             character = character_end;
-            first = end;
         }
         if result.rows.is_empty() {
             if evidence
