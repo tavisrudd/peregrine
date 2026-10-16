@@ -734,6 +734,22 @@ impl AuxiliaryPreview {
                 })
         })
     }
+    /// Only the current ready selection can contribute an inspection overlay.
+    pub(super) fn action_selection(
+        &self,
+    ) -> Option<&std::sync::Arc<super::prepared_action::Selection>> {
+        let shown = self.engine.auxiliary_shown()?;
+        if !self.engine.auxiliary_ready()
+            || !self
+                .engine
+                .selected
+                .as_ref()
+                .is_some_and(|selected| shown.target.same(selected))
+        {
+            return None;
+        }
+        shown.buffer.view().action_selection()
+    }
     pub(super) fn painted_owner(&self) -> Option<super::buffer_store::BufferId> {
         self.engine
             .painted

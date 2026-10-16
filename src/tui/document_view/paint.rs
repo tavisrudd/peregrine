@@ -100,6 +100,21 @@ impl App {
                 let hovered = self
                     .hovered_link
                     .filter(|_| self.viewport_preview.is_none());
+                // Resolve the overlay and its producer once. A temporary shared
+                // borrow survives mutable legacy syntax-cache access below.
+                let inspection = self
+                    .link_preview
+                    .as_ref()
+                    .and_then(|preview| preview.action_selection())
+                    .filter(|selection| {
+                        self.buffer
+                            .prepared_document()
+                            .actions()
+                            .provider
+                            .as_ref()
+                            .is_some_and(|provider| selection.matches(provider))
+                    })
+                    .cloned();
                 for screen_row in 0..viewport {
                     let row = content_top + screen_row;
                     if self.viewport_preview.is_none() && row >= self.content_range().1 {
@@ -220,6 +235,11 @@ impl App {
                     };
                     if let (Some(pulse), Some(columns)) = (pulse, pulse_columns) {
                         super::super::pulse::paint(canvas, y, pulse, now, under, Some(columns));
+                    }
+                    if self.viewport_preview.is_none() {
+                        if let Some(selection) = &inspection {
+                            selection.paint(self.view.row_actions(row), canvas, y);
+                        }
                     }
                     if let Some((_, start, end)) =
                         hovered.filter(|(hover_row, _, _)| *hover_row == row)

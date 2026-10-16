@@ -55,12 +55,18 @@ pub(super) trait PreviewPoint:
     ) -> Option<super::prepared_action::Action> {
         None
     }
+    fn action_selection(&self) -> Option<&std::sync::Arc<super::prepared_action::Selection>> {
+        None
+    }
     fn preview_point_supported(&self, _point: &VisualPoint) -> bool {
         true
     }
 }
 
 impl PreviewPoint for App {
+    fn action_selection(&self) -> Option<&std::sync::Arc<super::prepared_action::Selection>> {
+        self.action_selection.as_ref()
+    }
     fn clear_preview_hover(&mut self) -> bool {
         super::buffer::LinkHover::clear_link_hover(self)
     }

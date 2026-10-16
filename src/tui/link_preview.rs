@@ -79,6 +79,13 @@ struct CachedTarget {
     target: Target,
 }
 impl Companion {
+    pub(super) fn action_selection(
+        &self,
+    ) -> Option<&std::sync::Arc<super::prepared_action::Selection>> {
+        (self.explicit && self.visible)
+            .then(|| self.preview.action_selection())
+            .flatten()
+    }
     pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
         self.preview.set_source_layout(defaults);
     }

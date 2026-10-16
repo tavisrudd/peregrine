@@ -116,6 +116,7 @@ pub(super) struct App {
     /// the content range it scanned.
     pub(super) layout_matches: Option<((usize, usize), MatchedRows)>,
     pub(super) hovered_link: Option<(usize, usize, usize)>,
+    pub(super) action_selection: Option<std::sync::Arc<super::prepared_action::Selection>>,
     /// Last window-local pointer used to resolve a contents link hover.
     pub(super) hover_pointer: Option<MouseEvent>,
     pub(super) echo_message: Option<Echo>,
@@ -402,6 +403,7 @@ impl App {
             full_matches: None,
             layout_matches: None,
             hovered_link: None,
+            action_selection: None,
             hover_pointer: None,
             echo_message: None,
             header: HeaderLine::default(),

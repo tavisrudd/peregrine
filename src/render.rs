@@ -21,6 +21,16 @@ use table::table_layouts;
 use crate::document::{LiteralKind, LiteralSpan, LiteralView};
 use crate::folds::{Fold, Folds};
 use crate::latex;
+/// Displayed action geometry, prepared alongside appearance and reused by
+/// hover and linked selection without interpreting text during painting.
+#[derive(Clone, Copy)]
+pub(crate) struct RowAction {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) id: crate::document::actions::ActionId,
+    pub(crate) hover: bool,
+}
+
 use crate::mode::{KeywordFaces, MajorMode, RowFace};
 use crate::paths::display_path;
 use crate::tui::faces::{self, FaceId};
@@ -734,7 +744,7 @@ pub(crate) struct RenderOutput {
     index: RowIndex,
     row_face_spans: Vec<RowFace>,
     row_face_rows: Vec<std::ops::Range<usize>>,
-    row_action_spans: Vec<(usize, usize)>,
+    row_action_spans: Vec<RowAction>,
     row_action_rows: Vec<std::ops::Range<usize>>,
 }
 
@@ -2091,7 +2101,7 @@ impl RenderOutput {
         self.row_action_spans.clear();
         self.row_action_rows.clear();
         let actions = &document.actions().spans;
-        if !actions.iter().any(|action| action.hover)
+        if actions.is_empty()
             || !self
                 .map_revision
                 .as_ref()
@@ -2125,9 +2135,6 @@ impl RenderOutput {
                     .iter()
                     .take_while(|action| action.start < source_end)
                 {
-                    if !action.hover {
-                        continue;
-                    }
                     let start = from + action.start.max(source_start) - source_start;
                     let end = from + action.end.min(source_end) - source_start;
                     if start < end {
@@ -2137,7 +2144,12 @@ impl RenderOutput {
                         column_byte = end;
                         columns = right;
                         if left < right {
-                            self.row_action_spans.push((left, right));
+                            self.row_action_spans.push(RowAction {
+                                start: left,
+                                end: right,
+                                id: action.id,
+                                hover: action.hover,
+                            });
                         }
                     }
                 }
@@ -2148,13 +2160,16 @@ impl RenderOutput {
     }
 
     /// Cached terminal columns, not character or byte offsets.
+    pub(crate) fn row_actions(&self, row: usize) -> &[RowAction] {
+        self.row_action_rows
+            .get(row)
+            .map_or(&[], |range| &self.row_action_spans[range.clone()])
+    }
     pub(crate) fn action_hover_at(&self, row: usize, column: usize) -> Option<(usize, usize)> {
-        self.row_action_rows.get(row).and_then(|range| {
-            self.row_action_spans[range.clone()]
-                .iter()
-                .copied()
-                .find(|(start, end)| *start <= column && column < *end)
-        })
+        self.row_actions(row)
+            .iter()
+            .find(|action| action.hover && action.start <= column && column < action.end)
+            .map(|action| (action.start, action.end))
     }
 
     /// Cached appearance annotations for one row; painting does no parsing.

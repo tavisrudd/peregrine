@@ -26,6 +26,12 @@ Command availability uses this proof to distinguish survey navigation in a whole
 host document from expanded includes or generated content. Survey answer mutation
 adds local-file metadata requirements separately.
 
+Prepared action ranges cache terminal columns and opaque action IDs for each
+copied row run. Hover eligibility remains a separate flag; non-hover chart
+ranges participate in linked selection without gaining link hover styling.
+Hidden and replaced bytes cannot create action geometry. Hover and inspection
+reuse this single range cache after reflow.
+
 * Modules
 Prepared generated content may also retain immutable action facts. Ordered,
 disjoint UTF-8 ranges identify opaque =ActionId= values and an immutable

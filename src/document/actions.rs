@@ -20,6 +20,15 @@ pub(crate) struct SourceAction {
 /// inspection command; a producer cannot name an arbitrary callback to dispatch.
 pub(crate) trait ActionProvider: Send + Sync {
     fn prepare(&self, action: ActionId, permit: &WorkerPermit) -> Result<ActionDocument, String>;
+    /// Related producer actions for a frozen inspection, prepared off-thread.
+    /// Ordinary action producers have no linked selection.
+    fn related_actions(
+        &self,
+        _action: ActionId,
+        _permit: &WorkerPermit,
+    ) -> Result<Vec<ActionId>, String> {
+        Ok(Vec::new())
+    }
 }
 
 pub(crate) struct ActionDocument {

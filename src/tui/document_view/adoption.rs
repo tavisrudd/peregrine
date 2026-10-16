@@ -17,6 +17,15 @@ impl App {
             self.cursor_visibility = previous.cursor_visibility.clone();
             self.visual_point = previous.visual_point.clone();
         }
+        // Inspection metadata describes this exact prepared document, not its
+        // window geometry or theme. A replacement document must not inherit it.
+        if self
+            .buffer
+            .prepared_document()
+            .shares_prepared(previous.buffer.prepared_document())
+        {
+            self.action_selection = previous.action_selection.take();
+        }
         self.link_preview = previous.link_preview.take();
         self.configure_source_layout(previous.source_layout);
         self.link_preview_space = previous.link_preview_space;

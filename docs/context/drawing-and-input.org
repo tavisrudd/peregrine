@@ -142,6 +142,15 @@ again; mode replacement and refresh install the new prepared revision. Large
 viewport stand-ins do not retain these spans; a future large styled provider
 must extend that preview contract before using it.
 
+Linked inspection uses the existing cached producer action ranges. Preview
+preparation computes overlapping action IDs on its worker, using exact sample
+indices from the frozen statistics snapshot. The accepted detail buffer owns
+that immutable selection and its producer identity. Host painting borrows it
+through the shared preview capability, patches cached terminal columns and does
+no formatting, membership construction or allocation. An unrelated producer
+with equal numeric action IDs cannot inherit it. Closing the companion,
+replacing the snapshot or selecting another inspection revokes the old overlay.
+
 The timeline uses a logarithmic 45 µs–50 ms viewport. Values outside that
 range remain on its edge; retained samples, quantiles and exported timings keep
 their exact values. Distribution axes retain their independent lower bound.

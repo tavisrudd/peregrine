@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C602
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: selecting a datapoint or contributor group highlights the same events across interaction-stats charts; preview then cherry-pick with peek color fix to main.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a145fa-ac4d-7016-bb7a-ee08d6a293fd
+:ADDED: [2026-10-16 Fri 11:30]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-16 Fri 11:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C602 — Linked selection across interaction charts
+#+date: 2026-10-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a145fa-ac4d-7016-bb7a-ee078b6b075c
+:ADDED: [2026-10-16 Fri 11:30]
+:END:
+
+Linked selection across interaction charts
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a145fa-ac4d-7016-bb7a-ee06c69a7720
+:ADDED: [2026-10-16 Fri 11:30]
+:END:
+
+Allowed paths: shared prepared actions, render action-range caches, document
+painting, preview selection plumbing, interaction chart producers, tests and
+their context documentation. Selecting an exact event or contributor group
+highlights all overlapping chart cells in the same frozen snapshot. Clearing
+inspection clears the highlights. No input-path formatting or allocation and no
+chart-specific renderer; membership work runs on the preview worker.
+
+* DONE Linked selection across interaction charts
+:PROPERTIES:
+:ID: org:01a145fa-ac4d-7016-bb7a-ee0548e05e51
+:ADDED: [2026-10-16 Fri 11:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-16 Fri 12:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Reuse producer action identities and cached displayed action ranges. Prepare
+related-action membership on the worker with the detail pane; apply the result
+only to the matching immutable producer. Verify exact overlaps, nested event
+selection, snapshot isolation, zero-allocation warm painting and real terminal
+behavior at desktop and phone widths. Deploy a branch preview, then cherry-pick
+this fix and the independent pretty-output fix to main while preserving other
+uncommitted work.
+
+The shared preview worker prepares an exact related-action set for its frozen
+producer. The detail buffer owns that selection; the host reads it only for the
+current ready inspection and matching producer. Rendering reuses the existing
+cached copied action ranges, including non-hover chart cells. Event colors and
+grey histogram bars remain intact beneath the selection background. Closing,
+refreshing or replacing inspection revokes the old overlay.
+
+Workspace tests, formatting and clippy pass. Regressions cover cross-chart
+intersection, narrowing from a group to an individual event, unrelated snapshot
+identities, Unicode terminal columns and zero allocations in the actual overlay
+paint helper. Private-terminal checks confirm selecting a histogram group marks
+its corresponding timeline points, selecting one point narrows the marks, and
+clicking unannotated main content clears both details and highlights.
+
+Cold review found that auxiliary width/theme reflow replaces its App, which
+initially dropped the selection. Stage adoption now transfers it only when the
+prepared document is shared. The regression checks repeated width and theme
+stages and rejection on replacement; preserving the owner performs no copy or
+allocation. Phone-width terminal inspection also confirms linked group marks.
+
+The six-round interleaved release comparison against the committed startup
+behavior used three corpus layouts, desktop/phone widths and the source scroll
+harness. Decorated print output matched. Median instruction ratios ranged from
+0.9973 to 1.0066; warm source frame medians differed by at most 1 µs, with no
+warm frame above 8 ms. The existing cold phone-arrow parity mismatch remains on
+control and candidate; neither reported harness failures. This checks surrounding
+rendering paths, not an active-chart latency percentile. The overlay itself has
+a zero-allocation regression using the actual paint helper. Installed-release
+terminal checks confirm exact linked marks survive 100/54/100 reflow; clipped
+points remain selected and reappear when visible again.
+
+Frame replay found no Org/Markdown scrolling inconsistency at either width,
+and no desktop Rust inconsistency. Phone Rust produced the existing wrapped
+source/reference offset findings: control 330 findings over 360 frames,
+candidate 331 over 361, with identical initial offset signatures and 27% of
+rows absent from the reference. This remains an observer/coverage limitation;
+this change does not establish a clean phone-Rust frame gate. No chart-specific
+rendering path or new geometry authority was introduced.

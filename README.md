@@ -1837,7 +1837,9 @@ Click a timeline glyph or histogram bar, or press `RET` with point on it
 (`M-x inspect-action`), to inspect its frozen contributors in a lower preview.
 A single contributor opens its event details directly, without a redundant back
 link. Aggregates list exact retained events slowest first; click an event to
-inspect it and the back row to return.
+inspect it and the back row to return. Selection highlights every timeline cell
+and histogram bin containing any of those exact events. Choosing an individual
+event narrows the highlights; closing the details or refreshing clears them.
 Selectable detail rows use the link face and shared hover highlight; chart
 glyphs retain their event colors.
 The pane uses the existing preview modeline and wheel scrolling at desktop and

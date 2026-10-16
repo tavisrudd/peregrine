@@ -87,6 +87,13 @@ it never supplies the registry identity of a differently named loaded resource.
 Generated action labels therefore remain meaningful without weakening the
 navigation resource-identity assertion.
 
+Action providers may prepare related-action IDs with the inspection request.
+The resulting overlay belongs to the provisional detail buffer and is exposed
+only when that requested auxiliary selection is ready. It retains the immutable
+provider as its identity authority; the host applies it only to that provider's
+cached ranges. Membership work stays on the worker, and closing or replacing the
+inspection removes the overlay without modifying the host buffer.
+
 Generated action inspection uses the existing window-local link companion,
 not another preview owner. =core/inspect-action= selects immutable prepared
 facts and requests lower placement. The shared auxiliary engine owns worker

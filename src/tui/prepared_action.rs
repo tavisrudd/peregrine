@@ -26,6 +26,42 @@ impl Action {
         }
     }
 }
+/// Worker-prepared membership tied to its immutable producer. Window-local
+/// inspection lifetime owns this overlay; it never modifies buffer contents.
+pub(super) struct Selection {
+    provider: Arc<dyn ActionProvider>,
+    actions: Vec<ActionId>,
+}
+impl Selection {
+    pub(super) fn paint(
+        &self,
+        actions: &[crate::render::RowAction],
+        canvas: &mut super::canvas::CanvasRegion<'_>,
+        row: usize,
+    ) {
+        let patch = super::canvas::Patch::face(&super::faces::LINK_HOVER);
+        for action in actions {
+            if self
+                .actions
+                .binary_search_by_key(&action.id.0, |id| id.0)
+                .is_ok()
+            {
+                canvas.patch(row, action.start, action.end, patch);
+            }
+        }
+    }
+    pub(super) fn matches(&self, provider: &Arc<dyn ActionProvider>) -> bool {
+        Arc::ptr_eq(&self.provider, provider)
+    }
+    #[cfg(test)]
+    pub(super) fn contains(&self, provider: &Arc<dyn ActionProvider>, id: ActionId) -> bool {
+        self.matches(provider)
+            && self
+                .actions
+                .binary_search_by_key(&id.0, |action| action.0)
+                .is_ok()
+    }
+}
 struct Preparation(Action);
 impl TargetPreparation for Preparation {
     fn identity(&self) -> PreparationIdentity {
@@ -48,12 +84,21 @@ impl TargetPreparation for Preparation {
             content.projection.actions.provider = Some(self.0.provider.clone());
         }
         let document = crate::mode::inspection_document(content.projection)?;
-        let app = App::from_document(
+        let mut app = App::from_document(
             &document,
             std::path::Path::new(&content.label),
             request.width,
             request.height,
         );
+        let mut related = self.0.provider.related_actions(self.0.id, permit)?;
+        related.sort_unstable_by_key(|action| action.0);
+        related.dedup();
+        if !related.is_empty() {
+            app.action_selection = Some(Arc::new(Selection {
+                provider: self.0.provider.clone(),
+                actions: related,
+            }));
+        }
         permit.check()?;
         Ok(Buffer::Document(Box::new(DocumentBuffer::new(
             app, document,
@@ -153,6 +198,189 @@ mod tests {
             })
         }
     }
+    struct Linked;
+    impl ActionProvider for Linked {
+        fn prepare(&self, _: ActionId, _: &WorkerPermit) -> Result<ActionDocument, String> {
+            Ok(ActionDocument {
+                label: "*linked-detail*".into(),
+                projection: Projection::plain("Details".into()),
+            })
+        }
+        fn related_actions(&self, _: ActionId, _: &WorkerPermit) -> Result<Vec<ActionId>, String> {
+            Ok(vec![ActionId(0), ActionId(2)])
+        }
+    }
+    #[test]
+    fn ready_inspection_highlights_cached_unicode_action_ranges_and_close_clears_them() {
+        use crate::org_node::{OrgBlock, StyledLine};
+        for width in [54, 100] {
+            let provider: Arc<dyn ActionProvider> = Arc::new(Linked);
+            let mut projection = crate::org_node::write_blocks(
+                &[OrgBlock::StyledLiteral(vec![StyledLine {
+                    text: "A界⠿B".into(),
+                    faces: Vec::new(),
+                    actions: vec![
+                        SourceAction {
+                            start: 0,
+                            end: 1,
+                            id: ActionId(0),
+                            hover: false,
+                        },
+                        SourceAction {
+                            start: 1,
+                            end: 4,
+                            id: ActionId(1),
+                            hover: false,
+                        },
+                        SourceAction {
+                            start: 4,
+                            end: 7,
+                            id: ActionId(2),
+                            hover: false,
+                        },
+                    ],
+                }])],
+                100,
+            );
+            projection.actions.provider = Some(provider.clone());
+            let document = crate::mode::inspection_document(projection).unwrap();
+            let mut host =
+                App::from_document(&document, std::path::Path::new("*charts*"), width, 30);
+            host.show_prepared_action(Action {
+                provider,
+                id: ActionId(0),
+            });
+            host.poll_link_preview(false, std::time::Duration::ZERO);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while host.link_preview_waiting() {
+                assert!(std::time::Instant::now() < deadline);
+                host.poll_link_preview(false, std::time::Duration::ZERO);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            let row = (0..host.view.row_count())
+                .find(|row| !host.view.row_actions(*row).is_empty())
+                .unwrap();
+            let actions = host.view.row_actions(row).to_vec();
+            assert_eq!(actions.len(), 3);
+            assert_eq!(actions[1].end - actions[1].start, 2);
+            assert!(host.view.action_hover_at(row, actions[0].start).is_none());
+            let mut canvas = super::super::canvas::Canvas::new(width, 30);
+            host.draw(&mut canvas).unwrap();
+            let layout = host.frame_layout();
+            let y = row - layout.content_top(host.top);
+            let colors = {
+                let region = canvas.region(layout.rects.body);
+                actions
+                    .iter()
+                    .map(|action| region.row(y)[action.start].bg)
+                    .collect::<Vec<_>>()
+            };
+            assert_ne!(colors[0], colors[1]);
+            assert_eq!(colors[0], colors[2]);
+            // The newly added paint loop only reads cached spans and performs
+            // exact-ID membership; the full draw's legacy allocations are
+            // covered by its existing regression ceilings.
+            let selection = host
+                .link_preview
+                .as_ref()
+                .unwrap()
+                .action_selection()
+                .unwrap();
+            let provider = host
+                .buffer
+                .prepared_document()
+                .actions()
+                .provider
+                .as_ref()
+                .unwrap();
+            assert!(selection.matches(provider));
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    let mut region = canvas.region(layout.rects.body);
+                    selection.paint(host.view.row_actions(row), &mut region, y);
+                }
+            });
+            assert_eq!(allocations, 0);
+            assert!(host.close_explicit_preview());
+            host.draw(&mut canvas).unwrap();
+            let layout = host.frame_layout();
+            let y = row - layout.content_top(host.top);
+            let region = canvas.region(layout.rects.body);
+            assert_eq!(
+                region.row(y)[actions[0].start].bg,
+                region.row(y)[actions[2].start].bg
+            );
+            assert_ne!(region.row(y)[actions[0].start].bg, colors[0]);
+        }
+    }
+
+    #[test]
+    fn selection_survives_same_snapshot_reflow_and_theme_but_not_replacement() {
+        crate::worker::WorkerJob::spawn("Inspection reflow test", move |permit| {
+            let provider: Arc<dyn ActionProvider> = Arc::new(Linked);
+            let action = Action {
+                provider: provider.clone(),
+                id: ActionId(0),
+            };
+            let request = Request {
+                target: action.target(),
+                width: 100,
+                height: 30,
+                picker: super::super::buffer::PickerRows {
+                    rows: 0,
+                    contents_only: true,
+                    current_line: false,
+                },
+            };
+            let Buffer::Document(mut detail) = Preparation(action).prepare(permit, &request)?
+            else {
+                panic!("document inspection");
+            };
+            let path = std::path::Path::new("*linked-detail*");
+            for width in [54, 100, 54] {
+                let mut stage = App::from_document_with_runtime(
+                    detail.app.buffer.prepared_document(),
+                    path,
+                    width,
+                    30,
+                    detail.app.buffer.runtime().clone(),
+                );
+                stage.theme_generation = detail.app.theme_generation.wrapping_add(1);
+                detail.app.adopt_stage(stage);
+                assert!(detail
+                    .app
+                    .action_selection
+                    .as_ref()
+                    .unwrap()
+                    .contains(&provider, ActionId(2)));
+            }
+            let replacement = App::new("* Replacement\n", path, 100, 30);
+            detail.app.adopt_stage(replacement);
+            assert!(detail.app.action_selection.is_none());
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
+    }
+
+    #[test]
+    fn selection_membership_requires_same_producer_and_allocates_nothing() {
+        let provider: Arc<dyn ActionProvider> = Arc::new(List);
+        let other: Arc<dyn ActionProvider> = Arc::new(List);
+        let selection = Selection {
+            provider: provider.clone(),
+            actions: vec![ActionId(1), ActionId(7)],
+        };
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(selection.contains(&provider, ActionId(7)));
+                assert!(!selection.contains(&provider, ActionId(2)));
+                assert!(!selection.contains(&other, ActionId(7)));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
     #[test]
     fn companion_paints_prepared_literal_contributor_rows() {
         for width in [54, 100, 200] {

@@ -104,6 +104,39 @@ fn action_line(text: String, id: ActionId) -> StyledLine {
     }
 }
 impl ActionProvider for Provider {
+    fn related_actions(
+        &self,
+        action: ActionId,
+        permit: &WorkerPermit,
+    ) -> Result<Vec<ActionId>, String> {
+        permit.check()?;
+        let data = &*self.data;
+        let mut selected = vec![false; data.frozen.samples.len()];
+        let index = action.0 as usize;
+        if let Some(group) = data.groups.get(index) {
+            for member in &data.members[group.members.clone()] {
+                selected[*member] = true;
+            }
+        } else {
+            let sample = index
+                .checked_sub(data.groups.len())
+                .and_then(|membership| data.members.get(membership))
+                .ok_or("Unknown frozen selection")?;
+            selected[*sample] = true;
+        }
+        let mut actions = Vec::with_capacity(data.groups.len());
+        for (index, group) in data.groups.iter().enumerate() {
+            permit.check()?;
+            if data.members[group.members.clone()]
+                .iter()
+                .any(|member| selected[*member])
+            {
+                actions.push(ActionId(index as u32));
+            }
+        }
+        Ok(actions)
+    }
+
     fn prepare(&self, action: ActionId, permit: &WorkerPermit) -> Result<ActionDocument, String> {
         permit.check()?;
         let data = &*self.data;
@@ -225,6 +258,52 @@ mod tests {
     use super::super::interaction_statistics::Kind;
     use super::*;
     use crate::event_trace::EventId;
+    #[test]
+    fn linked_membership_uses_exact_events_and_narrows_from_group_to_contributor() {
+        let samples = (0..4)
+            .map(|index| RecentEvent {
+                event_id: Some(EventId(10 + index)),
+                ordinal: index,
+                kind: Kind::Key,
+                outcome: Outcome::Presented,
+                elapsed_us: 100 + index,
+            })
+            .collect();
+        let mut builder = Builder::new(Arc::new(FrozenDetails {
+            trace: VecDeque::new(),
+            samples,
+        }));
+        let bin = builder.group("Bin".into(), [0, 1]).unwrap();
+        let point0 = builder.group("Point 0".into(), [0]).unwrap();
+        let point1 = builder.group("Point 1".into(), [1]).unwrap();
+        let other = builder.group("Other".into(), [2, 3]).unwrap();
+        let crossing = builder.group("Other chart".into(), [1, 2]).unwrap();
+        let provider = builder.finish();
+        crate::worker::WorkerJob::spawn("Linked selection test", move |permit| {
+            assert_eq!(
+                provider.related_actions(bin, permit)?,
+                vec![bin, point0, point1, crossing]
+            );
+            assert_eq!(provider.related_actions(point0, permit)?, vec![bin, point0]);
+            assert_eq!(
+                provider.related_actions(other, permit)?,
+                vec![other, crossing]
+            );
+            let list = provider.prepare(bin, permit)?;
+            let first = list.projection.actions.spans[0].id;
+            assert_eq!(
+                provider.related_actions(first, permit)?,
+                vec![bin, point1, crossing]
+            );
+            assert!(provider
+                .related_actions(ActionId(u32::MAX), permit)
+                .is_err());
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
+    }
+
     #[test]
     fn singleton_details_have_no_self_link_but_multiple_contributors_keep_their_back_action() {
         let frozen = Arc::new(FrozenDetails {
