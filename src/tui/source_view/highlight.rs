@@ -967,6 +967,39 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "manual cold source context attribution"]
+    fn source_context_profile() {
+        use std::hash::{Hash, Hasher};
+        let path = std::env::var("OV_CONTEXT_FILE").expect("OV_CONTEXT_FILE fixture");
+        let source = std::fs::read(&path).unwrap();
+        let total = source.split_inclusive(|byte| *byte == b'\n').count();
+        let target = total * 2 / 3;
+        let chunk = target / super::super::CHUNK;
+        let start = target % super::super::CHUNK;
+        let offsets: Vec<_> = (start..(start + 30).min(super::super::CHUNK)).collect();
+        let assets = Assets::load();
+        for round in 1..=3 {
+            let wall = std::time::Instant::now();
+            let cpu = crate::alloc_count::thread_cpu_time();
+            let ((highlighted, parsed), allocations) =
+                crate::alloc_count::count_allocations(|| {
+                    let mut highlighter = assets
+                        .highlighter(&source, Path::new(&path), None, None)
+                        .unwrap();
+                    let rows = highlighter
+                        .highlight_visible(chunk, &offsets, true)
+                        .unwrap();
+                    (rows, highlighter.parsed_lines)
+                });
+            let cpu = crate::alloc_count::thread_cpu_time() - cpu;
+            let elapsed = wall.elapsed();
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            highlighted.rows.hash(&mut hash);
+            println!("context bytes={} lines={total} target={} round={round} parsed={parsed} allocations={allocations} wall_us={} cpu_us={} hash={:x}",source.len(),target+1,elapsed.as_micros(),cpu.as_micros(),hash.finish());
+        }
+    }
+
+    #[test]
     fn partial_context_progress_uses_the_nearest_saved_state() {
         let source: String = (0..1200).map(|i| format!("fn f{i}() {{}}\n")).collect();
         let assets = Assets::load();
