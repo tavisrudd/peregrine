@@ -2743,6 +2743,18 @@ impl SourceView {
         }
         let chunk = index / CHUNK;
         let offset = index % CHUNK;
+        // Typed rows already paint their complete ASCII styles over the
+        // accepted literal geometry. Reconstructing that geometry from ANSI
+        // duplicates work and producer-proof allocations on the draw path.
+        // Do not mark ANSI geometry styled: the typed cache may later retire,
+        // in which case the ordinary fallback must still be prepared.
+        if self
+            .typed_cache
+            .get(&chunk)
+            .is_some_and(|rows| rows.row(offset).is_some())
+        {
+            return;
+        }
         let Some(styled) = self
             .cache
             .get(&chunk)
@@ -10391,6 +10403,172 @@ mod tests {
         view.draw(&mut frame).unwrap();
         let cached = frame.ansi();
         assert!(cached.contains("\x1b[38;2;125;200;125mlet sample = 42;"));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn ready_typed_syntax_never_reconstructs_literal_geometry() {
+        let source: String = (0..80)
+            .map(|i| format!("fn item_{i}() {{ let text = \"source text with several tokens and wrapping\"; }}\n"))
+            .collect();
+        let (mut view, path) = open_ready("typed-reuse-geometry", "rs", &source, None);
+        view.wait_until("complete typed rows", |view| {
+            view.typed_cache
+                .get(&0)
+                .is_some_and(|chunk| (0..80).all(|i| chunk.row(i).is_some()))
+        });
+        for width in [100, 54] {
+            view.resize(width, 30);
+            view.wait_for_first_viewport(&WorkerPermit::for_test())
+                .unwrap();
+            view.literal_styled.fill(false);
+            let backing = view.literal_lines[0].rows.as_ptr();
+            let proof = view.literal_lines[0].rows[0].positions.clone();
+            for lines in [32, 64] {
+                let (_, count) = crate::alloc_count::count_allocations(|| {
+                    for line in 1..=lines {
+                        view.prepare_literal_line(line);
+                    }
+                });
+                assert_eq!(count, 0, "first typed styling: {lines} lines at {width}");
+            }
+            assert_eq!(view.literal_lines[0].rows.as_ptr(), backing);
+            assert_eq!(view.literal_lines[0].rows[0].positions, proof);
+            assert!(
+                !view.literal_styled[0],
+                "typed coverage is not retained ANSI styling"
+            );
+            let typed = std::mem::take(&mut view.typed_cache);
+            view.prepare_literal_line(1);
+            assert!(
+                view.literal_styled[0],
+                "retired typed rows must allow ANSI fallback"
+            );
+            view.typed_cache = typed;
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn typed_geometry_reuse_matches_ansi_fallback_cells_and_link_faces() {
+        let source = "fn first() { let text = \"several words with spaces and punctuation\"; } // [[file:other.org][the label]] end\nfn second() {}\n";
+        for width in [100, 54] {
+            for wrapped in [true, false] {
+                let (mut view, path) = open_ready(
+                    &format!("typed-geometry-parity-{width}-{wrapped}"),
+                    "rs",
+                    source,
+                    None,
+                );
+                view.wait_until("typed and ANSI rows", |view| {
+                    view.typed_cache
+                        .get(&0)
+                        .is_some_and(|rows| rows.row(0).is_some())
+                        && view.row_styled(1)
+                });
+                if !wrapped {
+                    view.buffer.line_wrap.toggle();
+                }
+                view.resize(width, 24);
+                view.wait_for_first_viewport(&WorkerPermit::for_test())
+                    .unwrap();
+                let now = Instant::now();
+                let mut typed = Canvas::new(width, 24);
+                view.draw_at(&mut typed, now).unwrap();
+                let typed_rows = std::mem::take(&mut view.typed_cache);
+                view.literal_styled.fill(false);
+                // Force the existing ANSI-only fallback. Neither its glyphs
+                // nor its colors may differ from the typed path.
+                for line in 1..=view.total {
+                    view.prepare_literal_line(line);
+                }
+                let mut fallback = Canvas::new(width, 24);
+                view.draw_at(&mut fallback, now).unwrap();
+                view.typed_cache = typed_rows;
+                assert_eq!(typed.text_rows(), fallback.text_rows());
+                for row in 0..24 {
+                    for column in 0..width {
+                        let left = typed.row(row)[column];
+                        let right = fallback.row(row)[column];
+                        assert_eq!(
+                            typed.palette.rgb_of(left.fg),
+                            fallback.palette.rgb_of(right.fg),
+                            "foreground at {row},{column}, {width}, {wrapped}"
+                        );
+                        assert_eq!(
+                            typed.palette.rgb_of(left.bg),
+                            fallback.palette.rgb_of(right.bg),
+                            "background at {row},{column}, {width}, {wrapped}"
+                        );
+                        assert_eq!(
+                            left.attrs, right.attrs,
+                            "attributes at {row},{column}, {width}, {wrapped}"
+                        );
+                    }
+                }
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn typed_style_replacement_overrides_retained_ansi_without_reflow() {
+        let source = "let answer = 42;\n";
+        let (mut view, path) = open_ready("typed-replacement-geometry", "rs", source, None);
+        view.wait_until("typed and ANSI rows", |view| {
+            view.typed_cache
+                .get(&0)
+                .is_some_and(|rows| rows.row(0).is_some())
+                && view.row_styled(1)
+        });
+        view.typed_cache.clear();
+        view.prepare_literal_line(1);
+        assert!(view.literal_styled[0]);
+        let backing = view.literal_lines[0].rows.as_ptr();
+        let now = Instant::now();
+        let mut original = Canvas::new(80, 24);
+        view.draw_at(&mut original, now).unwrap();
+
+        let color = [12, 200, 111];
+        let style = syntect::highlighting::Style {
+            foreground: syntect::highlighting::Color {
+                r: color[0],
+                g: color[1],
+                b: color[2],
+                a: 255,
+            },
+            background: syntect::highlighting::Color {
+                r: 1,
+                g: 2,
+                b: 3,
+                a: 0,
+            },
+            font_style: syntect::highlighting::FontStyle::BOLD
+                | syntect::highlighting::FontStyle::UNDERLINE,
+        };
+        let mut builder = typed_syntax::TypedChunkBuilder::new(1);
+        builder.push_line(source, &[(style, source)], false);
+        view.typed_cache.insert(0, Arc::new(builder.finish()));
+        // Syntax publication invalidates ANSI readiness but not source geometry.
+        view.literal_styled[0] = false;
+        view.prepare_literal_line(1);
+        assert_eq!(view.literal_lines[0].rows.as_ptr(), backing);
+        let mut replacement = Canvas::new(80, 24);
+        view.draw_at(&mut replacement, now).unwrap();
+        assert_eq!(original.text_rows(), replacement.text_rows());
+        let row = replacement
+            .text_rows()
+            .iter()
+            .position(|row| row.starts_with("let answer"))
+            .unwrap();
+        for column in 0..source.trim_end().len() {
+            let cell = replacement.row(row)[column];
+            assert_eq!(replacement.palette.rgb_of(cell.fg), Some(color));
+            assert_eq!(
+                cell.attrs & (ov_render::Face::BOLD | ov_render::Face::UNDERLINE),
+                ov_render::Face::BOLD | ov_render::Face::UNDERLINE
+            );
+        }
         std::fs::remove_file(path).unwrap();
     }
 

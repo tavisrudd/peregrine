@@ -926,6 +926,13 @@ regressions cover a single complete transport submission, short-write failure
 and recovery, and zero allocations for warmed dirty frames.
 
 * Source line layout
+The ready-typed-syntax first-use regression prepares 32/64 source lines with zero
+geometry allocations at desktop and phone widths. It checks retained proof and
+backing identity, typed retirement followed by ANSI fallback, exact text/cell
+styles for wrapped and truncated linked rows, and replacement foreground and
+attributes over retained geometry. Syntax worker construction is outside this
+UI-consumer count; the test does not claim zero cold parser allocations.
+
 The shared literal projection workspace regression checks a fixed two-row source
 line at 32 and 64 repetitions. Retained output remains a ceiling of nine Rust
 allocations per line; initial reusable scratch adds eight calls per cold batch,

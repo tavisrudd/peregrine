@@ -703,6 +703,13 @@ keep their displayed-row boundaries. Search and exact mark restoration reveal
 their source boundary. Warm unchanged
 wrapped and truncated draws reuse storage, including slice caches.
 
+Complete typed ASCII syntax rows paint directly over accepted literal geometry.
+First syntax arrival does not clone ANSI text or reconstruct glyphs, breaks and
+producer maps for those rows. Unsupported typed rows keep the existing ANSI
+fallback, including worker preparation for large physical lines. The shortcut
+does not mark ANSI geometry ready: retiring typed data or replacing an epoch must
+still allow fallback. Typed styling never supplies source-position authority.
+
 Initial literal projection and reflow share one generic =LiteralProjector=
 workspace per job. Fixed wrapping policy is resolved before the line loop;
 measured glyphs, break opportunities and producer-position scratch are reused.
