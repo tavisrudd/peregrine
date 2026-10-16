@@ -1823,6 +1823,14 @@ The shared line-layout strategy is in =src/tui/line_layout.rs=. Its measured
 interface selects breaks during preparation; the painter never dispatches a
 strategy per cell. =src/tui/line_wrap.rs= owns the single user-facing style,
 shared buffer-local override, toggle/reset commands and explicit startup defaults.
+The shared =buffer::LiteralProjector= resolves wrap policy once per preparation
+job and retains transient text, glyph, break and provenance scratch across its
+physical lines. Its results own their source-proof records; cancellation can
+reuse the workspace without retaining an earlier line's evidence. Initial source
+projection and reflow share that workspace. One-shot callers use the same core
+with local scratch. Retained literal rows still own their text and proof vectors;
+this is an intermediate allocation reduction, not viewport-bounded storage.
+
 The source adapter in =src/tui/source_view/line_layout.rs= owns cached slices,
 window-local horizontal position, and asynchronous large-line style adoption.
 

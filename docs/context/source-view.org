@@ -703,6 +703,14 @@ keep their displayed-row boundaries. Search and exact mark restoration reveal
 their source boundary. Warm unchanged
 wrapped and truncated draws reuse storage, including slice caches.
 
+Initial literal projection and reflow share one generic =LiteralProjector=
+workspace per job. Fixed wrapping policy is resolved before the line loop;
+measured glyphs, break opportunities and producer-position scratch are reused.
+Published rows remain independently owned and preserve their existing source
+proof. This reduces transient cold allocation but still prepares the whole file
+and retains per-row strings/vectors. Bounded demand and packed retained output
+remain on [[file:../../notes/C600/index.org][the viewport preparation card]].
+
 Layout requests are identified by width, style and wrapping state, independently
 of the installed projection. Replacing a request cancels its worker. Large
 source reflow publishes its result before waking the event loop, so readiness

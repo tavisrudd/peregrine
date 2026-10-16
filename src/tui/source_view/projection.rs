@@ -332,6 +332,7 @@ impl LiteralProjection {
         let mut lines = Vec::new();
         let mut line_columns = Vec::new();
         let mut links_by_line = HashMap::new();
+        let mut projector = buffer::LiteralProjector::new(width, options, wrapped);
         let mut raw_lines = raw_source.text().unwrap_or("").split_inclusive('\n');
         for (index, raw) in source.text().unwrap_or("").lines().enumerate() {
             if let Some(permit) = permit {
@@ -344,29 +345,15 @@ impl LiteralProjection {
                 std::borrow::Cow::Owned(links.style(raw))
             };
             let physical = raw_lines.next().unwrap_or("");
-            let projected = if wrapped {
-                buffer::LiteralLine::project_source_with_options_checked(
-                    &text,
-                    width,
-                    buffer::LiteralSource {
-                        raw: physical,
-                        display: raw,
-                        hidden: &links.hidden,
-                    },
-                    options,
-                    || permit.map_or(Ok(()), WorkerPermit::check),
-                )?
-            } else {
-                buffer::LiteralLine::project_source_for_slicing_checked(
-                    &text,
-                    buffer::LiteralSource {
-                        raw: physical,
-                        display: raw,
-                        hidden: &links.hidden,
-                    },
-                    || permit.map_or(Ok(()), WorkerPermit::check),
-                )?
-            };
+            let projected = projector.project_source_checked(
+                &text,
+                buffer::LiteralSource {
+                    raw: physical,
+                    display: raw,
+                    hidden: &links.hidden,
+                },
+                || permit.map_or(Ok(()), WorkerPermit::check),
+            )?;
             let mut columns = Vec::with_capacity(projected.rows.len());
             let mut part = 0;
             let mut column = 0;

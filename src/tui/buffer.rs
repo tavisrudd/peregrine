@@ -637,6 +637,68 @@ impl LiteralMeasureScratch {
     }
 }
 
+/// Worker-owned reusable preparation storage. Results own their rows and never
+/// borrow this workspace, so cancellation or the next line can safely reuse it.
+#[derive(Default)]
+struct LiteralProjectScratch {
+    measure: LiteralMeasureScratch,
+    positions: Vec<crate::render::provenance::Run>,
+}
+
+#[derive(Clone, Copy)]
+struct LiteralLayout<'a> {
+    width: usize,
+    options: super::line_layout::WrapOptions,
+    wrapper: &'a dyn super::line_layout::LineWrapper,
+    retain_slicing: bool,
+}
+
+/// One preparation job's fixed line policy and reusable transient storage.
+/// Returned lines have no borrow of this owner or source authority of their own
+/// beyond the producer runs validated by the shared projector.
+pub(super) struct LiteralProjector {
+    layout: LiteralLayout<'static>,
+    scratch: LiteralProjectScratch,
+}
+
+impl LiteralProjector {
+    pub(super) fn new(
+        width: usize,
+        options: super::line_layout::WrapOptions,
+        wrapped: bool,
+    ) -> Self {
+        let options = if wrapped {
+            options
+        } else {
+            super::line_layout::WrapOptions::CHARACTER
+        };
+        Self {
+            layout: LiteralLayout {
+                width: if wrapped { width } else { 128 },
+                options,
+                wrapper: options.wrapper(),
+                retain_slicing: false,
+            },
+            scratch: LiteralProjectScratch::default(),
+        }
+    }
+
+    pub(super) fn project_source_checked(
+        &mut self,
+        styled: &str,
+        source: LiteralSource<'_>,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<LiteralLine, String> {
+        LiteralLine::project_with_scratch::<true, true>(
+            styled,
+            Some(source),
+            self.layout,
+            &mut self.scratch,
+            &mut check,
+        )
+    }
+}
+
 fn measure_literal<'a, const CHECKED: bool, const MAPPED: bool, const HIDDEN: bool>(
     styled: &str,
     source: Option<LiteralSource<'a>>,
@@ -1349,57 +1411,70 @@ impl LiteralLine {
         retain_slicing: bool,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
-        if source.is_some_and(|source| !source.hidden.is_empty()) {
-            Self::project_inner_policy::<CHECKED, MAPPED, true>(
-                styled,
+        Self::project_with_scratch::<CHECKED, MAPPED>(
+            styled,
+            source,
+            LiteralLayout {
                 width,
-                source,
                 options,
                 wrapper,
                 retain_slicing,
-                check,
+            },
+            &mut LiteralProjectScratch::default(),
+            check,
+        )
+    }
+
+    fn project_with_scratch<const CHECKED: bool, const MAPPED: bool>(
+        styled: &str,
+        source: Option<LiteralSource<'_>>,
+        layout: LiteralLayout<'_>,
+        scratch: &mut LiteralProjectScratch,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        if source.is_some_and(|source| !source.hidden.is_empty()) {
+            Self::project_inner_policy::<CHECKED, MAPPED, true>(
+                styled, source, layout, scratch, check,
             )
         } else {
             Self::project_inner_policy::<CHECKED, MAPPED, false>(
-                styled,
-                width,
-                source,
-                options,
-                wrapper,
-                retain_slicing,
-                check,
+                styled, source, layout, scratch, check,
             )
         }
     }
 
     fn project_inner_policy<const CHECKED: bool, const MAPPED: bool, const HIDDEN: bool>(
         styled: &str,
-        width: usize,
         source: Option<LiteralSource<'_>>,
-        options: super::line_layout::WrapOptions,
-        wrapper: &dyn super::line_layout::LineWrapper,
-        retain_slicing: bool,
+        layout: LiteralLayout<'_>,
+        scratch: &mut LiteralProjectScratch,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
-        let mut scratch = LiteralMeasureScratch::default();
-        let mut positions = Vec::new();
+        let LiteralLayout {
+            width,
+            options,
+            wrapper,
+            retain_slicing,
+        } = layout;
+        scratch.positions.clear();
         let evidence = measure_literal::<CHECKED, MAPPED, HIDDEN>(
             styled,
             source,
-            &mut scratch,
-            &mut positions,
+            &mut scratch.measure,
+            &mut scratch.positions,
             check,
         )?;
+        let LiteralProjectScratch { measure, positions } = scratch;
         let LiteralMeasureScratch {
             text,
             plain,
             glyphs,
             opportunities,
-        } = scratch;
+        } = measure;
         let columns = plain.column;
         let mut result = Self {
             rows: Vec::new(),
-            plain: plain.plain,
+            plain: std::mem::take(&mut plain.plain),
             source_ends: Vec::new(),
             slice_backing: None,
         };
@@ -1407,9 +1482,9 @@ impl LiteralLine {
         let mut character = 0;
         let mut state = super::canvas::SgrState::default();
         let mut breaks = LiteralBreaks::new(
-            &glyphs,
+            glyphs,
             &result.plain,
-            &opportunities,
+            opportunities,
             width,
             columns,
             options,
@@ -1482,7 +1557,7 @@ impl LiteralLine {
                         rendered: 0..window.len(),
                         source: window,
                     }],
-                    &positions,
+                    positions,
                 );
             }
             if MAPPED && evidence.as_ref().is_some_and(LiteralEvidence::complete) {
@@ -1541,9 +1616,9 @@ impl LiteralLine {
         }
         if retain_slicing {
             result.slice_backing = Some(SliceBacking {
-                text,
-                glyphs,
-                positions,
+                text: std::mem::take(text),
+                glyphs: std::mem::take(glyphs),
+                positions: std::mem::take(positions),
                 states: slice_states,
             });
         }
@@ -1892,6 +1967,144 @@ impl LiteralLine {
 #[cfg(test)]
 mod literal_projection_tests {
     use super::*;
+
+    fn assert_same_literal(left: &LiteralLine, right: &LiteralLine) {
+        assert_eq!(left.plain, right.plain);
+        assert_eq!(left.source_ends, right.source_ends);
+        assert_eq!(left.rows.len(), right.rows.len());
+        for (left, right) in left.rows.iter().zip(&right.rows) {
+            assert_eq!(left.text, right.text);
+            assert_eq!(left.positions, right.positions);
+            assert_eq!(left.columns, right.columns);
+            assert_eq!(left.continued, right.continued);
+            assert_eq!(left.indent, right.indent);
+            assert_eq!(left.plain_bytes, right.plain_bytes);
+            assert_eq!(left.characters, right.characters);
+            assert_eq!(left.plain_canvas, right.plain_canvas);
+        }
+    }
+
+    #[test]
+    fn reused_projection_preserves_source_proof_and_resets_cancelled_work() {
+        let hidden = [3..10, 15..17];
+        let cases = [
+            ("", "", &[][..]),
+            (
+                "\t界e\u{301} 👩\u{200d}💻 words and more words",
+                "\t界e\u{301} 👩\u{200d}💻 words and more words\r\n",
+                &[][..],
+            ),
+            (
+                "\x1b[31mabclabel end\x1b[0m",
+                "abc[[url][label]] end\n",
+                &hidden[..],
+            ),
+            ("unrelated", "source", &[][..]),
+            ("\x1b[32m", "\n", &[][..]),
+        ];
+        for wrapped in [true, false] {
+            for width in [1, 2, 7, 54, 100] {
+                for options in [
+                    super::super::line_layout::WrapOptions::CHARACTER,
+                    super::super::line_layout::WrapOptions::default(),
+                ] {
+                    let mut projector = LiteralProjector::new(width, options, wrapped);
+                    for (styled, raw, hidden) in cases {
+                        let display = raw.trim_end_matches(['\r', '\n']);
+                        let source = LiteralSource {
+                            raw,
+                            display,
+                            hidden,
+                        };
+                        let expected = if wrapped {
+                            LiteralLine::project_source_with_options_checked(
+                                styled,
+                                width,
+                                source,
+                                options,
+                                || Ok(()),
+                            )
+                            .unwrap()
+                        } else {
+                            LiteralLine::project_source_for_slicing_checked(styled, source, || {
+                                Ok(())
+                            })
+                            .unwrap()
+                        };
+                        // Cancellation may leave glyphs and producer runs in
+                        // scratch, but must never contaminate the next result.
+                        let mut checks = 0;
+                        assert!(projector
+                            .project_source_checked(styled, source, || {
+                                checks += 1;
+                                if checks >= 2 {
+                                    Err("cancelled".to_owned())
+                                } else {
+                                    Ok(())
+                                }
+                            },)
+                            .is_err());
+                        let actual = projector
+                            .project_source_checked(styled, source, || Ok(()))
+                            .unwrap();
+                        assert_same_literal(&actual, &expected);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn projection_workspace_reuses_preparation_allocations_across_lines() {
+        let text = "    ordinary source words with stable wrapping and source proof";
+        let source = LiteralSource::from((text, text));
+        let options = super::super::line_layout::WrapOptions::default();
+        let mut projector = LiteralProjector::new(54, options, true);
+        let first = projector
+            .project_source_checked(text, source, || Ok(()))
+            .unwrap();
+        let storage = (
+            projector.scratch.measure.text.as_ptr(),
+            projector.scratch.measure.glyphs.as_ptr(),
+            projector.scratch.measure.opportunities.as_ptr(),
+            projector.scratch.positions.as_ptr(),
+        );
+        for count in [32, 64] {
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..count {
+                    let line = projector
+                        .project_source_checked(text, source, || Ok(()))
+                        .unwrap();
+                    std::hint::black_box(line);
+                }
+            });
+            // Retained output still owns one plain line and two rows, each
+            // with text, producer runs and a canvas map. Scratch adds no calls.
+            assert!(allocations <= 9 * count, "{allocations} for {count} lines");
+            let (_, cold) = crate::alloc_count::count_allocations(|| {
+                let mut cold = LiteralProjector::new(54, options, true);
+                for _ in 0..count {
+                    std::hint::black_box(
+                        cold.project_source_checked(text, source, || Ok(()))
+                            .unwrap(),
+                    );
+                }
+            });
+            // Eight initial scratch allocations are independent of N; the
+            // remaining nine per line are retained-output debt, removed next.
+            assert!(cold <= 9 * count + 8, "{cold} cold calls for {count} lines");
+        }
+        assert_eq!(
+            storage,
+            (
+                projector.scratch.measure.text.as_ptr(),
+                projector.scratch.measure.glyphs.as_ptr(),
+                projector.scratch.measure.opportunities.as_ptr(),
+                projector.scratch.positions.as_ptr(),
+            )
+        );
+        assert_eq!(first.plain, text);
+    }
 
     fn word_project(text: &str, width: usize) -> LiteralLine {
         LiteralLine::project_with_options_checked(
