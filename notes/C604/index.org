@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C604
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User follow-up: clicking timeline dots should highlight their matching histogram bars in yellow foreground, with unselected bars grey.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a1462b-5bbc-703f-bff5-002e7ee9e01c
+:ADDED: [2026-10-16 Fri 12:23]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-16 Fri 12:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C604 — Yellow foreground for selected histogram bins
+#+date: 2026-10-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1462b-5bbc-703f-bff5-002dc0d71234
+:ADDED: [2026-10-16 Fri 12:23]
+:END:
+
+Yellow foreground for selected histogram bins
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1462b-5bbc-703f-bff5-002c822a283d
+:ADDED: [2026-10-16 Fri 12:23]
+:END:
+
+Allowed paths: shared prepared-action selection appearance, chart membership,
+faces, related tests and documentation. Selected histogram bins use a named
+yellow foreground face, with no selection background. Unselected bars retain
+their grey and timeline points retain event-type colors. Preserve exact frozen
+membership, theme updates and zero-allocation painting.
+
+* TODO Yellow foreground for selected histogram bins
+:PROPERTIES:
+:ID: org:01a1462b-5bbc-703f-bff5-002b046837df
+:ADDED: [2026-10-16 Fri 12:23]
+:END:
+
+Expose selection appearance as producer data through the existing generic
+inspection path. Verify histogram-to-timeline and timeline-to-histogram behavior,
+foreground/background precedence, theme resolution, clearing and warm allocation
+counts. Check a real terminal at desktop and phone width, deploy the preview
+and cherry-pick the independent refinement to main.
