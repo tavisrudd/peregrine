@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C605
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User: report mode-specific commands behind menu shims; retain trigger command in details
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a14633-9dd7-701e-82b0-15bd742afd7c
+:ADDED: [2026-10-16 Fri 12:32]
+:END:
+#+title: C605 — Resolve delegated commands for interaction statistics
+#+date: 2026-10-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14633-9dd7-701e-82b0-15bc3732c25c
+:ADDED: [2026-10-16 Fri 12:32]
+:END:
+
+Interaction reports should identify the command that a generic menu operation
+actually executes. Preserve its triggering shim separately in the details.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14633-9dd7-701e-82b0-15bbc481a31f
+:ADDED: [2026-10-16 Fri 12:32]
+:END:
+
+Allowed paths: shared command dispatch, command identities, bounded semantic
+event context, statistics formatting, mode capability implementations, related
+tests and context documentation. Resolve at execution, without reporting-only
+mode inference. Preserve one event and one completion; use static identities
+and preallocated bounded storage.
+
+* TODO Resolve delegated commands for interaction statistics
+:PROPERTIES:
+:ID: org:01a14633-9dd7-701e-82b0-15ba652ebcaf
+:ADDED: [2026-10-16 Fri 12:32]
+:END:
+
+Introduce a generic delegation contract carrying effective and triggering
+command identities. Cover menu acceptance of an M-x command, directory/menu
+movement and acceptance, and search navigation. Report the effective identity
+in aggregates and the original trigger in event details. Test bounded retention
+after raw trace eviction, no duplicate completion and zero allocation at the
+execution boundary. Verify real terminal reports at desktop and phone width.
