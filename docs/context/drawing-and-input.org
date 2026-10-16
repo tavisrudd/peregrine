@@ -151,6 +151,14 @@ no formatting, membership construction or allocation. An unrelated producer
 with equal numeric action IDs cannot inherit it. Closing the companion,
 replacing the snapshot or selecting another inspection revokes the old overlay.
 
+Inspection producers supply foreground or background emphasis as neutral data
+on the worker. The UI resolves that policy to a named face and retains it beside
+the opaque action ID in the shared selection arena. Distribution
+groups choose =stats-distribution-selected= (yellow foreground only); timeline
+groups keep the shared hover background and their event foreground. Painting
+resolves the current theme from the retained face without preparing new members
+or changing the cached row geometry.
+
 The timeline uses a logarithmic 45 µs–50 ms viewport. Values outside that
 range remain on its edge; retained samples, quantiles and exported timings keep
 their exact values. Distribution axes retain their independent lower bound.

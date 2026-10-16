@@ -18,6 +18,7 @@ pub(super) struct FrozenDetails {
 struct Group {
     label: String,
     members: Range<usize>,
+    selection_appearance: crate::document::actions::SelectionAppearance,
 }
 struct Data {
     frozen: Arc<FrozenDetails>,
@@ -44,6 +45,18 @@ impl Builder {
         label: String,
         members: impl IntoIterator<Item = usize>,
     ) -> Option<ActionId> {
+        self.styled_group(
+            label,
+            members,
+            crate::document::actions::SelectionAppearance::Background,
+        )
+    }
+    pub(super) fn styled_group(
+        &mut self,
+        label: String,
+        members: impl IntoIterator<Item = usize>,
+        selection_appearance: crate::document::actions::SelectionAppearance,
+    ) -> Option<ActionId> {
         let start = self.data.members.len();
         self.data
             .members
@@ -65,6 +78,7 @@ impl Builder {
             ActionId(u32::try_from(self.data.groups.len()).expect("bounded chart action count"));
         self.data.groups.push(Group {
             label,
+            selection_appearance,
             members: start..self.data.members.len(),
         });
         Some(id)
@@ -104,6 +118,16 @@ fn action_line(text: String, id: ActionId) -> StyledLine {
     }
 }
 impl ActionProvider for Provider {
+    fn selection_appearance(
+        &self,
+        action: ActionId,
+        _permit: &WorkerPermit,
+    ) -> crate::document::actions::SelectionAppearance {
+        self.data.groups.get(action.0 as usize).map_or(
+            crate::document::actions::SelectionAppearance::Background,
+            |group| group.selection_appearance,
+        )
+    }
     fn related_actions(
         &self,
         action: ActionId,
@@ -273,13 +297,27 @@ mod tests {
             trace: VecDeque::new(),
             samples,
         }));
-        let bin = builder.group("Bin".into(), [0, 1]).unwrap();
+        let bin = builder
+            .styled_group(
+                "Bin".into(),
+                [0, 1],
+                crate::document::actions::SelectionAppearance::Foreground,
+            )
+            .unwrap();
         let point0 = builder.group("Point 0".into(), [0]).unwrap();
         let point1 = builder.group("Point 1".into(), [1]).unwrap();
         let other = builder.group("Other".into(), [2, 3]).unwrap();
         let crossing = builder.group("Other chart".into(), [1, 2]).unwrap();
         let provider = builder.finish();
         crate::worker::WorkerJob::spawn("Linked selection test", move |permit| {
+            assert_eq!(
+                provider.selection_appearance(bin, permit),
+                crate::document::actions::SelectionAppearance::Foreground
+            );
+            assert_eq!(
+                provider.selection_appearance(point0, permit),
+                crate::document::actions::SelectionAppearance::Background
+            );
             assert_eq!(
                 provider.related_actions(bin, permit)?,
                 vec![bin, point0, point1, crossing]

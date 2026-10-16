@@ -30,7 +30,11 @@ impl Action {
 /// inspection lifetime owns this overlay; it never modifies buffer contents.
 pub(super) struct Selection {
     provider: Arc<dyn ActionProvider>,
-    actions: Vec<ActionId>,
+    actions: Vec<SelectedAction>,
+}
+struct SelectedAction {
+    id: ActionId,
+    face: super::faces::FaceId,
 }
 impl Selection {
     pub(super) fn paint(
@@ -39,17 +43,21 @@ impl Selection {
         canvas: &mut super::canvas::CanvasRegion<'_>,
         row: usize,
     ) {
-        let patch = super::canvas::Patch::face(&super::faces::LINK_HOVER);
         for action in actions {
-            if self
+            if let Ok(index) = self
                 .actions
-                .binary_search_by_key(&action.id.0, |id| id.0)
-                .is_ok()
+                .binary_search_by_key(&action.id.0, |selection| selection.id.0)
             {
-                canvas.patch(row, action.start, action.end, patch);
+                canvas.patch(
+                    row,
+                    action.start,
+                    action.end,
+                    super::canvas::Patch::face(&self.actions[index].face),
+                );
             }
         }
     }
+
     pub(super) fn matches(&self, provider: &Arc<dyn ActionProvider>) -> bool {
         Arc::ptr_eq(&self.provider, provider)
     }
@@ -58,7 +66,7 @@ impl Selection {
         self.matches(provider)
             && self
                 .actions
-                .binary_search_by_key(&id.0, |action| action.0)
+                .binary_search_by_key(&id.0, |action| action.id.0)
                 .is_ok()
     }
 }
@@ -96,7 +104,20 @@ impl TargetPreparation for Preparation {
         if !related.is_empty() {
             app.action_selection = Some(Arc::new(Selection {
                 provider: self.0.provider.clone(),
-                actions: related,
+                actions: related
+                    .into_iter()
+                    .map(|id| SelectedAction {
+                        id,
+                        face: match self.0.provider.selection_appearance(id, permit) {
+                            crate::document::actions::SelectionAppearance::Background => {
+                                super::faces::LINK_HOVER
+                            }
+                            crate::document::actions::SelectionAppearance::Foreground => {
+                                super::faces::STATS_DISTRIBUTION_SELECTED
+                            }
+                        },
+                    })
+                    .collect(),
             }));
         }
         permit.check()?;
@@ -364,12 +385,71 @@ mod tests {
     }
 
     #[test]
+    fn selected_histograms_change_only_foreground_and_timeline_keeps_event_color() {
+        use super::super::{canvas::Canvas, faces};
+        let selection = Selection {
+            provider: Arc::new(List),
+            actions: vec![
+                SelectedAction {
+                    id: ActionId(0),
+                    face: faces::STATS_DISTRIBUTION_SELECTED,
+                },
+                SelectedAction {
+                    id: ActionId(1),
+                    face: faces::LINK_HOVER,
+                },
+            ],
+        };
+        let actions = [0, 1, 2].map(|index| crate::render::RowAction {
+            start: index,
+            end: index + 1,
+            id: ActionId(index as u32),
+            hover: false,
+        });
+        let mut canvas = Canvas::new(10, 1);
+        canvas.text_mapped(
+            0,
+            0,
+            "\x1b[38;2;140;140;140m█\x1b[38;2;109;190;119m⠿\x1b[38;2;140;140;140m█",
+            10,
+        );
+        let before = canvas.row(0)[..3].to_vec();
+        let rect = super::super::canvas::Rect {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 1,
+        };
+        selection.paint(&actions, &mut canvas.region(rect), 0);
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(0)[0].fg),
+            faces::STATS_DISTRIBUTION_SELECTED.fg
+        );
+        assert_eq!(canvas.row(0)[0].bg, before[0].bg);
+        assert_eq!(canvas.row(0)[1].fg, before[1].fg);
+        assert_ne!(canvas.row(0)[1].bg, before[1].bg);
+        assert_eq!(canvas.row(0)[2], before[2]);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                selection.paint(&actions, &mut canvas.region(rect), 0);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
     fn selection_membership_requires_same_producer_and_allocates_nothing() {
         let provider: Arc<dyn ActionProvider> = Arc::new(List);
         let other: Arc<dyn ActionProvider> = Arc::new(List);
         let selection = Selection {
             provider: provider.clone(),
-            actions: vec![ActionId(1), ActionId(7)],
+            actions: [ActionId(1), ActionId(7)]
+                .into_iter()
+                .map(|id| SelectedAction {
+                    id,
+                    face: super::super::faces::LINK_HOVER,
+                })
+                .collect(),
         };
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {

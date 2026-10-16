@@ -16,10 +16,25 @@ pub(crate) struct SourceAction {
     pub(crate) hover: bool,
 }
 
+/// Selection emphasis without a dependency on UI faces.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SelectionAppearance {
+    Background,
+    Foreground,
+}
+
 /// Prepared content only. Activation always executes the registered generic
 /// inspection command; a producer cannot name an arbitrary callback to dispatch.
 pub(crate) trait ActionProvider: Send + Sync {
     fn prepare(&self, action: ActionId, permit: &WorkerPermit) -> Result<ActionDocument, String>;
+    /// Producer intent only; the UI owns face identities and theme resolution.
+    fn selection_appearance(
+        &self,
+        _action: ActionId,
+        _permit: &WorkerPermit,
+    ) -> SelectionAppearance {
+        SelectionAppearance::Background
+    }
     /// Related producer actions for a frozen inspection, prepared off-thread.
     /// Ordinary action producers have no linked selection.
     fn related_actions(

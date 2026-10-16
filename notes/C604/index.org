@@ -39,10 +39,15 @@ yellow foreground face, with no selection background. Unselected bars retain
 their grey and timeline points retain event-type colors. Preserve exact frozen
 membership, theme updates and zero-allocation painting.
 
-* TODO Yellow foreground for selected histogram bins
+* DONE Yellow foreground for selected histogram bins
 :PROPERTIES:
 :ID: org:01a1462b-5bbc-703f-bff5-002b046837df
 :ADDED: [2026-10-16 Fri 12:23]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-16 Fri 12:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Expose selection appearance as producer data through the existing generic
@@ -50,3 +55,18 @@ inspection path. Verify histogram-to-timeline and timeline-to-histogram behavior
 foreground/background precedence, theme resolution, clearing and warm allocation
 counts. Check a real terminal at desktop and phone width, deploy the preview
 and cherry-pick the independent refinement to main.
+
+Selected histogram groups now supply foreground emphasis through the shared
+inspection producer contract. The document layer carries a small neutral
+appearance enum; the UI resolves named faces on the worker and retains them
+beside action IDs. No new import-direction exception or chart-specific painter
+is needed. Timeline groups retain the hover background and event foreground.
+
+The full workspace tests, formatting and warning-free clippy checks pass.
+The shared painter regression verifies foreground-only bars, unchanged timeline
+foregrounds, unselected cells and zero warm allocations. Private terminal checks
+at 100 and 54 columns clicked timeline dots, observed matching yellow histogram
+cells, and verified clearing on C-g. Screenshots at both widths were reviewed.
+The release preview is installed; the independent main integration follows.
+This appearance-only change adds no new per-row loop; the existing linked
+selection comparison remains the draw-path baseline.

@@ -432,6 +432,8 @@ faces! {
     STATS_SUMMARY "stats-summary" = fg(128, 128, 128);
     /// Aggregate and command distribution bars.
     STATS_DISTRIBUTION "stats-distribution" = fg(140, 140, 140);
+    /// Selected distribution bars sharing inspected events.
+    STATS_DISTRIBUTION_SELECTED "stats-distribution-selected" = fg(255, 215, 95);
     /// Distribution axes and count/latency ticks.
     STATS_AXIS "stats-axis" = fg(208, 208, 208);
     /// The p50 distribution marker and label.

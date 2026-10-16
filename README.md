@@ -1840,6 +1840,8 @@ link. Aggregates list exact retained events slowest first; click an event to
 inspect it and the back row to return. Selection highlights every timeline cell
 and histogram bin containing any of those exact events. Choosing an individual
 event narrows the highlights; closing the details or refreshing clears them.
+Selected histogram bars use a yellow foreground; other bars remain grey.
+Timeline selections retain their event colors with a background highlight.
 Selectable detail rows use the link face and shared hover highlight; chart
 glyphs retain their event colors.
 The pane uses the existing preview modeline and wheel scrolling at desktop and
@@ -2936,6 +2938,7 @@ buffer on screen again; `--print` follows it too.
 | `stats-table-over-frame`          | #a32c2c                   | Orange-to-red latency ramp, level 16 of 16.                             |
 | `stats-summary`                 | #808080                 | Compact distribution numerical summaries.               |
 | `stats-distribution`            | #8c8c8c                 | Aggregate and command distribution bars.                 |
+| `stats-distribution-selected`   | #ffd75f                 | Selected distribution bars sharing inspected events.    |
 | `stats-axis`                    | #d0d0d0                 | Distribution axes and count/latency ticks.               |
 | `stats-p50-marker`              | #87af87                 | The p50 distribution marker and label.                   |
 | `stats-p75-marker`              | #87af5f                 | The p75 distribution marker and label.                   |

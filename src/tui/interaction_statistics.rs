@@ -973,7 +973,11 @@ fn distribution_lines(
                 .copied()
                 .filter(|index| builder.sample_us(*index).is_some_and(|us| column(us) == x))
                 .collect();
-            *id = builder.group(format!("{} · histogram bin {}", group.name, x + 1), members);
+            *id = builder.styled_group(
+                format!("{} · histogram bin {}", group.name, x + 1),
+                members,
+                crate::document::actions::SelectionAppearance::Foreground,
+            );
         }
     }
     let mut buckets = vec![0u64; columns];
