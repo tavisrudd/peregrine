@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C565
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: macOS build fails at libc::pipe2 in src/tui/key_input.rs; src/loading.rs also emits three unused-variable warnings
 :CREATED_BY: gpt-6.1-sol-medium
@@ -20,6 +20,10 @@
 - Card state TODO → STARTED [2026-10-14 Wed 12:56]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13bef-82da-7973-9768-623ce0ad37a7
+- Card state STARTED → DONE [2026-10-15 Thu 17:17]
+  Note: Closed at user request. Portability fix is on main; native macOS runtime validation remains unverified.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C565 — Make org-view portable to macOS
 #+date: 2026-10-14
@@ -64,10 +68,16 @@ Cross-compilation alone does not establish terminal behavior. Follow the area
 context, performance and UI verification rules when implementing. Clippy and
 warning cleanup are deferred by explicit user instruction.
 
-* TODO macOS terminal pipe blocker
+* DONE macOS terminal pipe blocker
 :PROPERTIES:
 :ID: org:01a13bef-f65e-72e7-a390-7c7d049d6f3c
 :ADDED: [2026-10-14 Wed 12:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 17:17] \\
+  Closed at user request; Linux coverage is recorded, native macOS validation remains unverified.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 The Darwin conditional path uses =pipe= plus checked =fcntl= calls, with
@@ -110,10 +120,16 @@ support =AsRawFd= on Unix, but reads block by default. It still requires
 nonblocking configuration and inspection of its macOS close-on-exec handling
 before choosing it over a small platform primitive.
 
-* TODO Remaining macOS blockers
+* DONE Remaining macOS blockers
 :PROPERTIES:
 :ID: org:01a13bf1-584b-70d2-bdd7-95f3c5ffa7c2
 :ADDED: [2026-10-14 Wed 12:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 17:17] \\
+  User requested closeout; no further blockers are being pursued on this card.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 Cross-checking all workspace targets for both =aarch64-apple-darwin= and
 =x86_64-apple-darwin= found a test-build blocker in
