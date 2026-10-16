@@ -915,9 +915,6 @@ impl App {
             return false;
         };
         let page_step = crate::tui::half_page(tree.height) as isize;
-        crate::tui::interaction_context::implementation(
-            crate::tui::keymap::Mode::TreeSearch.name(),
-        );
         let Some(action) = crate::tui::search_ui::interpret_search_command(
             command,
             key,
@@ -926,6 +923,9 @@ impl App {
         ) else {
             return false;
         };
+        crate::tui::interaction_context::implementation(
+            crate::tui::keymap::Mode::TreeSearch.name(),
+        );
         match action {
             crate::tui::search_ui::SearchKeyAction::Cancel => {
                 if let Some(search) = self.take_tree_search() {

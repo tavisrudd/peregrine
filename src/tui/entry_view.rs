@@ -2194,7 +2194,15 @@ impl EntryWindow {
     }
 
     fn command_with_key(&mut self, command: Command, key: Option<KeyEvent>) -> Action {
-        super::interaction_context::implementation(self.buffer.mode.name);
+        let owner = self.buffer.mode.name;
+        let action = self.apply_command_with_key(command, key);
+        if !matches!(&action, Action::Pass) {
+            super::interaction_context::implementation(owner);
+        }
+        action
+    }
+
+    fn apply_command_with_key(&mut self, command: Command, key: Option<KeyEvent>) -> Action {
         if command != Command::MenuAccept {
             self.direct_accept = None;
         }

@@ -4098,7 +4098,6 @@ impl SourceView {
         } else {
             super::keymap::Mode::Isearch
         };
-        super::interaction_context::implementation(owner.name());
         let Some(action) = super::search_ui::interpret_search_command(
             command,
             key,
@@ -4107,6 +4106,7 @@ impl SourceView {
         ) else {
             return false;
         };
+        super::interaction_context::implementation(owner.name());
         if self.tree_search().is_some() {
             self.apply_tree_search_action(action, command, key);
             super::window::synchronize_companion(self);

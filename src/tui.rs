@@ -6500,18 +6500,18 @@ fn run_core_loop(
                     if matches!(routed.target, window::MouseTarget::Companion(_))
                         && !runtime.frame.input.overlay.is_menu()
                     {
-                        if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                        if matches!(mouse.kind, MouseEventKind::Down(_))
+                            && companion_view(&mut runtime.navigation).tree_focused()
+                        {
                             pointer_context::owner(
                                 runtime.navigation.major_mode(),
                                 runtime.navigation.telemetry_path(),
                             );
-                            if companion_view(&mut runtime.navigation).tree_focused() {
-                                interaction_context::legacy_handler(
-                                    "focused-outline-pointer",
-                                    runtime.navigation.telemetry_path(),
-                                );
-                                interaction_context::implementation(keymap::Mode::Tree.name());
-                            }
+                            interaction_context::disposition(
+                                crate::event_trace::InputDispositionKind::HandledByLegacyHandler,
+                                Some("focused-outline-pointer"),
+                            );
+                            interaction_context::implementation(keymap::Mode::Tree.name());
                         }
                         if let Some(binding) = window::inactive_companion_mouse_in(
                             companion_view(&mut runtime.navigation),

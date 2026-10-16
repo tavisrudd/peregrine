@@ -549,6 +549,78 @@ def check_outline_dispatch(binary: Path, width: int, root: Path) -> None:
             print(f"outline dispatch {suffix}@{width}: owner, command/handler and delegated trigger retained")
 
 
+def check_search_dispatch_owners(binary: Path, width: int, root: Path) -> None:
+    """An active picker owns accepted navigation, never a passed global command."""
+    for suffix in ("org", "rs"):
+        case = root / suffix
+        case.mkdir(parents=True)
+        source = case / f"headings.{suffix}"
+        source.write_text("".join(
+            f"* Heading_{n}\nBody.\n" if suffix == "org" else f"fn heading_{n}() {{}}\n"
+            for n in range(10)))
+        state = case / "state"
+        with Viewer(binary, [source], width, case,
+                    extra_env={"XDG_STATE_HOME": str(state)}) as view:
+            view.wait_text("Heading_0" if suffix == "org" else "heading_0")
+            drain(view)
+            view.execute("consult-outline")
+            drain(view)
+            view.send(b"\x1b[B")
+            drain(view)
+            view.execute("messages")
+            drain(view)
+            view.execute("interaction-stats-dump")
+            _, report = wait_dump(view, state, set())
+            records = report["retained_event_contexts"]["records"]
+            navigation = [record["event_id"] for record in records
+                          if record["type"] == "input_key" and record["key"] == "<down>"]
+            assert len(navigation) == 1, navigation
+            assert any(record["type"] == "command_implementation"
+                       and record["event_id"] == navigation[0]
+                       and record["name"] == "heading-search-mode" for record in records), records
+            passed = {record["event_id"] for record in records
+                      if record["type"] == "command" and record["name"] == "messages"}
+            assert passed, records
+            assert not any(record["type"] == "command_implementation"
+                           and record["event_id"] in passed
+                           for record in records), records
+            print(f"search dispatch {suffix}@{width}: heading owner and pass-through verified")
+
+
+def check_entry_dispatch_owner(binary: Path, width: int, root: Path) -> None:
+    root.mkdir(parents=True)
+    source = root / "entry.org"
+    source.write_text("* Entry owner\nBody.\n")
+    (root / "other.org").write_text("* Other\n")
+    state = root / "state"
+    with Viewer(binary, [source], width, root,
+                extra_env={"XDG_STATE_HOME": str(state)}) as view:
+        view.wait_text("Entry owner")
+        drain(view)
+        view.execute("directory-mode")
+        view.wait_text("Search:")
+        drain(view)
+        view.send(b"\x1b[B")
+        drain(view)
+        view.execute("messages")
+        drain(view)
+        view.execute("interaction-stats-dump")
+        _, report = wait_dump(view, state, set())
+        records = report["retained_event_contexts"]["records"]
+        moved = {record["event_id"] for record in records
+                 if record["type"] == "command" and record["name"] == "menu-next"}
+        assert moved, records
+        assert any(record["type"] == "command_implementation"
+                   and record["event_id"] in moved and record["name"] == "directory-mode"
+                   for record in records), records
+        passed = {record["event_id"] for record in records
+                  if record["type"] == "command" and record["name"] == "messages"}
+        assert passed, records
+        assert not any(record["type"] == "command_implementation"
+                       and record["event_id"] in passed for record in records), records
+        print(f"entry dispatch @{width}: accepted navigation owns scope, passed command does not")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
@@ -558,6 +630,8 @@ def main() -> None:
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
         for width in args.width or [100, 54, 200]:
+            check_entry_dispatch_owner(args.binary.resolve(), width, Path(directory) / f"entry-owner-{width}")
+            check_search_dispatch_owners(args.binary.resolve(), width, Path(directory) / f"search-owner-{width}")
             check_outline_dispatch(args.binary.resolve(), width, Path(directory) / f"outline-{width}")
             check_retention_context(args.binary.resolve(), width, Path(directory) / f"retention-{width}")
             check_dispatch_context(args.binary.resolve(), width, Path(directory) / f"context-{width}")
