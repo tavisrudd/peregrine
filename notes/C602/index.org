@@ -18,6 +18,14 @@
   Note: Linked selection preview deployed and code cherry-picked to main as a422777d.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state DONE → STARTED [2026-10-16 Fri 12:17]
+  Note: Verify the restored main working tree after integrating the branch closeout.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 12:18]
+  Note: Restored main workspace passes the full tests and clippy; preview is deployed.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C602 — Linked selection across interaction charts
 #+date: 2026-10-16
