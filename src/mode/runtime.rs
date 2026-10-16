@@ -183,7 +183,7 @@ impl Context {
             && self.0.latest.load(Ordering::Acquire) == ticket.request
     }
     pub(crate) fn wake(&self) {
-        crate::wake::request();
+        crate::wake::result_ready();
     }
 }
 pub(crate) struct Effect {

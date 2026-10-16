@@ -35,6 +35,7 @@ use unicode_width::UnicodeWidthChar;
 mod alloc_regression;
 mod async_open;
 mod bootstrap;
+mod startup_timing;
 use bootstrap::Startup;
 pub(crate) use bootstrap::{
     run, run_directory_launcher, run_frontend, run_pick, run_source, take_terminal_input,
@@ -5214,11 +5215,21 @@ fn run_core_loop(
                         runtime.frame.display.redraw = true;
                     }
                     let written = runtime.frame.display.presenter.last_written();
-                    if pending_visit.is_none()
+                    if !ghosting
+                        && pending_visit.is_none()
                         && pending_entries.is_none()
                         && !interaction_readiness::pending(runtime)
                         && !runtime.other_window_geometry_pending()
                     {
+                        startup_timing::destination(
+                            &runtime.navigation,
+                            &runtime.frame.input.interaction_timing,
+                        );
+                        runtime
+                            .frame
+                            .input
+                            .interaction_timing
+                            .complete_startup(presented.flushed_at);
                         runtime.frame.input.interaction_timing.complete(
                             presented.flushed_at,
                             written.bytes > 0,

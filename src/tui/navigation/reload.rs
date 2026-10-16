@@ -433,7 +433,7 @@ impl Navigation {
             if guard.update.is_none() {
                 self.echo("Buffer or window state changed; press C-l again to reload".to_owned());
             } else {
-                crate::wake::request();
+                crate::wake::result_ready();
             }
             return false;
         }

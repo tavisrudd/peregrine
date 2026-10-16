@@ -1806,8 +1806,8 @@ included. Cancelled, coalesced, unchanged and dropped events
 remain separate from presented results; telemetry loss is separate from dropped
 input.
 
-Timeline colors identify event types: keys, mouse, wheel, resize, focus, paste,
-timers, file changes, socket activity and worker completions. The legend shows
+Timeline colors identify event types: startup, keys, mouse, wheel, resize,
+focus, paste, timers, file changes and socket activity. The legend shows
 observed types. A Braille cell uses its most frequent type; tied leaders use
 Mixed. Height indicates latency on a logarithmic scale from 45 µs to 50 ms;
 values outside that range stay on the nearest edge. Exact timings remain in
@@ -1901,14 +1901,22 @@ Presentation evidence includes changed versus unchanged attempts, written rows
 and damage/cursor payload bytes, with frame and transaction IDs for correlation.
 The byte count excludes synchronized-update and other envelope controls.
 
-Timing begins when the application observes an event, at decoder ingress for
-terminal input. Completed-result latency ends at the successful frame flush
+Startup is one interaction from the beginning of `main` until the requested
+file and jump point are usable, styled and flushed. Its details retain the
+requested target, destination and mode. Placeholder feedback does not finish it;
+detached full parsing and any corrective repaint do not extend it or add another
+interaction. This in-process clock excludes process creation and loader time;
+external launch measurements include those separately.
+
+Timing for later events begins when the application observes them, at decoder
+ingress for terminal input. Completed-result latency ends at the successful frame flush
 after foreground task and render preparation are ready. It does not measure a
 hardware keypress, physical screen paint or when an SSH client displays the
 bytes. First visible response is also captured, including provisional feedback,
 but its latency series is not displayed by default. Capture covers terminal
-input, focus, timers, file changes, socket activity and worker completions, with
-correlated phase spans and milestones.
+input, focus, timers, file changes and socket activity, with correlated worker
+phase spans and milestones. Worker result delivery is a notification for its
+initiating event, rather than a new interaction.
 
 Statistics stay in memory until you explicitly run `M-x interaction-stats-dump`,
 or press `d` in the statistics buffer. The dump contains current process data,

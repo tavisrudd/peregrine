@@ -134,6 +134,9 @@ impl WorkerTrace {
                 crate::event_trace::Status::Error
             });
         }
+        // Complete task evidence before result delivery can wake its owner.
+        // Keep the causal scope installed while publishing and flushing it.
+        drop(self.span.take());
     }
 }
 
@@ -901,7 +904,7 @@ impl<T: Send + 'static> WorkerJob<T> {
         Self::spawn_notifying(
             label,
             JobControl::new(limit),
-            Some(crate::wake::request),
+            Some(crate::wake::result_ready),
             true,
             work,
         )
@@ -942,7 +945,7 @@ impl<T: Send + 'static> WorkerJob<T> {
             deadline: None,
             initiating_context: crate::event_trace::current(),
         });
-        Self::spawn_notifying(label, control, Some(crate::wake::request), true, work)
+        Self::spawn_notifying(label, control, Some(crate::wake::result_ready), true, work)
     }
 
     fn spawn_control(
@@ -984,8 +987,6 @@ impl<T: Send + 'static> WorkerJob<T> {
                 publish_result(&send, result, || {
                     if let Some(notify) = notify {
                         notify();
-                    } else if trace_task {
-                        let _ = crate::wake::record_origin(crate::event_trace::Origin::Worker);
                     }
                 });
                 drop(scope);
@@ -999,8 +1000,6 @@ impl<T: Send + 'static> WorkerJob<T> {
                 || {
                     if let Some(notify) = notify {
                         notify();
-                    } else if trace_task {
-                        let _ = crate::wake::record_origin(crate::event_trace::Origin::Worker);
                     }
                 },
             );
@@ -1118,7 +1117,7 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         label: &'static str,
         work: impl Fn(&WorkerPermit, R) -> Result<T, String> + Send + 'static,
     ) -> Self {
-        Self::spawn_notifying(label, Some(crate::wake::request), work)
+        Self::spawn_notifying(label, Some(crate::wake::result_ready), work)
     }
 
     fn spawn_notifying(
@@ -1153,12 +1152,8 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                         with_job(&control, || run_guarded(label, || work(&permit, request)));
                     scope.result(&result);
                     let published = send_results.send((control.generation, result)).is_ok();
-                    if published {
-                        if let Some(notify) = notify {
-                            notify();
-                        } else {
-                            let _ = crate::wake::record_origin(crate::event_trace::Origin::Worker);
-                        }
+                    if let (true, Some(notify)) = (published, notify) {
+                        notify();
                     }
                     drop(scope);
                     crate::event_trace::flush();

@@ -62,8 +62,9 @@ pub(super) struct EventContext {
     sequence: [Option<Sequence>; 2],
     pointer: Option<Pointer>,
     resources: [Option<Resource>; 4],
+    startup: Option<crate::event_trace::StartupTarget>,
     worker_cause: Option<(Context, Option<crate::event_trace::CommandIdentity>)>,
-    root_task: Option<(Context, &'static str)>,
+    root_task: Option<(crate::event_trace::TraceId, &'static str)>,
 }
 
 fn resource_index(role: ResourceRole) -> usize {
@@ -83,6 +84,7 @@ pub(super) fn record_event_id(record: Record) -> Option<EventId> {
         | Record::InputKey { id, .. }
         | Record::InputMouse { id, .. }
         | Record::InputDisposition { id, .. }
+        | Record::StartupRequest { id, .. }
         | Record::OwnerMode { id, .. }
         | Record::Keymap { id, .. }
         | Record::KeySequence { id, .. }
@@ -115,7 +117,8 @@ impl EventContext {
                 context,
                 key: "ov.task.name",
                 value: AttributeValue::Text(task),
-            } => self.root_task = Some((context, task)),
+            } => self.root_task = Some((context.trace_id, task)),
+            Record::StartupRequest { target, .. } => self.startup = Some(target),
             Record::EventStarted { origin, at, .. } => {
                 if self.start.is_none_or(|(_, previous)| at < previous) {
                     self.start = Some((origin, at));
@@ -276,6 +279,9 @@ impl EventContext {
                 keys: chunk.keys,
             });
         }
+        if let Some(target) = self.startup {
+            out.push_back(Record::StartupRequest { id, target });
+        }
         if let Some(command) = self.command {
             out.push_back(Record::Command {
                 context: command.context,
@@ -318,9 +324,15 @@ impl EventContext {
                 command,
             });
         }
-        if let Some((context, task)) = self.root_task {
+        if let Some((trace_id, task)) = self.root_task {
             out.push_back(Record::Attribute {
-                context,
+                // Only root-span attributes enter this slot; event and span
+                // identities are already retained by the owning sample.
+                context: Context {
+                    event_id: id,
+                    trace_id,
+                    span_id: SpanId(id.0),
+                },
                 key: "ov.task.name",
                 value: AttributeValue::Text(task),
             });

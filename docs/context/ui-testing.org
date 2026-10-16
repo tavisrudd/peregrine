@@ -469,6 +469,16 @@ arguments and frontend socket startup remain covered separately.
 choom -n 1000 -- python3 scripts/startup_directory_check.py --binary target/debug/org-view
 #+end_src
 
+* Startup interaction clock
+=scripts/startup_interaction_check.py= observes Rust, Org and Markdown startup
+at desktop and phone widths. It checks one retained startup interaction from main
+entry through the usable styled flush, target/destination/mode context, and no
+worker interaction sample after detached refinement. The independent parent
+clock begins before process creation; screen decoding follows the raw frame
+receipt. It uses the ordinary logging opener stubs and private process state.
+Run it against an already built binary. Debug runs prove attribution and screen
+semantics, not the release latency budget.
+
 * Socket startup
 :PROPERTIES:
 :ID: org:01a11f0e-f9cd-74f8-b0da-326801bb757e

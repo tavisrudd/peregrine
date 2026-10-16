@@ -16,6 +16,7 @@ const BUCKETS: usize = 65;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kind {
+    Startup,
     Key,
     Mouse,
     Wheel,
@@ -29,7 +30,8 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
+        Self::Startup,
         Self::Key,
         Self::Mouse,
         Self::Wheel,
@@ -44,6 +46,7 @@ impl Kind {
 
     fn face(self) -> FaceId {
         match self {
+            Self::Startup => faces::STATS_FILE,
             Self::Key => faces::STATS_KEY,
             Self::Mouse => faces::STATS_MOUSE,
             Self::Wheel => faces::STATS_WHEEL,
@@ -59,6 +62,7 @@ impl Kind {
 
     pub(super) fn name(self) -> &'static str {
         match self {
+            Self::Startup => "Startup",
             Self::Key => "Key",
             Self::Mouse => "Mouse",
             Self::Wheel => "Wheel",
@@ -122,10 +126,10 @@ struct Sample {
 
 pub(crate) struct Statistics {
     version: u64,
-    counts: [[u64; 7]; 10],
+    counts: [[u64; Outcome::ALL.len()]; Kind::ALL.len()],
     presented: [u64; BUCKETS],
     first_response: [u64; BUCKETS],
-    feedback_counts: [[u64; 7]; 10],
+    feedback_counts: [[u64; Outcome::ALL.len()]; Kind::ALL.len()],
     recent: VecDeque<Sample>,
     recent_capacity: usize,
     recent_index: FixedIndex,
@@ -176,10 +180,10 @@ impl Statistics {
         assert!(recent_capacity > 0, "recent sample retention is nonempty");
         Self {
             version: 0,
-            counts: [[0; 7]; 10],
+            counts: [[0; Outcome::ALL.len()]; Kind::ALL.len()],
             presented: [0; BUCKETS],
             first_response: [0; BUCKETS],
-            feedback_counts: [[0; 7]; 10],
+            feedback_counts: [[0; Outcome::ALL.len()]; Kind::ALL.len()],
             recent: VecDeque::with_capacity(recent_capacity),
             recent_capacity,
             recent_index: FixedIndex::with_capacity(recent_capacity),
@@ -570,6 +574,7 @@ struct Distribution {
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum CommandCategory {
     Named(String),
+    Startup,
     FileEvent,
     TimerEvent,
     FocusEvent,
@@ -584,6 +589,7 @@ impl CommandCategory {
             return Self::Named(command.clone());
         }
         match sample.kind {
+            Kind::Startup => Self::Startup,
             Kind::File => Self::FileEvent,
             Kind::Timer => Self::TimerEvent,
             Kind::Focus => Self::FocusEvent,
@@ -598,6 +604,7 @@ impl CommandCategory {
     fn label(self) -> String {
         match self {
             Self::Named(name) => name,
+            Self::Startup => "Startup".into(),
             Self::FileEvent => "No UI command · File".into(),
             Self::TimerEvent => "No UI command · Timer".into(),
             Self::FocusEvent => "No UI command · Focus".into(),
@@ -1255,7 +1262,7 @@ pub(super) enum TimelineBand {
 pub(super) struct TimelineCell {
     pub(super) dots: u8,
     pub(super) count: u32,
-    pub(super) origins: [u32; 10],
+    pub(super) origins: [u32; Kind::ALL.len()],
     pub(super) band: TimelineBand,
     pub(super) reference: bool,
 }
@@ -1288,7 +1295,7 @@ impl TimelinePlot {
             TimelineCell {
                 dots: 0,
                 count: 0,
-                origins: [0; 10],
+                origins: [0; Kind::ALL.len()],
                 band: TimelineBand::None,
                 reference: false
             };
@@ -2183,11 +2190,14 @@ mod tests {
                 stats.record(kind, outcome, Duration::from_micros(120));
             }
         }
-        assert_eq!(stats.version, 70);
-        assert_eq!(stats.counts, [[1; 7]; 10]);
-        assert_eq!(stats.presented.iter().sum::<u64>(), 10);
+        assert_eq!(stats.version, (Kind::ALL.len() * Outcome::ALL.len()) as u64);
+        assert_eq!(stats.counts, [[1; Outcome::ALL.len()]; Kind::ALL.len()]);
+        assert_eq!(stats.presented.iter().sum::<u64>(), Kind::ALL.len() as u64);
         let snapshot = stats.snapshot(54);
-        assert_eq!(snapshot.version, 70);
+        assert_eq!(
+            snapshot.version,
+            (Kind::ALL.len() * Outcome::ALL.len()) as u64
+        );
         assert!(snapshot.projection.contains("Telemetry dropped"));
         assert!(snapshot.projection.contains("origin → flush"));
         assert!(snapshot.projection.contains("60fps"));

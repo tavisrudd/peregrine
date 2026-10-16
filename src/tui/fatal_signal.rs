@@ -1,7 +1,7 @@
 //! Fatal signals: `SIGHUP` (the terminal closed) and `SIGTERM`.
 //!
 //! The handler only records the signal and wakes the event loop
-//! ([`super::wake::request`]), both safe in a signal handler. The loop sees
+//! ([`super::wake::signal_only`]), both safe in a signal handler. The loop sees
 //! the record at the top of its next pass and returns, so the terminal guard
 //! restores the terminal and `run_interactive` kills the child process
 //! groups, the same path as a quit. Then [`die`] ends the process with the
@@ -34,7 +34,7 @@ impl FatalSignals {
                             Ordering::AcqRel,
                             Ordering::Acquire,
                         );
-                        super::wake::request();
+                        super::wake::signal_only();
                     })
                 }
                 .ok()

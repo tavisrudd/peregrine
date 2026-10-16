@@ -108,6 +108,7 @@ pub(crate) fn run_directory_launcher(
 pub(super) struct Startup<'a> {
     initial_mode_runtime: Option<crate::mode::runtime::Runtime>,
     initial_source_job: Option<WorkerJob<SourceView>>,
+    startup_request: Option<super::startup_timing::Request>,
     source_location: Option<ResolvedSource>,
     entry_launch: Option<entry_view::EntryLaunch>,
     duplicate: Option<&'a crate::paths::DuplicateId>,
@@ -219,6 +220,7 @@ pub(crate) fn run_source(
             "source viewer needs a terminal",
         ));
     }
+    let startup_request = super::startup_timing::Request::new(target.as_ref(), zoom);
     let (width, height) = terminal::size()?;
     let mut link = FileLink {
         // The same absolute path as links and pickers use, so the view is
@@ -259,14 +261,17 @@ pub(crate) fn run_source(
         }
         None => {}
     }
-    let job = async_open::prepare_initial_source_from_envelope(
-        link,
-        envelope,
-        zoom_target,
-        source_location,
-        width as usize,
-        height as usize,
-    );
+    let job = {
+        let _context = crate::event_trace::context_guard(startup_request.context);
+        async_open::prepare_initial_source_from_envelope(
+            link,
+            envelope,
+            zoom_target,
+            source_location,
+            width as usize,
+            height as usize,
+        )
+    };
     let empty = OutlineDocument::from_projection(
         crate::mode::placeholder_mode(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
@@ -279,6 +284,7 @@ pub(crate) fn run_source(
         false,
         Startup {
             initial_source_job: Some(job),
+            startup_request: Some(startup_request),
             extra_files,
             fps,
             ..Startup::default()
@@ -346,6 +352,7 @@ pub(super) fn initialize<'a>(
     let Startup {
         initial_mode_runtime,
         initial_source_job,
+        startup_request,
         source_location,
         mut entry_launch,
         duplicate,
@@ -356,6 +363,14 @@ pub(super) fn initialize<'a>(
         fps,
         initial_zoxide_query,
     } = startup;
+    let startup_request =
+        startup_request.unwrap_or_else(|| super::startup_timing::Request::new(target, zoom));
+    interaction_timing.startup(
+        startup_request.context,
+        super::LAUNCHED.get().copied().unwrap_or_else(Instant::now),
+    );
+    startup_request.record(path);
+    let _startup_context = crate::event_trace::context_guard(startup_request.context);
     // Before the first size query, so a resize from here on is never lost.
     let winch = WinchFlag::register();
     output.request_height(terminal_height);

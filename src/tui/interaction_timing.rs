@@ -13,6 +13,7 @@ use std::time::Instant;
 const CAPACITY: usize = 512;
 // Notification cohorts plus bounded independent controller commands.
 const GROUPS: usize = 32;
+const STARTUP_GROUP: usize = 9;
 
 #[derive(Clone, Copy)]
 struct Observation {
@@ -66,10 +67,34 @@ impl Default for Tracker {
 impl Tracker {
     pub(super) fn start(&mut self, settings: super::config::Telemetry) -> Result<(), &'static str> {
         self.collector = Collector::start(
-            trace::start_session(settings.capture_capacity, settings.queued_batches)?,
+            trace::start_session(
+                settings.capture_capacity,
+                settings.queued_batches,
+                super::LAUNCHED.get().copied().unwrap_or_else(Instant::now),
+            )?,
             settings,
         );
         Ok(())
+    }
+
+    /// Register the launch retrospectively, preserving its main-entry timestamp.
+    /// Collector construction and an early worker completion cannot move it.
+    pub(super) fn startup(&mut self, context: Context, started: Instant) {
+        let stamp = Stamp {
+            id: context.event_id.0,
+            started,
+            kind: Kind::Startup,
+        };
+        if self.insert(&stamp, STARTUP_GROUP, false) {
+            self.ensure_start(stamp.id);
+            let value = self.observed.get_mut(&stamp.id).unwrap();
+            value.phase = Phase::Task;
+            self.pending[STARTUP_GROUP] = Some(stamp.id);
+        }
+    }
+
+    pub(super) fn startup_context(&self) -> Option<Context> {
+        self.pending[STARTUP_GROUP].map(|id| Context::root(EventId(id)))
     }
 
     pub(super) fn observe(&mut self, input: &InputEvent) -> bool {
@@ -185,6 +210,7 @@ impl Tracker {
                 .filter(|id| self.observed.contains_key(&id.0))
                 .map(|id| id.0))
             .or(self.pending[0])
+            .or(self.pending[STARTUP_GROUP])
             .map(|id| Context::root(EventId(id)))
     }
 
@@ -296,7 +322,8 @@ impl Tracker {
             started: at,
             kind: Kind::Socket,
         };
-        let Some(group) = (9..GROUPS).find(|group| self.pending[*group].is_none()) else {
+        let Some(group) = (STARTUP_GROUP + 1..GROUPS).find(|group| self.pending[*group].is_none())
+        else {
             for record in overflow_records(&stamp, true, Instant::now())
                 .into_iter()
                 .flatten()
@@ -311,6 +338,14 @@ impl Tracker {
     }
 
     pub(super) fn complete_event(&mut self, id: EventId, outcome: Outcome, at: Instant) {
+        if matches!(outcome, Outcome::Presented | Outcome::NoChange)
+            && self
+                .observed
+                .get(&id.0)
+                .is_some_and(|value| value.kind == Kind::Startup)
+        {
+            return;
+        }
         for slot in &mut self.pending {
             if *slot == Some(id.0) {
                 *slot = None;
@@ -493,10 +528,11 @@ impl Tracker {
     pub(super) fn complete(&mut self, now: Instant, changed: bool, diagnostic_pending: bool) {
         self.settle(now);
         for group in 0..GROUPS {
-            if diagnostic_pending
-                && self.pending[group]
-                    .and_then(|id| self.observed.get(&id))
-                    .is_some_and(|value| value.class == trace::EventClass::Diagnostic)
+            if group == STARTUP_GROUP
+                || diagnostic_pending
+                    && self.pending[group]
+                        .and_then(|id| self.observed.get(&id))
+                        .is_some_and(|value| value.class == trace::EventClass::Diagnostic)
             {
                 continue;
             }
@@ -515,6 +551,14 @@ impl Tracker {
                     now,
                 );
             }
+        }
+    }
+
+    /// Only the usable-result publication site closes startup. No-op input,
+    /// placeholder feedback and background notification completion cannot do it.
+    pub(super) fn complete_startup(&mut self, flushed_at: Instant) {
+        if let Some(id) = self.pending[STARTUP_GROUP].take() {
+            self.record(id, Outcome::Presented, flushed_at);
         }
     }
 
@@ -573,6 +617,7 @@ impl Tracker {
                     context,
                     key: "ov.event.origin",
                     value: trace::AttributeValue::Text(match value.kind {
+                        Kind::Startup => "startup",
                         Kind::Key => "key",
                         Kind::Mouse => "mouse",
                         Kind::Wheel => "wheel",
@@ -709,6 +754,7 @@ fn event_group(event: &Event, kind: Kind) -> usize {
 }
 fn group(kind: Kind) -> usize {
     match kind {
+        Kind::Startup => STARTUP_GROUP,
         Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste => 0,
         Kind::Resize => 1,
         Kind::Focus => 2,
@@ -720,6 +766,7 @@ fn group(kind: Kind) -> usize {
 }
 pub(super) fn origin(kind: Kind) -> trace::Origin {
     match kind {
+        Kind::Startup => trace::Origin::Startup,
         Kind::Key => trace::Origin::Key,
         Kind::Mouse => trace::Origin::Mouse,
         Kind::Wheel => trace::Origin::Wheel,
@@ -734,6 +781,7 @@ pub(super) fn origin(kind: Kind) -> trace::Origin {
 }
 pub(super) fn kind(origin: trace::Origin) -> Kind {
     match origin {
+        trace::Origin::Startup => Kind::Startup,
         trace::Origin::Key => Kind::Key,
         trace::Origin::Mouse => Kind::Mouse,
         trace::Origin::Wheel => Kind::Wheel,
@@ -985,6 +1033,74 @@ mod lifecycle_tests {
     }
 
     #[test]
+    fn startup_preserves_main_entry_and_survives_notification_and_input_cohorts() {
+        use std::time::Duration;
+        let mut tracker = Tracker::default();
+        let started = Instant::now() - Duration::from_millis(20);
+        let context = Context::root(EventId(10));
+        tracker.startup(context, started);
+        assert_eq!(tracker.startup_context(), Some(context));
+        assert_eq!(tracker.observed[&10].started, started);
+        assert_eq!(tracker.observed[&10].phase, Phase::Task);
+        assert_eq!(tracker.observed[&10].phase_since, started);
+        tracker.no_change_foreground(Instant::now());
+        tracker.complete(Instant::now(), false, false);
+        assert_eq!(tracker.startup_context(), Some(context));
+        let now = Instant::now();
+        for (index, kind) in [Kind::File, Kind::Resize, Kind::Worker, Kind::Socket]
+            .into_iter()
+            .enumerate()
+        {
+            tracker.external(EventId(100 + index as u64), kind, now, false);
+        }
+        tracker.external_command(EventId(1000), now);
+        tracker.enter(key(2000, now), now);
+        tracker.settle(now);
+        assert_eq!(tracker.startup_context(), Some(context));
+        tracker.feedback(now, true);
+        assert_eq!(tracker.observed[&10].first_response, Some(now));
+        tracker.ready(now, false, false, false);
+        assert_eq!(
+            tracker.statistics.count(Kind::Startup, Outcome::Presented),
+            0
+        );
+        let flushed = now + Duration::from_millis(5);
+        tracker.ready(flushed, true, true, false);
+        tracker.complete(flushed, true, false);
+        assert_eq!(tracker.startup_context(), Some(context));
+        tracker.complete_startup(flushed);
+        assert_eq!(
+            tracker.statistics.count(Kind::Startup, Outcome::Presented),
+            1
+        );
+        assert!(tracker.startup_context().is_none());
+        assert!(tracker.observed.is_empty());
+        tracker.external(EventId(3000), Kind::File, flushed, false);
+        tracker.complete(flushed, true, false);
+        assert_eq!(
+            tracker.statistics.count(Kind::Startup, Outcome::Presented),
+            1
+        );
+    }
+
+    #[test]
+    fn startup_registration_and_completion_reuse_preallocated_storage() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            tracker.startup(Context::root(EventId(4000)), now);
+            tracker.ready(now, true, true, false);
+            tracker.complete(now, true, false);
+            tracker.complete_startup(now);
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            tracker.statistics.count(Kind::Startup, Outcome::Presented),
+            1
+        );
+    }
+
+    #[test]
     fn lifecycle_recording_and_noop_completion_allocate_nothing_after_initialization() {
         let mut tracker = Tracker::default();
         let start = Instant::now();
@@ -1117,7 +1233,8 @@ mod lifecycle_tests {
     fn full_controller_cohort_and_queued_inputs_record_without_allocating() {
         let mut tracker = Tracker::default();
         let now = Instant::now();
-        for id in 9..GROUPS {
+        tracker.startup(Context::root(EventId(8)), now);
+        for id in STARTUP_GROUP + 1..GROUPS {
             tracker.external_command(EventId(id as u64), now);
         }
         for id in 100..109 {
@@ -1138,7 +1255,7 @@ mod lifecycle_tests {
         assert!(tracker.pending.iter().all(Option::is_none));
         assert_eq!(
             tracker.statistics.count(Kind::Socket, Outcome::Cancelled),
-            23
+            (GROUPS - STARTUP_GROUP - 1) as u64
         );
         assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Cancelled), 9);
         assert_eq!(

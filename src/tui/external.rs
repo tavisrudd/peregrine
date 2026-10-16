@@ -389,7 +389,7 @@ pub(super) fn push_notice(notice: String) {
         .push(notice);
     NOTICES_PENDING.store(true, Ordering::Release);
     // Show the notice now, not when the next key arrives.
-    super::wake::request();
+    super::wake::result_ready();
 }
 
 /// Spawn `command` with null stdio and wait for it on an `ov-opener` thread,

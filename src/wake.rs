@@ -38,7 +38,8 @@ impl Drop for TaskContext {
     }
 }
 
-const ORIGINS: [Origin; 10] = [
+const ORIGINS: [Origin; 11] = [
+    Origin::Startup,
     Origin::Key,
     Origin::Mouse,
     Origin::Wheel,
@@ -58,16 +59,17 @@ impl PendingOrigins {
     }
     fn replace(&self, origin: Origin, id: EventId) -> Option<EventId> {
         let index = match origin {
-            Origin::Key => 0,
-            Origin::Mouse => 1,
-            Origin::Wheel => 2,
-            Origin::Resize => 3,
-            Origin::Focus => 4,
-            Origin::Paste => 5,
-            Origin::Timer => 6,
-            Origin::File => 7,
-            Origin::Socket => 8,
-            Origin::Worker => 9,
+            Origin::Startup => 0,
+            Origin::Key => 1,
+            Origin::Mouse => 2,
+            Origin::Wheel => 3,
+            Origin::Resize => 4,
+            Origin::Focus => 5,
+            Origin::Paste => 6,
+            Origin::Timer => 7,
+            Origin::File => 8,
+            Origin::Socket => 9,
+            Origin::Worker => 10,
         };
         let previous = self.0[index].swap(id.0, Ordering::AcqRel);
         (previous != 0).then_some(EventId(previous))
@@ -160,9 +162,11 @@ pub(crate) fn take_origin_events() -> OriginEvents<'static> {
     PENDING_ORIGINS.take()
 }
 
-/// Ask the event loop to run one pass soon, preserving its existing signal policy.
-pub(crate) fn request() {
-    request_origin(Origin::Worker);
+/// A result delivery is transport for an existing causal event, never fresh
+/// interaction ingress. Its task spans retain the initiating event identity.
+pub(crate) fn result_ready() {
+    event_trace::flush();
+    signal_only();
 }
 
 /// Publication precedes this boundary. Flush trace capture before signalling,

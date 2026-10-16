@@ -317,7 +317,7 @@ impl Aggregate {
             "raw_trace_includes_animations": true,
         });
         output["trace"] = json!({
-            "time_unit": "nanoseconds since process trace installation",
+            "time_unit": "nanoseconds since program main entry",
             "record_capacity": self.trace_capacity,
             "total_records_received": self.records,
             "old_records_evicted": self.retained_total.saturating_sub(self.trace.len() as u64),
@@ -453,6 +453,11 @@ impl Aggregate {
                 continue;
             }
             let (owner, collection, value) = match *record {
+                Record::StartupRequest { id, target } => (
+                    Context::root(id).span_id,
+                    "attributes",
+                    json!({"key":"ov.startup.request","value":{"stringValue":super::interaction_details::startup_label(target)}}),
+                ),
                 Record::Resource {
                     id,
                     role,
@@ -610,7 +615,7 @@ fn collect(
                 if replies.try_send(reply).is_err() {
                     return Ok(());
                 }
-                crate::wake::request();
+                crate::wake::result_ready();
             }
             Err(TryRecvError::Disconnected) => return Ok(()),
             Err(TryRecvError::Empty) => match reader.try_recv() {
@@ -628,6 +633,7 @@ fn collect(
 
 fn kind(origin: Origin) -> Kind {
     match origin {
+        Origin::Startup => Kind::Startup,
         Origin::Key => Kind::Key,
         Origin::Mouse => Kind::Mouse,
         Origin::Wheel => Kind::Wheel,
@@ -774,6 +780,12 @@ fn record_json(record: Record, epoch: Instant) -> Value {
                 .map(|key| json!({"key":super::keymap::key_label(*key),
                     "code":format!("{:?}",key.code),"modifier_bits":key.modifiers.bits(),
                     "kind":format!("{:?}",key.kind),"state_bits":key.state.bits()})).collect::<Vec<_>>(),
+        }),
+        Record::StartupRequest { id, target } => json!({
+            "type": "startup_request", "event_id": id.0, "target_kind": target.kind.name(),
+            "line":target.line(), "column":target.column(), "zoom":target.zoom,
+            "query":target.query(),
+            "query_original_bytes":target.original_len,
         }),
         Record::OwnerMode { id, mode } => json!({
             "type": "owner_mode", "event_id": id.0,

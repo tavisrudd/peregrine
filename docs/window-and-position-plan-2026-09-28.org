@@ -443,7 +443,11 @@ Zoom is per window, including when two windows display the same buffer.
   mode metadata, avoiding a separate startup pack-index read. Extensions load lazily, in
   the manner of a =straight.el= and =use-package= configuration. A
   =config-reload= command rebuilds and checks the image, and swaps it in only
-  when every check passes.
+  when every check passes. User clarification, 2026-10-16: a file launch and
+  its requested jump are one interaction through the first usable styled frame
+  flush. Full async parsing and corrective repaint are background effects, not
+  additional interactions. The in-process metric starts at main entry; external
+  launch timing includes process creation and loader time separately.
 - <<decision-pretty-color>> Explicit =--pretty= selects colored stdout, including
   through pipes, as if =CLICOLOR_FORCE=1= were set (decided 2026-10-16).
   Source =peek= colors the selected section through the shared source formatter;

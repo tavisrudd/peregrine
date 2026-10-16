@@ -205,7 +205,7 @@ fn prepare_initial_source_with_input(
     width: usize,
     height: usize,
 ) -> WorkerJob<SourceView> {
-    WorkerJob::spawn("Source open", move |permit| {
+    WorkerJob::spawn_waking("Source open", move |permit| {
         let mut view = match envelope {
             Some(envelope) => SourceView::from_envelope(&link, envelope, width, height),
             None => SourceView::open(&link, width, height),

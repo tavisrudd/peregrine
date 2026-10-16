@@ -254,7 +254,7 @@ fn record_panic(info: &PanicHookInfo<'_>) {
         inbox.unread.push(report);
         BACKGROUND_PENDING.store(true, Ordering::Release);
         // Show the notice now, not when the next key arrives.
-        crate::wake::request();
+        crate::wake::signal_only();
     }
 }
 

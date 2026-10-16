@@ -22,6 +22,8 @@ pub(crate) const DEFAULT_CAPTURE_CAPACITY: usize = 256;
 pub(crate) const DEFAULT_QUEUED_BATCHES: usize = 64;
 pub(crate) const MAX_QUEUED_BATCHES: usize = 1024;
 pub(crate) const RECORD_BYTES: usize = std::mem::size_of::<Record>();
+// New metadata must fit the existing fixed capture and retained-ring stride.
+const _: () = assert!(RECORD_BYTES == 96);
 pub(crate) const BATCH_BYTES: usize = std::mem::size_of::<Batch>();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
@@ -33,6 +35,7 @@ pub(crate) struct SpanId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Origin {
+    Startup,
     Key,
     Mouse,
     Wheel,
@@ -129,6 +132,59 @@ pub(crate) enum ResourceRole {
     RequestedDestination,
     Destination,
     PointerTarget,
+}
+
+/// Bounded unresolved startup intent; it grants no source-position authority.
+/// Numeric locations and UTF-8 queries share storage. Keeping this record below
+/// the existing event stride avoids enlarging every telemetry ring entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum StartupTargetKind {
+    File,
+    Line,
+    SourcePosition,
+    Heading,
+    Anchor,
+    OrgId,
+    Search,
+}
+impl StartupTargetKind {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::File => "file",
+            Self::Line => "line",
+            Self::SourcePosition => "source-position",
+            Self::Heading => "heading",
+            Self::Anchor => "anchor",
+            Self::OrgId => "org-id",
+            Self::Search => "search",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StartupTarget {
+    pub value: [u8; 64],
+    pub original_len: u32,
+    pub kind: StartupTargetKind,
+    pub zoom: bool,
+    pub stored_len: u8,
+}
+impl StartupTarget {
+    pub(crate) fn line(self) -> Option<u64> {
+        matches!(
+            self.kind,
+            StartupTargetKind::Line | StartupTargetKind::SourcePosition
+        )
+        .then(|| u64::from_le_bytes(self.value[..8].try_into().unwrap()))
+    }
+    pub(crate) fn column(self) -> Option<u64> {
+        (self.kind == StartupTargetKind::SourcePosition)
+            .then(|| u64::from_le_bytes(self.value[8..16].try_into().unwrap()))
+    }
+    pub(crate) fn query(&self) -> &str {
+        std::str::from_utf8(&self.value[..usize::from(self.stored_len)])
+            .expect("startup intent has captured UTF-8 boundaries")
+    }
 }
 
 /// Autonomous visual transitions remain traceable but are not interactions.
@@ -288,6 +344,10 @@ pub(crate) enum Record {
         keys: [crossterm::event::KeyEvent; 4],
     },
     /// The owning buffer mode at dispatch, independently of command naming.
+    StartupRequest {
+        id: EventId,
+        target: StartupTarget,
+    },
     OwnerMode {
         id: EventId,
         mode: crate::command_name::Name,
@@ -418,15 +478,28 @@ thread_local! {
     static THREAD: Cell<u32> = const { Cell::new(0) };
 }
 
+#[cfg(test)]
 fn transport(capture_capacity: usize, queued_batches: usize) -> (Recorder, Reader) {
+    transport_at(capture_capacity, queued_batches, Instant::now())
+}
+
+fn transport_at(
+    capture_capacity: usize,
+    queued_batches: usize,
+    epoch: Instant,
+) -> (Recorder, Reader) {
     let (sender, receiver) = mpsc::sync_channel(queued_batches);
+    let installed = Instant::now();
+    let unix_epoch = SystemTime::now()
+        .checked_sub(installed.saturating_duration_since(epoch))
+        .unwrap_or(UNIX_EPOCH);
     let shared = Arc::new(Shared {
         #[cfg(test)]
         published: AtomicU64::new(0),
         dropped: AtomicU64::new(0),
         active: AtomicBool::new(true),
-        epoch: Instant::now(),
-        unix_epoch: SystemTime::now(),
+        epoch,
+        unix_epoch,
         waker: OnceLock::new(),
     });
     (
@@ -457,13 +530,14 @@ fn validate_capacities(capture_capacity: usize, queued_batches: usize) -> Result
 pub(crate) fn start_session(
     capture_capacity: usize,
     queued_batches: usize,
+    epoch: Instant,
 ) -> Result<Reader, &'static str> {
     validate_capacities(capture_capacity, queued_batches)?;
     if RECORDER.get().is_some() {
         return Err("event tracing is already installed");
     }
     process_nonce();
-    let (recorder, reader) = transport(capture_capacity, queued_batches);
+    let (recorder, reader) = transport_at(capture_capacity, queued_batches, epoch);
     RECORDER
         .set(recorder)
         .map_err(|_| "event tracing is already installed")?;
@@ -857,6 +931,15 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn a_late_collector_keeps_the_main_entry_epoch() {
+        let main = Instant::now() - std::time::Duration::from_millis(50);
+        let before_installation = SystemTime::now();
+        let (_, reader) = transport_at(DEFAULT_CAPTURE_CAPACITY, 1, main);
+        assert_eq!(reader.epoch(), main);
+        assert!(reader.unix_epoch() < before_installation);
     }
 
     #[test]

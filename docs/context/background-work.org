@@ -372,11 +372,11 @@ Worker trace handoff retains the static task label on its child span. It also
 copies the admitted UI command identity, keyed to the initiating EventId, into
 the immutable task envelope. Task installation restores that identity with a
 thread-bound guard; LatestWorker captures it per request rather than per thread.
-Task-scoped worker publication emits a typed WorkerCause containing the exact
-initiating context and optional static command. Generic correlation links and
-pending-event coalescing never establish a command cause. Worker-thread nested
-jobs inherit the same command; unrelated events and UI reentry under a fresh
-worker root remain unattributed unless they receive explicit named admission.
+Result delivery does not mint an event root. Worker-thread nested jobs inherit
+the same command and initiating context; child task spans retain the work and
+finish before publication flushes and wakes the owner. Generic correlation links
+and pending-event coalescing never establish a command cause. Explicit external
+notification ingress retains its own event, independently of worker scheduling.
 Deferred entry query/projection and preview workers install the exact retained
 request context and static command at launch; ambient UI polling does not replace
 that ownership.
@@ -657,8 +657,15 @@ changes cancel outstanding work. Their producer geometry remains unchanged
 while styling is pending. Bounded row styling retains the existing synchronous
 path, and syntax caches remain buffer-owned and independent of wrapping.
 
-Worker notification roots retain the publishing worker's static task name through
-a thread-bound scope, including existing waking callbacks. The label owns no user
-payload and does not change publication or cancellation policy. Notification ingress
-precedes UI adoption; reports distinguish that known admission interval from lost
-phase records.
+Worker result notification uses =wake::result_ready=: flush the existing task
+trace and signal the UI, without creating another interaction. Quiet workers
+retain their existing non-waking policy and emit no synthetic completion root.
+Actual file/socket ingress uses =record_origin= or =request_origin= separately;
+shutdown, hangup and fatal signals use the transport-only signal boundary.
+Initial source loading publishes through =spawn_waking=, so a completed usable
+viewport does not wait for the pending-load loop's 16 ms input poll. Its causal
+context is captured before scheduling and belongs to the startup interaction.
+A task beginning before recorder installation can lack its individual span;
+the retrospective startup lifetime remains exact, while its early phase breakdown
+is explicitly incomplete. Persistent service request attribution remains separate
+from service lifetime, and background full parsing creates no interaction root.

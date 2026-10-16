@@ -50,8 +50,20 @@ The final statistics heading ranks individual spans and slow recent interactions
 with atomic command identities and static task labels. Sorting, joining and
 formatting do not run during event handling or painting.
 
+=scripts/startup_interaction_check.py= verifies the startup root for Rust, Org
+and Markdown at desktop and phone widths. It compares main-entry-to-usable-flush
+application evidence with a separate parent-launch-to-target-frame receipt clock,
+checks retained target/destination/mode and waits through detached refinement
+before asserting that no worker interaction samples appear. The parent clock
+includes process creation and loader time; semantic decoding follows the raw
+receipt timestamp. This is a correctness observer, not an 8 ms acceptance claim.
+
 Interaction telemetry measures application-observed event ingress through the
-completed-result frame flush; it does not observe physical terminal painting or
+completed-result frame flush. Startup begins at main entry, before CLI processing,
+with the same epoch in trace export and statistics. Early task spans can precede
+recorder installation and remain unavailable; a total startup duration does not
+prove complete phase attribution. Worker result delivery carries existing task
+context and creates no new interaction. It does not observe physical terminal painting or
 SSH delivery. First visible response is retained separately and remains absent
 from the default completed-result charts. Task completion and render-state
 readiness are separate milestones. Independent origins, no-change, cancellation,

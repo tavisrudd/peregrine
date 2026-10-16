@@ -349,6 +349,7 @@ pub(super) fn contributor_contexts(
         }
         let id = match *record {
             Record::InputKey { id, .. }
+            | Record::StartupRequest { id, .. }
             | Record::OwnerMode { id, .. }
             | Record::Keymap { id, .. }
             | Record::KeySequence { id, .. }
@@ -771,6 +772,7 @@ impl<'a> TraceIndex<'a> {
                 | Record::Presentation { id, .. }
                 | Record::Resource { id, .. }
                 | Record::InputKey { id, .. }
+                | Record::StartupRequest { id, .. }
                 | Record::OwnerMode { id, .. }
                 | Record::Keymap { id, .. }
                 | Record::KeySequence { id, .. }
@@ -1011,6 +1013,31 @@ fn tasks(
     Ok(lines)
 }
 
+pub(super) fn startup_label(target: crate::event_trace::StartupTarget) -> String {
+    let mut label = match (target.line(), target.column()) {
+        (Some(line), Some(column)) => format!("Location: {line}:{column}"),
+        (Some(line), None) => format!("Line: {line}"),
+        _ if target.original_len > 0 => {
+            let query = target.query();
+            format!(
+                "{}: {}{}",
+                target.kind.name(),
+                query,
+                if target.original_len > query.len() as u32 {
+                    "…"
+                } else {
+                    ""
+                }
+            )
+        }
+        _ => "Open file".to_owned(),
+    };
+    if target.zoom {
+        label.push_str(" · narrowed");
+    }
+    label
+}
+
 pub(super) fn event_report(
     trace: &VecDeque<Record>,
     sample: RecentEvent,
@@ -1051,6 +1078,13 @@ fn event_details(
     node.body.push(OrgBlock::StyledLiteral(
         dispatch.summary(sample, command_name.as_deref()),
     ));
+    if let Some(target) = records.iter().find_map(|record| match record {
+        Record::StartupRequest { target, .. } => Some(*target),
+        _ => None,
+    }) {
+        node.body
+            .push(OrgBlock::Paragraph(vec![startup_label(target).into()]));
+    }
     let context = Context::root(id);
     let mut trace_details = OrgNode::new(None, "Trace details");
     trace_details.body.push(OrgBlock::Paragraph(vec![format!(
@@ -1141,6 +1175,9 @@ fn event_details(
         node.body.push(OrgBlock::Paragraph(vec![command_name
             .map_or_else(
                 || {
+                    if sample.kind == Kind::Startup {
+                        return "Program entry → usable styled viewport flushed.".to_owned();
+                    }
                     if let Some(reason) = dispatch.missing_command() {
                         return reason;
                     }
@@ -1200,9 +1237,13 @@ fn event_details(
         table.push(table_row("Before UI admission", elapsed(wait)));
     }
     let mut dominant: Option<(&str, Duration)> = None;
-    for ((_, label), intervals) in PHASES.iter().zip(&mut phases) {
+    for ((phase, label), intervals) in PHASES.iter().zip(&mut phases) {
         let value = if intervals.is_empty() {
-            "unknown".to_owned()
+            if sample.kind == Kind::Startup && matches!(phase, Phase::Queue | Phase::Dispatch) {
+                "—".to_owned()
+            } else {
+                "unknown".to_owned()
+            }
         } else {
             all_intervals.extend_from_slice(intervals);
             let duration = union(intervals);
@@ -1238,7 +1279,7 @@ fn event_details(
     if let Some((start, end)) = bounds {
         if let Some(wait) = admission {
             all_intervals.push((start, start + wait));
-        } else {
+        } else if sample.kind != Kind::Startup {
             table.push(table_row(
                 "Before UI admission",
                 "unknown (queue not retained)",
@@ -2019,6 +2060,29 @@ mod tests {
         assert!(text.contains("Without evidence"));
         assert!(text.contains("2.00 s"));
         assert!(text.contains("omitted from detailed ranking"));
+    }
+
+    #[test]
+    fn startup_has_no_fabricated_input_admission_gap() {
+        let epoch = Instant::now();
+        let mut recent = sample(1, 1, 100_000);
+        recent.kind = Kind::Startup;
+        let text = render_event(
+            vec![
+                Record::EventStarted {
+                    id: EventId(1),
+                    origin: Origin::Startup,
+                    at: epoch,
+                },
+                end(1, epoch),
+                span(1, 100, Phase::Task, epoch, 0, 100),
+            ],
+            recent,
+        );
+        assert!(text.contains("Program entry → usable styled viewport flushed"));
+        assert!(!text.contains("not an interactive command"));
+        assert!(!text.contains("Before UI admission"));
+        assert!(text.contains("100.00 ms / 100.00 ms"));
     }
 
     #[test]

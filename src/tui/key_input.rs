@@ -213,7 +213,7 @@ pub(super) fn watch_for_hangup() {
             unsafe {
                 libc::dup2(failing, 0);
             }
-            super::wake::request();
+            super::wake::signal_only();
         });
     if spawned.is_err() {
         // SAFETY: both ends are open and unused.

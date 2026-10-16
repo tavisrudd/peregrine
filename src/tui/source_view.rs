@@ -831,7 +831,7 @@ fn highlight_worker(
     requests: mpsc::Receiver<Request>,
     results: mpsc::Sender<HighlightResult>,
 ) {
-    highlight_worker_notifying(setup, requests, results, crate::wake::request);
+    highlight_worker_notifying(setup, requests, results, crate::wake::result_ready);
 }
 
 /// Requested rows and terminal readiness transitions wake their consumer only
