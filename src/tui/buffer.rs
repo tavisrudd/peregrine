@@ -484,10 +484,43 @@ pub(super) struct LiteralRow {
     pub plain_canvas: Vec<PlainCanvasSpan>,
 }
 
+/// Immutable row data lent by its owning projection. This carries producer
+/// records, not an accepted-screen witness or independent source authority.
+/// Consumers do not depend on a row's owned String/Vec representation.
+pub(super) struct LiteralRowRef<'a> {
+    pub text: &'a str,
+    pub positions: &'a [crate::render::provenance::Run],
+    pub columns: std::ops::Range<usize>,
+    pub continued: bool,
+    pub indent: usize,
+    pub plain_bytes: std::ops::Range<usize>,
+    pub characters: std::ops::Range<usize>,
+    pub plain_canvas: &'a [PlainCanvasSpan],
+}
+
+impl LiteralRowRef<'_> {
+    fn local_column(&self, column: usize) -> usize {
+        self.indent + column.saturating_sub(self.columns.start)
+    }
+}
+
 impl LiteralRow {
+    pub(super) fn view(&self) -> LiteralRowRef<'_> {
+        LiteralRowRef {
+            text: &self.text,
+            positions: &self.positions,
+            columns: self.columns.clone(),
+            continued: self.continued,
+            indent: self.indent,
+            plain_bytes: self.plain_bytes.clone(),
+            characters: self.characters.clone(),
+            plain_canvas: &self.plain_canvas,
+        }
+    }
+
     /// Map an unwrapped display column into the padded row's canvas space.
     pub(super) fn local_column(&self, column: usize) -> usize {
-        self.indent + column.saturating_sub(self.columns.start)
+        self.view().local_column(column)
     }
 }
 
@@ -938,6 +971,10 @@ impl<'a> LiteralBreaks<'a> {
 }
 
 impl LiteralLine {
+    pub(super) fn row(&self, part: usize) -> Option<LiteralRowRef<'_>> {
+        self.rows.get(part).map(LiteralRow::view)
+    }
+
     /// Plain displayed text shared by wrapped and clipped literal producers.
     /// It applies the same ANSI, tab, control and Unicode-width rules as the
     /// row projector without allocating wrap geometry or source runs.
@@ -983,7 +1020,7 @@ impl LiteralLine {
                 .partition_point(|row| row.plain_bytes.start < byte)
                 .saturating_sub(1),
         };
-        let row = self.rows.get(row_index)?;
+        let row = self.row(row_index)?;
         let rendered = byte.checked_sub(row.plain_bytes.start)?;
         let usable = |run: &&crate::render::provenance::Run| {
             run.kind != Kind::Hidden
@@ -1025,7 +1062,7 @@ impl LiteralLine {
             } else {
                 self.rows.partition_point(|row| row.plain_bytes.end <= byte)
             };
-            let row = self.rows.get(row)?;
+            let row = self.row(row)?;
             let span = if after {
                 row.plain_canvas
                     .partition_point(|span| span.plain.start < byte)
@@ -1967,6 +2004,31 @@ impl LiteralLine {
 #[cfg(test)]
 mod literal_projection_tests {
     use super::*;
+
+    #[test]
+    fn borrowed_literal_rows_lend_text_and_evidence_without_allocation() {
+        let raw = "\t表e\u{301} words and more words\r\n";
+        let styled = format!("\x1b[32m{raw}\x1b[0m");
+        for width in [1, 54, 100] {
+            let line = LiteralLine::project_with_source(&styled, width, raw, raw);
+            assert!(line.row(line.rows.len()).is_none());
+            let (_, count) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..64 {
+                    for part in 0..line.rows.len() {
+                        let row = line.row(part).unwrap();
+                        assert_eq!(row.text.as_ptr(), line.rows[part].text.as_ptr());
+                        assert_eq!(row.positions.as_ptr(), line.rows[part].positions.as_ptr());
+                        assert_eq!(
+                            row.plain_canvas.as_ptr(),
+                            line.rows[part].plain_canvas.as_ptr()
+                        );
+                        std::hint::black_box(row);
+                    }
+                }
+            });
+            assert_eq!(count, 0);
+        }
+    }
 
     fn assert_same_literal(left: &LiteralLine, right: &LiteralLine) {
         assert_eq!(left.plain, right.plain);

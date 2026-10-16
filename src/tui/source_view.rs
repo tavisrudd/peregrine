@@ -5773,12 +5773,16 @@ impl SourceView {
                     .search()
                     .filter(|_| self.external_picker_rows.is_none());
                 let visible_literal = if truncated {
-                    self.horizontal_rows.get(row).map(|cached| &cached.row)
+                    self.horizontal_rows
+                        .get(row)
+                        .map(|cached| cached.row.view())
                 } else {
-                    self.literal_lines.get(index).map(|line| &line.rows[part])
+                    self.literal_lines
+                        .get(index)
+                        .map(|line| line.row(part).expect("visible literal row is present"))
                 };
                 if let Some(links) = links {
-                    if let Some(literal) = visible_literal {
+                    if let Some(literal) = visible_literal.as_ref() {
                         let columns = &literal.columns;
                         let origin = literal.indent + usize::from(truncated);
                         self.visible_links
@@ -5833,13 +5837,13 @@ impl SourceView {
                 // Linked rows show their links, labels only, over bat's colours; plain
                 // rows use the prepared syntax faces, else bat's colours, else
                 // the plain source while highlighting is pending.
-                let literal = visible_literal;
+                let literal = visible_literal.as_ref();
                 let end = if let Some(literal) = literal {
                     write(
                         canvas,
                         screen_row,
                         literal.indent + usize::from(truncated),
-                        &literal.text,
+                        literal.text,
                         if truncated {
                             text_width.saturating_sub(literal.indent)
                         } else {

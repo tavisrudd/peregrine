@@ -1823,6 +1823,13 @@ The shared line-layout strategy is in =src/tui/line_layout.rs=. Its measured
 interface selects breaks during preparation; the painter never dispatches a
 strategy per cell. =src/tui/line_wrap.rs= owns the single user-facing style,
 shared buffer-local override, toggle/reset commands and explicit startup defaults.
+Literal painting consumes =LiteralRowRef=, an immutable lending view of text,
+geometry and producer records. Wrapped rows and horizontal slices share this
+boundary. The view does not carry accepted-screen authority; existing snapshot
+and presentation witnesses still validate cursor and pointer correspondence.
+Current owned rows supply it without copying text or evidence. Packed storage
+can later supply the same consumer contract.
+
 Ready typed syntax paints over the source adapter's existing literal geometry;
 first styling no longer reconstructs that geometry from an equivalent ANSI row.
 Unsupported rows retain their current fallback. Typed-cache retirement does not
