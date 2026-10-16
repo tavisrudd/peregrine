@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C605
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User: report mode-specific commands behind menu shims; retain trigger command in details
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :ID: org:01a14633-9dd7-701e-82b0-15bd742afd7c
 :ADDED: [2026-10-16 Fri 12:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-16 Fri 13:24]
+  Note: Refinement is implemented and deployed from the viewport preview; focused outline named dispatch remains open.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C605 — Resolve delegated commands for interaction statistics
 #+date: 2026-10-16
