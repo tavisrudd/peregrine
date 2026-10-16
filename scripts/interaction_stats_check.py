@@ -495,6 +495,60 @@ def check(binary: Path, width: int, root: Path) -> None:
           flush=True)
 
 
+def check_outline_dispatch(binary: Path, width: int, root: Path) -> None:
+    """Observe pre-mutation outline ownership and delegated M-x identities."""
+    for suffix in ("org", "rs"):
+        case = root / suffix
+        case.mkdir(parents=True)
+        source = case / f"outline.{suffix}"
+        source.write_text("".join(
+            f"* Branch_{n}\nBody {n}.\n" if suffix == "org"
+            else f"fn Branch_{n}() {{ let value = {n}; }}\n"
+            for n in range(10)))
+        state = case / "state"
+        with Viewer(binary, [source], width, case,
+                    extra_env={"XDG_STATE_HOME": str(state)}) as view:
+            view.wait_text("Branch_0")
+            drain(view)
+            view.send(b"t")
+            drain(view)
+            if width >= 80:
+                view.send(b"\x07")  # Leave the visible companion inactive.
+                drain(view)
+            y = next(y for y, row in enumerate(view.rows()) if "Branch_5" in row)
+            x = view.rows()[y].index("Branch_5") + 2
+            view.send(f"\x1b[<0;{x + 1};{y + 1}M\x1b[<0;{x + 1};{y + 1}m".encode())
+            drain(view)
+            view.execute("messages")
+            drain(view)
+            view.execute("interaction-stats-dump")
+            _, report = wait_dump(view, state, set())
+            records = report["retained_event_contexts"]["records"]
+            clicks = [record["event_id"] for record in records
+                      if record["type"] == "input_mouse" and record["kind"] == "Down(Left)"]
+            assert len(clicks) == 1, clicks
+            own = [record for record in records if record["event_id"] == clicks[0]]
+            assert any(record["type"] == "owner_mode"
+                       and record["name"] == ("org-mode" if suffix == "org" else "rust-mode")
+                       for record in own), own
+            assert any(record["type"] == "resource" and "outline." in str(record)
+                       for record in own), own
+            if width >= 80:
+                assert any(record["type"] == "command" and record["name"] == "accept"
+                           and record["mode"] == "tree" for record in own), own
+            else:
+                assert any(record["type"] == "input_disposition"
+                           and record["handler"] == "focused-outline-pointer" for record in own), own
+            accepted = [record["event_id"] for record in records
+                        if record["type"] == "command" and record["name"] == "messages"]
+            assert accepted, records
+            assert any(record["type"] == "command_trigger" and record["name"] == "menu-accept"
+                       and record["event_id"] == accepted[-1] for record in records), records
+            assert len([sample for sample in report["recent_samples"]
+                        if sample["event_id"] == accepted[-1]]) == 1
+            print(f"outline dispatch {suffix}@{width}: owner, command/handler and delegated trigger retained")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
@@ -504,6 +558,7 @@ def main() -> None:
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
         for width in args.width or [100, 54, 200]:
+            check_outline_dispatch(args.binary.resolve(), width, Path(directory) / f"outline-{width}")
             check_retention_context(args.binary.resolve(), width, Path(directory) / f"retention-{width}")
             check_dispatch_context(args.binary.resolve(), width, Path(directory) / f"context-{width}")
             check_pointer_context(args.binary.resolve(), width, Path(directory) / f"pointer-{width}")

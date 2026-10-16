@@ -1839,6 +1839,10 @@ worker publications without a proven initiating command use `Unattributed worker
 full names are listed under Details. The timeline reports how many retained
 presented results exceed its 50 ms ceiling. Customize the `stats-*` faces to change the palette.
 
+Command aggregates identify the command actually executed after menu acceptance.
+Details retain the triggering menu command separately. Shared menu handlers that
+execute directly are distinguished by their implementation mode.
+
 Click a timeline glyph or histogram bar, or press `RET` with point on it
 (`M-x inspect-action`), to inspect its frozen contributors in a lower preview.
 A single contributor opens its event details directly, without a redundant back

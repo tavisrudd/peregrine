@@ -5,6 +5,12 @@ This document covers background jobs, the threads and child processes they run, 
 places where a frame waits for a result (document stages and code highlighting holds).
 Read it before any change that spawns a thread or child process, adds a worker, or makes
 a frame wait for a result.
+Delegation triggers and implementation owners are fixed Copy trace records,
+still within the 96-byte record stride. The preallocated sample context retains
+them independently of the raw span ring and reuses its bounded slots. Both snapshots retain their exact event, trace and span identities, including
+legacy handlers without a named command. Joining, labeling and grouping occur only in cold worker
+reports; capture does no formatting, allocation or lock acquisition.
+
 Source contents omit the unresolved header while their existing outline worker
 runs. Initial frame readiness waits for visible syntax and literal geometry; a large
 outline must not delay the first usable frame. Once its facts arrive, shared

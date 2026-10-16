@@ -811,6 +811,16 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             "trace_id": trace_id(context), "span_id": span_id(context),
             "namespace": namespace, "mode": mode, "name": name,
         }),
+        Record::CommandTrigger { context, identity } => json!({
+            "type": "command_trigger", "event_id": context.event_id.0,
+            "trace_id": trace_id(context), "span_id": span_id(context),
+            "namespace": identity.namespace, "mode": identity.mode, "name": identity.name,
+        }),
+        Record::CommandImplementation { context, owner } => json!({
+            "type": "command_implementation", "event_id": context.event_id.0,
+            "trace_id": trace_id(context), "span_id": span_id(context),
+            "namespace": owner.namespace.segments(), "name": owner.local,
+        }),
         Record::Attribute {
             context,
             key,

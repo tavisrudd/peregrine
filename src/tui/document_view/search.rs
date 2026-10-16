@@ -360,6 +360,12 @@ impl App {
         } else {
             search_ui::SearchTabAction::Step
         };
+        let owner = if self.search().is_some() {
+            crate::tui::keymap::Mode::Isearch
+        } else {
+            crate::tui::keymap::Mode::HeadingSearch
+        };
+        crate::tui::interaction_context::implementation(owner.name());
         let Some(action) = search_ui::interpret_search_command(
             command,
             key,

@@ -4091,6 +4091,14 @@ impl SourceView {
         } else {
             return false;
         };
+        let owner = if self.tree_search().is_some() {
+            super::keymap::Mode::TreeSearch
+        } else if self.picker.is_some() {
+            super::keymap::Mode::HeadingSearch
+        } else {
+            super::keymap::Mode::Isearch
+        };
+        super::interaction_context::implementation(owner.name());
         let Some(action) = super::search_ui::interpret_search_command(
             command,
             key,

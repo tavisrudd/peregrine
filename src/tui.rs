@@ -6455,14 +6455,7 @@ fn run_core_loop(
                             None
                         };
                         if let Some(binding) = binding {
-                            runtime
-                                .frame
-                                .input
-                                .admit_command(ViewCommand::SelectAndHideTree);
-                            interaction_context::command(
-                                ViewCommand::SelectAndHideTree,
-                                runtime.navigation.telemetry_path(),
-                            );
+                            runtime.admit_owned_command(ViewCommand::SelectAndHideTree);
                             select_input_window(
                                 &mut runtime.frame.selection,
                                 window::MouseTarget::Window(runtime.frame.display.presented.window),
@@ -6507,11 +6500,26 @@ fn run_core_loop(
                     if matches!(routed.target, window::MouseTarget::Companion(_))
                         && !runtime.frame.input.overlay.is_menu()
                     {
+                        if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                            pointer_context::owner(
+                                runtime.navigation.major_mode(),
+                                runtime.navigation.telemetry_path(),
+                            );
+                            if companion_view(&mut runtime.navigation).tree_focused() {
+                                interaction_context::legacy_handler(
+                                    "focused-outline-pointer",
+                                    runtime.navigation.telemetry_path(),
+                                );
+                                interaction_context::implementation(keymap::Mode::Tree.name());
+                            }
+                        }
                         if let Some(binding) = window::inactive_companion_mouse_in(
                             companion_view(&mut runtime.navigation),
                             routed.event,
                             runtime.frame.display.presented.body_input(routed.target),
                         ) {
+                            runtime.admit_owned_command(binding.command);
+                            interaction_context::implementation(keymap::Mode::Tree.name());
                             let target = if binding.command == ViewCommand::ToggleTree {
                                 routed.target
                             } else {
@@ -6789,6 +6797,7 @@ fn run_core_loop(
                             runtime.frame.display.redraw = true;
                             continue;
                         }
+                        interaction_context::trigger(ViewCommand::MenuAccept);
                         Some(command)
                     }
                 }

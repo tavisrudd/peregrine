@@ -723,6 +723,11 @@ at 100 and 180 columns with ten rows, scrolling and resizing to top placement.
 and staging cases. The desktop jump case reproduces on the pre-color control;
 do not treat the broad sweep as green until the owner resolves these reports.
 
+The interaction statistics observer also clicks Org and Rust outline nodes at
+desktop and phone widths, checks pre-mutation mode/resource ownership and the
+named command or explicit legacy handler, and verifies that M-x acceptance
+retains its trigger with exactly one completed interaction.
+
 The interaction statistics observer checks actual histogram cell foregrounds
 at desktop and phone widths. This complements classifier threshold and cached
 appearance allocation tests; a colored caption alone does not pass.

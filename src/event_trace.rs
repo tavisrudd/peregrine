@@ -367,6 +367,16 @@ pub(crate) enum Record {
         mode: Option<&'static str>,
         name: &'static str,
     },
+    /// The original command when execution delegates to a different command.
+    CommandTrigger {
+        context: Context,
+        identity: CommandIdentity,
+    },
+    /// Authoritative implementation owner supplied by the executing handler.
+    CommandImplementation {
+        context: Context,
+        owner: crate::command_name::Name,
+    },
     /// An independent retained resource snapshot, not an atomic Command field.
     /// Long paths keep their suffix so the target filename remains visible.
     Resource {

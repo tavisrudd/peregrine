@@ -56,6 +56,8 @@ pub(super) struct EventContext {
     key: Option<KeyEvent>,
     mouse: Option<MouseEvent>,
     command: Option<Command>,
+    trigger: Option<(Context, crate::event_trace::CommandIdentity)>,
+    implementation: Option<(Context, Name)>,
     disposition: Option<(InputDispositionKind, Option<&'static str>)>,
     mode: Option<Name>,
     map: Option<(&'static str, Option<Name>, u32)>,
@@ -91,7 +93,9 @@ pub(super) fn record_event_id(record: Record) -> Option<EventId> {
         | Record::PointerTarget { id, .. }
         | Record::Resource { id, .. }
         | Record::WorkerCause { id, .. } => Some(id),
-        Record::Command { context, .. } => Some(context.event_id),
+        Record::Command { context, .. }
+        | Record::CommandTrigger { context, .. }
+        | Record::CommandImplementation { context, .. } => Some(context.event_id),
         Record::Attribute {
             context,
             key: "ov.task.name",
@@ -147,6 +151,12 @@ impl EventContext {
                 command,
                 ..
             } => self.worker_cause = Some((initiating, command)),
+            Record::CommandTrigger { context, identity } => {
+                self.trigger.get_or_insert((context, identity));
+            }
+            Record::CommandImplementation { context, owner } => {
+                self.implementation = Some((context, owner));
+            }
             Record::InputKey { key, .. } => self.key = Some(key),
             Record::InputMouse { mouse, .. } => self.mouse = Some(mouse),
             Record::InputDisposition {
@@ -281,6 +291,12 @@ impl EventContext {
         }
         if let Some(target) = self.startup {
             out.push_back(Record::StartupRequest { id, target });
+        }
+        if let Some((context, identity)) = self.trigger {
+            out.push_back(Record::CommandTrigger { context, identity });
+        }
+        if let Some((context, owner)) = self.implementation {
+            out.push_back(Record::CommandImplementation { context, owner });
         }
         if let Some(command) = self.command {
             out.push_back(Record::Command {
@@ -612,6 +628,48 @@ mod tests {
     }
 
     #[test]
+    fn delegated_command_and_implementation_survive_raw_trace_eviction() {
+        let context = Context::root(EventId(7));
+        let identity = crate::event_trace::CommandIdentity {
+            namespace: &["core"],
+            mode: None,
+            name: "menu-accept",
+        };
+        let owner = Name::core("command-palette-mode");
+        let mut evidence = EventContext::default();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                evidence.observe(Record::CommandTrigger { context, identity });
+                evidence.observe(Record::CommandImplementation { context, owner });
+                evidence.observe(Record::Command {
+                    context,
+                    namespace: &["core"],
+                    mode: None,
+                    name: "split-window-right",
+                });
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(crate::event_trace::RECORD_BYTES, 96);
+        let mut retained = VecDeque::new();
+        evidence.append_records(context.event_id, &mut retained);
+        assert_eq!(retained.len(), 3);
+        assert!(
+            matches!(retained[0], Record::CommandTrigger { identity: trigger, .. } if trigger == identity)
+        );
+        assert!(
+            matches!(retained[1], Record::CommandImplementation { owner: observed, .. } if observed == owner)
+        );
+        assert!(matches!(
+            retained[2],
+            Record::Command {
+                name: "split-window-right",
+                ..
+            }
+        ));
+    }
+
+    #[test]
     #[should_panic(expected = "semantic context belongs to one event")]
     fn context_cannot_accept_another_events_evidence() {
         let mut context = EventContext::default();
@@ -648,7 +706,9 @@ mod tests {
         });
         assert_eq!(allocations, 0);
         assert!(
-            std::mem::size_of::<EventContext>() <= 1024,
+            // Fixed trigger and owner snapshots preserve exact span context.
+            // Slots remain preallocated and reused; no variable routing stack.
+            std::mem::size_of::<EventContext>() <= 1152,
             "context stride: {}",
             std::mem::size_of::<EventContext>()
         );

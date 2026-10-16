@@ -2194,6 +2194,7 @@ impl EntryWindow {
     }
 
     fn command_with_key(&mut self, command: Command, key: Option<KeyEvent>) -> Action {
+        super::interaction_context::implementation(self.buffer.mode.name);
         if command != Command::MenuAccept {
             self.direct_accept = None;
         }

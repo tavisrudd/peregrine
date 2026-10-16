@@ -13,9 +13,22 @@ pub(super) fn command_names(
     permit: &WorkerPermit,
 ) -> Result<HashMap<EventId, String>, String> {
     let mut names = HashMap::new();
+    let mut owners = HashMap::new();
+    let mut handlers = HashMap::new();
     for (index, record) in trace.iter().enumerate() {
         if index % 256 == 0 {
             permit.check()?;
+        }
+        if let Record::CommandImplementation { context, owner } = record {
+            owners.insert(context.event_id, *owner);
+        }
+        if let Record::InputDisposition {
+            id,
+            status: crate::event_trace::InputDispositionKind::HandledByLegacyHandler,
+            handler: Some(handler),
+        } = record
+        {
+            handlers.insert(*id, *handler);
         }
         if let Record::Command {
             context,
@@ -36,11 +49,29 @@ pub(super) fn command_names(
                 .or_insert_with(|| command_label(command.namespace, command.mode, command.name));
         }
     }
+    for (id, handler) in handlers {
+        names
+            .entry(id)
+            .or_insert_with(|| format!("Handler: {handler}"));
+    }
+    for (id, name) in &mut names {
+        if let Some(owner) = owners
+            .get(id)
+            .filter(|_| name.starts_with("core/menu-") || name.starts_with("Handler: "))
+        {
+            *name = format!(
+                "{name} · {}",
+                owner.render(crate::command_name::NameDisplay::Qualified)
+            );
+        }
+    }
     Ok(names)
 }
 
 #[derive(Default)]
 struct DispatchEvidence {
+    trigger: Option<crate::event_trace::CommandIdentity>,
+    implementation: Option<crate::command_name::Name>,
     key: Option<crossterm::event::KeyEvent>,
     mouse: Option<crossterm::event::MouseEvent>,
     pointer: Option<Record>,
@@ -57,6 +88,10 @@ struct DispatchEvidence {
 impl DispatchEvidence {
     fn observe(&mut self, record: &Record) {
         match *record {
+            Record::CommandTrigger { identity, .. } => {
+                self.trigger.get_or_insert(identity);
+            }
+            Record::CommandImplementation { owner, .. } => self.implementation = Some(owner),
             Record::InputKey { key, .. } => self.key = Some(key),
             Record::InputMouse { mouse, .. } => self.mouse = Some(mouse),
             record @ Record::PointerTarget { .. } => self.pointer = Some(record),
@@ -261,6 +296,24 @@ impl DispatchEvidence {
                 ),
                 (format!("{command}."), faces::MODELINE_FILENAME),
             ]));
+        }
+        if let Some(identity) = self.trigger {
+            let trigger = command_label(identity.namespace, identity.mode, identity.name);
+            if command != Some(trigger.as_str()) {
+                rows.extend(summary_row([(
+                    format!("Triggered by: {trigger}"),
+                    faces::STATS_SUMMARY,
+                )]));
+            }
+        }
+        if let Some(owner) = self.implementation {
+            rows.extend(summary_row([(
+                format!(
+                    "Implementation: {}",
+                    owner.render(crate::command_name::NameDisplay::Qualified)
+                ),
+                faces::STATS_SUMMARY,
+            )]));
         }
         rows
     }
@@ -781,6 +834,8 @@ impl<'a> TraceIndex<'a> {
                 | Record::PointerTarget { id, .. }
                 | Record::WorkerCause { id, .. } => id,
                 Record::Attribute { context, .. }
+                | Record::CommandTrigger { context, .. }
+                | Record::CommandImplementation { context, .. }
                 | Record::Command { context, .. }
                 | Record::ResultPublication { context, .. } => context.event_id,
                 Record::Link { context, target } => {
@@ -1588,6 +1643,65 @@ mod tests {
     use super::*;
     use crate::event_trace::{Origin, SpanId, SpanKind, Status};
     use crate::org_node::{write_document, Spacing};
+
+    #[test]
+    fn delegation_aggregates_the_executed_command_and_retains_its_trigger() {
+        let context = Context::root(EventId(1));
+        let records = vec![
+            Record::CommandTrigger {
+                context,
+                identity: crate::event_trace::CommandIdentity {
+                    namespace: &["core"],
+                    mode: None,
+                    name: "menu-accept",
+                },
+            },
+            Record::Command {
+                context,
+                namespace: &["core"],
+                mode: None,
+                name: "split-window-right",
+            },
+        ];
+        let text = render_event(records.clone(), sample(1, 1, 1000));
+        assert!(text.contains("Command: core/split-window-right"), "{text}");
+        assert!(text.contains("Triggered by: core/menu-accept"), "{text}");
+        crate::worker::WorkerJob::spawn("Delegated command report", move |permit| {
+            let trace = records.into_iter().collect();
+            let names = command_names(&trace, permit)?;
+            assert_eq!(names.len(), 1);
+            assert_eq!(names[&EventId(1)], "core/split-window-right");
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
+    }
+
+    #[test]
+    fn shared_menu_commands_group_by_their_explicit_implementation_owner() {
+        crate::worker::WorkerJob::spawn("Implementation command report", move |permit| {
+            let mut trace = VecDeque::new();
+            for (id, owner) in [(1, "directory-mode"), (2, "find-file-mode")] {
+                let context = Context::root(EventId(id));
+                trace.push_back(Record::Command {
+                    context,
+                    namespace: &["core"],
+                    mode: None,
+                    name: "menu-next",
+                });
+                trace.push_back(Record::CommandImplementation {
+                    context,
+                    owner: crate::command_name::Name::core(owner),
+                });
+            }
+            let names = command_names(&trace, permit)?;
+            assert_eq!(names[&EventId(1)], "core/menu-next · core/directory-mode");
+            assert_eq!(names[&EventId(2)], "core/menu-next · core/find-file-mode");
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
+    }
 
     fn sample(id: u64, ordinal: u64, elapsed_us: u64) -> RecentEvent {
         RecentEvent {

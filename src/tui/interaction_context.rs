@@ -61,6 +61,30 @@ pub(super) fn command_at(command: Command, owner: Option<&std::path::Path>) {
     }
 }
 
+/// Record delegation on the same event; actual execution records its command
+/// through the ordinary boundary. No extra interaction or completion is created.
+pub(super) fn trigger(command: Command) {
+    if let Some(context) = trace::current() {
+        let name = command.identity();
+        trace::emit(Record::CommandTrigger {
+            context,
+            identity: trace::CommandIdentity {
+                namespace: name.namespace.segments(),
+                mode: name.mode.map(|mode| mode.stem()),
+                name: name.short,
+            },
+        });
+    }
+}
+
+/// Shared handlers supply ownership at execution rather than having reporting
+/// guess an implementation from the current buffer or winning keymap.
+pub(super) fn implementation(owner: crate::command_name::Name) {
+    if let Some(context) = trace::current() {
+        trace::emit(Record::CommandImplementation { context, owner });
+    }
+}
+
 pub(super) fn disposition(status: trace::InputDispositionKind, handler: Option<&'static str>) {
     if let Some(context) = trace::current() {
         trace::emit(Record::InputDisposition {

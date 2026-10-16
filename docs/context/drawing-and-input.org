@@ -177,6 +177,19 @@ Event-type colors belong to the timeline; distribution bars share one grey.
 The rolling percentile backgrounds use distinct dark green shades, exposed
 through the existing =stats-p50=, =stats-p75= and =stats-p95= faces.
 
+Shared command handlers report their implementation owner through
+=interaction_context::implementation=. Reports split generic menu operations by
+that explicit owner; they do not infer a handler from the buffer major mode or
+inherited keymap. When a menu accepts another named command, =trigger= retains
+the shim separately while ordinary execution records the effective command.
+Aggregates use that effective command and event details show its trigger.
+Both facts use the existing event, without another completion or redraw.
+
+Inactive outline mouse acceptance and Ctrl-click use
+=SessionRuntime::admit_owned_command= before focus or point mutation. This
+captures the command, major mode and borrowed resource together at admission;
+the earlier inactive-companion shortcut did not retain those facts.
+
 =src/tui/interaction_context.rs= captures one atomic static command identity at
 admitted named dispatch boundaries, including replay. Worker child spans carry
 their existing static task labels. Capture copies records without formatting,

@@ -717,6 +717,18 @@ pub(super) fn hold_window_frame(
 }
 
 impl SessionRuntime {
+    /// Admit and retain the pre-mutation owner in one boundary. Pointer adapters
+    /// use this before changing focus or accepting an outline destination.
+    pub(super) fn admit_owned_command(&mut self, command: ViewCommand) -> bool {
+        let repeated = self.frame.input.admit_command(command);
+        super::pointer_context::owner(
+            self.navigation.major_mode(),
+            self.navigation.telemetry_path(),
+        );
+        super::interaction_context::command(command, self.navigation.telemetry_path());
+        repeated
+    }
+
     /// Hold the complete frame while any visible buffer prepares styled rows.
     pub(super) fn hold_visible_window_frame(&mut self, now: Instant) -> bool {
         let display = &mut self.frame.display;
