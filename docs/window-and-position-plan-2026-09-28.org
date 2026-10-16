@@ -444,6 +444,10 @@ Zoom is per window, including when two windows display the same buffer.
   the manner of a =straight.el= and =use-package= configuration. A
   =config-reload= command rebuilds and checks the image, and swaps it in only
   when every check passes.
+- <<decision-pretty-color>> Explicit =--pretty= selects colored stdout, including
+  through pipes, as if =CLICOLOR_FORCE=1= were set (decided 2026-10-16).
+  Source =peek= colors the selected section through the shared source formatter;
+  interactive =peek= omits that output flag.
 - <<decision-cli-files>> Multiple CLI files display and focus the first file
   before opening the others as background buffers (decided 2026-10-02).
   The initial =x b= list follows argument order. Startup echoes a pulse of

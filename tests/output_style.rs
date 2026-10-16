@@ -76,10 +76,12 @@ mod tempfile_path {
 }
 
 fn is_plain(text: &str) -> bool {
+    let text = ov_text::strip_ansi(text);
     text.contains("* Heading") && text.contains("|---+---|") && !text.contains('┌')
 }
 
 fn is_decorated(text: &str) -> bool {
+    let text = ov_text::strip_ansi(text);
     text.contains("Heading") && !text.contains("|---+---|") && !text.contains("* Heading")
 }
 
@@ -101,12 +103,12 @@ fn print_on_a_pipe_is_plain_too() {
 }
 
 #[test]
-fn pretty_on_a_pipe_is_decorated_and_uncoloured() {
+fn explicit_pretty_on_a_pipe_is_decorated_and_coloured() {
     let doc = file();
     let out = run(None, &[doc.path(), "--pretty"], &[]);
     assert_eq!(out.status, Some(0), "{}", out.stderr);
     assert!(is_decorated(&out.stdout), "{}", out.stdout);
-    assert!(!out.stdout.contains('\x1b'), "{}", out.stdout);
+    assert!(out.stdout.contains('\x1b'), "{}", out.stdout);
     let forced = run(None, &[doc.path(), "--pretty"], &[("CLICOLOR_FORCE", "1")]);
     assert!(is_decorated(&forced.stdout));
     assert!(forced.stdout.contains('\x1b'), "{}", forced.stdout);

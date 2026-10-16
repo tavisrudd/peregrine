@@ -126,6 +126,29 @@ pub(crate) fn print_zoomed_contents(
     Ok(output)
 }
 
+/// The same source styling path for whole files and selected source excerpts.
+/// Output policy is resolved by the CLI; bat must not re-decide it from stdout.
+pub(crate) fn print_source_pretty(
+    bytes: &[u8],
+    path: &std::path::Path,
+    color: bool,
+    syntax_theme: Option<&str>,
+) -> io::Result<()> {
+    let mut printer = bat::PrettyPrinter::new();
+    printer
+        .input(bat::Input::from_bytes(bytes).name(path))
+        .line_numbers(false)
+        .header(false)
+        .colored_output(color);
+    if let Some(syntax_theme) = syntax_theme {
+        printer.theme(syntax_theme);
+    }
+    printer
+        .print()
+        .map(|_| ())
+        .map_err(|error| io::Error::other(error.to_string()))
+}
+
 /// Printed `--tree` and `--zoom` output of a source buffer: its symbol tree,
 /// or the subtree of the symbol the target selects, or (`--zoom` alone) that
 /// symbol's own lines `line..=end_line`. The selection is the viewer's

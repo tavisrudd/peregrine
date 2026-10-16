@@ -137,8 +137,9 @@ outside the warm compositing claim.
   Document references force =CLICOLOR_FORCE=1= for the print child and use
   decorated =--print --pretty= output with SGR removed;
   source references retain source-line clipping. Plain source serialization is
-  not a wrapped-view reference. Piped pretty output without forced color can
-  wrap differently from the terminal and create false mixed-offset findings;
+  not a wrapped-view reference. Explicit =--pretty= forces color itself; the
+  force variable remains for older comparison controls. Different print wrapping
+  can create false mixed-offset findings;
   the observer overrides inherited color suppression only in the print child. The observer reports unknown-row coverage; an
   inconclusive offset observation does not establish frame consistency.
   Replay actions =fold= and =unfold= invoke =outline-hide-entry= and

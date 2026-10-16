@@ -101,7 +101,7 @@ An Org file opens interactively. These flags change what `ov` does:
 | --------------------------------------------------- | --------------------------------------------------------------- |
 | `--print`                                           | Writes to standard output instead of opening the viewer         |
 | `--plain`, `--no-pretty`                            | Token-lean style with no color, for agents (see below)          |
-| `--pretty`                                          | Decorated style, colored by the `CLICOLOR` rules                |
+| `--pretty`                                          | Decorated, colored stdout, including through pipes                |
 | `--tree`                                            | Prints the outline and exits (Org IDs or source line numbers)   |
 | `--tree --pretty`                                   | Prints the decorated outline (bullets, colored like `--pretty`) |
 | `--jump`                                            | Opens at a target (see Jump targets)                            |
@@ -141,8 +141,9 @@ chooses the style; they are independent, and `--plain` and `--pretty` conflict.
 
 So `ov FILE | cat` prints the plain render, `ov --pretty FILE | cat` the
 decorated one, and `ov FILE` in a terminal opens the viewer. `ov -` (standard
-input) follows the same rules. Pretty output is colored on a terminal and
-uncolored when piped, unless `CLICOLOR_FORCE` is set to anything but `0`.
+input) follows the same rules. Explicit `--pretty` forces color, including
+through pipes, as if `CLICOLOR_FORCE=1` were set. Source `peek` and `--zoom`
+color the selected source section. Omit `--pretty` for interactive viewing.
 
 `--plain` is uncolored and also drops the terminal decorations, so the text
 costs fewer bytes to read: headings show Org stars (`*`, `**`, `***`), wrapped

@@ -214,8 +214,14 @@ to [[file:../../notes/C458/index.org][the wrapper card]].
 
 - =ov peek TARGET [FILE] [OPTIONS]= normalizes the target to the existing
   =--jump= parser and enables =--zoom=; =output_style= still selects viewer versus
-  stdout and the style. The CLI only routes: source files print through
-  =tui::print_source_outline= or open through =tui::run_source= with the zoom
+  stdout and the style. Explicit =--pretty= forces color through pipes;
+  =--plain= and implicit piped output remain uncolored. Whole-source and
+  source-excerpt color use the same =headless::print_source_pretty= formatter;
+  target selection does not bypass the resolved output policy. Source =peek=
+  still reads the resource and parses its outline to select the symbol before
+  coloring that excerpt; its timing is not a viewport-only parse measurement.
+  The CLI only routes: source files print through
+  =headless::print_source_outline= or open through =tui::run_source= with the zoom
   flag, documents through =headless::print_tree=, =headless::print_zoomed_contents= or =tui::run=. Only an Org ID may omit FILE: its search root is the
   nearest current-directory Git ancestor (including a worktree's =.git= file),
   or the current directory outside Git. Explicit directories retain subtree

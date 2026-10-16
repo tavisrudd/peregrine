@@ -105,7 +105,7 @@ struct Cli {
     /// Token-lean style, no colour; writes to stdout. The default without a terminal
     #[arg(long, visible_alias = "no-pretty", help_heading = "Output", conflicts_with_all = ["tui", "pretty"])]
     plain: bool,
-    /// Decorated style, coloured by the CLICOLOR rules; writes to stdout
+    /// Decorated, coloured output, including through pipes; writes to stdout
     #[arg(long, help_heading = "Output", conflicts_with = "tui")]
     pretty: bool,
     /// Open the interactive explorer, including through c-org-preview
@@ -520,9 +520,9 @@ struct OutputStyle {
 /// The one decision of destination and style. `--print`, `--plain` and
 /// `--pretty` all mean stdout, and so does stdout not being a terminal. The
 /// style is `--plain` (`--no-pretty`) or `--pretty` when given; otherwise
-/// pretty on a terminal and plain without one. Only a pretty style is
-/// coloured, and only on a terminal or when `CLICOLOR_FORCE` is set (how
-/// benchmarks measure the coloured path on a pipe).
+/// pretty on a terminal and plain without one. Explicit `--pretty` forces
+/// colour through pipes; implicit pretty style follows the terminal or
+/// `CLICOLOR_FORCE` decision.
 fn output_style(choice: OutputChoice) -> OutputStyle {
     let pretty = if choice.plain {
         false
@@ -536,7 +536,7 @@ fn output_style(choice: OutputChoice) -> OutputStyle {
         } else {
             Decorations::Plain
         },
-        color: pretty && (choice.terminal || choice.color_forced),
+        color: pretty && (choice.pretty || choice.terminal || choice.color_forced),
     }
 }
 
@@ -938,6 +938,16 @@ pub(crate) fn run() {
         }
         let mut bytes = resource.bytes.to_vec();
         ov_text::sanitize_bytes(&mut bytes);
+        let print_pretty = |text: &[u8]| {
+            crate::headless::print_source_pretty(
+                text,
+                &file,
+                style.color,
+                tui::faces::settings()
+                    .syntax_theme
+                    .map(|theme| theme.name()),
+            )
+        };
         if args.tree || args.zoom && style.to_stdout {
             let jump = match &initial_target {
                 Some(crate::navigation_target::InitialTarget::Jump(jump)) => Some(jump),
@@ -958,7 +968,12 @@ pub(crate) fn run() {
                 eprintln!("org-view: {error}");
                 process::exit(2)
             });
-            if let Err(error) = io::stdout().write_all(&output) {
+            let result = if !args.tree && style.color {
+                print_pretty(&output)
+            } else {
+                io::stdout().write_all(&output)
+            };
+            if let Err(error) = result {
                 if error.kind() != io::ErrorKind::BrokenPipe {
                     eprintln!("org-view: {error}");
                     process::exit(1);
@@ -972,15 +987,7 @@ pub(crate) fn run() {
                 }
             }
         } else {
-            let mut printer = bat::PrettyPrinter::new();
-            printer
-                .input(bat::Input::from_bytes(&bytes).name(&file))
-                .line_numbers(false)
-                .header(false);
-            if let Some(syntax_theme) = tui::faces::settings().syntax_theme {
-                printer.theme(syntax_theme.name());
-            }
-            if let Err(error) = printer.print() {
+            if let Err(error) = print_pretty(&bytes) {
                 eprintln!("org-view: {error}");
                 process::exit(1);
             }
@@ -1737,7 +1744,7 @@ mod tests {
     #[test]
     fn output_style_follows_the_decision_table() {
         use Decorations::{Plain, Terminal};
-        // No terminal: stdout, plain unless --pretty, coloured only when forced.
+        // No terminal: stdout, plain unless explicit --pretty forces colour.
         assert_eq!(
             output_style(choice("", false, false)),
             style(true, Plain, false)
@@ -1748,7 +1755,7 @@ mod tests {
         );
         assert_eq!(
             output_style(choice("pretty", false, false)),
-            style(true, Terminal, false)
+            style(true, Terminal, true)
         );
         assert_eq!(
             output_style(choice("pretty", false, true)),

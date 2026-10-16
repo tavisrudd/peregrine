@@ -83,6 +83,43 @@ fn fixtures(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
     dir
 }
 
+#[test]
+fn explicit_pretty_colours_only_the_selected_source_extent_through_a_pipe() {
+    let rust = "fn first() {\n    let value = 1;\n}\nfn after() {}\n";
+    let python = "def first():\n    value = 1\n\ndef after():\n    pass\n";
+    let dir = fixtures(
+        "pretty-source-zoom",
+        &[("view.rs", rust), ("view.py", python)],
+    );
+    for name in ["view.rs", "view.py"] {
+        let path = dir.join(name);
+        let path = path.to_str().unwrap();
+        let (ok, plain, error) = ov(&["peek", "first", path, "--plain"]);
+        assert!(ok, "{name}: {error}");
+        assert!(!plain.contains("after"));
+        for arguments in [
+            vec!["peek", "first", path, "--pretty"],
+            vec![path, "--jump", "first", "--zoom", "--pretty"],
+        ] {
+            let (ok, pretty, error) = ov(&arguments);
+            assert!(ok, "{name}: {error}");
+            assert!(
+                pretty.contains('\x1b'),
+                "{name}: explicit pretty lost colour"
+            );
+            assert_eq!(ov_text::strip_ansi(&pretty), plain, "{name}");
+        }
+        let (ok, pretty, error) = ov(&[path, "--pretty"]);
+        assert!(ok, "{name}: {error}");
+        assert!(
+            pretty.contains('\x1b'),
+            "{name}: whole-file pretty lost colour"
+        );
+        assert!(ov_text::strip_ansi(&pretty).contains("after"));
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 const GAP: &str = "fn first() {\n    let a = 1;\n}\n\n// OUTSIDE FIRST FUNCTION\nfn second() {}\n";
 const NESTED: &str = "fn outer() {\n    fn inner() {\n        let x = 1;\n    }\n    let after_inner = 2;\n}\n\nfn tail() {}";
 
