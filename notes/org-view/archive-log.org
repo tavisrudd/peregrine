@@ -459,6 +459,9 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-15 Thu 13:55] [[file:../C591/index.org][C591]] — Worker-owned editor providers, terminal reclamation and configured tr-edit responsiveness verified.
 - [2026-10-15 Thu 14:18] [[file:../C598/index.org][C598]] — Existing statistics windows are selected and refreshed; workspace, allocation and desktop/phone terminal checks pass.
 - [2026-10-15 Thu 17:17] [[file:../C565/index.org][C565]] — Closed at user request. Portability fix is on main; native macOS runtime validation remains unverified.
+- [2026-10-16 Fri 12:18] [[file:../C602/index.org][C602]] — Restored main workspace passes the full tests and clippy; preview is deployed.
+- [2026-10-16 Fri 12:23] [[file:../C602/index.org][C602]] — Yellow histogram foreground is a separate follow-up on C604.
+- [2026-10-16 Fri 12:39] [[file:../C604/index.org][C604]] — Yellow histogram selection verified at both widths; preview deployed and cherry-picked as 58268331.
 * meta
 :PROPERTIES:
 :LANE:     org-view
