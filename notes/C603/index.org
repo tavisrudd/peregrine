@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C603
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: the roughly four-thousand-line core loop is too large; decompose it without duplicating state or weakening UI-thread and presentation invariants.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a14601-bbe9-77be-aeac-f8538ce1c617
+:ADDED: [2026-10-16 Fri 11:38]
+:END:
+#+title: C603 — Split run_core_loop along ownership and dispatch boundaries
+#+date: 2026-10-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14601-bbe9-77be-aeac-f852fae0e4b6
+:ADDED: [2026-10-16 Fri 11:38]
+:END:
+
+[[file-rev:1711673f:src/tui.rs::run_core_loop][The core event loop]] combines input routing, admission, readiness,
+worker adoption and presentation across a function spanning thousands of lines.
+It is difficult to audit invariants and ownership in this shape. The user noticed
+its size while timing a syntax-colored excerpt; extracting functions alone is
+not evidence of faster event handling.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14601-bbe9-77be-aeac-f851b9cc2451
+:ADDED: [2026-10-16 Fri 11:38]
+:END:
+
+Allowed paths: the core loop, its orchestration modules and shared dispatch,
+readiness and publication boundaries, their regression tests and context docs.
+First inventory current owners and extension points; reuse existing modules.
+Keep this separate from the viewport and linked-chart work. Preserve ordering,
+cancellation, frame consistency and allocation ceilings; compare release behavior
+and latency before and after.
+
+* TODO Split run_core_loop along ownership and dispatch boundaries
+:PROPERTIES:
+:ID: org:01a14601-bbe9-77be-aeac-f85082f7f275
+:ADDED: [2026-10-16 Fri 11:38]
+:END:
+
+Model the loop as explicit phases with narrow borrowed capabilities. Move
+behavior to its existing session/frame/window/buffer owner rather than passing
+the entire mutable runtime to newly named helpers. Preserve a single named
+command admission point and one publication transaction per interaction.
+Document the longer-term arena-backed serializable command boundary needed by
+extensions, scripting and the test harness; keep the initial refactor surgical.
+Exercise scrolling, paging, resize, async search, split windows, generated
+buffers and cancellation on desktop and phone widths.
