@@ -659,6 +659,13 @@ carry the marker's extent to the shared compositor, preserving the first-cell
 underlay while fading the remaining span to its ordinary background.
 
 * Source line layout
+Syntax context-only advancement consumes the same base/embedded parse and
+highlight iterators as emitted rows but retains no discarded style-region vector.
+Checkpoint and highlight-stack state remain exact; sparse visible emission still
+collects requested regions normally. Syntect's parser/backend allocations and
+full-prefix work remain preparation debt, not a zero-allocation or bounded-
+viewport implementation.
+
 :PROPERTIES:
 :ID: org:01a13be2-afa1-75d8-b98d-41a7e47f9023
 :ADDED: [2026-10-14 Wed 12:27]

@@ -934,6 +934,12 @@ colored-output digest for independent N/2N/A-B-A-A attribution. This is exact
 context advancement plus demanded syntax output, not run_core startup, geometry,
 I/O, presenter or terminal latency. Recreate the natural Rust fixture from the
 C600 committed source revision and retain both test executables before comparing.
+Retain all three markers even when the test harness prefixes the first line with
+its test name; that round includes lazy backend initialization absent in later
+fresh-parser runs. Rust allocation counts exclude native Oniguruma. The context
+regression compares omitted/collected region ownership at 32/64 rows and keeps
+the existing plain-backend five-calls-per-row ceiling visible. It does not grant
+that per-row ownership to the future packed/prepared backend.
 
 The ready-typed-syntax first-use regression prepares 32/64 source lines with zero
 geometry allocations at desktop and phone widths. It checks retained proof and

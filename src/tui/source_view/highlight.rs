@@ -374,6 +374,7 @@ impl<'a> ChunkHighlighter<'a> {
         &mut self,
         rows: std::ops::Range<usize>,
         state: &mut ParserState,
+        collect_regions: bool,
         mut each: impl FnMut(&str, &[(Style, &str)], bool),
     ) -> Result<(), String> {
         let has_embedded_regions = !self.embedded_regions.is_empty();
@@ -411,13 +412,20 @@ impl<'a> ChunkHighlighter<'a> {
                 .base_parse
                 .parse_line(for_highlighting, self.syntax_set)
                 .map_err(|error| error.to_string())?;
-            let mut base: Vec<(Style, &str)> = HighlightIterator::new(
+            let regions = HighlightIterator::new(
                 &mut state.base_highlight,
                 &ops,
                 for_highlighting,
                 &self.highlighter,
-            )
-            .collect();
+            );
+            let mut base: Vec<(Style, &str)> = if collect_regions {
+                regions.collect()
+            } else {
+                // Consuming the iterator retains exact highlight-stack state;
+                // the unseen row needs no temporary region ownership.
+                for _ in regions {}
+                Vec::new()
+            };
             if too_long {
                 if let Some(first) = base.first_mut() {
                     first.1 = &line;
@@ -442,32 +450,36 @@ impl<'a> ChunkHighlighter<'a> {
                     embedded_input,
                     &self.highlighter,
                 );
-                let mut remaining = indent;
-                let mut keep = 0;
-                while keep < base.len() && remaining > 0 {
-                    let segment = base[keep].1;
-                    let prefix_len = remaining.min(segment.len());
-                    if !segment.is_char_boundary(prefix_len) {
-                        return Err("embedded indentation splits a source character".to_owned());
-                    }
-                    remaining -= prefix_len;
-                    if prefix_len < segment.len() {
-                        base[keep].1 = &segment[..prefix_len];
-                        if prefix_len > 0 {
-                            keep += 1;
+                if collect_regions {
+                    let mut remaining = indent;
+                    let mut keep = 0;
+                    while keep < base.len() && remaining > 0 {
+                        let segment = base[keep].1;
+                        let prefix_len = remaining.min(segment.len());
+                        if !segment.is_char_boundary(prefix_len) {
+                            return Err("embedded indentation splits a source character".to_owned());
                         }
-                        break;
+                        remaining -= prefix_len;
+                        if prefix_len < segment.len() {
+                            base[keep].1 = &segment[..prefix_len];
+                            if prefix_len > 0 {
+                                keep += 1;
+                            }
+                            break;
+                        }
+                        keep += 1;
                     }
-                    keep += 1;
-                }
-                base.truncate(keep);
-                if too_long {
-                    for _ in inner {}
-                    if !body.is_empty() {
-                        base.push((self.plain_style, body));
+                    base.truncate(keep);
+                    if too_long {
+                        for _ in inner {}
+                        if !body.is_empty() {
+                            base.push((self.plain_style, body));
+                        }
+                    } else {
+                        base.extend(inner);
                     }
                 } else {
-                    base.extend(inner);
+                    for _ in inner {}
                 }
                 each(&line, &base, too_long);
             } else {
@@ -504,7 +516,7 @@ impl<'a> ChunkHighlighter<'a> {
             Some((at, state)) if checkpoint <= at && at <= first => (at, state),
             _ => (checkpoint, self.checkpoints[saved].clone()),
         };
-        self.run_rows(at..first, &mut state, |_, _, _| {})?;
+        self.run_rows(at..first, &mut state, false, |_, _, _| {})?;
         Ok(state)
     }
 
@@ -539,6 +551,7 @@ impl<'a> ChunkHighlighter<'a> {
         self.run_rows(
             first + start..first + end,
             &mut state,
+            true,
             |line, regions, too_long| {
                 if wanted.peek() == Some(&offset) {
                     wanted.next();
@@ -604,7 +617,7 @@ impl<'a> ChunkHighlighter<'a> {
         let mut state = self.state_at(start)?;
         let mut output = rows.then(|| Vec::with_capacity(last - first));
         let mut typed = (rows && typed).then(|| TypedChunkBuilder::new(last - first));
-        self.run_rows(start..last, &mut state, |line, regions, too_long| {
+        self.run_rows(start..last, &mut state, rows, |line, regions, too_long| {
             if let Some(output) = &mut output {
                 output.push(bat_row(regions));
             }
@@ -996,6 +1009,58 @@ mod tests {
             let mut hash = std::collections::hash_map::DefaultHasher::new();
             highlighted.rows.hash(&mut hash);
             println!("context bytes={} lines={total} target={} round={round} parsed={parsed} allocations={allocations} wall_us={} cpu_us={} hash={:x}",source.len(),target+1,elapsed.as_micros(),cpu.as_micros(),hash.finish());
+        }
+    }
+
+    #[test]
+    fn context_advancement_does_not_collect_discarded_row_regions() {
+        let assets = Assets::load();
+        for (path, text) in [
+            ("x.txt", "ordinary contents\n"),
+            ("x.rs", "let value = 42;\n"),
+        ] {
+            for count in [32, 64] {
+                let source = text.repeat(count + 2);
+                let mut counts = [0; 2];
+                for (index, collect) in [false, true].into_iter().enumerate() {
+                    let mut highlighter = assets
+                        .highlighter(source.as_bytes(), Path::new(path), None, None)
+                        .unwrap();
+                    // Keep checkpoint cloning outside this per-line work count.
+                    highlighter.chunk = count + 3;
+                    let mut state = highlighter.state_at(0).unwrap();
+                    highlighter
+                        .run_rows(0..1, &mut state, collect, |_, _, _| {})
+                        .unwrap();
+                    let mut visited = 0;
+                    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                        highlighter
+                            .run_rows(1..count + 1, &mut state, collect, |line, regions, _| {
+                                assert_eq!(line, text);
+                                assert_eq!(regions.is_empty(), !collect);
+                                visited += 1;
+                            })
+                            .unwrap();
+                    });
+                    assert_eq!(visited, count);
+                    counts[index] = allocations;
+                }
+                assert!(
+                    counts[1] >= counts[0] + count as u64,
+                    "{path}: omitted/collected {:?} for {count} lines",
+                    counts
+                );
+                if path == "x.txt" {
+                    // Syntect still makes five parser-operation allocations per
+                    // plain row. This legacy ceiling excludes the removed
+                    // region owner; the packed backend must not inherit it.
+                    assert!(
+                        counts[0] <= 5 * count as u64,
+                        "legacy plain parser debt: {:?}",
+                        counts
+                    );
+                }
+            }
         }
     }
 
