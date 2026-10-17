@@ -207,12 +207,14 @@ def run(args, width: int, suffix: str, paths: dict[str, Path]) -> dict:
             return source_landing_ready(text, view.rows()[view.screen.cursor.y],
                 paths["source.rs"].name, source_prefix, source_prefix_unique,
                 args.source_line, view.screen.cursor.hidden)
+        directory_prompt = "Find file" if args.directory_view == "picker" else "Search:"
+        def directory_ready(text):
+            return directory_prompt in text and "aa_dir_entry.org" in text and "ORIGIN_BODY" not in text
         cases = [
             ("org-file", "Org destination", lambda text: "ORG_BODY" in text and "dest.org" in text and "ORIGIN_BODY" not in text, b"q"),
             ("markdown-file", "Markdown destination", lambda text: "MARKDOWN_BODY" in text and "dest.md" in text and "ORIGIN_BODY" not in text, b"q"),
             ("source-location", "Source location", source_ready, b"q"),
-            ("directory-file", "Directory destination", lambda text: "Find file" in text and
-             "aa_dir_entry.org" in text and "DIRECTORY_MEMBER" in text and "ORIGIN_BODY" not in text, b"\x07"),
+            ("directory-file", "Directory destination", directory_ready, b"\x07"),
         ]
         cases = [case for case in cases if not args.case or case[0] in args.case]
         for cycle in range(args.samples):
@@ -228,7 +230,7 @@ def run(args, width: int, suffix: str, paths: dict[str, Path]) -> dict:
                     return False
                 conditions = {"first_changed_frame": lambda text: text != before, "destination": first_ready}
                 if case == "directory-file":
-                    conditions["usable_listing"] = lambda text: "Find file" in text and "aa_dir_entry.org" in text and "ORIGIN_BODY" not in text
+                    conditions["usable_listing"] = directory_ready
                 operation = observe(view, click_bytes(view, label), conditions, args.pace_ms)
                 operation.update({"cycle": cycle, "case": case, "action": "mouse-click"})
                 if operation.get("missing_observations"):
@@ -237,13 +239,13 @@ def run(args, width: int, suffix: str, paths: dict[str, Path]) -> dict:
                     operation["roots"] = roots_since(failed_report, watermark)
                     (root / "failure.json").write_text(json.dumps(operation, indent=2))
                     raise AssertionError(f"{suffix}/{width}/{case}: missing destination; see {root / 'failure.json'}")
-                # The legacy FindFile minibuffer consumes M-x as query text.
-                # Cancel only after independently observing the usable listing,
-                # then dump the episode; the return has its own observer record.
+                # Directory query fields own input. Observe the usable listing,
+                # return to the origin, then dump the complete episode; the
+                # return has its own observer record.
                 early_return = None
                 if case == "directory-file":
                     early_return = observe(view, back, {"origin": lambda text: "ORIGIN_BODY" in text and
-                                           "Find file" not in text}, args.pace_ms)
+                                           directory_prompt not in text}, args.pace_ms)
                     assert not early_return.get("missing_observations"), early_return
                 report = dump()
                 roots = roots_since(report, watermark)
@@ -266,7 +268,7 @@ def run(args, width: int, suffix: str, paths: dict[str, Path]) -> dict:
                     operation["completion_error"] = str(error)
                     (root / "failure.json").write_text(json.dumps(operation, indent=2))
                     raise
-                operation["observed_view"] = "find-file-picker" if case == "directory-file" else "document-or-source"
+                operation["observed_view"] = args.directory_view if case == "directory-file" else "document-or-source"
                 operation["trace_loss"] = {key: report["trace"][key] for key in
                                           ("transport_records_dropped", "old_records_evicted")}
                 watermark = max(record["event_id"] for record in report["trace"]["records"])
@@ -334,7 +336,7 @@ def run(args, width: int, suffix: str, paths: dict[str, Path]) -> dict:
                   for case, *_ in cases}, "operations": operations,
               "limits": "Local PTY and runtime ingress-to-flush timing; no SSH/display or CPU acceptance claim. "
                         "All dump roots retained, including setup/timers/workers; unfinished dump roots may remain open. "
-                        "Directory links currently open the FindFile picker; requested directory-mode behavior belongs to C576. "
+                        f"Directory destination surface: {args.directory_view}. "
                         "Generated c-list controller links are outside this local filesystem cohort."}
     assert result["harness_sha256"] == result["harness_sha256_after"], "observer changed during run"
     assert result["fixture_sha256"] == result["fixture_sha256_after"], "source/fixtures changed during run"
@@ -415,6 +417,7 @@ def main():
     parser.add_argument("--case", action="append", choices=("org-file", "markdown-file", "source-location", "directory-file"))
     parser.add_argument("--source-file", type=Path, help="real source file linked by the fixture hosts (default: small Rust fixture)")
     parser.add_argument("--source-line", type=int, default=61)
+    parser.add_argument("--directory-view", choices=("buffer", "picker"), default="buffer", help="expected directory surface; picker supports historical controls")
     parser.add_argument("--samples", type=int, default=10)
     parser.add_argument("--pace-ms", type=float, default=80)
     args = parser.parse_args()

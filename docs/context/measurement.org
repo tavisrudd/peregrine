@@ -210,8 +210,10 @@ outside the warm compositing claim.
   transaction; missing evidence fails rather than selecting a later fade.
   Raw press/release outcomes and return commands remain separate populations.
   =--source-file= selects a real source file instead of the small fixture.
-  Directory links currently exercise FindFile, pending C576. Generated controller
-  links and physical display or SSH delivery are outside this local cohort.
+  Directory links exercise the shared directory buffer; =--directory-view picker=
+  explicitly selects the historical control surface. The initial usable listing
+  is measured independently of a later preview. Generated controller links and
+  physical display or SSH delivery are outside this local cohort.
 - =scripts/interaction_burst_check.py=: response-independent Down bursts on an
   actual file, with automatic policy (unrestricted desktop, 60 FPS at phone width). Defaults are ten bursts of one hundred
   keys at four-millisecond intervals, at desktop and phone widths. Select

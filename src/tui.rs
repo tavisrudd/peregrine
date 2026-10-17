@@ -178,7 +178,9 @@ use document_outline::{build_tree_outline, outline_items};
 #[cfg(test)]
 use document_outline::{clip_outline_path, DocumentTreeLabels};
 use file_info::Action as FileInfoAction;
-use file_picker::{Action as FilePickerAction, FilePicker};
+use file_picker::Action as FilePickerAction;
+#[cfg(test)]
+use file_picker::FilePicker;
 pub(crate) use frame_timing::LAUNCHED;
 use frame_timing::{FrameTimer, Trigger};
 use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
@@ -3504,6 +3506,7 @@ fn finish_link_destination(
     nav: &mut Navigation,
     messages: &mut MessageLog,
     overlay: &mut Overlay,
+    pending_entries: &mut Option<entry_view::Opening>,
     destination: navigation::LinkDestination,
     screen: ScreenSize,
     note: Option<String>,
@@ -3517,8 +3520,13 @@ fn finish_link_destination(
         }
     };
     // A completed classification may arrive after the user changed buffers,
-    // focused another window or opened an overlay. Discard it in every case.
-    if origin != &nav.key() || *window != nav.selected_window_ref() || !overlay.is_none() {
+    // focused another window, opened an overlay or started a newer directory
+    // opening. Keep that newer owner even while its origin is still displayed.
+    if origin != &nav.key()
+        || *window != nav.selected_window_ref()
+        || !overlay.is_none()
+        || pending_entries.is_some()
+    {
         return None;
     }
     match destination {
@@ -3529,9 +3537,8 @@ fn finish_link_destination(
             open_classified_file_link(nav, messages, link, screen, note)
         }
         navigation::LinkDestination::Directory { path, .. } => {
-            let mut picker = FilePicker::from_directory(&path, nav.key());
-            picker.adjust_viewport(nav, screen.height);
-            *overlay = Overlay::FilePicker(Box::new(picker));
+            *pending_entries =
+                entry_view::Opening::reroot(nav, crate::mode::launcher_mode(), path, None, screen);
             None
         }
         navigation::LinkDestination::HistoricalDirectory { path, revision, .. } => {
@@ -5353,6 +5360,7 @@ fn run_core_loop(
                                     &mut runtime.navigation,
                                     &mut runtime.messages,
                                     &mut runtime.frame.input.overlay,
+                                    &mut pending_entries,
                                     destination,
                                     runtime.frame.display.requested,
                                     note,

@@ -655,6 +655,7 @@ fn stale_directory_results_leave_overlays_and_other_windows_alone() {
     let mut newer_picker = FilePicker::from_directory(&root, nav.key());
     newer_picker.query = "newer query".to_owned();
     let mut overlay = Overlay::FilePicker(Box::new(newer_picker));
+    let mut pending = None;
     let result = crate::tui::navigation::LinkDestination::Directory {
         path: root.clone(),
         origin: nav.key(),
@@ -664,10 +665,12 @@ fn stale_directory_results_leave_overlays_and_other_windows_alone() {
         &mut nav,
         &mut messages,
         &mut overlay,
+        &mut pending,
         result,
         screen,
         None,
     );
+    assert!(pending.is_none(), "a newer overlay prevents directory work");
     let Overlay::FilePicker(picker) = &overlay else {
         panic!("a newer picker remains installed");
     };
@@ -686,6 +689,7 @@ fn stale_directory_results_leave_overlays_and_other_windows_alone() {
         &mut nav,
         &mut messages,
         &mut overlay,
+        &mut pending,
         result,
         screen,
         None,
@@ -703,6 +707,7 @@ fn stale_directory_results_leave_overlays_and_other_windows_alone() {
         &mut nav,
         &mut messages,
         &mut overlay,
+        &mut pending,
         result,
         screen,
         None,
@@ -711,6 +716,40 @@ fn stale_directory_results_leave_overlays_and_other_windows_alone() {
         overlay.is_none(),
         "a result for another buffer is discarded"
     );
+    assert!(
+        pending.is_none(),
+        "stale owners cannot schedule directory work"
+    );
+    let newer_root = root.join("newer");
+    std::fs::create_dir(&newer_root).unwrap();
+    pending = crate::tui::entry_view::Opening::reroot(
+        &nav,
+        crate::mode::launcher_mode(),
+        newer_root.clone(),
+        None,
+        screen,
+    );
+    let result = crate::tui::navigation::LinkDestination::Directory {
+        path: root.clone(),
+        origin: nav.key(),
+        window: nav.selected_window_ref(),
+    };
+    crate::tui::finish_link_destination(
+        &mut nav,
+        &mut messages,
+        &mut overlay,
+        &mut pending,
+        result,
+        screen,
+        None,
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while pending.is_some() {
+        crate::tui::entry_view::Opening::poll_or_cancel(&mut pending, &mut nav, false);
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(nav.app.entries.as_ref().unwrap().root(), newer_root);
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -980,4 +1019,121 @@ fn link_fixture_exposes_tilde_project_relative_and_revision_links() {
     ] {
         assert!(links.iter().any(|link| link == target), "missing {target}");
     }
+}
+
+#[test]
+fn directory_file_links_use_shared_entry_opening_and_retained_back_history() {
+    use crate::tui::{
+        entry_view, navigation, LinkActivation, MessageLog, Navigation, Overlay, ScreenSize,
+    };
+    use std::time::{Duration, Instant};
+    let home = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap();
+    let root = home
+        .join(".cache/org-view/scratch")
+        .join(format!("c576-dir-link-{}", std::process::id()));
+    let target = root.join("directory with spaces.org");
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("child.org"), "* Child\n").unwrap();
+    let origin = root.join("origin.org");
+    let relative = "file:directory with spaces.org".to_owned();
+    let home_relative = format!("file:~/{}", target.strip_prefix(&home).unwrap().display());
+    let mut targets = vec![relative, home_relative];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&target, root.join("alias")).unwrap();
+        targets.push("file:alias".to_owned());
+    }
+    for width in [100, 54] {
+        for link in &targets {
+            let source = format!("* Origin\nRetained origin contents.\n[[{link}][directory]]\n");
+            let document = crate::document::OutlineDocument::from_source(
+                &crate::mode::ORG_MODE,
+                &source,
+                &origin,
+            );
+            let mut nav = Navigation::new(
+                App::from_document(&document, &origin, width, 30),
+                None,
+                false,
+                origin.clone(),
+            );
+            let window = nav.selected_window_ref();
+            let mut messages = MessageLog::default();
+            let mut overlay = Overlay::None;
+            let screen = ScreenSize { width, height: 30 };
+            let hit = nav.app.link_hits().into_iter().next().unwrap();
+            let job = crate::tui::activate_document_link(
+                &mut nav,
+                &document,
+                LinkActivation {
+                    link: link.clone(),
+                    prepared_offset: hit.prepared_offset,
+                    external: false,
+                    pointer: None,
+                },
+                &mut messages,
+                &mut overlay,
+                screen,
+            )
+            .expect("link resolution is worker owned");
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let completion = loop {
+                if let Some(result) = job.poll() {
+                    let navigation::Opened::LinkResolved(completion) = result.unwrap() else {
+                        panic!("shared link transaction");
+                    };
+                    break completion;
+                }
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            };
+            let destination =
+                crate::tui::link_transaction::admit(&mut nav, &mut messages, *completion).unwrap();
+            let mut pending = None;
+            assert!(crate::tui::finish_link_destination(
+                &mut nav,
+                &mut messages,
+                &mut overlay,
+                &mut pending,
+                destination,
+                screen,
+                None
+            )
+            .is_none());
+            assert!(
+                overlay.is_none(),
+                "directory links use the buffer provider, not an overlay"
+            );
+            assert_eq!(
+                nav.current_path, origin,
+                "the accepted origin remains until preparation finishes"
+            );
+            while pending.is_some() {
+                entry_view::Opening::poll_or_cancel(&mut pending, &mut nav, false);
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert_eq!(nav.major_mode(), &crate::mode::DIRECTORY_MODE);
+            assert_eq!(
+                nav.app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .root()
+                    .canonicalize()
+                    .unwrap(),
+                target.canonicalize().unwrap()
+            );
+            assert_eq!(nav.selected_window_ref(), window);
+            assert!(matches!(
+                nav.bury_buffer(width, 30),
+                Some(navigation::Visit::Shown)
+            ));
+            assert_eq!(nav.current_path, origin);
+            assert!(nav.app.source.contains("Retained origin contents"));
+        }
+    }
+    std::fs::remove_dir_all(root).unwrap();
 }

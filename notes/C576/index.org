@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C576
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User c new/next: file: links to directories, including worktree paths, should resolve to the x d directory view.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :ID: org:01a13cb7-1fa0-741f-9bd4-aa01016f202d
 :ADDED: [2026-10-14 Wed 16:19]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-16 Fri 23:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 23:38]
+  Note: Shared directory worker routing, guarded ownership and retained history verified; ready for main deployment.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C576 — Open directory file links in directory view
 #+date: 2026-10-14
@@ -23,7 +32,7 @@
 The user requests that following an Org =file:= link whose target is a
 directory open the directory view used by =x d=. Example: a link to
 =~/.cache/org-view/worktrees/c565-macos-portability=. This is explicitly the
-next requested card after [[file:notes/C575/index.org][the tmux picker integration]].
+next requested card after [[file:../C592/index.org][the native tmux picker integration]].
 
 * Scope and gate
 :PROPERTIES:
@@ -44,13 +53,76 @@ do not introduce filesystem I/O into interaction dispatch or a second
 directory-view implementation. Verify missing targets and symlink policy,
 and test the real terminal at desktop and phone widths.
 
-* TODO Open directory file links in directory view
+* DONE Open directory file links in directory view
 :PROPERTIES:
 :ID: org:01a13cb7-1fa0-741f-9bd4-a9fee7ee991a
 :ADDED: [2026-10-14 Wed 16:19]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-16 Fri 23:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Trace the shared link target preparation and delegate directory results to
 the same opening capability as =x d=. Add regression coverage proving both
 directory routing and unchanged file-link behavior. Complete the repository
 checks and affected-path measurements required by the selected implementation.
+
+The shared classifier already distinguishes current directories, files and
+historical-only Git trees on the link worker. Its directory admission now starts
+the existing directory provider through the pending-entry owner instead of an
+overlay picker. No new scan, provider, history or publication implementation is
+introduced. The initiating window and accepted buffer are checked both before
+scheduling and before installation. Directory symlinks follow their target;
+ordinary discovery retains its existing non-recursive symlink policy.
+
+Admission replaces overlay construction with a bounded directory worker request.
+Its UI cost does not grow with the directory; scanning, root preparation and
+projection stay on the shared entry worker;
+file-link dispatch and all warm scroll/frame paths retain their implementations.
+Tests cover relative and home-relative paths with spaces, directory symlinks,
+current-window admission and retained back navigation at both widths. Existing
+regular-file, missing-target, historical-tree and stale-result coverage remains
+in place.
+
+Independent review identified a same-origin ownership race: an older link result
+could replace a newer directory opening before either changed the accepted buffer.
+Admission now rejects link destinations while the pending-entry owner is occupied.
+A regression lets the newer opening finish and verifies that its requested root
+is retained.
+
+Workspace tests, formatting and Clippy pass. The complete workspace suite passed
+with six test threads; existing cancellation tests can race PID-file creation
+against its contents under high concurrency. Python correlation checks pass.
+Real Org and Markdown link episodes verify regular documents, source locations,
+directory listing and return at desktop and phone widths. Private terminal
+screenshots show the directory buffer at both widths; missing-target notices
+retain the accepted origin.
+
+The retained release comparison uses clean =491b0bc0= and this implementation,
+Rust 1.99.0, CPU 18, disabled ASLR and six interleaved arm orders with three corpus
+path layouts. The [[file-rev:491b0bc0:README.md][README corpus]] SHA-256 is
+=40b34abc3869aff1403734798dc6239525b0530c5dedd843a45d3b18d19c574a=.
+Decorated output matches. Counters were fully enabled; instruction ratios are
+0.99765 at 100 columns and 1.00200 at 54 columns, with null medians near 1.0.
+This is a wash within the observed small count variation, not a renderer speedup.
+The unchanged picker workload completes without lost selections; its phone
+listing median is 36.3 ms versus 36.6 ms for control, including initial preview.
+
+A separate six-order directory-click cohort checks the first usable listing's
+correlated flush and return, using the observer's explicit =--directory-view picker=
+for the historical control. Each arm contains six first clicks per width.
+The surfaces intentionally differ: the candidate installs the directory buffer
+with an initially blank preview, while control opens its overlay listing.
+
+| Width | Candidate median | Candidate range | Control median | Null median |
+|-------+------------------+-----------------+----------------+-------------|
+|   100 |          2.29 ms |    1.83–5.01 ms |       14.47 ms |    12.60 ms |
+|    54 |         17.96 ms |  17.71–35.06 ms |       35.73 ms |    43.37 ms |
+
+These local PTY samples include scheduling and automatic phone pacing. Their
+small cohort and variable wall-time null do not establish a general performance
+guarantee or cold-filesystem bound. The production change introduces no new
+per-row or per-frame loop and reuses the directory worker's existing allocation
+and cancellation boundaries.

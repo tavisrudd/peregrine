@@ -48,6 +48,7 @@ pub(super) fn finish_classified_link_job(
                     nav,
                     messages,
                     overlay,
+                    &mut None,
                     *destination,
                     screen,
                     None,

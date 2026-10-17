@@ -537,15 +537,15 @@ window owners.
   literal search.
 - File-link candidate resolution checks working-tree files and directories
   before historical paths. The shared activation starts a worker classification
-  before mode dispatch or loading: current directories open =FilePicker= at that
-  directory even when the link has a revision pin; current files clear the pin;
+  before mode dispatch or loading: current directories open the shared directory
+  buffer at that root even when the link has a revision pin; current files clear the pin;
   missing pinned paths are checked with =git cat-file -t= so historical trees
   report that they exist only at the revision, while historical blobs retain
   normal opening. The typed result carries the initiating buffer and window;
   the frame drops it if focus changed or an overlay opened before completion.
-  Directory picker setup uses the existing viewport adjustment and overlay path.
-  Candidate path resolution still performs its existing filesystem and related
-  map probes before the worker classification.
+  Directory preparation uses the existing pending-entry worker and guarded buffer
+  installation. Candidate path resolution performs filesystem and related-map
+  probes within the shared link transaction worker before classification.
 
 - =src/tui/store_link.rs=: =core/store-link= (=c=), the Org link to point as
   Emacs's =org-store-link= makes it. The view answers =buffer::StorePoint=
@@ -1623,6 +1623,14 @@ matching and ordinary filesystem buffers have no additional work.
 :ID:       org:01a0f412-9a10-7b11-8c3d-4e5f60718293
 :ADDED:    [2026-09-30 Wed 15:10]
 :END:
+
+File links to current directories use =Opening::reroot= on the same pending-entry
+owner as =x d=. Worker classification retains existing symlink spelling; directory
+preparation follows the requested directory. The selected buffer remains accepted
+until guarded installation, and ordinary retained history returns to it without
+reopening a generated buffer as a disk file. Directory links stay in their current
+window, including when another-window link activation was requested. Historical-only
+directories keep their explicit notice and do not enter a working-tree listing.
 
 =ov= starts the directory launcher at the resolved project root, falling back to the
 invocation directory. =ov DIR= uses =DIR= as its initial root while retaining the

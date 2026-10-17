@@ -2390,8 +2390,10 @@ text, source and example blocks, export blocks and comment blocks do not supply
 backlinks. Links to other documents or to a different target are excluded.
 Ctrl-click on the anchor keeps the ordinary other-window link behavior.
 
-A `file:` or `file-rev:` link whose current target is a directory opens the Find
-File picker there. A current working-tree directory takes precedence over a
+A `file:` or `file-rev:` link whose current target is a directory opens directory
+mode there in the current window, using the same view as `x d`. Home-relative
+paths, spaces and directory symlinks are supported. `C-g` or `ESC` returns to the
+invoking buffer. A current working-tree directory takes precedence over a
 pinned revision; a directory that exists only in Git history reports that it
 exists only at that revision. Historical files continue to open from the pinned
 revision when no current file exists.

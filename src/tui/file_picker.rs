@@ -591,8 +591,8 @@ impl FilePicker {
         }
     }
 
-    /// The directory launcher: searches from `directory` itself, as Emacs's
-    /// `find-file` on a directory lists it; `M-.` goes to the project root.
+    /// Construct a picker at an explicit root for adapter contract tests.
+    #[cfg(test)]
     pub(super) fn from_directory(directory: &Path, origin: BufferKey) -> Self {
         Self::starting_at(
             &directory.join(crate::mode::LAUNCHER_NAME),
