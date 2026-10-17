@@ -167,7 +167,7 @@ impl SourceView {
         {
             return false;
         }
-        self.literal_lines[index] = result.prepared;
+        self.literal_lines.set(index, result.prepared);
         self.literal_styled[index] = true;
         self.literal_versions[index] = self.literal_versions[index].wrapping_add(1);
         true

@@ -146,8 +146,9 @@ document facade. Resize continues to retain source caches and native owners.
   distinct from SourceView's window fields and worker demand.
   It shares cached copied-line proofs across windows. These facts depend on the
   immutable raw and prepared display snapshots, survive width changes, and
-  retire with their interpretation. Width-dependent literal geometry remains
-  window-owned.
+  retire with their interpretation. A bounded shared cache retains immutable
+  literal geometry for three width, wrapping-policy and theme combinations.
+  Point, viewport, horizontal slices and styled row overrides stay window-owned.
   It also owns the generic mode runtime, separately from the shared syntax
   service. It lends the runtime to the shared =ModeRuntimeOwner= lifecycle;
   each window releases syntax demand separately.
@@ -200,6 +201,14 @@ document facade. Resize continues to retain source caches and native owners.
   Existing ordinary fold merges still have synchronous work recorded on C569.
   =src/tui/source_view/projection.rs=: literal-line geometry and source-column
   adaptation for the shared =buffer::LiteralLine= projector.
+  Cache identity is scoped to one immutable resource and mode interpretation;
+  replacing either creates another cache. UI lookups use =try_lock= and never
+  wait for preparation. Worker preparation serializes equal-width misses,
+  checks cancellation and shares the accepted immutable rows and source columns.
+  Evicted and finally released bulk projections retire on workers, including
+  window styling overlays. Cache hits retain independent point and viewport
+  restoration through the ordinary projection adoption path. A first unseen
+  width still requires complete source projection; it is not a latency guarantee.
   Plain-only search preparation and wrapped projection share =PlainBuilder= for
   tabs, control characters and Unicode glyph widths. Preparing boundary geometry
   does not change the searchable text or its occurrence offsets.

@@ -10,6 +10,8 @@ pub(in crate::tui) struct SourceInterpretation {
     /// Buffer-local wrapping override, shared by every window interpretation.
     pub(in crate::tui) line_wrap: crate::tui::line_wrap::Settings,
     pub(super) service: Arc<super::service::SourceService>,
+    pub(super) projections:
+        Arc<super::super::entry_view::Retired<super::projection::ProjectionCache>>,
     pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
     /// The buffer's major mode.
     pub(in crate::tui) major_mode: &'static MajorMode,
@@ -37,6 +39,7 @@ impl SourceInterpretation {
         std::ptr::eq(self.major_mode, other.major_mode)
             && Arc::ptr_eq(&self.resource, &other.resource)
             && Arc::ptr_eq(&self.service, &other.service)
+            && Arc::ptr_eq(&self.projections, &other.projections)
             && Arc::ptr_eq(&self.visibility, &other.visibility)
             && self.marks.shares_storage(&other.marks)
             && self.line_wrap.shares_storage(&other.line_wrap)

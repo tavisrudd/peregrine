@@ -40,7 +40,7 @@ use crossterm::event::{
     Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use interpretation::SourceInterpretation;
-use projection::LiteralProjection;
+use projection::{LiteralProjection, ProjectionColumns, ProjectionLines, ProjectionLinks};
 #[cfg(test)]
 use std::fs;
 use std::{
@@ -125,10 +125,6 @@ impl VisibleLines {
             });
             self.len += end - start + 1;
         }
-    }
-
-    fn project(&mut self, lines: &[buffer::LiteralLine]) {
-        self.project_with(lines.len(), |line| lines[line - 1].rows.len());
     }
 
     fn project_counts(&mut self, counts: &[usize]) {
@@ -1338,7 +1334,7 @@ pub(super) struct SourceView {
     outline_generation: u64,
     zoom: Option<usize>,
     visible: VisibleLines,
-    literal_lines: Vec<buffer::LiteralLine>,
+    literal_lines: ProjectionLines,
     search_projection_cache: Option<(usize, usize, buffer::LiteralLine)>,
     projection_counts: Arc<Vec<usize>>,
     search_generation: u64,
@@ -1355,8 +1351,8 @@ pub(super) struct SourceView {
     literal_style_job: Option<WorkerJob<line_layout::StyledLine>>,
     literal_style_line: Option<usize>,
     point_part: Option<(usize, usize)>,
-    literal_columns: Vec<Vec<usize>>,
-    projection_job: Option<WorkerJob<LiteralProjection>>,
+    literal_columns: ProjectionColumns,
+    projection_job: Option<WorkerJob<Arc<LiteralProjection>>>,
     projection_request_width: usize,
     projection_request_policy: Option<(bool, super::line_layout::WrapOptions)>,
     picker: Option<SymbolPicker>,
@@ -1372,7 +1368,7 @@ pub(super) struct SourceView {
     pub(super) header: HeaderLine,
     /// The window's modeline, kept between frames.
     modeline: super::ModelineCache,
-    comment_links: HashMap<usize, CommentLinks>,
+    comment_links: ProjectionLinks,
     visible_links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
     pending_link: Option<(String, bool)>,
@@ -1561,7 +1557,7 @@ impl SourceView {
         self.partial.clear();
         self.typed_cache = HashMap::new();
         self.pending = HashSet::new();
-        self.comment_links = HashMap::new();
+        self.comment_links = ProjectionLinks::default();
         self.results_backlog = false;
         self.full_pending = false;
         self.fully_cached = false;
@@ -1958,6 +1954,7 @@ impl SourceView {
             diagnostics,
             line_wrap: super::line_wrap::Settings::default(),
             service: request_tx.service(),
+            projections: projection::ProjectionCache::new(),
             resource,
             major_mode,
             comment_link_syntax: major_mode.comment_links(),
@@ -2090,7 +2087,7 @@ impl SourceView {
             outline_generation: 0,
             zoom: None,
             visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
-            literal_lines: Vec::new(),
+            literal_lines: ProjectionLines::default(),
             search_projection_cache: None,
             projection_counts: Arc::new(Vec::new()),
             search_generation: 0,
@@ -2107,7 +2104,7 @@ impl SourceView {
             literal_style_job: None,
             literal_style_line: None,
             point_part: None,
-            literal_columns: Vec::new(),
+            literal_columns: ProjectionColumns::default(),
             projection_job: None,
             projection_request_width: usize::MAX,
             projection_request_policy: None,
@@ -2121,7 +2118,7 @@ impl SourceView {
             recenter: RecenterCycle::default(),
             header: HeaderLine::default(),
             modeline: super::ModelineCache::default(),
-            comment_links: HashMap::new(),
+            comment_links: ProjectionLinks::default(),
             visible_links: Vec::new(),
             hovered_link: None,
             pending_link: None,
@@ -2640,37 +2637,43 @@ impl SourceView {
         self.projection_job = None;
         self.projection_request_width = width;
         self.projection_request_policy = Some((wrapped, options));
+        let key = projection::Key {
+            width,
+            theme: faces::generation(),
+            wrapped,
+            options,
+        };
+        if let Some(ready) = self.buffer.projections.get(key) {
+            self.adopt_projection(ready);
+            return;
+        }
         if self.buffer.source.len() > 64 * 1024 {
             let source = Arc::clone(&self.buffer.source);
             let raw = self.buffer.resource.bytes.clone();
             let syntax = self.buffer.comment_link_syntax;
+            let cache = self.buffer.projections.clone();
             self.projection_job = Some(WorkerJob::spawn_waking("Source reflow", move |permit| {
+                cache.prepare(&source, &raw, key, syntax, permit)
+            }));
+        } else {
+            let prepared = Arc::new(
                 LiteralProjection::prepare(
-                    &source,
-                    &raw,
+                    &self.buffer.source,
+                    &self.buffer.resource.bytes,
                     width,
                     wrapped,
                     options,
-                    syntax,
-                    Some(permit),
+                    self.buffer.comment_link_syntax,
+                    None,
                 )
-            }));
-        } else {
-            let prepared = LiteralProjection::prepare(
-                &self.buffer.source,
-                &self.buffer.resource.bytes,
-                width,
-                wrapped,
-                options,
-                self.buffer.comment_link_syntax,
-                None,
-            )
-            .expect("synchronous projection cannot be cancelled");
+                .expect("synchronous projection cannot be cancelled"),
+            );
+            self.buffer.projections.remember(key, prepared.clone());
             self.adopt_projection(prepared);
         }
     }
 
-    fn adopt_projection(&mut self, prepared: LiteralProjection) {
+    fn adopt_projection(&mut self, prepared: Arc<LiteralProjection>) {
         let layout = reload::capture_layout(self);
         self.projection_width = prepared.width;
         self.projection_wrapped = prepared.wrapped;
@@ -2682,10 +2685,10 @@ impl SourceView {
             self.horizontal_offset = 0;
         }
         self.search_projection_cache = None;
-        self.projection_counts = prepared.counts;
-        self.literal_lines = prepared.lines;
-        self.literal_columns = prepared.columns;
-        self.comment_links = prepared.links;
+        self.projection_counts = prepared.counts.clone();
+        self.literal_lines = ProjectionLines::new(prepared.lines.clone());
+        self.literal_columns = ProjectionColumns::new(prepared.columns.clone());
+        self.comment_links = ProjectionLinks::new(prepared.links.clone());
         self.literal_styled.clear();
         self.literal_styled.resize(self.buffer.total, false);
         self.literal_versions.clear();
@@ -2697,7 +2700,7 @@ impl SourceView {
             self.zoom,
         );
         if self.projection_wrapped {
-            self.visible.project(&self.literal_lines);
+            self.visible.project_counts(&self.projection_counts);
         }
         self.sync_point_part();
         let (_, top) = layout.rows(|mark| self.row_for_source_mark(mark), 0, self.visible_row());
@@ -2780,7 +2783,7 @@ impl SourceView {
         };
         // Highlighting changes faces, never source geometry.
         if prepared.rows.len() == self.literal_lines[index].rows.len() {
-            self.literal_lines[index] = prepared;
+            self.literal_lines.set(index, prepared);
             self.literal_styled[index] = true;
             self.literal_versions[index] = self.literal_versions[index].wrapping_add(1);
         }
@@ -2807,7 +2810,7 @@ impl SourceView {
             self.zoom,
         );
         if self.projection_wrapped && !self.literal_lines.is_empty() {
-            self.visible.project(&self.literal_lines);
+            self.visible.project_counts(&self.projection_counts);
         }
         self.point = self.visible.nearest(self.point).unwrap_or(1);
         self.top = self
@@ -14622,6 +14625,46 @@ mod tests {
         );
         view.resize(12, 24);
         assert_eq!((view.point, view.editor_column()), (1, 11));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn attached_windows_reuse_geometry_without_sharing_point_or_viewport() {
+        let (mut original, path) = open_ready(
+            "projection-sharing",
+            "txt",
+            &"let value = 123;\n".repeat(6000),
+            None,
+        );
+        original.wait_until("initial projection", |view| view.projection_job.is_none());
+        let mut peer = original.attached_view(80, 24);
+        assert!(Arc::ptr_eq(
+            &original.buffer.projections,
+            &peer.buffer.projections
+        ));
+        assert!(
+            peer.projection_job.is_none(),
+            "same-width attachment is a cache hit"
+        );
+        peer.wait_for_first_viewport(&WorkerPermit::for_test())
+            .unwrap();
+        for _ in 0..9 {
+            key(&mut peer, KeyCode::Down, KeyModifiers::NONE);
+        }
+        let point = peer.point;
+        assert!(point > original.point);
+        peer.resize(54, 24);
+        peer.wait_until("peer projection", |view| view.projection_job.is_none());
+        assert_eq!(peer.point, point);
+        peer.resize(80, 24);
+        assert!(
+            peer.projection_job.is_none(),
+            "returning to cached width is immediate"
+        );
+        assert_eq!(peer.point, point);
+        assert_eq!(original.point, 1);
+        assert_eq!(original.top, 0);
+        assert_eq!(original.projection_width, 80);
         std::fs::remove_file(path).unwrap();
     }
 

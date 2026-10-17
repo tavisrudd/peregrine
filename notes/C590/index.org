@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C590
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: follow up after the statistics and FPS batch on split-window-right at 46 ms and delete-other-windows at 37 ms
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :ID: org:01a140ee-cb52-77f4-b187-b1a0222ae6e6
 :ADDED: [2026-10-15 Thu 11:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 17:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C590 — Investigate split and window deletion interaction latency
 #+date: 2026-10-15
@@ -81,3 +86,63 @@ The bounded candidates are shared immutable projections keyed by source revision
 and width, worker retirement of discarded projection storage, and causal-context
 retention through deferred refitting. Preserve independent window point and
 viewport ownership while sharing prepared facts.
+
+The bounded implementation shares immutable literal projections within one
+source interpretation. Its cache retains three geometry keys, including width,
+wrap options and theme; a resource or mode replacement creates a new cache.
+UI lookup never waits for its mutex. Equal-width worker requests share the first
+prepared result, and returning to a cached width avoids repeating whole-file
+projection. Window point, viewport and styled-row overrides remain independent.
+Bulk cache and overlay disposal use worker retirement. First-use preparation of
+an unseen width remains a separate limitation; the cache does not claim to make
+that work instant. Per-key preparation ownership deduplicates equal widths without
+holding the cache mutex during computation. Different widths can prepare
+concurrently; bounded worker waits poll cancellation and deadlines, while UI
+cache access remains nonblocking.
+
+Six rotating control/candidate/control-null orders against revision =067b42e4=
+used the same Rust and Org snapshots at 100 columns, with twelve split/delete
+cycles per run. Rust warm split medians fell from 54.19 ms to 1.05 ms and warm
+delete medians from 33.19 ms to 0.77 ms. Candidate warm maxima were 2.47 ms and
+3.79 ms respectively. Org medians remained within control/null variation. All
+864 command roots retained exactly one changed presentation, without trace
+transport drops. This bounded cohort does not establish a production p99.
+
+The first Rust split into an uncached width remains slow: median 86.13 ms,
+range 82.40–101.62 ms, against the control median of 93.95 ms. The card remains
+open for profiling that whole-file cold preparation; cached-width improvements
+do not satisfy the cold interaction budget.
+
+The release source-scroll comparison used six rotating orders. Rust whole-harness
+instructions increased by 0.44% and cycles by about 1%; warm frame medians were
+roughly 38–94 microseconds. The page-scroll tail increased from roughly
+129 to 264 microseconds, still below budget. No harness frame exceeded 8 ms.
+These counts include preparation and worker work, and do not claim exact cold
+output-byte parity. Warm draw/motion and cache-lookup allocation regressions pass.
+Shared geometry tests preserve independent window points, viewports and styled
+rows, and cover bounded in-flight requests, contention, cancellation and retries.
+Real-terminal Rust, Org and Config split/delete checks passed at desktop and
+phone widths, with screenshots inspected.
+
+
+A sampled release profile of the actual first split confirms source preparation,
+not UI execution, as the cold bottleneck. Of 86 samples in the key-to-split
+interval, 79 belonged to source-reflow workers and seven to source highlighting.
+The two adjacent window widths require distinct preparations. Literal projection,
+allocation/reallocation, glyph normalization and provenance construction dominate;
+deadline clock checks account for roughly eight percent. These coarse samples
+have partially unwound release stacks and do not establish exact phase costs.
+
+The next bounded investigation is reuse of width-independent normalization and
+producer evidence through the existing generic literal projector. Each new width
+currently traverses the 369 KB, 8,656-line Rust snapshot, rebuilds temporary glyph
+and correspondence vectors, and rescans source glyphs for row columns. Retaining
+those temporary per-scalar structs directly would substantially increase memory;
+any shared facts need a compact representation and an explicit bound. Reducing
+clock checks alone cannot plausibly close the remaining cold latency gap.
+
+The user requested a separate architecture spike before a broader production
+refactor. [[file:../C600/index.org][Viewport preparation alternatives]] owns the generic all-mode design,
+preallocated arena and bounded-memory contract, cold deep-function link profiles
+and implementation decision. This card retains the bounded warm-width cache
+change and its cold-latency limitation; an eager cache is not the final solution.
