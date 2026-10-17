@@ -183,6 +183,11 @@ outside the warm compositing claim.
 - =scripts/which_key_check.py=: completed-frame prefix-menu checks built on the
   existing PTY Viewer observer. It checks paging, help, cancellation, dispatch,
   resize and unchanged source locations across document and source views.
+  Its =--timing-only= cases separately verify prefix activation completes before
+  the deliberate help delay and that the help timer retains composition and
+  output spans at desktop and phone widths. The short Rust resize/menu observer
+  currently fails on retained control and candidate; [[file:../../notes/C612/index.org][the resize investigation]]
+  owns distinguishing stale-frame observation from actual prefix loss.
   This is correctness evidence; warm allocation tests and the retained source
   scroll comparison establish separate cost boundaries.
 - =scripts/link_preview_check.py=: completed-frame link companion checks. The optional

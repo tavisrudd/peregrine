@@ -434,3 +434,30 @@ refreshes it in the existing window; both screenshots were inspected. The first
 workspace run exposed an existing editor-cancellation test race: file existence
 can precede the PID write, producing an empty parse. The unchanged test passed
 in the complete retry; its polling predicate remains test-harness debt.
+
+* DONE Prefix activation timing
+:PROPERTIES:
+:ID: org:01a14a2b-21bc-73fb-b6e7-0bb3c2c4c764
+:ADDED: [2026-10-17 Sat 07:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-17 Sat 07:21] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+The intentional prefix-help delay and waiting for the next key must not count
+as task latency. Keymap activation and its immediate feedback still count;
+which-key setup and paint count from the help deadline as their own timer event.
+The reported half-second task interval comes from treating the scheduled
+which-key deadline as a foreground completion barrier. Remove that barrier,
+without changing input or help timing. Retain allocation-free readiness checks
+and verify in the real event loop that activation ends before delayed help
+setup starts, while the help event retains composition and output work.
+
+The completion barrier now excludes the scheduled help deadline. Deterministic
+readiness checks allocate nothing; real Org, Markdown and Rust terminal cases
+at widths 100 and 54 show activation ending before delayed help begins, while
+the timer retains composition and write spans. Workspace tests, Clippy and
+formatting pass for this slice. The existing short Rust resize/menu scenario
+fails on retained control as well as candidate; its unresolved cause is tracked
+on [[file:../C612/index.org][the resize investigation]], separately from these timing checks.

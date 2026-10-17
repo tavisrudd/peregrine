@@ -14,6 +14,8 @@ pub(super) fn pending(runtime: &SessionRuntime) -> bool {
 /// Command/query execution is complete before render-only layout and styling.
 /// Existing preview APIs combine loading with styling, so their task boundary
 /// conservatively includes both rather than inventing a second state machine.
+/// The intentional which-key delay is not task work: map activation settles
+/// with its own frame; the deadline starts an independent help-setup event.
 pub(super) fn task_pending(runtime: &SessionRuntime) -> bool {
     let navigation = &runtime.navigation;
     let input = &runtime.frame.input;
@@ -24,7 +26,6 @@ pub(super) fn task_pending(runtime: &SessionRuntime) -> bool {
         || navigation.pending_initial_source.is_some()
         || navigation.pending_source_open.is_some()
         || runtime.frame.display.initial_resource.pending()
-        || input.which_key_due.is_some()
         || input.window_wait.is_some()
         || input.pending_cursor.is_some()
         || input.pending_search_command.is_some()

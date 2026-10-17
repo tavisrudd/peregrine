@@ -218,6 +218,11 @@ typed fixed chunks preserve explicit total length and missing/truncated evidence
 No paste contents are retained. Burst followers use their own EventId and the
 same stable window maps, never the initiator's thread-local identity.
 
+Prefix activation completes with its immediate feedback. The intentional delay
+before which-key help and waiting for the next chord do not hold that key's
+completion barrier. When the help deadline expires, its own timer event measures
+actual setup, composition and output; this does not change keymap timing.
+
 Typed input dispositions distinguish a resolved command, an incomplete prefix,
 an undefined sequence, unbound or ignored input, deferred dispatch and a legacy
 handler. Only actual named admission records a command. Missing evidence remains

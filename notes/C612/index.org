@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C612
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C599 validation reproduces the same Rust small-prefix-menu timeout on retained control and candidate in scripts/which_key_check.py; prefix timing-only cases are separate.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a14a35-8778-768b-a3ff-58ae8214ed3a
+:ADDED: [2026-10-17 Sat 07:13]
+:END:
+#+title: C612 — Investigate source prefix loss after short-frame resize
+#+date: 2026-10-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14a35-8778-768b-a3ff-58adf7c8d8a7
+:ADDED: [2026-10-17 Sat 07:13]
+:END:
+
+Investigate source prefix loss after short-frame resize
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14a35-8778-768b-a3ff-58acdef25ed2
+:ADDED: [2026-10-17 Sat 07:13]
+:END:
+
+Investigate the shared prefix menu and its terminal observer. The original
+committed which-key script times out waiting for the small Rust prefix menu
+after resizing to six rows at width 100, on both retained control and candidate.
+Initial prefix help and cancellation succeed. Distinguish a resize observer
+accepting an unsettled frame from actual input or map loss before changing
+production code. Preserve C599 timing-only coverage, which passes separately.
+
+* TODO Investigate source prefix loss after short-frame resize
+:PROPERTIES:
+:ID: org:01a14a35-8778-768b-a3ff-58ab585a0a3a
+:ADDED: [2026-10-17 Sat 07:13]
+:END:
+
+The resize waiter currently accepts any new frame containing the source marker.
+That may precede final source geometry adoption, so the following C-x could be
+cancelled by a subsequent mode or input rebind. This is a hypothesis, not a proven
+observer-only defect. Reproduce with completed-frame instrumentation, establish
+which owner clears the prefix, and fix that owner or the observer predicate.
+Do not add arbitrary sleeps or weaken the menu assertion.

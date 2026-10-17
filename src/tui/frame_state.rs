@@ -2428,6 +2428,32 @@ impl FrameRuntime {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn prefix_help_delay_does_not_hold_keymap_activation_completion() {
+        let fixture = Fixture::new("prefix-activation-timing");
+        let mut runtime = session(&fixture, 100);
+        assert!(!super::super::interaction_readiness::task_pending(&runtime));
+        let key = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE);
+        assert_eq!(
+            runtime.frame.input.resolve_key(key, false),
+            KeyResolution::Prefix
+        );
+        let due = Instant::now() + super::super::WHICH_KEY_DELAY;
+        runtime.frame.input.which_key_due = Some(due);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!super::super::interaction_readiness::task_pending(&runtime));
+                assert!(!super::super::interaction_readiness::pending(&runtime));
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(runtime.frame.input.which_key_due, Some(due));
+        assert!(!runtime.frame.input.which_key_visible);
+        // Expiry still schedules the independently observed help setup.
+        runtime.frame.input.which_key_due = Some(Instant::now());
+        assert!(!super::super::interaction_readiness::pending(&runtime));
+    }
+
+    #[test]
     fn stats_refresh_repeats_recenter_and_any_other_command_restarts_refresh() {
         let fixture = Fixture::new("stats-refresh-sequence");
         let mut session = session(&fixture, 100);
