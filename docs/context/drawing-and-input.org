@@ -111,7 +111,11 @@ only the non-ghost, ready-result publication site records its destination/mode
 and completes it with the successful flush timestamp. First placeholder feedback
 is retained separately. The raw trace epoch is main entry as well, so exported
 root spans and histogram durations agree. Capture and registration reuse the
-preallocated rings; startup intent fits the existing 96-byte trace stride.
+preallocated rings; startup intent fits the existing 96-byte trace stride. Startup uses existing grey
+faces in its table values and timeline dot. Distribution grouping excludes it
+from All interactions, and timeline rolling bands exclude its duration while
+retaining its selectable point and startup-specific distributions. Raw samples
+and lifetime outcome counts continue to include startup.
 
 The named statistics command opens an ordinary generated Org buffer from a
 background-prepared frozen projection. Its =d= dump binding belongs to =core/interaction-stats-mode=. The global

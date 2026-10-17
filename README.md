@@ -1910,7 +1910,10 @@ file and jump point are usable, styled and flushed. Its details retain the
 requested target, destination and mode. Placeholder feedback does not finish it;
 detached full parsing and any corrective repaint do not extend it or add another
 interaction. This in-process clock excludes process creation and loader time;
-external launch measurements include those separately.
+external launch measurements include those separately. Startup appears in grey in
+the table and timeline. It has its own timing distribution and is excluded from
+All interactions percentiles, the aggregate histogram and rolling timeline
+percentile bands.
 
 Timing for later events begins when the application observes them, at decoder
 ingress for terminal input. Completed-result latency ends at the successful frame flush

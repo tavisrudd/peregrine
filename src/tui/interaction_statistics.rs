@@ -46,7 +46,7 @@ impl Kind {
 
     fn face(self) -> FaceId {
         match self {
-            Self::Startup => faces::STATS_FILE,
+            Self::Startup => faces::STATS_TABLE_COMMAND,
             Self::Key => faces::STATS_KEY,
             Self::Mouse => faces::STATS_MOUSE,
             Self::Wheel => faces::STATS_WHEEL,
@@ -426,7 +426,7 @@ impl Statistics {
         let groups = distribution_groups(&self.recent, commands);
         let mut overview = OrgNode::new(None, "Interaction latency");
         overview.body.push(OrgBlock::Paragraph(vec![format!(
-            "Recent completed results · {} presented / {} records · Snapshot #{} · origin → flush.",
+            "Recent interactions · {} presented / {} records · Snapshot #{} · origin → flush.",
             groups[0].values.len(),
             self.recent.len(),
             self.version
@@ -462,17 +462,20 @@ impl Statistics {
         let mut distributions = OrgNode::new(None, "Latency breakdowns");
         let minimum = 4; // Distribution axes retain values below the timeline floor.
         let maximum = groups[0].values.last().copied().unwrap_or(1);
-        let maximum = if maximum >= 33_333 {
-            maximum
-        } else if maximum >= TIMELINE_FRAME_US {
-            35_000
-        } else {
-            17_500
-        };
         for (index, group) in chart_groups(&groups).iter().enumerate() {
             if group.values.is_empty() {
                 continue;
             }
+            // Startup has its own population and may exceed All interactions.
+            // Give each chart enough range without stretching the All axis.
+            let maximum = maximum.max(group.values.last().copied().unwrap_or(1));
+            let maximum = if maximum >= 33_333 {
+                maximum
+            } else if maximum >= TIMELINE_FRAME_US {
+                35_000
+            } else {
+                17_500
+            };
             let mut lines = vec![chart_line(group.name.clone(), faces::STATS_MIXED, &[])];
             lines.extend(distribution_lines(
                 group,
@@ -514,7 +517,7 @@ impl Statistics {
         }
         let mut caveats = OrgNode::new(None, "Details");
         caveats.body.push(OrgBlock::Paragraph(vec![format!(
-            "Frozen snapshot; {} lifetime records. Summary and distributions use the same retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event. Unknown denotes unavailable interactive-input command metadata. Independent File, Timer, Focus and Resize events have no UI command; worker publications without a proven cause are Unattributed worker. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unnamed categories always remain separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: ordinal gaps retain other outcomes; latency is log-scaled from 45 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
+            "Frozen snapshot; {} lifetime records. All interactions and rolling percentiles exclude startup; its grey timeline point and separate distributions retain it. Other summaries and distributions use the retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event. Unknown denotes unavailable interactive-input command metadata. Independent File, Timer, Focus and Resize events have no UI command; worker publications without a proven cause are Unattributed worker. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unnamed categories always remain separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: ordinal gaps retain other outcomes; latency is log-scaled from 45 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
         ).into()]));
         let mut command_names = OrgNode::new(None, "Command names");
         for (index, group) in groups.iter().filter(|group| group.command).enumerate() {
@@ -561,6 +564,7 @@ pub(super) fn format_us(us: u64) -> String {
 }
 
 struct Distribution {
+    startup: bool,
     name: String,
     kind: Option<Kind>,
     command: bool,
@@ -626,6 +630,7 @@ fn distribution_groups(
             .collect();
         values.sort_unstable();
         Distribution {
+            startup: kind == Some(Kind::Startup),
             name,
             kind,
             command,
@@ -645,7 +650,11 @@ fn distribution_groups(
         None,
         false,
         false,
-        presented.clone(),
+        presented
+            .iter()
+            .copied()
+            .filter(|index| samples[*index].kind != Kind::Startup)
+            .collect(),
     )];
     for kind in Kind::ALL {
         let members: Vec<_> = presented
@@ -671,7 +680,10 @@ fn distribution_groups(
         .into_iter()
         .map(|(category, members)| {
             let unnamed = !matches!(category, CommandCategory::Named(_));
-            make(category.label(), None, true, unnamed, members)
+            let startup = matches!(category, CommandCategory::Startup);
+            let mut group = make(category.label(), None, true, unnamed, members);
+            group.startup = startup;
+            group
         })
         .collect();
     named.sort_by(|left, right| {
@@ -694,6 +706,7 @@ fn chart_groups(groups: &[Distribution]) -> Vec<Distribution> {
                 named += 1;
             }
             charts.push(Distribution {
+                startup: group.startup,
                 name: group.name.clone(),
                 kind: group.kind,
                 command: group.command,
@@ -709,6 +722,7 @@ fn chart_groups(groups: &[Distribution]) -> Vec<Distribution> {
     if !others.is_empty() {
         others.sort_unstable();
         charts.push(Distribution {
+            startup: false,
             name: "Other commands".into(),
             kind: None,
             command: true,
@@ -868,7 +882,11 @@ fn summary_rows(groups: &[Distribution], width: usize) -> Vec<StyledLine> {
                 .or_else(|| value.strip_suffix("ms").map(|_| "ms"))
                 .or_else(|| value.strip_suffix('s').map(|_| "s"));
             if let Some(unit) = unit {
-                let number_face = elapsed.map_or(face, faces::stats_table_duration);
+                let number_face = if group.startup {
+                    faces::STATS_TABLE_COMMAND
+                } else {
+                    elapsed.map_or(face, faces::stats_table_duration)
+                };
                 units.push((
                     text.len() - value.len(),
                     text.len() - unit.len(),
@@ -1317,7 +1335,9 @@ impl TimelinePlot {
             cell.count = cell.count.saturating_add(1);
             let origin = &mut cell.origins[sample.kind as usize];
             *origin = origin.saturating_add(1);
-            column_samples[x / 2].push(sample.elapsed_us);
+            if sample.kind != Kind::Startup {
+                column_samples[x / 2].push(sample.elapsed_us);
+            }
         }
         let mut member_ranges = Vec::with_capacity(cells.len());
         let mut offset = 0;
@@ -1612,6 +1632,112 @@ mod tests {
     }
 
     #[test]
+    fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
+        for startup_us in [45, 12_000, 50_000] {
+            let sample = |kind, elapsed_us| Sample {
+                context: EventContext::default(),
+                event_id: None,
+                kind,
+                elapsed_us,
+                first_response_us: None,
+                outcome: Outcome::Presented,
+            };
+            let samples = VecDeque::from([
+                sample(Kind::Startup, startup_us),
+                sample(Kind::Key, 100),
+                sample(Kind::Mouse, 200),
+            ]);
+            let groups = distribution_groups(&samples, &HashMap::new());
+            assert_eq!(groups[0].values, [100, 200]);
+            assert_eq!(groups[0].members, [1, 2]);
+            let startups: Vec<_> = groups.iter().filter(|group| group.startup).collect();
+            assert_eq!(
+                startups.len(),
+                2,
+                "origin and command-category startup rows"
+            );
+            for group in startups {
+                assert_eq!(group.values, [startup_us]);
+                assert_eq!(group.members, [0]);
+            }
+            for row in summary_rows(&groups, 120)
+                .iter()
+                .filter(|row| row.text.contains("Startup"))
+            {
+                let number_faces: Vec<_> = row
+                    .faces
+                    .iter()
+                    .filter(|span| {
+                        row.text[span.start..span.end]
+                            .chars()
+                            .any(|c| c.is_ascii_digit())
+                    })
+                    .collect();
+                assert!(!number_faces.is_empty());
+                assert!(number_faces
+                    .iter()
+                    .all(|span| span.face == faces::STATS_TABLE_COMMAND
+                        || span.face == faces::STATS_TABLE_EVENT));
+            }
+            let plot = TimelinePlot::new(&samples, 3, 24);
+            let cell = plot
+                .member_ranges
+                .iter()
+                .position(|range| plot.members[range.clone()].contains(&0))
+                .unwrap();
+            assert_eq!(plot.cells[cell].count, 1);
+            assert_eq!(plot.cells[cell].face(), faces::STATS_TABLE_COMMAND);
+            let mut without_startup = samples.clone();
+            without_startup[0].outcome = Outcome::NoChange;
+            let bands = TimelinePlot::new(&without_startup, 3, 24);
+            assert!(
+                plot.cells
+                    .iter()
+                    .zip(&bands.cells)
+                    .all(|(left, right)| left.band == right.band),
+                "startup must not influence rolling interaction percentiles"
+            );
+            let charts = chart_groups(&groups);
+            assert_eq!(charts[0].members, [1, 2]);
+            assert_eq!(charts.iter().filter(|group| group.startup).count(), 2);
+        }
+    }
+
+    #[test]
+    fn startup_only_and_slow_startup_snapshots_keep_independent_histogram_ranges() {
+        for width in [54, 100] {
+            for with_key in [false, true] {
+                let mut stats = Statistics::default();
+                stats.record(
+                    Kind::Startup,
+                    Outcome::Presented,
+                    Duration::from_millis(120),
+                );
+                if with_key {
+                    stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
+                }
+                let snapshot = stats.snapshot(width);
+                let (overview, breakdowns) = snapshot
+                    .projection
+                    .split_once("Latency breakdowns")
+                    .unwrap();
+                assert!(
+                    !overview.contains("30fps"),
+                    "startup must not stretch All interactions"
+                );
+                assert!(
+                    breakdowns.contains("30fps"),
+                    "startup histograms need their own sufficient range"
+                );
+                assert_eq!(stats.count(Kind::Startup, Outcome::Presented), 1);
+                let dump: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
+                assert_eq!(dump["recent_samples"][0]["kind"], "startup");
+                assert_eq!(dump["recent_samples"][0]["completed_result_us"], 120_000);
+            }
+        }
+    }
+
+    #[test]
     fn grouped_distributions_share_retained_presented_population_and_exact_commands() {
         let samples = VecDeque::from([
             Sample {
@@ -1846,6 +1972,7 @@ mod tests {
     #[test]
     fn rare_slow_command_keeps_chart_and_other_commands_preserves_population() {
         let mut groups = vec![Distribution {
+            startup: false,
             members: Vec::new(),
             name: "All".into(),
             kind: None,
@@ -1855,6 +1982,7 @@ mod tests {
         }];
         for i in 0..20 {
             groups.push(Distribution {
+                startup: false,
                 members: Vec::new(),
                 name: format!("command-{i}"),
                 kind: None,
@@ -1864,6 +1992,7 @@ mod tests {
             });
         }
         groups.push(Distribution {
+            startup: false,
             members: Vec::new(),
             name: "Unknown".into(),
             kind: None,
@@ -1898,6 +2027,7 @@ mod tests {
     fn summary_table_uses_compact_greyscale_values_and_separate_unicode_unit_faces() {
         let groups = [
             Distribution {
+                startup: false,
                 members: Vec::new(),
                 name: "All interactions".into(),
                 kind: None,
@@ -1906,6 +2036,7 @@ mod tests {
                 values: vec![10, 1000, 1_000_000],
             },
             Distribution {
+                startup: false,
                 members: Vec::new(),
                 name: "Key".into(),
                 kind: Some(Kind::Key),
@@ -1914,6 +2045,7 @@ mod tests {
                 values: vec![10, 1000, 1_000_000],
             },
             Distribution {
+                startup: false,
                 members: Vec::new(),
                 name: "ext/δ-source-lookup".into(),
                 kind: None,
@@ -2033,6 +2165,7 @@ mod tests {
             (1_000_000, faces::STATS_TABLE_OVER_FRAME),
         ] {
             let groups = [Distribution {
+                startup: false,
                 members: Vec::new(),
                 name: "All interactions".into(),
                 kind: None,
@@ -2076,6 +2209,7 @@ mod tests {
     #[test]
     fn distribution_matches_reference_axes_markers_and_responsive_widths() {
         let group = Distribution {
+            startup: false,
             members: Vec::new(),
             name: "Key".into(),
             kind: Some(Kind::Key),

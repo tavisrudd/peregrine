@@ -328,7 +328,7 @@ def check_retention_context(binary: Path, width: int, root: Path) -> None:
         assert report["memory_budget"]["pending_event_contexts"]["events_evicted"] == 0
         before = len(samples)
         view.execute("interaction-stats")
-        view.wait_text("Recent completed results", timeout=10)
+        view.wait_text("Recent interactions", timeout=10)
         assert "By UI command (all origins)" in view.text(), view.text()
         assert re.search(r"C\d+.*\b400\b", view.text()), view.text()
         if width >= 100:
@@ -381,7 +381,7 @@ def check(binary: Path, width: int, root: Path) -> None:
                       and "Asynchronous preview evidence." in text,
                       "asynchronous directory query and preview", timeout=10)
         view.execute("interaction-stats")
-        view.wait_for(lambda text: "Recent completed results" in text and snapshot_version(view) is not None,
+        view.wait_for(lambda text: "Recent interactions" in text and snapshot_version(view) is not None,
                       "generated frozen Org statistics", timeout=10)
         version = snapshot_version(view)
         assert version is not None and version > 0
@@ -402,7 +402,10 @@ def check(binary: Path, width: int, root: Path) -> None:
                 unit_color = "aaaaaa" if match[2] == "µs" else "808080"
                 assert all(view.screen.buffer[y][x].fg == unit_color
                            for x in range(match.start(2), match.end(2))), view.text()
-                assert all(view.screen.buffer[y][x].fg in {'96cd86', 'd07638', 'cc6f37', 'af402f', 'd8843a', '6aa464', 'a32c2c', 'b74e31', 'dc8a3b', '559053', '609a5c', '9bd28a', 'bf5b33', 'ab392e', '659f60', '80b975', 'd47d39', '90c882', 'c86936', '85be79', '7bb471', 'b34730', '4f8b4f', '70a968', '75af6d', 'a7332d', '5a9558', '8bc37d', 'e0913c', 'c46235', 'bb5432', '4a864b'}
+                startup_row = (row.lstrip().startswith(("Startup", "Star…"))
+                               or re.search(r"C\d+ Startup", row))
+                number_colors = {"cccccc"} if startup_row else {'96cd86', 'd07638', 'cc6f37', 'af402f', 'd8843a', '6aa464', 'a32c2c', 'b74e31', 'dc8a3b', '559053', '609a5c', '9bd28a', 'bf5b33', 'ab392e', '659f60', '80b975', 'd47d39', '90c882', 'c86936', '85be79', '7bb471', 'b34730', '4f8b4f', '70a968', '75af6d', 'a7332d', '5a9558', '8bc37d', 'e0913c', 'c46235', 'bb5432', '4a864b'}
+                assert all(view.screen.buffer[y][x].fg in number_colors
                            for x in range(match.start(1), match.end(1))), view.text()
         assert unit_count, view.text()
         advance(view, b"\x06", "motion inside the frozen statistics buffer")
@@ -440,7 +443,7 @@ def check(binary: Path, width: int, root: Path) -> None:
         cells = [cell for row in view.screen.buffer.values() for cell in row.values()]
         dots = [cell for cell in cells if len(cell.data) == 1 and 0x2801 <= ord(cell.data) <= 0x28ff]
         event_colors = {"6dbe77", "dc8bc5", "5ac3d2", "efa65c", "aa94de", "b5ca73",
-                        "919aa5", "e7c464", "649fe2", "e1757c", "dcdcdc"}
+                        "919aa5", "e7c464", "649fe2", "e1757c", "dcdcdc", "cccccc"}
         assert dots and all(cell.fg in event_colors for cell in dots), view.text()
         assert any(cell.bg in {"001800", "000e00", "000600"} for cell in cells), view.text()
         find_text(view, "Slowest interaction spans")
@@ -621,6 +624,36 @@ def check_entry_dispatch_owner(binary: Path, width: int, root: Path) -> None:
         print(f"entry dispatch @{width}: accepted navigation owns scope, passed command does not")
 
 
+def check_startup_population(binary: Path, width: int, root: Path) -> None:
+    root.mkdir()
+    state = root / "state"
+    source = root / "startup.rs"
+    source.write_text("".join(f"fn startup_row_{n}() {{}}\n" for n in range(100)))
+    with Viewer(binary, [source], width, root,
+                extra_env={"XDG_STATE_HOME": str(state)}) as view:
+        view.wait_text("fn startup_row_0", timeout=15)
+        drain(view)
+        for _ in range(3):
+            advance(view, b"\x1b[B", "source movement after startup")
+        view.execute("interaction-stats")
+        view.wait_text("Recent interactions", timeout=10)
+        version = snapshot_version(view)
+        assert version is not None, view.text()
+        aggregate = next(row for row in view.rows() if row.lstrip().startswith("All"))
+        count = int(re.search(r"\b(\d+)\s", aggregate)[1])
+        # Read the same frozen population through the explicit diagnostic dump.
+        view.execute("interaction-stats-dump")
+        _, report = wait_dump(view, state, set())
+        samples = [sample for sample in report["recent_samples"]
+                   if sample["record_ordinal"] <= version]
+        startup = [sample for sample in samples if sample["kind"] == "startup"]
+        assert len(startup) == 1 and startup[0]["outcome"] == "presented", startup
+        interactions = [sample for sample in samples if sample["outcome"] == "presented"
+                        and sample["kind"] != "startup"]
+        assert count == len(interactions), (count, samples, view.text())
+    print(f"PASS startup retained separately from All interactions at {width} columns", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
@@ -630,6 +663,7 @@ def main() -> None:
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
         for width in args.width or [100, 54, 200]:
+            check_startup_population(args.binary.resolve(), width, Path(directory) / f"startup-{width}")
             check_entry_dispatch_owner(args.binary.resolve(), width, Path(directory) / f"entry-owner-{width}")
             check_search_dispatch_owners(args.binary.resolve(), width, Path(directory) / f"search-owner-{width}")
             check_outline_dispatch(args.binary.resolve(), width, Path(directory) / f"outline-{width}")
