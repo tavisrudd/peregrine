@@ -1353,6 +1353,7 @@ impl EntryWindow {
             reason
         };
         self.publication.request(context, reason);
+        let _cause = self.publication.enter_request();
         if changed {
             let retry_unfiltered = self.startup_query_error.is_some()
                 && self
@@ -1476,6 +1477,7 @@ impl EntryWindow {
         self.select_preview_for(crate::event_trace::current());
     }
     fn select_preview_for(&mut self, context: Option<crate::event_trace::Context>) {
+        let _cause = self.publication.enter_for(context);
         self.select_metadata();
         if !self.previewing || self.presentation == EntryPresentation::Preview {
             self.preview.clear();

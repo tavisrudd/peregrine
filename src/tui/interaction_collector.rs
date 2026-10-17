@@ -915,6 +915,77 @@ mod tests {
     }
 
     #[test]
+    fn retained_worker_task_label_survives_raw_ring_eviction() {
+        let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
+            span_capacity: 8,
+            recent_capacity: 2,
+            ..Default::default()
+        });
+        let root = Context::root(EventId(4));
+        let at = Instant::now();
+        aggregate.record(Record::EventStarted {
+            id: root.event_id,
+            origin: Origin::Worker,
+            at,
+        });
+        aggregate.record(Record::Attribute {
+            context: root,
+            key: "ov.task.name",
+            value: event_trace::AttributeValue::Text("startup-scan"),
+        });
+        aggregate.record(Record::EventEnded {
+            id: root.event_id,
+            class: event_trace::EventClass::Interaction,
+            origin: Origin::Worker,
+            outcome: event_trace::Outcome::Presented,
+            started: at,
+            ended: at + Duration::from_millis(10),
+            first_response: None,
+        });
+        for _ in 0..16 {
+            aggregate.record(Record::Milestone {
+                id: EventId(999),
+                name: Milestone::Flushed,
+                at,
+            });
+        }
+        let nested = Context {
+            span_id: event_trace::SpanId(40),
+            ..root
+        };
+        aggregate.record(Record::Attribute {
+            context: nested,
+            key: "ov.task.name",
+            value: event_trace::AttributeValue::Text("inner-worker"),
+        });
+        assert!(!aggregate.trace.iter().any(|record| matches!(record,
+            Record::Attribute { context, key: "ov.task.name", .. } if *context == root
+        )));
+        let permit = WorkerPermit::for_test();
+        let report = aggregate
+            .statistics
+            .report_trace(&aggregate.trace, &permit)
+            .unwrap();
+        assert!(
+            report.iter().any(|record| matches!(record,
+                Record::Attribute { context, key: "ov.task.name", .. } if *context == nested
+            )),
+            "nested attributes keep their independent raw retention"
+        );
+        let detail = super::super::interaction_details::event_report(
+            &report,
+            aggregate.statistics.recent_events()[0],
+            &permit,
+        )
+        .unwrap();
+        let text =
+            crate::org_node::write_document("", [detail], 4096, crate::org_node::Spacing::Compact)
+                .text;
+        assert!(text.contains("Cause: startup-scan."));
+        assert!(!text.contains("Cause: inner-worker."));
+    }
+
+    #[test]
     fn worker_attribution_survives_parent_eviction_without_following_generic_links() {
         let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
             span_capacity: 16,

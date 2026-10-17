@@ -6,6 +6,7 @@ use std::time::Instant;
 #[derive(Clone, Copy)]
 struct Work {
     context: Option<Context>,
+    command: Option<event_trace::CommandIdentity>,
     reason: Reason,
     generation: u64,
 }
@@ -29,6 +30,7 @@ impl Evidence {
         Self {
             request: Work {
                 context,
+                command: command_for(context),
                 reason: Reason::Open,
                 generation: 0,
             },
@@ -41,8 +43,33 @@ impl Evidence {
         }
     }
     pub(super) fn request(&mut self, context: Option<Context>, reason: Reason) {
+        let command = command_for(context).or_else(|| {
+            (context == self.request.context)
+                .then_some(self.request.command)
+                .flatten()
+        });
         self.request.context = context;
+        self.request.command = command;
         self.request.reason = reason;
+    }
+    /// Deferred producers carry the request owner, not the poll turn's ambient event.
+    pub(super) fn enter_request(&self) -> (event_trace::ContextGuard, event_trace::CommandGuard) {
+        self.enter_for(self.request.context)
+    }
+    pub(super) fn enter_for(
+        &self,
+        owner: Option<Context>,
+    ) -> (event_trace::ContextGuard, event_trace::CommandGuard) {
+        let command = command_for(owner).or_else(|| {
+            (owner == self.request.context)
+                .then_some(self.request.command)
+                .flatten()
+        });
+        let context = owner
+            .map(event_trace::context_guard)
+            .unwrap_or_else(event_trace::without_context);
+        let command = event_trace::command_guard(command);
+        (context, command)
     }
     pub(super) fn context(&self) -> Option<Context> {
         self.request.context
@@ -74,6 +101,7 @@ impl Evidence {
         self.preview_generation = self.preview_generation.wrapping_add(1);
         self.preview = Some(Work {
             context,
+            command: command_for(context),
             reason: Reason::Selection,
             generation: self.preview_generation,
         });
@@ -87,6 +115,7 @@ impl Evidence {
     pub(super) fn reset_initial_context(&mut self, context: Option<Context>) {
         if !self.initial_published {
             self.request.context = context;
+            self.request.command = command_for(context);
             if let Some(rows) = &mut self.rows {
                 rows.context = context;
             }
@@ -151,9 +180,51 @@ impl Evidence {
     }
 }
 
+fn command_for(context: Option<Context>) -> Option<event_trace::CommandIdentity> {
+    (context == event_trace::current())
+        .then(event_trace::current_command)
+        .flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn deferred_producers_restore_exact_request_cause_without_allocating() {
+        use event_trace::{CommandIdentity, EventId};
+        let cause = Context::root(EventId(100));
+        let identity = CommandIdentity {
+            namespace: &["core"],
+            mode: None,
+            name: "directory-mode",
+        };
+        let mut evidence = {
+            let _context = event_trace::context_guard(cause);
+            let _command = event_trace::command_guard(Some(identity));
+            Evidence::new(Some(cause))
+        };
+        let unrelated = Context::root(EventId(200));
+        let _context = event_trace::context_guard(unrelated);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            evidence.request(Some(cause), Reason::Discovery);
+            let _scope = evidence.enter_request();
+            assert_eq!(event_trace::current(), Some(cause));
+            assert_eq!(event_trace::current_command(), Some(identity));
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(event_trace::current(), Some(unrelated));
+        {
+            let _same_context = event_trace::context_guard(cause);
+            let _no_command = event_trace::command_guard(None);
+            evidence.request(Some(cause), Reason::Discovery);
+            let _scope = evidence.enter_request();
+            assert_eq!(event_trace::current_command(), Some(identity));
+        }
+        evidence.request(Some(Context::root(EventId(300))), Reason::Projection);
+        let _scope = evidence.enter_request();
+        assert_eq!(event_trace::current_command(), None);
+    }
+
     #[test]
     fn only_successful_visible_generations_publish_and_replacement_restarts() {
         let mut evidence = Evidence::new(None);

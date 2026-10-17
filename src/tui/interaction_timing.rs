@@ -384,12 +384,22 @@ impl Tracker {
         }
     }
 
-    pub(super) fn ready(&mut self, now: Instant, task_ready: bool, render_ready: bool) {
+    pub(super) fn ready(
+        &mut self,
+        now: Instant,
+        task_ready: bool,
+        render_ready: bool,
+        diagnostic_pending: bool,
+    ) {
         for id in self.pending.into_iter().flatten() {
             let value = self
                 .observed
                 .get_mut(&id)
                 .expect("pending observation belongs to frame");
+            let diagnostic_wait =
+                diagnostic_pending && value.class == trace::EventClass::Diagnostic;
+            let task_ready = task_ready && !diagnostic_wait;
+            let render_ready = render_ready && !diagnostic_wait;
             if task_ready && !value.task_done {
                 value.task_done = true;
                 trace::emit(Record::Milestone {
@@ -480,9 +490,16 @@ impl Tracker {
         }
     }
 
-    pub(super) fn complete(&mut self, now: Instant, changed: bool) {
+    pub(super) fn complete(&mut self, now: Instant, changed: bool, diagnostic_pending: bool) {
         self.settle(now);
         for group in 0..GROUPS {
+            if diagnostic_pending
+                && self.pending[group]
+                    .and_then(|id| self.observed.get(&id))
+                    .is_some_and(|value| value.class == trace::EventClass::Diagnostic)
+            {
+                continue;
+            }
             if let Some(id) = self.pending[group].take() {
                 let responded = self
                     .observed
@@ -766,13 +783,13 @@ mod lifecycle_tests {
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             tracker.exclude_statistics_command();
             tracker.feedback(now, true);
-            tracker.complete(now, true);
+            tracker.complete(now, true, false);
         });
         assert_eq!(allocations, 0);
         assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 0);
         tracker.enter(key(trace::new_event_id().0, now), now);
         tracker.feedback(now, true);
-        tracker.complete(now, true);
+        tracker.complete(now, true, false);
         assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 1);
     }
 
@@ -789,12 +806,12 @@ mod lifecycle_tests {
             assert!(tracker.pending[0].is_some());
             assert_eq!(tracker.pending[3], timer);
             tracker.feedback(start, true);
-            tracker.complete(start, true);
+            tracker.complete(start, true, false);
             // Cosmetic cleanup cannot extend or replace either completed sample.
             for _ in 0..100 {
                 tracker.animation(start, "link-pulse-expired");
                 tracker.feedback(start, true);
-                tracker.complete(start, true);
+                tracker.complete(start, true, false);
             }
         });
         assert_eq!(allocations, 0);
@@ -822,7 +839,7 @@ mod lifecycle_tests {
         let write = dispatch + Duration::from_millis(1);
         let finish = dispatch + Duration::from_millis(2);
         tracker.phase(Phase::Write, write);
-        tracker.complete(finish, false);
+        tracker.complete(finish, false, false);
         assert!(
             matches!(tracker.last_terminal_phase, Some(Record::Span {phase: Phase::Write, start, end, ..}) if start == write && end == finish)
         );
@@ -849,7 +866,7 @@ mod lifecycle_tests {
             super::super::presenter::Written { rows: 1, bytes: 32 },
         );
         let finish = start + Duration::from_secs(1);
-        tracker.complete(finish, false);
+        tracker.complete(finish, false, false);
         assert!(matches!(tracker.last_terminal_phase,
             Some(Record::Span { phase: Phase::Task, start, end, .. })
             if start == flushed && end == finish));
@@ -961,7 +978,7 @@ mod lifecycle_tests {
         tracker.timer(start, "test-deadline");
         tracker.no_change_foreground(start);
         tracker.feedback(start + Duration::from_millis(1), true);
-        tracker.complete(start + Duration::from_millis(1), true);
+        tracker.complete(start + Duration::from_millis(1), true, false);
         assert_eq!(tracker.statistics.count(Kind::Key, Outcome::NoChange), 1);
         assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 0);
         assert_eq!(tracker.statistics.count(Kind::Timer, Outcome::Presented), 1);
@@ -976,7 +993,7 @@ mod lifecycle_tests {
                 tracker.enter(key(id, start), start);
                 tracker.settle(start);
                 tracker.no_change_foreground(start);
-                tracker.complete(start, false);
+                tracker.complete(start, false, false);
             }
         });
         assert_eq!(allocations, 0);
@@ -1012,7 +1029,7 @@ mod lifecycle_tests {
             tracker.statistics.count(Kind::Socket, Outcome::Coalesced),
             2
         );
-        tracker.complete(now, false);
+        tracker.complete(now, false, false);
         assert!(tracker.observed.is_empty());
         assert_eq!(tracker.statistics.count(Kind::Socket, Outcome::Failed), 1);
         assert_eq!(tracker.statistics.count(Kind::Socket, Outcome::NoChange), 3);
@@ -1025,6 +1042,25 @@ mod lifecycle_tests {
         let mut snapshot = statistics.snapshot(80);
         snapshot.version = version;
         snapshot
+    }
+
+    #[test]
+    fn diagnostics_wait_only_for_their_own_completion() {
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        tracker.enter(key(1, now), now);
+        tracker.exclude_statistics_command();
+        tracker.settle(now);
+        tracker.external(EventId(2), Kind::Worker, now, false);
+        tracker.ready(now, true, true, true);
+        assert!(!tracker.observed[&1].task_done);
+        assert!(tracker.observed[&2].task_done);
+        tracker.complete(now, false, true);
+        assert!(tracker.observed.contains_key(&1));
+        assert!(!tracker.observed.contains_key(&2));
+        tracker.ready(now, true, true, false);
+        tracker.complete(now, false, false);
+        assert!(tracker.observed.is_empty());
     }
 
     #[test]
@@ -1090,7 +1126,7 @@ mod lifecycle_tests {
         assert_eq!(tracker.observed.len(), 32);
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                tracker.ready(now, true, true);
+                tracker.ready(now, true, true, false);
                 tracker.phase(Phase::Composite, now);
                 tracker.phase(Phase::Write, now);
                 tracker.feedback(now, true);
@@ -1191,7 +1227,7 @@ mod lifecycle_tests {
         assert!(!tracker.pending.contains(&Some(2)));
         assert!(tracker.continuation.is_none());
         tracker.feedback(now, true);
-        tracker.complete(now, true);
+        tracker.complete(now, true, false);
         assert_eq!(tracker.statistics.count(Kind::Key, Outcome::Presented), 1);
     }
 
@@ -1204,7 +1240,7 @@ mod lifecycle_tests {
         tracker.feedback(now, true);
         tracker.no_change_foreground(now);
         assert!(tracker.observed.contains_key(&2));
-        tracker.complete(now, false);
+        tracker.complete(now, false, false);
         assert_eq!(
             tracker.statistics.count(Kind::Socket, Outcome::Presented),
             1

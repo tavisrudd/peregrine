@@ -56,7 +56,7 @@ impl FileMonitor {
             .expect("file subscription exhausted");
         self.resources.clear();
         self.resources.extend_from_slice(resources);
-        self.observed.clear();
+        self.observed = loaded_baselines(resources);
         self.failures = 0;
         self.start();
     }
@@ -86,7 +86,7 @@ impl FileMonitor {
                             })
                             .is_ok();
                         if delivered {
-                            super::wake::request_origin(crate::event_trace::Origin::File);
+                            file_changed(path);
                         }
                         delivered
                     })
@@ -101,7 +101,13 @@ impl FileMonitor {
                     })
                     .is_ok()
                 {
-                    super::wake::request_origin(crate::event_trace::Origin::File);
+                    if result.is_ok() {
+                        // Renewing an unchanged subscription is maintenance,
+                        // not another file interaction. The UI still polls it.
+                        super::wake::signal_only();
+                    } else {
+                        super::wake::request_origin(crate::event_trace::Origin::File);
+                    }
                 }
                 result
             },
@@ -176,6 +182,20 @@ impl FileMonitor {
         update
     }
 }
+/// The observation payload is already queued before its cause is announced.
+/// Resource identity uses the shared bounded snapshot format, without formatting.
+fn file_changed(path: &std::path::Path) {
+    if let Some(id) = super::wake::record_origin(crate::event_trace::Origin::File) {
+        crate::event_trace::emit(super::interaction_context::resource_record(
+            id,
+            crate::event_trace::ResourceRole::Destination,
+            path,
+        ));
+        crate::event_trace::flush();
+    }
+    super::wake::signal_only();
+}
+
 fn watch_paths(resources: &[Arc<ResourceData>]) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     for resource in resources {
@@ -188,6 +208,28 @@ fn watch_paths(resources: &[Arc<ResourceData>]) -> Vec<PathBuf> {
         }
     }
     paths
+}
+
+/// Loaded stamps suppress only a proven unchanged first observation. The worker
+/// still probes disk immediately, including changes since the loading boundary.
+/// Disagreeing or unknown snapshots require publication to every visible owner.
+fn loaded_baselines(resources: &[Arc<ResourceData>]) -> HashMap<PathBuf, DiskState> {
+    let mut observed = HashMap::new();
+    for path in watch_paths(resources) {
+        let mut snapshots = resources.iter().filter(|resource| {
+            resource.revision.is_none() && resource.backing_path.as_ref() == Some(&path)
+        });
+        let Some(stamp) = snapshots
+            .next()
+            .and_then(|resource| resource.file_stamp.as_ref())
+        else {
+            continue;
+        };
+        if snapshots.all(|resource| resource.file_stamp.as_ref() == Some(stamp)) {
+            observed.insert(path, DiskState::Present(stamp.clone()));
+        }
+    }
+    observed
 }
 fn disk_state(path: &std::path::Path) -> DiskState {
     match std::fs::metadata(path) {
@@ -294,6 +336,80 @@ mod tests {
         .unwrap();
         monitor.poll()
     }
+    #[test]
+    fn unchanged_loaded_snapshots_need_no_initial_file_publication() {
+        let file = File::new("loaded-baseline");
+        let resources = [file.resource(), file.resource()];
+        let mut observed = loaded_baselines(&resources);
+        assert_eq!(observed.len(), 1);
+        let mut publications = 0;
+        scan(
+            std::slice::from_ref(&file.path),
+            &mut observed,
+            &WorkerPermit::for_test(),
+            |_, _| {
+                publications += 1;
+                true
+            },
+        )
+        .unwrap();
+        assert_eq!(publications, 0);
+        assert!(resources.iter().all(|resource| !resource.stale()));
+    }
+
+    #[test]
+    fn initial_probe_detects_changes_missing_and_unreadable_after_loading() {
+        let file = File::new("initial-probe");
+        let resources = [file.resource()];
+        let baseline = loaded_baselines(&resources);
+        std::fs::write(&file.path, "* Changed between loading and subscribing\n").unwrap();
+        let mut changes = Vec::new();
+        let mut observe = |observed: &mut HashMap<PathBuf, DiskState>| {
+            scan(
+                std::slice::from_ref(&file.path),
+                observed,
+                &WorkerPermit::for_test(),
+                |_, state| {
+                    changes.push(state.clone());
+                    true
+                },
+            )
+            .unwrap();
+        };
+        observe(&mut baseline.clone());
+        std::fs::remove_file(&file.path).unwrap();
+        observe(&mut baseline.clone());
+        std::fs::create_dir(&file.path).unwrap();
+        observe(&mut baseline.clone());
+        assert!(matches!(
+            changes.as_slice(),
+            [
+                DiskState::Present(_),
+                DiskState::Missing,
+                DiskState::Unreadable(std::io::ErrorKind::InvalidInput)
+            ]
+        ));
+    }
+
+    #[test]
+    fn conflicting_or_unknown_loaded_stamps_require_initial_publication() {
+        let file = File::new("conflicting-baseline");
+        let old = file.resource();
+        std::fs::write(&file.path, "* New generation\n").unwrap();
+        let fresh = file.resource();
+        for resources in [[old.clone(), fresh.clone()], [fresh.clone(), old.clone()]] {
+            assert!(loaded_baselines(&resources).is_empty());
+        }
+        let (mut monitor, send) = quiet(old.clone());
+        monitor.resources.push(fresh.clone());
+        let update = sample(&mut monitor, &send, std::slice::from_ref(&file.path));
+        assert!(update.notify && update.redraw && old.stale());
+        assert!(!fresh.stale());
+        let mut unknown = file.resource();
+        Arc::get_mut(&mut unknown).unwrap().file_stamp = None;
+        assert!(loaded_baselines(&[fresh, unknown]).is_empty());
+    }
+
     #[test]
     fn visible_changes_notify_once_and_stay_stale_until_reload() {
         let file = File::new("transitions");

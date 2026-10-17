@@ -657,7 +657,7 @@ mod tests {
             }
         );
         assert_eq!(tracker.statistics.snapshot(80).version, 2);
-        tracker.complete(Instant::now(), true);
+        tracker.complete(Instant::now(), true, false);
         assert_eq!(tracker.statistics.snapshot(80).version, 3);
     }
 
@@ -705,7 +705,7 @@ mod tests {
                     crate::event_trace::EventId(id)
                 );
             }
-            tracker.complete(started, true);
+            tracker.complete(started, true, false);
         });
         assert_eq!(allocations, 0);
         assert_eq!(

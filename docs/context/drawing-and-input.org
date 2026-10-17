@@ -218,10 +218,17 @@ atomic command/path identity. Collector formatting never consults a later live
 window. Path decoding, sanitation and export formatting run only on the
 statistics worker.
 
+Diagnostic snapshot and export readiness holds only diagnostic event roots.
+Real command and worker completions use foreground task/render readiness even
+while diagnostics are pending; successful flushes keep their actual timestamps.
+
 =src/tui/interaction_event_context.rs= owns the fixed semantic context embedded
 in each recent statistics sample. The sample ring is the sole retention owner
 for its command, decoded input, mode, winning map/sequence, latest pointer and
-latest resource snapshot for each role, and normalized lifecycle bounds. A
+latest resource snapshot for each role, root task label and normalized lifecycle
+bounds. Only static =ov.task.name= text attributes on that event’s root span
+join sample context; nested task attributes retain their independent span
+horizon and cannot replace the root label. A
 preallocated exact-ID index maps events to live completion ordinals; sample
 eviction removes that entry before reusing storage. Late records update only
 the matching retained sample. A separate fixed pending-context pool holds at
@@ -619,6 +626,8 @@ wake. Tree-only views and viewport previews always answer with point.
   eligibility before accepting. Bindings and command names do not grant support.
   Existing picker overlays keep ownership; M-x cannot replace them and strand
   their preview. Pointer or payload-dependent commands remain outside M-x.
+  The palette shares one effective binding snapshot across its entries, using
+  the preferred-key rule shared with help instead of rebuilding maps per entry.
   Keys and accepted M-x commands enter one lexical command executor in
   =run_core=. Invocation origin distinguishes a real key from palette or internal
   intent. The palette closes before acceptance is checked against the current

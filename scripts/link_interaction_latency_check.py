@@ -91,7 +91,7 @@ def roots_since(report: dict, watermark: int) -> list[dict]:
                       "spans": [value for value in values if value["type"] == "span"],
                       "metadata": [value for value in values if value["type"] in ("attribute", "link")]})
     for event in roots:
-        if event["end"] is not None:
+        if event["end"] is not None and event["end"]["class"] == "interaction":
             assert event["start"] is not None and event["sample"] is not None, ("completed root evidence missing", event["event_id"])
             assert event["sample"]["outcome"] == event["end"]["outcome"], event["event_id"]
     return roots
@@ -344,6 +344,18 @@ def run(args, width: int, suffix: str, paths: dict[str, Path]) -> dict:
 
 
 class CorrelationTests(unittest.TestCase):
+    def test_animation_trace_does_not_require_an_interaction_sample(self):
+        records = [
+            {"type": "event_started", "event_id": 1, "origin": "timer"},
+            {"type": "event_ended", "event_id": 1, "class": "animation", "outcome": "presented"},
+        ]
+        roots = roots_since({"trace": {"records": records}, "recent_samples": []}, 0)
+        self.assertEqual(len(roots), 1)
+        self.assertIsNone(roots[0]["sample"])
+        records[1]["class"] = "interaction"
+        with self.assertRaisesRegex(AssertionError, "completed root evidence missing"):
+            roots_since({"trace": {"records": records}, "recent_samples": []}, 0)
+
     """Pure admission tests: no terminal or application process is started."""
     @staticmethod
     def root(event_id, trace_id, *, origin="mouse", presented=False, target=None, serial=1):

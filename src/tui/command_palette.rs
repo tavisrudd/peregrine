@@ -1,7 +1,7 @@
 //! Orderless command completion in the minibuffer panel.
 
 use super::buffer::{PickerPanel, PickerRows};
-use super::help::keys_of;
+use super::help::CommandBindings;
 use super::keymap::{CommandContext, CommandName, Keymap};
 use super::orderless::Candidate;
 use super::search_ui::SearchSelection;
@@ -35,13 +35,13 @@ struct Entry {
 /// Every command `M-x` offers: the fixed ones, then each major mode that is
 /// a command, which sets the buffer's mode.
 fn entries(keymap: &Keymap, context: &CommandContext) -> Vec<Entry> {
-    let mode = context.mode;
+    let bindings = CommandBindings::new(keymap, context.mode);
     let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
     Namespace::CORE
         .commands()
         .chain(modes)
         .filter(|command| command.available(context))
-        .map(|command| Entry::new(command, command.identity(), keys_of(keymap, mode, command)))
+        .map(|command| Entry::new(command, command.identity(), bindings.keys_of(command)))
         .collect()
 }
 

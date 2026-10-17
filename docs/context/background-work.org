@@ -339,6 +339,10 @@ projection receiver -> provenance check -> compact window capture
   keep their existing revisit check. A failed monitor retries once, then reports
   that monitoring is unavailable until the displayed resource changes. Explicit
   reload remains usable.
+  Loaded stamps seed the initial comparison only when all visible snapshots
+  agree. The worker still probes immediately, publishing changes since loading
+  and resolving conflicting or unknown stamps. Unchanged baselines and successful
+  renewal are maintenance; real changes capture their own bounded target path.
 - =src/tui/disk_log.rs=: the optional JSON Lines log of =*log*='s error and =PERF= entries
   (=config.toml= =[log]=), fed from =MessageLog=, written by a named thread.
 - =src/tui/config.rs=: the one reader of =config.toml= at start-up (=[log]=,
@@ -373,6 +377,9 @@ initiating context and optional static command. Generic correlation links and
 pending-event coalescing never establish a command cause. Worker-thread nested
 jobs inherit the same command; unrelated events and UI reentry under a fresh
 worker root remain unattributed unless they receive explicit named admission.
+Deferred entry query/projection and preview workers install the exact retained
+request context and static command at launch; ambient UI polling does not replace
+that ownership.
 No global identity lookup, allocation or additional shared lock is involved. Named
 worker subtasks use =WorkerPermit::trace_task= to retain nested causal spans
 without scheduling another job or allocating after capture is warm. The helper

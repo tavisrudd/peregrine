@@ -293,9 +293,11 @@ slot. Detailed spans retain their independent history; reports cannot reconstruc
 missing timings from the compact identity. The cold shared projection supplies
 the same identities to grouping, contributors and event details.
 
-On this 64-bit host, each context occupies 896 bytes and each complete sample
-944 bytes. At default settings, the sample ring, its index and the pending pool
-use about 4.35 MiB of preallocated payload. Steady ingestion with complete key,
+Before the root-task label follow-up, this 64-bit host measured 896 bytes per
+context and 944 bytes per complete sample, with about 4.35 MiB of default
+preallocated ring, index and pending-pool payload. The root-task label adds
+a fixed context and static string reference per slot, within the existing
+1 KiB context ceiling; the storage remains bounded and preallocated. Steady ingestion with complete key,
 mode, map, command and resource metadata performs zero allocations across repeated
 ring reuse. Reordered completion, late metadata, collision deletion and orphan
 evidence have bounded regression coverage.
@@ -339,3 +341,76 @@ Opened desktop and phone screenshots confirm separate table partitions, an
 explicit No UI command File category, and intact identities in old contributor
 rows. The diagnostic collector and dump paths remain explicitly suppressed;
 worker command propagation does not reintroduce statistics commands.
+
+* DONE File observations and interaction performance
+:PROPERTIES:
+:ID: org:01a1421a-a4d2-75f8-a73d-d0a074be921b
+:ADDED: [2026-10-15 Thu 17:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-16 Fri 22:18] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+The unchanged initial file-monitor sample was reported as a File interaction
+and inherited unrelated startup readiness. It begins after the metadata probe,
+so its reported duration is not the filesystem probe or file-open latency.
+Seed consistent loaded stamps while preserving the immediate worker probe and
+real change notifications. Subscription renewal is maintenance, not interaction.
+
+Keep diagnostic snapshot/export completion local to diagnostic events. It must
+not extend real input or worker roots. Deferred directory preparation must carry
+the request's exact causal context and static command identity through worker
+launch, independently of the UI poll turn. Initial listing, asynchronous listing
+updates and previews retain their separate successful-flush evidence.
+
+The command palette should resolve its effective keymap once per opening rather
+than once per candidate. Preserve the shared binding preference and shadowing.
+
+The installed preview reproduced the false File sample on every README launch
+at desktop and phone widths. Eight runs each produced median File durations
+near 51 ms; those records do not identify actual file-open cost. Desktop first
+body receipt was 30 ms median, measured separately from the event histogram.
+The initial desktop sweep retained complete, loss-free command roots: movement
+and directory selection stayed below one millisecond in the small cohort;
+directory query completion stayed below 4.8 ms and directory open below 8 ms.
+Org command-palette opening reached 9 ms, dominated by dispatch; search edits
+stayed below 3.7 ms. These bounded local cohorts identify fixes, not stable tail
+latency guarantees or SSH/display latency.
+
+
+The retained Rust 1.99 release comparison used desktop automatic pacing,
+which is unrestricted, and six rotating control/candidate/control-null orders.
+Each arm measured 24 palette openings and directory query cycles per round.
+The palette median of run medians fell from 5.49 ms to 0.208 ms; the null was
+5.45 ms. Candidate palette openings stayed below 0.80 ms in this cohort.
+Directory insertion medians were 1.31 / 1.29 / 1.31 ms and deletion medians
+3.08 / 3.03 / 3.06 ms for control, candidate and null. Query timing differences
+are within variation; the benefit is correct attribution and faster palette
+construction, not a claimed query algorithm improvement.
+
+The fixed preview emitted no File samples in eight README launches at each
+terminal width, with zero transport loss. Launch-to-first-body time remains a
+separate metric: roughly 28 ms desktop and 27 ms phone medians in this small
+local cohort. Removing a false observation does not establish an eight-millisecond
+startup or SSH/display latency guarantee.
+
+Worker samples above eight milliseconds in the fixed query sweep were startup
+notifications before directory invocation. Detailed root task labels still
+expired with the raw span ring, unlike retained command identities; retain those
+static root labels in the preallocated sample context as well. Nested worker-task
+attributes must not overwrite the notification's own identity.
+
+
+Worker notification samples retain their static root task label with the same
+lifetime as their semantic context. Only the exact event root’s =ov.task.name=
+text attribute enters this field; nested worker attributes keep their raw span
+retention and cannot overwrite it. Cold reports project the original captured
+context, preserving its trace identity without inventing a span. The fixed
+sample field is preallocated and leaves the UI record and capture path unchanged.
+
+This reporting-only retention follow-up follows the retained performance
+candidate. Focused regressions cover root identity, nested attribute exclusion,
+slot reuse without allocation and task display after raw trace eviction; final
+checks must include the follow-up.

@@ -404,14 +404,28 @@ fn section_link(title: &str) -> OrgText {
 /// The first key bound to `command` for a buffer in `mode`, for prose and
 /// for the `M-x` list.
 pub(super) fn keys_of(keymap: &Keymap, mode: &'static MajorMode, command: Command) -> String {
-    let bindings = effective_bindings(keymap, mode);
-    let mut keys: Vec<_> = bindings
-        .iter()
-        .filter(|(_, bound, _)| *bound == command)
-        .map(|(keys, _, _)| keys.clone())
-        .collect();
-    keys.sort_by(|left, right| key_order(left, right));
-    keys.into_iter().next().unwrap_or_default()
+    CommandBindings::new(keymap, mode).keys_of(command)
+}
+
+/// One immutable effective keymap snapshot shared by a command listing.
+pub(super) struct CommandBindings {
+    bindings: Vec<(String, Command, Option<Name>)>,
+}
+impl CommandBindings {
+    pub(super) fn new(keymap: &Keymap, mode: &'static MajorMode) -> Self {
+        Self {
+            bindings: effective_bindings(keymap, mode),
+        }
+    }
+    pub(super) fn keys_of(&self, command: Command) -> String {
+        self.bindings
+            .iter()
+            .filter(|(_, bound, _)| *bound == command)
+            .map(|(keys, _, _)| keys)
+            .min_by(|left, right| key_order(left, right))
+            .cloned()
+            .unwrap_or_default()
+    }
 }
 
 /// The bindings a buffer in `mode` answers to outside any minor mode, each

@@ -5043,21 +5043,23 @@ fn run_core_loop(
         }
         // Pacing may admit input; successful presentation alone commits replay.
         let mut early_event = None;
+        // Diagnostic producers hold only their own event, never directory or input results.
+        let diagnostic_pending = runtime.frame.interaction_dump.pending()
+            || runtime.frame.input.interaction_timing.collector.waiting();
         if runtime.frame.display.redraw && !runtime.frame.display.initial_resource.pending() {
             let menu_active = runtime.frame.input.overlay.is_menu();
             let task_ready = pending_visit.is_none()
                 && pending_entries.is_none()
-                && !runtime.frame.interaction_dump.pending()
-                && !runtime.frame.input.interaction_timing.collector.waiting()
                 && !interaction_readiness::task_pending(runtime);
             let render_ready = task_ready
                 && !interaction_readiness::pending(runtime)
                 && !runtime.other_window_geometry_pending();
-            runtime
-                .frame
-                .input
-                .interaction_timing
-                .ready(Instant::now(), task_ready, render_ready);
+            runtime.frame.input.interaction_timing.ready(
+                Instant::now(),
+                task_ready,
+                render_ready,
+                diagnostic_pending,
+            );
             let frame_deadline = runtime
                 .frame
                 .display
@@ -5139,8 +5141,6 @@ fn run_core_loop(
             if early_event.is_none() {
                 let task_ready = pending_visit.is_none()
                     && pending_entries.is_none()
-                    && !runtime.frame.interaction_dump.pending()
-                    && !runtime.frame.input.interaction_timing.collector.waiting()
                     && !interaction_readiness::task_pending(runtime);
                 let render_ready = task_ready
                     && !interaction_readiness::pending(runtime)
@@ -5149,6 +5149,7 @@ fn run_core_loop(
                     Instant::now(),
                     task_ready,
                     render_ready,
+                    diagnostic_pending,
                 );
                 runtime.frame.display.timer.drawing(now);
                 runtime.frame.display.timer.canvas(Instant::now());
@@ -5159,8 +5160,6 @@ fn run_core_loop(
                     // readiness barrier after the pre-frame observation.
                     let task_ready = pending_visit.is_none()
                         && pending_entries.is_none()
-                        && !runtime.frame.interaction_dump.pending()
-                        && !runtime.frame.input.interaction_timing.collector.waiting()
                         && !interaction_readiness::task_pending(runtime);
                     let render_ready = task_ready
                         && !interaction_readiness::pending(runtime)
@@ -5169,6 +5168,7 @@ fn run_core_loop(
                         Instant::now(),
                         task_ready,
                         render_ready,
+                        diagnostic_pending,
                     );
                     let presented = frame_present::publish(
                         frame_present::PresentFacets {
@@ -5209,16 +5209,14 @@ fn run_core_loop(
                     let written = runtime.frame.display.presenter.last_written();
                     if pending_visit.is_none()
                         && pending_entries.is_none()
-                        && !runtime.frame.interaction_dump.pending()
-                        && !runtime.frame.input.interaction_timing.collector.waiting()
                         && !interaction_readiness::pending(runtime)
                         && !runtime.other_window_geometry_pending()
                     {
-                        runtime
-                            .frame
-                            .input
-                            .interaction_timing
-                            .complete(presented.flushed_at, written.bytes > 0);
+                        runtime.frame.input.interaction_timing.complete(
+                            presented.flushed_at,
+                            written.bytes > 0,
+                            diagnostic_pending,
+                        );
                     }
                 } else {
                     // A bounded turn never publishes preparation. Wait briefly
@@ -5241,16 +5239,14 @@ fn run_core_loop(
             runtime.frame.display.timer = FrameTimer::default();
             if pending_visit.is_none()
                 && pending_entries.is_none()
-                && !runtime.frame.interaction_dump.pending()
-                && !runtime.frame.input.interaction_timing.collector.waiting()
                 && !interaction_readiness::pending(runtime)
                 && !runtime.other_window_geometry_pending()
             {
-                runtime
-                    .frame
-                    .input
-                    .interaction_timing
-                    .complete(Instant::now(), false);
+                runtime.frame.input.interaction_timing.complete(
+                    Instant::now(),
+                    false,
+                    diagnostic_pending,
+                );
             }
         }
         crate::event_trace::flush();

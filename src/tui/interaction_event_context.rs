@@ -2,8 +2,8 @@
 //! Capture uses fixed Copy fields; only explicit cold reports rebuild records.
 use crate::command_name::Name;
 use crate::event_trace::{
-    Context, EventClass, EventId, InputDispositionKind, Origin, Outcome, PointerRegion, Record,
-    ResourceRole,
+    AttributeValue, Context, EventClass, EventId, InputDispositionKind, Origin, Outcome,
+    PointerRegion, Record, ResourceRole, SpanId,
 };
 use crossterm::event::{KeyEvent, MouseEvent};
 use std::{collections::VecDeque, time::Instant};
@@ -63,6 +63,7 @@ pub(super) struct EventContext {
     pointer: Option<Pointer>,
     resources: [Option<Resource>; 4],
     worker_cause: Option<(Context, Option<crate::event_trace::CommandIdentity>)>,
+    root_task: Option<(Context, &'static str)>,
 }
 
 fn resource_index(role: ResourceRole) -> usize {
@@ -89,6 +90,11 @@ pub(super) fn record_event_id(record: Record) -> Option<EventId> {
         | Record::Resource { id, .. }
         | Record::WorkerCause { id, .. } => Some(id),
         Record::Command { context, .. } => Some(context.event_id),
+        Record::Attribute {
+            context,
+            key: "ov.task.name",
+            value: AttributeValue::Text(_),
+        } if context.span_id == SpanId(context.event_id.0) => Some(context.event_id),
         _ => None,
     }
 }
@@ -105,6 +111,11 @@ impl EventContext {
             self.event_id = Some(id);
         }
         match record {
+            Record::Attribute {
+                context,
+                key: "ov.task.name",
+                value: AttributeValue::Text(task),
+            } => self.root_task = Some((context, task)),
             Record::EventStarted { origin, at, .. } => {
                 if self.start.is_none_or(|(_, previous)| at < previous) {
                     self.start = Some((origin, at));
@@ -307,6 +318,13 @@ impl EventContext {
                 command,
             });
         }
+        if let Some((context, task)) = self.root_task {
+            out.push_back(Record::Attribute {
+                context,
+                key: "ov.task.name",
+                value: AttributeValue::Text(task),
+            });
+        }
         if let Some(end) = self.end {
             out.push_back(Record::EventEnded {
                 id,
@@ -497,6 +515,89 @@ impl PendingContexts {
 mod tests {
     use super::*;
     use crossterm::event::{KeyCode, KeyModifiers};
+
+    fn task(context: Context, name: &'static str) -> Record {
+        Record::Attribute {
+            context,
+            key: "ov.task.name",
+            value: AttributeValue::Text(name),
+        }
+    }
+
+    #[test]
+    fn task_label_keeps_exact_root_context_and_ignores_nested_attributes() {
+        let root = Context {
+            trace_id: crate::event_trace::TraceId(0x1234),
+            ..Context::root(EventId(4))
+        };
+        let nested = Context {
+            span_id: SpanId(40),
+            ..root
+        };
+        let mut context = EventContext::default();
+        context.observe(task(root, "startup-scan"));
+        context.observe(task(nested, "nested-task"));
+        assert_eq!(record_event_id(task(nested, "nested-task")), None);
+        assert_eq!(
+            record_event_id(Record::Attribute {
+                context: root,
+                key: "ov.task.name",
+                value: AttributeValue::U64(5),
+            }),
+            None
+        );
+        let mut records = VecDeque::new();
+        context.append_records(root.event_id, &mut records);
+        assert_eq!(records.len(), 1);
+        assert!(matches!(records[0], Record::Attribute {
+            context: retained, key: "ov.task.name", value: AttributeValue::Text("startup-scan"),
+        } if retained == root));
+    }
+
+    #[test]
+    #[should_panic(expected = "semantic context belongs to one event")]
+    fn task_label_cannot_cross_event_ownership() {
+        let mut context = EventContext::default();
+        context.observe(task(Context::root(EventId(4)), "first"));
+        context.observe(task(Context::root(EventId(6)), "second"));
+    }
+
+    #[test]
+    fn root_task_retention_reuses_pending_slots_without_allocating() {
+        let mut pending = PendingContexts::with_capacity(4);
+        let mut records = VecDeque::with_capacity(1);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for id in 0..1024 {
+                let root = Context::root(EventId(id));
+                pending.observe(root.event_id, task(root, "startup-scan"));
+                pending.observe(
+                    root.event_id,
+                    task(
+                        Context {
+                            span_id: SpanId(20_000 + id),
+                            ..root
+                        },
+                        "nested",
+                    ),
+                );
+                // Ingestion routes only semantic records into this pool.
+                let context = pending.take(root.event_id).unwrap();
+                records.clear();
+                context.append_records(root.event_id, &mut records);
+                assert!(matches!(
+                    records[0],
+                    Record::Attribute {
+                        context: retained,
+                        value: AttributeValue::Text("startup-scan"),
+                        ..
+                    } if retained == root
+                ));
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(pending.evictions(), 0);
+        assert_eq!(crate::event_trace::RECORD_BYTES, 96);
+    }
 
     #[test]
     #[should_panic(expected = "semantic context belongs to one event")]
