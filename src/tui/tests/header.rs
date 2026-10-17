@@ -395,6 +395,7 @@ fn mark_picker_context_shows_link_labels() {
             .unwrap(),
     );
     let saved = crate::tui::FileMark {
+        target: crate::tui::mark_ring::ReturnTarget::Resource,
         path: Path::new("x.org").to_owned(),
         revision: None,
         mark: app.current_mark().unwrap(),

@@ -209,6 +209,7 @@ fn landing_on_a_mark_places_it_by_the_jump_rule() {
         // Saved with the heading on the window's top row.
         app.top = app.cursor;
         let mark = crate::tui::FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: Path::new("x.org").to_owned(),
             revision: None,
             mark: app.current_mark().unwrap(),

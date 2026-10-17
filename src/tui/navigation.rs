@@ -508,12 +508,19 @@ impl Buffer {
         }
     }
 
+    /// Session snapshots have no filesystem fallback, even without a generator.
+    fn is_memory_only(&self) -> bool {
+        self.resource_data().backing_path.is_none()
+            && (self.major_mode().is_special()
+                || self.major_mode().generator().is_some()
+                || self.major_mode().entries().is_some())
+    }
+
     /// Whether the retained view can stand on its own if the working file is
     /// gone. A partial zoom or unfinished preview still needs its source file.
     fn can_restore_missing(&self, key: &BufferKey) -> bool {
         let resource = self.resource_data();
-        let generated = resource.backing_path.is_none()
-            && (self.major_mode().generator().is_some() || self.major_mode().entries().is_some());
+        let generated = self.is_memory_only();
         if resource.revision != key.1
             || (!generated && resource.backing_path.as_deref() != Some(&key.0))
         {
@@ -566,10 +573,7 @@ impl BufferList {
         let resource = entry.buffer.payload().resource_data();
         let reusable = if let Some(authority) = &resource.authority {
             authority.matches(&key.0, key.1.as_deref()) && authority.current() != Some(false)
-        } else if resource.backing_path.is_none()
-            && (entry.buffer.payload().major_mode().generator().is_some()
-                || entry.buffer.payload().major_mode().entries().is_some())
-        {
+        } else if entry.buffer.payload().is_memory_only() {
             entry.buffer.payload().can_restore_missing(key)
         } else {
             match modified_now(key) {
@@ -1550,12 +1554,29 @@ impl Navigation {
     }
 
     pub(super) fn location(&self) -> FileMark {
-        file_location(
+        let mut saved = file_location(
             &self.app,
             self.source_view.as_ref(),
             &self.current_path,
             self.current_revision.as_deref(),
-        )
+        );
+        if saved.path == self.current_path {
+            saved.target = self.location_target();
+        }
+        saved
+    }
+
+    pub(super) fn location_target(&self) -> super::mark_ring::ReturnTarget {
+        if self.is_virtual() && self.major_mode().generator().is_none() {
+            if let Some(runtime) = self
+                .displayed_identity
+                .as_ref()
+                .and_then(ProviderIdentity::runtime)
+            {
+                return super::mark_ring::ReturnTarget::Retained(runtime.buffer);
+            }
+        }
+        super::mark_ring::ReturnTarget::Resource
     }
 
     pub(super) fn entry_prefetch_key(
@@ -1613,7 +1634,10 @@ impl Navigation {
     /// Generated and transient buffers, such as `*log*` and the directory
     /// launcher, have no file.
     pub(super) fn is_virtual(&self) -> bool {
-        self.shows_generated() || self.shows_transient() || self.major_mode().entries().is_some()
+        self.shows_generated()
+            || self.major_mode().is_special()
+            || self.shows_transient()
+            || self.major_mode().entries().is_some()
     }
 
     /// Whether the buffer on screen is a transient one, such as the
@@ -2132,6 +2156,7 @@ impl Navigation {
             let contents = prepared.document;
             // The saved position belongs to the other mode's snapshot.
             let landing = FileMark {
+                target: crate::tui::mark_ring::ReturnTarget::Resource,
                 mark: super::document_view::reload::rebase_saved_mark(
                     landing.mark.clone(),
                     &landing.path,
@@ -2296,11 +2321,17 @@ impl Navigation {
         height: usize,
     ) -> Option<Visit> {
         let here = self.key();
-        let Some(index) = self.window_buffers.neighbour(back, from) else {
-            self.echo("No other buffer".to_owned());
-            return None;
+        let saved = loop {
+            let Some(index) = self.window_buffers.neighbour(back, from) else {
+                self.echo("No other buffer".to_owned());
+                return None;
+            };
+            let saved = self.window_buffers.get(index)?.clone();
+            if self.return_target_live(&saved) {
+                break saved;
+            }
+            self.window_buffers.forget(&mark_key(&saved));
         };
-        let saved = self.window_buffers.get(index)?.clone();
         if marks_key(&saved, &here) {
             self.window_buffers.step_to(&here);
             return Some(Visit::Shown);
@@ -2451,10 +2482,23 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> Visit {
+        // A display name is not authority to resurrect a session snapshot.
+        // Validate before even the same-key or fresh-provider shortcuts.
+        if !self.return_target_live(&saved) {
+            return Visit::Shown;
+        }
         super::interaction_context::requested_destination(&saved.path);
         let key = (saved.path.clone(), saved.revision.clone());
         let to_mark = route == Return::MarkRing;
-        if self.shows(&key) {
+        let same_owner = match saved.target {
+            super::mark_ring::ReturnTarget::Resource => true,
+            super::mark_ring::ReturnTarget::Retained(id) => self
+                .displayed_identity
+                .as_ref()
+                .and_then(ProviderIdentity::runtime)
+                .is_some_and(|runtime| runtime.buffer == id),
+        };
+        if same_owner && self.shows(&key) {
             if let Some(view) = &mut self.source_view {
                 view.restore_external_mark(saved.source_mark());
                 view.pulse_current_line();
@@ -2502,6 +2546,10 @@ impl Navigation {
                     rebuild_identity = Some(identity);
                 }
             }
+        }
+        if matches!(saved.target, super::mark_ring::ReturnTarget::Retained(_)) {
+            self.forget_window_buffer(&key);
+            return Visit::Shown;
         }
         if let Some(fresh) = fresh {
             self.switch_buffer(key, fresh, route.leave());
@@ -2573,11 +2621,44 @@ impl Navigation {
         })
     }
 
+    fn return_target_live(&self, saved: &FileMark) -> bool {
+        match saved.target {
+            super::mark_ring::ReturnTarget::Resource => true,
+            super::mark_ring::ReturnTarget::Retained(id) => {
+                self.store.is_canonical(id)
+                    && self
+                        .store
+                        .resource_snapshot(id)
+                        .is_some_and(|key| key.0 == saved.path && key.1 == saved.revision)
+                    && (self
+                        .displayed_identity
+                        .as_ref()
+                        .and_then(ProviderIdentity::runtime)
+                        .is_some_and(|runtime| {
+                            runtime.buffer == id && self.store.resource_applicable(runtime)
+                        })
+                        || self.buffers.buried.iter().any(|entry| {
+                            entry.buffer.runtime().is_some_and(|runtime| {
+                                runtime.buffer == id && self.store.resource_applicable(runtime)
+                            })
+                        })
+                        || self.attached_windows.values().any(|window| {
+                            window.state.selected_id == Some(id)
+                                && self.store.window_applicable(&window.attachment)
+                        }))
+            }
+        }
+    }
+
     /// Bury the current buffer by returning along the location history.
     /// None means there is no history; the command can try the window order.
     pub(super) fn bury_buffer(&mut self, width: usize, height: usize) -> Option<Visit> {
-        let saved = self.file_history.pop()?;
-        Some(self.visit(saved, Return::History, width, height))
+        while let Some(saved) = self.file_history.pop() {
+            if self.return_target_live(&saved) {
+                return Some(self.visit(saved, Return::History, width, height));
+            }
+        }
+        None
     }
 
     /// The buffer names available to switching, independent of file marks
@@ -2615,12 +2696,12 @@ impl Navigation {
         let saved = self
             .file_history
             .iter()
-            .rposition(|entry| !marks_key(entry, &here))
+            .rposition(|entry| !marks_key(entry, &here) && self.return_target_live(entry))
             .map(|index| self.file_history.remove(index))
             .or_else(|| {
                 self.window_buffers
                     .iter()
-                    .find(|entry| !marks_key(entry, &here))
+                    .find(|entry| !marks_key(entry, &here) && self.return_target_live(entry))
                     .cloned()
             });
         if let Some(saved) = saved {
@@ -3246,13 +3327,20 @@ impl Navigation {
     pub(super) fn accept_mark(
         &mut self,
         selected: FileMark,
-        ring: Vec<FileMark>,
+        mut ring: Vec<FileMark>,
         fresh: Option<OwnedBuffer>,
         width: usize,
         height: usize,
     ) -> Visit {
         // The picker listed the origin's own marks; the ring now holds them.
-        self.window_mut().clear_marks();
+        if matches!(
+            self.location_target(),
+            super::mark_ring::ReturnTarget::Resource
+        ) {
+            self.window_mut().clear_marks();
+        }
+        // Generated marks stay buffer-local, including frozen inspections.
+        ring.retain(|saved| matches!(saved.target, super::mark_ring::ReturnTarget::Resource));
         self.global_marks.earlier_files = ring;
         let fresh = fresh.map(|mut buffer| {
             // Centre the mark in the view the picker panel no longer shares.
@@ -3320,6 +3408,17 @@ fn load_buffer(
     height: usize,
     picker: Option<super::buffer::PickerRows>,
 ) -> Result<Buffer, String> {
+    if target.text.is_none()
+        && matches!(
+            &target.landing,
+            Landing::Mark(FileMark {
+                target: super::mark_ring::ReturnTarget::Retained(_),
+                ..
+            })
+        )
+    {
+        return Err("Retained buffer is no longer available".to_owned());
+    }
     let path = &target.key.0;
     let link = FileLink {
         path: path.clone(),
@@ -4685,6 +4784,7 @@ mod tests {
     fn resource_indirect_interpretations_share_facts_without_window_or_fold_state() {
         let files = Files::new("resource-indirect");
         let document = file_mark_source(&FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: files.a.clone(),
             revision: None,
             mark: Mark {
@@ -6126,6 +6226,7 @@ mod tests {
                 .unwrap(),
         );
         let saved = FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: files.a.clone(),
             revision: None,
             mark: app.current_mark().unwrap(),
@@ -6145,6 +6246,224 @@ mod tests {
         assert!(below.len() >= HEIGHT, "{rows:?}");
         // The preview still holds only part of the file.
         assert!(preview.source.len() < source.len());
+    }
+
+    fn show_inspection(nav: &mut Navigation, label: &str, text: &str) {
+        let document = crate::mode::inspection_document(crate::document::Projection::plain(
+            std::borrow::Cow::Owned(text.to_owned()),
+        ))
+        .unwrap();
+        let path = PathBuf::from(label);
+        let app = App::from_document(&document, &path, WIDTH, HEIGHT);
+        nav.switch_buffer(
+            (path, None),
+            Buffer::Document(Box::new(DocumentBuffer::new(app, document))),
+            Leave::FORWARD,
+        );
+    }
+
+    #[test]
+    fn q_restores_a_frozen_inspection_without_reopening_its_label() {
+        let files = Files::new("frozen-inspection-return");
+        let mut nav = navigation_at(&files.a);
+        show_inspection(
+            &mut nav,
+            "*interaction-contributors*",
+            "* Contributors\nretained detail\n",
+        );
+        let saved = nav.location();
+        assert!(matches!(
+            saved.target,
+            super::super::mark_ring::ReturnTarget::Retained(_)
+        ));
+        assert!(nav.is_virtual());
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        assert!(nav.return_target_live(&saved));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(nav.return_target_live(&saved));
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, saved.path);
+        assert_eq!(nav.major_mode(), &crate::mode::INSPECTION_MODE);
+        assert!(!nav
+            .global_marks
+            .earlier_files
+            .iter()
+            .any(|mark| mark.path == saved.path));
+        assert_eq!(nav.location().target, saved.target);
+    }
+
+    #[test]
+    fn evicted_inspection_history_never_starts_a_file_open() {
+        let files = Files::new("evicted-inspection-return");
+        let mut nav = navigation_at(&files.a);
+        let original = nav.location();
+        show_inspection(&mut nav, "*interaction-contributors*", "* Old\n");
+        let expired = nav.location();
+        for index in 0..=MAX_BURIED {
+            show_inspection(&mut nav, &format!("*inspection-{index}*"), "* New\n");
+        }
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        assert!(!nav.return_target_live(&expired));
+        assert!(matches!(
+            nav.visit(expired.clone(), Return::History, WIDTH, HEIGHT),
+            Visit::Shown
+        ));
+        assert_eq!(nav.current_path, files.b);
+        nav.file_history = vec![original, expired];
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn replaced_inspection_labels_do_not_alias_saved_destinations() {
+        let files = Files::new("replaced-inspection-return");
+        let mut nav = navigation_at(&files.a);
+        show_inspection(&mut nav, "*interaction-contributors*", "* Old\n");
+        let old = nav.location();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        show_inspection(&mut nav, "*interaction-contributors*", "* Replacement\n");
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        assert!(!nav.return_target_live(&old));
+        assert!(matches!(
+            nav.visit(old, Return::History, WIDTH, HEIGHT),
+            Visit::Shown
+        ));
+        assert_eq!(nav.current_path, files.b);
+    }
+
+    #[test]
+    fn inspection_returns_reuse_a_live_peer_after_provider_eviction() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("peer-inspection-return");
+        let mut nav = navigation_at(&files.a);
+        show_inspection(
+            &mut nav,
+            "*interaction-contributors*",
+            "* Retained by peer\n",
+        );
+        let saved = nav.location();
+        let peer = WindowRef {
+            frame: FrameId(0),
+            window: WindowId::at(99),
+        };
+        assert!(nav.split_window(peer, WIDTH, HEIGHT));
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.buffers.buried.clear();
+        assert!(nav.return_target_live(&saved));
+        assert!(matches!(
+            nav.visit(saved.clone(), Return::History, WIDTH, HEIGHT),
+            Visit::Shown
+        ));
+        assert_eq!(nav.current_path, saved.path);
+        assert_eq!(nav.location().target, saved.target);
+        assert_eq!(nav.major_mode(), &crate::mode::INSPECTION_MODE);
+    }
+
+    #[test]
+    fn retained_return_does_not_land_in_an_older_same_label_window() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("same-label-window-return");
+        let mut nav = navigation_at(&files.a);
+        show_inspection(&mut nav, "*interaction-contributors*", "* Old\n");
+        let key = nav.key();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        let old = nav.buffers.take(&key).unwrap();
+        show_inspection(&mut nav, "*interaction-contributors*", "* New\n");
+        let saved = nav.location();
+        let peer = WindowRef {
+            frame: FrameId(0),
+            window: WindowId::at(99),
+        };
+        assert!(nav.split_window(peer, WIDTH, HEIGHT));
+        assert!(nav.switch_buffer(key, old, Leave::STEP));
+        assert_ne!(nav.location().target, saved.target);
+        let super::super::mark_ring::ReturnTarget::Retained(id) = saved.target else {
+            panic!("retained destination")
+        };
+        // A peer's accepted provider can be canonical while the selected
+        // window still holds its earlier same-label interpretation.
+        nav.store.set_canonical(id).unwrap();
+        assert!(nav.return_target_live(&saved));
+        assert!(matches!(
+            nav.visit(saved.clone(), Return::History, WIDTH, HEIGHT),
+            Visit::Shown
+        ));
+        assert_eq!(nav.location().target, saved.target);
+    }
+
+    #[test]
+    fn inspection_marks_keep_retained_identity_and_stay_buffer_local() {
+        let files = Files::new("inspection-own-marks");
+        let mut nav = navigation_at(&files.a);
+        show_inspection(&mut nav, "*interaction-contributors*", "* Retained\nbody\n");
+        let saved = nav.location();
+        nav.app.push_mark(saved.mark.clone());
+        let document = nav.app.buffer.prepared_document().clone();
+        let picker = crate::tui::mark_picker::MarkPicker::new(
+            &nav,
+            &document,
+            crate::tui::mark_picker::Ring::Buffer,
+        );
+        assert!(picker
+            .candidates
+            .iter()
+            .any(|candidate| candidate.target == saved.target));
+        let before = nav.window().own_marks();
+        assert!(matches!(
+            nav.accept_mark(saved.clone(), vec![saved], None, WIDTH, HEIGHT),
+            Visit::Shown
+        ));
+        assert!(nav.global_marks.earlier_files.is_empty());
+        assert_eq!(nav.window().own_marks(), before);
+    }
+
+    #[test]
+    fn retained_mark_preview_cannot_fall_back_to_a_readable_file() {
+        let files = Files::new("inspection-preview-fallback");
+        let mut nav = navigation_at(&files.a);
+        show_inspection(&mut nav, "*interaction-contributors*", "* Retained\n");
+        let mut saved = nav.location();
+        saved.path = files.b.clone();
+        let request = Request {
+            target: super::super::preview::Target {
+                key: (files.b.clone(), None),
+                landing: Landing::Mark(saved),
+                text: None,
+                preparation: None,
+                search: None,
+            },
+            width: WIDTH,
+            height: HEIGHT,
+            picker: super::super::buffer::PickerRows {
+                rows: 4,
+                contents_only: true,
+                current_line: false,
+            },
+        };
+        let result = load_preview(&WorkerPermit::for_test(), &request);
+        assert!(matches!(result, Err(error) if error == "Retained buffer is no longer available"));
+    }
+
+    #[test]
+    fn killed_inspection_returns_are_inert() {
+        let files = Files::new("killed-inspection-return");
+        let mut nav = navigation_at(&files.a);
+        show_inspection(&mut nav, "*interaction-contributors*", "* Old\n");
+        let old = nav.location();
+        let key = nav.key();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.forget_killed_buffer(&key);
+        assert!(!nav.return_target_live(&old));
+        assert!(matches!(
+            nav.visit(old, Return::MarkRing, WIDTH, HEIGHT),
+            Visit::Shown
+        ));
+        assert_eq!(nav.current_path, files.b);
     }
 
     #[test]
@@ -6961,6 +7280,7 @@ mod tests {
         // then one in another file, then one set on this visit.
         let gamma = heading_mark(&mut nav, "Gamma");
         nav.global_marks.push(FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: files.a.clone(),
             revision: None,
             mark: gamma.clone(),
@@ -7361,6 +7681,7 @@ mod tests {
         for index in 0..64 {
             let mark = heading_mark(&mut nav, &title(index));
             nav.global_marks.push(FileMark {
+                target: crate::tui::mark_ring::ReturnTarget::Resource,
                 path: path.clone(),
                 revision: None,
                 mark,

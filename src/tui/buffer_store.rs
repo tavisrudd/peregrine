@@ -634,6 +634,11 @@ impl BufferStore {
             .ok_or(IdentityError::InvalidRuntime)?
             .interpretation)
     }
+    /// Borrow canonical identity without cloning its resource key or reconciling owners.
+    pub(super) fn is_canonical(&self, id: BufferId) -> bool {
+        self.record(id)
+            .is_ok_and(|record| self.canonical.get(&record.key) == Some(&id))
+    }
     pub(super) fn resource_snapshot(&self, id: BufferId) -> Option<&ResourceKey> {
         self.record(id).ok().map(|record| &record.key)
     }

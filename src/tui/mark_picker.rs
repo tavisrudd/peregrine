@@ -76,6 +76,9 @@ impl Ring {
 }
 
 /// What the event loop does after the mark picker handled an input.
+// Keep the bounded visit value inline: boxing accepted navigation would add a
+// heap allocation merely to reduce the size difference from the boxed picker.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum Action {
     /// The picker stays open.
     Keep(Box<MarkPicker>),
@@ -947,7 +950,9 @@ impl MarkPicker {
         };
         let current = nav.key();
         let mut candidates = nav.global_marks.earlier_files.clone();
+        let target = nav.location_target();
         candidates.extend(nav.window().own_marks().into_iter().map(|mark| FileMark {
+            target,
             path: current.0.clone(),
             revision: current.1.clone(),
             mark,
@@ -1355,6 +1360,7 @@ mod tests {
 
     fn mark_in(path: &str) -> FileMark {
         FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: PathBuf::from(path),
             revision: None,
             mark: Mark {
@@ -1476,6 +1482,7 @@ mod tests {
     fn repeated_marks_collapse_only_at_one_saved_location() {
         let (_, first, second) = crate::tui::mark_ring::test_support::same_row_marks("rep.org");
         let saved = |mark: &Mark| FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: PathBuf::from("rep.org"),
             revision: None,
             mark: mark.clone(),
@@ -1743,6 +1750,7 @@ mod tests {
         let mut nav = Navigation::new(app, None, false, current_path.clone());
 
         let mark = |source_line, line_in_heading| FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: external_path.clone(),
             revision: None,
             mark: Mark {
@@ -1759,6 +1767,7 @@ mod tests {
             nav.global_marks.push(saved);
         }
         nav.global_marks.push(FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: current_path.clone(),
             revision: None,
             mark: Mark {
@@ -1937,6 +1946,7 @@ mod tests {
         let app = App::from_document(&current_doc, &current_path, 80, 24);
         let mut nav = Navigation::new(app, None, false, current_path.clone());
         nav.global_marks.push(FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: external_path.clone(),
             revision: None,
             mark: Mark {
@@ -2123,6 +2133,7 @@ mod tests {
             colored: None,
         };
         let mut saved = FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: PathBuf::from("marks.org").to_owned(),
             revision: None,
             mark: Mark {

@@ -31,7 +31,13 @@ struct ParkedView {
 }
 impl AttachedWindow {
     fn location(&self) -> FileMark {
-        Self::view_location(&self.view)
+        let mut saved = Self::view_location(&self.view);
+        if self.view.is_memory_only() && self.view.major_mode().generator().is_none() {
+            if let Some(runtime) = self.state.runtime {
+                saved.target = super::super::mark_ring::ReturnTarget::Retained(runtime.buffer);
+            }
+        }
+        saved
     }
     fn clone_view(&self, reference: WindowRef, width: usize, height: usize) -> Buffer {
         match &self.view {

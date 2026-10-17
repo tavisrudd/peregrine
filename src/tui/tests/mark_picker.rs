@@ -116,6 +116,7 @@ fn mark_picker_omits_shared_filename_and_shortens_mixed_filenames() {
     let source = "* Target\n";
     let app = App::new(source, Path::new("same.org"), 80, 24);
     let saved = crate::tui::FileMark {
+        target: crate::tui::mark_ring::ReturnTarget::Resource,
         path: Path::new("/tmp/very/long/project/notes/2026-09-26-long-name.org").to_owned(),
         revision: None,
         mark: app.current_mark().unwrap(),
@@ -230,6 +231,7 @@ fn mark_picker_title_label_uses_org_metadata_and_keeps_its_source_line() {
     let source = "#+title: Project *overview*\n\nBody\n";
     let app = App::new(source, Path::new("title.org"), 80, 24);
     let saved = crate::tui::FileMark {
+        target: crate::tui::mark_ring::ReturnTarget::Resource,
         path: Path::new("title.org").to_owned(),
         revision: None,
         mark: app.mark_for_line(1, 0, 0).unwrap(),

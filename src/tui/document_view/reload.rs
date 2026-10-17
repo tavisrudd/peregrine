@@ -425,6 +425,7 @@ impl State {
         }
         permit.check()?;
         let saved = FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: app.buffer.path().to_path_buf(),
             revision: None,
             mark: mark.clone(),
@@ -1163,6 +1164,7 @@ mod tests {
         );
         // Prepared Org position to the raw source view: the physical byte.
         let saved = FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: PathBuf::from("member.org"),
             revision: None,
             mark: prepared,

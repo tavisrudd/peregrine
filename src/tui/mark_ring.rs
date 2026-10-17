@@ -113,8 +113,16 @@ impl<M: PartialEq + Clone> PartialEq for MarkRing<M> {
     }
 }
 
+/// A saved resource may be reopened; a session snapshot may only be reused.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum ReturnTarget {
+    Resource,
+    Retained(super::buffer_store::BufferId),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct FileMark {
+    pub(super) target: ReturnTarget,
     pub(super) path: PathBuf,
     pub(super) revision: Option<String>,
     pub(super) mark: Mark,
@@ -123,6 +131,7 @@ pub(super) struct FileMark {
 impl FileMark {
     pub(super) fn source(path: &Path, revision: Option<&str>, mark: SourceMark) -> Self {
         Self {
+            target: ReturnTarget::Resource,
             path: path.to_owned(),
             revision: revision.map(str::to_owned),
             mark: mark.into(),
@@ -213,6 +222,7 @@ pub(super) fn file_location(
         ) && (origin.source.resource.origin.is_some() || resource_path == path)
         {
             return FileMark {
+                target: crate::tui::mark_ring::ReturnTarget::Resource,
                 path: resource_path.to_owned(),
                 revision: origin
                     .source
@@ -255,6 +265,7 @@ pub(super) fn file_location(
             mark.visual_row = 0;
         }
         return FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: resource_path.to_owned(),
             revision: origin.source.resource.revision.clone().or_else(|| {
                 (origin.source.path == path)
@@ -265,6 +276,7 @@ pub(super) fn file_location(
         };
     }
     FileMark {
+        target: crate::tui::mark_ring::ReturnTarget::Resource,
         path: path.to_owned(),
         revision: revision.map(str::to_owned),
         mark: app.current_mark().unwrap_or(Mark {
@@ -354,6 +366,7 @@ impl GlobalMarkRing {
     ) {
         for mark in marks {
             self.push(FileMark {
+                target: crate::tui::mark_ring::ReturnTarget::Resource,
                 path: path.to_owned(),
                 revision: revision.map(str::to_owned),
                 mark,
@@ -361,6 +374,7 @@ impl GlobalMarkRing {
         }
         if let Some(mark) = point {
             self.push(FileMark {
+                target: crate::tui::mark_ring::ReturnTarget::Resource,
                 path: path.to_owned(),
                 revision: revision.map(str::to_owned),
                 mark,

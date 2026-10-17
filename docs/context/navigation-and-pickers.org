@@ -94,6 +94,35 @@ provider as its identity authority; the host applies it only to that provider's
 cached ranges. Membership work stays on the worker, and closing or replacing the
 inspection removes the overlay without modifying the host buffer.
 
+Saved return locations distinguish reopenable resources from retained-only
+session snapshots. A frozen special buffer without a generator retains its
+BufferId, including its generation; its label is never a filesystem fallback.
+The registry remains the identity authority, and the window retains only that
+copyable reference and its ordinary mark. The destination identity adds no
+snapshot or provider lease; saved-mark position proofs keep their existing
+ownership. Returning validates the canonical identity and a live provider or
+applicable peer attachment before same-key landing or reuse. Dead, killed,
+evicted or replaced snapshots are skipped by history, window order and kill
+return selection. A surviving peer may supply a new provider for the same buffer.
+Ordinary files retain lazy reopening, and regeneratable modes keep their existing
+regeneration policy. The bounded buried-buffer owner and its eviction policy are
+unchanged.
+
+Frozen-buffer marks remain local when accepted through the mark picker. Their
+preview carries the same retained identity and may use its explicitly captured
+text; the shared loader refuses filesystem fallback without that snapshot.
+Liveness checks borrow registry keys and existing provider records without
+allocation, filesystem work or another retention table.
+
+#+begin_example
+window history: retained BufferId + mark
+                  | validate generation and canonical owner
+                  +-- live buried provider / peer attachment -> reuse
+                  +-- killed / evicted / replaced            -> skip
+                  | no filesystem fallback
+window history: reopenable resource + mark                   -> ordinary loader
+#+end_example
+
 Generated action inspection uses the existing window-local link companion,
 not another preview owner. =core/inspect-action= selects immutable prepared
 facts and requests lower placement. The lower box uses the shared allocation

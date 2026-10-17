@@ -1521,6 +1521,9 @@ has no such keywords.
 
 `q` (`M-x kill-buffer`) destroys the current buffer and releases its retained
 state, then shows a previous buffer. Killing the last buffer quits.
+Returning to a frozen inspection uses its retained buffer. If that snapshot was
+killed or evicted, navigation skips it instead of treating its display name as a
+filename.
 `M-x bury-buffer` hides the current buffer and retains its state, showing a previous
 buffer when one exists; with only one buffer it stays visible.
 

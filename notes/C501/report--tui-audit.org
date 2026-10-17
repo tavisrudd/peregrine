@@ -194,6 +194,12 @@ function under =tui/= cannot be reported as eliminating a lower-to-TUI dependenc
 :ID: org:01a1283b-48c6-7750-969d-39b58f5607ab
 :ADDED: [2026-10-10 Sat 16:52]
 :END:
+Saved return-target ownership is refined by [[file:../C611/index.org][the frozen-snapshot navigation fix]]:
+window history carries a generational BufferId for retained-only buffers, while
+the registry and existing provider/attachment owners determine liveness. History
+gains no snapshot or provider lease from that identity and grants no filesystem
+reopening authority.
+
 Global means process-wide infrastructure or immutable shared definitions only
 where justified. It does not mean every object in the session may mutate a
 singleton. Session and frame scope stay explicit even with one live session

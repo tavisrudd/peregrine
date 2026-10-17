@@ -476,6 +476,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-16 Fri 22:41] [[file:../C608/index.org][C608]] — Completed implementation consolidated into C600; user requested closure before its upcoming fast-forward.
 - [2026-10-16 Fri 22:49] [[file:../C592/index.org][C592]] — Native launcher rebased and validated against main; integration follows in the same closeout.
 - [2026-10-16 Fri 23:38] [[file:../C576/index.org][C576]] — Shared directory worker routing, guarded ownership and retained history verified; ready for main deployment.
+- [2026-10-17 Sat 07:40] [[file:../C611/index.org][C611]] — Retained inspection identity and no-filesystem-fallback guards verified, including peer recovery and phone q return.
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -1,0 +1,97 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C611
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User reports q from other buffers fails to reopen *interaction-contributors* on phone; generated destinations must never be reopened as files.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a14a2d-0df8-7207-88f7-a6fd5dc2d59f
+:ADDED: [2026-10-17 Sat 07:03]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-17 Sat 07:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-17 Sat 07:40]
+  Note: Retained inspection identity and no-filesystem-fallback guards verified, including peer recovery and phone q return.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C611 — Preserve generated inspection destinations in back navigation
+#+date: 2026-10-17
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14a2d-0df8-7207-88f7-a6fc45083aec
+:ADDED: [2026-10-17 Sat 07:03]
+:END:
+
+Returning with q from a file opened through a frozen inspection must restore the
+retained inspection. Frozen special buffers currently fail the generator-only
+reuse check and fall through to filesystem reopening. Evicted snapshots must
+never become filesystem requests.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14a2d-0df8-7207-88f7-a6fb3b52704d
+:ADDED: [2026-10-17 Sat 07:03]
+:END:
+
+Allowed paths are shared navigation, saved locations, their tests and the
+navigation context. Restore retained special snapshots through their existing
+provider. Saved retained-only destinations carry a generational BufferId; dead
+or replaced owners are skipped without reopening a pseudo filename. Preserve
+ordinary file reopening and provider authority. Validate live return, eviction,
+same-label replacement, killed targets and desktop/phone navigation.
+
+* DONE Preserve generated inspection destinations in back navigation
+:PROPERTIES:
+:ID: org:01a14a2d-0df8-7207-88f7-a6faf1aba233
+:ADDED: [2026-10-17 Sat 07:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-17 Sat 07:40] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Frozen inspections now reuse the shared complete memory-buffer path. Their
+saved return target carries the registry BufferId instead of relying on a
+filename-shaped label. Return admission checks identity before same-key landing,
+provider reuse or a prepared replacement; missing retained destinations cannot
+reach the file loader. History, buffer stepping and kill-return selection skip
+expired targets. Applicable peer attachments preserve recovery after the buried
+provider is evicted, without adding snapshot retention to history.
+
+The mark picker preserves retained identity for frozen own marks, keeps those
+marks local on acceptance, and refuses a filesystem fallback for a snapshot-free
+retained preview. The inline mark-picker action grows with its saved location;
+its bounded visit value deliberately remains inline to avoid adding an allocation
+on acceptance solely to satisfy the large-enum lint.
+
+Regression coverage includes live return, bounded-list eviction, killed targets,
+same-label replacement, applicable peer recovery and mark/preview boundaries.
+Repeated borrowed liveness checks allocate nothing. Private terminal checks at
+widths 100 and 54 enter contributors from an actual chart, open a retained file
+through the buffer picker and return with q; both restored inspections and prefix
+menus were checked by screen text and opened screenshots.
+
+The change adds no per-frame work. Only retained return admission checks existing
+bounded owners; ordinary resource returns take the enum's direct branch. It
+removes the inspection filesystem probe and failed reopen, adds no snapshot
+retention, and preserves the existing eviction bound.
+
+The release comparison uses Rust 1.99.0, six interleaved arm orders, three corpus
+path layouts, CPU 18 and fully enabled counters. The control is the C599 prefix
+activation slice on 9d80c85e; the candidate is this navigation slice on 1d0caf62.
+README output hashes agree. Median instruction ratios are 0.99969 at width 100
+and 1.00000 at width 54, with null medians 0.99999 and 1.00005. This is a wash,
+not a speedup. The small find-file cohort has no missing/coalesced selections;
+candidate p95 key latency is 3.56 ms desktop and 3.36 ms phone. Preview and
+listing latency remain within the control/null scheduling spread. This checks
+shared picker regression risk, not an end-to-end SSH bound or a cold-open claim.
+Workspace tests, formatting and strict Clippy pass, as does the additional
+same-label selected-window/peer regression. Independent cold review is clear.
