@@ -2,13 +2,23 @@
 :PROPERTIES:
 :CARD_ID:  C592
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: after C584, make ov-tmux-pick / tmux-pick.py launch faster without the Python startup penalty.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
 :ID: org:01a14120-e4f4-76de-88ec-c480bc59bd6b
 :ADDED: [2026-10-15 Thu 12:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-16 Fri 22:46]
+  Note: Native launcher rebased onto main; workspace tests pass, final Clippy and popup integration checks in progress.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 22:49]
+  Note: Native launcher rebased and validated against main; integration follows in the same closeout.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C592 — Remove Python startup from the tmux picker launcher
 #+date: 2026-10-15
@@ -39,10 +49,15 @@ path must not start Python. Do not change directory-picker UX or result policy.
 Measure control/candidate startup through popup readiness, and validate real
 tmux acceptance and cancellation at desktop and phone widths.
 
-* TODO Remove Python startup from the tmux picker launcher
+* DONE Remove Python startup from the tmux picker launcher
 :PROPERTIES:
 :ID: org:01a14120-e4f4-76de-88ec-c47dfb88ec95
 :ADDED: [2026-10-15 Thu 12:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 16:33] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a14091-243c-7621-980f-04d4e79d4527
 :END:
 
 Profile the current wrapper and interpreter overhead, then implement a compiled
@@ -58,3 +73,119 @@ exercise the actual tmux binding with a private server. Record meaningful
 startup measurements with a retained control and the limits of terminal
 observations. Review before committing; stop after a verified native launcher
 and updated documentation are delivered.
+
+The implementation is one bounded delivery: a native =ov tmux-pick= adapter
+and packaged =ov-tmux-pick= command, replacing the Python adapter. The popup
+uses the existing picker entry point and typed acceptance directly; an explicit
+=OV_PICK_COMMAND= override retains the bounded JSONL protocol. Shared worker
+process ownership, =unicode-width= and one shell-quoting implementation cover
+subprocesses, cursor columns and insertion. Allowed native paths include
+[[file-rev:5763aaa7:src/tmux_pick.rs][the native adapter]], its child modules and
+[[file-rev:5763aaa7:src/pick/protocol.rs][native result admission]], with CLI/module
+registration and dependency declarations. No viewer event-loop behavior changes.
+
+The launcher owns a private context directory until its popup closes. Context
+captures the exact pane ID, mode, cursor, line and TTY. A fresh identical snapshot
+is required before any deletion, copy-mode exit or paste; target changes reject
+delivery. Workers own tmux children; popup lifetime permits human interaction
+without an arbitrary timeout. Result preflight precedes every pane mutation.
+
+The expected saving is two interpreter starts and repeated imports, plus fewer
+tmux metadata requests. The default popup also avoids launching a second picker
+process. Measure launcher-to-popup and launcher-to-first-picker-frame separately;
+retain the Python adapter from the control revision for paired comparisons.
+
+** Review
+:PROPERTIES:
+:ID: org:01a141e9-d239-7723-8e20-403a614ab5b0
+:ADDED: [2026-10-15 Thu 16:33]
+:END:
+
+The native launcher and popup use the existing standalone picker entry point
+and typed acceptance. Default picking no longer starts a second viewer process.
+The packaged command and checkout wrapper invoke =ov tmux-pick= without Python;
+the existing tavis-nix key launcher already calls =ov-tmux-pick= and needs no
+binding change. The shared worker process interface owns metadata, popup and
+delivery children. Popup lifetime retains a persistent permit; individual
+metadata operations have deadlines and bounded output.
+
+Review retains complete batch preflight before one tmux delivery queue, exact
+pane snapshot comparison and copy-mode exit only after acceptance. Unicode
+widths use the existing Rust width dependency. Trailing-separator seeds retain
+their explicit directory; source coordinates and explicit @ prefixes remain
+typed through insertion. An external picker override still uses version-1 JSONL
+with bounded records, authoritative path bytes and checked coordinates.
+
+The existing Bash Python decoder and the native external-picker decoder retain
+parallel version-1 admission rules. Consolidating Bash onto the native decoder
+is a follow-up boundary change; this delivery preserves its current invocation
+and result policy. No new viewer drawing or input loop is introduced.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a141e9-d239-7723-8e20-4039815c40fe
+:ADDED: [2026-10-15 Thu 16:33]
+:END:
+
+Formatting, workspace tests and warning-free workspace Clippy pass. Native
+transport tests cover malformed batches, invalid paths, location coordinates,
+shell metacharacters, missing and changed panes, cancellation, copy-mode and
+private context cleanup. The private tmux observer drives an actual binding
+through an attached client at 100 and 54 columns; acceptance, cancellation,
+changed-target rejection, multi-selection and copy-mode checks pass. Opened
+screenshots confirm both responsive layouts. ShellCheck and Nix syntax checks
+also pass. The existing standalone picker terminal observer passes at both
+widths, including redirected output, collections, formats and recovery. Its
+raw non-UTF-8 filename cases are skipped where the fixture filesystem rejects
+them; native adapter record tests verify rejection before insertion.
+An unrelated preview-allocation assertion failed once in the first
+workspace run; its isolated rerun and the complete subsequent workspace run pass.
+
+The retained control is =2de8f7a0= with its Python adapter. The candidate uses
+this card's native implementation; its retained build includes the owned,
+uncommitted source and documentation changes. Both viewer arms use Rust 1.99.0
+release builds. Six interleaved popup rounds, one discarded warm-up per arm,
+all six control/candidate/null orders and CPU 18 measure binding-key delivery
+through the first client screen containing the picker prompt and expected file.
+
+| Client columns | Python control median | Native median | Control-again median |
+|----------------+-----------------------+---------------+----------------------|
+|            100 |              214.4 ms |      101.2 ms |             214.6 ms |
+|             54 |              219.3 ms |      103.8 ms |             221.0 ms |
+
+The approximately 53 percent reduction is popup application-output readiness,
+including tmux IPC and the first useful picker frame. It is not physical display
+or SSH latency. A separate six-order entry-point profile uses =--help= to isolate
+interpreter/import work from tmux and picking: median user instructions fall
+from approximately 280 million to 2.1 million, with a matching control null.
+Strace observes 2,391 versus 102 system calls for those entry paths. These help
+profiles explain startup work; they do not replace the real-popup measurements.
+
+The shared =bench_ab.py= comparison uses six interleaved rounds, six path
+layouts, A/A nulls, disabled ASLR, CPU 18 and all counters fully enabled at both
+widths. Decorated README output agrees throughout; its SHA-256 is
+=2484cd1532db2df91e03058d2e2a604b6e452888d5ab53872e93240fb5c01374=.
+Median per-copy instruction ratios are approximately 0.9998 and 1.0024, within
+the small path/layout spread. Paired shared-picker key-p95 ratios are 0.995 and
+0.987, within the null spread, with the same selection coalescing. This supports
+no meaningful shared-path regression; no renderer improvement is claimed. Load
+averages during that comparison decline from approximately 2.9 to 2.2.
+
+Reproduce the affected popup comparison with the committed observer and a
+retained control viewer:
+
+#+begin_src sh
+# Use a Python environment containing pyte and wcwidth for the historical arm.
+taskset -c 18 python3 scripts/tmux_pick_check.py --binary CANDIDATE \
+  --control CONTROL --control-revision 2de8f7a0 --rounds 6
+#+end_src
+
+The native launcher is rebased onto main, including its current mode and
+interaction changes. Integration review updated CLI help regression expectations
+for the new subcommand. Workspace tests, formatting and warning-free Clippy
+pass; shell and Nix syntax checks pass. Actual private-tmux checks at desktop
+and phone widths verify acceptance, cancellation, changed-target rejection and
+multi-selection, with screenshots inspected. The existing preview allocation
+assertion failed intermittently, then passed in isolation and in the full rerun.
+The retained comparison above remains the performance evidence; integration
+changes only the help assertion, so no new performance claim is made.
