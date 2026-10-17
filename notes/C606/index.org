@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C606
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: show startup in grey, exclude it from All interactions percentiles, retain it on the timeline
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-16 Fri 17:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 22:41]
+  Note: Completed implementation consolidated into C600; user requested closure before its upcoming fast-forward.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -96,3 +100,11 @@ The branch starts from the validated packed-viewport work because main does not
 yet contain the Startup event model. Keep this reporting change separate for
 integration with that model; do not merge the entire viewport branch merely to
 land the grey styling.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1485d-fab3-7606-b168-e23a2cd93bc7
+:ADDED: [2026-10-16 Fri 22:38]
+:END:
+
+2026-10-16 workflow reconciliation: The implementation at =f767529e= is retained in C600. Its runtime change is not yet on main. The completed implementation and validation are consolidated into C600. Per the user's direction, this card is closed now; runtime delivery to main follows with C600's upcoming fast-forward.

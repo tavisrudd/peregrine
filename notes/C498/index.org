@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C498
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-10: spike in a worktree on making new outline providers mostly grammar, outline query and mode registration, with shared extraction and reusable fixtures
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12781-b17c-7920-8dd3-70e7a279862a
 :ID: org:01a12795-9112-71b3-b1ca-5321fd5a91d7
 :ADDED: [2026-10-10 Sat 13:51]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-16 Fri 22:41]
+  Note: Completed isolated spike; final evidence recovered on main, prototype retained on its branch.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C498 — Spike shared query-driven outline extraction
 #+date: 2026-10-10
@@ -49,10 +55,15 @@ nested Java types, constructors and methods. Existing providers stay in place.
 - Finish with committed spike evidence, an implementation recommendation and
   remaining limitations. Preserve the worktree for review; do not merge it.
 
-* TODO Shared extractor and providers
+* DONE Shared extractor and providers
 :PROPERTIES:
 :ID: org:01a12795-9112-71b3-b1ca-531e3d81f1aa
 :ADDED: [2026-10-10 Sat 13:51]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 14:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12781-b17c-7920-8dd3-70e7a279862a
 :END:
 
 Define the capture convention and provider fact boundary, compile mode queries
@@ -60,10 +71,40 @@ once outside input/drawing, and normalize entries through one shared builder.
 Add Bash and Java descriptors and loader rules with doc strings. The mode only
 answers syntax questions; shared code owns traversal, labels and hierarchy.
 
-* TODO Spike validation and recommendation
+The [[file-rev:37aef508:src/source_outline/query.rs][query provider]] implements
+the existing =Symbols= capability. Each pattern captures one complete declaration as =@outline.KIND= and
+one contained =@name=. The shared builder validates UTF-8 boundaries and source
+ranges, orders and deduplicates entries, derives containment and physical line
+extents, and builds labels and structural paths. Scanner providers can submit the
+same entry facts directly; no tree-sitter node is required by the builder.
+
+[[file-rev:37aef508:src/source_outline/queries/bash.scm][Bash]] uses a function
+query without a fact hook.
+[[file-rev:37aef508:src/source_outline/queries/java.scm][Java]] uses type, constructor
+and method queries, with a
+[[file-rev:37aef508:src/source_outline/java.rs][fact hook]] for signature aliases. Loader rules and
+mode descriptors expose both through existing tree, imenu, symbol paths, folding
+and narrowing. Existing providers and generic UI behavior remain intact.
+
+Cargo builds the pinned native grammars through their crate build scripts; this
+spike needs no manual grammar compilation or additional packaging integration.
+
+The immutable mode descriptor owns the compiled query cache. A parser and cursor
+belong to each preparation call; returned facts belong to the existing buffer
+interpretation result. No new window or frame state is introduced. Queries compile
+on first preparation and retain either success or failure for the descriptor's
+lifetime. Source replacement still uses existing preparation generations; the
+extractor inherits the worker's outer-only cancellation behavior.
+
+* DONE Spike validation and recommendation
 :PROPERTIES:
 :ID: org:01a12796-8c28-723f-8142-91883d10dbde
 :ADDED: [2026-10-10 Sat 13:52]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 14:23] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12781-b17c-7920-8dd3-70e7a279862a
 :END:
 
 Test source extents and shared structural consumers, exercise the terminal at
@@ -71,3 +112,131 @@ Test source extents and shared structural consumers, exercise the terminal at
 control/candidate existing-language outlines. Record what an additional provider
 requires, where hooks remain necessary, and whether the abstraction earns adoption.
 
+** Adoption recommendation
+:PROPERTIES:
+:ID: org:01a127a2-2088-72b4-b86b-69a84586fef1
+:ADDED: [2026-10-10 Sat 14:04]
+:END:
+Adopt the shared extraction boundary after a bounded production hardening slice.
+For another tree-sitter language:
+
+- Pin a compatible grammar in [[file-rev:37aef508:Cargo.toml][Cargo.toml]].
+- Write mode-owned declaration and name captures, following the Bash or Java queries.
+- Register a descriptor and recognition rules in
+  [[file-rev:37aef508:src/mode.rs][the mode loader]].
+- Add declaration, hierarchy and extent fixtures through the shared test contract.
+
+Add a fact hook only for syntax details such as aliases or
+logical scope. The mode supplies facts; shared code owns traversal, containment,
+labels and consumers. No additional tree controller or picker implementation is
+needed.
+
+Use parser-independent entries for textual formats when a scanner describes the
+structure more directly. This spike exercises that builder contract with scanner
+fixtures; it does not add a new textual-format mode or replace Org and Markdown.
+Migrate an existing provider only when its aliases, labels, extents and logical
+scope can be preserved by fixtures. Rust impl labels and declaration-sensitive
+Python or C++ facts still need small hooks or existing providers.
+
+Before promotion, give checked extraction failures a shared preparation diagnostic
+instead of silently returning an empty outline. Carry cancellation and resource
+limits through parsing, queries and entry building. Establish behavior for large
+files before offering piecewise parsing: arbitrary chunks can change grammar
+context and containment. Keep the line-based Symbol limit explicit: declarations
+on the same physical line cannot narrow independently. Bound or share ancestor
+label storage before accepting extreme nesting, where repeated qualified prefixes
+can require quadratic storage.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a127a2-2087-7598-aa37-e529b6162074
+:ADDED: [2026-10-10 Sat 14:04]
+:END:
+Reusable fixtures cover declaration extents, nesting, structural paths, repeated
+names and duplicate captures, malformed input, Unicode, line boundaries, scanner
+facts and invalid query contracts. Java signature aliases resolve overloads through
+the generic resolver. A regression rejects a grouped query that captures a name
+from an unrelated sibling. CLI fixtures exercise tree output, peek and zoom/jump.
+
+Real terminal checks at 100 and 54 columns exercised Bash and Java trees, search,
+imenu, breadcrumb updates, depth folding and symbol narrowing. Opened screenshots
+confirmed semantic labels, indentation and responsive tree layout. The private
+terminal server and viewers were stopped after the checks.
+
+Independent review found and resolved missing-node handling and containment of
+name captures within their declaration. The final review found no remaining
+actionable issues; the limitations above remain explicit promotion requirements.
+
+Formatting, workspace tests and all-target warning-denied clippy pass. The card
+and documentation checks pass. Existing-language unit and CLI coverage remains
+green alongside the new query and mode fixtures.
+
+** Release comparison
+:PROPERTIES:
+:ID: org:01a127b3-2632-7673-ab63-be5d08a301d8
+:ADDED: [2026-10-10 Sat 14:23]
+:END:
+The clean control at =36024328= and candidate at =37aef508= use the same Rust
+1.99.0 release recipe. Six interleaved rounds cover all control, candidate and
+second-control orders, six corpus path layouts, widths 100 and 54, and input sizes
+N and 2N. Runs use CPU 18 with address randomization disabled and fully enabled
+hardware counters. The build lock excludes heavy builds during measurement.
+
+Both Rust corpora produce identical decorated tree output on every arm. Median
+per-copy instruction ratios are 1.00452 for the small main module and 1.00023 for
+the larger source-outline module, increases of about 0.45% and 0.02%. The second
+control is effectively exact. Cycle ratios vary enough that this comparison does
+not establish a latency win. No drawing or input loop changes require a scroll
+comparison, and no new per-row or per-frame allocation loop is introduced.
+
+The retained release executable grows from 20,441,408 to 22,272,848 bytes: about
+1.83 MB or 9%. This is the static packaging cost of the prototype and its two
+providers together, not an attributed cost for either grammar alone.
+
+Reproduce the existing-language comparison from the committed revisions with
+[[file-rev:37aef508:scripts/retain-bin.sh][retention]] and
+[[file-rev:37aef508:scripts/bench_ab.py][the comparison harness]]. Retain each
+revision with =--tests=, then compare the resulting executable paths with:
+
+#+begin_src sh
+# Run from the candidate checkout; both arms read the same corpus bytes.
+choom -n 1000 -- scripts/bench_ab.py "$control_bin" "$candidate_bin" --tree \
+  --doc src/main.rs --doc src/source_outline.rs --synthetic-blocks 0 \
+  --rounds 6 --layouts 6 --widths 100,54 --cpu 18 --label c498-outline
+#+end_src
+
+** Extraction cost
+:PROPERTIES:
+:ID: org:01a127b3-2632-7673-ab63-be5c2c8cc810
+:ADDED: [2026-10-10 Sat 14:23]
+:END:
+A pinned-core release fixture measures the actual Bash provider configuration and
+Java's signature-alias hook. Each size has fifteen cached-query preparation samples
+including a fresh whole-file parser, query execution and entry building. One first
+compilation is recorded per query: Bash 7.592 ms and Java 2.026 ms.
+
+| Provider | Source bytes | Symbols | Median preparation | Maximum preparation |
+|----------+--------------+---------+--------------------+---------------------|
+| Bash     | 3,968        | 256     | 1.700 ms           | 3.637 ms            |
+| Bash     | 7,936        | 512     | 3.344 ms           | 3.568 ms            |
+| Java     | 5,888        | 384     | 1.065 ms           | 1.998 ms            |
+| Java     | 11,776       | 768     | 2.118 ms           | 2.400 ms            |
+
+Doubling these fixtures roughly doubles cached preparation cost. These small,
+shallow synthetic files do not establish bounds for large or deeply nested inputs,
+worker scheduling, highlighting, frame latency or peak memory. First-query cost is
+outside the samples. The control lacks these providers, so their extraction costs
+are not a speed comparison against its empty outlines.
+
+The ignored =query_outline_cost= test in
+[[file-rev:37aef508:src/source_outline/query.rs][the shared extractor]] reproduces
+this fixture. Run its retained release test executable on the reserved core while
+excluding concurrent builds and measurements.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1485d-fa7b-7767-969e-1d31a8bec9de
+:ADDED: [2026-10-16 Fri 22:38]
+:END:
+
+2026-10-16 workflow reconciliation: The isolated spike is complete at =400a0e22=. Its final results are now retained on main. The prototype remains on branch =c498-outline-spike= and is not promoted into production. Historical first-use query compilation in the experiment does not satisfy the current prepared-asset mandate; any adoption must meet that newer contract.

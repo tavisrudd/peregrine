@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C607
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: moving through chart dots or bars on desktop should automatically show and update the existing details pane, retaining click activation
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-16 Fri 18:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 22:41]
+  Note: Completed implementation consolidated into C600; user requested closure before its upcoming fast-forward.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -101,3 +105,11 @@ one chart group and repeated pending-frame admission allocate nothing. A new
 selection uses the existing cold preview target allocation path; this change
 does not claim that cold path or native libraries allocate nothing. Storage adds
 one fixed observation slot per window and no unbounded event queue.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1485d-fac0-76c1-9b19-75b0d6f162a4
+:ADDED: [2026-10-16 Fri 22:38]
+:END:
+
+2026-10-16 workflow reconciliation: The implementation at =37995a0a= is retained in C600. Its runtime change is not yet on main. The completed implementation and validation are consolidated into C600. Per the user's direction, this card is closed now; runtime delivery to main follows with C600's upcoming fast-forward.

@@ -1,0 +1,146 @@
+#+title: Native grammar loading spike
+#+date: 2026-10-10
+
+* Result
+:PROPERTIES:
+:ID: org:01a127fa-2b9c-7015-b690-b8420fbfec2a
+:ADDED: [2026-10-10 Sat 15:41]
+:END:
+
+The isolated [[file:index.org][spike]] loads Bash and Java grammars and outline
+queries from immutable installed packs. Use this approach for optional coverage:
+it separates grammar installation from executable size while preserving shared
+outline behavior. New runtime mode registration remains a separate contract.
+The branch is retained for review, unmerged and undeployed.
+
+The [[file-rev:e6e9e9e7:src/source_outline/pack.rs][native loader]] keeps libraries
+alive for the process, including escaped Language, parser, query and tree values.
+The [[file-rev:e6e9e9e7:src/source_outline/query.rs][query provider]] prepares only
+the requested grammar on a worker. Capability checks perform no I/O; the cold capability regression allocates
+nothing. Generic literal preparation reports configuration failures while
+retaining source bytes. Tests cover malformed assets, native lifetime, concurrent
+reuse, nonloading capabilities and cancellation without cache poisoning.
+
+* Artifact sizes
+:PROPERTIES:
+:ID: org:01a127fa-2b9c-7015-b690-b84155e40b3e
+:ADDED: [2026-10-10 Sat 15:41]
+:END:
+
+Both clean retained executables use Rust 1.99.0 and the release profile. Control
+999429167f05 includes the static C498 prototype and current main; candidate
+e6e9e9e7941d removes Bash and Java production linkage. Development-only grammar
+crates remain for fixtures. Defined native grammar exports are absent from the
+candidate executable.
+
+| Artifact                  | Control bytes | Candidate bytes | Change bytes |
+|---------------------------+---------------+-----------------+--------------|
+| Release executable        |      22345448 |        20671368 |     -1674080 |
+| Fully stripped executable |      20282888 |        18596296 |     -1686592 |
+| Separate Bash library     |               |         1368664 |              |
+| Separate Java library     |               |          433784 |              |
+
+The native libraries total 1.80 MB. Queries, manifest and available notices add a
+small amount. This relocates grammar storage rather than eliminating it. Each
+real viewer mapped only its requested library. This spike does not establish
+resident memory for broad packs or cold disk latency.
+
+* Release comparison
+:PROPERTIES:
+:ID: org:01a127fa-2b9c-7015-b690-b840eb31f852
+:ADDED: [2026-10-10 Sat 15:41]
+:END:
+
+The [[file-rev:e6e9e9e7:scripts/bench_ab.py][comparison harness]] measured canonical
+outline output at N and 2N, widths 100 and 54, with six interleaved rounds and six
+path layouts. CPU 18 was reserved under build and measurement locks; ASLR was
+disabled. All PMU counters were fully enabled. Print-round load averages ranged
+from 1.29 to 1.44; the complete run ended at 2.01. A/A instruction ratios were
+1.00000, with the large Rust null ranging from 0.99999 to 1.00001.
+
+| Corpus            | Candidate/control instructions per copy |
+|-------------------+-----------------------------------------|
+| Small Rust source |                                 0.99976 |
+| Large Rust source |                         0.99991–0.99992 |
+| Bash functions    |                         0.99951–0.99959 |
+| Java methods      |                         1.00744–1.00745 |
+
+Output hashes agree for every arm. Rust and Bash are a wash; Java incurs about
+0.75 percent more instructions, outside its layout spread. This is an accepted
+spike cost, not an improvement. The pack uses its Nix C compiler with -O2, while
+static compilation follows the Cargo release build. The comparison includes
+packaging/compiler choices and loading; it does not isolate their contributions.
+Match production compiler settings and investigate Java before promotion.
+
+The source scroll sweep retains output and visited-line parity at 100×30 and
+54×30. Warm p95 frame times were 33–46 microseconds across arms, with no warm
+frames over 8 ms. Cold cases still contain background-worker preemption on the
+shared core. The loader adds no per-row or per-frame loop.
+
+Corpus hashes, truncated to sixteen hexadecimal digits:
+- Small Rust: 53b7f86e40bcd5c9.
+- Large Rust: 6dd27513f69ab558.
+- Bash: 13456fa4cb9c1e1b.
+- Java: 13fea85af299b75b.
+
+* First use
+:PROPERTIES:
+:ID: org:01a127fa-2b9c-7015-b690-b83f34fe56fd
+:ADDED: [2026-10-10 Sat 15:41]
+:END:
+
+Fresh CLI processes loaded the [[file-rev:e6e9e9e7:tests/source_zoom.rs][small nested fixtures]] in twelve rotating rounds with
+one discarded warm-up, CPU 18 and ASLR disabled. Output trees agree. These wall
+times include process launch, query compilation, parsing and output with warm
+filesystem caches; they do not isolate dlopen.
+
+| Fixture | Static median ms | Dynamic median ms | Static null median ms |
+|---------+------------------+-------------------+-----------------------|
+| Bash    |             9.04 |              9.24 |                  8.94 |
+| Java    |             6.09 |              6.03 |                  5.69 |
+
+The Java null already differs by 0.40 ms, so no precise loading-overhead claim is
+supported. Native first use did not produce a large startup change in these
+fixtures. Native initialization and query compilation remain uninterruptible;
+cancellation surrounds cache preparation and buffer publication. A cancelled
+request may leave a validated process cache.
+
+* Reproduction
+:PROPERTIES:
+:ID: org:01a127fa-2b9c-7015-b690-b83e67674819
+:ADDED: [2026-10-10 Sat 15:41]
+:END:
+
+Retain both committed revisions with tests and build the candidate's pinned Nix
+pack. The later builder fix changes scanner assertion paths and Darwin install
+names only; measurements above use the original candidate pack. Recreate the
+bounded corpus below; source fixtures come from the committed candidate.
+
+#+begin_src sh
+# Retain clean executables and scroll harnesses through the host build lock.
+scripts/retain-bin.sh 999429167f05 --tests
+scripts/retain-bin.sh e6e9e9e7941d --tests
+# Build the pack from the candidate checkout, then export its store path.
+# Run under the build lock and OOM protection as required by the agent guide.
+OV_C499_PACK=$(choom -n 1000 -- flock "$HOME/.cache/org-view/build.lock" nix build .#grammar-pack --no-link --print-out-paths)
+export OV_GRAMMAR_PACK="$OV_C499_PACK"
+# Recreate the exact bounded native corpus and committed Rust fixtures.
+python3 - <<'PY'
+from pathlib import Path
+import subprocess
+root = Path.home() / '.cache/org-view/c499-reproduction'
+root.mkdir(parents=True, exist_ok=True)
+for name, source in [('main.rs', 'src/main.rs'), ('source_view.rs', 'src/tui/source_view.rs')]:
+    (root / name).write_bytes(subprocess.check_output(['git', 'show', 'e6e9e9e7:' + source]))
+(root / 'outline.sh').write_text(''.join(f'f{i}() {{\n  inner{i}() {{ echo kept; }}\n  inner{i}\n}}\n' for i in range(100)))
+(root / 'Outline.java').write_text('class Outline {\n' + ''.join(f'  void method{i}(int x) {{\n    System.out.println(x);\n  }}\n' for i in range(100)) + '}\n')
+PY
+# Export OV_GRAMMAR_PACK to the installed pack path before comparison.
+choom -n 1000 -- flock "$HOME/.cache/org-view/build.lock" flock "$HOME/.cache/org-view/measurement.lock" scripts/bench_ab.py "$HOME/.cache/org-view/bin/org-view-999429167f05" "$HOME/.cache/org-view/bin/org-view-e6e9e9e7941d" --tree --synthetic-blocks 0 --rounds 6 --layouts 6 --cpu 18 --doc "$HOME/.cache/org-view/c499-reproduction/main.rs" --doc "$HOME/.cache/org-view/c499-reproduction/source_view.rs" --doc "$HOME/.cache/org-view/c499-reproduction/outline.sh" --doc "$HOME/.cache/org-view/c499-reproduction/Outline.java" --scroll-file "$HOME/.cache/org-view/c499-reproduction/source_view.rs" --control-tests "$HOME/.cache/org-view/bin/org-view-tests-999429167f05" --candidate-tests "$HOME/.cache/org-view/bin/org-view-tests-e6e9e9e7941d" --label c499-native-grammars
+#+end_src
+
+The two-directory regression verifies identical pack bytes with one compiler on
+Linux. Darwin receives a stable install name but was not executed on this host.
+The Nix pack builds and viewer wrapper evaluates. Full workspace tests, formatting,
+warning-free clippy, independent review and opened terminal screenshots validate
+the bounded spike. Production admission gates remain on the [[file:index.org][card]].

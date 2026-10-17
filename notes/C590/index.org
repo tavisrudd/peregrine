@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C590
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: follow up after the statistics and FPS batch on split-window-right at 46 ms and delete-other-windows at 37 ms
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-15 Thu 17:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 22:41]
+  Note: Warm-width cache landed in 0b53f544; cold viewport work continues on C600.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -46,10 +50,15 @@ Fix the dominant verified cost without moving blocking work onto the UI thread
 or duplicating mode-specific layout. Verify window points, shared buffers,
 phone layout and one completed update per interaction. Record remaining limits.
 
-* TODO Investigate split and window deletion interaction latency
+* DONE Investigate split and window deletion interaction latency
 :PROPERTIES:
 :ID: org:01a140ee-cb52-77f4-b187-b19d097d1905
 :ADDED: [2026-10-15 Thu 11:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-16 Fri 22:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Profile both commands on Org and Rust buffers before changing code. Compare
@@ -146,3 +155,11 @@ refactor. [[file:../C600/index.org][Viewport preparation alternatives]] owns the
 preallocated arena and bounded-memory contract, cold deep-function link profiles
 and implementation decision. This card retains the bounded warm-width cache
 change and its cold-latency limitation; an eager cache is not the final solution.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1485d-fadc-71b3-858a-a991a9416187
+:ADDED: [2026-10-16 Fri 22:38]
+:END:
+
+2026-10-16 workflow reconciliation: The bounded warm-width cache is committed on main at =0b53f544=, with independent point/viewport ownership, comparisons and terminal verification recorded above. Its profiling led to the separately authorized C600 viewport implementation. The uncached-width limitation remains explicit there; this completed bounded fix no longer needs a parallel active investigation.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C605
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: report mode-specific commands behind menu shims; retain trigger command in details
 :CREATED_BY: gpt-6.1-sol-medium
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-16 Fri 13:24]
   Note: Refinement is implemented and deployed from the viewport preview; focused outline named dispatch remains open.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 22:41]
+  Note: Completed implementation consolidated into C600; user requested closure before its upcoming fast-forward.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -41,10 +45,15 @@ tests and context documentation. Resolve at execution, without reporting-only
 mode inference. Preserve one event and one completion; use static identities
 and preallocated bounded storage.
 
-* TODO Resolve delegated commands for interaction statistics
+* DONE Resolve delegated commands for interaction statistics
 :PROPERTIES:
 :ID: org:01a14633-9dd7-701e-82b0-15ba652ebcaf
 :ADDED: [2026-10-16 Fri 12:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-16 Fri 22:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Introduce a generic delegation contract carrying effective and triggering
@@ -53,3 +62,67 @@ movement and acceptance, and search navigation. Report the effective identity
 in aggregates and the original trigger in event details. Test bounded retention
 after raw trace eviction, no duplicate completion and zero allocation at the
 execution boundary. Verify real terminal reports at desktop and phone width.
+
+Implementation findings: M-x acceptance delegates to an existing named command;
+shared menu movement and directory acceptance often execute a generic handler
+directly. Their implementation owner is now explicit execution metadata, rather
+than a fabricated mode-specific command. Trigger and effective identity share
+one event. The generic metadata protocol also supports other delegating handlers.
+
+Inactive outline companion clicks resolved a command but bypassed command
+admission and owner capture. Both ordinary and Ctrl-click paths now enter the
+same owner-aware runtime boundary before focus or point mutation.
+
+Focused-tree clicks still use legacy node-selection code. Their reports now
+retain the explicit focused-outline-pointer handler, tree implementation owner,
+major mode and file. Converting that legacy behavior into a distinct named
+command requires the dispatcher cleanup; no command identity is invented here.
+
+The extra trigger/owner snapshots keep complete span context in reused slots;
+the measured semantic-context stride is 1040 bytes. The fixed guard is 1152
+bytes, with no variable-size routing stack. The trace record remains 96 bytes.
+
+The full workspace tests, formatting and warning-free clippy pass. One earlier
+full-suite run hit a two-allocation assertion in the existing unchanged-preview
+allocation test; the full rerun passed without altering that test. New tests
+cover exact retained trigger/owner records, zero-allocation observation,
+effective-command aggregation and distinct implementation owners. Real terminal
+checks cover Org and Rust node clicks at 100 and 54 columns, plus one M-x result
+completion with a separately retained menu-accept trigger. Private tmux
+screenshots show the corrected file/mode and command or explicit handler.
+
+A six-round interleaved picker comparison against 58268331, with an A/A null,
+used 48 files, 16 lines per file, 12 Down keys per run, 20 ms spacing and
+100x30/54x30 terminals on CPU 18. All arms completed without observer failures
+or coalesced selections. Desktop key p50/p95 were 2.56/3.58 ms for control,
+2.72/3.78 ms for candidate and 2.51/3.44 ms for the null. Phone p50/p95 were
+2.01/3.11 ms, 1.98/2.76 ms and 1.85/3.07 ms respectively. Candidate phone p99
+included one 6.52 ms outlier versus 3.40/3.29 ms in control/null; this small
+72-sample cohort cannot establish its cause or a p99 guarantee. Capture cost
+is additionally guarded by fixed record size and allocation assertions.
+
+Remaining refinement: focused outline selection still bypasses named command
+dispatch. Its context is retained and its legacy handler is explicit; conversion
+to a named operation belongs at the dispatch boundary, not in report formatting.
+
+Cold review found that document heading search was mislabeled as isearch and
+that handlers emitted ownership before deciding whether to pass a command.
+Ownership is now emitted only after accepted interpretation; entry dispatch has
+a small result wrapper covering all early returns without a duplicated command
+whitelist. Document heading ownership comes from SearchMode. The outline path
+also avoids duplicate owner/resource records.
+
+Both isolated and combined viewport branches pass the full workspace tests,
+formatting and clippy after those corrections. The added terminal regressions
+pass for Org/Rust heading navigation, rejected global commands, directory
+navigation/pass-through, and outline clicks at desktop and phone widths. The
+heading-owner regression fails on the earlier candidate. The final combined
+preview preserves startup telemetry and the existing viewport work.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1485d-faa5-7283-9f56-953451afdf58
+:ADDED: [2026-10-16 Fri 22:38]
+:END:
+
+2026-10-16 workflow reconciliation: The implementation and follow-up review are retained at =fa047ac3= and in C600 through =59167281= and =1f324df6=. The final follow-up is patch-equivalent; the first implementation was adapted during integration. Main does not yet contain those runtime changes. Per the user's direction, this completed delivery is closed now because its implementation and review are consolidated into C600; runtime delivery follows with C600's upcoming fast-forward. The remaining legacy outline boundary belongs to the broader dispatcher cleanup.

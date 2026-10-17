@@ -467,6 +467,13 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-16 Fri 22:18] [[file:../C593/index.org][C593]] — Verified in the accepted-content mode and syntax commit; combined checks, terminal and measured evidence recorded.
 - [2026-10-16 Fri 22:18] [[file:../C594/index.org][C594]] — Verified in the accepted-content mode and syntax commit, including shipped grammar validation.
 - [2026-10-16 Fri 22:23] [[file:../C609/index.org][C609]] — Code groups verified in 0b53f544, f7fb4a88, 9be08cc6, aaef5e0a and c5964ac3; continuation and closeout notes retained.
+- [2026-10-16 Fri 22:41] [[file:../C498/index.org][C498]] — Completed isolated spike; final evidence recovered on main, prototype retained on its branch.
+- [2026-10-16 Fri 22:41] [[file:../C499/index.org][C499]] — Completed isolated spike; final report recovered on main, prototype retained on its branch.
+- [2026-10-16 Fri 22:41] [[file:../C590/index.org][C590]] — Warm-width cache landed in 0b53f544; cold viewport work continues on C600.
+- [2026-10-16 Fri 22:41] [[file:../C605/index.org][C605]] — Completed implementation consolidated into C600; user requested closure before its upcoming fast-forward.
+- [2026-10-16 Fri 22:41] [[file:../C606/index.org][C606]] — Completed implementation consolidated into C600; user requested closure before its upcoming fast-forward.
+- [2026-10-16 Fri 22:41] [[file:../C607/index.org][C607]] — Completed implementation consolidated into C600; user requested closure before its upcoming fast-forward.
+- [2026-10-16 Fri 22:41] [[file:../C608/index.org][C608]] — Completed implementation consolidated into C600; user requested closure before its upcoming fast-forward.
 * meta
 :PROPERTIES:
 :LANE:     org-view

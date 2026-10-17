@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C608
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: remove details-pane modeline, reduce pane by four rows, and reclaim the gap below it
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-16 Fri 18:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 22:41]
+  Note: Completed implementation consolidated into C600; user requested closure before its upcoming fast-forward.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -74,3 +78,11 @@ medians differ by 0.15% and 0.06%, within the observed layout/null variation;
 source arrow, page and wheel frame distributions remain unchanged. This is
 regression evidence, not an isolated pane speedup. The shared-scope task on
 [[file:../C600/index.org][viewport preparation]] records the comparison and its limits.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1485d-face-753c-aebf-1a2bab3cae2a
+:ADDED: [2026-10-16 Fri 22:38]
+:END:
+
+2026-10-16 workflow reconciliation: The implementation at =f8d8fd60= is retained in C600. Its runtime change is not yet on main. The completed implementation and validation are consolidated into C600. Per the user's direction, this card is closed now; runtime delivery to main follows with C600's upcoming fast-forward.

@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C499
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requests a worktree spike of on-demand .so grammar loading after C498.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12781-b17c-7920-8dd3-70e7a279862a
 :ID: org:01a127e1-ee25-74ee-b9b4-8d655da671f6
 :ADDED: [2026-10-10 Sat 15:14]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-16 Fri 22:41]
+  Note: Completed isolated spike; final report recovered on main, prototype retained on its branch.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C499 — Spike on-demand shared-library outline grammars
 #+date: 2026-10-10
@@ -28,19 +34,6 @@ Use Bash and Java as contrasting providers. Remove their grammars from the viewe
 production linkage, load pinned libraries and versioned queries from an explicitly
 installed pack, and reuse the same Symbols capability and tree consumers.
 
-The spike is complete on the retained =c499-dynamic-grammars= branch at
-90b15a36. The [[file-rev:90b15a36:notes/C499/report--native-grammar-loading-2026-10-10.org][native loading report]] records
-implementation, independent review, full checks, terminal validation and release
-measurements. The executable is 20.67 MB compared with the static control's
-22.35 MB, with 1.80 MB of separate Bash and Java libraries. Outline and scroll
-parity hold; Java extraction adds about 0.75 percent instructions. First-use wall
-observations establish no precise difference against scheduling noise.
-
-Use optional pinned native packs; wholly new modes still need data-driven
-registration work. The completed branch remains unmerged and undeployed. This
-primary tracker retains its integration state so =c route 499= names the reviewed
-worktree and its exact completion commit.
-
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a127e5-77dd-71fd-8693-a10cc1c0634e
@@ -48,7 +41,8 @@ worktree and its exact completion commit.
 :END:
 - Allowed paths: Cargo.toml, Cargo.lock, flake.nix, src/source_outline.rs and its
   modules, src/mode.rs, src/mode/runtime.rs, scripts/build-grammar-pack.py,
-  grammar-pack/, relevant tests, README.md, affected context docs and this card.
+  grammar-pack/, relevant tests, README.md, affected context docs, their AGENTS.md/performance.org
+  routing entries and this card.
 - Gate: first use prepares one requested grammar on a worker; capability checks
   perform no loading. Retain library handles while any Language, parser, query or
   tree can reference them. Validate exports, ABI, pack/query versions and failures.
@@ -66,22 +60,127 @@ worktree and its exact completion commit.
   without rebuilding, automatic pack acquisition and hot unloading are outside this
   spike; the manifest demonstrates grammar/query replacement for existing modes.
 
-* TODO Native grammar pack and preparation
+* DONE Native grammar pack and preparation
 :PROPERTIES:
 :ID: org:01a127e5-77dd-71fd-8693-a10bccced49a
 :ADDED: [2026-10-10 Sat 15:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 15:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12781-b17c-7920-8dd3-70e7a279862a
 :END:
 Implement worker-only, cached loading behind the shared query provider and retain
 native library ownership for the process. Add a checked preparation capability
 whose failures use shared buffer diagnostics. Supply the pinned pack builder and
 Nix integration, removing Bash and Java from production static dependencies.
 
-* TODO Validation and recommendation
+The prototype loads a requested installed grammar and its query through the shared
+query provider. Library handles are process-owned; mode capabilities remain
+nonblocking. Configuration failures use the buffer runtime's shared reporting
+disposition and leave literal source bytes available. An immutable local builder
+and checksum-pinned Nix pack supply both libraries; production linkage excludes
+them while test fixtures keep the pinned crates as development dependencies.
+
+Full workspace tests, formatting and warning-free clippy pass. Native tests cover
+concurrent cache reuse, escaped Language lifetime, nonloading capabilities,
+cancellation without cache poisoning, invalid manifests/queries/exports/ABIs and
+null language pointers. CLI fixtures cover tree output, peek and nested narrowing.
+The Nix grammar-pack build passes. Independent review resolved shared diagnostic
+reporting and found no remaining native ownership blocker.
+
+Real terminal checks at 100 and 54 columns cover cold Bash/Java structural jumps,
+trees, tree search/acceptance, imenu and narrowing. Opened screenshots confirm
+responsive layout and literal viewing with an unavailable pack. Live mappings
+contain only the requested language's library in each viewer.
+
+The merged branch carried a stale next symlink for completed C498; removing that
+branch-local link restores card validation without changing C498's lifecycle.
+
+
+* DONE Validation and recommendation
 :PROPERTIES:
 :ID: org:01a127e5-77dd-71fd-8693-a10a073f083e
 :ADDED: [2026-10-10 Sat 15:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-10 Sat 15:42] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a12781-b17c-7920-8dd3-70e7a279862a
 :END:
 Verify real-library outlines and bad-pack cases, metadata-only capabilities,
 concurrent load reuse and escaped Language lifetime. Check source UI and failures
 at 100 and 54 columns. Run independent review, full checks, retained comparison and
 size/loading measurements. Record adoption requirements and retain the worktree.
+
+** Delivered evidence
+:PROPERTIES:
+:ID: org:01a127fa-f5ce-772b-9121-75845c6a0007
+:ADDED: [2026-10-10 Sat 15:42]
+:END:
+
+The [[id:org:01a127fa-2b9c-7015-b690-b8420fbfec2a][native loading report]] records
+release sizes, extraction costs, first-use observations and reproduction. The
+executable shrinks from 22.35 MB to 20.67 MB, with 1.80 MB of separate grammar
+libraries. Output and scroll parity hold; Java has a small measured instruction
+cost. No precise first-use latency difference is established against the null.
+
+The pack builder uses stable source paths and a stable Darwin install name.
+Independent follow-up review caught the Darwin default; the Linux two-directory
+regression now proves identical pack bytes with one compiler. Nix pack building,
+full workspace tests, formatting and warning-free clippy pass. The macOS branch
+was reviewed but not executed. Retain this spike without merging or deployment.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a127ed-8f0b-7422-8dc1-a1db72ea9559
+:ADDED: [2026-10-10 Sat 15:27]
+:END:
+
+Grammar loading adds manifest/query reads, native mapping and export validation on
+first use; query compilation and source extraction already exist in the control.
+No drawing loop changes, so the predicted per-frame event change is zero. Removing
+Bash and Java production linkage should recover roughly their earlier 1.8 MB binary
+increment, with small loader overhead. Native mapping is expected to cost less than
+query compilation on warm filesystems; measure rather than infer cold disk latency.
+
+** Adoption boundary
+:PROPERTIES:
+:ID: org:01a127f1-6e75-748c-83da-468602298870
+:ADDED: [2026-10-10 Sat 15:31]
+:END:
+
+Use immutable, pinned native packs for optional language coverage. Keep the shared
+query extractor and buffer behavior; add recognition metadata and a query for each
+new provider. Grammar availability alone does not define a useful outline: capture
+selection, nesting, labels, aliases and source extents still need language-specific
+facts. Structured text formats can use queries, and scanner-backed providers can
+feed the same normalized outline facts.
+
+Installing entirely new modes without rebuilding needs a data-driven registration
+contract beyond this spike. Runtime acquisition and hot unloading remain excluded.
+Native ABI checks establish generated grammar compatibility, not executable-code
+trust. Query match exhaustion and source-range errors still need a checked Symbols
+result contract; whole-file parsing needs cancellation and resource bounds before
+production adoption. The current physical-line extents cannot narrow two declarations
+on the same line separately, and deeply nested qualified labels can grow quadratically.
+
+The current native providers have no mutable preparation provider. Combining those
+capabilities requires separating immutable grammar diagnostics from changing provider
+messages; the runtime failure cache presently retains its first combined snapshot.
+The pack preserves notices available in the crate archives. Java's published archive
+omits its license notice, so distributable packs must additionally supply the pinned
+upstream notice. The full Nix viewer wrapper is evaluated; this spike builds the
+separate pack and exercises the viewer with its explicit path, without deployment.
+
+The runtime resolved by Cargo.lock is tree-sitter 0.26.13, accepting ABI 13 through
+15. Cargo.toml's 0.26.3 declaration is a compatible minimum; the C497 report's runtime
+version wording should be read with this correction.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1485d-fa8a-77ae-bf1a-4bff60be88a5
+:ADDED: [2026-10-16 Fri 22:38]
+:END:
+
+2026-10-16 workflow reconciliation: The isolated native-loading spike is complete at =90b15a36=. Its final card and report are now retained on main. Prototype code remains on branch =c499-dynamic-grammars=, without runtime integration or deployment. Adoption remains subject to the current prepared-asset and worker-only contracts.
