@@ -13,6 +13,7 @@
 //! and this module is the only code that names file types. Everything else
 //! asks the buffer's mode.
 
+mod detection;
 pub(crate) mod runtime;
 mod yaml;
 
@@ -742,6 +743,12 @@ pub(crate) trait Highlight: Sync {
     fn syntax(&self) -> Option<&'static str> {
         None
     }
+
+    /// A conservative grammar used only when filename and first-line detection
+    /// find nothing. Specialized configuration mappings keep precedence.
+    fn fallback_syntax(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 #[derive(Clone)]
@@ -755,10 +762,27 @@ struct DefaultHighlight;
 struct RustHighlight;
 struct ElispHighlight;
 struct ModuleHighlight;
+struct ConfigHighlight;
+struct SyntaxHighlight(&'static str);
+
+impl Highlight for SyntaxHighlight {
+    fn syntax(&self) -> Option<&'static str> {
+        Some(self.0)
+    }
+}
 
 impl Highlight for DefaultHighlight {}
 
+impl Highlight for ConfigHighlight {
+    fn fallback_syntax(&self) -> Option<&'static str> {
+        Some("Conf")
+    }
+}
+
 impl Highlight for RustHighlight {
+    fn syntax(&self) -> Option<&'static str> {
+        Some("Rust")
+    }
     fn full_pass(&self) -> bool {
         true
     }
@@ -769,6 +793,9 @@ impl Highlight for RustHighlight {
 }
 
 impl Highlight for ElispHighlight {
+    fn syntax(&self) -> Option<&'static str> {
+        Some("Lisp")
+    }
     fn full_pass(&self) -> bool {
         true
     }
@@ -1215,6 +1242,16 @@ pub(crate) static YAML_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+pub(crate) static CONF_MODE: MajorMode = MajorMode {
+    name: Name::core("conf-mode"),
+    label: "Config",
+    doc: Some("Configuration text with format-specific or generic highlighting"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    highlight: Some(&ConfigHighlight),
+    comment_links: Some(&CommonCommentLinks),
+    ..MajorMode::BASE
+};
+
 pub(crate) static ORG_MODE: MajorMode = MajorMode {
     name: Name::core("org-mode"),
     label: "Org",
@@ -1293,6 +1330,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
 pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     name: Name::core("python-mode"),
     label: "Python",
+    highlight: Some(&SyntaxHighlight("Python")),
     doc: Some("Python source with its symbol outline"),
     definition_rules: Some(&definition_rules::PYTHON),
     symbols: Some(&Grammar {
@@ -1313,6 +1351,7 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
 pub(crate) static JS_MODE: MajorMode = MajorMode {
     name: Name::core("js-mode"),
     label: "JavaScript",
+    highlight: Some(&SyntaxHighlight("js")),
     doc: Some("JavaScript source with its symbol outline"),
     definition_rules: Some(&definition_rules::SCRIPT),
     symbols: Some(&Grammar {
@@ -1345,6 +1384,7 @@ pub(crate) static JS_MODULE_MODE: MajorMode = MajorMode {
 pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     name: Name::core("typescript-mode"),
     label: "TypeScript",
+    highlight: Some(&SyntaxHighlight("TypeScript")),
     doc: Some("TypeScript source with its symbol outline"),
     definition_rules: Some(&definition_rules::SCRIPT),
     symbols: Some(&Grammar {
@@ -1367,6 +1407,7 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
 pub(crate) static TSX_MODE: MajorMode = MajorMode {
     name: Name::core("tsx-mode"),
     label: "TSX",
+    highlight: Some(&SyntaxHighlight("tsx")),
     doc: Some("TypeScript JSX source with its symbol outline"),
     symbols: Some(&Grammar {
         language: || tree_sitter_typescript::LANGUAGE_TSX.into(),
@@ -1382,6 +1423,7 @@ pub(crate) static TSX_MODE: MajorMode = MajorMode {
 pub(crate) static GO_MODE: MajorMode = MajorMode {
     name: Name::core("go-mode"),
     label: "Go",
+    highlight: Some(&SyntaxHighlight("Go")),
     doc: Some("Go source with its symbol outline"),
     definition_rules: Some(&definition_rules::GO),
     symbols: Some(&Grammar {
@@ -1399,6 +1441,7 @@ static C_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/c.scm"));
 pub(crate) static C_MODE: MajorMode = MajorMode {
     name: Name::core("c-mode"),
     label: "C",
+    highlight: Some(&SyntaxHighlight("C")),
     doc: Some("C source with its symbol outline"),
     symbols: Some(&TagsOutline::new(
         || tree_sitter_c::LANGUAGE.into(),
@@ -1415,6 +1458,7 @@ static BASH_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/bash.sc
 pub(crate) static BASH_MODE: MajorMode = MajorMode {
     name: Name::core("bash-mode"),
     label: "Bash",
+    highlight: Some(&SyntaxHighlight("bash")),
     doc: Some("Bash source with its symbol outline"),
     symbols: Some(&TagsOutline::new(
         || tree_sitter_bash::LANGUAGE.into(),
@@ -1434,6 +1478,7 @@ static SQL_TAGS: TagsGrammar = TagsGrammar::with_name_delimiters(
 pub(crate) static SQL_MODE: MajorMode = MajorMode {
     name: Name::core("sql-mode"),
     label: "SQL",
+    highlight: Some(&SyntaxHighlight("SQL")),
     doc: Some("SQL source with its symbol outline"),
     symbols: Some(&TagsOutline::new(
         || tree_sitter_sequel::LANGUAGE.into(),
@@ -1450,6 +1495,7 @@ static LEAN_TAGS: TagsGrammar =
 pub(crate) static LEAN_MODE: MajorMode = MajorMode {
     name: Name::core("lean-mode"),
     label: "Lean",
+    highlight: Some(&SyntaxHighlight("Lean")),
     doc: Some("Lean source with its symbol outline"),
     symbols: Some(&TagsOutline::new(
         || tree_sitter_lean4::LANGUAGE.into(),
@@ -1467,6 +1513,9 @@ static NUSHELL_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/nush
 pub(crate) static NUSHELL_MODE: MajorMode = MajorMode {
     name: Name::core("nushell-mode"),
     label: "Nushell",
+    // The shipped syntax pack has no Nushell grammar. Select plain explicitly
+    // so both the viewer and Bat's CLI adapter ignore misleading filenames.
+    highlight: Some(&SyntaxHighlight("Plain Text")),
     doc: Some("Nushell source with its symbol outline"),
     symbols: Some(&TagsOutline::new(
         || tree_sitter_nu::LANGUAGE.into(),
@@ -1485,6 +1534,7 @@ static LATEX_TAGS: TagsGrammar =
 pub(crate) static LATEX_MODE: MajorMode = MajorMode {
     name: Name::core("latex-mode"),
     label: "LaTeX",
+    highlight: Some(&SyntaxHighlight("LaTeX")),
     doc: Some("LaTeX source with its symbol outline"),
     symbols: Some(&TagsOutline::new(
         || tree_sitter_latex::LANGUAGE.into(),
@@ -1500,6 +1550,7 @@ pub(crate) static LATEX_MODE: MajorMode = MajorMode {
 pub(crate) static JSON_MODE: MajorMode = MajorMode {
     name: Name::core("json-mode"),
     label: "JSON",
+    highlight: Some(&SyntaxHighlight("JSON")),
     doc: Some("JSON data with its key outline"),
     symbols: Some(&Grammar {
         language: || tree_sitter_json::LANGUAGE.into(),
@@ -1517,6 +1568,7 @@ pub(crate) static JSON_MODE: MajorMode = MajorMode {
 pub(crate) static TOML_MODE: MajorMode = MajorMode {
     name: Name::core("toml-mode"),
     label: "TOML",
+    highlight: Some(&SyntaxHighlight("TOML")),
     doc: Some("TOML data with its table outline"),
     symbols: Some(&Grammar {
         language: || tree_sitter_toml_ng::LANGUAGE.into(),
@@ -1743,6 +1795,7 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &FUNDAMENTAL_MODE,
     &TEXT_MODE,
     &YAML_MODE,
+    &CONF_MODE,
     &ORG_MODE,
     &MARKDOWN_MODE,
     &PROG_MODE,
@@ -1825,6 +1878,25 @@ static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Extension("txt"), &TEXT_MODE),
     (Pattern::Extension("yaml"), &YAML_MODE),
     (Pattern::Extension("yml"), &YAML_MODE),
+    (Pattern::Extension("conf"), &CONF_MODE),
+    (Pattern::Extension("ini"), &CONF_MODE),
+    (Pattern::Extension("cfg"), &CONF_MODE),
+    (Pattern::Extension("properties"), &CONF_MODE),
+    (Pattern::Extension("desktop"), &CONF_MODE),
+    (Pattern::Extension("service"), &CONF_MODE),
+    (Pattern::Extension("socket"), &CONF_MODE),
+    (Pattern::Extension("timer"), &CONF_MODE),
+    (Pattern::Extension("target"), &CONF_MODE),
+    (Pattern::Extension("mount"), &CONF_MODE),
+    (Pattern::Extension("automount"), &CONF_MODE),
+    (Pattern::Extension("network"), &CONF_MODE),
+    (Pattern::Extension("netdev"), &CONF_MODE),
+    (Pattern::Name(".env"), &CONF_MODE),
+    (Pattern::Name(".editorconfig"), &CONF_MODE),
+    (Pattern::Name(".gitconfig"), &CONF_MODE),
+    (Pattern::Name(".gitmodules"), &CONF_MODE),
+    (Pattern::Name(".npmrc"), &CONF_MODE),
+    (Pattern::Name(".yarnrc"), &CONF_MODE),
     (Pattern::Extension("rs"), &RUST_MODE),
     (Pattern::Extension("py"), &PYTHON_MODE),
     (Pattern::Extension("js"), &JS_MODE),
@@ -1957,6 +2029,11 @@ pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
         .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode)
 }
 
+/// Content declarations and signatures are interpreted only by the loader.
+pub(crate) fn mode_for_content(path: &Path, content: &[u8]) -> &'static MajorMode {
+    detection::mode_for_bytes(path, content)
+}
+
 /// Inert empty storage used while a real buffer provider is moved. It never
 /// participates in mode loading or invokes a feature preparation capability.
 pub(crate) fn placeholder_mode() -> &'static MajorMode {
@@ -1968,12 +2045,20 @@ pub(crate) fn launcher_mode() -> &'static MajorMode {
     &DIRECTORY_MODE
 }
 
-/// The other mode for the fundamental/standard toggle. File rules stay here.
-pub(crate) fn toggled_mode(current: &'static MajorMode, path: &Path) -> &'static MajorMode {
+/// Restore the loader's interpretation of the accepted bytes and metadata.
+/// No filesystem read is needed when toggling a retained resource.
+pub(crate) fn toggled_mode_for_resource(
+    current: &'static MajorMode,
+    path: &Path,
+    resource: Option<&crate::resource::ResourceData>,
+) -> io::Result<&'static MajorMode> {
     if current == &FUNDAMENTAL_MODE {
-        mode_for(path)
+        resource.map_or_else(
+            || Ok(mode_for(path)),
+            |resource| mode_for_resource(path, resource),
+        )
     } else {
-        &FUNDAMENTAL_MODE
+        Ok(&FUNDAMENTAL_MODE)
     }
 }
 
@@ -2077,10 +2162,15 @@ pub(crate) fn mode_for_type(name: &str) -> Result<&'static MajorMode, UnknownMim
         .find(|(known, _)| known.eq_ignore_ascii_case(essence))
         .map(|(_, mode)| *mode)
         .or_else(|| {
-            short_names()
-                .into_iter()
-                .find(|(known, _)| known.eq_ignore_ascii_case(essence))
-                .map(|(_, mode)| mode)
+            RULES.iter().find_map(|(pattern, mode)| {
+                let Pattern::Extension(extension) = pattern else {
+                    return None;
+                };
+                let local = mode.name.local;
+                let stem = local.strip_suffix("-mode").unwrap_or(local);
+                (stem.eq_ignore_ascii_case(essence) || extension.eq_ignore_ascii_case(essence))
+                    .then_some(*mode)
+            })
         })
         .ok_or_else(|| UnknownMime(name.to_owned()))
 }
@@ -2164,7 +2254,7 @@ pub(crate) fn mode_for_resource(
     if let Some(mime) = &resource.mime {
         mode_for_type(mime).map_err(std::io::Error::other)
     } else {
-        Ok(mode_for(path))
+        Ok(mode_for_content(path, &resource.bytes))
     }
 }
 
@@ -2172,6 +2262,41 @@ pub(crate) fn mode_for_resource(
 mod tests {
     use super::*;
     use crate::test_fixtures::is_tui_test_suite;
+
+    #[test]
+    fn configuration_names_share_format_detection_and_only_fallback_to_conf() {
+        for name in [
+            "app.conf",
+            "app.CONF",
+            "app.ini",
+            "app.cfg",
+            "app.properties",
+            "app.desktop",
+            "app.service",
+            "app.socket",
+            "app.timer",
+            "app.target",
+            "app.mount",
+            "app.automount",
+            "app.network",
+            "app.netdev",
+            ".env",
+            ".editorconfig",
+            ".gitconfig",
+            ".gitmodules",
+            ".npmrc",
+            ".yarnrc",
+        ] {
+            let mode = mode_for(Path::new(name));
+            assert_eq!(mode, &CONF_MODE, "{name}");
+            assert_eq!(mode.highlight().syntax(), None);
+            assert_eq!(mode.highlight().fallback_syntax(), Some("Conf"));
+            assert!(mode.row_projection().configurable_wrap());
+        }
+        assert_eq!(mode_for(Path::new("unknown.document")), &FUNDAMENTAL_MODE);
+        assert_eq!(mode_for(Path::new("data.toml")), &TOML_MODE);
+        assert_eq!(mode_for(Path::new("data.yaml")), &YAML_MODE);
+    }
 
     #[test]
     fn directory_mode_has_entries_without_org_action_capabilities() {
@@ -2484,7 +2609,7 @@ mod tests {
         assert!(EMACS_LISP_MODE.highlight().full_pass());
         assert!(!PYTHON_MODE.highlight().full_pass());
         assert_eq!(JS_MODULE_MODE.highlight().syntax(), Some("TypeScript"));
-        assert_eq!(JS_MODE.highlight().syntax(), None);
+        assert_eq!(JS_MODE.highlight().syntax(), Some("js"));
         assert!(TSX_MODE.definition_rules().is_some());
         assert!(JSON_MODE.definition_rules().is_none());
         assert_eq!(file_globs(&RUST_MODE), ["*.rs"]);
@@ -2621,7 +2746,8 @@ mod tests {
         assert!(!commands().any(|mode| mode == &LOG_MODE));
     }
 
-    /// Only the loader knows file types. Outside `src/mode.rs` no
+    /// Only the loader knows file types. Outside `src/mode.rs` and its
+    /// `src/mode/detection.rs` rule registry, no
     /// production code reads a path's extension, names a file-type
     /// extension in a comparison, a match arm or a glob, names a particular
     /// mode, or compares mode names or labels; `ViewKind` stays gone. A
@@ -2640,6 +2766,7 @@ mod tests {
             // Test-only modules have no production code, and the loader is
             // the one place that may name file types.
             if *path == "src/mode.rs"
+                || *path == "src/mode/detection.rs"
                 || crate::test_fixtures::TEST_ONLY_SOURCES.contains(path)
                 || is_tui_test_suite(path, sources)
             {

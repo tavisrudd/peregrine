@@ -266,11 +266,38 @@ pub(crate) fn attach_origin(
     Ok(())
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(target_os = "linux")]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::fs::FileTimes;
     use std::os::unix::{ffi::OsStrExt, fs::symlink};
+
+    #[test]
+    fn content_detection_uses_loaded_bytes_and_preserves_explicit_mode() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[(
+            "script",
+            b"#!/usr/bin/env -S python3 -u\nprint(42)\n",
+        )]);
+        let path = fixture.path().join("script");
+        for preferred in [None, Some(&crate::mode::FUNDAMENTAL_MODE)] {
+            let path = path.clone();
+            let envelope =
+                crate::worker::WorkerJob::spawn("Detected mode fixture", move |permit| {
+                    load(&path, None, preferred, 80, Some(permit), |_, _, _, _| {
+                        panic!("ordinary snapshot must not reread for content detection")
+                    })
+                    .map_err(|error| error.to_string())
+                })
+                .wait_result()
+                .unwrap();
+            assert_eq!(
+                envelope.mode,
+                preferred.unwrap_or(&crate::mode::PYTHON_MODE)
+            );
+            assert!(envelope.resource.text().unwrap().contains("print(42)"));
+        }
+    }
 
     #[test]
     fn ordinary_snapshot_keeps_bytes_and_stamp_from_one_generation() {

@@ -1525,7 +1525,9 @@ the file info panel or a prompt. `[` (`previous-buffer`) and `]` (`next-buffer`)
 step through the buffers the window has shown, most recent first.
 
 `M-r` toggles between `fundamental-mode` and the standard mode chosen for
-the file, such as `org-mode` or `rust-mode`. Point and companion state are
+the accepted resource, such as `org-mode` or `rust-mode`. Restoration reuses
+its bytes and provider MIME metadata, including cookies and shebangs, without
+rereading the file. Point and companion state are
 retained across the round trip. Fundamental mode shows markup literally, including
 Org headline markers and the complete `[[target][label]]` link syntax; those
 literal links are not clickable. The modeline identifies the active mode.
@@ -2197,6 +2199,37 @@ horizontally as needed. A colored left gutter indicates text hidden to the left;
 a colored right ellipsis indicates text hidden to the right. Each window keeps
 its own horizontal offset, while all windows sharing a buffer use its wrap style.
 CLI output keeps its existing layout.
+
+Configuration files use `conf-mode`: `.conf`, `.ini`, `.cfg`, `.properties`,
+`.desktop`, systemd unit files (`.service`, `.socket`, `.timer`, `.target`,
+`.mount`, `.automount`, `.network`, `.netdev`), and `.env`, `.editorconfig`,
+`.gitconfig`, `.gitmodules`, `.npmrc` and `.yarnrc`. Existing filename rules
+choose specialized grammars, including INI, nginx, Git and environment files.
+Unrecognized configuration filenames use conservative generic configuration
+highlighting for comments and quoted values. Source buffers, previews and directory
+content excerpts share these rules; highlighting preserves the file's exact text.
+
+Automatic mode selection reads the already loaded text, with no extra file probe.
+Explicit mode choices and provider MIME types take precedence. For ordinary files,
+the order is a first-line `-*- mode: python -*-` cookie (second line after a
+shebang), a trailing `Local Variables:` block's `mode:` entry, a supported
+shebang, content magic, then filename rules. Cookies also accept `-*- python -*-`
+and registered names such as `core/python-mode`; local variables are data only,
+so `eval:` entries never execute. Unknown, malformed or conflicting declarations
+fall through to the next rule. Generated buffers keep their provider mode.
+
+Detection decodes at most 4 KiB at each end of the snapshot; it does not scan
+the middle to validate UTF-8 again. Local-variable
+blocks require matching comment prefixes/suffixes and an `End:` line. Shebangs
+recognize Python (including numbered interpreters), POSIX/Bash-family shells,
+Node and Nushell, directly or through `/usr/bin/env`, including `-S`, environment
+assignments and common env options. Magic recognizes `%YAML` directives; a leading
+`---` selects YAML only for otherwise ambiguous fundamental, text or config files,
+so Markdown front matter keeps Markdown mode. These rules are shared by startup,
+file opening and previews; changing a buffer's mode explicitly preserves that
+choice on reload. Named source modes select their own syntax grammar even
+when a cookie or shebang contradicts the filename.
+
 
 YAML (`.yaml` and `.yml`) uses `yaml-mode` and follows the selected source wrap style.
 Literal `|` scalars color clear shell or Python bodies in that language, retaining

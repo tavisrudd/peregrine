@@ -1,5 +1,5 @@
 #+title: Source view
-#+routes: src/tui/source_view* src/source_outline* src/resource.rs src/mode/yaml.rs
+#+routes: src/mode/detection.rs src/tui/source_view* src/source_outline* src/resource.rs src/mode/yaml.rs
 
 This document covers source views, their tree-sitter outlines and the buffer
 interpretation's shared highlight service. Read it before any change under
@@ -559,6 +559,48 @@ The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 
 
 Provider source modelines use the accepted resource name captured on construction;
 physical origins and immutable source byte coordinates remain distinct.
+
+* Automatic mode detection
+:PROPERTIES:
+:ID: org:01a14840-df31-75b9-a475-b5411dbb2966
+:ADDED: [2026-10-16 Fri 22:06]
+:END:
+
+The mode loader's =mode/detection.rs= decodes borrowed byte prefix and suffix
+slices of at most 4 KiB each, trimming partial UTF-8 boundaries without
+validating the middle again. Ordered data rules select a registered mode from
+first-line cookies, complete trailing local-variable blocks, supported
+interpreters and conservative YAML magic before filename fallback. Explicit mode
+choices, provider MIME metadata and generated buffer identities stay authoritative.
+No Lisp, interpreter or external command runs during detection. Unknown or
+conflicting declarations fall through deterministically. Headless and interactive
+startup resolve one immutable envelope on a worker before choosing the document
+or source preparation capability; source startup transfers the same envelope to
+its preparation worker. Preview and link opening share resource mode detection,
+and a discovered document mode follows existing document admission.
+
+Named source descriptors provide their explicit syntax token through the shared
+Highlight capability, so content-selected Python cannot inherit a misleading
+Rust filename grammar. The generic config descriptor retains its specialized
+filename lookup and conservative fallback grammar. An unavailable grammar,
+including Nushell in the shipped bat assets, falls back to plain text rather
+than a conflicting filename grammar.
+
+* Configuration highlighting
+:PROPERTIES:
+:ID: org:01a14840-df31-75b9-a475-b54051f50fb0
+:ADDED: [2026-10-16 Fri 22:06]
+:END:
+
+The mode loader registers =core/conf-mode= for common configuration extensions,
+unit files and dotfiles listed in the README. Its =Highlight::fallback_syntax=
+capability selects Bat's generic Conf grammar only after the shared source
+highlighter fails to identify a grammar from the filename or first line.
+Specialized INI, nginx, SSH, Git and environment mappings retain precedence;
+the extension =.conf= never forces all configuration files through INI.
+Ordinary source views and directory excerpts pass the same fallback capability
+to the shared syntax adapter. Existing Bat assets already contain the relevant
+grammars; configuration coverage introduces no parser dependency or drawing path.
 
 * Content excerpt syntax
 :PROPERTIES:

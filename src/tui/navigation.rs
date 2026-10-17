@@ -776,6 +776,10 @@ pub(super) enum Opened {
 }
 
 impl Opened {
+    pub(super) fn resolved(link: FileLink, envelope: crate::loading::Envelope) -> Self {
+        Self::Resolved(Box::new(ResolvedResource { link, envelope }))
+    }
+
     pub(super) fn source(view: SourceView) -> Self {
         let key = view.mark_key();
         Self::Source(Provider::provisional(key.into(), Box::new(view)))
@@ -1901,7 +1905,18 @@ impl Navigation {
 
     /// Toggle the current buffer between fundamental and its loader-selected mode.
     pub(super) fn toggle_fundamental_mode(&mut self, width: usize, height: usize) -> Visit {
-        let mode = crate::mode::toggled_mode(self.major_mode(), &self.current_path);
+        let resource = self.resource_snapshot().map(|(resource, _)| resource);
+        let mode = match crate::mode::toggled_mode_for_resource(
+            self.major_mode(),
+            &self.current_path,
+            resource.as_deref(),
+        ) {
+            Ok(mode) => mode,
+            Err(error) => {
+                self.echo(format!("Could not restore the buffer mode: {error}"));
+                return Visit::Shown;
+            }
+        };
         if self.major_mode() == mode {
             return Visit::Shown;
         }
@@ -5664,6 +5679,40 @@ mod tests {
         assert_eq!(nav.location().source_mark(), mark.source_mark());
         assert!(!nav.buffers.contains(&(files.a.clone(), None)));
         assert_eq!(nav.mode_views.buried.len(), 1);
+    }
+
+    #[test]
+    fn fundamental_toggle_restores_content_selected_source_and_document_modes() {
+        let files = Files::new("fundamental-detected-modes");
+        for (name, text, expected) in [
+            (
+                "misleading.rs",
+                "# -*- python -*-\ndef answer():\n    return True\n",
+                &crate::mode::PYTHON_MODE,
+            ),
+            (
+                "notes",
+                "# -*- org -*-\n* Detected\nbody\n",
+                &crate::mode::ORG_MODE,
+            ),
+        ] {
+            let path = files.root.join(name);
+            fs::write(&path, text).unwrap();
+            let mut nav = navigation_at(&files.a);
+            let next = if expected.document().is_some() {
+                Buffer::Document(Box::new(open_document(&path)))
+            } else {
+                Buffer::Source(Box::new(open_source(&path)))
+            };
+            nav.switch_buffer((path, None), next, Leave::FORWARD);
+            let resource = nav.resource_snapshot().unwrap().0;
+            for mode in [&crate::mode::FUNDAMENTAL_MODE, expected] {
+                let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+                finish_pending_visit(&mut nav, visit);
+                assert_eq!(nav.major_mode(), mode);
+                assert!(Arc::ptr_eq(&nav.resource_snapshot().unwrap().0, &resource));
+            }
+        }
     }
 
     #[test]

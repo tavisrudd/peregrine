@@ -132,6 +132,7 @@ pub(crate) fn print_source_pretty(
     bytes: &[u8],
     path: &std::path::Path,
     color: bool,
+    language: Option<&str>,
     syntax_theme: Option<&str>,
 ) -> io::Result<()> {
     let mut printer = bat::PrettyPrinter::new();
@@ -140,6 +141,9 @@ pub(crate) fn print_source_pretty(
         .line_numbers(false)
         .header(false)
         .colored_output(color);
+    if let Some(language) = language {
+        printer.language(language);
+    }
     if let Some(syntax_theme) = syntax_theme {
         printer.theme(syntax_theme);
     }

@@ -43,7 +43,13 @@ pub(crate) fn highlight_excerpt(
         let assets = Assets::load();
         let mode = crate::mode::mode_for(path);
         let mut highlighter = assets
-            .highlighter(text.as_bytes(), path, mode.highlight().syntax(), syntax)
+            .highlighter_with_fallback(
+                text.as_bytes(),
+                path,
+                mode.highlight().syntax(),
+                mode.highlight().fallback_syntax(),
+                syntax,
+            )
             .ok()?;
         highlighter
             .highlight_visible(0, &[0], false)
@@ -106,11 +112,23 @@ impl Assets {
     /// file name and extension, then the first line, then plain text. A
     /// `language` token overrides detection, as bat's `--language` does.
     /// Colours come from `syntax` (see [`Self::theme`]).
+    #[cfg(test)]
     pub(super) fn highlighter<'a>(
         &'a self,
         source: &'a [u8],
         path: &Path,
         language: Option<&str>,
+        syntax: Option<SyntaxTheme>,
+    ) -> Result<ChunkHighlighter<'a>, String> {
+        self.highlighter_with_fallback(source, path, language, None, syntax)
+    }
+
+    pub(super) fn highlighter_with_fallback<'a>(
+        &'a self,
+        source: &'a [u8],
+        path: &Path,
+        language: Option<&str>,
+        fallback: Option<&str>,
         syntax: Option<SyntaxTheme>,
     ) -> Result<ChunkHighlighter<'a>, String> {
         let syntax_set = &self.shared.syntax_set;
@@ -141,6 +159,7 @@ impl Assets {
                 Err(error) => return Err(error.to_string()),
             }
         }
+        .or_else(|| fallback.and_then(|token| syntax_set.find_syntax_by_token(token)))
         .unwrap_or_else(|| syntax_set.find_syntax_plain_text());
         Ok(ChunkHighlighter::new(
             source,
@@ -692,6 +711,135 @@ pub(super) fn highlight_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn named_mode_syntax_tokens_exist_in_the_shipped_assets() {
+        let assets = Assets::load();
+        for mode in crate::mode::commands() {
+            if let Some(token) = mode.highlight().syntax() {
+                assert!(
+                    assets
+                        .shared
+                        .syntax_set
+                        .find_syntax_by_token(token)
+                        .is_some(),
+                    "{} requests unavailable syntax {token}",
+                    mode.name
+                        .render(crate::command_name::NameDisplay::Qualified)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn content_selected_mode_owns_syntax_even_with_a_conflicting_filename() {
+        let source = b"# -*- python -*-\ndef answer():\n    return True\n";
+        let assets = Assets::load();
+        let reference = assets
+            .highlighter(source, Path::new("reference.py"), Some("Python"), None)
+            .unwrap()
+            .highlight(0, true, false)
+            .unwrap()
+            .unwrap()
+            .rows;
+        for path in [Path::new("script.rs"), Path::new("script")] {
+            let mode = crate::mode::mode_for_content(path, source);
+            assert_eq!(mode, &crate::mode::PYTHON_MODE);
+            let actual = assets
+                .highlighter(source, path, mode.highlight().syntax(), None)
+                .unwrap()
+                .highlight(0, true, false)
+                .unwrap()
+                .unwrap()
+                .rows;
+            assert_eq!(actual, reference);
+        }
+        let filename_only = assets
+            .highlighter(source, Path::new("script.rs"), None, None)
+            .unwrap()
+            .highlight(0, true, false)
+            .unwrap()
+            .unwrap()
+            .rows;
+        assert_ne!(
+            reference, filename_only,
+            "fixture distinguishes Python from filename-selected Rust"
+        );
+    }
+
+    #[test]
+    fn generic_config_fallback_colors_tokens_and_preserves_exact_preview_text() {
+        let source = b"# a comment\nname = \"quoted value\"\ncount = 42\n";
+        let path = Path::new("ordinary.conf");
+        let assets = Assets::load();
+        let mode = crate::mode::mode_for(path);
+        let mut highlighter = assets
+            .highlighter_with_fallback(
+                source,
+                path,
+                mode.highlight().syntax(),
+                mode.highlight().fallback_syntax(),
+                None,
+            )
+            .unwrap();
+        let chunk = highlighter.highlight(0, true, true).unwrap().unwrap();
+        let rows: Vec<_> = chunk
+            .rows
+            .iter()
+            .map(|row| ov_text::strip_ansi(row))
+            .collect();
+        assert_eq!(
+            rows,
+            ["# a comment", "name = \"quoted value\"", "count = 42"]
+        );
+        assert!(
+            chunk.typed.as_ref().unwrap().row(1).unwrap().runs.len() > 1,
+            "quoted values have a distinct token style"
+        );
+        let excerpt = highlight_excerpt(
+            "name = \"quoted value\"",
+            path,
+            None,
+            &crate::worker::WorkerPermit::for_test(),
+        )
+        .unwrap();
+        assert_eq!(ov_text::strip_ansi(&excerpt), "name = \"quoted value\"");
+        assert_eq!(excerpt, chunk.rows[1]);
+    }
+
+    #[test]
+    fn config_fallback_preserves_existing_specialized_grammars() {
+        let assets = Assets::load();
+        for (name, text) in [
+            ("example.ini", "[section]\nkey = value\n"),
+            ("example.properties", "key = value\n"),
+            ("example.service", "[Service]\nExecStart=/bin/true\n"),
+            ("nginx.conf", "server {\n    listen 80;\n}\n"),
+            (
+                "/etc/nginx/sites-enabled/test.conf",
+                "server { listen 80; }\n",
+            ),
+            (".gitconfig", "[core]\n    editor = emacs\n"),
+            (".env", "TOKEN=\"quoted value\"\n"),
+        ] {
+            let path = Path::new(name);
+            let expected = assets
+                .highlighter(text.as_bytes(), path, None, None)
+                .unwrap()
+                .highlight(0, true, false)
+                .unwrap()
+                .unwrap()
+                .rows;
+            let actual = assets
+                .highlighter_with_fallback(text.as_bytes(), path, None, Some("Conf"), None)
+                .unwrap()
+                .highlight(0, true, false)
+                .unwrap()
+                .unwrap()
+                .rows;
+            assert_eq!(actual, expected, "{name}");
+        }
+    }
     use bat::{Input, PrettyPrinter};
 
     #[test]

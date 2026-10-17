@@ -4,12 +4,11 @@
 use super::{
     announce_duplicate_id, announce_face_problems, async_open, buffer, config, disk_log,
     display_home_path, document_title, entry_view, external, faces, fatal_signal, file_monitor,
-    frame_state, frontend, initial_source_mark, key_input, large_file_section, mode_for,
-    navigation, panic_report, pick_invocation, prepare_initial_source, run_core, spawn_named,
-    stage_ends, terminal_region, which_key, window, zoom_source_section, App, Canvas, FileLink,
-    FrameTimer, InitialTarget, JumpTarget, Keymap, LinkPulse, MessageLog, Navigation, Overlay,
-    PageRamp, PositionNotice, ResolvedSource, ScreenSize, SourceView, UiOutput, ViewCommand,
-    WheelRamp, WorkerJob,
+    frame_state, frontend, initial_source_mark, key_input, large_file_section, navigation,
+    panic_report, pick_invocation, run_core, spawn_named, stage_ends, terminal_region, which_key,
+    window, zoom_source_section, App, Canvas, FileLink, FrameTimer, InitialTarget, JumpTarget,
+    Keymap, LinkPulse, MessageLog, Navigation, Overlay, PageRamp, PositionNotice, ResolvedSource,
+    ScreenSize, SourceView, UiOutput, ViewCommand, WheelRamp, WorkerJob,
 };
 use super::{
     presenter::{ScreenPresenter, TerminalGuard},
@@ -208,6 +207,7 @@ fn run_session(
 /// as printed `--zoom` output is ([`crate::headless::print_source_outline`]).
 pub(crate) fn run_source(
     path: &Path,
+    envelope: crate::loading::Envelope,
     target: Option<InitialTarget>,
     zoom: bool,
     extra_files: &[PathBuf],
@@ -246,8 +246,7 @@ pub(crate) fn run_source(
             source_location = Some((line, column));
         }
         Some(InitialTarget::Jump(JumpTarget::Heading(query))) => {
-            let bytes = crate::input_safety::read_text_bytes(path)?;
-            let symbols = crate::source_outline::parse(mode_for(path), &bytes);
+            let symbols = crate::source_outline::parse(envelope.mode, &envelope.resource.bytes);
             link.line =
                 crate::source_outline::resolve_target(&symbols, &format!("heading:{query}"))
                     .map_err(io::Error::other)?;
@@ -260,8 +259,9 @@ pub(crate) fn run_source(
         }
         None => {}
     }
-    let job = prepare_initial_source(
+    let job = async_open::prepare_initial_source_from_envelope(
         link,
+        envelope,
         zoom_target,
         source_location,
         width as usize,

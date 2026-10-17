@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C594
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: Emacs-like mode detection beyond file extensions, using shebangs, file-local variables and magic-mode-alist-style content rules.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
 :ID: org:01a14123-d4b9-74f1-8e3e-b3e55e1d3dd2
 :ADDED: [2026-10-15 Thu 12:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 17:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C594 — Detect ambiguous file modes from shebangs, local variables and magic rules
 #+date: 2026-10-15
@@ -38,10 +43,15 @@ inspect filename or content to select a major mode; downstream behavior keeps
 using mode capabilities. Preserve explicit user mode choices. Parse local mode
 declarations as data, without evaluating Lisp or executing interpreters.
 
-* TODO Detect ambiguous file modes from shebangs, local variables and magic rules
+* DONE Detect ambiguous file modes from shebangs, local variables and magic rules
 :PROPERTIES:
 :ID: org:01a14123-d4b9-74f1-8e3e-b3e25ef00580
 :ADDED: [2026-10-15 Thu 12:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 18:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Audit the current loader and establish documented precedence for filename
@@ -61,3 +71,78 @@ interpreter arguments, local mode declarations, malformed input and magic
 matches. Document the delivered rules and supported forms; verify actual
 highlighting and mode identity at desktop and phone widths, review before
 committing and run the appropriate release comparison.
+
+
+The centralized detector uses the accepted resource snapshot, with bounded 4 KiB
+prefix and suffix decoding and no additional I/O or whole-snapshot UTF-8
+validation pass. Precedence is explicit
+choice or provider MIME, generated identity, first-line cookie, trailing mode
+block, supported shebang, content magic and filename fallback. Mode declarations
+resolve registered names without evaluating their other variables. The supplied
+rules deliberately support a finite interpreter registry and conservative YAML
+magic rather than guessing arbitrary source languages.
+
+Startup now resolves one envelope on a worker before choosing the preparation
+capability. Source startup receives the same loaded resource, and automatic link
+opening returns detected document modes through existing document admission.
+Explicit source-mode opening remains authoritative. This moves source file
+reading before terminal entry; first-body startup measurements are required for
+that boundary change. The startup comparison and combined integration evidence are recorded below.
+
+The precedence follows [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Auto-Major-Mode.html][the Emacs automatic major-mode reference]], with
+bounded probes and a fixed non-executing rule registry as deliberate limits.
+
+Independent review found that selecting a mode alone did not control syntax:
+filename-based highlighting could still color a Python cookie as Rust. Named
+source descriptors now provide their grammar through the shared highlight
+capability, and a regression compares misleading and extensionless filenames
+against the explicit Python grammar. Config mode keeps its specialized filename
+grammars and generic fallback. Nushell has no grammar in the shipped assets and
+therefore remains plain text rather than inheriting a conflicting filename.
+
+Real terminal checks at desktop and phone widths confirm Python cookie precedence
+over a misleading Rust extension, extensionless cookies, env shebangs, trailing
+Rust mode blocks, YAML magic and extensionless Org document rendering. Explicit
+fundamental mode survives a reload. Opened screenshots show Python keyword colors
+and the Org outline rather than raw Org source. The phone modeline hides its
+mode label when the path consumes its width; resizing the same buffer confirms
+its mode without changing its resource. Headless decorated output also handles
+misleading and extensionless Python names and extensionless Org content.
+
+Targeted detector, accepted-snapshot, syntax parity and automatic opening
+regressions pass, including bounded allocation-free byte probes. Combined checks
+and startup comparison belong to the integration gate.
+
+A final adjacency review found that the second fundamental-mode toggle still
+used filename rules. Restoration now asks the centralized loader about the
+accepted resource bytes and MIME metadata. The source and document regression
+checks both toggles without replacing the raw resource. Valid MIME short-name
+lookup now borrows the ordered rules instead of building a temporary string
+list, preserving zero-allocation restoration for provider aliases.
+
+This restoration wiring follows retained candidate preparation and is outside
+the source-startup performance cohort; focused restoration and mode-loader guards pass; final combined checks
+must include it.
+
+A real terminal round trip at desktop and phone widths confirms that a Python
+cookie in a Rust-named file and an extensionless Org cookie restore their detected
+modes on the second fundamental toggle. The corresponding navigation regression
+preserves the accepted resource identity across both provider changes.
+
+
+The final combined workspace checks pass. Six rotating startup orders on the
+same committed Rust source measured a roughly one-millisecond first-terminal-
+frame cost against the control-null arm, with candidate frames around 9.5 ms at
+both widths. First-body medians stayed within variation: about 103 ms desktop
+and 107 ms phone. These local warm-filesystem observations do not remove the
+recorded slow-filesystem limitation of loading accepted bytes before terminal
+entry. Content selection reads bounded borrowed probes and performs no extra
+file read; explicit mode restoration reuses the accepted resource.
+
+Commit-readiness review found one adapter mismatch: the absent Nushell grammar
+fell back to plain text in source views, but Bat's CLI printer rejects an unknown
+explicit token. The mode descriptor now explicitly selects the shipped Plain
+Text grammar, preserving the same plain presentation across both adapters and
+ignoring misleading filename syntax. A registry-wide regression requires every
+explicit mode grammar token to exist in the shipped syntax assets. No new asset
+lookup or fallback is added to startup or input handling.

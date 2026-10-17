@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C593
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: add syntax highlighting for .conf files and other common config formats that org-view is missing.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
 :ID: org:01a14122-026f-707f-9bcb-6aa16ae6c4d8
 :ADDED: [2026-10-15 Thu 12:55]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 17:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C593 — Highlight .conf files and missing common config formats
 #+date: 2026-10-15
@@ -37,10 +42,15 @@ drawing, navigation and preview behavior must continue through shared mode
 capabilities. Validate desktop and phone presentation and record a release
 control/candidate comparison for changed source highlighting or projection.
 
-* TODO Highlight .conf files and missing common config formats
+* DONE Highlight .conf files and missing common config formats
 :PROPERTIES:
 :ID: org:01a14122-026f-707f-9bcb-6a9e2e72a781
 :ADDED: [2026-10-15 Thu 12:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 18:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Inventory config formats already supported and identify common missing cases.
@@ -54,3 +64,24 @@ Add representative fixtures and regressions for recognition and visible token
 styles, including previews and ordinary source buffers. Document the delivered
 format rules. Review before committing and stop after the requested config
 coverage and checks are complete.
+
+The registry audit found that Bat already highlights INI, properties, environment,
+systemd, Git, nginx, SSH, Nix and Terraform formats. Ordinary non-dot =.conf=
+filenames were the concrete highlighting gap. The implementation adds a generic
+configuration fallback while preserving Bat's specialized filename and first-line
+recognition. Common configuration files now select =core/conf-mode= through the
+mode loader; the existing source worker and excerpt adapter share its capability.
+No grammar dependency or custom rendering behavior is introduced.
+
+Regression coverage checks exact displayed text, distinct quoted-value styles,
+source/excerpt agreement and specialized grammar parity.
+
+
+The shared release scroll harness compared generic config highlighting with
+its previous plain-text behavior across six rotating control/candidate/null
+orders. Whole-harness instructions rose from about 463 million to 701 million,
+which is expected additional syntax work rather than an output-parity claim.
+Frame medians stayed at 17–18 microseconds; the cohort showed no eight-millisecond
+frame misses. Specialized-grammar and exact-text parity regressions pass.
+Desktop/phone terminal screenshots and combined workspace tests, formatting and
+strict Clippy checks pass.

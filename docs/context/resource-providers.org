@@ -29,8 +29,9 @@ It does not own buffer interpretation, window state or command execution.
   remain session policy at the existing runner site; resource worker ownership
   and response sequencing do not change.
 - =src/loading.rs= returns one resource envelope for CLI document loading,
-  navigation and preview consumers. It selects the major mode from explicit mode metadata or ordinary
-  file-type rules at this boundary. Ordinary disk snapshots are read from one
+  navigation and preview consumers. It selects the major mode from explicit mode metadata or the centralized
+  bounded content and filename rules at this boundary, using the accepted
+  snapshot without another file read. Ordinary disk snapshots are read from one
   opened descriptor and published only when descriptor-before, descriptor-after
   and current-path stamps agree; the stamp retains inode and change-time
   identity. Initial text loads apply the shared binary and UTF-8 policy during

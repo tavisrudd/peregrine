@@ -164,7 +164,7 @@ mod xref;
 mod zoxide;
 #[cfg(test)]
 use crate::target_selection::org_file_search_target;
-use async_open::{prepare_initial_source, spawn_named, OpenJob, WorkerJob, WorkerPermit};
+use async_open::{spawn_named, OpenJob, WorkerJob, WorkerPermit};
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
 use confirm::{Answer, ConfirmAction, Confirmation, Response as ConfirmResponse, Tick};

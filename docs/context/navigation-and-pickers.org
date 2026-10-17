@@ -425,8 +425,9 @@ window owners.
   Each lookup borrows the filename and extension once for the ordered rules;
   commit-path recognition reuses that filename. No path cache or allocation is
   introduced, and virtual-path and filename rules keep their precedence.
-  =toggled_mode= selects fundamental mode or the file’s standard mode for the
-  shared toggle command.
+  =toggled_mode_for_resource= selects fundamental mode or the accepted
+  resource’s standard mode for the shared toggle command. Restoration delegates
+  to bounded content detection and provider MIME metadata without rereading.
   =OutlinePresentation= supplies the buffer outline's preamble label (Front Matter
   by default), inherited or overridden by derived modes.
   =RowProjection= supplies literal-line wrapping and whether the buffer may

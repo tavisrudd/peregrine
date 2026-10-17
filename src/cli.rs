@@ -879,7 +879,34 @@ pub(crate) fn run() {
         }
     }
     let file = resolved.path;
-    let mode = mode::mode_for(&file);
+    let load_path = file.clone();
+    let preferred = crate::paths::is_stdin_buffer(&file).then(|| mode::mode_for(&file));
+    let envelope = crate::worker::WorkerJob::spawn("Initial resource", move |permit| {
+        crate::loading::load(
+            &load_path,
+            None,
+            preferred,
+            width,
+            Some(permit),
+            |path, _, loaded_mode, width| {
+                if let Some(loaded) = loaded_mode.load_special(path, width) {
+                    loaded
+                } else {
+                    input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
+                        plain,
+                        styled: None,
+                    })
+                }
+            },
+        )
+        .map_err(|error| error.to_string())
+    })
+    .wait_result()
+    .unwrap_or_else(|error| {
+        eprintln!("{}: {error}", display_home_path(&file));
+        process::exit(1);
+    });
+    let mode = envelope.mode;
     // The document viewer shows the warning itself, where stderr would stay
     // hidden under it; every other path prints it.
     let mut duplicate = resolved.duplicate;
@@ -890,40 +917,19 @@ pub(crate) fn run() {
     }
     if mode.document().is_none() {
         if interactive {
-            if let Err(error) =
-                tui::run_source(&file, initial_target, args.zoom, &args.files[1..], args.fps)
-            {
+            if let Err(error) = tui::run_source(
+                &file,
+                envelope,
+                initial_target,
+                args.zoom,
+                &args.files[1..],
+                args.fps,
+            ) {
                 eprintln!("org-view: {error}");
                 process::exit(1);
             }
             return;
         }
-        let load_path = file.clone();
-        let envelope = crate::worker::WorkerJob::spawn("Initial source", move |permit| {
-            crate::loading::load(
-                &load_path,
-                None,
-                Some(mode),
-                120,
-                Some(permit),
-                |path, _, loaded_mode, width| {
-                    if let Some(loaded) = loaded_mode.load_special(path, width) {
-                        loaded
-                    } else {
-                        input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
-                            plain,
-                            styled: None,
-                        })
-                    }
-                },
-            )
-            .map_err(|error| error.to_string())
-        })
-        .wait_result()
-        .unwrap_or_else(|error| {
-            eprintln!("{}: {error}", display_home_path(&file));
-            process::exit(1);
-        });
         let resource = envelope.resource;
         let file = envelope.path;
         let runtime = envelope.mode.create_runtime(&file);
@@ -943,6 +949,7 @@ pub(crate) fn run() {
                 text,
                 &file,
                 style.color,
+                envelope.mode.highlight().syntax(),
                 tui::faces::settings()
                     .syntax_theme
                     .map(|theme| theme.name()),
@@ -1003,7 +1010,6 @@ pub(crate) fn run() {
     } else {
         document::Escapes::Dropped
     };
-    let load_path = file.clone();
     let prepare_structure = interactive || args.tree;
     let source_coordinates = match &initial_target {
         Some(crate::navigation_target::InitialTarget::Source { line, column }) => {
@@ -1012,20 +1018,6 @@ pub(crate) fn run() {
         _ => None,
     };
     let prepared = crate::worker::WorkerJob::spawn("Initial document", move |permit| {
-        let envelope = crate::loading::load(
-            &load_path,
-            None,
-            Some(mode),
-            width,
-            Some(permit),
-            |path, _, _, _| {
-                input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
-                    plain,
-                    styled: None,
-                })
-            },
-        )
-        .map_err(|error| error.to_string())?;
         let prepared = document::OutlineDocument::prepare_resource_with_structure(
             envelope.mode,
             envelope.resource,

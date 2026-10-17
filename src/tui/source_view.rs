@@ -33,7 +33,9 @@ use super::{
     first_visible_match, search_line_in_bytes, CurrentLine, CurrentLineHighlight,
     CurrentLineOptions, FileLink, FileMark, LineContext, LinkHit, Orderless, SEARCH_PROMPT_STYLE,
 };
-use crate::mode::{mode_for, MajorMode};
+#[cfg(test)]
+use crate::mode::mode_for;
+use crate::mode::MajorMode;
 use crate::source_outline::{self, Symbol};
 use crossterm::event::KeyEvent;
 use crossterm::event::{
@@ -903,7 +905,13 @@ fn highlight_worker_notifying(
         .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
     let mut highlighter = match &assets {
         Ok(assets) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            assets.highlighter(&source, &path, highlight.syntax(), syntax_theme)
+            assets.highlighter_with_fallback(
+                &source,
+                &path,
+                highlight.syntax(),
+                highlight.fallback_syntax(),
+                syntax_theme,
+            )
         }))
         .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned())),
         Err(error) => Err(error.clone()),
@@ -1744,7 +1752,26 @@ impl SourceView {
 
     /// Open `link` in the major mode the loader picks for it.
     pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
-        Self::open_in_mode(link, mode_for(&link.path), width, height)
+        let envelope = super::load_resource_envelope(link, None, width)?;
+        Self::from_envelope(link, envelope, width, height)
+    }
+
+    pub(super) fn from_envelope(
+        link: &FileLink,
+        envelope: crate::loading::Envelope,
+        width: usize,
+        height: usize,
+    ) -> io::Result<Self> {
+        Self::from_loaded_resource(
+            link,
+            envelope.mode,
+            width,
+            height,
+            None,
+            envelope.resource,
+            envelope.styled.map(Arc::new),
+            None,
+        )
     }
 
     /// Open `link` as a buffer in `major_mode`.

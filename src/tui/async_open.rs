@@ -70,8 +70,13 @@ impl OpenJob {
             display_home_path(&link.path),
             "Source preview",
             move |permit| {
-                let mut view =
-                    SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
+                let envelope = super::load_resource_envelope(&link, None, width)
+                    .map_err(|error| error.to_string())?;
+                if envelope.mode.document().is_some() {
+                    return Ok(Opened::resolved(link, envelope));
+                }
+                let mut view = SourceView::from_envelope(&link, envelope, width, height)
+                    .map_err(|error| error.to_string())?;
                 view.wait_for_first_viewport(permit)?;
                 Ok(Opened::source(view))
             },
@@ -170,6 +175,7 @@ pub(super) fn resume_buried_source(
 }
 
 /// Open the startup source view, narrowed to the `zoom` target if given.
+#[cfg(test)]
 pub(super) fn prepare_initial_source(
     link: FileLink,
     zoom: Option<crate::navigation_target::JumpTarget>,
@@ -177,8 +183,34 @@ pub(super) fn prepare_initial_source(
     width: usize,
     height: usize,
 ) -> WorkerJob<SourceView> {
+    prepare_initial_source_with_input(link, None, zoom, source_location, width, height)
+}
+
+pub(super) fn prepare_initial_source_from_envelope(
+    link: FileLink,
+    envelope: crate::loading::Envelope,
+    zoom: Option<crate::navigation_target::JumpTarget>,
+    source_location: Option<(usize, usize)>,
+    width: usize,
+    height: usize,
+) -> WorkerJob<SourceView> {
+    prepare_initial_source_with_input(link, Some(envelope), zoom, source_location, width, height)
+}
+
+fn prepare_initial_source_with_input(
+    link: FileLink,
+    envelope: Option<crate::loading::Envelope>,
+    zoom: Option<crate::navigation_target::JumpTarget>,
+    source_location: Option<(usize, usize)>,
+    width: usize,
+    height: usize,
+) -> WorkerJob<SourceView> {
     WorkerJob::spawn("Source open", move |permit| {
-        let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
+        let mut view = match envelope {
+            Some(envelope) => SourceView::from_envelope(&link, envelope, width, height),
+            None => SourceView::open(&link, width, height),
+        }
+        .map_err(|error| error.to_string())?;
         if let Some(target) = &zoom {
             view.zoom_to_target(target, permit)?;
         }
@@ -297,6 +329,34 @@ mod tests {
             assert!(Instant::now() < deadline, "open worker stopped responding");
             thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    #[test]
+    fn automatic_source_open_detects_shebang_and_routes_document_cookie() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("script", b"#!/usr/bin/env python3\nprint(42)\n"),
+            ("notes", b"# -*- org -*-\n* Heading\n"),
+        ]);
+        let link = |name: &str| FileLink {
+            path: fixture.path().join(name),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let source = OpenJob::start(link("script"), 80, 24)
+            .inner
+            .wait_result()
+            .unwrap()
+            .into_source();
+        assert!(source.first_viewport_has_syntax_color());
+        assert!(matches!(
+            OpenJob::start(link("notes"), 80, 24)
+                .inner
+                .wait_result()
+                .unwrap(),
+            Opened::Resolved(_)
+        ));
     }
 
     #[test]
