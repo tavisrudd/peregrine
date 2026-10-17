@@ -1197,8 +1197,9 @@ mod tests {
                     "ov peek TARGET [FILE] [OPTIONS]",
                     "ov pick [DIR] [OPTIONS]",
                     "ov fix-org-links [OPTIONS] [PATH...]",
-                    "Use ov peek --help, ov pick --help or ov fix-org-links --help",
-                    "Use ./peek, ./pick or ./fix-org-links",
+                    "ov tmux-pick [OPTIONS]",
+                    "Use ov peek --help, ov pick --help, ov tmux-pick --help or ov fix-org-links --help",
+                    "Use ./peek, ./pick, ./tmux-pick or ./fix-org-links",
                 ] {
                     assert!(
                         help.contains(command),
