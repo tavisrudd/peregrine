@@ -1280,9 +1280,18 @@ pub(super) struct AuxiliaryAllocation {
 }
 impl AuxiliaryAllocation {
     pub(super) fn inset(surface: Rect) -> Self {
+        Self::boxed(surface, true, true)
+    }
+    /// Shared box chrome: hosts choose modeline and an outside bottom gap.
+    pub(super) fn boxed(surface: Rect, modeline: bool, bottom_gap: bool) -> Self {
+        let mut inset = InsetWindow::new(surface);
+        if !bottom_gap {
+            inset.border.height = surface.height;
+            inset.fit.height = surface.height.saturating_sub(1);
+        }
         Self {
-            inset: InsetWindow::new(surface),
-            modeline: true,
+            inset,
+            modeline,
             border: AuxiliaryBorder::Box,
         }
     }
@@ -1307,19 +1316,7 @@ impl AuxiliaryAllocation {
             if modeline {
                 return Self::inset(surface);
             }
-            return Self {
-                inset: InsetWindow {
-                    border: surface,
-                    fit: Rect {
-                        x: surface.x.saturating_add(1),
-                        y: surface.y.saturating_add(1),
-                        width: surface.width.saturating_sub(2),
-                        height: surface.height.saturating_sub(1),
-                    },
-                },
-                modeline: false,
-                border: AuxiliaryBorder::Box,
-            };
+            return Self::boxed(surface, false, false);
         }
         Self {
             inset: InsetWindow {

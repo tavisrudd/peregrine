@@ -174,6 +174,11 @@ cursor movement and details publish together; independent overlays can paint
 while that worker remains pending. The shared responsive phone-width heuristic
 selects desktop behavior from frame width, independently of pane or split width.
 
+Lower inspection boxes use the shared auxiliary chrome policy without a modeline
+or outside bottom gap. Responsive allocation gives four rows back to the host
+compared with a half-height pane, preserving a four-row minimum on short screens.
+Paint, provider fitting and accepted pointer staging use the same allocation.
+
 Inspection producers supply foreground or background emphasis as neutral data
 on the worker. The UI resolves that policy to a named face and retains it beside
 the opaque action ID in the shared selection arena. Distribution
@@ -1797,7 +1802,7 @@ rewrap loses the selected visual-row link. Cached preview relayout and
 styling use the existing whole-frame hold;
 window polling advances readiness before a held frame is tested.
 
-Wide link previews use the shared =InsetWindow= geometry and =draw_box_border=
+Spacious right-hand link previews use the shared =InsetWindow= geometry and =draw_box_border=
 painter, also used by confirmation windows. The =preview-border= face is fainter
 than =vertical-border=. The box wraps above the provider content and directly
 below its modeline, with one blank row outside the bottom. The ordinary provider

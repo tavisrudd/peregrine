@@ -1856,8 +1856,10 @@ Selected histogram bars use a yellow foreground; other bars remain grey.
 Timeline selections retain their event colors with a background highlight.
 Selectable detail rows use the link face and shared hover highlight; chart
 glyphs retain their event colors.
-The pane uses the existing preview modeline and wheel scrolling at desktop and
-phone widths. Click elsewhere in the main body, press `C-g`, or run
+The pane uses the shared preview controls and wheel scrolling at desktop and
+phone widths, with no internal modeline or blank gap below its border. Its height
+is four rows less than half the contents area, with a four-row minimum. Click
+elsewhere in the main body, press `C-g`, or run
 `M-x close-preview` to close it. Another chart action replaces its contents;
 clicks inside the lower pane use its ordinary controls. Moving across blank gaps
 keeps the last details visible. Closing the pane leaves it closed until point

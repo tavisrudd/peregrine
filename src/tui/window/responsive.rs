@@ -220,7 +220,9 @@ impl ResponsivePolicy {
         let body = layout.rects.body;
         if layout.link_preview_space == LinkPreviewSpace::Below {
             if !panel_active && body.width >= 20 && body.height >= 8 {
-                let height = body.height / 2;
+                // Keep a usable box on short terminals; larger inspections
+                // give four rows back to the host compared with half-height.
+                let height = (body.height / 2).saturating_sub(4).max(4);
                 layout.rects.body.height = body.height - height;
                 layout.link_preview = Some(Rect {
                     y: body.y + body.height - height,
@@ -393,7 +395,7 @@ mod tests {
     }
 
     #[test]
-    fn below_preview_uses_half_body_and_preserves_origin_chrome() {
+    fn below_preview_compacts_half_body_and_preserves_origin_chrome() {
         for width in [54, 100, 200] {
             let normal = link_layout(width, 30, LinkPreviewSpace::Disabled, false, false);
             let below = link_layout(width, 30, LinkPreviewSpace::Below, false, false);
@@ -407,7 +409,10 @@ mod tests {
                 preview.height + below.rects.body.height,
                 normal.rects.body.height
             );
-            assert!(preview.height >= normal.rects.body.height / 2);
+            assert_eq!(
+                preview.height,
+                (normal.rects.body.height / 2).saturating_sub(4).max(4)
+            );
         }
         assert!(link_layout(54, 30, LinkPreviewSpace::Below, true, false)
             .link_preview

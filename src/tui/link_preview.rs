@@ -196,7 +196,7 @@ impl Companion {
     }
     fn allocation(rect: Rect, above: bool, below: bool) -> super::window::AuxiliaryAllocation {
         if below {
-            return super::window::AuxiliaryAllocation::inset(rect);
+            return super::window::AuxiliaryAllocation::boxed(rect, false, false);
         }
         if above {
             super::window::AuxiliaryAllocation::content_only(rect, true)
@@ -693,6 +693,46 @@ mod tests {
         assert_eq!(identities[1], identities[2]);
         assert_eq!(identities[1], identities[3]);
         assert_eq!(companion.requests.len(), 2);
+    }
+
+    #[test]
+    fn below_inspection_reclaims_modeline_and_outside_gap_without_allocations() {
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [20, 54, 100] {
+                for height in [8, 12, 30, 80] {
+                    let owner = FrameLayout::single(
+                        super::super::ScreenSize { width, height },
+                        super::super::window::PanelRequest::default(),
+                        0,
+                    );
+                    let rect = Rect {
+                        x: 3,
+                        y: 4,
+                        width,
+                        height: height / 2,
+                    };
+                    let allocation = Companion::allocation(rect, false, true);
+                    let layout = allocation.layout(owner);
+                    assert_eq!(layout.rects.modeline.height, 0);
+                    assert_eq!(layout.rects.header.height, 0);
+                    assert_eq!(
+                        layout.rects.body.y + layout.rects.body.height,
+                        rect.y + rect.height - 1
+                    );
+                    assert!(allocation.contains_body(
+                        owner,
+                        layout.rects.body.y,
+                        layout.rects.body.x
+                    ));
+                    assert!(!allocation.contains_body(
+                        owner,
+                        rect.y + rect.height - 1,
+                        layout.rects.body.x
+                    ));
+                }
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     #[test]
