@@ -751,6 +751,9 @@ the assignment following that word may correctly remain clipped.
 
 These observations complement the shared cursor engine's source/presenter tests
 for repeated word and character panning, transitions between long and short
-lines, reverse movement, stale projection authority and final EOF. Private tmux
+lines, reverse movement, stale projection authority and final EOF. The observer
+also clicks the leading continuation padding, left marker and first text cell,
+requiring the cursor to land on the same first source character in each case.
+The left continuation and right wrap marks have separate face checks. Private tmux
 screenshots check continuation indentation and the appearance of both overflow
 indicators. Both wrapping and truncation must be viewed at both widths.

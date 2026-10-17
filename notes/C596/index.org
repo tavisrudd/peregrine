@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C596
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User report: clicking before the left-hand line-wrap sigil should put the cursor on the character immediately after the sigil. Screenshot: /home/tavis/screenshots/2026-10-15-12-59-22.grover.reg.png
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
 :ID: org:01a14126-9c16-75e8-ad66-dc51793f70b3
 :ADDED: [2026-10-15 Thu 13:00]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 17:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C596 — Place clicks before a wrap sigil on the following text character
 #+date: 2026-10-15
@@ -38,10 +43,15 @@ if documented behavior changes, and affected drawing/source/position context
 documents. Use producer-proved source correspondence and the generic cursor
 engine. Verify real-terminal behavior at desktop and phone widths.
 
-* TODO Place clicks before a wrap sigil on the following text character
+* DONE Place clicks before a wrap sigil on the following text character
 :PROPERTIES:
 :ID: org:01a14126-9c16-75e8-ad66-dc4edc870469
 :ADDED: [2026-10-15 Thu 13:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 18:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Map a click before the left-hand wrap sigil to the first source character
@@ -56,3 +66,26 @@ do not add a view-specific cursor workaround or guess source offsets from
 rendered labels. Add meaningful regressions and check actual click placement
 and screenshots in a private terminal. Review before committing and run the
 required checks and release comparison for changed input or drawing paths.
+
+The shared presented-cell hit test now resolves clicks before the first proved
+text cell to that cell, symmetrically with existing end-of-row placement. The
+continuation marker and padding gain no source authority. Accepted and explicitly
+validated reconstructed frames use one implementation; stale witnesses, failed
+presentations and interior gaps remain rejected.
+
+Regressions cover continuation padding, the sigil and the first text cell at
+100, 54 and 12 columns with indentation, tabs and wide Unicode. They retain the
+producer's exact source byte and affinity and assert allocation-free pointer
+lookup. The combined candidate passes the source-wrap observer at 100 and
+54 columns, including clicks before and on the marker, wrapped and truncated
+row boundaries, Org and Markdown, and mixed split windows. Private terminal
+checks at both widths confirm every leading-padding and marker click places
+the real cursor on the first displayed source character. Screenshots show the
+subdued left marker independently from the blue right marker. Full integration
+checks and the input/drawing comparison remain pending for the combined batch.
+
+
+Combined workspace, formatting and strict Clippy checks pass. The shared source
+scroll comparison retains its warm output sizes and has no eight-millisecond
+warm-frame misses. Leading-padding hit testing is allocation-free; real terminal
+clicks and screenshots at both widths verify the intended landing cell.

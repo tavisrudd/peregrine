@@ -362,8 +362,16 @@ fn wrapped_source_row_boundaries_stay_on_the_displayed_continuation() {
         buffer_store::{BufferStore, Provisional},
         FileLink, SourceView,
     };
-    for width in [100, 54] {
-        let text = format!("    {}\n", "word ".repeat(80));
+    for (width, indent, body) in [100, 54, 12].into_iter().flat_map(|width| {
+        [
+            ("    ", "word "),
+            ("\t", ".absdata_"),
+            ("    ", "界\t.word "),
+        ]
+        .into_iter()
+        .map(move |(indent, body)| (width, indent, body))
+    }) {
+        let text = format!("{indent}{}\n", body.repeat(80));
         let path = Path::new("wrapped-edge.rs");
         let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
         let link = FileLink {
@@ -403,7 +411,7 @@ fn wrapped_source_row_boundaries_stay_on_the_displayed_continuation() {
         ScreenPresenter::default()
             .present(&mut io::sink(), &mut canvas)
             .unwrap();
-        let first = at(&canvas, &witness, 4);
+        let first = at(&canvas, &witness, indent.len());
         let second = step(&canvas, &witness, first, CursorCommand::NextRow);
         let end = step_in_window(&mut view, &canvas, &witness, second, CursorCommand::RowEnd);
         let start = step_in_window(&mut view, &canvas, &witness, end, CursorCommand::RowStart);
@@ -411,6 +419,35 @@ fn wrapped_source_row_boundaries_stay_on_the_displayed_continuation() {
         assert_eq!(start.target.row, second.target.row);
         assert!(start.target.hit.byte > first.target.hit.byte);
         assert!(end.target.hit.byte < text.trim_end().len());
+        assert!(
+            start.target.column > witness.body.x,
+            "continuation has synthetic leading padding"
+        );
+        assert!(text.is_char_boundary(start.target.hit.byte));
+        assert_eq!(start.target.hit.affinity, Affinity::Before);
+        // Padding, the continuation marker, and the first real character all
+        // land at the same proved text cell, including tabs and wide glyphs.
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for column in witness.body.x..=start.target.column {
+                let clicked = canvas
+                    .positions
+                    .pointer_cell(&witness, start.target.row, column)
+                    .unwrap();
+                assert_eq!(clicked, start.target);
+            }
+        });
+        assert_eq!(allocations, 0);
+        super::cursor_dispatch::install_stop(
+            &mut view,
+            VisualPoint {
+                witness: witness.clone(),
+                target: start.target,
+                goal_column: None,
+            },
+            true,
+        );
+        assert_eq!(view.underlying_point(), Some(start.target.hit));
+        assert_eq!(view.visual_point().unwrap().target, start.target);
     }
 }
 

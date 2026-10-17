@@ -47,6 +47,26 @@ def gutter_present(view: Viewer) -> bool:
                for row in range(1, view.height - 2))
 
 
+def wrapped_padding_clicks(view: Viewer) -> None:
+    view.wait_for(lambda _text: bool(cue_cells(view, "↪")), "continuation click target")
+    row, sigil = cue_cells(view, "↪")[0]
+    target_column = sigil + 1
+    target_character = view.screen.buffer[row][target_column].data
+    assert target_character.strip(), ("first continuation character", view.text())
+    for column in sorted({0, max(0, sigil - 1), sigil, target_column}):
+        advance(view, b"gs", "restore point before continuation click")
+        view.wait_for(lambda _text: not view.screen.cursor.hidden and view.screen.cursor.y < row,
+                      "point before continuation")
+        at = f"{column + 1};{row + 1}".encode()
+        view.send(b"\x1b[<0;" + at + b"M" + b"\x1b[<0;" + at + b"m")
+        view.wait_for(lambda _text: not view.screen.cursor.hidden
+                      and view.screen.cursor.y == row
+                      and view.screen.cursor.x == target_column,
+                      f"continuation padding click at column {column} lands on text")
+        assert view.screen.buffer[row][target_column].data == target_character, view.text()
+    advance(view, b"gs", "restore point after continuation clicks")
+
+
 def wrapped_row_edges(view: Viewer, context: str) -> None:
     view.wait_for(lambda _text: not view.screen.cursor.hidden, context + " visible point")
     row = view.screen.cursor.y
@@ -82,6 +102,7 @@ def check(binary: Path, width: int, root: Path) -> None:
         for cue, color in [("↩", CUE), ("↪", CONTINUATION_CUE)]:
             assert all(view.screen.buffer[row][column].fg == color
                        for row, column in cue_cells(view, cue)), view.text()
+        wrapped_padding_clicks(view)
         advance(view, b"\x1b[B", "wrapped source continuation")
         wrapped_row_edges(view, "wrapped source")
         advance(view, b"gs", "restore source beginning")

@@ -263,6 +263,7 @@ impl PresentedCells {
     pub fn edge_cell(&self, witness: &Witness, forward: bool) -> Option<CellTarget> {
         self.keyboard().edge_cell(witness, forward)
     }
+    #[cfg(test)]
     pub fn row_edge(&self, witness: &Witness, row: usize, end: bool) -> Option<CellTarget> {
         self.keyboard().row_edge(witness, row, end)
     }
@@ -292,18 +293,14 @@ impl PresentedCells {
         self.keyboard().cell_for_hit(witness, hit)
     }
     /// Exact point authority for a clicked, successfully presented cell.
+    #[cfg(test)]
     pub fn cell_at(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
         self.keyboard().motion_cell(witness, row, column)
     }
-    /// A click beyond the row's text shares its displayed end with C-e.
+    /// Padding outside a row's proved text shares its displayed edge with
+    /// C-a/C-e. The target is the real text cell, never synthetic chrome.
     pub fn pointer_cell(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
-        if column < witness.body.x || column >= witness.body.x.saturating_add(witness.body.width) {
-            return None;
-        }
-        self.cell_at(witness, row, column).or_else(|| {
-            self.row_edge(witness, row, true)
-                .filter(|end| column > end.column)
-        })
+        self.keyboard().pointer_cell(witness, row, column)
     }
     /// On-demand reconstruction only: the caller separately proves that this
     /// projection is identical to the last successful terminal presentation.
@@ -314,20 +311,11 @@ impl PresentedCells {
         row: usize,
         column: usize,
     ) -> Option<CellTarget> {
-        if column < witness.body.x || column >= witness.body.x.saturating_add(witness.body.width) {
-            return None;
+        KeyboardCells {
+            image: &self.pending,
+            known: true,
         }
-        KeyboardCells::image_cell(&self.pending, witness, row, column).or_else(|| {
-            (witness.body.x
-                ..witness
-                    .body
-                    .x
-                    .saturating_add(witness.body.width)
-                    .min(self.pending.width))
-                .rev()
-                .find_map(|at| KeyboardCells::image_cell(&self.pending, witness, row, at))
-                .filter(|end| column > end.column)
-        })
+        .pointer_cell(witness, row, column)
     }
     pub fn completed(&mut self) {
         std::mem::swap(&mut self.pending, &mut self.accepted);
@@ -398,6 +386,20 @@ impl KeyboardCells<'_> {
             column,
             row,
         })
+    }
+    fn pointer_cell(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
+        if column < witness.body.x || column >= witness.body.x.saturating_add(witness.body.width) {
+            return None;
+        }
+        self.motion_cell(witness, row, column)
+            .or_else(|| {
+                self.row_edge(witness, row, false)
+                    .filter(|start| column < start.column)
+            })
+            .or_else(|| {
+                self.row_edge(witness, row, true)
+                    .filter(|end| column > end.column)
+            })
     }
     /// The first or last proved point in the presented body.
     pub fn edge_cell(&self, witness: &Witness, forward: bool) -> Option<CellTarget> {
@@ -624,6 +626,43 @@ mod tests {
         assert!(cells.staged_keyboard().current(&witness));
         cells.completed();
         assert_eq!(cells.pointer_cell(&witness, y, x).unwrap().hit.byte, 3);
+    }
+
+    #[test]
+    fn leading_pointer_padding_uses_first_proved_cell_without_bridging_interior_gaps() {
+        let nav = navigation("* H\nbody\n");
+        let witness = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let (x, y) = (witness.body.x, witness.body.y);
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        let owner = cells.owner(&witness);
+        cells.glyph(owner, y, x + 4..x + 6, 10, 13, true);
+        cells.glyph(owner, y, x + 8..x + 9, 14, 15, true);
+        let expected = cells.projected_pointer_cell(&witness, y, x + 4).unwrap();
+        assert!(cells.pointer_cell(&witness, y, x).is_none());
+        for column in x..x + 5 {
+            assert_eq!(
+                cells.projected_pointer_cell(&witness, y, column),
+                Some(expected)
+            );
+        }
+        assert!(cells.projected_pointer_cell(&witness, y, x + 6).is_none());
+        cells.completed();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for column in x..x + 5 {
+                assert_eq!(cells.pointer_cell(&witness, y, column), Some(expected));
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert!(cells.pointer_cell(&witness, y, x + 6).is_none());
+        assert!(cells.pointer_cell(&witness, y + 1, x).is_none());
+        let mut stale = witness.clone();
+        stale.layout += 1;
+        assert!(cells.pointer_cell(&stale, y, x).is_none());
+        cells.failed();
+        assert!(cells.pointer_cell(&witness, y, x).is_none());
     }
 
     #[test]
