@@ -1650,7 +1650,6 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
     label: "Interaction statistics",
     parent: Some(&ORG_MODE),
     keys: &[
-        ("C-l", Command::RefreshInteractionStats),
         ("d", Command::DumpInteractionStats),
         ("RET", Command::InspectAction),
         ("ESC", Command::KillBuffer),

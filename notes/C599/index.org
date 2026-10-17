@@ -414,3 +414,23 @@ This reporting-only retention follow-up follows the retained performance
 candidate. Focused regressions cover root identity, nested attribute exclusion,
 slot reuse without allocation and task display after raw trace eviction; final
 checks must include the follow-up.
+
+* Global recenter binding
+:PROPERTIES:
+:ID: org:01a14879-634f-762a-b18d-1a1186946a78
+:ADDED: [2026-10-16 Fri 23:07]
+:END:
+
+The statistics buffer inherits the global =C-l= recenter command. Its snapshot
+remains frozen during recentering; =g i= selects and refreshes the existing
+statistics window. The named refresh/recenter command remains available through
+=M-x= without a mode-local key binding. Resolver coverage checks both the inherited
+command and the global snapshot sequence; this binding-only change introduces no
+new input work, allocations or rendering path.
+
+Workspace tests, Clippy and formatting pass. Private terminal checks at desktop
+and phone widths confirm that recentering preserves the snapshot and =g i=
+refreshes it in the existing window; both screenshots were inspected. The first
+workspace run exposed an existing editor-cancellation test race: file existence
+can precede the PID write, producing an empty parse. The unchanged test passed
+in the complete retry; its polling predicate remains test-harness debt.

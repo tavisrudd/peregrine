@@ -687,7 +687,7 @@ mod tests {
         let help = help_for(crate::mode::INTERACTION_STATS_PATH);
         assert!(help.contains("core/interaction-stats"));
         assert!(help.contains("core/interaction-stats-dump"));
-        assert!(help.contains("C-l refreshes the frozen snapshot"));
+        assert!(help.contains("refresh its frozen snapshot"));
         assert!(help.contains("Select an existing statistics window"));
         assert!(help.contains("core/interaction-stats-refresh-or-recenter"));
         assert!(help.contains("core/interaction-stats-mode"));

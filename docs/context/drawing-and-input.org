@@ -103,11 +103,11 @@ polling and emit no FpsWait span; automatic phone frames use 60 FPS. No
 backpressure heuristic is installed. Cycling selects an explicit 30 FPS.
 
 The named statistics command opens an ordinary generated Org buffer from a
-background-prepared frozen projection. Its =C-l= refresh/recenter and =d= dump bindings
-belong to =core/interaction-stats-mode=. The global =g i= command opens it.
-The frame records admitted command identities: the first refresh/recenter
-invocation captures a snapshot, consecutive invocations use the shared recenter
-cycle, and another admitted command restarts the sequence. During refresh the
+background-prepared frozen projection. Its =d= dump binding belongs to =core/interaction-stats-mode=. The global
+=g i= command opens or refreshes it. =C-l= inherits the global recenter binding
+and leaves the frozen snapshot unchanged. The explicit named refresh/recenter
+command remains available through =M-x=; its first invocation captures a snapshot
+and consecutive invocations use the shared recenter cycle. During refresh the
 existing bounded typeahead retains input until snapshot adoption; the ordinary
 pending-open interrupt cancels immediately. Internal snapshot completion does
 not count as another command. Autonomous visual deadlines carry an explicit

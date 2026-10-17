@@ -1551,7 +1551,7 @@ impl Command {
             Self::DumpInteractionStats => "Write the current process's interaction statistics as a new JSON file in the state directory. Statistics stay in memory until this explicit dump; existing files are never replaced.",
             Self::ClosePreview => "Close the explicit companion preview while keeping its host buffer and point.",
             Self::InspectAction => "Inspect the exact prepared action at point in a lower preview pane; chart cells list their frozen contributors, slowest first.",
-            Self::InteractionStats => "Select an existing statistics window or open one, and capture its statistics; C-l refreshes the frozen snapshot, then consecutive presses recenter.",
+            Self::InteractionStats => "Select an existing statistics window or open one, and refresh its frozen snapshot.",
             Self::RefreshInteractionStats => "Refresh interaction statistics on the first invocation; consecutive invocations center the current line, then place it at the top and bottom.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::StoreLink => "Copy an Org link to point to the system clipboard, as Emacs's org-store-link: the ID or heading of an Org entry, else the file and point's line.",
@@ -3136,14 +3136,20 @@ mod tests {
         );
     }
     #[test]
-    fn interaction_statistics_command_has_mode_local_explicit_refresh() {
+    fn interaction_statistics_uses_global_recenter_and_snapshot_binding() {
         let mut map = Keymap::document_defaults();
         let refresh = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
         map.set_modes(&crate::mode::INTERACTION_STATS_MODE, &[], &[]);
         assert_eq!(
             map.feed(refresh),
-            Resolution::Command(Command::RefreshInteractionStats)
+            Resolution::Command(Command::RecenterOrReload)
         );
+        assert!(map
+            .where_is(
+                Scope::Major(crate::mode::INTERACTION_STATS_MODE.name),
+                Command::RefreshInteractionStats,
+            )
+            .is_empty());
         map.set_modes(&ORG_MODE, &[], &[]);
         assert_eq!(
             map.feed(refresh),

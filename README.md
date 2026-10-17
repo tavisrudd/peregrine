@@ -1796,9 +1796,9 @@ width. The snapshot stays frozen while you inspect its compact summary, latency
 distributions and event-colored timeline.
 The aggregate table and distribution appear first, followed by the timeline.
 **Latency breakdowns** holds event-type and command distributions below them.
-Press `C-l` to capture again or rebuild the chart for a changed window width.
-Consecutive `C-l` presses then center the current line, place it at the top,
-and place it at the bottom. Any other command makes the next `C-l` refresh again.
+Use `g i` to capture again or rebuild the chart for a changed window width.
+`C-l` uses the global recenter command: center the current line, then place it
+at the top and bottom on consecutive presses.
 Autonomous animation ticks and fades, and commands named `core/interaction-stats`
 or `core/interaction-stats-*`, are excluded from all interaction statistics. The interaction that triggers
 an animation keeps its normal response latency; functional timer events remain

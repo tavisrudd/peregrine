@@ -407,16 +407,20 @@ def check(binary: Path, width: int, root: Path) -> None:
         assert unit_count, view.text()
         advance(view, b"\x06", "motion inside the frozen statistics buffer")
         assert snapshot_version(view) == version, view.text()
-        # Repeats may arrive before the asynchronous refresh is ready.
-        view.send(b"\x0c\x0c\x0c")
+        # Recenter is global and never replaces the frozen snapshot.
+        advance(view, b"\x0c\x0c\x0c", "global recenter cycle")
+        view.send(b"\x1b<")
+        view.wait_for(lambda _text: snapshot_version(view) == version,
+                      "recenter preserves frozen snapshot", timeout=10)
+        view.send(b"gi")
         view.wait_for(lambda _text: (snapshot_version(view) or 0) > version,
-                      "explicit snapshot refresh", timeout=10)
+                      "global snapshot refresh", timeout=10)
         assert not files_under(state), files_under(state)
         refreshed_version = snapshot_version(view)
         drain(view)
         assert snapshot_version(view) == refreshed_version, view.text()
-        advance(view, b"\x06", "motion resets the refresh/recenter sequence")
-        view.send(b"\x0c")
+        advance(view, b"\x06", "motion inside refreshed statistics")
+        view.send(b"gi")
         view.wait_for(lambda _text: (snapshot_version(view) or 0) > refreshed_version,
                       "refresh after an intervening command", timeout=10)
         refreshed_version = snapshot_version(view)
