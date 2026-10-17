@@ -122,6 +122,11 @@ const MIN_TREE_COLUMNS: usize = 28;
 const MIN_CONTENTS_COLUMNS: usize = 40;
 
 impl ResponsivePolicy {
+    /// Shared terminal-width heuristic until device detection is available.
+    pub(in crate::tui) fn phone_width(columns: usize) -> bool {
+        columns <= 60
+    }
+
     pub(in crate::tui) fn candidate_rows(height: usize, capacity: CandidateCapacity) -> usize {
         match capacity {
             CandidateCapacity::LineMatches => height.saturating_sub(8).min(8),

@@ -99,6 +99,18 @@ not another preview owner. =core/inspect-action= selects immutable prepared
 facts and requests lower placement. The shared auxiliary engine owns worker
 preparation, cache identity, readiness, accepted pointer witnesses, scrolling
 and provider publication. A replaced prepared revision invalidates the intent.
+Immutable action providers can opt individual actions into the shared point-following
+policy. Chart groups opt in; contributor links do not. On frames wider than the
+shared phone threshold, the frame preparation boundary observes exact prepared
+point after cursor replay and selects the existing inspection request. A window
+retains one observed point, carrying it only across adoption of the same prepared
+document. This preserves dismissal and explicit click precedence at stationary
+point. Unchanged points and unchanged target identities allocate nothing; new
+targets use the existing cold inspection request path. Blank gaps retain the last
+selection. Pending inspection preparation holds the accepted contents frame;
+covering overlays can still publish independently. All content and related-action
+membership preparation remains worker-only.
+
 Prepared action spans explicitly opt into shared link hover. Cold projection
 preparation maps only copied source runs into cached terminal-column ranges;
 markup and padding remain inert. Detail action rows opt in while chart glyphs

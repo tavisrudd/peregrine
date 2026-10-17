@@ -307,3 +307,138 @@ fn cursor_command_recovers_point_below_viewport_with_one_publication() {
         );
     }
 }
+
+#[test]
+fn automatic_action_preview_holds_cursor_replay_until_details_are_ready() {
+    use crate::document::actions::{ActionDocument, ActionId, ActionProvider, SourceAction};
+    use crate::org_node::{OrgBlock, StyledLine};
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+    struct Gated(Arc<AtomicBool>);
+    impl ActionProvider for Gated {
+        fn preview_on_point(&self, _: ActionId) -> bool {
+            true
+        }
+        fn prepare(
+            &self,
+            _: ActionId,
+            permit: &crate::worker::WorkerPermit,
+        ) -> Result<ActionDocument, String> {
+            while !self.0.load(Ordering::Acquire) {
+                permit.check()?;
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Ok(ActionDocument {
+                label: "*automatic-detail*".into(),
+                projection: crate::document::Projection::plain("Details ready".into()),
+            })
+        }
+    }
+    let fixture = Fixture::new("automatic-action-replay");
+    let mut runtime = session(&fixture, 100);
+    let ready = Arc::new(AtomicBool::new(false));
+    let mut projection = crate::org_node::write_blocks(
+        &[OrgBlock::StyledLiteral(
+            (0..80)
+                .map(|id| StyledLine {
+                    text: "# chart".into(),
+                    faces: Vec::new(),
+                    actions: vec![SourceAction {
+                        start: 0,
+                        end: 1,
+                        id: ActionId(id),
+                        hover: false,
+                    }],
+                })
+                .collect(),
+        )],
+        100,
+    );
+    projection.actions.provider = Some(Arc::new(Gated(ready.clone())));
+    let document = crate::mode::inspection_document(projection).unwrap();
+    let path = Path::new("*automatic-replay*");
+    let mut app = App::from_document(&document, path, 100, 30);
+    let last = motion::PointMotion::window_rows(&app).height - 1;
+    app.cursor = last;
+    let action_start = app.view.row_actions(last)[0].start;
+    app.set_prepared_point_from_row_byte(last, action_start);
+    app.action_preview_point = app.exact_point().cloned();
+    runtime.navigation = Navigation::new(app, None, false, path.into());
+    runtime.lay_out_windows(ScreenSize {
+        width: 100,
+        height: 30,
+    });
+    present_cursor_frame(&mut runtime, 100);
+    let accepted = runtime.frame.display.presenter.presented_serial();
+    let before = cursor_hit(&runtime);
+    runtime.frame.input.admit_controller();
+    cursor_dispatch::run(&mut runtime, ViewCommand::LineDown, None);
+    assert!(
+        runtime.frame.input.pending_cursor.is_some(),
+        "move must require row replay"
+    );
+    assert!(super::frame_present::prepare(&mut runtime, false, false)
+        .unwrap()
+        .is_none());
+    assert!(runtime.frame.input.pending_cursor.is_none());
+    assert_ne!(cursor_hit(&runtime), before);
+    assert!(runtime.navigation.app.inspection_waiting());
+    runtime.frame.display.styling_hold_since = Some(Instant::now() - Duration::from_secs(1));
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            assert!(super::frame_present::prepare(&mut runtime, false, false)
+                .unwrap()
+                .is_none());
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!(runtime.frame.display.presenter.presented_serial(), accepted);
+    ready.store(true, Ordering::Release);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let draft = loop {
+        runtime
+            .navigation
+            .app
+            .poll_link_preview(false, Duration::ZERO);
+        if let Some(draft) = super::frame_present::prepare(&mut runtime, false, false).unwrap() {
+            break draft;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    };
+    assert!(!runtime.navigation.app.inspection_waiting());
+    assert!((0..30).any(|row| runtime
+        .frame
+        .display
+        .canvas
+        .row_text(row)
+        .contains("Details ready")));
+    assert!(matches!(
+        runtime.frame.input.cursor_publication,
+        super::frame_present::CursorPublicationState::Published
+    ));
+    assert!(draft.layout.link_preview.is_some());
+
+    // A new overlay is independent interaction. A pending inspection must not
+    // prevent its menu from painting or require the worker to finish first.
+    ready.store(false, Ordering::Release);
+    let app = &mut runtime.navigation.app;
+    let row = app.cursor + 1;
+    let action_start = app.view.row_actions(row)[0].start;
+    app.cursor = row;
+    app.set_prepared_point_from_row_byte(row, action_start);
+    assert!(app.follow_action_point(false, true));
+    app.poll_link_preview(false, Duration::ZERO);
+    assert!(app.inspection_waiting());
+    runtime.frame.input.cursor_publication.independent();
+    runtime.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
+        &runtime.frame.input.keymap,
+        &crate::mode::ORG_MODE,
+    ));
+    assert!(super::frame_present::prepare(&mut runtime, false, true)
+        .unwrap()
+        .is_some());
+    assert!(runtime.navigation.app.inspection_waiting());
+}

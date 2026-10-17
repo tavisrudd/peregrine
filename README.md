@@ -1843,8 +1843,10 @@ Command aggregates identify the command actually executed after menu acceptance.
 Details retain the triggering menu command separately. Shared menu handlers that
 execute directly are distinguished by their implementation mode.
 
-Click a timeline glyph or histogram bar, or press `RET` with point on it
-(`M-x inspect-action`), to inspect its frozen contributors in a lower preview.
+On desktop frames (more than 60 columns), moving point onto a timeline glyph or
+histogram bar automatically shows its frozen contributors in the lower preview
+and updates it as point moves between chart targets. Click activation and `RET`
+(`M-x inspect-action`) work at every width.
 A single contributor opens its event details directly, without a redundant back
 link. Aggregates list exact retained events slowest first; click an event to
 inspect it and the back row to return. Selection highlights every timeline cell
@@ -1857,7 +1859,9 @@ glyphs retain their event colors.
 The pane uses the existing preview modeline and wheel scrolling at desktop and
 phone widths. Click elsewhere in the main body, press `C-g`, or run
 `M-x close-preview` to close it. Another chart action replaces its contents;
-clicks inside the lower pane use its ordinary controls. Refreshing the statistics
+clicks inside the lower pane use its ordinary controls. Moving across blank gaps
+keeps the last details visible. Closing the pane leaves it closed until point
+moves to another chart target or you explicitly activate one. Refreshing the statistics
 replaces its frozen facts and closes the old inspection. Empty chart cells,
 axes and padding do not select a neighboring event. Expired trace records leave
 the retained event identity visible while unavailable evidence is marked missing.

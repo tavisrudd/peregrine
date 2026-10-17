@@ -166,6 +166,14 @@ no formatting, membership construction or allocation. An unrelated producer
 with equal numeric action IDs cannot inherit it. Closing the companion,
 replacing the snapshot or selecting another inspection revokes the old overlay.
 
+Point-following chart inspection uses the shared action-provider policy and
+window-local exact-point observation cache. Frame preparation observes settled
+point after private cursor replay, before publishing a new frame. An uncovered
+pending inspection holds the accepted image until its details are ready, so
+cursor movement and details publish together; independent overlays can paint
+while that worker remains pending. The shared responsive phone-width heuristic
+selects desktop behavior from frame width, independently of pane or split width.
+
 Inspection producers supply foreground or background emphasis as neutral data
 on the worker. The UI resolves that policy to a named face and retains it beside
 the opaque action ID in the shared selection arena. Distribution

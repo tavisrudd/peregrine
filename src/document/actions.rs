@@ -26,6 +26,12 @@ pub(crate) enum SelectionAppearance {
 /// Prepared content only. Activation always executes the registered generic
 /// inspection command; a producer cannot name an arbitrary callback to dispatch.
 pub(crate) trait ActionProvider: Send + Sync {
+    /// Small immutable selection policy; content preparation stays worker-only.
+    /// The shared preview owner applies frame policy and exact point proof.
+    fn preview_on_point(&self, _action: ActionId) -> bool {
+        false
+    }
+
     fn prepare(&self, action: ActionId, permit: &WorkerPermit) -> Result<ActionDocument, String>;
     /// Producer intent only; the UI owns face identities and theme resolution.
     fn selection_appearance(

@@ -729,8 +729,12 @@ named command or explicit legacy handler, and verifies that M-x acceptance
 retains its trigger with exactly one completed interaction.
 
 The interaction statistics observer checks actual histogram cell foregrounds
-at desktop and phone widths. This complements classifier threshold and cached
-appearance allocation tests; a colored caption alone does not pass.
+at desktop and phone widths. Keyboard point movement onto both histogram bars
+and timeline dots opens inspection automatically on desktop; phone remains
+explicit-activation driven. The observer also checks dismissal at stationary
+point and retained explicit activation. This complements classifier threshold,
+publication-gated worker and cached appearance allocation tests; a colored
+caption alone does not pass.
 A right-arrow-only README run exceeds raw trace retention and checks that all
 retained key samples keep their command and major mode with one completion per
 input. It also checks full key sequences and winning-map evidence, exact successful

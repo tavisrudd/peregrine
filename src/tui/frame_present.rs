@@ -126,6 +126,25 @@ pub(super) fn prepare(
     }
     let started = Instant::now();
     for _ in 0..4 {
+        // Cursor replay can install its final point inside this loop. Observe
+        // selection only after it settles, before any publishable composition.
+        // The details and cursor are one movement result, even when the worker
+        // takes longer than the ordinary temporary styling hold.
+        if runtime.frame.input.pending_cursor.is_none() && runtime.navigation.source_view.is_none()
+        {
+            let covered = !runtime.frame.input.overlay.is_none();
+            let desktop =
+                !window::ResponsivePolicy::phone_width(runtime.frame.display.surface.width);
+            if runtime.navigation.app.follow_action_point(covered, desktop) {
+                runtime
+                    .navigation
+                    .app
+                    .poll_link_preview(covered, runtime.frame.display.frame_rate.interval());
+            }
+            if !covered && runtime.navigation.app.inspection_waiting() {
+                return Ok(None);
+            }
+        }
         let mut draft = compose(
             PresentFacets {
                 navigation: &mut runtime.navigation,

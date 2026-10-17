@@ -35,7 +35,9 @@ reuse this single range cache after reflow.
 * Modules
 Prepared generated content may also retain immutable action facts. Ordered,
 disjoint UTF-8 ranges identify opaque =ActionId= values and an immutable
-=ActionProvider=. The ordinary literal serializer translates safe line-local
+=ActionProvider=. Its immutable =preview_on_point= policy can opt individual
+actions into shared desktop point-following inspection; it never prepares content
+on the UI thread. The ordinary literal serializer translates safe line-local
 ranges into canonical prepared bytes; sanitization discards changed annotations.
 The provider prepares content only. It cannot choose or dispatch a command.
 Mode capability lookup supplies exact facts, and accepted producer correspondence

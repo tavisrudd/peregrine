@@ -426,6 +426,7 @@ impl App {
         self.inspect_action_at(byte)
     }
     pub(super) fn show_prepared_action(&mut self, action: super::prepared_action::Action) {
+        self.action_preview_point = self.exact_point().cloned();
         let mut companion = self
             .link_preview
             .take()
@@ -440,6 +441,50 @@ impl App {
         self.link_preview = Some(companion);
         self.keep_point_visible();
     }
+    /// One selection observer for producer actions. It never prepares details
+    /// or searches chart membership on the UI; the existing preview worker does.
+    pub(super) fn follow_action_point(&mut self, covered: bool, desktop: bool) -> bool {
+        if covered || !desktop || self.viewport_preview.is_some() || self.reflow_pending() {
+            return false;
+        }
+        // Ordinary documents have no action producer and pay no point lookup.
+        if self.buffer.prepared_document().actions().provider.is_none() {
+            return false;
+        }
+        let point = self.exact_point();
+        if point == self.action_preview_point.as_ref() {
+            return false;
+        }
+        let byte = point.map(|point| point.byte());
+        self.action_preview_point = point.cloned();
+        let Some(action) = byte.and_then(|byte| self.prepared_action(byte)) else {
+            // Keep the last details while crossing the gaps between chart cells.
+            return false;
+        };
+        if !action.provider.preview_on_point(action.id) {
+            return false;
+        }
+        let selected = self.link_preview.as_ref().and_then(|companion| {
+            companion
+                .selected
+                .as_ref()?
+                .preparation
+                .as_ref()
+                .map(|preparation| preparation.identity())
+        });
+        if selected == Some(action.identity()) {
+            return false;
+        }
+        self.show_prepared_action(action);
+        true
+    }
+
+    pub(super) fn inspection_waiting(&self) -> bool {
+        self.link_preview
+            .as_ref()
+            .is_some_and(|companion| companion.explicit && companion.waiting())
+    }
+
     pub(super) fn poll_link_preview(&mut self, covered: bool, interval: Duration) -> bool {
         let Some(mut companion) = self.link_preview.take() else {
             return false;

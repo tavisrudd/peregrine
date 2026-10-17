@@ -16,6 +16,13 @@ pub(super) struct Action {
     pub(super) id: ActionId,
 }
 impl Action {
+    pub(super) fn identity(&self) -> PreparationIdentity {
+        PreparationIdentity {
+            producer: crate::command_name::Name::core("inspect-action"),
+            revision: Arc::as_ptr(&self.provider) as *const () as usize as u64,
+            options: u64::from(self.id.0),
+        }
+    }
     pub(super) fn target(&self) -> Target {
         Target {
             key: ("*inspection*".into(), None),
@@ -75,11 +82,7 @@ impl TargetPreparation for Preparation {
     fn identity(&self) -> PreparationIdentity {
         // The request retains this immutable producer. Its allocation cannot
         // be reused while any prepared target with this identity survives.
-        PreparationIdentity {
-            producer: crate::command_name::Name::core("inspect-action"),
-            revision: Arc::as_ptr(&self.0.provider) as *const () as usize as u64,
-            options: u64::from(self.0.id.0),
-        }
+        self.0.identity()
     }
     fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
         permit.check()?;
@@ -231,6 +234,159 @@ mod tests {
             Ok(vec![ActionId(0), ActionId(2)])
         }
     }
+    struct Automatic;
+    impl ActionProvider for Automatic {
+        fn preview_on_point(&self, action: ActionId) -> bool {
+            action.0 < 2
+        }
+        fn prepare(
+            &self,
+            action: ActionId,
+            permit: &WorkerPermit,
+        ) -> Result<ActionDocument, String> {
+            permit.check()?;
+            Ok(ActionDocument {
+                label: format!("*point-{}*", action.0),
+                projection: Projection::plain("Details".into()),
+            })
+        }
+    }
+    fn automatic_host(width: usize) -> App {
+        let mut projection = crate::org_node::write_blocks(
+            &[crate::org_node::OrgBlock::StyledLiteral(vec![
+                crate::org_node::StyledLine {
+                    text: " aaa bbb ccc".into(),
+                    faces: Vec::new(),
+                    actions: (0..3)
+                        .map(|id| SourceAction {
+                            start: 1 + id * 4,
+                            end: 4 + id * 4,
+                            id: ActionId(id as u32),
+                            hover: false,
+                        })
+                        .collect(),
+                },
+            ])],
+            100,
+        );
+        projection.actions.provider = Some(Arc::new(Automatic));
+        let document = crate::mode::inspection_document(projection).unwrap();
+        App::from_document(
+            &document,
+            std::path::Path::new("*automatic-host*"),
+            width,
+            30,
+        )
+    }
+    fn point_at_action(host: &mut App, id: u32, offset: usize) {
+        let row = (0..host.view.row_count())
+            .find(|row| {
+                host.view
+                    .row_actions(*row)
+                    .iter()
+                    .any(|action| action.id == ActionId(id))
+            })
+            .unwrap();
+        let start = host
+            .view
+            .row_actions(row)
+            .iter()
+            .find(|action| action.id == ActionId(id))
+            .unwrap()
+            .start;
+        host.cursor = row;
+        host.set_prepared_point_from_row_byte(row, start + offset);
+        assert!(host.exact_point().is_some());
+    }
+    #[test]
+    fn automatic_action_preview_reuses_targets_preserves_dismissal_and_obeys_frame_policy() {
+        let mut host = automatic_host(100);
+        point_at_action(&mut host, 0, 0);
+        assert!(
+            !host.follow_action_point(false, false),
+            "phone remains click driven"
+        );
+        assert!(
+            !host.follow_action_point(true, true),
+            "covered host does not open details"
+        );
+        assert!(host.link_preview.is_none());
+        assert!(host.follow_action_point(false, true));
+        let point = host.exact_point().cloned();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!host.follow_action_point(false, true));
+            }
+        });
+        assert_eq!(allocations, 0);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for offset in [1, 0, 1, 0] {
+                point_at_action(&mut host, 0, offset);
+                assert!(
+                    !host.follow_action_point(false, true),
+                    "same group keeps current request"
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
+        point_at_action(&mut host, 1, 0);
+        assert!(host.follow_action_point(false, true));
+        assert!(host.close_explicit_preview());
+        assert!(!host.follow_action_point(false, true));
+        assert!(host.link_preview.is_none());
+        point_at_action(&mut host, 2, 0);
+        assert!(
+            !host.follow_action_point(false, true),
+            "contributor link does not opt in"
+        );
+        assert!(
+            host.inspect_action_at_point(),
+            "explicit activation still works"
+        );
+        assert!(
+            !host.follow_action_point(false, true),
+            "manual choice is not overwritten"
+        );
+        assert!(host.close_explicit_preview());
+        point_at_action(&mut host, 0, 0);
+        assert_eq!(host.exact_point(), point.as_ref());
+        assert!(host.follow_action_point(false, true));
+    }
+    #[test]
+    fn dismissed_point_preview_survives_same_document_adoption_without_reopening() {
+        crate::worker::WorkerJob::spawn("Point preview adoption", |_| {
+            let mut host = automatic_host(100);
+            point_at_action(&mut host, 0, 0);
+            assert!(host.follow_action_point(false, true));
+            assert!(host.close_explicit_preview());
+            let saved = host.action_preview_point.clone();
+            for width in [54, 100] {
+                let mut stage = App::from_document_with_runtime(
+                    host.buffer.prepared_document(),
+                    std::path::Path::new("*automatic-host*"),
+                    width,
+                    30,
+                    host.buffer.runtime().clone(),
+                );
+                stage.theme_generation = host.theme_generation.wrapping_add(1);
+                host.adopt_stage(stage);
+                assert_eq!(host.action_preview_point, saved);
+                assert!(!host.follow_action_point(false, true));
+                assert!(host.link_preview.is_none());
+            }
+            host.adopt_stage(automatic_host(100));
+            assert!(host.action_preview_point.is_none());
+            point_at_action(&mut host, 0, 0);
+            assert!(
+                host.follow_action_point(false, true),
+                "new snapshot has new authority"
+            );
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
+    }
+
     #[test]
     fn ready_inspection_highlights_cached_unicode_action_ranges_and_close_clears_them() {
         use crate::org_node::{OrgBlock, StyledLine};

@@ -118,6 +118,11 @@ fn action_line(text: String, id: ActionId) -> StyledLine {
     }
 }
 impl ActionProvider for Provider {
+    fn preview_on_point(&self, action: ActionId) -> bool {
+        // Chart cells opt in; contributor links in the detail document do not.
+        (action.0 as usize) < self.data.groups.len()
+    }
+
     fn selection_appearance(
         &self,
         action: ActionId,

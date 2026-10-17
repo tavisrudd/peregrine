@@ -35,7 +35,9 @@ impl FpsPolicy {
     }
     fn resolve(self, columns: usize) -> FrameRate {
         match self {
-            Self::Auto if columns <= 60 => FrameRate::AutoPhone,
+            Self::Auto if super::window::ResponsivePolicy::phone_width(columns) => {
+                FrameRate::AutoPhone
+            }
             Self::Auto => FrameRate::AutoDesktop,
             Self::Fps30 => FrameRate::Fps30,
             Self::Fps60 => FrameRate::Fps60,

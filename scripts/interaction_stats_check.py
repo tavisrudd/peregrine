@@ -624,6 +624,65 @@ def check_entry_dispatch_owner(binary: Path, width: int, root: Path) -> None:
         print(f"entry dispatch @{width}: accepted navigation owns scope, passed command does not")
 
 
+def check_chart_point_preview(binary: Path, width: int, root: Path) -> None:
+    """Keyboard point selection shares the click inspection at desktop width."""
+    root.mkdir()
+    source = root / "point.rs"
+    source.write_text("fn point() { let value = 1; }\n" * 100)
+    with Viewer(binary, [source], width, root) as view:
+        view.wait_text("fn point")
+        for _ in range(12):
+            advance(view, b"\x1b[B", "chart sample")
+        view.execute("interaction-stats")
+        view.wait_text("Recent interactions", timeout=10)
+        drain(view)
+        bars = [cell.data for row in view.screen.buffer.values() for cell in row.values()
+                if "▁" <= cell.data <= "█"]
+        assert bars, view.text()
+        find_text(view, bars[0])
+        # Isearch accepts point after its match; move onto the glyph itself.
+        advance(view, b"\x1b[D", "point onto the histogram bar")
+        drain(view)
+        if width > 60:
+            view.wait_for(lambda text: "Record " in text or "retained contributors" in text,
+                          "automatic chart inspection", timeout=10)
+            # Closing at the same point must not reopen on an idle frame.
+            view.send(b"\x07")
+            drain(view)
+            assert not view_has_inspection(view), view.text()
+            view.execute("recenter-top-bottom")
+            drain(view)
+            assert not view_has_inspection(view), view.text()
+        else:
+            assert not view_has_inspection(view), view.text()
+        view.send(b"\r")
+        view.wait_for(lambda _text: view_has_inspection(view),
+                      "explicit chart inspection", timeout=10)
+        view.send(b"\x07")
+        drain(view)
+        find_text(view, "Recent events")
+        drain(view)
+        dots = [cell.data for row in view.screen.buffer.values() for cell in row.values()
+                if "⠁" <= cell.data <= "⣿"]
+        assert dots, view.text()
+        find_text(view, dots[0])
+        advance(view, b"\x1b[D", "point onto the timeline dot")
+        drain(view)
+        if width > 60:
+            view.wait_for(lambda _text: view_has_inspection(view),
+                          "automatic timeline inspection", timeout=10)
+        else:
+            assert not view_has_inspection(view), view.text()
+            view.send(b"\r")
+            view.wait_for(lambda _text: view_has_inspection(view),
+                          "explicit timeline inspection", timeout=10)
+    print(f"PASS chart point preview and retained activation at {width} columns", flush=True)
+
+
+def view_has_inspection(view: Viewer) -> bool:
+    return "Record " in view.text() or "retained contributors" in view.text()
+
+
 def check_startup_population(binary: Path, width: int, root: Path) -> None:
     root.mkdir()
     state = root / "state"
@@ -663,6 +722,7 @@ def main() -> None:
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
         for width in args.width or [100, 54, 200]:
+            check_chart_point_preview(args.binary.resolve(), width, Path(directory) / f"chart-point-{width}")
             check_startup_population(args.binary.resolve(), width, Path(directory) / f"startup-{width}")
             check_entry_dispatch_owner(args.binary.resolve(), width, Path(directory) / f"entry-owner-{width}")
             check_search_dispatch_owners(args.binary.resolve(), width, Path(directory) / f"search-owner-{width}")

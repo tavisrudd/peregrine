@@ -24,6 +24,7 @@ impl App {
             .prepared_document()
             .shares_prepared(previous.buffer.prepared_document())
         {
+            self.action_preview_point = previous.action_preview_point.take();
             self.action_selection = previous.action_selection.take();
         }
         self.link_preview = previous.link_preview.take();
