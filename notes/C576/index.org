@@ -15,7 +15,7 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 - Card state STARTED → DONE [2026-10-16 Fri 23:38]
-  Note: Shared directory worker routing, guarded ownership and retained history verified; ready for main deployment.
+  Note: Delivered on main in a291eb59; shared directory routing, guarded ownership and retained history verified. Deployed with main a730a9b3.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:

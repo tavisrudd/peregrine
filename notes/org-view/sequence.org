@@ -76,7 +76,6 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-1. [[file:../C576/index.org][C576 — Open directory file links in directory view]]. User-selected next.
 
 
 ** 2. Small fixes for Sonnet implementers
