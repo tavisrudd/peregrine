@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C595
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: independently configurable wrap-sigil faces; left continuation foreground matches Org-table wrapping, while the end-of-line wrap sigil stays blue.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-15 Thu 17:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 22:17]
+  Note: Verified in f7fb4a88; independent marker faces, terminal evidence and checks recorded on the card.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:

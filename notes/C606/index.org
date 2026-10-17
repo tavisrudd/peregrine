@@ -1,0 +1,98 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C606
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: show startup in grey, exclude it from All interactions percentiles, retain it on the timeline
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a14753-80a7-747d-b97e-141580ef08a4
+:ADDED: [2026-10-16 Fri 17:46]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-16 Fri 17:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C606 — Separate startup timing from interaction latency
+#+date: 2026-10-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14753-80a7-747d-b97e-14142ce5c709
+:ADDED: [2026-10-16 Fri 17:46]
+:END:
+
+Startup duration is useful context but must not dominate the steady-state
+interaction percentiles. Keep the startup record available in its own row,
+timeline dot and drill-down.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14753-80a7-747d-b97e-141378e6a15d
+:ADDED: [2026-10-16 Fri 17:46]
+:END:
+
+Allowed paths: interaction statistics formatting/grouping and its tests, README,
+drawing/input context and this card. Startup table values and timeline dots use
+grey. All interactions histogram/percentiles and rolling timeline bands exclude
+startup. Raw samples, lifetime outcome counts and startup-specific distributions
+remain available. Recording and event capture stay unchanged.
+
+The gate includes regression coverage for populations, grey faces and selectable
+timeline membership, full checks, a retained comparison and private-terminal
+visual checks at desktop and phone widths.
+
+* DONE Separate startup timing from interaction latency
+:PROPERTIES:
+:ID: org:01a14753-80a7-747d-b97e-14123a4ae938
+:ADDED: [2026-10-16 Fri 17:46]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-16 Fri 17:59] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Separate startup from the shared interaction population and retain the original
+event for timeline inspection. Use existing grey faces without changing the
+latency palette for other groups.
+
+The cold grouping change preserves raw samples and lifetime counts while removing
+startup membership from the All interactions distribution and rolling bands.
+Startup table duration values and its timeline origin face use existing grey;
+ordinary latency coloring is unchanged. Histogram action membership follows the
+filtered population, so selecting startup cannot highlight an All interactions
+bar. Its separate distributions and timeline action remain inspectable.
+
+Cold review identified an axis dependency: separate histograms inherited the
+All interactions maximum, which no longer includes startup. Each histogram now
+has a sufficient upper range without stretching the All interactions chart.
+Regression coverage includes startup-only snapshots, a slower startup than all
+other events, grey values across latency bands, rolling-band independence and
+retained selectable membership. Capture and ring updates are unchanged.
+
+Formatting, full workspace tests and strict clippy pass. The real PTY statistics
+suite passes at 100 and 54 columns, including a new check comparing the frozen
+All interactions count against retained presented samples with startup excluded.
+Private tmux screen text and opened screenshots confirm grey startup table
+values and timeline dots; clicking that point opens startup details. Test
+viewers and private servers were stopped.
+
+The retained release comparison against the runtime-equivalent =7fab7ce0= control
+uses Rust 1.99.0, six rotated orders, three paths, CPU 18, ASLR disabled and fully
+scheduled counters. Decorated Markdown output retains parity. Instruction ratios
+are 1.00165 at 100 columns and 1.00084 at 54, with null medians 1.00011 and
+1.00000; path/null spread covers these small shifts. This establishes no speedup
+or material general-renderer change. Startup capture, event handling and ring
+updates are unchanged; recording allocation regressions still pass. The behavior
+change belongs to explicit cold statistics formatting, not ordinary frames.
+Reproduce with the preceding commit as control and this task's commit as candidate
+using [[file-rev:7fab7ce0:scripts/bench_ab.py][the release comparison harness]].
+
+The branch starts from the validated packed-viewport work because main does not
+yet contain the Startup event model. Keep this reporting change separate for
+integration with that model; do not merge the entire viewport branch merely to
+land the grey styling.

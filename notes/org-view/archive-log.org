@@ -462,6 +462,11 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-16 Fri 12:18] [[file:../C602/index.org][C602]] — Restored main workspace passes the full tests and clippy; preview is deployed.
 - [2026-10-16 Fri 12:23] [[file:../C602/index.org][C602]] — Yellow histogram foreground is a separate follow-up on C604.
 - [2026-10-16 Fri 12:39] [[file:../C604/index.org][C604]] — Yellow histogram selection verified at both widths; preview deployed and cherry-picked as 58268331.
+- [2026-10-16 Fri 22:17] [[file:../C595/index.org][C595]] — Verified in f7fb4a88; independent marker faces, terminal evidence and checks recorded on the card.
+- [2026-10-16 Fri 22:17] [[file:../C596/index.org][C596]] — Verified in 9be08cc6; shared proved padding clicks, terminal evidence and checks recorded on the card.
+- [2026-10-16 Fri 22:18] [[file:../C593/index.org][C593]] — Verified in the accepted-content mode and syntax commit; combined checks, terminal and measured evidence recorded.
+- [2026-10-16 Fri 22:18] [[file:../C594/index.org][C594]] — Verified in the accepted-content mode and syntax commit, including shipped grammar validation.
+- [2026-10-16 Fri 22:23] [[file:../C609/index.org][C609]] — Code groups verified in 0b53f544, f7fb4a88, 9be08cc6, aaef5e0a and c5964ac3; continuation and closeout notes retained.
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C594
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: Emacs-like mode detection beyond file extensions, using shebangs, file-local variables and magic-mode-alist-style content rules.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-15 Thu 17:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 22:18]
+  Note: Verified in the accepted-content mode and syntax commit, including shipped grammar validation.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -146,3 +150,6 @@ Text grammar, preserving the same plain presentation across both adapters and
 ignoring misleading filename syntax. A registry-wide regression requires every
 explicit mode grammar token to exist in the shipped syntax assets. No new asset
 lookup or fallback is added to startup or input handling.
+
+The accepted implementation is [[file-rev:aaef5e0a:src/mode.rs][aaef5e0a]]. Its exact
+committed code tree passes formatting, workspace tests and strict Clippy.

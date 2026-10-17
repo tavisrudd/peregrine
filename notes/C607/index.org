@@ -1,0 +1,103 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C607
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: moving through chart dots or bars on desktop should automatically show and update the existing details pane, retaining click activation
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a14760-9337-75b0-9430-473df6af08e9
+:ADDED: [2026-10-16 Fri 18:01]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-16 Fri 18:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C607 — Preview chart details during desktop cursor movement
+#+date: 2026-10-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14760-9337-75b0-9430-473c99505385
+:ADDED: [2026-10-16 Fri 18:01]
+:END:
+
+Desktop movement onto chart dots and histogram bars should open or update the
+existing lower details pane. Explicit click activation remains available.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14760-9337-75b0-9430-473b9ffd3c14
+:ADDED: [2026-10-16 Fri 18:01]
+:END:
+
+Allowed paths: immutable prepared-action facts, the shared action inspection and
+preview owner, document state adoption, frame publication, responsive policy,
+related tests and documentation. Producers opt chart groups into the shared
+behavior; ordinary documents and contributor links retain their current policy.
+Desktop means a frame wider than the existing 60-column phone heuristic. Frame
+policy is shared with FPS resolution and remains independent of split width.
+
+The gate covers exact point authority, unchanged-target reuse, cancellation,
+manual click precedence, same-document resize/reflow, snapshot replacement,
+phone click behavior, pending cursor replay and at most one changed result frame
+per initiating movement. Content preparation and membership construction remain
+worker-only. Record allocation behavior and a retained release comparison, plus
+private-terminal screen text and opened desktop/phone screenshots.
+
+* DONE Preview chart details during desktop cursor movement
+:PROPERTIES:
+:ID: org:01a14760-9337-75b0-9430-473affbe3d4c
+:ADDED: [2026-10-16 Fri 18:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-16 Fri 18:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Use the existing immutable action provider and lower preview controller. Keep
+one exact-point observation cache in the window, not a new event queue. Moving
+through blank gaps leaves the last details visible. Dismissal does not reopen at
+stationary point; explicit selection updates that observation too. Carry it only
+across stages sharing the same prepared document.
+
+A runner-only observer misses final point installation during private cursor
+replay. Run the shared selection effect before composition, after replay has
+settled, and retain the accepted whole frame while its inspection request
+is pending. The ordinary loop still collects the existing preview worker result;
+no worker callback or second renderer is introduced.
+
+Cold review found that an unconditional inspection hold would also withhold an
+independent overlay. The hold applies only to an uncovered host, so M-x remains
+available while a gated details worker is pending. Cursor replay at a viewport
+edge is covered by a publication regression: no accepted frame changes until
+the selected details are ready, including beyond the temporary styling timeout.
+Repeated pending preparation and unchanged selection allocate nothing.
+
+The workspace tests, formatting and strict workspace Clippy pass. The actual
+interaction-statistics observer passes at 100 and 54 columns, including movement
+onto histogram bars and timeline dots, explicit activation, stationary dismissal,
+retention, dispatch attribution and directory publication. Private tmux checks
+and opened screenshots confirm the lower pane, selection colors and retained
+click activation at both widths. Cold review found no remaining blocker.
+
+A six-order release comparison with three corpus path layouts, CPU affinity,
+ASLR disabled and fully enabled counters found output parity and no material
+regression: print instruction ratios were 0.99999 at 100 columns and 1.00031 at
+54 columns, within A/A and layout variation. The source-scroll comparison kept
+parity in cold and warm arrow, page and wheel cases, with no frames above 8 ms;
+warm medians differed by at most 1 µs. Its retained control test binary predates
+only the separate Startup-statistics formatter change; its source-scroll code
+matches the parent. These shared-path results do not measure inspection worker
+latency or SSH/display painting. The live observer and gated publication test
+cover the newly selected action path.
+
+Allocation coverage observes Rust allocations: unchanged point, movement within
+one chart group and repeated pending-frame admission allocate nothing. A new
+selection uses the existing cold preview target allocation path; this change
+does not claim that cold path or native libraries allocate nothing. Storage adds
+one fixed observation slot per window and no unbounded event queue.

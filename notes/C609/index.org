@@ -1,0 +1,97 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C609
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: identify the uncommitted changes in ~/src/org-view and commit the verified task groups.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a14840-533b-7530-873d-c9c7c0872267
+:ADDED: [2026-10-16 Fri 22:05]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-16 Fri 22:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 22:23]
+  Note: Code groups verified in 0b53f544, f7fb4a88, 9be08cc6, aaef5e0a and c5964ac3; continuation and closeout notes retained.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C609 — Commit accumulated main checkout changes
+#+date: 2026-10-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14840-533b-7530-873d-c9c6a6c76d76
+:ADDED: [2026-10-16 Fri 22:05]
+:END:
+
+The cleanup covers accumulated changes for C590, C593–C596 and C599,
+plus retained C600 continuation notes and C606–C608 integration cards. The user
+requested an inventory and commits. The active C600 search draft is isolated
+in its assigned worktree and is outside this cleanup.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14840-533b-7530-873d-c9c5fae2b749
+:ADDED: [2026-10-16 Fri 22:05]
+:END:
+
+Allowed paths are the existing modified and untracked files in the main
+checkout, their owning cards and lane links, and this cleanup card. Preserve
+behavior and task ownership. Separate coherent code changes from branch-only
+planning notes. Each committed code tree must pass formatting, workspace tests
+and strict Clippy; retain existing measured limitations instead of marking the
+unfinished C590 cold path or C600 viewport work complete.
+
+* DONE Main checkout commits
+:PROPERTIES:
+:ID: org:01a14840-533b-7530-873d-c9c416abc55a
+:ADDED: [2026-10-16 Fri 22:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-16 Fri 22:23] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+The combined main tree passes formatting, workspace tests and strict Clippy.
+Prior task evidence records real desktop/phone checks and retained comparisons.
+Commit the split-width cache, independent marker faces, proved padding clicks,
+central mode/config detection and telemetry corrections as separate units.
+Preserve the C600 branch continuation and C606–C608 tracking in a notes commit.
+Stop when the main checkout is clean and every remaining limitation has an owner.
+
+The first accepted units are [[file-rev:0b53f544:src/tui/source_view/projection.rs][shared source projections]],
+[[file-rev:f7fb4a88:src/tui/faces.rs][independent wrap-marker faces]] and
+[[file-rev:9be08cc6:src/tui/cell_map.rs][proved continuation-padding clicks]].
+Each exact staged tree passes formatting, workspace tests and strict Clippy
+in an isolated validation checkout. These are packaging commits of the measured
+and terminal-checked changes already recorded on their owning cards; no new
+performance comparison is claimed by splitting the commits.
+
+[[file:../C600/index.org][Viewport continuation]] matches its accepted branch commit =28c6d21b=.
+[[file:../C606/index.org][Startup reporting]], [[file:../C607/index.org][chart-point inspection]] and
+[[file:../C608/index.org][compact inspection]] retain their branch evidence and active integration
+ownership. Their runtime changes are not part of these main cleanup commits.
+The newer search-transaction draft and its cold-review findings remain isolated
+in the assigned C600 worktree and must pass their own acceptance gate.
+
+The remaining accepted code units are
+[[file-rev:aaef5e0a:src/mode/detection.rs][accepted-content mode and syntax selection]] for C593/C594 and
+[[file-rev:c5964ac3:src/tui/interaction_timing.rs][deferred interaction ownership]] for C599.
+Review corrected Nushell's unavailable grammar token to the explicit shipped
+Plain Text grammar; every registered explicit syntax token now has a regression
+against the shipped assets. Carry this correction when integrating the viewport
+branch so its older descriptor does not restore the CLI adapter mismatch.
+
+All five exact code trees pass formatting, workspace tests and strict Clippy.
+The animation-correlation Python regressions also pass. The main source tree is
+committed, and this final notes commit preserves all remaining main-checkout
+continuation and closeout files. C593–C596 close with their implementation and
+validation evidence. C590 retains its uncached-width limitation, C599 remains
+open for user testing, and C600 remains the assigned viewport implementation.
+No C600 draft code or branch-only reporting implementation is folded into main.

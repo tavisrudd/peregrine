@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C593
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: add syntax highlighting for .conf files and other common config formats that org-view is missing.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-15 Thu 17:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-16 Fri 22:18]
+  Note: Verified in the accepted-content mode and syntax commit; combined checks, terminal and measured evidence recorded.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
@@ -85,3 +89,6 @@ Frame medians stayed at 17–18 microseconds; the cohort showed no eight-millise
 frame misses. Specialized-grammar and exact-text parity regressions pass.
 Desktop/phone terminal screenshots and combined workspace tests, formatting and
 strict Clippy checks pass.
+
+The accepted implementation is [[file-rev:aaef5e0a:src/mode.rs][aaef5e0a]]. Its exact
+committed code tree passes formatting, workspace tests and strict Clippy.

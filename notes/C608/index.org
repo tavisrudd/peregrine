@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C608
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: remove details-pane modeline, reduce pane by four rows, and reclaim the gap below it
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a14795-1e1c-7575-99c1-1207f10c178d
+:ADDED: [2026-10-16 Fri 18:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-16 Fri 18:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+#+title: C608 — Compact interaction inspection pane
+#+date: 2026-10-16
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a14795-1e1c-7575-99c1-1206f993c30f
+:ADDED: [2026-10-16 Fri 18:58]
+:END:
+
+The lower interaction inspection pane should spend fewer rows on chrome and
+leave more room for the host chart.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a14795-1e1c-7575-99c1-12053623356f
+:ADDED: [2026-10-16 Fri 18:58]
+:END:
+
+Allowed paths: shared auxiliary allocation and responsive layout, the inspection
+companion policy, related regression tests, README and area context. Use shared
+chrome options rather than a separate details renderer. Preserve other previews.
+Validate desktop and phone geometry, bottom edge pointer clipping, warmed
+allocations, actual keyboard/click inspection and source scrolling parity.
+
+* DONE Compact interaction inspection pane
+:PROPERTIES:
+:ID: org:01a14795-1e1c-7575-99c1-1204b6d3274f
+:ADDED: [2026-10-16 Fri 18:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-16 Fri 19:28] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:END:
+
+Below inspection uses the shared boxed allocation with its modeline and outside
+bottom gap disabled. Its total height is half the host body minus four rows,
+with a four-row minimum on short terminals. The freed rows return to the host
+body; the bottom border immediately precedes the host modeline.
+
+The layout changes constant rectangle arithmetic and shared chrome options; it
+adds no per-row work or retained data. The expected draw cost is unchanged,
+with fewer chrome cells. A warmed allocation check exercises the shared fit,
+layout and pointer-boundary calculations without allocating.
+
+Desktop and phone terminal checks confirm that the lower border immediately
+precedes the host modeline, without an internal inspection modeline. Automatic
+desktop point inspection, explicit phone activation, click activation, scrolling
+and closing remain functional. Shared spacious right-hand previews retain their
+previous geometry.
+
+The combined compact-pane and source-scope candidate passes formatting,
+workspace tests and strict clippy. Six interleaved control/candidate/null rounds
+at 100 and 54 columns preserve print and source-scroll output. Instruction
+medians differ by 0.15% and 0.06%, within the observed layout/null variation;
+source arrow, page and wheel frame distributions remain unchanged. This is
+regression evidence, not an isolated pane speedup. The shared-scope task on
+[[file:../C600/index.org][viewport preparation]] records the comparison and its limits.
