@@ -6077,7 +6077,7 @@ impl SourceView {
                             literal.indent - 1,
                             "↪",
                             1,
-                            &faces::LINE_WRAP_INDICATOR,
+                            &faces::LINE_WRAP_CONTINUATION,
                         );
                     }
                 }
@@ -14626,6 +14626,65 @@ mod tests {
         view.resize(12, 24);
         assert_eq!((view.point, view.editor_column()), (1, 11));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn continuation_and_end_markers_have_independent_live_faces() {
+        assert_eq!(faces::LINE_WRAP_CONTINUATION.fg, faces::WRAP_SIGIL.fg);
+        let source = "    call.with_a_long_name().and_another_call().and_more();\n";
+        for width in [100, 54] {
+            // Force continuations at either real terminal width.
+            let repeated = source.repeat(4).replace('\n', "");
+            let (mut wrapped, wrapped_path) = open_ready("wrap-faces-wide", "txt", &repeated, None);
+            wrapped.resize(width, 30);
+            for swapped in [false, true] {
+                let colours = if swapped {
+                    ([34, 51, 68], [85, 102, 119])
+                } else {
+                    ([85, 102, 119], [34, 51, 68])
+                };
+                let theme = faces::Theme {
+                    faces: vec![
+                        (
+                            faces::LINE_WRAP_CONTINUATION,
+                            faces::FaceAttributes {
+                                fg: Some(Some(colours.0)),
+                                ..Default::default()
+                            },
+                        ),
+                        (
+                            faces::LINE_WRAP_INDICATOR,
+                            faces::FaceAttributes {
+                                fg: Some(Some(colours.1)),
+                                ..Default::default()
+                            },
+                        ),
+                    ],
+                    ..Default::default()
+                };
+                faces::activate(&[&theme]);
+                let mut frame = Canvas::new(width, 30);
+                wrapped.draw(&mut frame).unwrap();
+                let mut counts = [0, 0];
+                for row in 0..30 {
+                    for cell in frame.row(row) {
+                        let marker = match char::from_u32(cell.glyph) {
+                            Some('↪') => 0,
+                            Some('↩') => 1,
+                            _ => continue,
+                        };
+                        assert_eq!(
+                            frame.palette.rgb_of(cell.fg),
+                            Some(if marker == 0 { colours.0 } else { colours.1 })
+                        );
+                        counts[marker] += 1;
+                    }
+                }
+                assert!(counts.iter().all(|count| *count > 0), "{counts:?}");
+            }
+            faces::activate(&[]);
+            std::fs::remove_file(wrapped_path).unwrap();
+        }
     }
 
     #[test]

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C595
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: independently configurable wrap-sigil faces; left continuation foreground matches Org-table wrapping, while the end-of-line wrap sigil stays blue.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a14091-243c-7621-980f-04d4e79d4527
 :ID: org:01a14125-6e17-7027-a31a-3a9833cdcd01
 :ADDED: [2026-10-15 Thu 12:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-15 Thu 17:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 #+title: C595 — Separate wrap-sigil faces and match left continuation to Org tables
 #+date: 2026-10-15
@@ -37,10 +42,15 @@ README and affected drawing/source/render context documents. Configure marker
 appearance through the shared face system. Preserve the existing wrapping and
 movement behavior and verify desktop and phone source/document presentation.
 
-* TODO Separate wrap-sigil faces and match left continuation to Org tables
+* DONE Separate wrap-sigil faces and match left continuation to Org tables
 :PROPERTIES:
 :ID: org:01a14125-6e17-7027-a31a-3a95402eb7d6
 :ADDED: [2026-10-15 Thu 12:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-15 Thu 18:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :END:
 
 Provide distinct named theme faces for the left continuation marker and the
@@ -54,3 +64,20 @@ marker foregrounds at both positions. Check Org-table and source wrapping in
 real terminals at desktop and phone widths and open screenshots. Update the
 face documentation and context notes, run the required allocation/performance
 checks for any changed draw path, and review before committing.
+
+
+The shared source painter uses =line-wrap-continuation= for the left marker
+and =line-wrap-indicator= for the end marker. Their default foregrounds are
+Org's wrap-sigil grey and the existing blue respectively. Named faces are
+resolved at paint time, so theme changes do not require rebuilding projections.
+Independent overrides are checked against actual painted marker cells at
+both terminal widths; the existing warm wrap-drawing allocation check remains
+applicable.
+
+
+Desktop and phone terminal checks confirm both marker colors, independent theme
+overrides, and surrounding wrapping/truncation behavior. Combined workspace,
+formatting and strict Clippy checks pass. Warm wrap drawing and movement remain
+allocation-free. The shared source-scroll comparison has no eight-millisecond
+warm-frame misses; its small cost change belongs to shared projection lookup,
+not additional work in marker painting.

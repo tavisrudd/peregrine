@@ -1849,5 +1849,7 @@ directly; deferred commands cannot starve cancellation.
 The source painter reserves a left gutter and a right indicator cell when
 wrapping is off. =line-truncation-gutter= supplies the left background when text
 is hidden, and =line-truncation-indicator= supplies the right ellipsis. Wrapped
-rows use =line-wrap-indicator= for visible continuation marks. Synthetic chrome
+rows use =line-wrap-continuation= for the left marker, matching the default
+=wrap-sigil= grey, and =line-wrap-indicator= for the blue end marker. Both
+are independently configurable and resolved during painting. Synthetic chrome
 and indentation never claim source correspondence.

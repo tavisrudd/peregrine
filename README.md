@@ -2884,7 +2884,8 @@ buffer on screen again; `--print` follows it too.
 | `org-block`                     | on #1a1d24              | Source block backgrounds.                                             |
 | `org-block-border`              | #62686e                 | Source block frames.                                                  |
 | `wrap-sigil`                    | #44484e                 | The sigil that starts a wrapped continuation row.                     |
-| `line-wrap-indicator`           | #5ca5ce                 | A source line's visual continuation indicator.                        |
+| `line-wrap-continuation`        | #44484e                 | The left marker on a source continuation row.                         |
+| `line-wrap-indicator`           | #5ca5ce                 | The end marker on a wrapped source row.                               |
 | `line-truncation-gutter`        | on #274150              | The left gutter when source text is hidden to the left.               |
 | `line-truncation-indicator`     | #5ca5ce                 | The ellipsis when source text is hidden to the right.                 |
 | `stats-key`                     | #6dbe77                 | Keyboard events.                                                      |

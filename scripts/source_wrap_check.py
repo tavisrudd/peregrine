@@ -11,6 +11,7 @@ from core_event_check import Viewer
 
 
 CUE = "5ca5ce"
+CONTINUATION_CUE = "44484e"
 GUTTER = "274150"
 
 
@@ -78,8 +79,8 @@ def check(binary: Path, width: int, root: Path) -> None:
     with Viewer(binary, [source], width, root) as view:
         view.wait_for(lambda _text: bool(cue_cells(view, "↩")) and bool(cue_cells(view, "↪")),
                       "default indented word wrapping")
-        for cue in ("↩", "↪"):
-            assert all(view.screen.buffer[row][column].fg == CUE
+        for cue, color in [("↩", CUE), ("↪", CONTINUATION_CUE)]:
+            assert all(view.screen.buffer[row][column].fg == color
                        for row, column in cue_cells(view, cue)), view.text()
         advance(view, b"\x1b[B", "wrapped source continuation")
         wrapped_row_edges(view, "wrapped source")
