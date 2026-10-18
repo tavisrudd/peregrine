@@ -4796,8 +4796,3 @@ remain. The card tool requires a linked checkout until a card is terminal, so
 that checkout retains the active ownership receipt and mirrors main; it is not
 an independent unmerged work stream. Runtime implementation continues in primary.
 Do not mark the card complete merely to retire its assignment.
-
-* COMMENT grooming
-On 2026-10-18 the user rebuilt main from the pre-C600 base on
-[[file:../C613/index.org][C613]], whose card holds the review. The full C600
-history, evidence files and spike patches remain on the =c600-rabbits= branch.
