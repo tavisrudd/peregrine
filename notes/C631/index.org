@@ -1,0 +1,85 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C631
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-18 during C618: syntect colours every language while tree-sitter already parses the same files for outlines; parsing twice is wasteful
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a15148-b498-746d-be89-c9cff987eab2
+:ADDED: [2026-10-18 Sun 16:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-18 Sun 16:11]
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:END:
+#+title: C631 — Tree-sitter syntax colouring spike
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15148-b498-746d-be89-c9ce7c8386af
+:ADDED: [2026-10-18 Sun 16:11]
+:END:
+
+Source views colour every language with syntect, through bat's grammars and
+themes ([[file-rev:3668269b:src/tui/source_view/highlight.rs][highlight.rs]]):
+a worker parses 128-line chunks top-down, keeps checkpoints, and for a far
+viewport starts a fresh approximate parse up to 256 lines above it. Languages
+with a tree-sitter grammar (Rust, Python, Go, JavaScript, TypeScript, C, Bash,
+JSON, TOML, Lean, Nu, LaTeX, Elisp, SQL) are also parsed whole by tree-sitter
+for the outline ([[file-rev:3668269b:src/source_outline.rs][source_outline.rs]]).
+The user wants one parse, not two.
+
+Evidence from C618, with stage spans (=scripts/deep_open_timing.py --stages=):
+- On a cold deep open the critical path is the first syntect chunk, 4–13 ms on
+  the 61k-line Rust fixture. Most of it is syntect deserializing the Rust
+  grammar and compiling its Oniguruma regexes on first use; neither can be
+  done at build time, and syntect does not expose the regexes for warm-up.
+- The tree-sitter outline parse of =src/mode.rs= (about 3,000 lines) takes
+  13–20 ms; about a tenth of it is dropping the tree.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15148-b498-746d-be89-c9cd74a41bef
+:ADDED: [2026-10-18 Sun 16:11]
+:END:
+
+A spike: measurements, a prototype and a recommendation. No production switch.
+
+Questions the spike answers, each with numbers on the C618 fixtures
+(=big.rs= 15k lines, =huge.rs= 61k lines, =mode.rs= 3k lines, written by
+=scripts/deep_open_timing.py=), release build:
+1. Cost of tree-sitter colouring for Rust: parse plus highlight query for the
+   whole file, and the query alone over an existing tree for one viewport.
+   Compare with syntect's first chunk and full pass.
+2. One parse: can the outline's tree serve colouring, so the file is parsed
+   once? What would the service retain (tree memory at 61k lines) and when.
+3. Deep targets: time to coloured viewport at line 60,892. Compare a whole
+   parse against parsing a bounded window that starts at a top-level item
+   boundary (or tree-sitter included ranges), and say how wrong a window parse
+   can be.
+4. Colours: map highlight captures to the syntax theme's colours; compare with
+   syntect in screenshots at desktop and phone width. List which of our
+   grammar crates ship highlight (and injection) queries.
+5. Integration sketch: one generic colouring primitive written once, where the
+   mode only supplies its grammar and queries (AGENTS.md architecture rules),
+   fitting the existing chunk cache, typed rows and approximate-row protocol.
+
+Allowed paths: a spike module and ignored bench test under
+=src/tui/source_view/=, =Cargo.toml= and =Cargo.lock= for a highlight crate if
+used, and =notes/C631/=. Gate: the report answers all five with measurements
+and a recommendation the user can decide on.
+
+* TODO Measure and prototype tree-sitter colouring
+:PROPERTIES:
+:ID: org:01a15148-b498-746d-be89-c9cc790e219e
+:ADDED: [2026-10-18 Sun 16:11]
+:END:
+
+Write =notes/C631/report--tree-sitter-colouring.org= with the answers, the
+measurement method and the recommendation. Stop at the report; integration is
+a separate card the user decides on.
