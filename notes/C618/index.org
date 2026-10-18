@@ -56,7 +56,10 @@ colour, for =ov FILE:15103= on the 15k fixture and =ov FILE:60892= on the 61k
 fixture (the base =source_view.rs= and four copies of it). Report this number
 after every commit, and say plainly when a commit does not move it. Remove the
 whole-file passes directly. Add no new admission, ownership or proof types. The
-first usable frame may be provisional, but it must not be blank or wrong.
+first usable frame may be provisional and must not be blank. Its syntax colours
+may be briefly wrong inside a construct opened far above the target, until the
+exact parse replaces them (user decision, 2026-10-18: an acceptable, rare
+tradeoff for fast opens).
 
 The user's target for a small file: a TTY =ov peek function_lines src/mode.rs=
 reaches a styled screen in under 30 ms, close to the 23 ms the non-TTY peek
@@ -135,11 +138,6 @@ Known limits:
   the first frame. Until it does, the top row shows content, and the
   breadcrumb then takes that row; the content rows do not move.
 - The 61k case is now dominated by the whole-file layout pass (next task).
-
-Open decision for the user: the scope and gate say the first frame must not be
-wrong, but approximate colours can be wrong inside a construct opened more than
-256 lines above, until the exact rows land. Either accept that as provisional
-colouring or require a different approach.
 
 Review follow-up not yet done: a service-level test that approximate rows are
 never stored as shared readiness and reach only windows still waiting for the
