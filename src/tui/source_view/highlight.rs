@@ -197,6 +197,9 @@ pub(super) struct ChunkHighlighter<'a> {
     /// The state at source line `.0`, where the last call stopped, so
     /// consecutive chunks never go back to a checkpoint.
     cursor: Option<(usize, ParserState)>,
+    /// The state where the last approximate chunk ended, so an approximate
+    /// chunk right below it continues there instead of starting afresh.
+    approximate: Option<(usize, ParserState)>,
     /// Lines run through the parser so far, for tests of the checkpoints.
     parsed_lines: usize,
 }
@@ -285,6 +288,7 @@ impl<'a> ChunkHighlighter<'a> {
             stride,
             parsed: 0,
             cursor: None,
+            approximate: None,
             parsed_lines: 0,
         }
     }
@@ -346,7 +350,7 @@ impl<'a> ChunkHighlighter<'a> {
                 rebuild(&mut embedded.highlight);
             }
         }
-        if let Some((_, state)) = &mut self.cursor {
+        for (_, state) in self.cursor.iter_mut().chain(&mut self.approximate) {
             rebuild(&mut state.base_highlight);
             if let Some(embedded) = &mut state.embedded {
                 rebuild(&mut embedded.highlight);
@@ -587,8 +591,10 @@ impl<'a> ChunkHighlighter<'a> {
     /// fresh parser starts at most [`APPROXIMATE_CONTEXT`] lines earlier, at
     /// the nearest least indented line there, the place most likely to be
     /// outside any multiline construct. The rows can differ from exact ones,
-    /// so callers replace them once the exact parse reaches them. The exact
-    /// parse frontier, checkpoints and cursor are untouched.
+    /// so callers replace them once the exact parse reaches them. A chunk
+    /// right below the previous approximate one continues from where that
+    /// one ended, with no fresh start. The exact parse frontier, checkpoints
+    /// and cursor are untouched.
     pub(super) fn highlight_approximate(
         &mut self,
         chunk: usize,
@@ -596,6 +602,18 @@ impl<'a> ChunkHighlighter<'a> {
     ) -> Result<HighlightedChunk, String> {
         let first = chunk * self.chunk;
         let last = (first + self.chunk).min(self.line_starts.len());
+        let mut state = match self.approximate.take() {
+            Some((at, state)) if at == first => state,
+            _ => self.approximate_start(first)?,
+        };
+        let rows = self.emit_chunk(first..last, &mut state, typed, false)?;
+        self.approximate = Some((last, state));
+        Ok(rows)
+    }
+
+    /// A fresh parser state at line `first`, settled over at most
+    /// [`APPROXIMATE_CONTEXT`] lines above it.
+    fn approximate_start(&mut self, first: usize) -> Result<ParserState, String> {
         let lookback = first.saturating_sub(APPROXIMATE_CONTEXT)..first;
         let sync = lookback
             .clone()
@@ -610,7 +628,7 @@ impl<'a> ChunkHighlighter<'a> {
         // colours; the row loop finds the embedded region for `sync` itself.
         let mut state = self.checkpoints[0].clone();
         self.run_rows(sync..first, &mut state, false, false, |_, _, _| {})?;
-        self.emit_chunk(first..last, &mut state, typed, false)
+        Ok(state)
     }
 
     fn line(&self, index: usize) -> std::borrow::Cow<'a, str> {
@@ -1536,6 +1554,27 @@ mod tests {
         // Context-free lines come out the same either way.
         assert_eq!(approximate.rows, exact.rows);
         assert!(approximate.typed.unwrap().row(3).is_some());
+    }
+
+    #[test]
+    fn adjacent_approximate_chunks_continue_without_a_fresh_start() {
+        let source: String = (0..1200)
+            .map(|i| format!("let v{i} = \"{i}\";\n"))
+            .collect();
+        let assets = Assets::load();
+        let mut highlighter = assets
+            .highlighter(source.as_bytes(), Path::new("x.rs"), None, None)
+            .unwrap();
+        highlighter.highlight_approximate(6, false).unwrap();
+        let after_first = highlighter.parsed_lines;
+        let below = highlighter.highlight_approximate(7, false).unwrap();
+        assert_eq!(highlighter.parsed_lines - after_first, super::super::CHUNK);
+        assert!(ov_text::strip_ansi(&below.rows[0]).starts_with("let v896 "));
+        // A chunk that does not adjoin the last one starts afresh.
+        let before_far = highlighter.parsed_lines;
+        highlighter.highlight_approximate(5, false).unwrap();
+        assert!(highlighter.parsed_lines - before_far > super::super::CHUNK);
+        assert!(highlighter.cursor.is_none());
     }
 
     #[test]
