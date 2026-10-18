@@ -179,7 +179,17 @@ impl SourceService {
         if epoch != state.epoch || theme != state.theme {
             return;
         }
+        // Approximate rows are never shared readiness: they go only to
+        // windows still waiting for the chunk, and its exact rows follow.
+        let approximate = matches!(
+            result,
+            HighlightResult::Chunk {
+                approximate: true,
+                ..
+            }
+        );
         match &result {
+            HighlightResult::Chunk { .. } if approximate => {}
             HighlightResult::Chunk { chunk, .. } => {
                 let ready = match (state.ready.get(chunk), &result) {
                     (
@@ -232,6 +242,7 @@ impl SourceService {
                                     ))
                                 }),
                                 syntax_theme: *syntax_theme,
+                                approximate: false,
                             },
                             _ => unreachable!(),
                         }
@@ -243,7 +254,7 @@ impl SourceService {
             HighlightResult::FullComplete(..) => state.complete = Some(result.clone()),
         }
         let delivered = match &result {
-            HighlightResult::Chunk { chunk, .. } => state.ready.get(chunk).unwrap(),
+            HighlightResult::Chunk { chunk, .. } if !approximate => state.ready.get(chunk).unwrap(),
             _ => &result,
         };
         for subscriber in state.subscribers.values() {
@@ -255,6 +266,16 @@ impl SourceService {
                 continue;
             };
             let eligible = match delivered {
+                HighlightResult::Chunk { chunk, .. } if approximate => demand
+                    .chunks
+                    .iter()
+                    .position(|wanted| wanted == chunk)
+                    .is_some_and(|at| {
+                        !state
+                            .ready
+                            .get(chunk)
+                            .is_some_and(|ready| Self::covers(ready, demand, at))
+                    }),
                 HighlightResult::Chunk { chunk, visible, .. } => {
                     (demand.full_pass && visible.is_none())
                         || demand

@@ -3,7 +3,8 @@
 //! The worker parses a source file at most once from the top. The parse and
 //! highlight state at the start of every chunk it has passed is kept, so any
 //! earlier chunk is re-highlighted from its own checkpoint and a later one
-//! only continues from the furthest point reached. Rows are written in the
+//! only continues from the furthest point reached. Far rows can first be
+//! highlighted approximately from a nearby line, outside that exact parse. Rows are written in the
 //! exact form bat's printer uses (no wrapping, no decorations), and typed rows
 //! come from the same regions, so the two displays cannot disagree.
 
@@ -224,6 +225,10 @@ struct ParserState {
 /// Saved syntect states per file (each is a few KiB).
 const MAX_CHECKPOINTS: usize = 256;
 
+/// Lines an approximate row range parses before its first row, from a fresh
+/// parser state, to settle multiline context such as an open block.
+pub(super) const APPROXIMATE_CONTEXT: usize = 256;
+
 fn leading_indent(line: &str, limit: usize) -> usize {
     line.as_bytes()
         .iter()
@@ -370,11 +375,14 @@ impl<'a> ChunkHighlighter<'a> {
         (self.parsed + 1).min(self.chunk_count().max(1))
     }
 
+    /// Parse `rows` from `state`. Only an exact state, one reached from the
+    /// top of the file, advances the parse frontier and saves checkpoints.
     fn run_rows(
         &mut self,
         rows: std::ops::Range<usize>,
         state: &mut ParserState,
         collect_regions: bool,
+        exact: bool,
         mut each: impl FnMut(&str, &[(Style, &str)], bool),
     ) -> Result<(), String> {
         let has_embedded_regions = !self.embedded_regions.is_empty();
@@ -485,7 +493,9 @@ impl<'a> ChunkHighlighter<'a> {
             } else {
                 each(&line, &base, too_long);
             }
-            self.finish_row(index, state);
+            if exact {
+                self.finish_row(index, state);
+            }
         }
         Ok(())
     }
@@ -516,7 +526,7 @@ impl<'a> ChunkHighlighter<'a> {
             Some((at, state)) if checkpoint <= at && at <= first => (at, state),
             _ => (checkpoint, self.checkpoints[saved].clone()),
         };
-        self.run_rows(at..first, &mut state, false, |_, _, _| {})?;
+        self.run_rows(at..first, &mut state, false, true, |_, _, _| {})?;
         Ok(state)
     }
 
@@ -552,6 +562,7 @@ impl<'a> ChunkHighlighter<'a> {
             first + start..first + end,
             &mut state,
             true,
+            true,
             |line, regions, too_long| {
                 if wanted.peek() == Some(&offset) {
                     wanted.next();
@@ -570,6 +581,36 @@ impl<'a> ChunkHighlighter<'a> {
             rows: output,
             typed: typed.map(TypedChunkBuilder::finish),
         })
+    }
+
+    /// Every row of chunk `chunk`, without parsing the file above it: a
+    /// fresh parser starts at most [`APPROXIMATE_CONTEXT`] lines earlier, at
+    /// the nearest least indented line there, the place most likely to be
+    /// outside any multiline construct. The rows can differ from exact ones,
+    /// so callers replace them once the exact parse reaches them. The exact
+    /// parse frontier, checkpoints and cursor are untouched.
+    pub(super) fn highlight_approximate(
+        &mut self,
+        chunk: usize,
+        typed: bool,
+    ) -> Result<HighlightedChunk, String> {
+        let first = chunk * self.chunk;
+        let last = (first + self.chunk).min(self.line_starts.len());
+        let lookback = first.saturating_sub(APPROXIMATE_CONTEXT)..first;
+        let sync = lookback
+            .clone()
+            .filter_map(|index| {
+                let line = self.line(index);
+                let indent = leading_indent(&line, line.len());
+                (indent < line.trim_end().len()).then_some((indent, std::cmp::Reverse(index)))
+            })
+            .min()
+            .map_or(lookback.start, |(_, index)| index.0);
+        // The first checkpoint is the state at line one in the current
+        // colours; the row loop finds the embedded region for `sync` itself.
+        let mut state = self.checkpoints[0].clone();
+        self.run_rows(sync..first, &mut state, false, false, |_, _, _| {})?;
+        self.emit_chunk(first..last, &mut state, typed, false)
     }
 
     fn line(&self, index: usize) -> std::borrow::Cow<'a, str> {
@@ -615,21 +656,36 @@ impl<'a> ChunkHighlighter<'a> {
             .filter(|at| !rows && first <= *at && *at < last)
             .unwrap_or(first);
         let mut state = self.state_at(start)?;
-        let mut output = rows.then(|| Vec::with_capacity(last - first));
-        let mut typed = (rows && typed).then(|| TypedChunkBuilder::new(last - first));
-        self.run_rows(start..last, &mut state, rows, |line, regions, too_long| {
-            if let Some(output) = &mut output {
-                output.push(bat_row(regions));
-            }
+        let highlighted = if rows {
+            Some(self.emit_chunk(start..last, &mut state, typed, true)?)
+        } else {
+            self.run_rows(start..last, &mut state, false, true, |_, _, _| {})?;
+            None
+        };
+        self.cursor = Some((last, state));
+        Ok(highlighted)
+    }
+
+    /// Every row of `lines`, parsed from `state`.
+    fn emit_chunk(
+        &mut self,
+        lines: Range<usize>,
+        state: &mut ParserState,
+        typed: bool,
+        exact: bool,
+    ) -> Result<HighlightedChunk, String> {
+        let mut output = Vec::with_capacity(lines.len());
+        let mut typed = typed.then(|| TypedChunkBuilder::new(lines.len()));
+        self.run_rows(lines, state, true, exact, |line, regions, too_long| {
+            output.push(bat_row(regions));
             if let Some(typed) = &mut typed {
                 typed.push_line(line, regions, too_long);
             }
         })?;
-        self.cursor = Some((last, state));
-        Ok(output.map(|rows| HighlightedChunk {
-            rows,
+        Ok(HighlightedChunk {
+            rows: output,
             typed: typed.map(TypedChunkBuilder::finish),
-        }))
+        })
     }
 }
 
@@ -1030,16 +1086,22 @@ mod tests {
                     highlighter.chunk = count + 3;
                     let mut state = highlighter.state_at(0).unwrap();
                     highlighter
-                        .run_rows(0..1, &mut state, collect, |_, _, _| {})
+                        .run_rows(0..1, &mut state, collect, true, |_, _, _| {})
                         .unwrap();
                     let mut visited = 0;
                     let ((), allocations) = crate::alloc_count::count_allocations(|| {
                         highlighter
-                            .run_rows(1..count + 1, &mut state, collect, |line, regions, _| {
-                                assert_eq!(line, text);
-                                assert_eq!(regions.is_empty(), !collect);
-                                visited += 1;
-                            })
+                            .run_rows(
+                                1..count + 1,
+                                &mut state,
+                                collect,
+                                true,
+                                |line, regions, _| {
+                                    assert_eq!(line, text);
+                                    assert_eq!(regions.is_empty(), !collect);
+                                    visited += 1;
+                                },
+                            )
                             .unwrap();
                     });
                     assert_eq!(visited, count);
@@ -1450,6 +1512,30 @@ mod tests {
         assert!(ov_text::strip_ansi(&late.rows[0]).starts_with("let v1024 "));
         assert!(ov_text::strip_ansi(&early.rows[0]).starts_with("let v256 "));
         assert!(late.typed.unwrap().row(0).is_some());
+    }
+
+    #[test]
+    fn approximate_rows_leave_the_exact_parse_untouched() {
+        let source: String = (0..1200)
+            .map(|i| format!("let v{i} = \"{i}\";\n"))
+            .collect();
+        let assets = Assets::load();
+        let mut highlighter = assets
+            .highlighter(source.as_bytes(), Path::new("x.rs"), None, None)
+            .unwrap();
+        let approximate = highlighter.highlight_approximate(8, true).unwrap();
+        assert_eq!(highlighter.reachable(), 1);
+        assert_eq!(highlighter.checkpoints.len(), 1);
+        assert!(highlighter.cursor.is_none());
+        assert!(highlighter.parsed_lines <= APPROXIMATE_CONTEXT + super::super::CHUNK);
+        while highlighter.reachable() <= 8 {
+            let next = highlighter.reachable() - 1;
+            highlighter.highlight(next, false, false).unwrap();
+        }
+        let exact = highlighter.highlight(8, true, true).unwrap().unwrap();
+        // Context-free lines come out the same either way.
+        assert_eq!(approximate.rows, exact.rows);
+        assert!(approximate.typed.unwrap().row(3).is_some());
     }
 
     #[test]

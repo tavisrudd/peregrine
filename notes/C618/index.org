@@ -92,11 +92,59 @@ at =bc56646e=, medians of 5 cold launches each:
 On main the first frame that shows the target is already styled, because all
 preparation finishes before the first content frame.
 
-* TODO Remove the prefix syntax parse
+* DONE Remove the prefix syntax parse
 :PROPERTIES:
 :ID: org:01a15013-e86f-70a9-959e-67bb4b1a168f
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 13:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
+:END:
+
+Delivered: a far viewport is styled without parsing the file above it. When a
+requested chunk is at least 1,024 lines beyond the exact parse frontier, the
+syntax worker first sends approximate rows. It starts a fresh syntect parser at
+the nearest least indented line of the 256 lines above the chunk, so most multiline
+context, such as an open block, settles before the first requested row. The
+exact top-down parse continues in the background and replaces those rows when
+it reaches them. Approximate rows satisfy first-viewport readiness. They are
+never recorded as shared readiness, and the window keeps requesting the chunk
+until exact rows arrive. The design is described in the
+source-view context doc.
+
+| Case                                      | Before  | After  |
+|-------------------------------------------+---------+--------|
+| Line 15,103 of 15k, 120 columns           | 477 ms  | 38 ms  |
+| Line 60,892 of 61k, 120 columns           | 1791 ms | 158 ms |
+| Line 15,103 of 15k, 50 columns            | 390 ms  | 46 ms  |
+| Line 7,354 of 15k (mid-file)              | 228 ms  | 35 ms  |
+| TTY peek of =function_lines= in =mode.rs= | 107 ms  | 38 ms  |
+
+Medians of 5 interleaved cold launches with =scripts/deep_open_timing.py=.
+
+Known limits:
+- Inside a construct opened more than 256 lines above, such as a long block
+  comment or raw string, the first colours are wrong until the exact rows land.
+  In a terminal check of a 20,000-line block comment, the exact colours
+  replaced the approximate ones 14 ms after the first frame. In ordinary
+  code, how long the replacement takes depends on how far down the file the
+  rows are.
+- The header breadcrumb comes from the outline, which can now arrive after
+  the first frame. Until it does, the top row shows content, and the
+  breadcrumb then takes that row; the content rows do not move.
+- The 61k case is now dominated by the whole-file layout pass (next task).
+
+Open decision for the user: the scope and gate say the first frame must not be
+wrong, but approximate colours can be wrong inside a construct opened more than
+256 lines above, until the exact rows land. Either accept that as provisional
+colouring or require a different approach.
+
+Review follow-up not yet done: a service-level test that approximate rows are
+never stored as shared readiness and reach only windows still waiting for the
+chunk. The view-level protocol, including a stopped worker, has injected-result
+tests.
 * TODO Remove whole-file layout before first frame
 :PROPERTIES:
 :ID: org:01a15013-e86f-70a9-959e-67ba0f660eaa

@@ -790,6 +790,9 @@ enum HighlightResult {
         rows: Result<Arc<Vec<String>>, String>,
         typed: Option<Arc<SyntaxChunk>>,
         syntax_theme: Option<SyntaxTheme>,
+        /// Rows parsed from a nearby line instead of from the top of the
+        /// file. They stand in until exact rows for the chunk replace them.
+        approximate: bool,
     },
     FullComplete(Result<(), String>, Option<SyntaxTheme>, usize),
 }
@@ -829,6 +832,12 @@ struct WorkerSetup {
     syntax_theme: Option<SyntaxTheme>,
 }
 
+/// A queued chunk this far beyond the exact parse frontier first gets
+/// approximate rows, so a deep first view does not wait for the parse of
+/// every line above it.
+const APPROXIMATE_DISTANCE: usize = 4 * highlight::APPROXIMATE_CONTEXT;
+
+#[derive(Clone)]
 struct HighlightWork {
     chunk: usize,
     visible: Option<Vec<usize>>,
@@ -922,6 +931,7 @@ fn highlight_worker_notifying(
                     rows: Ok(Arc::new(rows)),
                     typed: None,
                     syntax_theme: request.syntax_theme,
+                    approximate: false,
                 };
                 if !publish_highlight_result(&results, message, true, &mut notify) {
                     return;
@@ -953,6 +963,8 @@ fn highlight_worker_notifying(
     let mut full_next = if pass_enabled { 0 } else { chunk_count };
     let mut full_reported = !pass_enabled;
     let mut regions_prepared = false;
+    // Chunks already sent approximate rows for this epoch and theme.
+    let mut approximated = HashSet::new();
     // Detector polling coalesces into the same request stream. It does not
     // consume a request without leaving it for ordinary epoch/theme admission.
     let mut pending = None;
@@ -977,6 +989,9 @@ fn highlight_worker_notifying(
             }
             let epoch_changed = epoch != request.epoch;
             epoch = request.epoch;
+            if epoch_changed || request.syntax_theme != syntax_theme {
+                approximated.clear();
+            }
             if request.syntax_theme != syntax_theme {
                 // New colours over the same parse: every checkpoint stays.
                 syntax_theme = request.syntax_theme;
@@ -1020,6 +1035,7 @@ fn highlight_worker_notifying(
                     rows: Err(error.clone()),
                     typed: None,
                     syntax_theme,
+                    approximate: false,
                 };
                 if !publish_highlight_result(&results, message, true, &mut notify) {
                     return;
@@ -1086,12 +1102,22 @@ fn highlight_worker_notifying(
             }
         }
         // One unit of work: a queued chunk that starts at a checkpoint, else
-        // one chunk of progress toward the nearest queued chunk, else one
-        // chunk of the full pass.
+        // approximate rows for a far queued chunk, which stays queued for its
+        // exact rows, else one chunk of progress toward the nearest queued
+        // chunk, else one chunk of the full pass.
         let reachable = active.reachable();
+        let far = queue.iter().rposition(|work| {
+            (work.chunk + 1).saturating_sub(reachable) * CHUNK >= APPROXIMATE_DISTANCE
+                && !approximated.contains(&work.chunk)
+        });
+        let mut approximate = false;
         let (work, emit, from_queue) =
             if let Some(position) = queue.iter().rposition(|work| work.chunk < reachable) {
                 (queue.remove(position), true, true)
+            } else if let Some(position) = far {
+                approximate = true;
+                approximated.insert(queue[position].chunk);
+                (queue[position].clone(), true, true)
             } else if !queue.is_empty() {
                 (
                     HighlightWork {
@@ -1133,6 +1159,9 @@ fn highlight_worker_notifying(
             Err(error.clone())
         } else {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &work.visible {
+                _ if approximate => active
+                    .highlight_approximate(chunk, typed_eligible)
+                    .map(Some),
                 Some(offsets) => active
                     .highlight_visible(chunk, offsets, typed_eligible)
                     .map(Some),
@@ -1142,6 +1171,27 @@ fn highlight_worker_notifying(
         };
         #[cfg(test)]
         parsed_lines.store(active.parsed_lines(), std::sync::atomic::Ordering::Relaxed);
+        if approximate {
+            // Exact rows follow from the queued work; a failed approximation
+            // only means the view waits for them.
+            if let Ok(Some(highlighted)) = outcome {
+                // The whole chunk, so any later demand within it is covered
+                // until its exact rows arrive.
+                let message = HighlightResult::Chunk {
+                    epoch,
+                    chunk,
+                    visible: None,
+                    rows: Ok(Arc::new(highlighted.rows)),
+                    typed: highlighted.typed.map(Arc::new),
+                    syntax_theme,
+                    approximate: true,
+                };
+                if !publish_highlight_result(&results, message, true, &mut notify) {
+                    return;
+                }
+            }
+            continue;
+        }
         if full_next == chunk && emit {
             full_next += 1;
         }
@@ -1153,6 +1203,7 @@ fn highlight_worker_notifying(
                 rows: Ok(Arc::new(highlighted.rows)),
                 typed: highlighted.typed.map(Arc::new),
                 syntax_theme,
+                approximate: false,
             },
             Ok(None) => continue,
             Err(error) => {
@@ -1170,6 +1221,7 @@ fn highlight_worker_notifying(
                             rows: Err(error.clone()),
                             typed: None,
                             syntax_theme,
+                            approximate: false,
                         };
                         if !publish_highlight_result(&results, message, true, &mut notify) {
                             return;
@@ -1187,6 +1239,7 @@ fn highlight_worker_notifying(
                     rows: Err(error),
                     typed: None,
                     syntax_theme,
+                    approximate: false,
                 }
             }
         };
@@ -1339,6 +1392,9 @@ pub(super) struct SourceView {
     /// entry means that every row of the cached chunk is ready.
     partial: HashMap<usize, [bool; CHUNK]>,
     typed_cache: HashMap<usize, Arc<SyntaxChunk>>,
+    /// Cached chunks whose rows are approximate: drawable, but still
+    /// requested until exact rows replace them.
+    approximate: HashSet<usize>,
     pending: HashSet<usize>,
     /// Exact row coverage of outstanding viewport-only syntax requests.
     pending_visible: HashMap<usize, Vec<usize>>,
@@ -1593,6 +1649,7 @@ impl SourceView {
         self.literal_styled.fill(false);
         self.partial.clear();
         self.typed_cache = HashMap::new();
+        self.approximate.clear();
         self.pending = HashSet::new();
         self.comment_links = ProjectionLinks::default();
         self.results_backlog = false;
@@ -1643,6 +1700,7 @@ impl SourceView {
         self.literal_styled.fill(false);
         self.partial.clear();
         self.typed_cache.clear();
+        self.approximate.clear();
         self.pending.clear();
         self.pending_visible.clear();
         self.results_backlog = false;
@@ -2121,6 +2179,7 @@ impl SourceView {
             cache: HashMap::new(),
             partial: HashMap::new(),
             typed_cache: HashMap::new(),
+            approximate: HashSet::new(),
             pending: HashSet::new(),
             pending_visible: HashMap::new(),
             request: request_tx,
@@ -4614,6 +4673,11 @@ impl SourceView {
         self.cache.contains_key(&chunk) && !self.partial.contains_key(&chunk)
     }
 
+    /// Whether `line` has its final rows, so no request needs to cover it.
+    fn row_exact(&self, line: usize) -> bool {
+        self.row_styled(line) && !self.approximate.contains(&((line - 1) / CHUNK))
+    }
+
     fn request_visible(&mut self) {
         self.request_visible_with_demand(self.worker_setup.demand);
     }
@@ -4634,7 +4698,7 @@ impl SourceView {
             // result per request; folded-out rows are not emitted.
             for row in first..end {
                 if let Some(line) = self.visible.line_at(row) {
-                    if self.row_styled(line) {
+                    if self.row_exact(line) {
                         continue;
                     }
                     let index = line - 1;
@@ -4657,13 +4721,15 @@ impl SourceView {
             for row in (first..end).chain(ahead).chain(nearby.rev()) {
                 if let Some(line) = self.visible.line_at(row) {
                     let chunk = (line - 1) / CHUNK;
-                    if !self.chunk_styled(chunk) && !needed.contains(&chunk) {
+                    let exact = self.chunk_styled(chunk) && !self.approximate.contains(&chunk);
+                    if !exact && !needed.contains(&chunk) {
                         needed.push(chunk);
                     }
                 }
             }
             for chunk in self.visible_mark_chunks() {
-                if !self.chunk_styled(chunk) && !needed.contains(&chunk) {
+                let exact = self.chunk_styled(chunk) && !self.approximate.contains(&chunk);
+                if !exact && !needed.contains(&chunk) {
                     needed.push(chunk);
                 }
             }
@@ -4799,6 +4865,48 @@ impl SourceView {
         }
     }
 
+    /// Install highlighted rows for `chunk`: only the `visible` offsets, or
+    /// every row. With `reset`, rows outside `visible` stop counting as
+    /// ready, because they were approximate.
+    fn store_chunk_rows(
+        &mut self,
+        chunk: usize,
+        visible: Option<Vec<usize>>,
+        rows: Arc<Vec<String>>,
+        typed: Option<Arc<SyntaxChunk>>,
+        reset: bool,
+    ) {
+        if let Some(offsets) = visible {
+            let complete = self.cache.contains_key(&chunk) && !self.partial.contains_key(&chunk);
+            let ready = self.partial.entry(chunk).or_insert([complete; CHUNK]);
+            if reset {
+                *ready = [false; CHUNK];
+            }
+            let cached = self
+                .cache
+                .entry(chunk)
+                .or_insert_with(|| Arc::new(vec![String::new(); rows.len()]));
+            let cached = Arc::make_mut(cached);
+            for (index, row) in rows.iter().enumerate() {
+                if offsets.binary_search(&index).is_ok() {
+                    cached[index] = row.clone();
+                    ready[index] = true;
+                }
+            }
+        } else {
+            self.cache.insert(chunk, rows);
+            self.partial.remove(&chunk);
+        }
+        if !self.literal_styled.is_empty() {
+            let end = ((chunk + 1) * CHUNK).min(self.buffer.total);
+            self.literal_styled[chunk * CHUNK..end].fill(false);
+        }
+        match typed {
+            Some(typed) => self.typed_cache.insert(chunk, typed),
+            None => self.typed_cache.remove(&chunk),
+        };
+    }
+
     pub(super) fn poll(&mut self) -> bool {
         let changed = self.poll_preparation();
         self.poll_search_work() || changed
@@ -4855,6 +4963,8 @@ impl SourceView {
                         }
                         changed = true;
                     }
+                    // No exact rows can follow; plain or approximate rows stay.
+                    self.approximate.clear();
                     break;
                 }
             };
@@ -4895,6 +5005,7 @@ impl SourceView {
                     rows,
                     typed,
                     syntax_theme,
+                    approximate,
                 } => {
                     if epoch != self.highlight_epoch {
                         continue;
@@ -4904,6 +5015,32 @@ impl SourceView {
                         continue;
                     }
                     let requested = self.pending.contains(&chunk);
+                    if approximate {
+                        // Exact rows already here are never replaced; the
+                        // request stays pending until exact rows arrive.
+                        let exact =
+                            self.cache.contains_key(&chunk) && !self.approximate.contains(&chunk);
+                        let Ok(rows) = rows else {
+                            continue;
+                        };
+                        if exact {
+                            continue;
+                        }
+                        self.approximate.insert(chunk);
+                        self.store_chunk_rows(chunk, None, rows, typed, false);
+                        changed = true;
+                        continue;
+                    }
+                    let was_approximate = self.approximate.remove(&chunk);
+                    if was_approximate
+                        && self
+                            .literal_style_line
+                            .is_some_and(|line| (line - 1) / CHUNK == chunk)
+                    {
+                        // A long-line style started from the approximate row.
+                        self.literal_style_job = None;
+                        self.literal_style_line = None;
+                    }
                     let mut visible = visible;
                     let rows = match rows {
                         Ok(rows) => rows,
@@ -4915,25 +5052,7 @@ impl SourceView {
                             Arc::new((first..last).map(|line| self.source_line(line)).collect())
                         }
                     };
-                    if let Some(offsets) = visible {
-                        let complete =
-                            self.cache.contains_key(&chunk) && !self.partial.contains_key(&chunk);
-                        let ready = self.partial.entry(chunk).or_insert([complete; CHUNK]);
-                        let cached = self
-                            .cache
-                            .entry(chunk)
-                            .or_insert_with(|| Arc::new(vec![String::new(); rows.len()]));
-                        let cached = Arc::make_mut(cached);
-                        for (index, row) in rows.iter().enumerate() {
-                            if offsets.binary_search(&index).is_ok() {
-                                cached[index] = row.clone();
-                                ready[index] = true;
-                            }
-                        }
-                    } else {
-                        self.cache.insert(chunk, rows);
-                        self.partial.remove(&chunk);
-                    }
+                    self.store_chunk_rows(chunk, visible, rows, typed, was_approximate);
                     // A result for an older viewport can share this chunk.
                     // Keep waiting until the current row demand is covered.
                     let covered = self.pending_visible.get(&chunk).is_none_or(|wanted| {
@@ -4945,14 +5064,6 @@ impl SourceView {
                         self.pending.remove(&chunk);
                         self.pending_visible.remove(&chunk);
                     }
-                    if !self.literal_styled.is_empty() {
-                        let end = ((chunk + 1) * CHUNK).min(self.buffer.total);
-                        self.literal_styled[chunk * CHUNK..end].fill(false);
-                    }
-                    match typed {
-                        Some(typed) => self.typed_cache.insert(chunk, typed),
-                        None => self.typed_cache.remove(&chunk),
-                    };
                     let first = self.frame_layout().content_top(self.top);
                     let end = (first + self.viewport()).min(self.visible.len);
                     changed |= requested
@@ -4987,6 +5098,8 @@ impl SourceView {
                 .retain(|chunk, _| self.cache.contains_key(chunk));
             self.partial
                 .retain(|chunk, _| self.cache.contains_key(chunk));
+            self.approximate
+                .retain(|chunk| self.cache.contains_key(chunk));
         }
         self.prepare_visible_large_styles();
         changed
@@ -9320,6 +9433,159 @@ mod tests {
         );
     }
 
+    /// Rust source inside one block comment, so rows parsed without the
+    /// opening line look like code and exact rows are comment-coloured.
+    fn commented_source(lines: usize) -> String {
+        let mut source = String::from("/*\n");
+        source.extend((1..lines - 1).map(|i| format!("fn f{i}() {{}}\n")));
+        source.push_str("*/\n");
+        source
+    }
+
+    #[test]
+    fn far_rows_arrive_approximate_then_exact() {
+        let total = 3000;
+        let source = commented_source(total);
+        let exact =
+            highlight::highlight_lines(source.as_bytes(), Path::new("far.rs"), 2900, 2900, false)
+                .unwrap()
+                .rows;
+        let (request_tx, request_rx) = mpsc::channel();
+        let (result_tx, result_rx) = mpsc::channel();
+        let setup = WorkerSetup {
+            #[cfg(test)]
+            parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            source: Arc::new(crate::resource::ResourceBytes::new(source.into_bytes())),
+            path: PathBuf::from("far.rs"),
+            total,
+            delta_rows: None,
+            full_eligible: false,
+            demand: HighlightDemand::Visible,
+            typed_eligible: true,
+            highlight: crate::mode::mode_for(Path::new("far.rs")).highlight(),
+            syntax_theme: None,
+        };
+        let chunk = 2899 / CHUNK;
+        let offset = 2899 % CHUNK;
+        request_tx
+            .send(Request {
+                epoch: 0,
+                chunks: vec![chunk],
+                visible: Some(vec![vec![offset]]),
+                full_pass: false,
+                syntax_theme: None,
+            })
+            .unwrap();
+        let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));
+        let mut received = Vec::new();
+        for _ in 0..2 {
+            match result_rx.recv_timeout(Duration::from_secs(30)).unwrap() {
+                HighlightResult::Chunk {
+                    chunk: got,
+                    rows,
+                    approximate,
+                    ..
+                } => {
+                    assert_eq!(got, chunk);
+                    received.push((approximate, rows.unwrap()[offset].clone()));
+                }
+                HighlightResult::FullComplete(..) => panic!("viewport demand started a full pass"),
+            }
+        }
+        drop(request_tx);
+        worker.join().unwrap();
+        assert!(
+            received[0].0,
+            "the far chunk did not get approximate rows first"
+        );
+        assert!(
+            !received[1].0,
+            "exact rows did not follow the approximate ones"
+        );
+        assert_eq!(ov_text::strip_ansi(&received[0].1), "fn f2899() {}");
+        assert_ne!(
+            received[0].1, received[1].1,
+            "the comment context changed nothing"
+        );
+        assert_eq!(received[1].1, exact[0]);
+    }
+
+    #[test]
+    fn approximate_rows_draw_but_stay_requested_until_exact_rows() {
+        let source: String = (0..600).map(|i| format!("fn item{i}() {{}}\n")).collect();
+        let (mut view, path) = open_ready("approximate-rows", "rs", &source, None);
+        wait_until_styled(&mut view);
+        let (send, receive) = mpsc::channel();
+        view.result = receive;
+        let epoch = view.highlight_epoch;
+        let theme = view.worker_setup.syntax_theme;
+        let result =
+            |chunk, text: &str, visible: Option<Vec<usize>>, approximate| HighlightResult::Chunk {
+                epoch,
+                chunk,
+                visible,
+                rows: Ok(Arc::new(vec![text.to_owned(); CHUNK])),
+                typed: None,
+                syntax_theme: theme,
+                approximate,
+            };
+        let line = 2 * CHUNK + 1;
+        view.pending.insert(2);
+        send.send(result(2, "approximate", None, true)).unwrap();
+        view.poll();
+        assert!(view.row_styled(line), "approximate rows are drawable");
+        assert!(!view.row_exact(line));
+        assert!(view.pending.contains(&2), "exact rows are still requested");
+        assert!(view.waiting());
+
+        send.send(result(2, "exact", Some(vec![0]), false)).unwrap();
+        view.poll();
+        assert!(view.approximate.is_empty());
+        assert!(view.row_exact(line));
+        assert!(
+            !view.row_styled(line + 1),
+            "uncovered approximate rows reset"
+        );
+        assert_eq!(view.cache[&2][0], "exact");
+
+        send.send(result(2, "late", None, true)).unwrap();
+        view.poll();
+        assert_eq!(
+            view.cache[&2][0], "exact",
+            "approximate rows replaced exact ones"
+        );
+        assert!(view.approximate.is_empty());
+
+        send.send(result(3, "approximate", None, true)).unwrap();
+        view.poll();
+        assert!(view.approximate.contains(&3));
+        drop(send);
+        view.poll();
+        assert!(
+            view.approximate.is_empty(),
+            "a stopped worker leaves nothing requested"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_far_first_view_replaces_approximate_rows_with_exact_ones() {
+        let source = commented_source(3000);
+        let exact =
+            highlight::highlight_lines(source.as_bytes(), Path::new("far.rs"), 2900, 2900, false)
+                .unwrap()
+                .rows;
+        let (mut view, path) = open_ready("far-approximate", "rs", &source, Some(2900));
+        view.wait_for_first_viewport(&WorkerPermit::for_test())
+            .unwrap();
+        view.wait_until("exact rows", |view| {
+            view.approximate.is_empty() && !view.waiting()
+        });
+        let chunk = 2899 / CHUNK;
+        assert_eq!(view.cache[&chunk][2899 % CHUNK], exact[0]);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn preview_partial_cache_expands_and_acceptance_restores_full_highlighting() {
         use buffer::{PickerPanel, StyledRows};
@@ -9529,7 +9795,10 @@ mod tests {
         let (mut view, path) = open_ready("parked-checkpoints", "rs", &source, None);
         assert!(!view.worker_setup.full_eligible);
         view.jump_to(5000);
-        view.wait_until("distant rows", |view| view.first_viewport_ready());
+        // Approximate rows come first; the checkpoints belong to the exact pass.
+        view.wait_until("distant rows", |view| {
+            view.first_viewport_ready() && view.approximate.is_empty()
+        });
         let parsed = Arc::clone(&view.worker_setup.parsed_lines);
         let worker = view.highlight_worker_token();
         let before = parsed.load(Ordering::Relaxed);
@@ -9550,7 +9819,9 @@ mod tests {
                 }),
             );
             view.resume_highlighting();
-            view.wait_until("reused distant preview", |view| view.first_viewport_ready());
+            view.wait_until("reused distant preview", |view| {
+                view.first_viewport_ready() && view.approximate.is_empty()
+            });
             assert!(!view.full_pending);
         }
         assert!(
@@ -9581,6 +9852,7 @@ mod tests {
             rows: Ok(Arc::new(vec!["old row".to_owned()])),
             typed: None,
             syntax_theme: view.worker_setup.syntax_theme,
+            approximate: false,
         })
         .unwrap();
         send.send(HighlightResult::FullComplete(
@@ -10150,6 +10422,7 @@ mod tests {
                 rows: Ok(Arc::new(vec![String::new()])),
                 typed: None,
                 syntax_theme: None,
+                approximate: false,
             })
             .unwrap();
         }
@@ -10334,6 +10607,7 @@ mod tests {
                 rows: Ok(Arc::new(vec![rows.to_owned()])),
                 typed: None,
                 syntax_theme,
+                approximate: false,
             })
             .unwrap();
         }
@@ -10373,6 +10647,7 @@ mod tests {
             ])),
             typed: None,
             syntax_theme: None,
+            approximate: false,
         })
         .unwrap();
         view.poll();
@@ -10404,6 +10679,7 @@ mod tests {
             rows: Err("Syntax highlighting failed".to_owned()),
             typed: None,
             syntax_theme: None,
+            approximate: false,
         })
         .unwrap();
         assert!(view.poll());

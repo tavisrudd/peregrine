@@ -426,6 +426,17 @@ separate allocation cost. Source-worker lifecycle regressions live in
   costs its own lines, a few chunks back to its saved state, and any lines
   between the furthest parsed point and it. Forward progress resumes the
   exact line state; backward requests use the nearest saved checkpoint.
+  A queued chunk at least four context windows beyond the exact frontier first
+  gets approximate rows for the whole chunk: a fresh parser starts at the
+  nearest least indented line of the preceding 256 and parses only through
+  the chunk, without touching the exact frontier or checkpoints. The chunk stays queued, so the exact rows
+  follow and replace them. SourceService forwards approximate rows only to
+  windows still waiting for the chunk and never records them as readiness; a
+  window draws them (they satisfy first-viewport readiness) but keeps the
+  chunk in its requests until exact rows arrive. A deep open therefore paints
+  styled rows without parsing the file above them; inside a long multiline
+  construct, such as a block comment opened far above, the first colours can
+  be wrong until the exact rows land.
   It reads aggregate requests between chunks. SourceService takes a bounded
   number of results per poll, retains immutable Arc-backed readiness, and
   delivers relevant results with each window's own epoch. A later demand can

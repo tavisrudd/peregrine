@@ -143,6 +143,7 @@ impl Worker {
                 rows,
                 typed,
                 syntax_theme,
+                approximate: false,
             } => {
                 assert_eq!(epoch, wanted_epoch, "superseded demand published a chunk");
                 assert_eq!(syntax_theme, wanted_theme);
@@ -151,6 +152,7 @@ impl Worker {
                 assert_eq!(ov_text::strip_ansi(&rows.unwrap()[0]), "print(1)");
                 assert!(typed.is_some());
             }
+            HighlightResult::Chunk { .. } => panic!("the first chunk had approximate rows"),
             HighlightResult::FullComplete(..) => panic!("viewport demand started a full pass"),
         }
     }
