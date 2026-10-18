@@ -62,11 +62,23 @@ functions are test-only or removed. The =LiteralRowRef= decision is recorded
 here. Projection and search parity tests pass, and a retained allocation
 comparison shows no regression.
 
-* TODO Move remaining callers to LiteralProjector
+* DONE Move remaining callers to LiteralProjector
 :PROPERTIES:
 :ID: org:01a15033-11fa-7101-8f5e-67d684f4195a
 :ADDED: [2026-10-18 Sun 11:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 12:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:END:
+
+Done. Search re-projection (worker and UI) now uses =LiteralProjector=; the
+worker keeps one projector for its pass. The two =LiteralLine= source
+projection functions are test-only, kept as the oracle for the projector and
+for the linked-line parity test. Whole-file projection allocations on the 15k
+fixture are identical to main in every =source_projection_profile= case, and
+CPU time is within noise.
 * DONE Decide LiteralRowRef
 :PROPERTIES:
 :ID: org:01a15033-11fa-7101-8f5e-67d562bf3a48
@@ -82,8 +94,19 @@ Removed. It had one implementation over owned rows. [[file:../C617/index.org][C6
 the only reason to keep it, waits on [[file:../C618/index.org][C618]]'s storage
 decision, and can reintroduce a borrowed view if packed rows return. Painting
 borrows =&LiteralRow= directly.
-* TODO Share search link facts with projection
+* DONE Share search link facts with projection
 :PROPERTIES:
 :ID: org:01a15033-11fa-7101-8f5e-67d43cabd4ac
 :ADDED: [2026-10-18 Sun 11:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 12:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:END:
+
+Done as one implementation rather than shared data. =CommentLinks::project_line=
+parses, draws and projects a display line for whole-file projection and both
+search paths. Search still parses links itself instead of reading the installed
+projection's link map, because search must work before that projection is ready;
+lines known to have no links skip parsing, as before.

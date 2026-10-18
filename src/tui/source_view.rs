@@ -553,6 +553,35 @@ struct StyledSourceRow {
 }
 
 impl CommentLinks {
+    /// Parse a display line's comment links, draw them, and project the line.
+    /// Every source literal producer that starts from undrawn display text uses
+    /// this, so drawn links, hidden bytes and source proof agree. `syntax` is
+    /// `None` for a line known to have no links.
+    fn project_line(
+        projector: &mut buffer::LiteralProjector,
+        display: &str,
+        raw: &str,
+        syntax: Option<&dyn crate::mode::CommentLinks>,
+        check: impl FnMut() -> Result<(), String>,
+    ) -> Result<(buffer::LiteralLine, Self), String> {
+        let links = Self::parse_with_syntax(display, 0, syntax);
+        let styled = if links.is_empty() {
+            std::borrow::Cow::Borrowed(display)
+        } else {
+            std::borrow::Cow::Owned(links.style(display))
+        };
+        let line = projector.project_source_checked(
+            &styled,
+            buffer::LiteralSource {
+                raw,
+                display,
+                hidden: &links.hidden,
+            },
+            check,
+        )?;
+        Ok((line, links))
+    }
+
     /// Parse `raw`, laying the display columns out from `origin` so tab
     /// stops match the row the line is drawn in.
     #[cfg(test)]
@@ -3476,43 +3505,36 @@ impl SourceView {
     fn search_projection(&self, line: usize) -> buffer::LiteralLine {
         let display = self.source_line_text(line);
         let display = display.trim_end_matches(['\r', '\n']);
-        let links = if self.buffer.comment_link_syntax.is_some()
-            && self.buffer.link_lines.contains(&line)
-        {
-            CommentLinks::parse_with_syntax(display, 0, self.buffer.comment_link_syntax)
-        } else {
-            CommentLinks::default()
-        };
-        let styled = if links.is_empty() {
-            std::borrow::Cow::Borrowed(display)
-        } else {
-            std::borrow::Cow::Owned(links.style(display))
-        };
-        let raw = self.buffer.resource.text().ok().and_then(|text| {
-            let start = *self.buffer.line_starts.get(line.saturating_sub(1))?;
-            let end = self
-                .buffer
-                .line_starts
-                .get(line)
-                .copied()
-                .unwrap_or(text.len());
-            text.get(start..end)
-        });
-        match raw {
-            Some(raw) => buffer::LiteralLine::project_source_with_options_checked(
-                &styled,
-                self.width.max(1),
-                buffer::LiteralSource {
-                    raw,
-                    display,
-                    hidden: &links.hidden,
-                },
-                super::line_layout::WrapOptions::CHARACTER,
-                || Ok(()),
-            )
-            .expect("unchecked search projection"),
-            None => buffer::LiteralLine::project(&styled, self.width.max(1)),
-        }
+        // Invalid raw UTF-8 has no cursor authority, but its sanitized display
+        // remains searchable, as in initial literal preparation.
+        let raw = self
+            .buffer
+            .resource
+            .text()
+            .ok()
+            .and_then(|text| {
+                let start = *self.buffer.line_starts.get(line.saturating_sub(1))?;
+                let end = self
+                    .buffer
+                    .line_starts
+                    .get(line)
+                    .copied()
+                    .unwrap_or(text.len());
+                text.get(start..end)
+            })
+            .unwrap_or("");
+        let syntax = self
+            .buffer
+            .comment_link_syntax
+            .filter(|_| self.buffer.link_lines.contains(&line));
+        let mut projector = buffer::LiteralProjector::new(
+            self.width.max(1),
+            super::line_layout::WrapOptions::CHARACTER,
+            true,
+        );
+        CommentLinks::project_line(&mut projector, display, raw, syntax, || Ok(()))
+            .expect("unchecked search projection")
+            .0
     }
 
     fn ensure_search_projection(&mut self, line: usize) {
@@ -7407,6 +7429,60 @@ mod tests {
         keymap::{Command, Keymap, Mode, Resolution},
         narrowing,
     };
+
+    #[test]
+    fn linked_line_projection_matches_drawing_links_then_projecting() {
+        // Whole-file projection and both search paths share this one step.
+        let syntax: &dyn crate::mode::CommentLinks = &crate::mode::CommonCommentLinks;
+        let options = crate::tui::line_layout::WrapOptions::default();
+        for display in [
+            "let x = 1; // see [[https://a.org/x][docs]] and https://b.org/y",
+            "\tfn 表() {} // [[file:a.rs::7][日本]] tail",
+            "no links here\u{7} at all",
+        ] {
+            let raw = format!("{display}\n");
+            let expected_links = CommentLinks::parse(display, 0);
+            let styled = expected_links.style(display);
+            let source = buffer::LiteralSource {
+                raw: &raw,
+                display,
+                hidden: &expected_links.hidden,
+            };
+            for (width, wrapped) in [(12, true), (54, true), (54, false)] {
+                let mut projector = buffer::LiteralProjector::new(width, options, wrapped);
+                let (line, links) =
+                    CommentLinks::project_line(&mut projector, display, &raw, Some(syntax), || {
+                        Ok(())
+                    })
+                    .unwrap();
+                assert_eq!(links, expected_links);
+                let expected = if wrapped {
+                    buffer::LiteralLine::project_source_with_options_checked(
+                        &styled,
+                        width,
+                        source,
+                        options,
+                        || Ok(()),
+                    )
+                } else {
+                    buffer::LiteralLine::project_source_for_slicing_checked(&styled, source, || {
+                        Ok(())
+                    })
+                }
+                .unwrap();
+                assert_eq!(line.plain, expected.plain, "{display} at {width}");
+                assert_eq!(line.rows.len(), expected.rows.len());
+                for (row, want) in line.rows.iter().zip(&expected.rows) {
+                    assert_eq!(row.text, want.text);
+                    assert_eq!(row.columns, want.columns);
+                    assert_eq!(row.positions, want.positions);
+                }
+            }
+        }
+        assert!(!CommentLinks::parse("// [[https://a.org][x]]", 0)
+            .hidden
+            .is_empty());
+    }
 
     #[test]
     fn pending_source_query_edits_keep_the_last_accepted_occurrence_anchor() {

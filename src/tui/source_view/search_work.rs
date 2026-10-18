@@ -45,6 +45,7 @@ pub(super) struct Corpus {
     syntax: Option<&'static dyn crate::mode::CommentLinks>,
     range: std::ops::Range<usize>,
     literal: Option<(usize, buffer::LiteralLine)>,
+    projector: buffer::LiteralProjector,
     error: Option<String>,
 }
 
@@ -109,32 +110,17 @@ impl super::super::search_ui::SearchRows for Rows<'_> {
             });
         }
         if corpus.literal.as_ref().is_none_or(|(line, _)| *line != row) {
-            let links = if corpus.links.contains(&row) {
-                CommentLinks::parse_with_syntax(display, 0, corpus.syntax)
-            } else {
-                CommentLinks::default()
-            };
-            let styled = if links.is_empty() {
-                std::borrow::Cow::Borrowed(display)
-            } else {
-                std::borrow::Cow::Owned(links.style(display))
-            };
             let raw = corpus
                 .resource
                 .text()
                 .ok()
                 .and_then(|text| text.get(start..end))
                 .unwrap_or("");
-            match buffer::LiteralLine::project_source_for_slicing_checked(
-                &styled,
-                buffer::LiteralSource {
-                    raw,
-                    display,
-                    hidden: &links.hidden,
-                },
-                || self.permit.check(),
-            ) {
-                Ok(literal) => corpus.literal = Some((row, literal)),
+            let syntax = corpus.syntax.filter(|_| corpus.links.contains(&row));
+            match CommentLinks::project_line(&mut corpus.projector, display, raw, syntax, || {
+                self.permit.check()
+            }) {
+                Ok((literal, _)) => corpus.literal = Some((row, literal)),
                 Err(error) => {
                     corpus.error = Some(error);
                     return None;
@@ -261,6 +247,11 @@ impl SearchSource for Capture {
             syntax: self.syntax,
             range: self.range.clone(),
             literal: None,
+            projector: buffer::LiteralProjector::new(
+                0,
+                crate::tui::line_layout::WrapOptions::CHARACTER,
+                false,
+            ),
             error: None,
         })
     }

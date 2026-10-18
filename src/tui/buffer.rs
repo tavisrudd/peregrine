@@ -1337,6 +1337,8 @@ impl LiteralLine {
         )
     }
 
+    /// Test oracle for [`LiteralProjector`], which owns production policy.
+    #[cfg(test)]
     pub(super) fn project_source_with_options_checked(
         styled: &str,
         width: usize,
@@ -1389,6 +1391,8 @@ impl LiteralLine {
         Self::project_source_for_slicing_checked(styled, (raw, display).into(), &mut check)
     }
 
+    /// Test oracle for [`LiteralProjector`], which owns production policy.
+    #[cfg(test)]
     pub(super) fn project_source_for_slicing_checked(
         styled: &str,
         source: LiteralSource<'_>,

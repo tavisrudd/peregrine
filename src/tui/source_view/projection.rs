@@ -338,22 +338,11 @@ impl LiteralProjection {
             if let Some(permit) = permit {
                 permit.check()?;
             }
-            let links = CommentLinks::parse_with_syntax(raw, 0, syntax);
-            let text = if links.is_empty() {
-                std::borrow::Cow::Borrowed(raw)
-            } else {
-                std::borrow::Cow::Owned(links.style(raw))
-            };
             let physical = raw_lines.next().unwrap_or("");
-            let projected = projector.project_source_checked(
-                &text,
-                buffer::LiteralSource {
-                    raw: physical,
-                    display: raw,
-                    hidden: &links.hidden,
-                },
-                || permit.map_or(Ok(()), WorkerPermit::check),
-            )?;
+            let (projected, links) =
+                CommentLinks::project_line(&mut projector, raw, physical, syntax, || {
+                    permit.map_or(Ok(()), WorkerPermit::check)
+                })?;
             let mut columns = Vec::with_capacity(projected.rows.len());
             let mut part = 0;
             let mut column = 0;

@@ -1885,7 +1885,8 @@ job and retains transient text, glyph, break and provenance scratch across its
 physical lines. Its results own their source-proof records; cancellation can
 reuse the workspace without retaining an earlier line's evidence. Initial source
 projection and reflow share that workspace. One-shot callers use the same core
-with local scratch. Retained literal rows still own their text and proof vectors;
+with local scratch. The older =LiteralLine= source projection functions are a
+test-only oracle for it. Retained literal rows still own their text and proof vectors;
 this is an intermediate allocation reduction, not viewport-bounded storage.
 
 The source adapter in =src/tui/source_view/line_layout.rs= owns cached slices,
