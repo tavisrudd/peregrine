@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C599
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requests key/modifier, keymap and major-mode evidence for key events, and distinct directory initial paint versus asynchronous updates.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -14,6 +14,10 @@
 - Card state TODO → STARTED [2026-10-15 Thu 14:31]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state STARTED → DONE [2026-10-18 Sun 13:05]
+  Note: Closed by user; landed in e30b6578 cab22372 067b42e4 054fb6d9 b67a6b09 18be35f2
+  Agent: opus-5.5-medium
+  Session-ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
 :END:
 #+title: C599 — Refine interaction context and directory presentation phases
 #+date: 2026-10-15
@@ -415,10 +419,15 @@ candidate. Focused regressions cover root identity, nested attribute exclusion,
 slot reuse without allocation and task display after raw trace eviction; final
 checks must include the follow-up.
 
-* Global recenter binding
+* DONE Global recenter binding
 :PROPERTIES:
 :ID: org:01a14879-634f-762a-b18d-1a1186946a78
 :ADDED: [2026-10-16 Fri 23:07]
+:END:
+:LOGBOOK:
+- State "DONE"       from "" [2026-10-18 Sun 13:05] \\
+  Agent: opus-5.5-medium
+  Session-ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
 :END:
 
 The statistics buffer inherits the global =C-l= recenter command. Its snapshot

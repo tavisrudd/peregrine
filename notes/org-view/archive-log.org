@@ -479,6 +479,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-17 Sat 07:40] [[file:../C611/index.org][C611]] — Retained inspection identity and no-filesystem-fallback guards verified, including peer recovery and phone q return.
 - [2026-10-18 Sun 12:27] [[file:../C613/index.org][C613]] — main rebuilt from 4a8b2f56 as 922b8f6e; old main kept as c600-rabbits
 - [2026-10-18 Sun 12:49] [[file:../C619/index.org][C619]] — a229a092 cfdaaa8c
+- [2026-10-18 Sun 13:05] [[file:../C599/index.org][C599]] — Closed by user; landed in e30b6578 cab22372 067b42e4 054fb6d9 b67a6b09 18be35f2
 * meta
 :PROPERTIES:
 :LANE:     org-view
