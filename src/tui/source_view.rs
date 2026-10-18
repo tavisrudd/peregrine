@@ -1966,6 +1966,9 @@ impl SourceView {
             crate::mode::runtime::Diagnostics,
         )>,
     ) -> io::Result<Self> {
+        if delta_rows.is_none() {
+            highlight::Assets::prefetch();
+        }
         let bytes = resource.display_bytes();
         let line_starts = Arc::clone(&resource.line_starts);
         let total = line_starts.len();

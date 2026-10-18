@@ -89,9 +89,24 @@ pub(super) struct Assets {
     shared: &'static SharedAssets,
 }
 
+static ASSETS: OnceLock<SharedAssets> = OnceLock::new();
+
 impl Assets {
+    /// Start loading the assets in the background, unless they are loaded,
+    /// so a view under construction finds them ready. A highlighter that
+    /// asks first waits for the same load.
+    pub(super) fn prefetch() {
+        if ASSETS.get().is_none() {
+            // Loading never polls for cancellation, so dropping the job
+            // leaves it to finish.
+            drop(crate::worker::WorkerJob::spawn("Syntax assets", |_| {
+                Self::load();
+                Ok(())
+            }));
+        }
+    }
+
     pub(super) fn load() -> Self {
-        static ASSETS: OnceLock<SharedAssets> = OnceLock::new();
         Self {
             shared: ASSETS.get_or_init(|| {
                 let assets = HighlightingAssets::from_binary();

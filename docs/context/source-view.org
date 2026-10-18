@@ -445,7 +445,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
   nearest least indented line of the preceding 256 and parses only through
   the chunk, without touching the exact frontier or checkpoints. An
   approximate chunk right below the previous one continues from that one's
-  end state instead of starting afresh. The chunk stays queued, so the exact rows
+  end state instead of starting afresh. Building a source view starts loading the
+  shared syntax assets in the background, so the syntax worker finds them
+  ready. The chunk stays queued, so the exact rows
   follow and replace them. SourceService forwards approximate rows only to
   windows still waiting for the chunk and never records them as readiness; a
   window draws them (they satisfy first-viewport readiness) but keeps the
