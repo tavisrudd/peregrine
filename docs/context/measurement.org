@@ -58,6 +58,16 @@ before asserting that no worker interaction samples appear. The parent clock
 includes process creation and loader time; semantic decoding follows the raw
 receipt timestamp. This is a correctness observer, not an 8 ms acceptance claim.
 
+=scripts/deep_open_timing.py= times cold source opens from process launch to the
+first completed frame whose target line shows its keyword and name in different
+syntax colours, and separately to the first frame showing the target text. Cases
+open line 15,103 of =src/tui/source_view.rs= at a pinned revision (desktop and
+phone widths), line 60,892 of four copies of it, a mid-file line, and a TTY
+=peek= of a small =src/mode.rs=. Fixtures are written from Git under
+=~/.cache/org-view/deep-open-timing=; several =--binary= arms interleave round by
+round, each launch with a fresh state directory. It prints per-run JSON and a
+median table.
+
 Interaction telemetry measures application-observed event ingress through the
 completed-result frame flush. Startup begins at main entry, before CLI processing,
 with the same epoch in trace export and statistics. Early task spans can precede

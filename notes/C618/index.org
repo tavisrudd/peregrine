@@ -58,11 +58,40 @@ after every commit, and say plainly when a commit does not move it. Remove the
 whole-file passes directly. Add no new admission, ownership or proof types. The
 first usable frame may be provisional, but it must not be blank or wrong.
 
-* TODO Commit the timing harness
+The user's target for a small file: a TTY =ov peek function_lines src/mode.rs=
+reaches a styled screen in under 30 ms, close to the 23 ms the non-TTY peek
+takes. The harness case =peek-mode= measures it.
+
+Startup means launch to a usable, styled screen ready for interaction (user
+decision, 2026-10-18). Asynchronous follow-up work, such as preparing the rest
+of the file, is not startup: the interaction timeline should show it as
+asynchronous work, and startup histograms and statistics should exclude it.
+
+* DONE Commit the timing harness
 :PROPERTIES:
 :ID: org:01a15013-e86f-70a9-959e-67bcd3f5bf9b
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 13:09] \\
+  Agent: opus-5.5-medium
+  Session-ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
+:END:
+
+=scripts/deep_open_timing.py= (its docstring has the run command) times launch to the first frame whose target line shows syntax colour. Baseline
+at =bc56646e=, medians of 5 cold launches each:
+
+| Case                                      | Launch to styled target |
+|-------------------------------------------+-------------------------|
+| Line 15,103 of 15k, 120 columns           | 467 ms                  |
+| Line 60,892 of 61k, 120 columns           | 2040 ms                 |
+| Line 15,103 of 15k, 50 columns            | 415 ms                  |
+| Line 7,354 of 15k (mid-file)              | 248 ms                  |
+| TTY peek of =function_lines= in =mode.rs= | 107 ms                  |
+
+On main the first frame that shows the target is already styled, because all
+preparation finishes before the first content frame.
+
 * TODO Remove the prefix syntax parse
 :PROPERTIES:
 :ID: org:01a15013-e86f-70a9-959e-67bb4b1a168f

@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Time cold source opens from launch to the target line drawn with syntax colour.
+
+Each case launches a fresh viewer in a pseudo-terminal and replays completed
+synchronized frames with pyte. Two times are reported from process launch:
+target_ms, the first frame showing the target line's text, and styled_ms, the
+first frame where that line's keyword and name have different foreground
+colours. A frame may show the target before it is styled; styled_ms is the
+acceptance number. Arms are interleaved round by round and each round uses a
+fresh state directory, so every launch is cold.
+
+Fixtures come from Git, written under --root: big.rs is src/tui/source_view.rs
+at FIXTURE_REV, huge.rs is four copies of it, and mode.rs is src/mode.rs at
+MODE_REV, a small file whose startup should be near the non-TTY peek time.
+
+Needs pyte; run it through the repository's Nix Python, for example:
+
+    nix shell --impure --expr \
+      'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+      --command choom -n 1000 -- python3 scripts/deep_open_timing.py \
+      --binary target/release/org-view --rounds 5
+
+No build is started.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import shutil
+import statistics
+import subprocess
+import tempfile
+import time
+
+from interaction_latency_check import TimingViewer
+
+FIXTURE_REV = "4a8b2f56"
+FIXTURE_PATH = "src/tui/source_view.rs"
+MODE_REV = "4001e96e"
+DEEP_NAME = "native_source_mark_fallback_keeps_native_selection_and_wheel_policy"
+
+# name, width, arguments ({} is the fixture directory), keyword, name on the target line
+CASES = (
+    ("deep15k", 120, ["{}/big.rs:15103"], "fn", DEEP_NAME),
+    ("deep61k", 120, ["{}/huge.rs:60892"], "fn", DEEP_NAME),
+    ("deep15k-phone", 50, ["{}/big.rs:15103"], "fn", DEEP_NAME),
+    ("mid15k", 120, ["{}/big.rs:7354"], "mod", "embedded_tests"),
+    ("peek-mode", 120, ["peek", "function_lines", "{}/mode.rs"], "fn", "function_lines"),
+)
+ACCEPTANCE = ("deep15k", "deep61k")
+
+
+def fixtures(root: Path) -> None:
+    repo = Path(__file__).resolve().parent.parent
+    text = subprocess.run(["git", "-C", str(repo), "show", f"{FIXTURE_REV}:{FIXTURE_PATH}"],
+                          check=True, capture_output=True).stdout
+    (root / "big.rs").write_bytes(text)
+    (root / "huge.rs").write_bytes(text * 4)
+    mode = subprocess.run(["git", "-C", str(repo), "show", f"{MODE_REV}:src/mode.rs"],
+                          check=True, capture_output=True).stdout
+    (root / "mode.rs").write_bytes(mode)
+
+
+def styled_row(view: TimingViewer, keyword: str, name: str) -> tuple[bool, bool]:
+    """Whether NAME is visible after KEYWORD, and whether the two differ in colour."""
+    # The header breadcrumb repeats the target without syntax colour, so any row
+    # counts. At phone width the name may wrap onto the row after the keyword.
+    rows = view.rows()
+    visible = False
+    for row, line in enumerate(rows):
+        start = line.find(name[:12])
+        if start < 0:
+            continue
+        before = line[:start].rstrip()
+        if before.endswith(keyword):
+            at = (row, len(before) - len(keyword))
+        elif row and not before.strip(" ↪") and rows[row - 1].rstrip(" ↩").endswith(keyword):
+            above = rows[row - 1].rstrip(" ↩")
+            at = (row - 1, len(above) - len(keyword))
+        else:
+            continue
+        visible = True
+        if view.screen.buffer[at[0]][at[1]].fg != view.screen.buffer[row][start].fg:
+            return True, True
+    return visible, False
+
+
+def peak_rss_kb(pid: int) -> int | None:
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1])
+    except OSError:
+        pass
+    return None
+
+
+def run_case(binary: Path, root: Path, case: tuple, timeout: float) -> dict:
+    name, width, arguments, keyword, target = case
+    home = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=root))
+    result = {"case": name, "target_ms": None, "styled_ms": None, "rss_kb": None}
+    with TimingViewer(binary, [], width, home, arguments=[a.replace("{}", str(root)) for a in arguments],
+                      tui_flag=arguments[0] != "peek",
+                      extra_env={"XDG_STATE_HOME": str(home / "state"),
+                                 "XDG_CACHE_HOME": str(home / "cache")}) as view:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not view._read_frame(deadline):
+                break
+            at = round((view.last_frame_receipt_ns - view.started_ns) / 1e6, 1)
+            visible, styled = styled_row(view, keyword, target)
+            if visible and result["target_ms"] is None:
+                result["target_ms"] = at
+            if styled:
+                result["styled_ms"] = at
+                break
+        result["rss_kb"] = peak_rss_kb(view.process.pid)
+        if result["styled_ms"] is None:
+            result["screen"] = view.text()
+    shutil.rmtree(home, ignore_errors=True)
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--binary", type=Path, action="append", required=True,
+                        help="viewer executable; repeat to interleave arms")
+    parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument("--cases", default=",".join(c[0] for c in CASES),
+                        help="comma-separated case names")
+    parser.add_argument("--root", type=Path,
+                        default=Path.home() / ".cache/org-view/deep-open-timing")
+    parser.add_argument("--timeout", type=float, default=20.0)
+    parser.add_argument("--jsonl", type=Path, help="append every run as one JSON line")
+    args = parser.parse_args()
+    wanted = args.cases.split(",")
+    cases = [c for c in CASES if c[0] in wanted]
+    args.root.mkdir(parents=True, exist_ok=True)
+    fixtures(args.root)
+    samples: dict[tuple[str, str], list[float]] = {}
+    for round_ in range(1, args.rounds + 1):
+        for case in cases:
+            for binary in args.binary:
+                result = run_case(binary.resolve(), args.root, case, args.timeout)
+                result.update(round=round_, arm=binary.name)
+                if args.jsonl:
+                    with args.jsonl.open("a") as out:
+                        out.write(json.dumps(result) + "\n")
+                if result["styled_ms"] is None:
+                    raise SystemExit(f"{binary}: {case[0]} never drew a styled target\n"
+                                     f"{result.get('screen', '')}")
+                samples.setdefault((case[0], binary.name), []).append(result["styled_ms"])
+                print(json.dumps(result), flush=True)
+    print("\nMedian launch to styled target (ms):")
+    arms = [b.name for b in args.binary]
+    width = max(len(a) for a in arms + ["case"])
+    print(f"{'case':<16}" + "".join(f"{a:>{width + 2}}" for a in arms))
+    for case in cases:
+        mark = "*" if case[0] in ACCEPTANCE else " "
+        row = "".join(f"{statistics.median(samples[(case[0], a)]):>{width + 2}.0f}" for a in arms)
+        print(f"{mark}{case[0]:<15}{row}")
+    print("* acceptance cases")
+
+
+if __name__ == "__main__":
+    main()

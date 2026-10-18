@@ -42,7 +42,7 @@ class Viewer:
     def __init__(self, binary: Path, files: list[Path], width: int, root: Path,
                  *, arguments: list[str] | None = None, pass_fds: tuple[int, ...] = (),
                  cwd: Path | None = None, command_prefix: list[str] | None = None,
-                 extra_env: dict[str, str] | None = None):
+                 extra_env: dict[str, str] | None = None, tui_flag: bool = True):
         self.width = width
         self.height = HEIGHT
         self.root = root
@@ -86,7 +86,7 @@ class Viewer:
         Path(env["XDG_CONFIG_HOME"]).mkdir(exist_ok=True)
         self.started_ns = time.perf_counter_ns()
         self.process = subprocess.Popen(
-            [*(command_prefix or []), str(binary), "--tui",
+            [*(command_prefix or []), str(binary), *(["--tui"] if tui_flag else []),
              *(arguments if arguments is not None else [str(path) for path in files])],
             stdin=slave,
             stdout=slave,
