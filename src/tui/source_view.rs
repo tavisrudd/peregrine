@@ -227,6 +227,13 @@ struct SourceSearchRows<'a> {
     permit: Option<&'a WorkerPermit>,
 }
 
+/// Whether a source line can hold a comment link. Only lines with `[[` or
+/// `http` reach the comment link parser; the check is per line, so opening
+/// a file does not scan it.
+fn may_hold_link(line: &[u8]) -> bool {
+    memchr::memmem::find(line, b"[[").is_some() || memchr::memmem::find(line, b"http").is_some()
+}
+
 struct SourceSearchProducer<'a> {
     text: std::borrow::Cow<'a, str>,
     literal: Option<&'a buffer::LiteralLine>,
@@ -309,7 +316,7 @@ impl super::search_ui::SearchRows for SourceSearchRows<'_> {
             let cached_identity = self.view.search_identity_fact(row);
             let needs_text_projection = !cached_identity.unwrap_or(false) && !has_literal;
             let links = if cached_identity.is_none() || needs_text_projection {
-                Some(if self.view.buffer.link_lines.contains(&row) {
+                Some(if may_hold_link(raw.as_bytes()) {
                     self.view
                         .comment_links
                         .get(&row)
@@ -1961,20 +1968,6 @@ impl SourceView {
     ) -> io::Result<Self> {
         let bytes = resource.display_bytes();
         let line_starts = Arc::clone(&resource.line_starts);
-        let mut source_line = 1;
-        let mut link_lines = HashSet::new();
-        if !bytes.is_empty() {
-            for (index, byte) in bytes.iter().enumerate() {
-                if (*byte == b'[' && bytes.get(index + 1) == Some(&b'['))
-                    || (*byte == b'h' && bytes[index..].starts_with(b"http"))
-                {
-                    link_lines.insert(source_line);
-                }
-                if *byte == b'\n' && index + 1 < bytes.len() {
-                    source_line += 1;
-                }
-            }
-        }
         let total = line_starts.len();
         let mut initial_outline = None;
         let mut notice = None;
@@ -2089,7 +2082,6 @@ impl SourceView {
                     .collect(),
             ),
             line_starts,
-            link_lines: Arc::new(link_lines),
             marks: super::mark_ring::MarkRing::default(),
             outline: Arc::new(Vec::new()),
             outline_parents: Arc::new(Vec::new()),
@@ -3685,7 +3677,7 @@ impl SourceView {
         let syntax = self
             .buffer
             .comment_link_syntax
-            .filter(|_| self.buffer.link_lines.contains(&line));
+            .filter(|_| may_hold_link(display.as_bytes()));
         let mut projector = buffer::LiteralProjector::new(
             self.width.max(1),
             super::line_layout::WrapOptions::CHARACTER,
@@ -3713,7 +3705,7 @@ impl SourceView {
     /// The comment links of a source line laid out from display column 0,
     /// cached per line. Lines without `[[` or `http` never reach the parser.
     fn comment_link_line(&mut self, line: usize) -> Option<&CommentLinks> {
-        if self.buffer.comment_link_syntax.is_none() || !self.buffer.link_lines.contains(&line) {
+        if self.buffer.comment_link_syntax.is_none() || !self.buffer.may_hold_link(line) {
             return None;
         }
         if !self.comment_links.contains_key(&line) {
@@ -3807,7 +3799,7 @@ impl SourceView {
         marker: usize,
         styled_rows: &'a mut HashMap<usize, StyledSourceRow>,
     ) -> (std::borrow::Cow<'a, str>, Vec<LinkHit>) {
-        if self.buffer.comment_link_syntax.is_none() || !self.buffer.link_lines.contains(&line) {
+        if self.buffer.comment_link_syntax.is_none() || !self.buffer.may_hold_link(line) {
             let index = line.saturating_sub(1);
             if let Some(text) = self
                 .cache
@@ -14541,7 +14533,7 @@ mod tests {
             assert!(view.comment_links.is_empty());
             // Candidate discovery remains neutral even when this interpretation
             // does not interpret or expose any of the candidate links.
-            assert!(view.buffer.link_lines.contains(&1));
+            assert!(view.buffer.may_hold_link(1));
             let mut store = BufferStore::default();
             let registered = store
                 .register(

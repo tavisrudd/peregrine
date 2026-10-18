@@ -25,7 +25,6 @@ pub(in crate::tui) struct SourceInterpretation {
     /// Zero is unknown, one is copied, and two is transformed.
     pub(super) search_identity: Arc<Vec<std::sync::atomic::AtomicU8>>,
     pub(super) line_starts: Arc<Vec<usize>>,
-    pub(super) link_lines: Arc<HashSet<usize>>,
     pub(super) marks: super::super::mark_ring::MarkRing<SourceMark>,
     pub(super) outline: Arc<Vec<Symbol>>,
     pub(super) outline_parents: Arc<Vec<usize>>,
@@ -34,6 +33,19 @@ pub(in crate::tui) struct SourceInterpretation {
 }
 
 impl SourceInterpretation {
+    /// Whether source line `line` (1-based) can hold a comment link.
+    pub(super) fn may_hold_link(&self, line: usize) -> bool {
+        let Some(&start) = self.line_starts.get(line.saturating_sub(1)) else {
+            return false;
+        };
+        let end = self
+            .line_starts
+            .get(line)
+            .copied()
+            .unwrap_or(self.source.len());
+        super::may_hold_link(&self.source[start..end])
+    }
+
     /// Resource/mode equality alone does not identify a retained interpretation.
     pub(in crate::tui) fn shares_authorities(&self, other: &Self) -> bool {
         std::ptr::eq(self.major_mode, other.major_mode)

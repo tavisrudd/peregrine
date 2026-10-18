@@ -16,7 +16,6 @@ pub(super) struct Capture {
     source: Arc<crate::resource::ResourceBytes>,
     identity: Arc<Vec<std::sync::atomic::AtomicU8>>,
     starts: Arc<Vec<usize>>,
-    links: Arc<HashSet<usize>>,
     syntax: Option<&'static dyn crate::mode::CommentLinks>,
     runtime: crate::mode::runtime::Runtime,
     visibility: Arc<visibility::SourceVisibility>,
@@ -41,7 +40,6 @@ pub(super) struct Corpus {
     source: Arc<crate::resource::ResourceBytes>,
     identity: Arc<Vec<std::sync::atomic::AtomicU8>>,
     starts: Arc<Vec<usize>>,
-    links: Arc<HashSet<usize>>,
     syntax: Option<&'static dyn crate::mode::CommentLinks>,
     range: std::ops::Range<usize>,
     literal: Option<(usize, buffer::LiteralLine)>,
@@ -91,7 +89,7 @@ impl super::super::search_ui::SearchRows for Rows<'_> {
             .get(start..end)?
             .trim_end_matches(['\r', '\n']);
         let identity = Arc::ptr_eq(&corpus.resource.bytes, &corpus.source)
-            && !corpus.links.contains(&row)
+            && !super::may_hold_link(display.as_bytes())
             && !display.contains('\t')
             && !display.chars().any(char::is_control);
         if let Some(fact) = corpus.identity.get(row - 1) {
@@ -116,7 +114,9 @@ impl super::super::search_ui::SearchRows for Rows<'_> {
                 .ok()
                 .and_then(|text| text.get(start..end))
                 .unwrap_or("");
-            let syntax = corpus.syntax.filter(|_| corpus.links.contains(&row));
+            let syntax = corpus
+                .syntax
+                .filter(|_| super::may_hold_link(display.as_bytes()));
             match CommentLinks::project_line(&mut corpus.projector, display, raw, syntax, || {
                 self.permit.check()
             }) {
@@ -243,7 +243,6 @@ impl SearchSource for Capture {
             source: self.source.clone(),
             identity: self.identity.clone(),
             starts: self.starts.clone(),
-            links: self.links.clone(),
             syntax: self.syntax,
             range: self.range.clone(),
             literal: None,
@@ -397,7 +396,6 @@ impl SourceView {
             source: self.buffer.source.clone(),
             identity: self.buffer.search_identity.clone(),
             starts: self.buffer.line_starts.clone(),
-            links: self.buffer.link_lines.clone(),
             syntax: self.buffer.comment_link_syntax,
             runtime: self.buffer.runtime.clone(),
             visibility: self.buffer.visibility.clone(),
