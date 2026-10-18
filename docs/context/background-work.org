@@ -328,6 +328,9 @@ projection receiver -> provenance check -> compact window capture
   Preparation runs with an immutable resource and =WorkerPermit=. Provider
   initialization, polling and activation changes must return immediately;
   blocking dependency work belongs to the provider's cancellable jobs.
+  =MajorMode::create_runtime= gives a special (generated) buffer no provider,
+  whatever its lineage inherits: its face spans, literal rows and actions cannot
+  be reproduced by a re-parse of its text, so no mode update may replace it.
   Results carry both activation and request generations captured before work
   starts. An older request cannot replace a newer result within one activation.
   =RequestUpdate= distinguishes queued, unsupported, inactive and busy requests.

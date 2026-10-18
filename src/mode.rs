@@ -133,8 +133,16 @@ impl MajorMode {
     }
 
     /// The inherited factory is stateless; each interpretation owns its instance.
+    /// A special buffer gets no preparation: its text is generated with its own
+    /// face spans, literal rows and actions, which a re-parse of that text
+    /// cannot reproduce, so no mode update may ever replace it.
     pub(crate) fn create_runtime(&'static self, path: &Path) -> runtime::Runtime {
-        runtime::Runtime::new(self, path, self.lineage().find_map(|mode| mode.preparation))
+        let preparation = if self.special().is_some() {
+            None
+        } else {
+            self.lineage().find_map(|mode| mode.preparation)
+        };
+        runtime::Runtime::new(self, path, preparation)
     }
 
     pub(crate) fn entries(

@@ -322,3 +322,32 @@ fn statistics_chart_draws_cached_colors_without_warm_allocations() {
         );
     }
 }
+
+/// A generated buffer over the query provider's 64 KiB threshold has no mode
+/// preparation, so no mode update can replace its generated styling with a
+/// plain re-parse of its text.
+#[test]
+fn generated_buffer_over_the_query_threshold_keeps_its_styling() {
+    use crate::mode::{runtime::RequestUpdate, SourceFace};
+    let text = format!("* Heading\n{}", "generated row\n".repeat(6_000));
+    assert!(text.len() > 64 * 1024);
+    let mut projection = crate::document::Projection::plain(std::borrow::Cow::Owned(text));
+    projection.appearance = vec![SourceFace {
+        start: 2,
+        end: 9,
+        face: crate::tui::faces::LINK,
+        background: None,
+    }];
+    let document = crate::document::OutlineDocument::from_projection(
+        &crate::mode::INTERACTION_STATS_MODE,
+        projection,
+    )
+    .unwrap();
+    let path = Path::new(crate::mode::INTERACTION_STATS_PATH);
+    let app = App::from_document(&document, path, 100, 30);
+    let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.to_owned());
+    assert_eq!(nav.request_mode_update(), RequestUpdate::Unsupported);
+    assert!(nav.mode_update_due().is_none());
+    assert!(nav.poll_mode_update(100, 30).is_none());
+    assert!(!nav.app.buffer.prepared_document().appearance().is_empty());
+}
