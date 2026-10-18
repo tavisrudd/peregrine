@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C626
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-18: the Could not reload file log entry lacked context
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
+:ID: org:01a150d2-ef97-74a1-991a-d6c67e14f422
+:ADDED: [2026-10-18 Sun 14:02]
+:END:
+#+title: C626 — Mode update failures name the buffer, provider and operation
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a150d2-ef97-74a1-991a-d6c5ddc4049a
+:ADDED: [2026-10-18 Sun 14:02]
+:END:
+
+The user asked for more context on the log entry "Could not reload file: No
+such file or directory (os error 2)". It came from a background query-provider
+update on a generated buffer ([[file:../C625/index.org][C625]]), not from a reload command:
+- The prefix comes from =PendingVisit::failure_message= for the reload route
+  ([[file-rev:aab44e22:src/tui/navigation.rs][failure_message in navigation.rs]]), which does not distinguish a
+  background mode update from an explicit reload.
+- The bare operating-system error comes from the query provider's initial
+  start, which drops the path ([[file-rev:aab44e22:src/query/provider.rs][start_initial in provider.rs]]); its
+  =prepare= path already includes it.
+- The matching success message "Buffer updated" names neither the buffer nor
+  the provider.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a150d2-ef97-74a1-991a-d6c4baba1fc8
+:ADDED: [2026-10-18 Sun 14:02]
+:END:
+
+Gate: every mode-update failure and success message in the echo area and
+=*log*= names the buffer, the provider or mode, and the failed operation and
+path, and says when it came from a background update rather than a reload
+command. Tests assert on the message text.
+
+* TODO Mode update failures name the buffer, provider and operation
+:PROPERTIES:
+:ID: org:01a150d2-ef97-74a1-991a-d6c3d8480743
+:ADDED: [2026-10-18 Sun 14:02]
+:END:
+
+Name the buffer, provider and operation in mode-update failure and success
+messages, and keep the reload wording for explicit reloads only.

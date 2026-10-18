@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C625
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-10-18: *interaction-stats* went unstyled after Buffer updated; root-caused during C618
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
+:ID: org:01a150d2-ef40-76a4-8957-f2e2045aa9b9
+:ADDED: [2026-10-18 Sun 14:02]
+:END:
+#+title: C625 — Generated buffers over 64 KiB lose styling to the inherited query provider
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a150d2-ef40-76a4-8957-f2e12c95ffed
+:ADDED: [2026-10-18 Sun 14:02]
+:END:
+
+Reported by the user: =*interaction-stats*= turned mostly plain after the echo
+area said "Buffer updated", shortly after "Could not reload file: No such file
+or directory". The same happens to =*log*= once its text passes 64 KiB. It
+predates today's work; the code dates from the query-provider work on
+[[file:../C278/index.org][C278]].
+
+The chain:
+1. Generated modes such as =INTERACTION_STATS_MODE= inherit from Org mode, and
+   the mode runtime takes the first preparation up the lineage, which is Org's
+   native-query provider ([[file-rev:aab44e22:src/mode.rs][create_runtime in mode.rs]]).
+2. The query provider starts work for any text over 64 KiB, with or without
+   queries ([[file-rev:aab44e22:src/query/provider.rs][Queries::initialize]]).
+3. Its first attempt canonicalizes the buffer's virtual path
+   (=*interaction-stats*.org=) and fails with ENOENT; the failure surfaces as a
+   reload error (that message is [[file:../C626/index.org][C626]]).
+4. Two seconds later the forced retry skips canonicalization and succeeds. It
+   installs Org's plain re-parse of the same text, so the generator's face
+   spans, literal rows and actions are gone, and =refresh_generated= does not
+   restore them because the snapshot version is unchanged.
+
+To reproduce: build up enough interactions that the statistics text passes
+64 KiB (a window about 250 columns wide makes the charts large enough), run
+=M-x interaction-stats=, then wait about two seconds and press a key.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a150d2-ef40-76a4-8957-f2e048833293
+:ADDED: [2026-10-18 Sun 14:02]
+:END:
+
+Gate: a generated buffer over 64 KiB, including =*interaction-stats*= and
+=*log*=, keeps its generated styling after any mode update. A regression test
+covers a generated buffer over 64 KiB after =poll_mode_update= has run. Checked
+in a real terminal at desktop and phone widths.
+
+* TODO Generated buffers over 64 KiB lose styling to the inherited query provider
+:PROPERTIES:
+:ID: org:01a150d2-ef3c-7275-b8f9-0d9f9db3a982
+:ADDED: [2026-10-18 Sun 14:02]
+:END:
+
+Do not attach the query provider to generated buffers: either generator modes
+declare no preparation, or the runtime skips it for generated modes or
+resources without backing. As a second guard, a mode update must not replace a
+document whose generated annotations it cannot reproduce.

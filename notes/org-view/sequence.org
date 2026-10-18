@@ -36,10 +36,12 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-1. [[file:../C615/index.org][C615]] — Scrolled Org preview accept after resize.
-2. [[file:../C616/index.org][C616]] — Parked-window burst commands drop characters.
-3. [[file:../C620/index.org][C620]] — Height-only resize leaves point off-screen.
-4. [[file:../C624/index.org][C624]] — Startup placeholder frame shows a blank Fundamental body.
+1. [[file:../C625/index.org][C625]] — Generated buffers over 64 KiB lose styling to the inherited query provider.
+2. [[file:../C615/index.org][C615]] — Scrolled Org preview accept after resize.
+3. [[file:../C616/index.org][C616]] — Parked-window burst commands drop characters.
+4. [[file:../C620/index.org][C620]] — Height-only resize leaves point off-screen.
+5. [[file:../C624/index.org][C624]] — Startup placeholder frame shows a blank Fundamental body.
+6. [[file:../C628/index.org][C628]] — Interaction timeline leaves gaps for undrawn events.
 
 These items are bounded and may run beside the started [[file:../C618/index.org][C618]].
 
@@ -53,6 +55,8 @@ One implementer for the group; each card is its own commit.
 
 - [[file:../C614/index.org][C614]] — Frame check handles headerless and wrapped source views.
 - [[file:../C621/index.org][C621]] — Burst-typed isearch keys attributed to Unknown command.
+- [[file:../C626/index.org][C626]] — Mode update failures name the buffer, provider and operation.
+- [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
 
 ** 3. User requests and decided designs
 :PROPERTIES:

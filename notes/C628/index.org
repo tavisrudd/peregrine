@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C628
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-10-18 with screenshot: blank sections in the interaction-stats timeline, likely timer events
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
+:ID: org:01a150d3-8922-727f-90a6-985874e5d98d
+:ADDED: [2026-10-18 Sun 14:03]
+:END:
+#+title: C628 — Interaction timeline leaves gaps for undrawn events
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a150d3-8922-727f-90a6-9857d3c0a8ee
+:ADDED: [2026-10-18 Sun 14:03]
+:END:
+
+The "Recent events" timeline in =*interaction-stats*= has blank stretches
+with no points and no percentile band. Its x axis is the ordinal sequence of
+interaction events, so it should have no gaps. In the user's screenshot the
+legend lists only Startup, Key, Mouse and Wheel; the user suspects timer
+events, which take positions on the axis but are not drawn. Other undrawn
+outcomes (coalesced, cancelled, unchanged or failed events) may do the same.
+The plot is built by =TimelinePlot= in [[file-rev:aab44e22:src/tui/interaction_statistics.rs][interaction_statistics.rs]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a150d3-8922-727f-90a6-98561a715493
+:ADDED: [2026-10-18 Sun 14:03]
+:END:
+
+Gate: every column of the timeline belongs to a drawn event; events the plot
+does not draw take no x position, and the axis range label counts drawn events.
+A test feeds a mix of key, timer and non-presented samples and asserts no empty
+columns. Checked in a real terminal at desktop and phone widths.
+
+* TODO Interaction timeline leaves gaps for undrawn events
+:PROPERTIES:
+:ID: org:01a150d3-8922-727f-90a6-9855faf5d72c
+:ADDED: [2026-10-18 Sun 14:03]
+:END:
+
+Find which samples take x positions without being drawn, and lay out the x
+axis over drawn events only.
