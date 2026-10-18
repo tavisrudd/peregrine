@@ -122,7 +122,6 @@ parked ownership redesigns retain their current status.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C619/index.org][C619]] — One literal projection entry point.
 - [[file:../C617/index.org][C617]] — Packed source rows on the shared projection cache.
 - [[file:../C622/index.org][C622]] — Interaction statistics table at phone width (layout decision first).
 - [[file:../C172/index.org][C172]] — Cache matchers and search prompts.
