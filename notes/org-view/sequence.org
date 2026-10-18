@@ -64,6 +64,7 @@ One implementer for the group; each card is its own commit.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C630/index.org][C630]] — Org tree and =M-t= segments use the part before =::=.
 - [[file:../C623/index.org][C623]] — Startup record matches the usable-frame definition.
 - [[file:../C622/index.org][C622]] — Interaction statistics at phone width (layout decision first).
 - [[file:../C172/index.org][C172]] — Cache isearch matchers by query.

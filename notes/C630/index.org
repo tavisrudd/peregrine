@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C630
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-18: in M-t heading search and the Org outline tree, a heading 'main part :: sub-parts' shows and matches only 'main part' in tree labels and search path segments
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a15138-c6c5-753f-a7df-59a540cd942f
+:ADDED: [2026-10-18 Sun 15:53]
+:END:
+#+title: C630 — Org tree and M-t segments use the part before ::
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15138-c6c5-753f-a7df-59a4c589c4c8
+:ADDED: [2026-10-18 Sun 15:53]
+:END:
+
+Org tree and M-t segments use the part before ::
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15138-c6c5-753f-a7df-59a37870dc64
+:ADDED: [2026-10-18 Sun 15:53]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Org tree and M-t segments use the part before ::
+:PROPERTIES:
+:ID: org:01a15138-c6c5-753f-a7df-59a2fe4ee96d
+:ADDED: [2026-10-18 Sun 15:53]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
