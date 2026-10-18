@@ -49,9 +49,10 @@ Branches:
 :ADDED: [2026-10-18 Sun 10:26]
 :END:
 
-Allowed paths: everything on =main-next=. The rebuild cherry-picks commits from
-=c600-rabbits= (with =-x= provenance) and adds only the integration needed to
-build. It does not add new behaviour.
+Allowed paths: everything on =main-next=. Kept C600 commits are cherry-picked
+from =c600-rabbits= with =-x= provenance; extracted fixes are C613 commits that
+name their source commit. The rebuild adds only integration and cleanup, no new
+behaviour.
 
 Gate:
 - =main-next= passes the three code checks.
@@ -77,34 +78,61 @@ interaction statistics work: linked charts, histogram highlighting, startup
 percentiles, the chart-point preview, the compact inspection pane and
 inspection identity.
 
-C600 commits kept:
+C600 commits kept (=main-next= hash, then the source on =c600-rabbits=):
 
-| Commit     | Kept for                                                                        |
-|------------+---------------------------------------------------------------------------------|
-| =eae9b292= | Colours =peek= and =--zoom --pretty= excerpts through pipes                     |
-| =03720db0= | Shared literal row measurement and allocation attribution harness               |
-| =5cd59d7e= | Reuses literal preparation scratch across source lines                          |
-| =f30e35d2= | Paints ready typed syntax without rebuilding literal geometry                   |
-| =8ec1af52= | Lends literal row text and proof through immutable views                        |
-| =dd4a5921= | Deep syntax context attribution profile                                         |
-| =b50700ed= | Skips discarded style regions while advancing syntax context                    |
-| =95b0ab13= | Startup-to-usable-styled-viewport telemetry and check script                    |
-| =c8d28714= | Reload worker wakes the loop on publication (ported alone, without its loop changes) |
+| main-next  | Source     | Kept for                                                         |
+|------------+------------+------------------------------------------------------------------|
+| =1a1f42c5= | =eae9b292= | Colours =peek= and =--zoom --pretty= excerpts through pipes      |
+| =fb39ea58= | =03720db0= | Shared literal row measurement and the projection profile test   |
+| =dc7c9567= | =5cd59d7e= | Reuses literal preparation scratch across source lines           |
+| =e587e337= | =f30e35d2= | Paints ready typed syntax without rebuilding literal geometry    |
+| =34b120a8= | =8ec1af52= | Lends literal row text and proof through immutable views         |
+| =f3b5f30e= | =dd4a5921= | Deep syntax context attribution profile                          |
+| =986b7ea2= | =b50700ed= | Skips discarded style regions while advancing syntax context     |
+| =5a564b9e= | =95b0ab13= | Startup-to-usable-styled-viewport telemetry and check script     |
 
 Dropped despite measured gains: =5dd0fe58= (packed column hints),
 =8e3d35ed= (hint scan early stop) and =9af8e396= (packed retained rows). The
 rebased =5dd0fe58= on c600-rabbits deleted the C590 =ProjectionCache= that
 source views still used. That history did not build again until =9f191906=
 re-added the cache on top of C600 scaffolding. Re-porting the packed rows onto
-the C590 cache is a separate task.
+the C590 cache is [[file:../C617/index.org][C617]].
 
-The integration commit updates the test call sites in the startup telemetry
-for C599's =diagnostic_pending= argument. It also ports the root-task trace-id
-slot from =9f191906=, so the event context stays within its size bound.
+Also dropped: the reload wake from =c8d28714=. A reload of the 15k-line
+fixture takes about 1.3 s on both =4a8b2f56= and =main-next=, whether or not the
+reload worker wakes the loop, so the change had no observable effect and no
+test.
 
-Commits between =95b0ab13= and that integration commit build, but their test
-targets do not compile. Squash the integration commit into =95b0ab13= when the
-user refines the branch.
+The telemetry commit =5a564b9e= also carries its integration with C599:
+- its test call sites take the =diagnostic_pending= argument;
+- the event context keeps only the root task's trace id (from =9f191906=), so
+  it stays within its size bound.
+
+The telemetry commit and the last card commit before the C613 commits both pass
+the workspace tests on their own.
+
+** Cleanup review
+:PROPERTIES:
+:ID: org:01a15033-8761-715f-8c91-cbeeb7ebacd6
+:ADDED: [2026-10-18 Sun 11:08]
+:END:
+
+A review of the kept commits led to these changes:
+- The count-only row measurement path and its spike tests were removed. Nothing
+  in production called them, so this was folded into =fb39ea58=, whose subject
+  no longer says "Spike".
+- Line layout and styling reprojection go through =LiteralProjector=
+  (=cba7e8e6=). They had repeated the wrap-or-slice choice the projector owns.
+  The remaining duplication is [[file:../C619/index.org][C619]].
+- The Source line layout headings in the measurement and source-view docs had
+  lost their property drawers behind C600 paragraphs. The drawers are restored,
+  the projection profile test is documented, and stale C600 references now point
+  at C614, C617 and C618 (=ca0acbde=).
+- The C592 =file-rev:= links pointed at a pre-rebase commit and now use
+  =879ab8bc=.
+
+One reported defect did not reproduce: =--zoom --pretty | head= exits 0
+without a message, because bat handles the broken pipe itself.
 
 * DONE Review c600-rabbits for missed extractions
 :PROPERTIES:
@@ -122,9 +150,9 @@ bugs fixed, generic improvements and tooling worth extracting. Each finding is
 either cherry-picked here or recorded on a new card.
 
 Extracted onto =main-next=:
-- The interaction statistics check now uses a bound recenter key and refreshes before checking dump retention (=46551a55=).
-- The isearch origin check waits for result faces (=918dad53=).
-- The opt-in source fold group and its doc entry were added to the latency check (=69e6026a=).
+- The interaction statistics check now uses a bound recenter key and refreshes before checking dump retention (=72072fb0=, from =46551a55=).
+- The isearch origin check waits for result faces (=e7863e0d=, from =918dad53=).
+- The opt-in source fold group and its doc entry were added to the latency check (=086e7852= and =b4d3fef5=, from =69e6026a=).
 - Both checks that could run pass against the =main-next= release build.
 
 Recorded as cards:

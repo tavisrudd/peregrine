@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C619
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request during C613: flag the duplication left after the C600 rebuild for cleanup
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:ID: org:01a15032-e705-7161-9516-6593967dd630
+:ADDED: [2026-10-18 Sun 11:07]
+:END:
+#+title: C619 — One literal projection entry point
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15033-11fb-7609-929d-184fe49952b6
+:ADDED: [2026-10-18 Sun 11:08]
+:END:
+
+Source literal projection, which turns a styled source line into wrapped or
+sliced rows with source proof, has two public entry points on main:
+- =LiteralProjector= (=src/tui/buffer.rs=) owns the wrap-or-slice policy and
+  reusable scratch. Whole-file projection, line layout and styling reprojection
+  use it.
+- The older =LiteralLine::project_source_with_options_checked= and
+  =project_source_for_slicing_checked= repeat that policy at their callers.
+  Production callers that remain:
+  - search re-projection (=src/tui/source_view/search_work.rs=, slicing only);
+  - the source-view link line path (=src/tui/source_view.rs=, near
+    =project_source_with_options_checked=);
+  - the =LiteralLine= convenience wrappers in =buffer.rs=.
+
+Related duplication:
+- =LiteralRowRef= is a borrowed view over rows. It was added for a packed
+  storage that main no longer has, so today it has a single implementation over
+  owned =LiteralRow=. Keep it only if [[file:../C617/index.org][C617]] restores
+  packed rows; otherwise use =&LiteralRow= directly.
+- Search re-projects each line and parses its comment links itself, apart from
+  the projection's own link facts.
+
+The tests in =buffer.rs= may keep the old functions as an oracle while
+the production callers move to the projector.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15033-11fb-7609-929d-184ef8e2d52c
+:ADDED: [2026-10-18 Sun 11:08]
+:END:
+
+Allowed paths: =src/tui/buffer.rs=, =src/tui/source_view.rs=,
+=src/tui/source_view/search_work.rs= and the source-view and drawing docs.
+Gate: every production projection goes through =LiteralProjector=. The old
+functions are test-only or removed. The =LiteralRowRef= decision is recorded
+here. Projection and search parity tests pass, and a retained allocation
+comparison shows no regression.
+
+* TODO Move remaining callers to LiteralProjector
+:PROPERTIES:
+:ID: org:01a15033-11fa-7101-8f5e-67d684f4195a
+:ADDED: [2026-10-18 Sun 11:08]
+:END:
+* TODO Decide LiteralRowRef
+:PROPERTIES:
+:ID: org:01a15033-11fa-7101-8f5e-67d562bf3a48
+:ADDED: [2026-10-18 Sun 11:08]
+:END:
+* TODO Share search link facts with projection
+:PROPERTIES:
+:ID: org:01a15033-11fa-7101-8f5e-67d43cabd4ac
+:ADDED: [2026-10-18 Sun 11:08]
+:END:

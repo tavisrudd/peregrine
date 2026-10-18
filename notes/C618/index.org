@@ -35,6 +35,7 @@ Measured on 2026-10-18 with a pseudo-terminal harness:
 - Line 60,892 of a 61k-line file takes about 2.1 s.
 - Mid-file in the 15k file takes about 320 ms.
 - A non-TTY =peek --pretty= of the same 15k excerpt takes about 240 ms.
+- An explicit reload of the 15k file takes about 1.3 s, so reload repeats the same whole-file preparation.
 
 * Scope and gate
 :PROPERTIES:
