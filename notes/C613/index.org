@@ -203,6 +203,21 @@ Checked in a private tmux server at 100 and 54 columns:
 - Wrapped phone rows and continuation markers render correctly.
 - Incremental search lands on its match.
 
+A preview of =447ce9cd= is installed as the Nix profile entry =org-view-1=
+(priority 3), so it takes precedence over the main =org-view= entry for =ov=.
+Remove it with =nix profile remove org-view-1= after main moves.
+
+An independent review of the branch found it ready to push:
+- All non-C600 card commits are patch-identical to their c600-rabbits originals.
+- The geometry guard dropped from the C607 resolution belonged to C600's sparse
+  producers; the base post-composition hold remains.
+- The interaction statistics, directory link, native pick, wrap marker, mode
+  detection and coloured peek features work at desktop and phone widths.
+
+Pre-existing defects found during testing (also on c600-rabbits):
+[[file:../C620/index.org][C620]], [[file:../C621/index.org][C621]] and
+[[file:../C622/index.org][C622]].
+
 * C600 review
 :PROPERTIES:
 :ID: org:01a1500c-d9a2-76c8-8093-acff63b2cbb2

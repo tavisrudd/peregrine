@@ -80,6 +80,7 @@ Live status is managed by `c`. Clean up this list as work is done.
 2. [[file:../C618/index.org][C618 — Cold deep source opens proportional to the viewport]]. The C600 goal, after the rebuild.
 3. [[file:../C615/index.org][C615 — Scrolled Org preview accept after resize]].
 4. [[file:../C616/index.org][C616 — Parked-window burst commands drop characters]].
+5. [[file:../C620/index.org][C620 — Height-only resize leaves point off-screen]].
 
 
 ** 2. Small fixes for Sonnet implementers
@@ -92,6 +93,7 @@ One implementer per group; each card is its own commit.
 
 Test and benchmark hygiene (one group):
 - [[file:../C614/index.org][C614]] — Frame check handles headerless and wrapped source views.
+- [[file:../C621/index.org][C621]] — Burst-typed isearch keys attributed to Unknown command.
 
 
 Stage waiting (one group):
@@ -123,6 +125,7 @@ parked ownership redesigns retain their current status.
 
 - [[file:../C619/index.org][C619]] — One literal projection entry point.
 - [[file:../C617/index.org][C617]] — Packed source rows on the shared projection cache.
+- [[file:../C622/index.org][C622]] — Interaction statistics table at phone width (layout decision first).
 - [[file:../C172/index.org][C172]] — Cache matchers and search prompts.
 - [[file:../C546/index.org][C546]] — Shared completion list and layered maps.
 - [[file:../C152/index.org][C152]] — Shared file-picker row drawing.

@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C620
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C613 review of main-next; also on c600-rabbits
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:ID: org:01a15043-edac-7109-a632-b9dd22e08dba
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
+#+title: C620 — Height-only resize leaves point off-screen
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15044-20c3-7523-8a83-64ee38d6fc95
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
+
+When the window gets shorter and nothing else changes, the viewport keeps its
+top line and point can end up below the visible rows. The terminal cursor is
+hidden, and the header names the function point is in while the body shows
+earlier text. [[file:../C582/index.org][C582]] covers point recovery after a
+width change adds wrapped rows; a height-only resize does not reveal point.
+
+Repro: a Rust file with forty small functions =function_number_N=, each with
+the comment =needleN=. At 100x30 run =C-s needle12 RET=, then resize to 100x10.
+The body shows =function_number_11= and the cursor is hidden. The pre-C600 and
+c600-rabbits builds behave the same.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15044-20c3-7523-8a83-64ed0c261fd2
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
+
+Run the shared point-reveal after a height-only resize, through the same
+generic path the width change uses. Do not add a per-view fix. Gate: point
+stays visible after shrinking at desktop and phone widths, in Org, Markdown and
+source windows, with a regression test and a tmux check.
+
+* TODO Reveal point on height-only resize
+:PROPERTIES:
+:ID: org:01a15044-20c3-7523-8a83-64eca0443d84
+:ADDED: [2026-10-18 Sun 11:26]
+:END:

@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C621
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C613 manual test of main-next; also on c600-rabbits
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:ID: org:01a15043-edef-7788-96f8-e2347c94c492
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
+#+title: C621 — Burst-typed isearch keys attributed to Unknown command
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15044-20fa-73d0-aea1-7e0af76f55d5
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
+
+When isearch text arrives in one burst (fast typing or a paste), the
+interaction statistics list one interaction as =Unknown= instead of naming
+its command. Typing the same keys slowly attributes every key. Repro: open an
+Org file, run =C-s= followed by a word sent as one burst, then =RET= and
+=g i=. The c600-rabbits build shows the same row.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15044-20fa-73d0-aea1-7e0911aae618
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
+
+Find which part of the burst loses its command identity: coalesced key
+delivery, or minibuffer self-insert dispatch. Attribute it to the minibuffer
+command that consumed it. Gate: a burst-typed search produces no =Unknown=
+row, with a regression test in the interaction timing or dispatch tests.
+
+* TODO Attribute burst-typed minibuffer input
+:PROPERTIES:
+:ID: org:01a15044-20fa-73d0-aea1-7e08ccd3f956
+:ADDED: [2026-10-18 Sun 11:26]
+:END:

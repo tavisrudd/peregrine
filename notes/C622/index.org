@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C622
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C613 manual test of main-next; also on c600-rabbits
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:ID: org:01a15043-ee2d-767f-854c-3ae0f2730a43
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
+#+title: C622 — Interaction statistics table truncated at phone width
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15044-2107-762d-83b2-87354b9c95b5
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
+
+At 54 columns, the =*interaction-stats*= latency table shows only the Group,
+Count, min and p50 columns, and the histogram's axis stops at 100µs. The
+p75, p95, p99 and max columns are cut off rather than reflowed. The
+c600-rabbits build shows the same layout.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15044-2107-762d-83b2-8734e7f12ea3
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
+
+Choose a phone-width layout for the table and the histogram: fewer
+columns chosen by priority, a stacked layout, or horizontal scrolling. Record
+that decision with the user before implementing. Gate: every percentile is
+reachable at 54 columns, and the 100-column layout is unchanged.
+
+* TODO Decide phone layout
+:PROPERTIES:
+:ID: org:01a15044-2107-762d-83b2-8733e2253334
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
+* TODO Implement phone layout
+:PROPERTIES:
+:ID: org:01a15044-2107-762d-83b2-8732f9459b43
+:ADDED: [2026-10-18 Sun 11:26]
+:END:
