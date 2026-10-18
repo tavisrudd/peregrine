@@ -682,7 +682,8 @@ Persistent service request attribution remains separate from service lifetime,
 and background full parsing creates no interaction root. Each syntax request
 carries the context of the interaction that sent it, and the worker traces the
 chunks it works on for a request (exact, approximate, or context progress
-toward one) as that interaction's stages; full-pass chunks are not traced.
+toward one) as that interaction's stages, with the chunk number in
+=ov.syntax.chunk=; full-pass chunks are not traced.
 
 =event_trace::stage(NAME)= opens a =Stage= span named by its =ov.stage.name=
 attribute under the current context and records nothing when tracing is off

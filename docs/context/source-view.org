@@ -447,7 +447,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
   approximate chunk right below the previous one continues from that one's
   end state instead of starting afresh. Building a source view starts loading the
   shared syntax assets in the background, so the syntax worker finds them
-  ready. The chunk stays queued, so the exact rows
+  ready. A view under construction sends no syntax
+  demand until its jump target is placed, so the worker never starts on the
+  top of the file for a deep open. The chunk stays queued, so the exact rows
   follow and replace them. SourceService forwards approximate rows only to
   windows still waiting for the chunk and never records them as readiness; a
   window draws them (they satisfy first-viewport readiness) but keeps the

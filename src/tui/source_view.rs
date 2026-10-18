@@ -1201,6 +1201,12 @@ fn highlight_worker_notifying(
             .and(request_context)
             .map(crate::event_trace::context_guard);
         let stage_span = stage.and_then(crate::event_trace::stage);
+        if stage_span.is_some() {
+            crate::event_trace::attribute(
+                "ov.syntax.chunk",
+                crate::event_trace::AttributeValue::U64(work.chunk as u64),
+            );
+        }
         let outcome = if let Some(error) = &broken {
             Err(error.clone())
         } else {
@@ -1444,6 +1450,9 @@ pub(super) struct SourceView {
     /// requested until exact rows replace them.
     approximate: HashSet<usize>,
     pending: HashSet<usize>,
+    /// Every chunk this view has requested, in order, for tests.
+    #[cfg(test)]
+    requested: Vec<usize>,
     /// Exact row coverage of outstanding viewport-only syntax requests.
     pending_visible: HashMap<usize, Vec<usize>>,
     request: SourceDemand,
@@ -2149,6 +2158,9 @@ impl SourceView {
             picker,
             link.search.clone(),
         );
+        // Syntax demand waits until the view shows its target; until then
+        // the viewport is still at the top of the file.
+        view.highlighting = false;
         let layout_stage = crate::event_trace::stage("source layout");
         view.project_rows(view.frame_layout().rects.body.width);
         drop(layout_stage);
@@ -2163,6 +2175,7 @@ impl SourceView {
             view.start_outline();
         }
         view.current_line_highlight.set_picker(picker);
+        view.highlighting = true;
         view.request_visible();
         Ok(view)
     }
@@ -2226,6 +2239,8 @@ impl SourceView {
             typed_cache: HashMap::new(),
             approximate: HashSet::new(),
             pending: HashSet::new(),
+            #[cfg(test)]
+            requested: Vec::new(),
             pending_visible: HashMap::new(),
             request: request_tx,
             result: result_rx,
@@ -4899,6 +4914,8 @@ impl SourceView {
         self.full_pending = self.worker_setup.full_eligible
             && demand == HighlightDemand::FullCache
             && !self.fully_cached;
+        #[cfg(test)]
+        self.requested.extend(&needed);
         let _ = self.request.send(Request {
             epoch: self.highlight_epoch,
             chunks: needed,
@@ -11173,6 +11190,35 @@ mod tests {
         assert!(view.fully_cached, "a resize keeps the full cache");
         assert!(!view.full_pending);
         assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_deep_open_requests_syntax_only_for_its_target() {
+        // Over 64 KiB, so the first layout is a partial window laid out
+        // before the jump is placed.
+        let path = std::env::temp_dir()
+            .join(format!("ov-deep-open-demand-{}", std::process::id()))
+            .with_extension("rs");
+        let source = (0..4000)
+            .map(|index| format!("fn sample_{index}() -> usize {{ {index} }}\n"))
+            .collect::<String>();
+        assert!(source.len() > 64 * 1024);
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(3900),
+            search: None,
+            column: None,
+        };
+        let view = SourceView::open(&link, 80, 20).unwrap();
+        assert!(!view.requested.is_empty());
+        assert!(
+            view.requested.iter().all(|chunk| *chunk >= 3800 / CHUNK),
+            "requested {:?}",
+            view.requested
+        );
         std::fs::remove_file(path).unwrap();
     }
 
