@@ -674,7 +674,20 @@ shutdown, hangup and fatal signals use the transport-only signal boundary.
 Initial source loading publishes through =spawn_waking=, so a completed usable
 viewport does not wait for the pending-load loop's 16 ms input poll. Its causal
 context is captured before scheduling and belongs to the startup interaction.
-A task beginning before recorder installation can lack its individual span;
-the retrospective startup lifetime remains exact, while its early phase breakdown
-is explicitly incomplete. Persistent service request attribution remains separate
-from service lifetime, and background full parsing creates no interaction root.
+A source launch installs the recorder before it schedules that load, so the
+open job's spans are retained. Other launches install it in =initialize=; a
+task beginning before that can lack its individual span, and the startup's
+early phase breakdown is then incomplete while its lifetime remains exact.
+Persistent service request attribution remains separate from service lifetime,
+and background full parsing creates no interaction root. Each syntax request
+carries the context of the interaction that sent it, and the worker traces the
+chunks it works on for a request (exact, approximate, or context progress
+toward one) as that interaction's stages; full-pass chunks are not traced.
+
+=event_trace::stage(NAME)= opens a =Stage= span named by its =ov.stage.name=
+attribute under the current context and records nothing when tracing is off
+or no context is current, so steps stay marked in every build. Source opens
+mark view construction, display text, the layout window, the outline and
+first-viewport waits, and the syntax worker's asset load and syntax
+detection. Stage spans appear by name among the longest retained phases and
+are never added to phase totals.

@@ -885,7 +885,7 @@ impl<'a> TraceIndex<'a> {
                 ..
             } = *record
             {
-                if phase == Phase::WorkerTask
+                if matches!(phase, Phase::WorkerTask | Phase::Stage)
                     || parent != Some(Context::root(id).span_id)
                     || start > end
                 {
@@ -1449,7 +1449,14 @@ fn phase_name(phase: Phase) -> &'static str {
     PHASES
         .iter()
         .find(|(candidate, _)| *candidate == phase)
-        .map_or("Worker task", |(_, name)| *name)
+        .map_or(
+            if phase == Phase::Stage {
+                "Stage"
+            } else {
+                "Worker task"
+            },
+            |(_, name)| *name,
+        )
 }
 
 fn longest_phases(
@@ -1502,7 +1509,12 @@ fn longest_phases(
     for (duration, id, span, phase, bounded) in selected {
         permit.check()?;
         let records = index.records(id);
-        let description = if phase == Phase::WorkerTask {
+        let name_key = match phase {
+            Phase::WorkerTask => Some("ov.task.name"),
+            Phase::Stage => Some("ov.stage.name"),
+            _ => None,
+        };
+        let description = if let Some(name_key) = name_key {
             let mut label = None;
             for (position, record) in records.iter().enumerate() {
                 if position % 256 == 0 {
@@ -1510,17 +1522,17 @@ fn longest_phases(
                 }
                 if let Record::Attribute {
                     context,
-                    key: "ov.task.name",
+                    key,
                     value: AttributeValue::Text(name),
                 } = **record
                 {
-                    if context.span_id == span {
+                    if key == name_key && context.span_id == span {
                         label = Some(name);
                         break;
                     }
                 }
             }
-            label.unwrap_or("task name not retained").to_owned()
+            label.unwrap_or("name not retained").to_owned()
         } else {
             command(records, permit)?
                 .unwrap_or_else(|| "command not retained or not recorded".to_owned())

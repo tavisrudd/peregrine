@@ -106,6 +106,9 @@ pub(crate) fn run_directory_launcher(
 
 #[derive(Default)]
 pub(super) struct Startup<'a> {
+    /// Configuration and an installed trace recorder, when the launch had to
+    /// start them before work it spawns ahead of [`initialize`].
+    telemetry: Option<Telemetry>,
     initial_mode_runtime: Option<crate::mode::runtime::Runtime>,
     initial_source_job: Option<WorkerJob<SourceView>>,
     startup_request: Option<super::startup_timing::Request>,
@@ -261,6 +264,8 @@ pub(crate) fn run_source(
         }
         None => {}
     }
+    // The open job's spans need the recorder installed before it starts.
+    let telemetry = Telemetry::start()?;
     let job = {
         let _context = crate::event_trace::context_guard(startup_request.context);
         async_open::prepare_initial_source_from_envelope(
@@ -283,6 +288,7 @@ pub(crate) fn run_source(
         None,
         false,
         Startup {
+            telemetry: Some(telemetry),
             initial_source_job: Some(job),
             startup_request: Some(startup_request),
             extra_files,
@@ -290,6 +296,26 @@ pub(crate) fn run_source(
             ..Startup::default()
         },
     )
+}
+
+/// The configuration and the interaction trace recorder, started together.
+pub(super) struct Telemetry {
+    config: config::Config,
+    interaction_timing: super::interaction_timing::Tracker,
+}
+
+impl Telemetry {
+    fn start() -> io::Result<Self> {
+        let config = config::load();
+        let mut interaction_timing = super::interaction_timing::Tracker::default();
+        interaction_timing
+            .start(config.telemetry)
+            .map_err(io::Error::other)?;
+        Ok(Self {
+            config,
+            interaction_timing,
+        })
+    }
 }
 
 /// A cold construction result, immediately unpacked by the event loop.
@@ -341,15 +367,18 @@ pub(super) fn initialize<'a>(
     startup: Startup<'a>,
     output: &mut UiOutput,
 ) -> io::Result<Initialized<'a>> {
-    let config = config::load();
+    let Telemetry {
+        config,
+        mut interaction_timing,
+    } = match startup.telemetry {
+        Some(telemetry) => telemetry,
+        None => Telemetry::start()?,
+    };
     let editor_provider =
         external::editor::Provider::capture(|name| std::env::var(name).ok(), config.editor);
     super::key_input::prepare();
-    let mut interaction_timing = super::interaction_timing::Tracker::default();
-    interaction_timing
-        .start(config.telemetry)
-        .map_err(io::Error::other)?;
     let Startup {
+        telemetry: _,
         initial_mode_runtime,
         initial_source_job,
         startup_request,

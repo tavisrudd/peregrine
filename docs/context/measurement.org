@@ -66,12 +66,15 @@ phone widths), line 60,892 of four copies of it, a mid-file line, and a TTY
 =peek= of a small =src/mode.rs=. Fixtures are written from Git under
 =~/.cache/org-view/deep-open-timing=; several =--binary= arms interleave round by
 round, each launch with a fresh state directory. It prints per-run JSON and a
-median table.
+median table. =--stages= asks each run for an interaction statistics dump after
+the styled frame and adds the startup's named stage spans and worker tasks, in
+milliseconds from launch, to its JSON.
 
 Interaction telemetry measures application-observed event ingress through the
 completed-result frame flush. Startup begins at main entry, before CLI processing,
 with the same epoch in trace export and statistics. Early task spans can precede
-recorder installation and remain unavailable; a total startup duration does not
+recorder installation and remain unavailable (a source launch installs the
+recorder before its open job); a total startup duration does not
 prove complete phase attribution. Worker result delivery carries existing task
 context and creates no new interaction. It does not observe physical terminal painting or
 SSH delivery. First visible response is retained separately and remains absent

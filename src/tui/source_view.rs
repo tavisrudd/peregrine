@@ -782,6 +782,9 @@ struct Request {
     /// The syntax colours to highlight them in. A change restyles requested
     /// rows and restarts an enabled full pass in the new colours.
     syntax_theme: Option<SyntaxTheme>,
+    /// The interaction that asked, so requested chunks are traced as its
+    /// stages; background pass chunks are not.
+    context: Option<crate::event_trace::Context>,
 }
 
 /// A worker's answer, with the syntax colours it was highlighted in.
@@ -865,21 +868,25 @@ fn spawn_highlight_worker(
     results: mpsc::Sender<HighlightResult>,
     token: Arc<()>,
 ) -> io::Result<()> {
+    let context = crate::event_trace::current();
     thread::Builder::new()
         .name("ov-highlight-source".to_owned())
         .spawn(move || {
             let _token = token;
-            highlight_worker(setup, requests, results);
+            highlight_worker(setup, requests, results, context);
         })
         .map(drop)
 }
 
+/// `context` is the interaction that opened the view; the worker's setup is
+/// traced as its stages.
 fn highlight_worker(
     setup: WorkerSetup,
     requests: mpsc::Receiver<Request>,
     results: mpsc::Sender<HighlightResult>,
+    context: Option<crate::event_trace::Context>,
 ) {
-    highlight_worker_notifying(setup, requests, results, crate::wake::result_ready);
+    highlight_worker_notifying(setup, requests, results, context, crate::wake::result_ready);
 }
 
 /// Requested rows and terminal readiness transitions wake their consumer only
@@ -901,6 +908,7 @@ fn highlight_worker_notifying(
     setup: WorkerSetup,
     requests: mpsc::Receiver<Request>,
     results: mpsc::Sender<HighlightResult>,
+    context: Option<crate::event_trace::Context>,
     mut notify: impl FnMut(),
 ) {
     let WorkerSetup {
@@ -950,8 +958,12 @@ fn highlight_worker_notifying(
         }
         return;
     }
+    let setup_context = context.map(crate::event_trace::context_guard);
+    let assets_stage = crate::event_trace::stage("syntax assets");
     let assets = std::panic::catch_unwind(highlight::Assets::load)
         .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
+    drop(assets_stage);
+    let highlighter_stage = crate::event_trace::stage("syntax detection");
     let mut highlighter = match &assets {
         Ok(assets) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             assets.highlighter_with_fallback(
@@ -965,6 +977,8 @@ fn highlight_worker_notifying(
         .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned())),
         Err(error) => Err(error.clone()),
     };
+    drop(highlighter_stage);
+    drop(setup_context);
     let mut broken = highlighter.as_ref().err().cloned();
     let mut queue: Vec<HighlightWork> = Vec::new();
     // Next chunk the full pass emits; `chunk_count` once it has finished.
@@ -978,6 +992,8 @@ fn highlight_worker_notifying(
     // Detector polling coalesces into the same request stream. It does not
     // consume a request without leaving it for ordinary epoch/theme admission.
     let mut pending = None;
+    // The interaction behind the newest request, whose chunks it traces.
+    let mut request_context = None;
     loop {
         let message = if pending.is_some() {
             pending.take()
@@ -997,6 +1013,7 @@ fn highlight_worker_notifying(
             while let Ok(newer) = requests.try_recv() {
                 request = newer;
             }
+            request_context = request.context;
             let epoch_changed = epoch != request.epoch;
             epoch = request.epoch;
             if epoch_changed || request.syntax_theme != syntax_theme {
@@ -1121,6 +1138,15 @@ fn highlight_worker_notifying(
                 && !approximated.contains(&work.chunk)
         });
         let mut approximate = false;
+        let stage = if queue.is_empty() {
+            None
+        } else if queue.iter().any(|work| work.chunk < reachable) {
+            Some("syntax chunk")
+        } else if far.is_some() {
+            Some("approximate syntax chunk")
+        } else {
+            Some("syntax context")
+        };
         let (work, emit, from_queue) =
             if let Some(position) = queue.iter().rposition(|work| work.chunk < reachable) {
                 (queue.remove(position), true, true)
@@ -1165,6 +1191,11 @@ fn highlight_worker_notifying(
                 continue;
             };
         let chunk = work.chunk;
+        // The span ends before publication, whose wake flushes it.
+        let stage_context = stage
+            .and(request_context)
+            .map(crate::event_trace::context_guard);
+        let stage_span = stage.and_then(crate::event_trace::stage);
         let outcome = if let Some(error) = &broken {
             Err(error.clone())
         } else {
@@ -1179,6 +1210,8 @@ fn highlight_worker_notifying(
             }))
             .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned()))
         };
+        drop(stage_span);
+        drop(stage_context);
         #[cfg(test)]
         parsed_lines.store(active.parsed_lines(), std::sync::atomic::Ordering::Relaxed);
         if approximate {
@@ -1966,10 +1999,13 @@ impl SourceView {
             crate::mode::runtime::Diagnostics,
         )>,
     ) -> io::Result<Self> {
+        let _stage = crate::event_trace::stage("source view construction");
         if delta_rows.is_none() {
             highlight::Assets::prefetch();
         }
+        let display_stage = crate::event_trace::stage("display text");
         let bytes = resource.display_bytes();
+        drop(display_stage);
         let line_starts = Arc::clone(&resource.line_starts);
         let total = line_starts.len();
         let mut initial_outline = None;
@@ -2107,7 +2143,9 @@ impl SourceView {
             picker,
             link.search.clone(),
         );
+        let layout_stage = crate::event_trace::stage("source layout");
         view.project_rows(view.frame_layout().rects.body.width);
+        drop(layout_stage);
         if link.line.is_some() || link.search.is_some() {
             view.place_source_jump();
         }
@@ -3230,7 +3268,9 @@ impl SourceView {
         target: &crate::navigation_target::JumpTarget,
         permit: &WorkerPermit,
     ) -> Result<(), String> {
+        let stage = crate::event_trace::stage("outline wait");
         self.wait_in_worker(permit, "source outline", |view| view.outline_ready)?;
+        drop(stage);
         let index = select_symbol(
             self.buffer.major_mode,
             &self.buffer.outline,
@@ -4859,6 +4899,7 @@ impl SourceView {
             visible,
             full_pass: self.full_pending,
             syntax_theme: self.worker_setup.syntax_theme,
+            context: crate::event_trace::current(),
         });
     }
 
@@ -4895,6 +4936,7 @@ impl SourceView {
     /// Waits on a worker until the first viewport is highlighted, stopping at
     /// the job's deadline or when the job is cancelled.
     pub(super) fn wait_for_first_viewport(&mut self, permit: &WorkerPermit) -> Result<(), String> {
+        let _stage = crate::event_trace::stage("first viewport wait");
         self.wait_in_worker(
             permit,
             "initial syntax rendering",
@@ -9505,9 +9547,10 @@ mod tests {
                 visible: Some(vec![offsets.clone()]),
                 full_pass: false,
                 syntax_theme: None,
+                context: None,
             })
             .unwrap();
-        let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));
+        let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
         match result_rx.recv_timeout(Duration::from_secs(10)).unwrap() {
             HighlightResult::Chunk {
                 chunk,
@@ -9575,9 +9618,10 @@ mod tests {
                 visible: Some(vec![vec![offset]]),
                 full_pass: false,
                 syntax_theme: None,
+                context: None,
             })
             .unwrap();
-        let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));
+        let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
         let mut received = Vec::new();
         for _ in 0..2 {
             match result_rx.recv_timeout(Duration::from_secs(30)).unwrap() {
@@ -9999,11 +10043,12 @@ mod tests {
                 visible: None,
                 full_pass: true,
                 syntax_theme: None,
+                context: None,
             })
             .unwrap();
         let worker = thread::spawn(move || {
             highlight::FAIL_AT_CHUNK.with(|chunk| chunk.set(Some(3)));
-            highlight_worker(setup, request_rx, result_tx);
+            highlight_worker(setup, request_rx, result_tx, None);
         });
         let mut messages = 0;
         let mut complete = None;
@@ -10024,6 +10069,7 @@ mod tests {
                 visible: None,
                 full_pass: true,
                 syntax_theme: None,
+                context: None,
             })
             .unwrap();
         let mut answered = Vec::new();
@@ -10566,9 +10612,10 @@ mod tests {
                 visible: None,
                 full_pass: true,
                 syntax_theme: None,
+                context: None,
             })
             .unwrap();
-        let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));
+        let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
         let mut rows = HashMap::new();
         loop {
             match result_rx.recv().unwrap() {

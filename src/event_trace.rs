@@ -71,6 +71,9 @@ pub(crate) enum Phase {
     Encode,
     Write,
     WorkerTask,
+    /// A named step inside other work, such as one part of opening a file;
+    /// its name is the `ov.stage.name` attribute.
+    Stage,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -749,6 +752,19 @@ pub(crate) fn thread_tag() -> u32 {
     })
 }
 
+/// A span over one named step of the current work, such as building a
+/// view during startup. It records nothing when tracing is off or no
+/// interaction context is current, so steps can stay marked in every build.
+pub(crate) fn stage(name: &'static str) -> Option<SpanGuard> {
+    stage_in(current().filter(|_| enabled())?, name)
+}
+fn stage_in(context: Context, name: &'static str) -> Option<SpanGuard> {
+    let span = SpanGuard::begin(context, Phase::Stage, true);
+    // The span's own context is current now, so the name attaches to it.
+    attribute("ov.stage.name", AttributeValue::Text(name));
+    Some(span)
+}
+
 pub(crate) struct SpanGuard {
     context: Context,
     phase: Phase,
@@ -1029,6 +1045,25 @@ mod tests {
                 ..
             })
         ));
+    }
+    #[test]
+    fn a_stage_is_a_named_child_span_of_the_current_work() {
+        // No recorder is installed in unit tests, so nothing is current to trace.
+        assert!(stage("idle").is_none());
+        let root = Context::root(new_event_id());
+        let _guard = context_guard(root);
+        assert!(stage("tracing off").is_none());
+        let span = stage_in(root, "source layout").unwrap();
+        assert_eq!(current(), Some(span.context()));
+        match span.completed_record(Instant::now()).unwrap() {
+            Record::Span { phase, parent, .. } => {
+                assert_eq!(phase, Phase::Stage);
+                assert_eq!(parent, Some(root.span_id));
+            }
+            _ => panic!("completed span"),
+        }
+        drop(span);
+        assert_eq!(current(), Some(root));
     }
     #[test]
     fn a_transferred_context_preserves_trace_and_parent_without_ending_it() {

@@ -32,10 +32,11 @@ fn requested_rows_and_completion_wake_but_background_chunks_stay_quiet() {
             visible: None,
             full_pass: true,
             syntax_theme: None,
+            context: None,
         })
         .unwrap();
     let worker = thread::spawn(move || {
-        highlight_worker_notifying(setup(CHUNK * 3), input, output, || {
+        highlight_worker_notifying(setup(CHUNK * 3), input, output, None, || {
             notified.fetch_add(1, Ordering::Relaxed);
         });
     });

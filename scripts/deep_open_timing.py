@@ -5,7 +5,9 @@ Each case launches a fresh viewer in a pseudo-terminal and replays completed
 synchronized frames with pyte. Two times are reported from process launch:
 target_ms, the first frame showing the target line's text, and styled_ms, the
 first frame where that line's keyword and name have different foreground
-colours. A frame may show the target before it is styled; styled_ms is the
+colours. With --stages, each run then asks for an interaction statistics dump
+and reports the startup's named stage spans (=ov.stage.name=) and worker tasks
+(=ov.task.name=) as milliseconds from launch. A frame may show the target before it is styled; styled_ms is the
 acceptance number. Arms are interleaved round by round and each round uses a
 fresh state directory, so every launch is cold.
 
@@ -34,6 +36,7 @@ import tempfile
 import time
 
 from interaction_latency_check import TimingViewer
+from interaction_stats_check import wait_dump
 
 FIXTURE_REV = "4a8b2f56"
 FIXTURE_PATH = "src/tui/source_view.rs"
@@ -96,7 +99,26 @@ def peak_rss_kb(pid: int) -> int | None:
     return None
 
 
-def run_case(binary: Path, root: Path, case: tuple, timeout: float) -> dict:
+def stage_spans(report: dict) -> list[list]:
+    """Named stage and worker spans as [name, start ms, end ms] from launch."""
+    spans = report["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    roots = [int(span["startTimeUnixNano"]) for span in spans
+             if span["name"] == "event.Startup"]
+    named = []
+    for span in spans:
+        for attribute in span["attributes"]:
+            if attribute["key"] in ("ov.stage.name", "ov.task.name"):
+                named.append((attribute["value"]["stringValue"],
+                              int(span["startTimeUnixNano"]), int(span["endTimeUnixNano"])))
+    if not named:
+        return []
+    zero = min(roots) if roots else min(start for _, start, _ in named)
+    return [[name, round((start - zero) / 1e6, 2), round((end - zero) / 1e6, 2)]
+            for name, start, end in sorted(named, key=lambda item: item[1])]
+
+
+def run_case(binary: Path, root: Path, case: tuple, timeout: float,
+             stages: bool = False) -> dict:
     name, width, arguments, keyword, target = case
     home = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=root))
     result = {"case": name, "target_ms": None, "styled_ms": None, "rss_kb": None}
@@ -116,6 +138,10 @@ def run_case(binary: Path, root: Path, case: tuple, timeout: float) -> dict:
                 result["styled_ms"] = at
                 break
         result["rss_kb"] = peak_rss_kb(view.process.pid)
+        if stages and result["styled_ms"] is not None:
+            view.execute("interaction-stats-dump")
+            _, report = wait_dump(view, home / "state", set())
+            result["stages"] = stage_spans(report)
         if result["styled_ms"] is None:
             result["screen"] = view.text()
     shutil.rmtree(home, ignore_errors=True)
@@ -133,6 +159,8 @@ def main() -> None:
                         default=Path.home() / ".cache/org-view/deep-open-timing")
     parser.add_argument("--timeout", type=float, default=20.0)
     parser.add_argument("--jsonl", type=Path, help="append every run as one JSON line")
+    parser.add_argument("--stages", action="store_true",
+                        help="dump the trace after each run and report its startup stages")
     args = parser.parse_args()
     wanted = args.cases.split(",")
     cases = [c for c in CASES if c[0] in wanted]
@@ -142,7 +170,7 @@ def main() -> None:
     for round_ in range(1, args.rounds + 1):
         for case in cases:
             for binary in args.binary:
-                result = run_case(binary.resolve(), args.root, case, args.timeout)
+                result = run_case(binary.resolve(), args.root, case, args.timeout, args.stages)
                 result.update(round=round_, arm=binary.name)
                 if args.jsonl:
                     with args.jsonl.open("a") as out:

@@ -130,6 +130,7 @@ impl Worker {
                 visible: Some(if active { vec![vec![0]] } else { Vec::new() }),
                 full_pass: false,
                 syntax_theme: theme,
+                context: None,
             })
             .unwrap();
     }

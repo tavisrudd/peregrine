@@ -151,6 +151,7 @@ impl SourceService {
             visible: (!all_rows).then_some(visible),
             full_pass,
             syntax_theme: state.theme,
+            context: crate::event_trace::current(),
         }
     }
     fn full_ready(state: &ServiceState) -> bool {
@@ -314,7 +315,8 @@ impl SourceDemand {
     pub(super) fn service(&self) -> Arc<SourceService> {
         self.service.clone()
     }
-    pub(super) fn send(&self, request: Request) -> Result<(), mpsc::SendError<Request>> {
+    /// Fails when the worker has stopped; the request is dropped with it.
+    pub(super) fn send(&self, request: Request) -> Result<(), mpsc::SendError<()>> {
         let mut state = self
             .service
             .state
@@ -355,7 +357,10 @@ impl SourceDemand {
         subscriber.epoch = request.epoch;
         subscriber.updated = updated;
         subscriber.demand = Some(request);
-        self.service.requests.send(self.service.request(&state))
+        self.service
+            .requests
+            .send(self.service.request(&state))
+            .map_err(|_| mpsc::SendError(()))
     }
     pub(super) fn suspend(&self, epoch: usize) {
         let mut state = self
