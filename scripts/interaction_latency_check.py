@@ -4,6 +4,9 @@
 Each group/width owns a fresh process. Dumps every --dump-every operations
 (default 10) retain current evidence; each chunk is checked before continuing,
 and cumulative reports are joined by EventId.
+The opt-in source-fold group requires an outline fixture whose first function
+contains FOLD_BODY_00000. It invokes hide/show through M-x; trace timing selects
+only those command roots, while external observation includes prompt entry.
 Samples includes the first operation. Query and motion pairs measure both
 directions independently; --samples is the count per direction in those groups.
 Directory-query runs aa/a/ab/a once per sample; selection alternates two warm
@@ -246,12 +249,17 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
     root.mkdir(parents=True, exist_ok=True)
     state = root / "state"
     reports, files, operations = [], set(), []
-    accepted = {"core/next-line", "core/previous-line"} if group.startswith("source-") else {
-        "xd-open": {"core/directory-mode"},
-        "directory-query": {"core/directory-search-self-insert", "core/minibuffer-delete-backward-char"},
-        "directory-selection": {"core/menu-next", "core/menu-previous"},
-        "directory-traverse": {"core/menu-next"},
-    }[group]
+    if group == "source-fold":
+        accepted = {"core/outline-hide-entry", "core/outline-show-entry"}
+    elif group.startswith("source-"):
+        accepted = {"core/next-line", "core/previous-line"}
+    else:
+        accepted = {
+            "xd-open": {"core/directory-mode"},
+            "directory-query": {"core/directory-search-self-insert", "core/minibuffer-delete-backward-char"},
+            "directory-selection": {"core/menu-next", "core/menu-previous"},
+            "directory-traverse": {"core/menu-next"},
+        }[group]
     def dump(view):
         view.execute("interaction-stats-dump")
         path, report = wait_dump(view, state, files)
@@ -329,6 +337,11 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
                           "preview": lambda text: "BODY_A0001" in text}),
                          (UP, "previous", {"selection": lambda _text: selected(view, "aa_0000.org"),
                           "preview": lambda text: "BODY_A0000" in text})]
+            elif group == "source-fold":
+                steps = [(b"\x1bxoutline-hide-entry\r", "hide", {
+                    "folded": lambda text: "M-x:" not in text and "FOLD_BODY_00000" not in text}),
+                         (b"\x1bxoutline-show-entry\r", "show", {
+                    "unfolded": lambda text: "M-x:" not in text and "FOLD_BODY_00000" in text})]
             elif group == "directory-traverse":
                 name, marker = f"aa_{cycle + 1:04}.org", f"BODY_A{cycle + 1:04}"
                 steps = [(DOWN, "next-distinct", {
@@ -338,7 +351,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
                 steps = [(DOWN, "down", {}), (UP, "up", {})] if group == "source-motion" else [(DOWN, "edge", {})]
             for data, case, conditions in steps:
                 previous = body(view)
-                if group.startswith("source-"):
+                if group.startswith("source-") and group != "source-fold":
                     conditions = {"point": lambda _text, previous=previous: body(view) != previous}
                 result = observe(view, data, conditions, args.pace_ms)
                 result.update({"cycle": cycle, "case": case})
@@ -419,7 +432,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
-    parser.add_argument("--group", choices=GROUPS, action="append")
+    parser.add_argument("--group", choices=(*GROUPS, "source-fold"), action="append")
     parser.add_argument("--samples", type=int, default=200)
     parser.add_argument("--width", type=int, action="append")
     parser.add_argument("--outputdir", type=Path, default=Path.home() / ".cache/org-view/latency" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
@@ -437,6 +450,8 @@ def main() -> None:
     args.outputdir = args.outputdir.resolve()
     args.outputdir.mkdir(parents=True, exist_ok=True)
     groups = args.group or list(GROUPS)
+    if "source-fold" in groups and args.source is None:
+        parser.error("source-fold requires --source with a foldable symbol at its beginning")
     if "directory-traverse" in groups and args.samples >= FILES_PER_PREFIX:
         parser.error(f"directory-traverse supports at most {FILES_PER_PREFIX - 1} samples in the fixed corpus")
     if "source-edge" in groups and args.source is None and args.samples > 2300:
@@ -448,6 +463,8 @@ def main() -> None:
         parser.error("directory-query/selection require the deterministic default corpus; select source groups or xd-open with custom paths")
     corpus = args.root.resolve() if args.root else (args.source.resolve().parent if args.source else args.outputdir / "corpus")
     source = args.source.resolve() if args.source else fixture(corpus)
+    if "source-fold" in groups and "FOLD_BODY_00000" not in source.read_text():
+        parser.error("source-fold requires FOLD_BODY_00000 in the first outlined function")
     args.fixture_manifest = manifest(corpus, source, owned)
     results = [run(args, group, width, source, corpus, owned)
                for group in groups for width in args.width or [100, 54]]
