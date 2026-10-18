@@ -37,12 +37,13 @@ def check(binary: Path, root: Path, suffix: str, width: int, reverse: bool) -> N
         viewer.wait_text("needle ORIGIN")
         point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
         viewer.send((b"\x12" if reverse else b"\x13") + b"needle")
-        viewer.wait_for(lambda _: result_faces(viewer) == expected(reverse), "initial origin faces")
+        viewer.wait_for(lambda screen: "Isearch" in screen and "needle" in screen.split("Isearch")[-1]
+                        and result_faces(viewer) == expected(reverse), "initial origin faces")
         for _ in range(9):
             before = viewer.frames
             viewer.send(b"\x12" if reverse else b"\x13")
-            viewer.wait_for(lambda _: viewer.frames > before, "stepped completed frame")
-            assert result_faces(viewer) == expected(reverse), viewer.text()
+            viewer.wait_for(lambda _: viewer.frames > before
+                            and result_faces(viewer) == expected(reverse), "stepped result faces")
         before = viewer.frames
         viewer.send(b"\x13" if reverse else b"\x12")
         viewer.wait_for(lambda _: viewer.frames > before and result_faces(viewer) == expected(not reverse),
