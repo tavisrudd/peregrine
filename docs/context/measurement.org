@@ -218,6 +218,17 @@ outside the warm compositing claim.
   quiet settling and wheel comparison on complete PTY frames. It covers Org and
   Rust at desktop/phone widths with legacy and Kitty keys. Write-to-frame tails
   include scheduling and observation, not physical release or display timing.
+- =scripts/interaction_latency_check.py=: bounded trace dumps and independent
+  PTY observations for source motion and directory interactions. The opt-in
+  =--group source-fold --source FILE= cohort requires a file starting with an
+  outlined function whose body contains =FOLD_BODY_00000=. It invokes
+  =outline-hide-entry= and =outline-show-entry= through =M-x=. Trace timing keeps
+  only those accepted command roots; external observation includes entering the
+  palette and waits for its dismissal and the expected body visibility. Startup,
+  palette editing and dump commands are excluded from the fold command population.
+  The marker contract is fixture-specific, not an outline implementation. Standard
+  bounded dump/root-completion/loss checks apply. It runs only when explicitly
+  selected and does not change the default directory/source corpus.
 - =scripts/link_interaction_latency_check.py=: real SGR mouse press/release
   episodes from Org and Markdown hosts to local Org, Markdown, source locations
   and directories, at desktop and phone widths. The first click is retained
