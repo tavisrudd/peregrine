@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C623
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request during C618: startup measures launch to a usable styled screen; async follow-up work is shown as async and excluded from startup statistics
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
+:ID: org:01a150af-d68d-77a4-93c7-7c5808a7dca1
+:ADDED: [2026-10-18 Sun 13:24]
+:END:
+#+title: C623 — Startup record matches the usable-frame definition
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a150af-d68d-77a4-93c7-7c57c8f83655
+:ADDED: [2026-10-18 Sun 13:24]
+:END:
+
+The user's definition (2026-10-18, recorded on [[file:../C618/index.org][C618]]): startup is the
+time from launch to a usable, styled screen ready for interaction. Asynchronous
+follow-up work, such as highlighting or laying out the rest of a file, is not
+startup. The interaction timeline should show it as asynchronous work, and
+startup histograms and statistics should exclude it.
+
+A deep-dive into the startup report for a TTY =ov peek function_lines src/mode.rs=
+found these gaps between the recording and that definition:
+- The startup record ends at the right point: the usable publication calls
+  =complete_startup= ([[file-rev:04642913:src/tui.rs][complete_startup caller in tui.rs]]), and the later full syntax pass is excluded.
+- It starts at main entry ([[file-rev:04642913:src/tui/interaction_timing.rs][Tracker::startup]]), so process creation
+  and loading, about 2 ms, are missing.
+- The placeholder frame flushed at about 2.5 ms is reported under the startup
+  event, so one startup shows two Composite, Encoded and Flushed milestone sets.
+  The placeholder itself is [[file:../C624/index.org][C624]].
+- The source syntax worker is a plain thread spawn ([[file-rev:04642913:src/tui/source_view.rs][the highlight worker spawn]]), not a
+  =WorkerJob=, so it has no task span. The startup's 108 ms "Task / wait" phase
+  therefore listed only the outline (12 ms) and reflow (7 ms) workers, while
+  the syntax parse that took most of the time was invisible.
+- Not yet checked: whether task spans that start after startup completes, and
+  inherit the startup context, are still listed under the startup.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a150af-d68d-77a4-93c7-7c56fcf75bdc
+:ADDED: [2026-10-18 Sun 13:24]
+:END:
+
+Interaction statistics and their timeline only; no change to what startup
+waits for. Gate: for the TTY peek case and a deep =FILE:LINE= open, the startup
+record shows one usable flush, names every worker that ran before it, and lists
+work that continues after it as asynchronous, outside the startup statistics.
+=scripts/startup_interaction_check.py= covers the result at desktop and phone
+widths.
+
+* TODO Startup record matches the usable-frame definition
+:PROPERTIES:
+:ID: org:01a150af-d68d-77a4-93c7-7c55add904e0
+:ADDED: [2026-10-18 Sun 13:24]
+:END:
+
+Give the syntax worker a task span, keep the placeholder flush out of the
+startup record, mark post-startup work as asynchronous on the timeline and
+exclude it from startup statistics, and decide whether startup starts at
+process launch or at main entry.

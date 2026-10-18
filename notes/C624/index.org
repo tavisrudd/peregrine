@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C624
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered in the C618 startup deep-dive: the first flush of a source startup is an empty placeholder labelled (Fundamental)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
+:ID: org:01a150af-d6ef-72b0-87c4-e9560a603ad2
+:ADDED: [2026-10-18 Sun 13:24]
+:END:
+#+title: C624 — Startup placeholder frame shows a blank Fundamental body
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a150af-d6ef-72b0-87c4-e9556a6b135d
+:ADDED: [2026-10-18 Sun 13:24]
+:END:
+
+A source startup first flushes a placeholder frame at about 2.5 ms: an empty
+body with the modeline =mode.rs (Fundamental)=. The file is Rust, so the mode
+name is wrong, and the frame shows nothing usable. Bootstrap installs the
+placeholder with =placeholder_mode()= ([[file-rev:04642913:src/tui/bootstrap.rs][bootstrap placeholder]]) while the source
+opens on a worker. Found in the startup deep-dive on [[file:../C618/index.org][C618]]; the
+startup record counting this flush is [[file:../C623/index.org][C623]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a150af-d6ef-72b0-87c4-e954a1e30389
+:ADDED: [2026-10-18 Sun 13:24]
+:END:
+
+Gate: the first frame of a source startup never names a mode the file does not
+have. Either it shows the loaded mode and plain target rows, or no placeholder
+frame is flushed before the usable one. Checked in a real terminal at desktop
+and phone widths.
+
+* TODO Startup placeholder frame shows a blank Fundamental body
+:PROPERTIES:
+:ID: org:01a150af-d6ef-72b0-87c4-e95317b83b9c
+:ADDED: [2026-10-18 Sun 13:24]
+:END:
+
+Decide between a correct provisional frame and no provisional frame, with the
+user if the choice changes visible behaviour.
