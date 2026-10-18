@@ -1,0 +1,440 @@
+#+title: Prepared cold viewport and file-size curve
+
+* Result and decision
+:PROPERTIES:
+:ID: org:01a1435c-c5c8-731f-be5f-79384bb9829d
+:ADDED: [2026-10-15 Thu 23:18]
+:END:
+A standalone Rust preparation tracer reaches a styled viewport at a known deep
+numeric line in less than 8 ms in every retained target run. This includes fresh
+process launch, source reading, syntax preparation, terminal encoding and local
+TTY write/flush. Both widths are unpaced; the phone auto/60-FPS policy is
+not exercised by this standalone tracer. It does not establish that the production viewer meets that
+budget. Full application startup, semantic symbol lookup and generic projection
+adoption remain outside the tracer.
+
+The user chose to keep the original 64 KiB region/search cap after the larger-cap
+sweep. The user also accepts a small risk of provisional styling being corrected
+when a full asynchronous parse catches up. This relaxes initial syntax authority,
+not source-position, cursor, layout or snapshot validation. A correction must be
+an explicit later syntax publication, rather than a second unexplained update
+for the initiating key. Workers cannot move point or install an old revision.
+
+The next implementation should combine dense bounded viewport output, offline
+assets and worker-owned arena preparation. Keep the experimental parser isolated
+until its allocation failure, lifetime and compatibility boundaries are safe.
+The user authorized incremental implementation on this branch after this report;
+the card owns the ordered work and its acceptance gates.
+
+* Cold target
+:PROPERTIES:
+:ID: org:01a1435c-c5c8-731f-be5f-79377ad605d7
+:ADDED: [2026-10-15 Thu 23:18]
+:END:
+The natural fixture is the committed Rust viewer at revision =067b42e4=:
+369,108 bytes, 8,656 physical lines, target line 5,770. That is two thirds through
+physical lines and 60.45 percent through bytes. The fixture SHA-256 is
+=3b86e4ba1c4f261c4b68b21ef6ad5008ba59ffee12dbdc47db2a0448b394440b=.
+The candidate discovers a complete 5,232-byte region, queries 64 physical lines
+and emits 30 visual rows using the existing shared line-break policy.
+
+| Width | Samples | Launch-to-frame p50 | p95     | Maximum | Main-to-flush p50 |
+|-------+---------+---------------------+---------+---------+-------------------|
+|   100 |      60 | 4.79 ms             | 5.45 ms | 6.06 ms | 2.75 ms           |
+|    54 |      60 | 4.85 ms             | 5.39 ms | 6.01 ms | 2.69 ms           |
+
+All 120 target runs meet 8 ms. Sixty samples per width do not establish a p99
+service guarantee. The runs use fresh processes with ordinary filesystem cache,
+CPU affinity and a local PTY complete-frame observer; they do not measure cold
+physical storage, SSH transit or physical display paint. The observer includes
+launch wrappers and scheduler effects. Different batches have different clock
+conditions; do not compare their intercepts as an implementation improvement.
+
+Typical main-process phase medians are approximately 153 microseconds reading,
+1,501 discovering context, 11 reserving storage, 834 parsing and capturing,
+203 encoding, and 9 writing/flushing. These separate medians need not sum to a
+particular sample's total. Prefix lexical scanning is the main remaining
+file-size-dependent cost on the accepted bounded path.
+
+One initial pool owns native allocations. The target has 54 native suballocation
+requests, consumes 281,248 bytes of bump storage and makes no underlying native
+heap calls during parsing. There are 17 Rust cold allocations and zero Rust
+allocations after reservations during parse/capture/encode. Native counts include
+the Rust grammar's external scanner through its reuse-allocator build flag;
+platform loader allocations are not included in the Rust count. Bump usage is
+cumulative pool consumption, not RSS or live payload.
+
+* Prepared backend
+:PROPERTIES:
+:ID: org:01a1435c-c5c8-731f-be5f-793663d3004f
+:ADDED: [2026-10-15 Thu 23:18]
+:END:
+The candidate uses the [[https://ast-grep.github.io/blog/tree-sitter-rust-rewrite][Rust runtime rewrite]] at
+=a271a20f8434616c2737fd87d9210ce5fed0daf1=. It retains generated grammar
+compatibility and uses native node arenas and compact handles. This branch of the
+runtime lacks incremental old-tree reuse and native Wasm grammar loading; neither
+should be confused with the planned extension Wasm API.
+
+The offline preparation executable compiles the standard Rust highlight query,
+its regex predicates and derived grammar Action/Goto indexes. It emits typed
+immutable Rust programs and borrowed DFA bytes. Cold processes borrow these
+assets without query/regex compilation or derived-table rebuilding. They contain
+no serialized process pointers. The experiment fixes one runtime and grammar;
+it is not a general versioned asset loader for all supported languages.
+
+The ordinary parser still owns mutable tables. Prepared installation replaces
+those with immutable borrowed tables; clear/delete distinguishes the two forms.
+A transition test exercises ordinary language, prepared language and null
+language. The custom query destructor releases its mutable root without freeing
+static program arrays. There is no runtime compiler fallback.
+
+Generated assets are deliberately omitted from the retained patches. Removing
+all generated images and predicate assets, then running the bootstrap script,
+reproduced every asset and the measured executable byte for byte.
+
+* Ownership and readiness
+:PROPERTIES:
+:ID: org:01a1435c-c5c8-731f-be5f-79357ff96ec8
+:ADDED: [2026-10-15 Thu 23:18]
+:END:
+#+begin_example
+immutable source snapshot + numeric target + viewport demand
+    -> full-source lexer finds a bounded complete-region candidate
+    -> worker-owned native arena + borrowed prepared programs
+    -> parse tree and query cursor (private to the arena scope)
+    -> dense source-byte captures + bounded visual output
+    -> local synchronized terminal update
+    -> destroy native borrowers, then reset/reuse pool
+#+end_example
+
+The arena scope is a non-Send, non-Sync lease with private native handles. Trees,
+queries and cursors cannot escape; only offset records and serialized output do.
+A stable process-wide allocator family selects a thread-local job arena rather
+than changing global hooks per buffer. Arena exit checks that every native object
+has retired. Cancellation and production worker permits still need integration.
+
+The hard-cap prototype aborts on exhaustion because the backend allocator
+contract does not support recovery. Production must add fallible budget/admission
+semantics before using it on arbitrary files. An estimated capacity is insufficient
+as a safety boundary. The lexer supplies candidates, not a general context proof:
+macros, malformed text and context-sensitive fragments remain counterexamples.
+The user's provisional-style allowance permits a bounded approximate style result
+with an explicit quality stamp, followed by exact async correction. It does not
+justify treating guessed syntax as authoritative links, outlines or positions.
+
+The diagnostic emitter reuses the shared line-break policy and packed vectors.
+Its glyph model is simpler: tabs use four-column stops and joined Unicode
+clusters are not handled like the production glyph measurer. All eight timed
+natural 64-line viewports are ASCII with no tabs, so those limitations do not
+invalidate the retained cohort. They do prohibit extrapolating its row geometry
+to general files. Do not wire this serializer into the viewer as a second painter.
+It also omits production gutters, continuation cues, headers/modelines and
+full frame composition. Matching the break-policy module does not establish
+identical application row boundaries or output cost. It is not the production
+glyph/proof/fold/link/controller pipeline. No production
+acceptance claim follows from replacing that pipeline with this serializer.
+
+* File-size curve
+:PROPERTIES:
+:ID: org:01a1435c-c5c8-731f-be5f-7934a1912918
+:ADDED: [2026-10-15 Thu 23:18]
+:END:
+The [[file-rev:a3df3eb1:notes/C600/file-size-curve.svg][size-curve chart]] shows case medians and prefix-discovery costs.
+Files of at most 32 KiB use full trees in the tracer. This is an experimental
+threshold; those rows are excluded from bounded-path fits. At fixed viewport
+size and syntax shape, the fitted model is:
+
+#+begin_example
+T_ms = intercept + a * file_MiB + b * prefix_MiB
+
+generated functions:
+    2.3999 + 0.4009 * file_MiB + 1.8181 * prefix_MiB
+    R-squared 0.9945; largest case-median residual 0.222 ms
+
+repeated natural source:
+    2.6607 + 0.3792 * file_MiB + 4.4230 * prefix_MiB
+    R-squared 0.9997; largest case-median residual 0.270 ms
+#+end_example
+
+At two thirds of byte length, these give approximately 2.40 + 1.61 ms/MiB and
+2.66 + 3.33 ms/MiB respectively. Median 8 ms crossings are about 3.47 MiB for
+simple generated functions and 1.60 MiB for repeated natural source. These are
+workload fits, not production thresholds or universal limits. Natural repeats
+are one snapshot copied to vary size, not a representative independent corpus.
+The 405 generated and 225 natural runs vary target prefix and file size
+independently; complete raw samples and fit inputs are retained.
+
+Small complete parses show the threshold discontinuity: approximately 2.47 ms
+for 4,730 bytes and 3.93 ms for 23,650 bytes, versus 2.48 ms for a bounded region
+in 47,300 bytes. Threshold selection needs actual modes, parser costs and initial
+publication policy, rather than extrapolation from line count alone.
+
+* Region-cap alternative
+:PROPERTIES:
+:ID: org:01a1435c-c5c8-731f-be5f-79339a968843
+:ADDED: [2026-10-15 Thu 23:18]
+:END:
+The larger-cap sweep tests 64, 128, 256, 512 and 1,024 KiB limits at eight natural
+locations. Twenty-five cases match the whole-file capture oracle and fifteen are
+refused; no accepted case differs from the oracle. Each accepted case has nine
+fresh-process timings. Caps run in order, so differences for an unchanged region
+cannot be attributed to the cap itself.
+
+| Selected region | Newly covered targets       | Launch-to-frame median | Arena bump usage |
+|-----------------+-----------------------------+------------------------+------------------|
+| 5.2 KiB         | Original target             | About 5 ms             | 275 KiB          |
+| 212 KiB         | Deep in the large function  | 19–20 ms               | 7.77 MiB         |
+| 369 KiB         | Whole-file fallback targets | 32–46 ms               | 15.77 MiB        |
+
+A 512 KiB cap covers all eight sampled targets, but the six newly admitted
+locations miss both 8 and 16 ms. Larger caps increase parse work and cumulative
+pool usage; they do not help the original 5.2 KiB region. Keep the original cap.
+For refusals, investigate bounded provisional styling and later full-parse
+correction instead of quietly parsing an enormous region before first paint.
+The sweep overlays are retained solely as rejected-alternative evidence.
+
+* Validation and limits
+:PROPERTIES:
+:ID: org:01a1435c-c5c8-731f-be5f-7932dade2fd7
+:ADDED: [2026-10-15 Thu 23:18]
+:END:
+The original parity matrix compares clipped, sorted source-byte captures with a
+separate stock whole-file Rust-query oracle. Twelve accepted cases match and six
+are refused. This establishes sampled capture parity, not correctness for every
+fragment. Both desktop and phone output were inspected in real terminal captures.
+Each target observation checks one synchronized update, 30 visual rows and zero
+hot Rust allocations. That is a tracer invariant, not proof of production event
+or presenter behavior.
+
+The unchanged production workspace passes formatting, workspace tests and strict
+Clippy. The isolated candidate passes its focused allocation, capture, scope and
+table-lifecycle checks and strict Clippy. The external runtime's library and ABI
+checks pass. Its full workspace test is blocked by missing libclang for
+rquickjs-sys; its strict Clippy has three preexisting diagnostics in untouched
+query/binding code. The prototype exports are intentionally added to its ABI
+golden file. These are recorded limitations, not a clean upstream acceptance.
+
+No production control/candidate improvement is claimed: these are standalone
+hypothesis measurements. Integrating a step requires retained release A/B/A-A,
+output parity, allocation/work regressions and actual completed-viewport
+interaction tests through the shared viewer at both widths.
+
+* Reproduction
+:PROPERTIES:
+:ID: org:01a1435c-c5c8-731f-be5f-793112ea59ef
+:ADDED: [2026-10-15 Thu 23:18]
+:END:
+The [[file-rev:a3df3eb1:notes/C600/cold-viewport.patch][cold tracer patch]],
+[[file-rev:a3df3eb1:notes/C600/rust-runtime-prepared-assets.patch][prepared-runtime patch]] and
+[[file-rev:a3df3eb1:notes/C600/cold-viewport-stats.json][cold and size receipts]] retain the baseline. The
+[[file-rev:a3df3eb1:notes/C600/region-limit-sweep.patch][larger-cap overlay]],
+[[file-rev:a3df3eb1:notes/C600/region-limit-validation.patch][post-timing validation overlay]] and
+[[file-rev:a3df3eb1:notes/C600/region-limit-stats.json][sweep receipts]] distinguish timing from later correctness probes.
+Do not apply the sweep overlays for the selected small-cap baseline.
+
+Use an isolated checkout at =3330ec783a04=. Clone the runtime beside the tracer,
+checkout its exact revision, and apply the two baseline patches from the artifact
+commit. All builds go through the repository's host-wide guarded Cargo script.
+
+#+begin_src sh
+# Run in the isolated org-view checkout; artifacts is an artifact checkout path.
+git apply "$artifacts/notes/C600/cold-viewport.patch"
+# Clone a disposable backend into the path recorded in Cargo.toml.
+git clone https://github.com/HerringtonDarkholme/tree-sitter examples/c600-rust-runtime
+# Select the version whose private structures the offline compiler emits.
+git -C examples/c600-rust-runtime checkout a271a20f8434616c2737fd87d9210ce5fed0daf1
+# Apply the version-specific prepared-program and table ownership experiment.
+git -C examples/c600-rust-runtime apply "$artifacts/notes/C600/rust-runtime-prepared-assets.patch"
+# Generate immutable assets before building the cold executable.
+examples/c600-cold/build-spike.sh
+# Recreate the committed natural fixture in a task-specific cache directory.
+git show 067b42e4:src/tui.rs > "$fixture"
+# Observe fresh processes at both widths with a complete-frame PTY marker.
+python3 examples/c600-cold/observe.py "$cold" --fixture "$fixture" --line 5770 --rounds 60 --output "$results"
+#+end_src
+
+The bootstrap sets =TREE_SITTER_CORE_IMPL=rust= and
+=CFLAGS=-DTREE_SITTER_REUSE_ALLOCATOR= and uses the locked standalone manifest.
+The executable paths come from its selected Cargo target directory; fixture,
+results and bulk builds belong under the user's org-view cache. The retained
+size and parity scripts accept the same executable and fixture explicitly.
+
+* Native failure boundary
+:PROPERTIES:
+:ID: org:01a143d0-31c4-7526-b64e-5fb67eca4926
+:ADDED: [2026-10-16 Fri 01:24]
+:END:
+The [[file-rev:b476055c:notes/C600/native-helper.patch][helper overlay]] applies after the cold tracer patch, without the
+larger-region overlays. It adds a bounded spawn/exec protocol, immutable-source
+reply validation, a stock C-runtime oracle and an interleaved observer. The
+[[file-rev:b476055c:notes/C600/native-helper-stats.json][helper receipts]] include every timed sample and the earlier slow abort probe.
+The detailed outcome and production gates live in the card's native-isolation
+TODO entry, so the card remains the continuation route.
+
+| Width | Direct p50 | Helper p50 | Helper p95 | Helper maximum | Helper misses >8 ms |
+|-------+------------+------------+------------+----------------+---------------------|
+|   100 | 4.81 ms    | 5.69 ms    | 6.10 ms    | 6.23 ms        |                0/60 |
+|    54 | 4.83 ms    | 5.70 ms    | 6.12 ms    | 6.27 ms        |                0/60 |
+
+These runs include wrappers, helper launch/transport and local synchronized TTY
+flush with ordinary filesystem cache. They are a same-binary direct/helper/A-A
+comparison across all six arm orders. Normal frames are identical; 310 helper
+captures match the stock whole-file oracle. The sample size cannot establish a
+p99 service guarantee. Platform loader/spawn allocations are not counted.
+
+The helper contains native aborts but does not make the native API fallible
+in-process. It reports a failed task and permits unstyled fallback. Intentional
+budget failure originally entered slow host core handling even with a zero core
+limit; a helper-only immediate-exit abort disposition removes that delay. The
+failed process grants no partial captures and its missing metrics remain unknown.
+The tracer has synchronous I/O and requires production WorkerPermit supervision,
+deadlines, cancellation and generation-checked admission before use by the viewer.
+
+#+begin_src sh
+# Apply after the original cold tracer; artifacts names its committed checkout.
+git apply "$artifacts/notes/C600/native-helper.patch"
+# Rebuild the prepared standalone executable using the original bootstrap.
+examples/c600-cold/build-spike.sh
+# Compare helper, direct and A/A at both widths, including forced exhaustion.
+python3 examples/c600-cold/isolation_measure.py "$cold" "$fixture" "$results" --line 5770 --rounds 60
+# Build the independent whole-file oracle under the host-wide build lock.
+scripts/guarded-cargo build --release --manifest-path examples/c600-stock-oracle/Cargo.toml
+# Save canonical source-byte captures for comparison with --captures output.
+"$stock_oracle" "$fixture" 5770 "$expected_captures"
+# Check reaping and a subsequent successful job in one parent process.
+"$cold" "$fixture" 5770 100 --probe-isolation
+#+end_src
+
+* Provisional packet coverage
+:PROPERTIES:
+:ID: org:01a143f1-3ce6-773e-836c-8bb306a20a13
+:ADDED: [2026-10-16 Fri 02:00]
+:END:
+The [[file-rev:4f259f75:notes/C600/provisional-packet.patch][packet overlay]] applies after the helper overlay. Its [[file-rev:4f259f75:notes/C600/provisional-packet-stats.json][receipts]] distinguish the
+natural location matrix, a controlled paired target cohort, adversarial quality
+checks and a stock-core wrapper-only probe. It does not raise the selected cap.
+The lexer includes complete tokens around the requested lines, but recovered CST
+syntax is explicitly provisional and exports appearance only.
+
+The eight natural locations all match stock whole-file captures. Twelve fresh
+processes per width/location all finish a styled diagnostic frame within 8 ms.
+The paired deep-target cohort rotates complete-region helper, packet helper and
+complete-region A/A across all six orders:
+
+| Width | Complete-region p50 | Packet p50 | Packet maximum | Packet misses >8 ms |
+|-------+---------------------+------------+----------------+---------------------|
+|   100 | 4.75 ms             | 5.28 ms    | 6.56 ms        |                0/60 |
+|    54 | 4.75 ms             | 5.15 ms    | 6.02 ms        |                0/60 |
+
+The packet adds work at this already-covered target but covers the large-function
+locations refused by complete-region discovery. It does not prove production
+startup or a p99 service guarantee. Independent batches differ in absolute
+intercept; only paired arms support relative conclusions. Helper launch,
+transport and local complete-frame TTY observation are included; physical paint,
+SSH and the production geometry/proof/controller path are absent.
+
+The adversarial cases demonstrate why a default recovered function-body wrapper
+is insufficient. It changes 9.6 percent of visible capture classes in a quoted
+macro-token body and 50.7 percent in attribute arguments. Other sampled contexts
+agree, and a token exceeding the fixed cap is refused. The tracer handles refusal
+with one plain frame; this is fallback, not completed styling. Captures remain
+bounded and source-byte validated, and none become navigation authority.
+
+A separate stock-runtime wrapper probe removes those counterexamples with the
+corresponding macro/attribute wrapper, while those wrappers damage ordinary impl
+output. Native context-wrapper validation and robust context selection therefore
+remain distinct gates. Token completeness alone is not a grammar proof.
+
+#+begin_src sh
+# Apply after the original tracer and native-helper overlays.
+git apply "$artifacts/notes/C600/provisional-packet.patch"
+# Build the prepared diagnostic with the original offline bootstrap.
+examples/c600-cold/build-spike.sh
+# Validate eight natural locations and retain their complete-frame timings.
+python3 examples/c600-cold/packet_measure.py "$cold" "$fixture" "$stock_oracle" "$matrix_results"
+# Compare packet and complete-region helpers with the original A/A arm.
+python3 examples/c600-cold/packet_compare.py "$cold" "$fixture" "$paired_results"
+# Generate the committed-script adversarial cases and compare full-file captures.
+python3 examples/c600-cold/packet_adversarial.py "$cold" "$stock_oracle" "$quality_results"
+# Probe wrapper context with the stock oracle only; this is not a timing arm.
+python3 examples/c600-cold/packet_wrapper_probe.py "$stock_oracle" "$quality_results" "$wrapper_results"
+#+end_src
+
+* Packet boundaries and type guards
+:PROPERTIES:
+:ID: org:01a1440e-a01f-7181-949f-925eb7205171
+:ADDED: [2026-10-16 Fri 02:32]
+:END:
+The [[file-rev:d37df4db:notes/C600/native-context-wrappers.patch][native context-wrapper overlay]] validates the stock-core wrapper hypothesis on
+the prepared native backend. The corresponding [[file-rev:d37df4db:notes/C600/native-context-wrappers-stats.json][native receipts]] preserve both
+correct and deliberately wrong choices. Fixed-context macro/attribute captures
+match when the appropriate wrapper is supplied manually. Text and row geometry
+remain the same in the diagnostic output; proper-wrapper frame maxima are below
+6 ms in this cohort. This does not implement automatic context selection.
+
+The [[file-rev:bff35ac4:notes/C600/native-boundary-probes.patch][boundary overlay]] and [[file-rev:bff35ac4:notes/C600/native-boundary-stats.json][receipts]] expose the next risks. Five of 32
+transition positions match none of the wrappers. Near quoted macro openings,
+body wrapping changes one diagnostic-colored scalar out of about 1,280. Near
+attribute openings, all wrappers lose enough whole-attribute capture coverage to
+change roughly 30 percent of the diagnostic colors. Small tuple differences can
+therefore represent very different visible corrections. These comparisons use
+the tracer's fixed palette/precedence and count Unicode scalars, not final themed
+terminal cells.
+
+A quality-aware selector must reason about packet boundaries and required context,
+not only the context at point. Keep explicit refusal/fallback for uncertain opaque
+headers and crossings until a bounded reconstruction is validated. Larger regions
+remain the rejected alternative. The initial plain frame and later exact syntax
+are separate outcomes/publications, never a hidden second cursor update.
+
+The same overlay compiles the actual frontend types with one successful control
+and five deliberate misuse cases. Source-drop, second-finish, arena-scope escape
+and Send/Sync probes fail as intended. A compile-time assertion establishes a
+zero-byte scope marker. The positive control still constructs/finishes without a
+WorkerPermit; these local guards do not establish worker-only preparation or
+nonblocking UI adoption. That missing boundary remains explicit C601 work.
+
+One oversized-token fallback sample takes 8.21 ms, with 5.54 ms in source read/
+setup; its next-width observation is 2.19 ms. No native parser runs on refusal.
+Keep that outlier visible rather than extending successful styled-frame claims
+to all cold I/O or fallback paths.
+
+#+begin_src sh
+# Apply both overlays after the original helper and provisional packet overlays.
+git apply "$artifacts/notes/C600/native-context-wrappers.patch"
+# This overlay adds quality/compile-only probes, with no runtime behavior change.
+git apply "$artifacts/notes/C600/native-boundary-probes.patch"
+# Build the native frontend once with its original prepared-asset bootstrap.
+examples/c600-cold/build-spike.sh
+# Use generated adversarial fixtures from the preceding quality recipe.
+python3 examples/c600-cold/packet_native_wrappers.py "$cold" "$quality_results" "$native_wrapper_results"
+# Check openings, interiors and exits against the independent whole-file oracle.
+python3 examples/c600-cold/packet_transition_probe.py "$cold" "$stock_oracle" "$quality_results" "$transition_results"
+# Compile the real ownership types; deps is the selected release/deps directory.
+python3 examples/c600-cold/type_probes.py "$deps" "$type_results"
+#+end_src
+
+* Regeneration and continuation
+:PROPERTIES:
+:ID: org:01a14414-d39d-7138-b8a8-c9115dc24cbd
+:ADDED: [2026-10-16 Fri 02:39]
+:END:
+Removing every generated query/grammar program and predicate DFA, then rerunning
+the original offline bootstrap, reproduces all asset bytes and the cold
+executable recorded in the native-wrapper receipts. Focused frontend tests and
+strict Clippy pass after regeneration. The appended [[file-rev:3f1d5985:notes/C600/native-boundary-stats.json][bootstrap check]]
+retains the hashes; no latency rerun is required for an
+identical executable.
+
+Production must connect prepared captures to the existing typed syntax and
+producer correspondence interfaces. Bind them to the accepted syntax snapshot,
+not only a resource URI and offsets. Sanitized bytes, hidden comment links,
+Unicode glyphs, raw source coordinates and ANSI fallback must not be silently
+interchanged. The tracer's serializer supplies neither the complete glyph model
+nor production source proof and is not an integration shortcut.
+
+The card owns the continuation: packed retained literal output behind the
+borrowed row boundary, bounded source-anchored readiness, packet context/admission,
+all-language prepared assets and actual completed-viewport acceptance. Current
+production changes remove legacy waste; the native backend and its diagnostic
+encoder remain isolated patches. The final integrated 8-ms gate remains open.

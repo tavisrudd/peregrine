@@ -1,0 +1,230 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C613
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: C600 review found no cold-open progress; rebuild main from the C600 start and keep only useful work
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:ID: org:01a15004-1056-75cd-8d9b-336f328a2de9
+:ADDED: [2026-10-18 Sun 10:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-18 Sun 10:26]
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:END:
+#+title: C613 — Rebuild main from pre-C600 base
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1500c-d9a2-76c8-8093-ad04432c69eb
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+
+[[file:../C600/index.org][C600]] set out to make cold opens of large source
+files fast when the target is deep in the file: =ov FILE:LINE=, =ov peek=,
+=--zoom --jump= and outline jumps. A review on 2026-10-18 (below) found that a
+cold deep open was no faster after its 104 commits, while source code had grown
+by about 23k lines and its notes by about 139k. The user decided to rebuild
+main from the commit before C600 began (=4a8b2f56=). The rebuild keeps every
+other card's work and the C600 commits that stand on their own.
+
+Branches:
+- =c600-rabbits= freezes main as it stood (=8ed535fa=). It keeps every C600
+  commit, the evidence JSON and the spike patches that the C600 card links to
+  by revision. Keep it so those links continue to resolve.
+- =main-next= is the rebuilt branch, worked in the worktree assigned to this
+  card. The user replaces upstream main with it and pushes; agents never push.
+- =main-rebuild= was a first attempt that kept the packed-row commits. Those
+  commits do not build against the C590 projection cache, so the branch was
+  abandoned unchanged. The user may delete it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1500c-d9a2-76c8-8093-ad03b86b46db
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+
+Allowed paths: everything on =main-next=. The rebuild cherry-picks commits from
+=c600-rabbits= (with =-x= provenance) and adds only the integration needed to
+build. It does not add new behaviour.
+
+Gate:
+- =main-next= passes the three code checks.
+- The startup timing of a cold deep open is no worse than on =c600-rabbits=.
+- A sonnet review of every =c600-rabbits= commit has been triaged, with useful
+  work either extracted or recorded on a card.
+- The user has accepted the branch.
+
+* STARTED Rebuild branch from pre-C600 base
+:PROPERTIES:
+:ID: org:01a1500c-d9a2-76c8-8093-ad025677ad08
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-18 Sun 10:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:END:
+
+The branch keeps every non-C600 commit after the base, in their original order:
+C576, C590, C592–C596, C599, C602–C609 and C611. Among them are all of the
+interaction statistics work: linked charts, histogram highlighting, startup
+percentiles, the chart-point preview, the compact inspection pane and
+inspection identity.
+
+C600 commits kept:
+
+| Commit     | Kept for                                                                        |
+|------------+---------------------------------------------------------------------------------|
+| =eae9b292= | Colours =peek= and =--zoom --pretty= excerpts through pipes                     |
+| =03720db0= | Shared literal row measurement and allocation attribution harness               |
+| =5cd59d7e= | Reuses literal preparation scratch across source lines                          |
+| =f30e35d2= | Paints ready typed syntax without rebuilding literal geometry                   |
+| =8ec1af52= | Lends literal row text and proof through immutable views                        |
+| =dd4a5921= | Deep syntax context attribution profile                                         |
+| =b50700ed= | Skips discarded style regions while advancing syntax context                    |
+| =95b0ab13= | Startup-to-usable-styled-viewport telemetry and check script                    |
+| =c8d28714= | Reload worker wakes the loop on publication (ported alone, without its loop changes) |
+
+Dropped despite measured gains: =5dd0fe58= (packed column hints),
+=8e3d35ed= (hint scan early stop) and =9af8e396= (packed retained rows). The
+rebased =5dd0fe58= on c600-rabbits deleted the C590 =ProjectionCache= that
+source views still used. That history did not build again until =9f191906=
+re-added the cache on top of C600 scaffolding. Re-porting the packed rows onto
+the C590 cache is a separate task.
+
+The integration commit updates the test call sites in the startup telemetry
+for C599's =diagnostic_pending= argument. It also ports the root-task trace-id
+slot from =9f191906=, so the event context stays within its size bound.
+
+Commits between =95b0ab13= and that integration commit build, but their test
+targets do not compile. Squash the integration commit into =95b0ab13= when the
+user refines the branch.
+
+* TODO Review c600-rabbits for missed extractions
+:PROPERTIES:
+:ID: org:01a1500c-d9a2-76c8-8093-ad01f848fb64
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+
+A sonnet agent reads every commit in =4a8b2f56..c600-rabbits= for pre-existing
+bugs fixed, generic improvements and tooling worth extracting. Each finding is
+either cherry-picked here or recorded on a new card.
+
+* TODO Verify rebuilt branch
+:PROPERTIES:
+:ID: org:01a1500c-d9a2-76c8-8093-ad000dbe80ce
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+
+Compare cold deep-open timing for =main-next= against =4a8b2f56= and
+=c600-rabbits=. Check reload and source views in a real terminal at desktop
+and phone widths.
+
+* C600 review
+:PROPERTIES:
+:ID: org:01a1500c-d9a2-76c8-8093-acff63b2cbb2
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+** Summary
+:PROPERTIES:
+:ID: org:01a1500c-d9a2-76c8-8093-acfea777abbd
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+
+C600 did not move its goal. Before and after its commits, opening line 15,103
+of a 15k-line Rust file takes about 550–700 ms. Opening line 60,892 of a
+61k-line file takes about 2.1 s. In both builds the first frame showing the
+target is already syntax-coloured, so the target-visible and styled times are
+the same. Peak memory fell by about 25–30%. At c600-rabbits, a cold open still
+does three whole-file passes: it lays out every line, parses the whole file
+with tree-sitter for the outline, and syntax-parses every line from line 1 to
+the target. The C600 card's own context still says it is not the integrated
+viewport fix. The prepared tree-sitter backend that reached 8 ms styled frames
+exists only as patches under the C600 notes and is not built.
+
+** Startup timing
+:PROPERTIES:
+:ID: org:01a1500c-d9a2-76c8-8093-acfd94b595a4
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+
+Measured with a pseudo-terminal harness that times launch until the target
+text appears, and then until syntax colours appear. Each case ran 7
+interleaved rounds per arm; the table shows medians. Fixtures: the base
+=source_view.rs= (15,263 lines) and four copies of it (61,052 lines). Run
+spread was wide (about 360–730 ms on the 15k cases) and both arms showed it.
+
+| Case                                   | 4a8b2f56 | 8ed535fa | Peak RSS     |
+|----------------------------------------+----------+----------+--------------|
+| Open at 15,103 of 15k, 120 columns     | 550 ms   | 694 ms   | 58 → 44 MB   |
+| Open at 15,103 of 15k, 50 columns      | 669 ms   | 621 ms   | 59 → 44 MB   |
+| Open at 60,892 of 61k                  | 2183 ms  | 2119 ms  | 179 → 126 MB |
+| Peek of a function near the tail       | 790 ms   | 765 ms   | 58 → 44 MB   |
+| Open at 7,354 of 15k (mid-file)        | 314 ms   | 323 ms   | 58 → 44 MB   |
+| Non-TTY =peek line:N --pretty=, 15k    | 236 ms   | 243 ms   | n/a          |
+| Non-TTY =peek line:N --pretty=, 61k    | 1199 ms  | 1289 ms  | n/a          |
+
+Latency grows with target depth, so deep-open cost is still proportional to
+the file prefix above the target. The non-TTY excerpt reaches the same styled
+lines in about 40% of the time the TUI takes.
+
+** Growth
+:PROPERTIES:
+:ID: org:01a1500c-d9a2-76c8-8093-acfc3acf238d
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+
+| Point                 | src code | scripts code | Rust tests | C600 notes lines |
+|-----------------------+----------+--------------+------------+------------------|
+| =4a8b2f56= before     | 231,806  | 13,662       | 2,930      | 0                |
+| =9519a597= spikes     | 235,687  | 13,952       | 2,975      | 87,557           |
+| =cdd573b2= packed     | 238,081  | 13,952       | 3,016      | 133,811          |
+| =918dad53= admission  | 245,801  | 14,270       | 3,117      | 135,470          |
+| =8ed535fa= c600-rabbits | 259,455 | 14,452      | 3,283      | 138,730          |
+
+C600 commits account for about 23.3k of the 27.6k src growth; other cards
+account for the rest. =crates/= did not change. The vendored crossterm patch
+(+651/−311 against upstream 0.29) was untouched. About 55% of C600's source
+growth is test code. The C600 card grew to about 4,800 lines, mostly process
+narrative.
+
+** Commit classes
+:PROPERTIES:
+:ID: org:01a1500c-d9a2-76c8-8093-acfb78d703d2
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+
+| Class                                      | Commits | Net src lines |
+|--------------------------------------------+---------+---------------|
+| Measured speedup (whole-file or warm path) | 8       | 1,224         |
+| Fixes for C600's own fallout               | 13      | 4,137         |
+| Admission, ownership and proof scaffolding | 37      | 18,181        |
+| Measurement and tooling                    | 4       | 1,163         |
+| Notes only                                 | 42      | 0             |
+
+None of the speedups reduced cold-open cost. The scaffolding added a chain of
+prepared, admitted and published states around work that stayed whole-file.
+Duplication still live at c600-rabbits:
+- The literal projector has three output paths (owned, packed and appearance).
+- The same six-field projection key is defined three times.
+- Storage is retained or recycled three ways: spare, cache and arena pool.
+- At least eight types model the same prepared-to-admitted step.
+- Geometry failure is represented in three layers.
+- Syntax output is cached as both ANSI text and typed spans.
+
+** Next route
+:PROPERTIES:
+:ID: org:01a1500c-d9a1-740c-926a-5fa3cab0766a
+:ADDED: [2026-10-18 Sun 10:26]
+:END:
+
+A replacement for the C600 goal should carry a single acceptance number: time
+from launch to a styled target at line 15k and 61k. Its first steps should
+remove the whole-file layout pass and the prefix syntax parse. It should add
+no new admission types.

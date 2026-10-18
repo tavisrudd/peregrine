@@ -1,0 +1,669 @@
+#+title: Viewport lifecycle, ownership and existing implementations
+
+* State and continuation
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b3172f95f74
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+This is the C600 design spike's current-code audit and proposed update model.
+No viewport controller, arena layout or production preparation path is added.
+The isolated count-only experiment is committed at =1aa8a753=; its measured
+limits are in the [[file:index.org][card]] and the ADR. The working branch is
+=c600-count-spike=. The spike is not ready to integrate as a production fix.
+
+The user requires fast first splits and deep function links, visible-range
+preparation across all modes, dense co-located viewport data, arena allocation
+at new-file preparation and reuse thereafter, no per-row owned heap objects,
+and regression safeguards alongside intermediate deliveries. [[file:../C601/index.org][Enforcement work]]
+is part of acceptance, not a final documentation-only step.
+
+The audit follows live calls at the spike revision and separately inspects the
+pending [[file:../C590/index.org][warm-width geometry cache]] in the primary checkout. That cache is not in the
+spike baseline. Future integration must reconcile that layer rather than add a
+second geometry cache. Code links below use =1aa8a753= unless historical evidence
+is explicitly identified. No throughput or contention claim is inferred from
+static inspection.
+
+The subsequent [[id:org:01a142b0-8392-77fe-bd9a-9d15b4580130][Rust tracer experiments]] supply component measurements and negative
+source-proof/restart probes. Their temporary implementations were removed; the
+patches are evidence for design refinement, not an accepted controller or layout.
+
+The [[id:org:01a142d1-a2e8-767b-acc0-d4ccfd0a7e10][restart and refill experiments]] add measured scratch/output separation,
+immutable reader leases, pool exhaustion and a failed-construction counterexample.
+They inform these ownership contracts without implementing the live lifecycle.
+
+The later [[id:org:01a1430e-a38b-7146-9b93-a76d6db68612][lexical-context and function experiments]] add cold syntax-asset and native
+allocation evidence, bounded-function results and malformed-token counterexamples.
+They refine these findings without selecting a production backend.
+
+* Earlier inventories
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b308253c013
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+The target is already described by [[file-rev:1aa8a753:docs/adr-0001-render-system.org][ADR 0001]]: buffer facts, bounded prepared
+segments, window projection, frame composition and one presenter. Its contract
+remains proposed in places; only some pieces are implemented. C600 refines its
+storage and update mechanics and must not create a competing architecture.
+
+| Earlier evidence                                                                                                                                   | Relevant contract                                                                                             | Current interpretation                                                                                                      |
+|----------------------------------------------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------|
+| [[id:org:01a0f309-fb82-7061-b130-857dc029a22e][C210 consumer inventory]]                                                                           | Render copies, stripped search copies, separate full renders/parses and previews were explicitly inventoried. | Recheck individual entries; several copies remain but some parsing/mapping consumers have changed.                          |
+| [[id:org:01a0f309-fb94-7582-8310-ab228b8747d4][C210 data and arenas]]                                                                              | Packed source/text offsets, reusable paragraph/table scratch and warm zero allocations.                       | The fused renderer and RenderOutput implement much of this; the literal and preview adapters do not preserve it end to end. |
+| [[id:org:01a1098b-eaf2-7e1a-8a2b-e4fbb48cfa54][C219 cache ownership]]                                                                              | Canonical revision/interpretation facts, window geometry and separately resolved styling.                     | Immutable conversion leases exist; scan-free resize and complete style/geometry separation remain unfinished.               |
+| [[id:org:01a0fe5d-a28a-7576-bb89-95928af27aca][C299 architecture inventory]]                                                                       | One typed style/source/hit protocol; distinguish cache, stream, index and subtree work.                       | Reuse the named owners rather than creating another registry or reviving the entire parked migration.                       |
+| [[id:org:01a1283b-48c6-7750-969d-39b58f5607ab][C501 ownership ledger]] and [[id:org:01a1283b-48c7-7122-bd9d-d00882491339][existing TUI owners]]    | Registry, interpretation, facade, worker, preview, frame and presenter ownership are already mapped.          | These remain the baseline owner map; this report records viewport-specific deltas, not a replacement inventory.             |
+| [[id:org:01a11211-0774-74af-9972-f2df7d75b094][C380 window ownership]]                                                                             | Window-local point/viewport/zoom, shared provider facts and frame-owned composition.                          | Do not return mutable facades as a new authoritative point owner or cancel a peer window's shared work.                     |
+| [[id:org:01a10a7c-5cbd-7036-b84f-eadae6a8d419][C307 viewport cursor contract]]                                                                     | One generic motion engine and exact presented-cell witnesses.                                                 | Delivered cursor behavior is reusable; bounded whole-map construction was explicitly deferred.                              |
+| [[id:org:01a10ea5-659d-70e9-8364-76d8531badec][C359 bounded-map gate]]                                                                             | One representation, bounded viewport rows and decoded bytes, cancellation and output parity.                  | Parked after a regressing candidate; do not promote its test-only positions index or repeat duplicate staging.              |
+| [[id:org:01a13c2b-46d2-70c7-9543-dea4ed60ff63][C569 boundary audit]] and [[id:org:01a1404f-31b1-7642-90f5-1d977980c649][UI preparation inventory]] | Broad mutation/publication authority and supposedly bounded preparation need tighter boundaries.              | Some later surgical fixes landed; the broad command/capability redesign is not already delivered.                           |
+| [[id:org:01a11d5d-d51c-73ec-a5f2-d4fee69d175e][C451 selection contract]]                                                                           | Window selection and reveal intent survive shared discovery; newer navigation revokes old work.               | Extend the existing selection/generation guard instead of introducing another startup-selection owner.                      |
+
+The failed C359 candidate reported roughly 84–88% additional instructions on
+literal input, 26–30% on link-heavy input and 2–3 MiB higher initial peak memory. Its
+suspected duplicate canonical-line leases and glyph-fragment staging are directly
+relevant. C600's rejected long-line scratch result reinforces the same warning:
+zero warmed allocations does not establish a compact or bounded representation.
+
+Historical audit findings are not automatically current defects. C307's earlier
+whole-snapshot word-search warning was superseded by its delivered viewport
+engine. C569's immutable-frame and publication-permit proposals must likewise be
+checked against current [[file-rev:1aa8a753:src/tui/frame_present.rs][frame publication]], which already consumes cursor authority.
+
+* Existing production paths
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b2f62fc8e23
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+There are multiple data/preparation paths today. Their producer semantics differ,
+but demand, cancellation, readiness and adoption policy should converge. There is
+no evidence in this inventory of an already complete generic bounded viewport
+controller that C600 could simply enable.
+
+| Path                            | Existing implementation and owner                                                                                                                                         | Reuse or consolidation boundary                                                                                                                     |
+|---------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| Literal/source rows             | [[file-rev:1aa8a753:src/tui/source_view/projection.rs][LiteralProjection]] materializes all physical lines; SourceView owns width projection, styled overlays and slices. | Reuse producer proof and existing literal breaker; replace nested row ownership and whole-file demand.                                              |
+| Rich document rows              | [[file-rev:1aa8a753:src/render.rs][RendererImpl]] tries fused, then reference fallback, into RenderOutput. App owns its persistent PositionRenderer/output.               | One renderer dispatcher already exists. Preserve rich semantics and its packed row access.                                                          |
+| Fused Org production            | [[file-rev:1aa8a753:src/render/fused.rs][FusedImpl]] scans its supplied source and reuses output/scratch arenas.                                                          | Efficient emission/storage foundation; not yet a viewport-resumable renderer.                                                                       |
+| Reference fallback              | RendererImpl replaces output with reference-rendered output on Unsupported.                                                                                               | Existing correctness fallback, not a second UI controller. It still allocates and needs explicit bounds.                                            |
+| Temporary document viewport     | [[file-rev:1aa8a753:src/tui/document_view/projection.rs][prepare_viewport_preview]] renders a slice and creates ViewportPreview.                                          | Existing partial-output mechanism, but source-line hints are insufficient exact cursor proof. Do not copy it as a generic controller.               |
+| Document staged replacement     | [[file-rev:1aa8a753:src/tui/preparation/geometry.rs][StageSlot and PreparedStage]] validate current capture and retry stale geometry.                                     | Reuse owner/generation checks and readiness lifecycle; narrow the payload instead of returning another mutable owner.                               |
+| Picker and auxiliary previews   | [[file-rev:1aa8a753:src/tui/preview.rs][Preview and AuxiliaryPreview]] use the same loaded source/document buffers, latest worker and shared small traits.                | They are consumers of buffer preparation, not new rendering backends. Retain their target/lease acceptance policy.                                  |
+| Directory and generated entries | [[file-rev:1aa8a753:src/tui/entry_view.rs][EntryWindow]] prepares EntryProjection; [[file-rev:1aa8a753:src/tui/outline_tree.rs][OutlineTree]] paints visible tree rows.   | Entry identity is semantic authority, not a fabricated source byte. Generated Org documents instead use PreparedDocument and the document renderer. |
+| Canonical recipe mapping        | [[file-rev:1aa8a753:src/render/conversion.rs][Facts, Conversion, Joined and Layout]] retain converted leases and row recipes.                                             | Reuse immutable facts and placement recipes where proved. The positions index is test-only and is not the production cell-map replacement.          |
+
+Within source projection, styled-line re-projection, large-line worker styling
+and horizontal slicing are stages of the same producer. They must not become
+three viewport controllers. Within rich documents, fused and reference share
+WrapArena/ParagraphArena where supported. The literal LineWrapper is a distinct
+existing break policy. Do not copy either, or force Org paragraphs, lists and
+tables through literal-line semantics merely to claim one algorithm.
+
+Existing generic seams include [[file-rev:1aa8a753:src/tui/buffer.rs][Fit, StyledRows, InteractionReadiness and PreviewDemand]],
+[[file-rev:1aa8a753:src/tui/motion.rs][PointMotion and WindowRows]], source-point and outline capabilities,
+[[file-rev:1aa8a753:src/tui/preview_point.rs][PreviewPoint]], and the accepted [[file-rev:1aa8a753:src/tui/cell_map.rs][cell map]]. Extend these seams with explicit
+range coverage and immutable prepared data before adding parallel interfaces.
+
+* Fused renderer lessons
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b2ee0d03911
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+The production path is fused-first for supported Org input, not an unused
+benchmark. Markdown, projected literal spans, unsupported constructs and some
+highlight/fold cases fall back through the same RendererImpl. Keep that fallback
+until parity permits retirement; C600 does not reopen that whole migration.
+
+FusedImpl::clear clears lengths without dropping arena capacity. move_into swaps
+output buffers rather than copying all text; exchanged provenance and layout
+arenas share the prior high-water capacity so alternating widths do not repeatedly
+grow one side. RenderOutput and RowIndex keep text/plain text plus flat row,
+position, style, action and link ranges; row/plain_row lend slices. ParagraphArena
+flushes through the shared WrapArena writer directly into output. These are
+concrete reusable patterns, not a reason to build another arena wrapper per mode.
+Heading title strings remain an exception; do not claim literally every field
+is already packed or that the whole output is one allocation.
+
+There are two important limits. The fused pass still scans its complete supplied
+slice, and its unsupported path creates reference output. Also, convenience
+render_view_with_source_highlighting creates a fresh Renderer. Temporary viewport
+preparation calls that helper, then converts packed text to Vec<String> and
+retains source-line IDs rather than the complete RowIndex/correspondence. That
+adapter discards much of the renderer's reuse and proof. Move packed output
+through consumers instead of decomposing it into owned rows again.
+
+Canonical conversion facts belong to the prepared document, independent of
+window width. Layout placements reference immutable conversion leases. Keep
+those owners. Recipe capture currently coexists with full producer/RowIndex
+maps; conversion happens before deduplication, and the alternative positions
+query engine is cfg(test). The existing types do not establish scan-free resize
+or a single bounded production correspondence representation yet.
+
+* Ownership model
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b2d88acbe37
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+#+begin_example
+session / registry
+  buffer identity -> immutable ResourceData / PreparedRevision
+                  -> mode runtime + canonical semantic/conversion facts
+                  -> shared folds/wrap policy, marks, syntax/checkpoints
+
+frame tree -> final body allocations for window references
+  window -> point + source anchor + zoom + search/selection/overlay intent
+         -> desired coverage and request generation
+         -> immutable prepared range lease(s)
+
+worker -> reusable scratch + exclusively mutable candidate arena slot
+       -> sealed row/range data + exact owner/key/coverage proof
+
+frame compositor -> visible rows + overlays + pending hit image
+presenter -> successful flush serial -> accepted image + cell witnesses
+#+end_example
+
+A buffer snapshot is not a pathname and not a window. Use existing
+ResourceData/PreparedRevision identity and [[file-rev:1aa8a753:src/position.rs][SnapshotPosition]] authority rather
+than a new byte-position registry. WindowRef includes FrameId; a deleted window
+cannot receive a late result. Frame layout alone decides the body rectangle.
+A worker result must not become a second source of point, folds, selected
+buffer or window allocation.
+
+Shared canonical folds, drawer/fill and wrapping policies invalidate affected
+window layouts. Zoom, point, search selection, current-line styling, hover and
+pulses remain window-local. Producer-owned source ranges must stay distinct
+from screen rows, projected row numbers and rich converted offsets. Entry
+selections use their existing typed identity, not arbitrary source hints.
+
+* Neighboring data structures
+:PROPERTIES:
+:ID: org:01a14283-24ef-729e-8aef-342e0e0f6a85
+:ADDED: [2026-10-15 Thu 19:20]
+:END:
+
+The viewport block is derived output, not a replacement for these owners:
+
+| Neighbor                                     | Existing owner and authority                                                         | Viewport boundary                                                                                                              |
+|----------------------------------------------+--------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------------------------------------------------|
+| Physical source and line index               | ResourceData and immutable bytes/line starts.                                        | Borrow ranges; do not recreate a line string array per viewport.                                                               |
+| Mode structure and symbols                   | PreparedDocument/SourceFacts or SourceService outline and mode capability.           | Producer supplies semantic restart, symbol target and block/table context; controller does not parse by mode name.             |
+| Conversion operations and appearance/actions | Canonical prepared revision and immutable leases/annotations.                        | Retain exact bases and proof; copy only bounded synthesized output. Do not invent source authority for decoration.             |
+| Fold/drawer/fill/wrap state                  | Existing shared buffer state; local windows retain only snapshots/deltas.            | Capture its generation, merge only actual edits, reject stale visibility; worker rows cannot publish peer fold state.          |
+| VisibleLines and RowIndex                    | Window geometry/reverse lookup today; complete prepared output also has global maps. | Transition to optional compact extent plus local exact coverage without keeping a second full map.                             |
+| Search and overlays                          | Window SearchSession/selection plus existing worker corpus/cache.                    | Seek intersecting ranges; avoid copying the entire plain corpus into the viewport. Reveal can request new geometry.            |
+| Marks and history                            | Existing mark rings and snapshot positions.                                          | Store source/prepared identity and restoration hints, never a pointer into a recycled row arena.                               |
+| Syntax/checkpoints                           | One SourceService per interpretation, independent demand per window.                 | Request missing context/styles; no new syntax service per viewport and no styled predecessor publication on the critical path. |
+| Cells, glyphs and palette                    | Frame Canvas, its glyph arena/palette, and ov-render composition.                    | Glyph offsets and palette indices are owner/generation scoped; never persist them as universal row-block IDs.                  |
+| Presented hits and cursor                    | Successful presenter serial plus accepted cell-map witnesses.                        | Prepared-row proof feeds the existing pending map; worker completion is not a successful paint.                                |
+| Query/entry selection                        | EntrySnapshot/EntryQuery facts, EntryWindow intent and publication generations.      | Reuse bounded row/controller contracts while retaining typed entry identities and initial/refinement publication distinctions. |
+
+The existing [[file-rev:1aa8a753:crates/ov-render/src/surface.rs][WindowSurface and FrameComposer]] are already used by Canvas/Presenter.
+The proposed per-window retained preparation/range system is not thereby already
+implemented. PaintPlan and ThemePalette are not the live Canvas resolver; do not
+introduce another palette/style authority just because those experimental APIs
+exist. Source and rich row preparation should feed the current cell/composition
+boundary before deciding whether prepared cells are an appropriate later cache.
+
+* Keys and storage proposal
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b2cb70c40c5
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+The following are conceptual components of existing identities, not new public
+Rust types or another registry:
+
+- Facts identity: exact accepted snapshot and mode interpretation, including
+  policy that changes converted/hidden text or source correspondence.
+- Layout identity: facts identity, effective body width, wrap/fill/indent and
+  semantic layout policy, plus visibility/scope generation where it affects
+  emitted rows. Width-independent syntax facts do not belong to this key.
+- Demand: WindowRef/attachment, latest intent generation, proven anchor and
+  affinity, requested row coverage, directional margin and byte/glyph budgets.
+- Paint identity: layout lease plus effective faces and window overlays.
+  Pure face recoloring should not rebuild source geometry once consumers use
+  semantic faces; that separation is not fully implemented today.
+- Publication identity: the successfully flushed frame serial and its witness,
+  distinct from a worker result becoming ready or being adopted.
+
+Cached range data is keyed by immutable facts/layout and exact coverage, not by
+keystroke ID. The delivery envelope has the initiating demand and causal trace.
+That permits legitimate overlap reuse without assigning one command's result
+to another based on temporal proximity. Newer demand can use older prepared
+coverage only after explicit compatibility/coverage validation.
+
+A dense block contains a compact row directory and nearby text/style/proof/hit
+ranges. Unchanged text references shared source backing where legal. Synthesized
+text belongs to the block. Prefer semantic style records over retaining equivalent
+ANSI and typed copies; preserve existing fallback until consumers have parity.
+Keep cold target metadata outside the hot row walk behind typed handles.
+
+* Scroll lifecycle
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b2b6ece9468
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+Suppose the visible range is rows [100,130), with prepared coverage [92,146).
+These numbers describe local prepared coverage, not persistent source identity.
+
+1. A small scroll to [101,131) reuses the accepted lease. Generic motion applies
+   its current point/visibility policy; only the row origin and relevant overlays
+   change. No parsing, wrapping or arena growth is required. Composition rebuilds
+   addressed visible hit cells and commits them with the changed frame.
+2. Near the margin threshold, request the next bounded range on the worker before
+   coverage is exhausted. Direction/hysteresis are common controller policy,
+   not a source/document-specific heuristic. Repeated keys update one latest
+   demand, not an unbounded queue or one allocation per key.
+3. On a miss such as [140,170), keep the last complete presented image while
+   preparing exact new rows. Desired intent is not permission to combine a new
+   point/modeline with old row geometry. Input still runs; superseded intentions
+   coalesce and their telemetry outcomes remain explicit.
+4. The worker reuses semantic facts/checkpoints and compatible overlapping rows,
+   builds missing output, copying or regenerating only bounded compatible
+   overlap as required by the selected storage, then seals complete demanded
+   coverage. Global
+   row counts are optional facts, not a prerequisite for this local readiness.
+5. Adoption verifies the exact owner, current layout and coverage of the latest
+   demand. Missing/stale geometry cannot authorize cursor movement. A valid
+   prefetch result that changes no visible data does not need another frame.
+
+The anchor is a validated source/prepared position and affinity, with semantic
+restart/checkpoint information supplied by the producer. A raw source line number
+alone cannot describe a wrapped row, hidden link boundary or transformed table
+cell. Reverse scrolling and C-a/C-e retain the existing generic motion semantics.
+A deep jump resolves its target on a worker and follows the same demand path;
+there is no separate fast-link renderer.
+
+Global commands need an explicit extent contract. WindowRows currently assumes
+exact start/end, and its point/top are display ordinals. Extend that existing
+motion boundary with known local coverage and pending global extent; do not
+substitute estimates or a second independent point state. Beginning/end of
+buffer can request the corresponding proven source endpoint; a folded/hidden
+endpoint still requires the existing nearest-visible policy. Paging requests
+enough exact local rows for the operation. C-a/C-e preserve current mode and
+wrapped/logical-line behavior rather than deriving it from arena boundaries.
+
+* Capability matrix
+:PROPERTIES:
+:ID: org:01a1428e-2cad-7127-b88a-bbae32bfa7d1
+:ADDED: [2026-10-15 Thu 19:32]
+:END:
+
+Every row producer uses the same demand, ownership, capacity, stale-result,
+coverage and publication rules. A mode answers what context and output it can
+supply. The controller does not branch on extensions or accumulate per-mode
+scroll/resize implementations. Outline and highlighting are independent
+capabilities; neither is a prerequisite for having a usable viewport.
+
+| Producer capability                           | Extra shared facts/context                                                                                          | Bounded viewport output                                                                            | First/deep/jump consequence                                                                                                                                                      |
+|-----------------------------------------------+---------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Rich Org                                      | Canonical prepared conversion/origins, headings/folds, paragraph/list/table/block context and optional code syntax. | Existing rich producer semantics, packed styles/links/actions and exact prepared correspondence.   | Begin at a proven semantic restart or obtain context/checkpoints; do not independently parse an arbitrary slice.                                                                 |
+| Markdown                                      | Its prepared interpretation/literal/origin policy plus paragraph/list/table/fence context.                          | Same row/range contract; preserve transformed and protected ranges.                                | Current fused path falls back here; shared controller does not imply an unimplemented fused Markdown backend.                                                                    |
+| Source with outlines and syntax, such as Rust | Shared symbol/ancestry facts and separate syntax parser/checkpoints.                                                | Literal geometry plus bounded style runs and source proof; outline data is not rendered file data. | Ordinary first viewport need not wait for full outline. A structural target requires exact lookup/context; syntax state may require prefix parsing without emitting prefix rows. |
+| Outline-capable source without useful syntax  | Symbol/ancestry facts; empty/default semantic style result.                                                         | Same literal geometry/proof with no required syntax task.                                          | Fold and symbol jumps use the outline capability; lack of colors must not create an artificial wait.                                                                             |
+| Syntax-only source                            | Syntax state/checkpoints, but no outline-derived scope.                                                             | Same literal geometry/proof and intersecting style runs.                                           | No outline work or fake heading dependency; unsupported outline commands use their existing capability response.                                                                 |
+| Plain literal text                            | Accepted bytes, sanitation and physical line/column facts.                                                          | Same bounded wrapping/truncation and exact literal correspondence with empty style spans.          | No grammar/outline readiness dependency merely to satisfy the controller.                                                                                                        |
+| Generated document                            | Prepared revision, typed appearance/actions/origins; optional outline supplied by its mode.                         | Rich or literal producer selected by existing capability, preserving action/appearance mapping.    | Never substitute physical-file positions for generated prepared identity.                                                                                                        |
+| Entry/tree provider                           | Snapshot/query revision and typed entry selection/reveal intent.                                                    | Dense visible entries through existing tree/controller behavior.                                   | Initial/refined rows and async preview remain distinct stage owners; no fabricated source byte proof.                                                                            |
+
+These are capability combinations, not assertions that each named mode currently
+has an explicit empty-style fast path. MajorMode::highlight returns an inherited
+or default adapter today, and default syntax can be inferred by that adapter.
+The new generic readiness contract needs a real empty/ready result when there
+is no style work; it cannot infer absence from a filename or an unset local
+mode field. Keep mode selection in the loader.
+
+One source viewport implementation serves Rust, other outlined source,
+syntax-only files and plain literal text. Rich producers retain their different
+semantic emission policies while sharing the same controller and arena/range
+contract. Do not create a Rust viewport, an outline viewport and a plain viewport.
+
+* Line-wrap styles
+:PROPERTIES:
+:ID: org:01a1428e-2cad-7127-b88a-bbad89215da8
+:ADDED: [2026-10-15 Thu 19:32]
+:END:
+
+Use the existing single resolved buffer-local [[file-rev:1aa8a753:src/tui/line_wrap.rs][line-wrap policy]], inheriting the
+global default, with the producer's capability defining applicability. The
+existing source.line-wrap-style values are off, character and indented; an
+alternate provider is a future extension contract, not a fourth installed style. Internal
+provider identity/version/options are part of the geometry key, not additional
+overlapping user settings. Source windows share the buffer override but retain
+their own width, point, horizontal offset and demand.
+
+| Effective style            | Geometry and demand                                                          | Context and proof                                                                                                             | Transition behavior                                                                                                                                      |
+|----------------------------+------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| No wrap                    | One logical source row; request a bounded horizontal cell range plus margin. | Tabs/clusters and sanitized/hidden bytes require exact column/source evidence; use compact checkpoints for a deep column.     | Width/height mostly change visible coverage; left/right more indicators are decoration. C-a/C-e preserve logical BOL/EOL and reveal the actual endpoint. |
+| Character wrap             | Legal measured glyph boundaries at the effective body width.                 | Joined/wide glyphs and tab columns must remain intact; restart from a proven line/checkpoint state.                           | Width change creates new row geometry; scrolling within coverage reuses it.                                                                              |
+| Word/indented wrap         | Existing word policy and continuation indentation/break opportunities.       | Preserve whitespace, long-word progress and indentation context; do not retain a heavyweight struct for every scalar.         | A boundary outside coverage requires bounded restart/context, not blind slicing at a byte.                                                               |
+| Alternate provider/library | Same source/converted input and validated break/output contract.             | Returned boundaries must be ordered, progressing and glyph-valid; missing restart support is an explicit context requirement. | Provider/config generation invalidates affected layout only; a plugin cannot acquire source-point or terminal-publication authority.                     |
+
+Wrap indicators, continuation padding and overflow gutters have explicit
+source-free placement. Their colors are paint policy; their occupied columns
+are geometry. They never become cursor stops or shift source affinity by guess.
+A style switch preserves source point/top intent and the current motion policy,
+then requests compatible rows at every attached window's width. Old display-row
+ordinals and horizontal offsets cannot stand in for a source anchor after the
+switch. Syntax and symbol facts survive when their text interpretation is unchanged.
+
+Rich Org/Markdown paragraph joining, list hanging indentation, table cells and
+block frames retain their existing semantic layout. A common viewport contract
+does not silently make the source line-wrap toggle redefine all those semantics.
+The mode's existing row-projection/layout capability decides applicable policy;
+shared lower-level measurement/emission is reused where behavior is identical.
+Generated fixed-layout content likewise retains its producer contract.
+
+The difficult case is a jump deep within one enormous wrapped physical line.
+No-wrap needs column checkpoints; character and word wrap need correct restart
+state and possibly the prior word/indent context. A row-count bound alone does
+not bound decoded bytes. A provider unable to prepare the requested exact range
+within budget returns a context/capacity state and continues work off UI; it
+must not silently materialize the entire line or invent a wrap boundary.
+
+* Deep-link, distant-jump and fold transitions
+:PROPERTIES:
+:ID: org:01a1428e-2cad-7127-b88a-bbac63d399d0
+:ADDED: [2026-10-15 Thu 19:32]
+:END:
+
+Opening at a deep target does not imply that rows before it have been prepared.
+The immutable resource/line index and semantic facts can cover the file while
+renderable rows cover only the requested region. The concrete scenario is:
+
+#+begin_example
+open at function near source line 4300
+  shared: accepted bytes, line index, available symbols/syntax checkpoints
+  window: proven anchor at target, only target rows plus margin prepared
+
+jump near line 50 or another distant function
+  same buffer/interpretation, new window demand generation
+  preserve compatible facts/checkpoints, request bounded target rows
+  supersede old refill; never construct rows 1..4300 to bridge the gap
+
+fold the ancestor containing point
+  canonical fold generation changes, generic motion chooses visible landing
+  invalidate incompatible coverage in every attached window
+  prepare visible heading/neighbors; hidden subtree has no row materialization
+
+unfold a huge subtree
+  canonical visibility changes again
+  prepare first demanded rows; remaining subtree is not a mandatory row cache
+#+end_example
+
+A jump uses the existing loaded buffer authority; it does not reopen the file or
+create a second SourceService merely because the target is outside coverage.
+Exact structural lookup may need more outline facts. Syntax state may need
+prefix advancement, but no discarded ANSI/typed predecessor rows should be
+built as a side effect. A retained checkpoint helps a later jump; a distant
+backward jump and a jump with no checkpoint still expose required context cost.
+Do not claim every cold parser dependency is already viewport-bounded.
+
+Folding changes visibility, not source revision or syntax grammar. Share the
+canonical buffer fold edit, keep per-window zoom and point separate, and use
+existing generic landing/reveal policy if point becomes hidden. A worker
+candidate cannot publish an old full fold snapshot over a peer's newer edit.
+A result for the old visibility generation may retain reusable immutable facts,
+but cannot replace the current displayed projection.
+
+Unfolding must not convert a large subtree into a fully styled/rendered row list.
+A local exact viewport can be ready while global visual extent is pending.
+Counts, child totals or global navigation that genuinely need more facts remain
+separate worker dependencies. Both fold and distant-jump commands retain one
+coherent point/rows/modeline publication and explicit pending/cancelled outcomes.
+
+A literal line, an Org paragraph and an Org/Markdown table have different restart
+units. Table width selection can require facts from offscreen cells; folding a
+surrounding scope may change those constraints. Obtain necessary semantic facts
+without emitting all cells. Use exact producer correspondence for transformed
+content, rather than treating a physical line index as universal point authority.
+
+* Arena update alternatives
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b2a813bda2f
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+Dense output and overlap reuse have a real tradeoff; no representation is chosen
+yet. Both alternatives share buffer facts and the same demand/proof interface.
+
+| Storage                                    | Small scroll                                        | Edge refill                                                                                            | Main tradeoff                                                                                          |
+|--------------------------------------------+-----------------------------------------------------+--------------------------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------------------------|
+| Bounded active/candidate contiguous arenas | Change the visible subrange within active coverage. | Worker copies bounded overlap or regenerates into an exclusively mutable candidate, then swaps leases. | Simplest dense walk; bounded duplicate viewport payload while old output is retained.                  |
+| Bounded immutable dense chunks             | Reuse a small ordered directory of chunk leases.    | Prepare adjacent chunks and retain compatible overlapping chunks without copying payload.              | Less overlap copying; extra chunk boundaries, fragmentation and more complex coverage/proof traversal. |
+
+Do not mutate or compact an arena still borrowed by active rows, a queued result,
+composition or an accepted proof path. A pool slot returns to the worker only
+after the last actual reader releases it. If all bounded slots are held, coalesce
+or cancel work rather than grow without limit or wait on UI. Presentation must
+retain sufficient exact witness data; if that still borrows an old arena, that
+lease counts against the pool bound. Measure copying, cache locality and worst
+retained bytes before choosing double buffering or chunked ranges.
+
+Bounds apply to the aggregate active, candidate and cached/chunk payload,
+directory/lease counts, reader-pinned stale generations and worst single-row
+decoding scratch. Edge refill releases obsolete chunks; small chunks must not
+accumulate without limit as scrolling continues. This is separate from canonical
+buffer/fact storage and also needs a process/window budget.
+
+The fused renderer's swap-and-share-capacity pattern is a useful starting point
+for contiguous slots. It does not on its own establish a multi-reader viewport
+pool or lifetime-safe reuse after asynchronous publication.
+
+* Resize and invalidation matrix
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b2947afc11f
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+Compare final effective body allocation and producer policy, not merely the
+terminal's raw width. A tree, header, preview or split can change body geometry.
+
+| Change                                          | Retain                                                     | Recompute or revoke                                                                                 |
+|-------------------------------------------------+------------------------------------------------------------+-----------------------------------------------------------------------------------------------------|
+| Scroll inside coverage                          | Buffer facts, row text/styles/proof and arena lease.       | Visible origin, overlays and presented cell placement.                                              |
+| Scroll beyond margin or deep jump               | Compatible facts/checkpoints and overlap.                  | Missing bounded rows and their exact correspondence.                                                |
+| Height only, unchanged effective width/policy   | Existing row breaks and compatible rows.                   | Coverage budget and newly exposed rows; clamp via current generic motion.                           |
+| Body origin only                                | Layout rows and immutable facts.                           | Screen-coordinate hit placement/witness.                                                            |
+| Width, wrapping, fill or indentation            | Source anchor, facts and semantic syntax checkpoints.      | Row breaks, row offsets, layout proof and local coverage.                                           |
+| Split / delete peer window                      | Buffer facts, folds, marks and existing compatible blocks. | Each affected window's final allocation/demand; drop only the removed facade's memberships.         |
+| Fold/drawer change                              | Immutable source/conversion/syntax facts.                  | Canonical visibility generation and affected window coverage/placement.                             |
+| Zoom/narrowing                                  | Shared buffer facts and canonical folds.                   | Window-local scope and covered rows; do not emit outside narrowing.                                 |
+| Cursor/search/hover/pulse only                  | Row geometry when text and visibility are unchanged.       | Relevant overlay cells; search reveal may additionally require fold/coverage work.                  |
+| Theme colors only                               | Geometry/proof when semantic faces permit it.              | Paint faces/palette; current ANSI-coupled adapters still require restyling.                         |
+| Marker/conversion or grammar policy             | Unchanged accepted raw resource.                           | Affected interpretation/conversion/layout/style keys explicitly.                                    |
+| Reload, changed prepared revision or major mode | Only independently validated immutable facts.              | Interpretation/demand identity and stale result eligibility; rebase point conservatively on worker. |
+| Burial or close                                 | Facts/checkpoints still needed by other owners.            | This window's demand/jobs and presented membership; final-owner retirement is separate.             |
+
+On width change, capture source point/top anchors before replacing row geometry.
+A new width cannot reuse an old wrapped-row ordinal as its point. Prepare the
+replacement off UI; validate once more before adoption. A physical terminal
+resize also changes frame damage/clipping, so an old image is not declared valid
+at the new width. Existing frame policy controls the pending display, and old
+screen-coordinate witnesses fail validation against the new allocation.
+
+Attached windows share buffer interpretation and fold authority, not mutable
+point/top/zoom or one consuming worker receiver. Same-key immutable range data
+may be shared; different widths get independent layout demand. Superseding or
+closing one window cannot cancel another window's syntax or preparation work.
+
+* Adoption and publication states
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b286939b1ae
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+#+begin_example
+current presented image / proof
+        |
+new intent -- coverage hit --> compose from compatible sealed rows
+        |
+        +-- coverage miss --> pending worker-owned candidate
+                                     |
+                    stale / cancelled --> recycle on worker
+                                     |
+                                  sealed result
+                                     |
+                     revalidate current owner/key/coverage
+                                     |
+                                  compose privately
+                                     |
+                         one complete frame + pending map
+                                     |
+                          successful write and flush
+                                     |
+                  commit image, witness and presentation serial
+#+end_example
+
+Preparation completion, UI adoption and terminal publication are separate
+boundaries. A worker must not commit pointer proof. Reuse [[file-rev:1aa8a753:src/tui/frame_present.rs][frame_present's]]
+publication authority and [[file-rev:1aa8a753:src/tui/presenter.rs][ScreenPresenter's]] successful-flush boundary. The
+[[file-rev:1aa8a753:src/tui/cell_map.rs][cell map]] already stages pending/accepted images; exact witness includes
+WindowRef, BufferId, snapshot, body, top/layout, folds and scope.
+
+Hold an old complete frame while an ordinary preparation is pending. A partial
+terminal write is different: current failure handling marks terminal state and
+position knowledge unknown. The new design must revoke proof and recover through
+the presenter, not pretend that the old image is still certainly displayed.
+
+Geometry cannot pass a styling timeout as if it were complete. Explicit
+background refinement needs its own stage/causal ownership; it cannot mint a
+second cursor-publication permit. The required animation contract confines registered effects to their bounded
+overlay region, without becoming viewport preparation or new user interaction
+roots. Full effect-scoped capability enforcement remains proposed; the current
+cursor-publication permit alone does not establish it. Frame pacing is applied by the frame/presenter owner, not
+once at every internal worker/preparation stage.
+
+* Window and buffer closure
+:PROPERTIES:
+:ID: org:01a1428e-2cad-7127-b88a-bbab3c9e911b
+:ADDED: [2026-10-15 Thu 19:32]
+:END:
+
+These events have different logical lifetimes. Physical deallocation is a later
+consequence of actual lease release, not the definition of closing something.
+
+| Event                           | Existing policy and identity effect                                                                                                                     | Viewport/job/arena consequence                                                                                                                              |
+|---------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Close one window                | Frame tree deletes its generational WindowId; the sole ordinary window is not deleted by this command. Navigation releases only that facade/attachment. | Revoke its demand/publication eligibility, drop/cancel its owned jobs and release its row leases. Other windows and shared buffer facts survive.            |
+| Delete other windows            | Keep selected WindowRef, delete peers through existing navigation disposition and reallocate its body.                                                  | Cancel peer memberships independently, retire their bulk state off UI, then request the survivor's final geometry; reuse compatible buffer data.            |
+| Bury or switch away             | Retain the loaded provider and saved window state under current history/buffer policy.                                                                  | Suspend this facade's visible demand and optional hot rows; retain shared interpretation/checkpoints needed for return or peers. Burial is not buffer kill. |
+| Close an ephemeral view         | Mode closes_on_departure decides disposition; a live peer can receive the unique provider identity.                                                     | Keep existing provider-transfer rules; do not revoke a shared buffer just because one transient display leaves.                                             |
+| q deleting a last-buffer window | Existing delete_selected_window(kill) protects a buffer still shown by another window.                                                                  | Closing-window eligibility and killing-buffer eligibility are separate checks.                                                                              |
+| Explicit buffer kill            | BufferStore revokes runtimes and retires generational BufferId; surviving windows are redirected by existing navigation replacement policy.             | Reject every old buffer/attachment result even when its WindowRef remains live. Old pathname/new buffer is a different authority.                           |
+| Final physical owner release    | No live registry/provider, facade, worker/result, preview/history/mark snapshot or presented-proof reader still needs the relevant storage.             | Release each owner independently and recycle/retire bulk arenas on a worker. Raw source retention is separate from viewport-arena retention.                |
+
+These policies are verified in [[file-rev:1aa8a753:src/tui/frame_state.rs][delete_selected_window]],
+[[file-rev:1aa8a753:src/tui/navigation/windows.rs][delete_parked, close_departed and orphan adoption]],
+[[file-rev:1aa8a753:src/tui/navigation.rs][bury_buffer, kill_buffer and forget_killed_buffer]], and
+[[file-rev:1aa8a753:src/tui/buffer_store.rs][BufferStore/WindowAttachment/ProviderLease]]. BufferStore::kill revokes
+runtime cells and advances the buffer slot generation. WindowAttachment keeps
+its incarnation/runtime independently of provider disposition; window slot
+generation is advanced by the frame tree. A surviving window can change buffers
+without changing WindowRef, so a result must also match its actual attachment,
+runtime and accepted snapshot.
+
+For closing one window, the model's order is:
+
+1. Resolve the command's existing navigation policy and select any surviving
+   window. Revoke the departing attachment's demand/adoption eligibility.
+2. Cancel/drop only its worker memberships and queued candidates. Remove its
+   pending cursor continuation, preview target and frame placement witnesses.
+   Do not wait for worker completion on UI.
+3. Transfer/bury the unique provider where current policy requires it. A peer
+   retains its own point, search, viewport and active demand.
+4. Release the departing range leases. Queued worker results still own their
+   payload until rejected; cancellation alone is not proof those bytes are free.
+5. Recompute surviving frame allocations once and request final viewport demand.
+   Commit replacement presented witnesses only after successful output.
+
+For a buffer kill, invalidate the exact BufferId/runtime before any late result
+can install. Kill/reopen at the same filename cannot reuse an old result by path.
+Existing navigation can prepare a replacement before completing the kill; a
+pending replacement is not permission for a viewport worker to choose another
+buffer. Any cancellation/failure must respect the command's captured identity.
+All remaining displayed facades for the retired buffer need replacement or
+explicit revoked state; they do not continue using stale map authority.
+
+A result arriving after window closure is rejected by WindowRef generation or
+attachment incarnation. A result arriving after buffer kill is rejected by
+BufferId/runtime/snapshot, even if the same window survives. Ready, queued and
+currently composing rows retain their storage until their own leases end.
+Never reset their arena based only on job cancellation or registry retirement.
+The accepted cell map may retain raw/prepared snapshot proof until replaced;
+its data is not authority to reopen a retired buffer. Pointer lookup must still
+match the live current owner.
+
+Marks/history can retain snapshot positions or reopen intent after a kill under
+existing semantics. Their source snapshot lifetime must be accounted separately;
+they must not retain pointers into a recycled viewport arena. Shared semantic
+facts, raw bytes, styled rows and accepted visible proof need distinct retention
+accounting rather than one vague buffer-reference count.
+
+Current SourceDemand::drop takes a blocking service mutex and assembles/sends a
+new request. Several facade/provider disposal paths also directly drop their
+payload. These are existing closure-boundary risks: the new controller needs
+nonwaiting membership revocation and worker-owned bulk recycling, not a new
+UI join or unbounded destructor path. Reuse the existing Retired mechanism
+where applicable, while moving reusable capacity back into the bounded pool
+instead of allocating a replacement on every close/refill.
+
+* Boundary gaps to close
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b273fa52e1a
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+- Current SourceService UI-facing send/suspend/poll/outline methods take a
+  blocking mutex, and request assembly allocates nested request vectors. This
+  static boundary permits blocking; it is not evidence that a measured stall
+  here was lock contention. Reuse the service's membership and coverage semantics
+  while making ingress/adoption presized and nonwaiting.
+- Source projection cancellation currently relies on replacing its owned job;
+  full result identity is not explicit in the payload. Preserve cancellation
+  and add exact snapshot/layout/demand applicability at the shared boundary.
+- Document stages capture and return large App values carrying point/search/
+  geometry state. Existing applicability checks protect them, but candidate
+  payloads should narrow to rows/facts/coverage so worker data cannot become
+  another mutable window owner.
+- Source styling reprojects a physical line after initial geometry. Huge lines
+  can therefore repeat expensive work. Dense row geometry/proof and style spans
+  need one compatible representation, not another retained glyph expansion.
+- Document viewport previews lose exact correspondence, appearance and action
+  information retained by full output. Generated buffers cannot silently lose
+  these capabilities through the new bounded path.
+- Presentation already builds a bounded visible cell map. Do not retain a
+  second whole-file map merely to attach a viewport facade, or promote C359's
+  test-only index without its measured acceptance gate.
+
+* Validation and remaining decisions
+:PROPERTIES:
+:ID: org:01a14280-af1d-7149-8617-7b2688696bed
+:ADDED: [2026-10-15 Thu 19:18]
+:END:
+
+Validate scroll hits, margin refill, rapid reversal, distant jumps, shrink/grow,
+width oscillation, origin-only movement, unequal splits, stale worker completion,
+fold/zoom/theme/reload, peer closure, cancellation and partial output failure.
+Run the same transition matrix against rich Org/Markdown, outlined source,
+syntax-only source and plain text, with each supported literal wrap style.
+Include deep-open then distant-jump, collapsing an ancestor containing point,
+unfolding a large subtree, buffer kill/reopen in the same surviving window,
+and an old result arriving while the replacement arena is leased.
+Assert exact cursor/target and source-map behavior, complete frame publication,
+constant heap-call cardinality after reserve, bounded scratch/output/retained
+bytes, and zero warm allocations. Required semantic context may be larger than
+emitted output; record that dependency and its cost rather than call it paint.
+
+The next architectural decisions are arena-slot versus dense-chunk reuse,
+provider semantic restart/checkpoint contracts, local exact coverage versus
+optional global extent, and which existing small traits carry these contracts.
+No new producer implementation is justified until these reuse/ownership choices
+are reconciled with the existing inventories and the staged ADR route. C359
+remains parked and the full fused-renderer migration is not implicitly resumed.

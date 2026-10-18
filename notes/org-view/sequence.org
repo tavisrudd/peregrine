@@ -76,6 +76,7 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+1. [[file:../C613/index.org][C613 — Rebuild main from pre-C600 base]]. User-selected; in progress on =main-next=.
 
 
 ** 2. Small fixes for Sonnet implementers

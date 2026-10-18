@@ -1,0 +1,429 @@
+#+title: Lightweight lexical context experiments
+
+* Findings and limits
+:PROPERTIES:
+:ID: org:01a1430e-a38b-7146-9b93-a76d6db68612
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+
+The later [[id:org:01a1435c-c5c8-731f-be5f-79384bb9829d][prepared cold viewport and size-curve results]] supersede the cold asset/backend cost estimates here.
+The earlier correctness counterexamples and context-authority limits still apply.
+The disposable source, dependency changes and generated regression seed have been
+removed. Patches, observations and statistics remain. No preparation path or
+library replacement has been integrated. The user still wants target selection
+and stepping stones after learning from the spikes.
+
+Lightweight lexical discovery avoids building a complete syntax tree and is
+inexpensive on these fixtures. A complete enclosing function can also supply
+matching standard Rust captures with much less work than a whole-file parse.
+Neither result supplies general context authority: large functions, windows
+crossing function boundaries, malformed input and partial tokens remain concrete
+limits. Bounded syntect restarts match sampled default colors, but do not prove
+full grammar state and still allocate thousands of Rust heap objects.
+
+Two new user requirements are hard gates: all static regex/query/rule assets
+compile before launch across every language and subsystem; native allocations
+obey the same arena/pool rules as Rust. The measured tree-sitter paths do not yet
+meet those gates. Their query compilation and per-node C heap traffic are
+recorded costs, not accepted initialization or allocation exceptions.
+
+* Measurements
+:PROPERTIES:
+:ID: org:01a1430e-a38b-7146-9b93-a76c9218af30
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+The natural fixture is the same frozen source used by the preceding experiments:
+[[file-rev:067b42e4:src/tui.rs][the original source file]], 369,108 bytes and 8,656 physical lines. Generated
+fixtures repeat a complete 100-line Rust function with comments, raw and ordinary
+strings, Unicode characters, lifetimes and ordinary statements. Their generator
+is retained with the patch; the 10K-line input is 473,000 bytes and the 20K-line
+input is 946,000 bytes. Duplicate function names do not change syntactic parsing;
+these are generated syntax workloads, not representative semantic compilations.
+
+All figures below are component CPU times on core 18. File reading, live worker
+scheduling, geometry, wrapping, admission, compositing and terminal output are
+outside the measurements. There is no p99 or complete-interaction claim.
+
+** Lexical discovery and bounded styling
+:PROPERTIES:
+:ID: org:01a1430e-a38b-7146-9b93-a76bb40e54c3
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+The lexical scan starts at byte zero, retains no prefix token collection and
+emits only requested style spans into one preallocated vector. It reuses the
+compiler's [[https://github.com/rust-lang/rust/blob/7211ea594cbf137ef6118b1752b959dea7cb9088/compiler/rustc_lexer/src/lib.rs][streaming Rust lexer]], published as ra-ap-rustc_lexer 0.177.0. That lexer
+already uses memchr; the line-index experiment uses memchr iterators too. The
+experiment pins Unicode dependencies consistently to Unicode 17 and removes
+those temporary dependency changes afterward.
+
+The scan/styling request covers 64 physical lines at two-thirds through the file,
+with a line-boundary lookahead limit and a 32-line grammar lookbehind. Times are
+medians of 21 lexical scans; grammar styling is one attribution observation per
+fixture after the full-prefix oracle has warmed the grammar's lazy internals.
+
+| Fixture           | Lexical scan and visible spans | Bounded syntect | Full-prefix syntect |
+|-------------------+--------------------------------+-----------------+---------------------|
+| Natural Rust      | 1.409 ms                       | 2.456 ms        | 174.624 ms          |
+| Generated 10K     | 0.641 ms                       | 2.670 ms        | 184.893 ms          |
+| Generated 20K     | 1.256 ms                       | 2.716 ms        | 366.828 ms          |
+
+These phases are not one measured combined latency. The lexical policy also
+has fewer classifications than syntect, so its ratio against syntect is an
+alternative's cost, not an equivalent-rendering speedup. The prefix scan remains
+linear in preceding bytes. The initial bandwidth-only estimate underestimates
+classification and token work, particularly on the natural source.
+
+The lexical path makes zero Rust heap calls in the measured scan/output region.
+Its output vector reserves 196,608 bytes, with fixed capacity refusal. It borrows
+canonical text instead of retaining row strings. By contrast, bounded syntect
+makes roughly 4,300–5,000 Rust heap calls in the measured cases and is not an
+arena-compliant production candidate as implemented. The full-prefix path makes
+roughly 300K calls on the 10K-line fixture. Native onig allocations are not
+included in those Rust counts.
+
+Sampled default-theme bounded colors match the full-prefix oracle at 68 natural
+positions and the recorded generated positions, including 79 in the 10K input.
+A parser-state counterexample shows lexical neutrality is not the complete
+syntect state. Color agreement on this theme/corpus is not a proof for every
+context, custom theme, embedded syntax or malformed file.
+
+** Complete enclosing functions
+:PROPERTIES:
+:ID: org:01a1430e-a38b-7146-9b93-a76a30480c49
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+A second component uses the same streaming lexer to discover a complete
+function enclosing a 30-physical-line request. It tracks a bounded delimiter
+stack and rejects functions inside macro/attribute token trees. It parses only
+the candidate range, requires an error-free standalone function and compares
+visible standard Rust captures against the full-file tree. The experimental
+region budget is 32 KiB and the end-search limit is 128 lines after the target;
+neither is a selected production default.
+
+| Fixture       | Full parse and visible captures | Discovery, local parse and captures |
+|---------------+---------------------------------+-------------------------------------|
+| Generated 10K | 39.64 ms                        | 1.175 ms                            |
+| Generated 20K | 82.49 ms                        | 1.981 ms                            |
+
+These are median per-preparation CPU times from the retained comparison. The
+separately instrumented combined component gives 1.161 ms and 1.971 ms. The
+function is about 4.7 KB in both inputs. The query/grammar are ready; discovery,
+local tree construction, capture extraction and local-tree release are included.
+The standard capture policy is shared by both alternatives. It is a different
+highlight policy from bat/syntect; no bat color equivalence is claimed.
+
+Capture parity holds for every accepted matrix entry: 25 natural entries,
+186 generated 10K entries and 372 generated 20K entries. Refusals matter: the
+natural file refuses 209 entries, including the two-thirds target in its large
+function; the generated 10K input refuses 85 entries, largely where the request
+crosses function boundaries. This is useful fast-path evidence, not a solution
+for arbitrary large-function viewports or a certified mode-generic fragment API.
+Error-free local parsing alone does not establish how malformed surrounding
+source would be recovered by a full parser.
+
+** Small-file threshold
+:PROPERTIES:
+:ID: org:01a1430e-a38b-7146-9b93-a7696275c6b9
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+The user requires full parsing for small files, switching to the selected
+context/range strategy above a threshold. The repeated full-tree component
+below includes parser setup and tree destruction, with an already available
+Rust grammar. It measures fresh trees, not incremental updates.
+
+| Physical lines | Bytes   | Full-tree CPU |
+|----------------+---------+---------------|
+| 100            | 4,730   | 0.346 ms      |
+| 500            | 23,650  | 1.700 ms      |
+| 1,000          | 47,300  | 3.413 ms      |
+| 2,500          | 118,250 | 8.438 ms      |
+| 10,000         | 473,000 | 38.479 ms     |
+| 20,000         | 946,000 | 77.426 ms     |
+
+This sizes a decision, not a universal threshold. The policy needs room for
+remaining preparation/presentation work and must consider byte size and long
+physical lines. These Rust measurements do not determine another mode's cutoff.
+No threshold value or separate public tuning knobs are introduced by the spike.
+
+** Native heap traffic
+:PROPERTIES:
+:ID: org:01a1430e-a38b-7146-9b93-a768496b4c6b
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+The additional allocator probe counts the tree-sitter core's native allocator
+requests while performing four preparations, then divides by four. Each hook
+delegates to libc, so these requests are actual heap calls in this experiment.
+The allocator-instrumented timings are not performance results.
+
+| Preparation         | Native heap calls | Cumulative requested bytes |
+|---------------------+-------------------+----------------------------|
+| Whole generated 10K | 129,507           | 11,928,288                 |
+| Enclosing function  | 1,297             | 119,480                    |
+
+The request-byte sum is not retained or peak memory. The full-tree oracle remains
+alive in the comparison harness, so its RSS cannot establish the production
+fragment path's memory footprint. The core hooks do not cover unrelated native
+libraries or external scanners that allocate directly. Zero Rust calls alongside
+these numbers never means zero total heap allocation. Both tree-building paths
+need a compliant native storage policy before production admission.
+
+** Cold assets
+:PROPERTIES:
+:ID: org:01a1430e-a38b-7146-9b93-a767c5fd7382
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+The standard Rust highlight query is compiled once per process in the standalone
+component, costing roughly 15–22 ms in these observations. It is shared
+language/rule data, not file-specific work. The syntect asset loader costs about
+2–6 ms and allocates during these runs; bounded grammar timings also benefit
+from earlier oracle warm-up. Those costs cannot be omitted from a cold-launch
+claim, moved into first-use caches or accepted as background startup compilation.
+The new offline-compilation requirement is part of selecting the backend.
+
+* Correctness counterexamples
+:PROPERTIES:
+:ID: org:01a1430e-a38b-7146-9b93-a7661c05e2af
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+Ordinary line-boundary samples across the embedded Rust corpus match the full
+lexer result while emitting zero warm Rust heap calls. A randomized malformed
+input trial later disproved the broader clipping conjecture. Its minimized case
+is retained as a deterministic counterexample; the additional patch replaces
+the false randomized exactness assertion with a bounds probe. An earlier random
+pass was not evidence of a general guarantee.
+
+Three explicit cases matter:
+
+- Cutting inside a valid identifier can make its prefix look like a keyword.
+- A malformed character/lifetime token can depend on a closing quote beyond a
+  fixed lookahead margin.
+- Even a newline boundary is insufficient for exact token spans on malformed
+  input; the retained randomized case differs from the full-input lexer.
+
+The prototype therefore cannot supply an exact general range witness merely
+because it scanned from byte zero and stopped at a line boundary. A production
+provider needs validated token completion, an explicit incomplete-context result
+or an agreed error-highlighting policy. Do not remove these counterexamples by
+ignoring the differing bytes or weakening source correspondence.
+
+* Comparison provenance
+:PROPERTIES:
+:ID: org:01a1430e-a38a-7436-96c3-e65df5380873
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+The release test executable is retained through the standard retainer at base
+=3e34af996cf0=, with the disposable dev dependency and test module. The standalone
+function harness is built as a release example through guarded Cargo, then
+copied to a content-addressed executable before execution. Both use Rust 1.99.0
+and the workspace release profile. Only the component executable is measured;
+this is not an application control/candidate acceptance run.
+
+Six interleaved rounds rotate control, candidate and the identical control null
+through all orders, after one discarded warmup per case/arm. Four- and eight-
+preparation runs remove process/setup cost by differencing. All requested PMU
+counters are fully enabled, with ASLR disabled and CPU affinity fixed. Instruction
+null ratios are effectively 1.000. Function instruction ratios are about 0.0462
+at 10K and 0.0409 at 20K against full preparation with equal visible captures.
+Cycle nulls are noisier, particularly for function runs; instruction evidence
+decides the work reduction. The lexical/syntect comparison has different output
+policies and cannot establish equivalent-rendering acceptance regardless of its
+small instruction ratio. Raw observations and calculated ranges are retained.
+
+The measured executable hashes are
+=b60d574c8ffc6b6c37f34b87163bc8ac07a55276d6e76f4e82a3ff17500024a0=
+for the release test harness and
+=5d3bddbccb48d10ebe4a477f4a23dffcfa3983c6311e1a2cfc4e4ba532dc7a61=
+for the standalone function harness. The additional native-allocation and boundary
+probes are separate from those timed executables. Both patches replay exactly.
+
+* Scope and hypotheses
+:PROPERTIES:
+:ID: org:01a1430e-a38a-7436-96c3-e65c9bff37d3
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+The user selected lightweight context discovery for a cold deep Rust viewport,
+including memchr-style byte searching. This is a disposable C600 experiment;
+retain patches, findings and statistics after removing temporary source. It
+does not select a production highlighting policy or add a second live lexer.
+
+First measure the compiler's reusable streaming lexer. It already uses memchr
+for delimiter searches and provides lexical state implicitly through complete
+tokens. Scan from the source beginning only through a bounded region after the
+target, emitting dense lexical style spans only for the requested range. A
+roughly 250 KB prefix at 0.5–1 GB/s predicts 0.25–0.5 ms of scanning before
+classification and viewport work; this estimate needs correction from counters.
+No syntax tree, per-line string or prefix token collection is needed.
+
+Test the hypothesis that bounded lexical classification preserves full-input
+results, and compare it with bounded grammar restarts. Lexical
+neutrality does not establish the outer structural scopes expected by syntect
+or tree-sitter queries. Keep any different color policy explicit and use
+full-context output as the oracle rather than assuming snippet parity.
+
+The user requires a threshold policy: small files keep full parsing; the chosen
+bounded/context-discovery path activates for larger files. The spike measures
+both to inform that threshold. No threshold value is selected here. Bytes and
+physical-line shape matter as well as line count; a small number of enormous
+lines must not silently qualify as inexpensive full parsing.
+
+* Ownership and readiness constraints
+:PROPERTIES:
+:ID: org:01a1430e-a38a-7436-96c3-e65b0bb85ace
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+The experiment borrows one immutable UTF-8 source and emits source-byte ranges
+and small style-class tags into one preallocated vector. Prefix tokens are not
+retained. This is a candidate syntax-facts provider behind the existing mode
+capability, not another per-window source copy or row engine. Geometry, wrapping,
+source correspondence and drawing still belong to their existing generic owners.
+A production worker must carry source/runtime/demand identities through existing
+admission; dropping a buffer or replacing its interpretation cancels outstanding
+work and rejects stale results.
+
+The selected lexer has an implicit state inside each token rather than a public
+resumable state halfway through a token. Scanning from byte zero supplies prior
+context without constructing a CST. It is still linear in preceding bytes and
+can spend a long time in one enormous token before returning to a cancellation
+check. This limitation needs a worker-bound policy; measured speed does not
+permit moving the work onto the UI thread.
+
+The timed region is 64 physical lines, not a guarantee of 64 visual rows under
+all wrap styles. Physical-line clipping must not become an alternate viewport
+implementation. A later range adapter must use the shared producer's byte demand
+and handle a boundary inside a token. Truncating an identifier at that boundary
+can turn its prefix into a keyword; treating a truncated source as EOF is not a
+general exact-token contract. Lookahead or explicit incomplete-token outcomes
+are required before arbitrary byte-range admission.
+
+Lexical classes cover comments/documentation, strings, characters, numbers,
+keywords and lifetimes. They do not reproduce structural distinctions such as
+function/type/field names or all existing bat colors. They may constitute a
+separate highlighting policy, not an undisclosed faster version of the old one.
+The bounded grammar comparison keeps that distinction visible. A lexical-neutral
+BOL can have different full grammar state even where foreground colors happen
+to match.
+
+Small-file full parsing and large-file context discovery must expose compatible
+readiness and span consumption, with the threshold inside the provider policy.
+A threshold is not permission to run small parses in input handlers. Initial
+lexical styling and any later structural refinement would need explicitly agreed
+publication semantics; this spike does not authorize extra movement redraws.
+
+* Ahead-of-launch assets
+:PROPERTIES:
+:ID: org:01a1430e-a38a-7436-96c3-e65a6bb6e667
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+The user requires offline compilation for every language and subsystem, including
+static regexes and rules outside syntax highlighting. Startup and lazy first use
+may not compile them. The standing performance contract now states this explicitly.
+Small-file full parsing remains the requested policy below a threshold; compiling
+language assets is separate from parsing the user's file and is not allowed on
+either side of that threshold.
+
+The standard Rust highlight query is language-level data, shared by files using
+the same grammar and rule version. It is not generated from each source file.
+Query compilation in these component measurements is a recorded backend gap,
+not an accepted startup operation. Caching Query::new after its first use does
+not satisfy the requirement. The inspected tree-sitter C/Rust APIs construct
+queries from source and expose no prepared-query deserializer. The selected
+backend therefore needs an offline program representation/loader or an equivalent
+prepared implementation before production admission. Reconstructing pointers from
+a saved Query memory dump is not such a representation.
+
+The same audit must cover static xref, matching, configuration and mode rules;
+it cannot stop at this experiment's highlight query. Existing lazy constructors
+are evidence to inventory, not permission for exceptions. Compile-time capability
+and runtime architecture tests should keep static builders out of viewer startup
+and first-use paths. The shared asset identity needs grammar, rule, engine/format
+and configuration versions, without per-buffer program duplication.
+
+* Native allocation and runtime alternatives
+:PROPERTIES:
+:ID: org:01a1430e-a38a-7436-96c3-e659055a3875
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+The separate allocator-instrumented executable installs one complete family of
+libc-delegating hooks before any tree-sitter objects exist, in one thread. It
+counts native malloc/calloc/realloc requests independently of Rust's allocator.
+Its timings are excluded from the retained latency/counter comparisons.
+
+The [[https://github.com/tree-sitter/tree-sitter/issues/5078][allocator safety issue]] is closed by
+[[https://github.com/tree-sitter/tree-sitter/pull/5657][the grouped allocator API and safety documentation]]. The documented constraints
+include one allocator family, non-null nonzero allocations, malloc-compatible
+alignment, installation before
+objects exist and no replacement while objects remain live. The API is global,
+not a per-parser context parameter. A production per-buffer arena cannot be
+implemented by swapping this global on worker entry or exit. The spike's pinned
+release still has the older four-function API; it was not upgraded here.
+
+The [[https://ast-grep.github.io/blog/tree-sitter-glr-arena][ast-grep arena runtime investigation]] is a relevant alternative: compact offsets,
+children beside their parent, and distinct parser-private/published ownership.
+Its [[https://ast-grep.github.io/blog/tree-sitter-end-to-end][end-to-end follow-up]] demonstrates why setup, scratch reuse, traversal, retained
+generations and release must join parsing in the acceptance workload. The
+runtime is an alternative to evaluate, not a measured ov improvement or a
+library replacement selected by this card. Any derived static language lookup
+tables also fall under the ahead-of-launch rule.
+
+The transferable design question is whether ordinary unambiguous parsing can
+avoid constructing generalized stack machinery, while retaining the complete
+GLR path when required. This does not justify bypassing error recovery or
+external scanner state. A backend evaluation needs parse/capture parity,
+malformed-input recovery, scanner compatibility and retained-tree lifetime
+checks, including simultaneous old readers and a new preparation. Relative
+handles alone do not make reset or relocation safe.
+
+* Reproduction and validation
+:PROPERTIES:
+:ID: org:01a1430e-a38a-7436-96c3-e65841ab6d73
+:ADDED: [2026-10-15 Thu 21:53]
+:END:
+Retained artifacts:
+
+- [[file-rev:21e31208:notes/C600/lexical-context.patch][Measured source and comparison drivers]].
+- [[file-rev:21e31208:notes/C600/lexical-context-probes.patch][Additional boundary and native-allocation probes]].
+- [[file-rev:21e31208:notes/C600/lexical-context-stats.json][Structured measurements, fixture identities and accounting limits]].
+- [[file-rev:21e31208:notes/C600/lexical-context-summary.json][Calculated component medians and counter/null ranges]].
+
+Apply the measured patch to base =3e34af996cf0= in a disposable worktree. Build
+the release test executable with =scripts/retain-bin.sh --tree --tests= and the
+function harness with =scripts/guarded-cargo build --release --example
+c600_function_spike=. Retain that example executable before another build can
+replace it. Read the frozen natural fixture from =067b42e4:src/tui.rs=; both
+drivers generate or reuse their synthetic inputs deterministically. All bulk
+outputs and build products belong under the project cache.
+
+Run the drivers below with the retained executable paths. Pick an available
+CPU, keep the same CPU for both drivers and hold the host build and measurement
+locks around each measurement. The drivers pin affinity, disable ASLR and run
+the measured executable at OOM score 1000. These component drivers implement the
+interleaved repeated-work/null recipe described above; they do not run the live
+terminal acceptance harness.
+
+#+begin_src sh
+# Timings use the measured patch before adding diagnostic probes.
+choom -n 1000 -- python3 scripts/c600_lexical_bench.py "$lexical_test_binary" \
+  --fixture "$frozen_source" --output "$lexical_results" --core "$spike_cpu"
+# The function driver reuses the lexical driver's generated fixtures and hashes.
+choom -n 1000 -- python3 scripts/c600_function_bench.py "$function_binary" \
+  --fixture "$frozen_source" --lexical-run "$lexical_results" \
+  --output "$function_results" --core "$spike_cpu"
+#+end_src
+
+Then apply the additional probe patch before running the focused functional
+suite. The measured patch contains the original randomized exactness conjecture;
+the probe patch preserves its counterexample and replaces that invalid assertion.
+It is not a correctness fix for the bounded lexer. Run the lexical tests through
+=scripts/guarded-cargo test --bin org-view lexical_spike_= and the standalone
+checks through =scripts/guarded-cargo test --example c600_function_spike=.
+For native accounting, rebuild the example with the probe patch and run each
+arm in a fresh process with arguments =FIXTURE full 4 --count-native= and
+=FIXTURE function 4 --count-native=. Do not use those instrumented timings as
+performance results.
+
+Both patches passed exact tree replay from the base. The final lexical and
+standalone probes passed, including deterministic negative cases. After all
+temporary source/dependency changes were removed, the workspace tests and format
+check and strict workspace Clippy passed. Card/link checks accompany the
+artifact/documentation commits. There is no UI-visible change to exercise in a
+terminal; no complete-interaction or cold-launch acceptance is claimed.

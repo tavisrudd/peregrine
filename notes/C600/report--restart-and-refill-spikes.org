@@ -1,0 +1,320 @@
+#+title: Restart context and bounded refill experiments
+
+* Findings and limits
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4ccfd0a7e10
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+The temporary implementations have been removed. The retained patches and
+statistics extend the [[id:org:01a142b0-8392-77fe-bd9a-9d15b4580130][first Rust tracer]]; no production integration or target
+selection follows from these experiments. [[file:index.org][C600]] remains in design refinement.
+
+On the frozen Rust fixture, querying visible highlights from a retained syntax
+tree is inexpensive, while constructing that tree is a separate cold cost.
+Arbitrary bounded parsing does not preserve the complete tree's visible result.
+A first usable text viewport and completed syntax are distinct readiness states;
+the user has not yet chosen the policy for presenting them.
+
+Ordinary geometry refill benefits from retaining prepared data. Both contiguous
+copying and immutable chunks reuse preallocated storage without warm Rust heap
+calls in the measured region. The scratch/output split reduces duplicated
+capacity substantially, but a deliberate capacity failure exposes incomplete
+transactional ownership in the prototype. Neither a pool nor a phantom marker
+alone establishes a valid publication contract.
+
+Retained artifacts:
+
+- [[file-rev:7e8a67c4:notes/C600/restart-and-refill.patch][Measured implementation and drivers]], self-contained against =fdfbe59bec90=.
+- [[file-rev:7e8a67c4:notes/C600/refill-capacity-negative.patch][Additional capacity counterexample]], applied after the measured patch.
+- [[file-rev:7e8a67c4:notes/C600/restart-and-refill-stats.json][Structured observations and counters]].
+- [[file-rev:7e8a67c4:notes/C600/restart-and-refill-summary.json][Computed component and comparison summaries]].
+
+The later [[id:org:01a1430e-a38b-7146-9b93-a76d6db68612][lexical-context and function experiments]] add cold syntax-asset and native
+allocation evidence, bounded-function results and malformed-token counterexamples.
+They refine these findings without selecting a production backend.
+
+* Restart authority
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4cbbbb347ea
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+** Convergence counterexample
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4ca2fda23c2
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+Two speculative syntect restarts inside the same long block comment produce
+identical output, identical ParseState and identical full HighlightState at the
+target. Both disagree with parsing from the real beginning of the file. The
+fixture starts a comment before either restart, repeats Rust-looking text, and
+closes the comment after the target.
+
+Agreement between speculative restarts cannot certify absence of missing outer
+context. A convergence heuristic may guide work, but cannot grant exact source
+interpretation authority. A real checkpoint needs provenance from a valid
+preceding parse or another independently justified boundary.
+
+The existing [[file-rev:fdfbe59b:src/source_outline.rs][item_around hint]] can select an unindented fake function inside a
+block comment. That helper does not promise a certified syntax checkpoint;
+using it as one would create a new invalid assumption. Its current use as a
+candidate range is not itself demonstrated faulty by this test.
+
+** Partial tree counterexamples
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4c9611b7fcc
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+The Rust grammar's standard highlight query on a complete tree gives matching
+captures when queried over the visible range and when whole-tree captures are
+clipped to that range. This validates the query-range experiment's oracle.
+
+A suffix starting inside a block comment loses ancestor context. On the frozen
+Rust fixture, a truncated prefix ending 96 physical lines past the target and
+an arbitrary 64-line suffix both produce parse errors and different visible
+captures from the complete tree in every retained trial. The suffix is fast,
+but that timing does not establish an equivalent highlighting implementation.
+A prefix may also lack later context needed to disambiguate visible syntax.
+
+These tests reject the tested shortcuts, not every possible context-preserving
+range parser. They do not prove a universal lower bound on exact cold startup.
+
+* Syntax costs
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4c867281aed
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+The fixture is [[file-rev:067b42e4:src/tui.rs][the frozen source file]]: 369,108 bytes and 8,656 physical
+lines, with SHA-256
+=3b86e4ba1c4f261c4b68b21ef6ad5008ba59ffee12dbdc47db2a0448b394440b=.
+The maximum physical line is 109 bytes including its newline. Experiments use
+the existing Rust grammar and tree-sitter-rust's standard highlight query.
+That query is an alternative highlight policy, not syntect color parity.
+
+CPU times are component medians unless noted. Seven tree trials establish
+component sizes, not a tail-latency estimate.
+
+| Operation                      | CPU time | Rust heap calls         |
+|--------------------------------+----------+-------------------------|
+| Compile query, one observation | 20.81 ms | 1,029                   |
+| Parser setup                   | 7.4 µs   | 0                       |
+| Whole-file parse               | 30.98 ms | 0, excludes native heap |
+| First visible capture query    | 235 µs   | 192 first trial, then 0 |
+| Whole-file captures            | 21.12 ms | 12 first trial, then 0  |
+| Retained visible capture query | 153 µs   | 0                       |
+| Truncated-prefix parse         | 14.90 ms | 0, incorrect parity     |
+| Arbitrary suffix parse         | 303 µs   | 0, incorrect parity     |
+| Node lookup at target          | 2.1 µs   | 0                       |
+
+The retained visible query has 140 observations. Query compilation has 94
+patterns; the complete tree has 83,603 nodes. The first observed process RSS
+increase while retaining the tree is 8,472 KiB, about 8.27 MiB. Later RSS samples
+retain allocator memory. This is neither an exact tree size nor a peak-memory
+proof. Tree-sitter's C allocations bypass the Rust allocation counter: zero
+Rust allocations must not be reported as zero heap use.
+
+The current source-outline path does not retain a canonical complete syntax
+tree for this purpose. Sharing a tree between outline and highlighting would
+require an explicit buffer owner, revision key and memory budget. Adding a
+second complete tree per window would contradict the intended ownership.
+
+Query compilation belongs to reusable grammar-level state. Cold parsing belongs
+to a worker. A known line/byte target can locate a text viewport independently
+of symbol discovery; a cold symbol-name target also needs the corresponding
+structural facts. Neither experiment measures disk loading or a complete
+interaction through terminal flush.
+
+* Dense refill alternatives
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4c7b3d6a534
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+The refill producer uses the generic literal geometry/breaker machinery. There
+is no new Rust-specific row engine. Output contains packed lanes and source
+correspondence copied from the earlier tracer. Its incomplete hidden-only,
+terminator and canvas-position proof remains unresolved; output equality here
+means equality with that packed prototype, not complete production equivalence.
+
+** Scratch and output ownership
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4c6d05dfcff
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+A worker owns mutable scratch independently of immutable prepared images.
+The fixture's maximum-line fact sizes that scratch. Measuring the fact adds
+225 µs with zero heap calls; it could be fused with canonical index preparation,
+but this experiment does not do so. Reserving the smaller workspace takes about
+13 µs and six Rust heap calls in one observation.
+
+| Reserved storage                                | Bytes   |
+|-------------------------------------------------+---------|
+| Worker workspace lanes                          | 96,560  |
+| One contiguous output slot                      | 71,168  |
+| Workspace and three contiguous output slots     | 310,064 |
+| Workspace and chunk-pool lanes plus directories | 310,352 |
+
+The chunk estimate includes Arc control and slot-directory estimates. These
+are reserved-lane figures, not process RSS or complete object-model memory.
+Canonical source bytes, line indexing, syntax facts and some inline/reader
+metadata are outside the totals. The prior tracer bundled roughly 2.77 MB of
+scratch/output capacity into each value; the new experiment demonstrates the
+benefit of separating the scratch owner, rather than approving these capacities
+as general defaults.
+
+The chunk pool has twelve preallocated Arc-backed slots of sixteen physical
+lines each. A 64-line range spans four aligned chunks or five overlapping ones.
+An eight-line forward step alternates zero and one new chunk. Edge clipping is
+performed at consumption. A retained reader prevents Arc::get_mut from yielding
+mutable storage. Exhaustion returns immediately without waiting, allocation or
+an overwrite fallback. Tests retain readers, exhaust the pool, release a reader
+and verify reuse.
+
+** Matched refill comparison
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4c51ebd68e7
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+Each process makes 200 forward steps, admitting eight new physical lines per
+step. Six interleaved rounds rotate rebuild, candidate and an identical rebuild
+null through all orders. One warmup per arm and case is discarded. The retained
+range is 64 or 128 physical lines at 100 or 54 columns.
+
+| Width | Retained lines | Rebuild CPU/step | Copy CPU/step | Copy instructions/rebuild | Chunks CPU/step | Chunks instructions/rebuild |
+|-------+----------------+------------------+---------------+---------------------------+-----------------+-----------------------------|
+| 100   | 64             | 40.9 µs          | 6.1 µs        | 0.200                     | 5.6 µs          | 0.191                       |
+| 100   | 128            | 81.4 µs          | 6.6 µs        | 0.114                     | 5.6 µs          | 0.104                       |
+| 54    | 64             | 41.9 µs          | 6.3 µs        | 0.202                     | 5.6 µs          | 0.191                       |
+| 54    | 128            | 82.4 µs          | 6.9 µs        | 0.116                     | 5.7 µs          | 0.104                       |
+
+The table's rebuild times use the copy comparison; separately interleaved chunk
+controls are within about one microsecond. All measured refill arms make zero
+warm heap calls. Candidate/rebuild cycle ratios are about 0.294–0.299 for copy
+at 64 lines and 0.172–0.174 at 128; chunk ratios are about 0.282 and 0.161.
+Hardware counts include process setup and libtest, not just the timed refill.
+All requested counters were fully enabled. A/A instruction ratios are 1.000;
+cycle-null medians range from 0.996 to 1.006 with individual ratios about
+0.982–1.048. CPU affinity is fixed to core 18 with ASLR disabled.
+
+Doubling retained coverage with fixed eight-line ingress measures growth in
+retained-window work. It is not a doubling of fresh input and must not be
+interpreted as per-file scan cost. Copy and chunks use the same packed output
+shape and both check equality with packed rebuild. They share its incomplete
+source-proof limitations.
+
+Separately instrumented 64-line samples near physical line 4,288 give 7.68 µs
+for copy/refill versus 51.41 µs for rebuild. Chunk samples are bimodal: forty
+zero-build requests cost about 0.25 µs CPU; forty one-chunk builds cost
+13.10 µs; two initial four-chunk builds cost 53.57 µs. A pooled median conceals
+that distinction. Submicrosecond timings approach instrumentation granularity.
+
+The predicted eight-line refill below one quarter of a 64-line rebuild holds
+for this ordinary fixture. Chunking's small additional gain over copying does
+not choose the architecture: locality, fragmentation, reader lifetimes,
+capacity misses, large lines and integration remain unmeasured.
+
+* Admission and failure boundaries
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4c482db939e
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+The prototype uses a real WindowRef containing FrameId and generational
+WindowId, plus synthetic runtime/revision/demand values. Changed owner generation,
+runtime or demand rejects a lease. It does not consult the live buffer/runtime
+registry, prove a production cell witness or exercise window disposal in the
+running viewer.
+
+Consuming Lease<Prepared> into Lease<Accepted> models one admission transition.
+PhantomData is zero-sized and the two lease stages have equal size. Runtime
+identity comparisons and Arc ownership still have a cost. Accepted means
+eligible for adoption in this experiment, not successfully flushed to a terminal.
+No live WorkerJob scheduling or presenter/cursor publication is tested here.
+
+The additional capacity patch intentionally catches a panic after lending image
+lanes into scratch. Preparing a much larger range fails before lanes are returned;
+the old layout key remains even though the image's rows are empty. Its assertion
+records the counterexample, not correct cache behavior. It was tested separately
+in debug and is not part of the measured executable.
+
+A production design needs an unpublished build slot, invalidation before
+mutation and sealing only after complete coverage and position proof. Ready
+keys must not survive failed or partial construction. Type stages can keep keys
+and complete output together behind private constructors, but a stage name alone
+cannot certify the constructor's implementation.
+
+The prototype factory also rejects the entire source when its maximum physical
+line exceeds 4,096 bytes. This is not acceptable as the general target: an enormous
+offscreen line must not disable an ordinary viewport. Capacity policy must handle
+the requested region and continuation of large lines. Row limits, partial glyphs,
+missing syntax context and capacity exhaustion need explicit outcomes instead of
+panics, hidden fallback allocation or UI-thread rebuilding.
+
+* Editor comparisons
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4c3349cad5d
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+The [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Using-Parser.html][Emacs parser manual]] distinguishes lazy parsing from viewport-only parsing.
+The normal parser covers the accessible buffer. The current
+[[https://github.com/emacs-mirror/emacs/blob/master/src/treesit.c][treesit_ensure_parsed implementation]] invokes tree-sitter synchronously without
+a parser timeout; [[https://github.com/emacs-mirror/emacs/blob/master/lisp/treesit.el][treesit-font-lock-fontify-region]] queries bounded regions from that tree.
+A cold deep jump may therefore incur the initial parse while avoiding whole-file
+fontification and display-row construction. A retained tree serves later jumps.
+
+Zed's [[https://github.com/zed-industries/zed/blob/main/crates/language/src/buffer.rs][buffer reparse implementation]] permits a synchronous attempt when allowed,
+with a normal one-millisecond budget, and otherwise parses snapshots in the
+background. Completion installs updated syntax state. Its
+[[https://github.com/zed-industries/zed/blob/main/crates/editor/src/element.rs][editor layout code]] requests highlighted row ranges. The
+[[https://zed.dev/blog/syntax-aware-editing][syntax-aware editing article]] describes copy-on-write syntax snapshots used
+across foreground and background work. These references were inspected on
+2026-10-15; branch URLs can change.
+
+The applicable distinction is complete buffer-level interpretation versus bounded
+window display preparation, with independently tracked readiness. This comparison
+does not establish equivalent startup timings or prove either editor's complete
+file-open path avoids every other full-file operation. Loading bytes, line
+indexing, wrap indexing and cold symbol discovery remain separate costs.
+
+* Validation and reproduction
+:PROPERTIES:
+:ID: org:01a142d1-a2e8-767b-acc0-d4c2e38d4d33
+:ADDED: [2026-10-15 Thu 20:46]
+:END:
+Focused debug and release tests cover restart counterexamples, range capture
+parity, pool exhaustion/reuse, retained readers, width changes, forward/backward
+and distant demands, stale synthetic identities and warm allocation counts.
+The restored base passes workspace tests, formatting and strict workspace Clippy.
+The source patch was replayed against its base and compared byte-for-byte with
+the exercised implementation. No live terminal acceptance is claimed: these are
+component spikes, and the experiment code is no longer installed.
+
+Use an isolated checkout and the repository's host-wide build and measurement
+locks. Driver arguments and counter collection live in the retained patch.
+The measured patch SHA-256 is
+=75dee3afa89e184e0fe0f6d951511581311aa68e25ccefe785196bde1dd19685=;
+the measured release test executable SHA-256 is
+=0d1a957b5d22662b304b72356cbf30017094a8ac45c1869fd8f0bbc9f3a5d3c3=.
+
+#+begin_src sh
+# Create a disposable checkout from the exact experiment base.
+git worktree add --detach ~/.cache/org-view/worktrees/c600-replay fdfbe59bec90
+cd ~/.cache/org-view/worktrees/c600-replay
+# Restore the complete measured implementation, including its benchmark driver.
+git show 7e8a67c4:notes/C600/restart-and-refill.patch | git apply
+# Rebuild through the host-wide build guard and retain the release test binary.
+scripts/retain-bin.sh --tree --tests
+# Create the frozen fixture in a cache directory before invoking the driver.
+git show 067b42e4:src/tui.rs > ~/.cache/org-view/c600-frozen-tui.rs
+# Substitute the release test executable printed by retain-bin.sh.
+flock ~/.cache/org-view/build.lock flock ~/.cache/org-view/measurement.lock \
+  choom -n 1000 -- python3 scripts/c600_followup_bench.py RETAINED_TEST_BINARY \
+  --fixture ~/.cache/org-view/c600-frozen-tui.rs \
+  --output ~/.cache/org-view/c600-refill-replay --core 18
+# Apply and run the separate capacity counterexample after measured runs.
+git show 7e8a67c4:notes/C600/refill-capacity-negative.patch | git apply
+scripts/guarded-cargo test refill_spike_capacity_failure -- --nocapture
+#+end_src
+
+The retained statistics supply exact observations and comparison summaries;
+this report records their interpretation. Unresolved source proof, complete
+capacity policy, native allocation accounting, shared syntax ownership and live
+first-viewport/final-result admission remain design questions on C600 rather
+than delivered production behavior.

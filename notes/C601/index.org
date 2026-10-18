@@ -1,0 +1,146 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C601
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: close the enforcement gaps that allowed whole-file preparation and per-row allocations, once the viewport preparation defect is fixed
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+:ID: org:01a1426a-7301-70ce-bf5e-113e64fac65a
+:ADDED: [2026-10-15 Thu 18:53]
+:END:
+#+title: C601 — Enforce preparation performance rules at ownership and test boundaries
+#+date: 2026-10-15
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1426a-7301-70ce-bf5e-113d7a122c80
+:ADDED: [2026-10-15 Thu 18:53]
+:END:
+
+The user requested enforceable safeguards against the gaps found during
+[[file:../C600/index.org][the viewport preparation spike]]. Existing rules already required packed arenas,
+bounded offscreen work and fast interaction. Warm-only allocation tests and
+worker placement failed to enforce those requirements during cold preparation.
+
+This follow-up lands alongside the selected viewport preparation fix and its
+incremental storage/preparation steps; do not postpone every guard to the end.
+The spike and its implementation decision are prerequisites; this card does not
+choose the architecture or authorize merging an exploratory prototype.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1426a-7301-70ce-bf5e-113cb48765a9
+:ADDED: [2026-10-15 Thu 18:53]
+:END:
+
+Allowed paths: shared preparation/arena ownership interfaces, mode producer
+adapters touched by the selected fix, test allocation counters and architecture
+guards, focused interaction/terminal observers, benchmark acceptance wiring,
+performance and affected context documentation, this card and its evidence.
+Avoid an unrelated dispatcher or renderer migration.
+
+Gate: regression tests fail for the old eager/per-row-allocating architecture,
+pass the selected implementation, and cover cold worker preparation as well as
+warm UI drawing. The shared API makes mutable preparation and arena growth
+unavailable to UI callers. End-to-end cold measurements cover the actual
+completed viewport at desktop and phone widths, with required work and pacing
+reported separately. A warm scroll benchmark or early placeholder cannot
+substitute for those measurements. Document any exception with a bound; moving
+work onto a worker is not an exception to the cost and storage requirements.
+
+* TODO Preparation ownership guards
+:PROPERTIES:
+:ID: org:01a1426a-7300-7565-b3e3-75e16389b4b6
+:ADDED: [2026-10-15 Thu 18:53]
+:END:
+
+Implement the selected design's worker-only mutable builder and immutable
+validated result boundary. UI APIs expose demand submission, sealed row access
+and generation-checked adoption; they do not expose parsing, mutable output,
+reserve/growth, blocking waits or unbounded preparation. Reuse existing snapshot
+proof and capabilities. Add compile-time or architecture regressions covering
+attempted boundary violations, including adapters that would unpack an arena
+back into per-row strings or maps.
+
+Static regex/query/rule compilation belongs to offline asset tooling across all
+languages and subsystems. Viewer APIs consume prepared, versioned programs;
+startup, file-open and first-use paths cannot call static builders through a
+lazy initializer or a worker prewarm. Add architecture/capability guards and a
+cold-start constructor audit for that boundary alongside the selected backend.
+
+The locked Syntect 5.3.0 dependency serializes regex pattern strings and compiles
+them in =Regex::regex= through =OnceCell= on first use. Bat's loaded syntax pack
+therefore is not an offline compiled-program guarantee. The C600 context profile
+also exposes substantial legacy per-line backend allocations after disposable
+style vectors are removed. Replacing or preparing that backend remains required;
+a source worker, loaded asset cache or prewarm does not satisfy the static-program
+rule. The first profile round has 30,685 more Rust calls than later fresh-parser
+runs; do not attribute all of that difference to one constructor without a stack
+profile. Native Oniguruma allocation remains unmeasured in that Rust counter.
+
+
+* TODO Cold allocation and work bounds
+:PROPERTIES:
+:ID: org:01a1426b-4356-7107-99d0-ff10e6aa12b5
+:ADDED: [2026-10-15 Thu 18:54]
+:END:
+
+Opening a new file may allocate an appropriately sized arena. The gate rejects
+per-line/per-row heap ownership and repeated allocation on reuse; it does not
+require zero initial file-storage allocations. Measure allocation cardinality
+separately from arena bytes and necessary initial input storage.
+
+Count actual cold preparation on its worker, including producer/consumer
+adaptation, rather than measuring only the UI thread or a helper that omits
+output. Cover first open, first split/new width, deep symbol and numeric links,
+retained return, wrap/theme changes and cancellation. Keep arena reserve/growth
+separate from reuse; assert no per-line/per-row heap allocation and zero warm
+allocations. Compare N and 2N so a linear number of heap calls cannot pass.
+
+Include native dependencies and third-party allocators, not only Rust's global
+allocator. The preparation spike's native tree-sitter probe found per-node heap
+traffic invisible to the Rust counter; the [[id:org:01a1430e-a38b-7146-9b93-a76d6db68612][lexical-context and function experiments]]
+retain the accounting limits and allocator-lifetime evidence. Distinguish core hooks, external scanner
+allocators, other native libraries and arena suballocation coverage. Unknown
+native coverage cannot pass as zero. Test arena lifetime through retained trees,
+queries, cursor readers, cancellation and closure; do not implement per-buffer
+ownership by swapping a process-global allocator while objects remain live.
+
+Assert deterministic emitted-row, glyph and byte bounds from the requested
+viewport/margin. Account for retained capacities as well as live payload and
+bounded in-flight generations. Include huge physical lines, tab expansion,
+Unicode clusters, hidden links, rich blocks and table dependencies. Required
+semantic context may exceed visible output; it must not materialize offscreen
+rows or silently grow UI-owned arenas. Verify stale work releases storage for
+reuse without UI destruction spikes or contention.
+
+The prepared-runtime spike adds two specific guards: immutable borrowed grammar
+and query programs must never enter owned-table destruction paths, and native
+arena exhaustion must have a fallible budget/admission boundary rather than an
+abort. Exercise ordinary/prepared/null language transitions, cancellation and
+pool reset with all native borrowers retired. Provisional syntax quality is
+separate from exact source/geometry authority and cannot grant links or outlines.
+
+* TODO Completed interaction acceptance
+:PROPERTIES:
+:ID: org:01a1426b-4356-7107-99d0-ff0fe505ece1
+:ADDED: [2026-10-15 Thu 18:54]
+:END:
+
+Exercise the real shared preparation/readiness/presenter path for Org, Markdown,
+source and generated buffers. Retain exact target/cursor proof, cold/warm
+separation, causal command identity and consistent completed-frame assertions.
+Test cancellation/coalescing and explicit later async publications; do not hide
+extra completed updates behind another worker event or feedback milestone.
+
+Wire retained control/candidate/A-A comparisons into the affected-path release
+acceptance recipe for cold completed-viewport latency, allocations, retained
+memory, instruction/work counts and warm drawing. Report setup, semantic lookup,
+syntax state, visible materialization, pacing and output separately. Use
+structural/operation/allocation assertions in ordinary tests rather than flaky
+wall-clock thresholds; use controlled measurements to enforce the latency gate.
+A recorded budget miss is unresolved work, not a passing check merely because
+it ran off the UI thread.

@@ -1,0 +1,312 @@
+#+title: Rust viewport tracer experiments
+
+* Scope and hypotheses
+:PROPERTIES:
+:ID: org:01a142b0-8392-77fe-bd9a-9d15b4580130
+:ADDED: [2026-10-15 Thu 20:10]
+:END:
+These are disposable learning spikes based on =52b4af2d=. They do not choose the
+target design or establish production acceptance. After the experiments, retain
+the patches, this report and benchmark summaries; remove temporary source changes.
+The next decision is the target design, followed by independently useful stepping
+stones. Neither decision is implied by these experiments.
+
+The prior full materializer needs roughly 15–20 ms for 8,656 lines, so processing
+64 ordinary physical lines predicts approximately 0.1–0.2 ms before fixed costs.
+A preallocated packed sink should eliminate per-row heap calls, but it still
+needs exact correspondence and bounded scratch. The current syntax prefix cost
+can dominate a cold deep open even if geometry becomes cheap. A scope-only
+prefix experiment tests whether avoiding offscreen style resolution is enough;
+it does not assume that parsing can be skipped. Compare retained and cold costs
+separately. Measure actual shared canvas and presenter work to an in-memory
+writer, without calling this terminal paint or interaction latency.
+
+Risk probes include wrap policy parity, Unicode/tab boundaries, explicit hidden
+source spans, enormous-line refusal, old-reader arena pinning, distant backward
+syntax access and the cost of rebuilding a whole outline. Source facts and
+syntax context are separate from emitted rows. A successful result only supports
+its measured boundary and covered semantics.
+
+* Results and limits
+:PROPERTIES:
+:ID: org:01a142b0-8392-77fe-bd9a-9d1425272ffb
+:ADDED: [2026-10-15 Thu 20:10]
+:END:
+The bounded literal-row path is inexpensive on this Rust fixture. Cold deep
+syntax context and full outline discovery dominate instead. This is evidence
+for separating those dependencies, not approval of a particular viewport API,
+checkpoint format, arena layout or migration order.
+
+The source changes have been removed from the worktree. The measured patch,
+separate negative-probe patch and machine-readable statistics are retained.
+No production command, row producer or rendering path was changed or deployed.
+
+** Dense range preparation
+:PROPERTIES:
+:ID: org:01a142b0-8392-77fe-bd9a-9d13d2914ed2
+:ADDED: [2026-10-15 Thu 20:10]
+:END:
+The generic experiment reuses LiteralMeasureScratch, LiteralEvidence,
+LiteralBreaks, the existing line-layout strategies and provenance composition.
+It replaces owned per-row text/proof vectors with flat text, row and proof
+arenas. Rust supplies the fixture and syntax; it does not get a custom wrapping
+or scrolling implementation.
+
+The following medians prepare 64 visual rows beginning near source line 4,291.
+Different wrap styles legitimately consume different source ranges. Narrow
+wrapping therefore prepares less physical text than truncation, rather than
+proving that narrower windows make the same workload faster.
+
+| Width | Style     | CPU median | Allocations after reserve |
+|-------+-----------+------------+---------------------------|
+| 100   | indented  | 68.7 µs    | 0                         |
+| 100   | character | 68.5 µs    | 0                         |
+| 100   | off       | 68.6 µs    | 0                         |
+| 54    | indented  | 51.6 µs    | 0                         |
+| 54    | character | 52.3 µs    | 0                         |
+| 54    | off       | 68.6 µs    | 0                         |
+
+Initial arena reservation makes nine allocations. Repeated range rebuilds at
+several origins and widths, including wrapping changes, allocate nothing in
+the exercised cases. This is not yet one output allocation, nor a proof for all
+transformed or pathological input. Oversized physical lines return an explicit
+needs-checkpoint result; refusal is not a usable rendered viewport.
+
+A separate matched comparison processes the same 64 or 128 physical lines with
+the same indented break policy. The reference uses existing LiteralLine output;
+the candidate uses the packed sink. Each timed call includes construction and,
+for the reference, disposal. Text and row count match before timing.
+
+| Width | Physical lines | Existing CPU/call | Packed CPU/call | Existing allocations/call | Packed allocations/call | Instruction ratio |
+|-------+----------------+-------------------+-----------------+---------------------------+-------------------------+-------------------|
+| 100   | 64             | 108.4 µs          | 49.1 µs         | 877                       | 0                       | 0.654             |
+| 100   | 128            | 222.1 µs          | 95.4 µs         | 1738                      | 0                       | 0.640             |
+| 54    | 64             | 116.7 µs          | 49.6 µs         | 952                       | 0                       | 0.638             |
+| 54    | 128            | 235.5 µs          | 97.2 µs         | 1879                      | 0                       | 0.626             |
+
+Hardware counters cover the whole test process, including startup, fixture
+setup and parity checks. Two-point differencing across 64 and 128 lines gives
+instruction ratios of 0.624 at width 100 and 0.613 at width 54. These are
+component comparisons, not a production speedup claim: the minimal packed sink
+omits some legacy outputs, including terminator/source-end and canvas mapping
+fields. Small-fixture producer-proof comparisons supplement text parity but do
+not establish complete replacement equivalence.
+
+** Syntax and target discovery
+:PROPERTIES:
+:ID: org:01a142b0-8392-77fe-bd9a-9d1237f617ca
+:ADDED: [2026-10-15 Thu 20:10]
+:END:
+These phases use the existing Rust grammar and current chunk highlighter.
+Scope-only advancement is a disposable alternative: it applies parser scope
+operations without resolving offscreen styles or collecting their style regions,
+then reconstructs highlight state once at the visible boundary. Visible output
+is compared against the existing path using full semantic styles and exact
+source ranges.
+
+| Phase                             | CPU median | Current-thread Rust allocations | Interpretation                                                               |
+|-----------------------------------+------------+---------------------------------+------------------------------------------------------------------------------|
+| Read frozen fixture               | 154 µs     | 1                               | Filesystem-cached read; not a cold-storage claim.                            |
+| Build line starts                 | 611 µs     | 1                               | Two linear passes; existing canonical indexes should be reused.              |
+| First syntax assets               | 3.20 ms    | 9392                            | Process-local first load in this tracer, not launch-to-ready.                |
+| Full outline discovery            | 54.48 ms   | 3694                            | Separate full-file semantic work, not visible row emission.                  |
+| Lookup retained function symbol   | 26.8 µs    | 0                               | Existing linear lookup after outline discovery.                              |
+| Deep parser setup                 | 329 µs     | 65                              | Builds its own current highlighter line index.                               |
+| Current prefix to deep target     | 127.39 ms  | 242477                          | Offscreen context dominates geometry.                                        |
+| Scope-only prefix to deep target  | 105.80 ms  | 232942                          | Improvement is insufficient as the complete deep-open solution.              |
+| Style 64 visible physical lines   | 2.00 ms    | 3547                            | Existing parser intermediates still allocate per line.                       |
+| Retained sequential context       | 0.6 µs     | 0                               | Existing parser cursor reuse.                                                |
+| Style next 32 physical lines      | 1.02 ms    | 1768                            | New syntax work, not a geometry-only scroll hit.                             |
+| Retained backward context         | 2.28 ms    | 3928                            | Checkpoint restoration reparses a bounded predecessor range here.            |
+| Retained distant backward context | 2.10 ms    | 4167                            | Access near line 3,291 after deep parsing; fixture-specific checkpoint cost. |
+
+Ordinary head preparation needs no prefix and styles its first 64 physical lines
+in roughly 1.68 ms. A fresh parser on the known deep function suffix needs
+roughly 198 µs setup and 2.01 ms visible styling; its semantic styles match this
+fixture. The restart experiment assumes its boundary has already been proved.
+It excludes the 54 ms outline discovery and does not implement such proof.
+
+The negative probes show why the assumption matters: restarting a fresh parser
+inside a multiline Rust comment or raw string produces different styles.
+An arbitrary source line, or an unqualified symbol line alone, is not a semantic
+checkpoint. A future producer must supply exact restart context or retained
+parser state through a capability. The controller must not guess by file type,
+search for a brace, or present a plain intermediate frame as completed syntax.
+Scope-only advancement has no embedded-language/checkpoint implementation in
+this spike and must not silently replace the existing shared syntax service.
+
+Full outline discovery should remain distinct from an ordinary known-byte target
+or initial viewport. A named structural target can genuinely depend on symbol
+facts; that cost cannot be concealed inside a cheap row-preparation figure.
+The existing SourceService cursor/checkpoint reuse is valuable and should not be
+replaced by a new service for each viewport or window.
+
+** Composition and output
+:PROPERTIES:
+:ID: org:01a142b0-8392-77fe-bd9a-9d112792afa7
+:ADDED: [2026-10-15 Thu 20:10]
+:END:
+The tracer supplies packed text and semantic syntax spans to the actual shared
+Canvas and ScreenPresenter, then writes to a reserved memory buffer. It has no
+FPS wait. A warmed styled 100/54-column, 30-row frame costs approximately
+15.0 µs for painting and 8.4 µs for composition/encoding/memory flush in the
+measured mixture, with zero allocations after the first two frames per canvas.
+Initial palette/canvas setup and initial presenter setup do allocate.
+
+Unstyled canvas/presenter figures are roughly 6 µs each. These figures are not
+physical paint, SSH latency or completed-result interaction latency. They omit
+normal chrome, current-line/cursor publication, accepted hit-map construction,
+command dispatch, WorkerJob scheduling and actual terminal backpressure. The
+tracer directly supplies a prepared range; it does not establish that the live
+SourceView can consume that representation without further adapter work.
+Independent phase medians must not be summed into a measured end-to-end result.
+
+** Memory and reader lifetime
+:PROPERTIES:
+:ID: org:01a142b0-8392-77fe-bd9a-9d1012e96af2
+:ADDED: [2026-10-15 Thu 20:10]
+:END:
+The deliberately generous reservation retains 2,770,944 bytes per Dense value.
+At measured row stride 72 and existing proof-run stride 40, the output arena
+capacities account for 247,808 bytes. Scratch and intermediate proof arenas
+account for the remaining 2,523,136 bytes. Two bundled values retain 5,541,888
+bytes even though a viewport's actual text and proof payload is much smaller.
+These are reserved capacities, not resident-set or peak-live-byte measurements.
+
+This exposes an ownership mistake in the prototype: sealing a Dense value also
+pins measurement scratch. The production design should keep reusable workspace
+with its existing worker owner and seal only immutable output lanes. Pure
+capacity arithmetic suggests about 3.02 MB for one such workspace plus two output
+slots at these reservations, rather than 5.54 MB for two bundles; that revised
+layout and its concurrency have not been implemented or benchmarked. Capacity
+must be sized from real demand rather than copied from this generous experiment.
+
+The Arc probe confirms that an old reader prevents mutable arena access until
+its lease drops. It does not exercise real WindowRef/BufferId/runtime admission,
+closure cancellation, a bounded multi-slot pool or partial terminal failure.
+The generation assertion is illustrative, not evidence those live boundaries
+have been integrated or enforced.
+
+** Source-proof counterexample
+:PROPERTIES:
+:ID: org:01a142b0-8392-77fe-bd9a-9d0f340a583a
+:ADDED: [2026-10-15 Thu 20:10]
+:END:
+A follow-up negative probe uses a source line whose entire visible representation
+is hidden. The reference producer grants no copied point. The minimal sink's
+empty-row shortcut instead emits a copied point at zero. The probe deliberately
+asserts this discrepancy as a discovered spike defect. It is not a production
+regression test claiming correct behavior.
+
+This and the omitted terminator/canvas evidence rule out integrating the packed
+sink as written. Exact empty, hidden, replacement and endpoint semantics belong
+in the shared producer contract, rather than being reconstructed by a viewport
+adapter. Geometry timing is not proof of legal cursor or pointer authority.
+
+* Measurement provenance
+:PROPERTIES:
+:ID: org:01a142b0-8392-77fe-bd9a-9d0eec506ff3
+:ADDED: [2026-10-15 Thu 20:10]
+:END:
+The fixed Rust corpus is [[file-rev:067b42e4:src/tui.rs][the retained TUI source]]: 369,108 bytes and
+8,656 physical lines, SHA256
+=3b86e4ba1c4f261c4b68b21ef6ad5008ba59ffee12dbdc47db2a0448b394440b=.
+Both retained executables were built with Rust 1.99.0 and the normal release
+profile through retain-bin.sh. The measured test binary's SHA256 is
+=74afe451cb749a387051af37b3e2a955e37d1c1c120359b0bda30c7995ca6688=.
+It contains the measured patch before the separate negative probes were added.
+The dirty retention tag also included this report's initial hypothesis text.
+
+Runs use CPU 18, disabled ASLR, host build and measurement locks and OOM-priority
+wrappers. The matched comparison uses one discarded warm-up per arm/case and
+six interleaved rounds cycling through all control/candidate/null orders. Each
+measured process performs 200 calls. All requested counters were 100% enabled.
+A/A instruction medians are 1.000 with negligible spread; cycle null medians
+are approximately 0.997–1.002, with individual ratios roughly 0.984–1.031.
+System load averages were approximately 1.07/1.65/1.21 at start and
+1.13/1.64/1.22 at end. Filesystem cache was not flushed.
+
+The phase profiles use seven range samples or five syntax samples per case,
+not enough observations for an interaction p99 claim. Deep syntax runs follow
+head runs and share initialized grammar assets in the process. They model a
+fresh parser at a deep target with warmed assets, not a cold launch. Outline
+has one attribution sample. CPU medians distinguish parser work from scheduling;
+wall samples remain in the machine-readable statistics.
+
+Allocation counts observe the current thread's Rust allocator, including
+reallocations. They exclude concurrent workers, direct C allocations in parser
+or regex libraries and destructor cost as an allocation count. No production
+zero-allocation, bounded-memory or nonblocking-UI claim follows from them.
+
+The statistics reader was corrected to accept libtest's test-name prefix on its
+first printed line, then the complete run was repeated. Earlier partially
+parsed output is not used for these figures.
+
+* Retained artifacts and reproduction
+:PROPERTIES:
+:ID: org:01a142b0-8392-77fe-bd9a-9d0d10cc022e
+:ADDED: [2026-10-15 Thu 20:10]
+:END:
+The [[file-rev:1e463950:notes/C600/rust-tracer.patch][measured patch]] contains the dense producer, syntax alternatives and benchmark
+driver. Apply the [[file-rev:1e463950:notes/C600/rust-tracer-negative-probes.patch][negative probes]] separately; they were checked after timing and
+do not belong to the measured executable. The [[file-rev:1e463950:notes/C600/rust-tracer-summary.json][summary statistics]] and [[file-rev:1e463950:notes/C600/rust-tracer-stats.json][full observations]]
+retain CPU/wall samples, allocations, counters, null ratios and provenance.
+No temporary harness source remains installed in the worktree.
+
+#+begin_src sh
+# Create an isolated checkout of the spike base.
+git worktree add --detach ~/.cache/org-view/worktrees/c600-replay 52b4af2d
+# Enter that checkout and apply the committed measured patch.
+cd ~/.cache/org-view/worktrees/c600-replay
+git show 1e463950:notes/C600/rust-tracer.patch | git apply
+# Retain the release test executable with the normal host build guard.
+scripts/retain-bin.sh --tree --tests
+# Recreate the exact corpus from committed Git content.
+git show 067b42e4:src/tui.rs > ~/.cache/org-view/c600-frozen-tui.rs
+# Run the driver under the host build and measurement locks, supplying that retained test binary.
+flock ~/.cache/org-view/build.lock flock ~/.cache/org-view/measurement.lock \
+  choom -n 1000 -- python3 scripts/c600_tracer_bench.py RETAINED_TEST_BINARY \
+  --fixture ~/.cache/org-view/c600-frozen-tui.rs \
+  --output ~/.cache/org-view/c600-tracer-replay --core 18
+# Apply the separate counterexample probes and check them with guarded Cargo.
+git show 1e463950:notes/C600/rust-tracer-negative-probes.patch | git apply
+scripts/guarded-cargo test --bin org-view hidden_only_negative_probe
+scripts/guarded-cargo test --bin org-view arbitrary_restart_is_not_a_semantic_checkpoint
+#+end_src
+
+Both patches replay against the base and reconstruct the exercised source
+exactly. Focused parity/reuse checks passed in debug and release; the additional
+counterexample checks passed in debug. The original wide-glyph proof error was
+corrected before timing. Final repository checks apply to the restored tree,
+which contains only retained artifacts and documentation changes. Formatting,
+workspace tests and warnings-denied workspace/all-target Clippy passed.
+
+The first restored-tree workspace run hit an empty PID file in the existing
+[[file-rev:52b4af2d:src/tui/external.rs][editor-handoff cancellation test]]. It waits for path existence before reading
+and parsing the writer's contents. A focused rerun and then a full workspace
+rerun passed without code changes. This validation race is recorded here;
+no editor-handoff fix or scope expansion is included.
+
+The [[id:org:01a142d1-a2e8-767b-acc0-d4ccfd0a7e10][restart and refill follow-up]] supplies later evidence on speculative
+context convergence, shared tree queries, scratch separation and incremental
+refill. It retains this report's unresolved source-proof and live admission limits.
+
+* Design questions for review
+:PROPERTIES:
+:ID: org:01a142b0-8392-77fe-bd9a-9d0c516e45c2
+:ADDED: [2026-10-15 Thu 20:10]
+:END:
+The evidence supports bounded row emission and existing generic break/proof
+reuse. It does not choose between contiguous slots and immutable dense chunks,
+prove an incremental refill strategy, solve enormous physical lines, or supply
+a mode-generic semantic restart capability. Those remain concrete questions for
+target selection. Overlap copying, chunk fragmentation, global extent and sparse
+checkpoint retention still need measured choices rather than a new parallel
+registry or guessed universal row index.
+
+Org/Markdown semantic restart, rich tables/blocks, live folds, indirect buffers,
+actual closure/adoption races, mouse/cursor proof and remote terminal behavior
+were not exercised by this Rust tracer. The lifecycle report supplies their
+required contracts; it is not substituted for implementation evidence. After
+reviewing these findings, settle the target and then plan stepping stones on
+the card, with the enforcement gate alongside each relevant delivery.

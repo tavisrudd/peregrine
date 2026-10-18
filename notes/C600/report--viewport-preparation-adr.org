@@ -1,0 +1,557 @@
+#+title: Viewport preparation alternatives
+
+* Status
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d6eb9c95366
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+The user approved incremental implementation after the isolated spike. Shared
+storage and source-anchored readiness are the selected direction; parser backend,
+context quality and final production admission still have explicit gates.
+Exploratory row-index and parser tracers remain isolated. Their measurements do
+not establish an integrated viewport solution.
+The [[file:index.org][card]] owns the live tasks and review gate.
+
+The following intermediate inventory is historical, superseded by the
+[[file:index.org][card's production implementation record]]. Retained source geometry is now packed;
+complete-file work and legacy syntax ownership remain open.
+
+Verified intermediate production changes reuse literal preparation scratch,
+lend immutable rows, pack column hints and avoid redundant typed/omitted styling
+work. They do not yet pack all retained rows or bound total cold preparation.
+The prepared-backend report now includes recoverable process isolation, packet
+coverage, context counterexamples and compile-time ownership evidence. These
+support continuing the shared storage/readiness route; they do not justify a
+source-specific painter or unchecked native admission. The card's remaining
+TODO entries retain those gates and the all-mode acceptance requirements.
+
+The [[id:org:01a14280-af1d-7149-8617-7b3172f95f74][viewport lifecycle report]] supplies the current-code and prior-audit inventory,
+scroll/resize model and ownership boundaries. This refines the existing render
+ADR; it does not select another competing architecture or resume the parked
+position-map/fused migration.
+
+
+The [[id:org:01a1435c-c5c8-731f-be5f-79384bb9829d][prepared cold viewport and size-curve results]] provide a sub-8-ms standalone
+numeric-target tracer with prepared assets and native arena allocation. The user
+selected the original small cap and permits provisional syntax followed by async
+correction. The user authorized bounded implementation on this branch; the card
+now holds its ordered storage, readiness, backend and integrated acceptance steps.
+These measurements do not establish production startup or all-mode completion.
+
+* Problem
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d6dc0e2cfaa
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+A window's first usable frame is coupled to whole-file row materialization.
+The existing [[file-rev:067b42e4:src/tui/source_view.rs][source view]] prepares every physical line at a new width, retaining
+plain text, rendered row strings, source correspondence and canvas maps.
+Its viewport readiness rejects a pending projection, even when the requested
+point and visible physical lines are already known. Deep opens and first splits
+therefore wait for work outside their viewports.
+
+Splitting a 100-column frame requires the final widths 49 and 50. The investigated
+path does not prepare an unnecessary third intermediate width. Both displayed
+windows must be ready for one internally consistent frame; removing that
+consistency barrier would conceal the preparation problem.
+
+A first terminal frame is not necessarily a usable source frame: the measured
+startup placeholder arrived around 9 ms, while the first body of the same large
+Rust fixture arrived around 103 ms. Compare complete destinations with complete
+destinations, and report immediate feedback separately.
+
+* Evidence
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d6c4a994293
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+The frozen source fixture from revision =067b42e4= has 369,108 bytes and 8,656
+physical lines. The bounded split comparison found an uncached-width median
+around 86 ms. Cached split and delete medians were around 1.05 and 0.77 ms;
+that cache addresses repeated work, not the first-width requirement.
+
+An isolated release attribution test ran the real literal projection at three
+widths and with wrapping disabled. Counts include allocation and reallocation
+calls on the measured thread, not allocator bytes or worker retirement.
+The baseline is an allocation-rule violation as well as excessive work: nested
+strings and vectors create per-line and per-row heap ownership instead of packed
+arena records. Removing offscreen rows alone would reduce the multiplier but
+would leave that architectural defect.
+
+Times exclude loading, syntax, scheduling and terminal output. They are phase
+attribution, not end-to-end comparison or production percentiles.
+
+| Region             | Width | Rendered rows | Allocations | Median wall time |
+|--------------------+-------+---------------+-------------+------------------|
+| Whole file         | 100   | 8660          | 124870      | 33.34 ms         |
+| Whole file         | 49    | 12982         | 137852      | 37.48 ms         |
+| Whole file         | 50    | 12801         | 137307      | 34.97 ms         |
+| Whole file, nowrap | 128   | 8656          | 124858      | 34.65 ms         |
+| First 64 lines     | 49    | 75            | 920         | 0.20 ms          |
+| Last 64 lines      | 49    | 103           | 1059        | 0.24 ms          |
+
+The near-equal no-wrap cost is significant: repeatedly rebuilding normalization,
+proof and row objects dominates this phase; choosing wrap boundaries alone is
+not the whole cost. The two cold split widths together allocate about 275,000
+times. Existing warm-draw allocation tests miss this defect because cold worker
+preparation happens outside their measured region. New checks must cover the
+worker preparation boundary as well as the UI draw boundary.
+
+Small viewport-scale projection is inexpensive, but these samples do not
+prove that exact global counts or cold syntax can also fit the target budget.
+
+A separate real-terminal deep-link cohort targets =run_core_loop= at physical
+line 4,291. Ordinary structural links select point without narrowing. Symbol
+and numeric links both require the cursor on that exact function row before
+destination completion. Initial desktop samples were roughly 225–332 ms;
+sampled CPU attributed about 70% to syntax, 18–19% to outline parsing and
+10–11% to reflow. Profiled wall times include sampling overhead. Phone auto
+pacing is 60 FPS and must be separated from preparation cost.
+
+The shared syntax worker prepares preceding chunks on the way to a demanded
+deep chunk. With speculative full-cache demand enabled, it also formats and
+publishes those preceding chunks. Even its non-emitting path constructs styled
+segments that its consumer discards. Exact parser/scope advancement is required;
+formatting and publishing offscreen text on the destination's critical path is
+not. This dependency needs its own parity and allocation evidence.
+
+Repeated =q= visits deliberately kill the buffer under the current keymap; those
+are repeated cold reconstructions. Retained-return measurements use
+=core/bury-buffer= instead; interpretation and geometry reuse works.
+
+| Deep function visit      | Desktop       | Phone auto 60 FPS |
+|--------------------------+---------------+-------------------|
+| Cold symbolic link       | 301–332 ms    | 240–243 ms        |
+| Cold numeric link        | 225 ms        | 243 ms            |
+| Retained symbolic return | 9.80–12.17 ms | 52.27–52.73 ms    |
+
+The unprofiled desktop retained return spent 9.02 ms in task/wait and 0.36 ms
+compositing. A phone retained return spent 51.48 ms in frame pacing, 0.31 ms in
+task/wait and 0.25 ms compositing. These are bounded diagnostic samples, not
+percentile claims. The phone path traverses multiple paced presentation stages;
+its scheduling dependency needs separate review rather than attributing 52 ms
+to syntax CPU. Exact function/cursor landing and trace transport were verified.
+
+* Enforcement failure
+:PROPERTIES:
+:ID: org:01a14265-fac4-766e-bbf0-8c312c3fe367
+:ADDED: [2026-10-15 Thu 18:49]
+:END:
+
+The rules predate the projector. [[file-rev:8896ce23:src/tui/source_view/projection.rs][The original whole-file projection]] entered
+with [[file:../C274/index.org][fundamental wrapping]], including separately allocated line/row storage;
+[[file:../C564/index.org][configurable source wrapping]] subsequently extended that architecture.
+The historical [[file-rev:8896ce23:performance.org][performance rules]] already required dense records, reusable arenas,
+bounded offscreen work and fast startup.
+
+Warm drawing and movement allocation tests excluded cold worker preparation.
+Moving preparation to a worker protected UI execution but did not bound the
+work that a completed interaction awaited. The existing owning-string/vector
+API permitted independent allocations at every line and row. Retained drawing
+comparisons documented startup contention but did not reject cold completed
+viewport latency and preparation allocation scaling at that boundary.
+
+This is an implementation and review failure against existing requirements.
+The corrective gate needs counted cold worker allocations and retained bytes,
+completed-viewport interaction measurements, and an API that cannot hand the
+UI an unbounded mutable/per-row-owning representation. Another prose rule or a
+warm zero-allocation assertion alone does not address the failure.
+
+* Constraints
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d6b525e0c09
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+- The buffer owns immutable accepted text, mode interpretation and reusable
+  facts. A window owns point, viewport demand, zoom and presentation state.
+- All producers answer shared mode capabilities. No Rust-specific wrapper or
+  special input/drawing path is introduced. Org and Markdown retain their
+  existing interpretation semantics; generated buffers participate explicitly.
+- One generic breaker handles measurement and materialization. Source proof is
+  generated by the producer; counts and estimates never grant cursor authority.
+- UI demand and adoption do not wait on workers, locks, I/O or parsing. Results
+  carry the owning revision, mode, layout policy and generation.
+- Opening a new file may allocate its appropriately sized preparation arena.
+  Allocation count is distinct from the number of bytes reserved. Preallocate
+  and reuse that storage; zero allocations is the warm-path requirement.
+  Row records contain offsets/ranges into
+  shared backing and packed typed storage, not independently allocated strings
+  or vectors. The user's explicit target is one arena allocation rather than
+  allocation proportional to file lines or displayed rows. Size/reserve outside
+  event handling; a warmed arena must not grow during drawing or movement.
+- Prepare visible rows plus a bounded margin; retire bulk data on workers.
+  Warm drawing and movement allocate nothing. Bounds apply to bytes as well as
+  item counts, especially for an enormous physical line.
+- Preserve one coherent completed presentation per interaction. Background
+  refinement has an explicit result/publication owner; it cannot silently
+  become a second cursor update attributed to the original key.
+
+* Alternatives
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d6ae6bb6df0
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+| Alternative                    | Cold layout dependency       | Persistent data                         | Migration size  |
+|--------------------------------+------------------------------+-----------------------------------------+-----------------|
+| Eager width cache              | Whole-file materialization   | Full rows and maps per retained width   | Already bounded |
+| Exact counts, visible material | Whole-file count scan        | Compact counts/index and visible rows   | Moderate        |
+| Compact reusable text facts    | Width scan over shared facts | Source backing and bounded sparse facts | Moderate        |
+| Source-anchored viewport       | Requested region/checkpoints | Visible rows and optional global facts  | Larger          |
+
+** Eager width cache
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d6953c1ac5e
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+Keep the current cache of a few complete width projections. This preserves
+existing global-row APIs and speeds revisits. Reject it as the complete solution:
+a new width still allocates and prepares the entire file, and first deep opens
+still wait on eager layout and syntax work.
+
+** Exact counts and viewport materialization
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d689d8bc26b
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+Extract one shared glyph scanner and break iterator from the existing
+[[file-rev:067b42e4:src/tui/buffer.rs][literal projector]]. A reusable scratch buffer measures exact row counts;
+only demanded rows receive text, source runs and canvas maps. The existing
+absolute-row navigation can continue using a compact prefix index.
+
+This is a lower-risk transitional alternative. It removes offscreen rendering
+and allocation while preserving exact geometry. It still scans file bytes at
+an uncached width and therefore cannot promise viewport-proportional startup.
+A single huge physical line also needs bounded row-range materialization;
+projecting that entire line would leave the same problem at another scale.
+
+A per-window cumulative row index reduces expansion storage but still duplicates
+whole-file work across windows. Prefer a shared immutable geometry prefix with
+window-local fold/zoom spans if measurements justify this transitional design.
+Binary lookup costs must be compared with current warm drawing and motion.
+
+** Compact reusable text facts
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d672a619030
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+Keep accepted bytes as the sole backing text. Share compact boundaries and
+sparse exceptions for Unicode clusters, tabs, sanitation and hidden syntax.
+Widths reuse these facts instead of reconstructing proof and normalizing text.
+Materialized text, proof runs, canvas spans and row metadata must use shared
+arena backing with typed offsets, including the transitional implementation;
+retaining the present nested allocation pattern is not an accepted option.
+This can complement either count-based or anchored viewports.
+
+Do not retain the existing temporary glyph structs for every character: each
+contains several machine-sized ranges and would greatly exceed the source
+footprint. The spike must measure retained bytes and define a fallback when
+compact representations cannot express an input. Theme changes must invalidate
+styling without rebuilding unchanged source geometry.
+
+** Source-anchored viewport
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d66a3cce986
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+Window demand names a validated source position, affinity and row budget. A
+producer prepares the region around that anchor without first knowing an exact
+global display-row ordinal. Global counts become optional background facts for
+navigation that requires them.
+
+This removes whole-file layout from the first-frame dependency, but changes
+viewport and movement boundaries. Unknown counts need an explicit pending state;
+approximate ordinals cannot authorize movement. Exact wrapping deep inside one
+huge physical line may require compact checkpoints because tabs, clusters and
+word breaks depend on the preceding text. Size this migration across all modes
+before choosing it.
+
+* Existing storage and mode boundaries
+:PROPERTIES:
+:ID: org:01a14260-bf2a-7175-abaf-eeffca98d842
+:ADDED: [2026-10-15 Thu 18:43]
+:END:
+
+The [[file-rev:067b42e4:src/render/fused.rs][document renderer]] already retains reusable output and scratch arenas; the
+[[file-rev:067b42e4:src/tui/source_view/typed_syntax.rs][syntax chunk]] already packs style runs behind row offsets. Reuse or extend
+these established storage principles instead of introducing another per-view
+row ownership model. Allocate arena storage at file preparation, then retain
+text and typed metadata by ranges. Preserve alignment, ownership and generation
+safety; no consumer may turn the result into thousands of owned row strings.
+The initial arena allocation is allowed and measured separately from reuse.
+
+A generic viewport demand contract must carry the window, accepted buffer
+revision, validated source anchor/affinity, geometry policy and bounded row/byte
+budget. Mode producers supply their existing interpretation and correspondence;
+the shared controller owns demand, cancellation, readiness and publication.
+The existing cell-map proof remains the authority for cursor movement. Rich
+Org/Markdown transformations and literal source cannot share guessed offsets.
+Evaluate extension of existing capabilities before inventing a parallel API.
+Use the existing [[file-rev:067b42e4:src/position.rs][SnapshotPosition]] proof variants rather than another unvalidated
+byte-anchor type. Generated documents retain prepared-position, origin,
+appearance and action mappings; their navigation base directory is not proof.
+
+The allocation boundary extends beyond the current literal projector.
+=LiteralLine= owns nested row/plain/source-end storage; =LiteralRow= owns text,
+source runs and canvas spans. The document viewport adapter also turns packed
+render output into =Vec<String>=. Generated documents use the prepared-document
+pipeline, so fixing only source windows would not satisfy the all-mode contract.
+Packed storage must survive through the consumer boundary instead of being
+unpacked into per-row ownership again.
+
+The existing [[file-rev:067b42e4:src/tui/document_view/projection.rs][document viewport preparation]] may extend a visible block to its full
+end, up to a byte cap; larger truncation has a documented semantic limitation.
+Paragraph continuation, list state, fenced blocks and table column widths also
+have dependencies beyond the visible rows. Separate semantic dependency extent
+from emitted-row budget: prepare required facts/checkpoints on a worker, emit
+only the bounded viewport, or return an explicit need for context. Cutting a
+block and independently parsing it is not a valid generic shortcut.
+
+An ownership/type alternative is a worker-only mutable arena builder that seals
+into an immutable validated viewport for one demand. The UI can submit demand,
+borrow sealed rows and adopt matching generations; it has no parser, append,
+reserve or arena-growth API. Capacity exhaustion and missing semantic context
+are explicit results. Use a bounded pool of reusable generations, with stale
+work cancelled/coalesced, rather than allocating an extra arena every time an
+old snapshot is still retained. These are design alternatives to review, not
+accepted new public types.
+
+* Orthogonal dependencies
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d656a933e64
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+A viewport interface alone cannot remove required syntax-state advancement or
+symbol resolution. Compare exact parse-only prefix advancement, shared parser
+checkpoints and source interpretation reuse separately. Preserve multiline
+comments, raw strings, embedded grammars, retheme and cancellation semantics.
+Changing the syntax backend is another possible decision, not an implicit part
+of the wrapping refactor. Likewise, stage publication and FPS-slot scheduling
+must be reviewed independently so a fast retained viewport does not wait three
+frame slots. A placeholder or feedback publication must not mask the completed
+interaction latency.
+
+* Count-only spike results
+:PROPERTIES:
+:ID: org:01a14269-6e7a-7069-8e75-8fc458531857
+:ADDED: [2026-10-15 Thu 18:52]
+:END:
+
+The isolated =c600-count-spike= branch factors measurement and materialization
+through the same scanner and break iterator. It does not integrate viewport
+preparation into the UI. Parity tests cover word and character wrapping,
+replacement wrappers, Unicode clusters, tabs, ANSI, hidden and sanitized text,
+empty and narrow rows, source proof, horizontal slicing and cancellation.
+
+Release attribution used Rust 1.99.0, CPU 18 and twelve rotating orders of cold
+count, warm count and generic materialization in the same test executable.
+The frozen 369,108-byte fixture produced equal row counts at widths 100, 49,
+50 and 54. Generic materialization made approximately 116,000–129,000
+allocations and retained 9.7–10.9 MB of payload/capacity. Count-only made thirteen
+cold allocations and zero warmed allocations, retaining about 81 KB for scratch
+and count capacity. Median CPU was 4.8–6.6 ms for count-only, versus 15.3–20.3 ms
+for the generic materializer. The source adapter's additional link/column pass
+is excluded here; the separate complete-projection harness reproduces its
+roughly 125,000–138,000 allocations and 33–35 ms CPU cost.
+
+| Corpus size | Materializer allocations | Materializer retained | Count cold/warm allocations | Count retained |
+|-------------+--------------------------+-----------------------+-----------------------------+----------------|
+| 64 KiB      | 25495                    | 2.0 MB                | 9 / 0                       | 19.8 KB        |
+| 256 KiB     | 101949                   | 8.1 MB                | 9 / 0                       | 63.5 KB        |
+| 1 MiB       | 407793                   | 32.2 MB               | 9 / 0                       | 238 KB         |
+
+Count-only at 1 MiB takes roughly 12.3–12.5 ms, already over the budget before
+syntax, visible materialization or presentation. Two distinct split widths
+also require two count passes. The ordinary fixture's result therefore does
+not establish an eight-millisecond completed split.
+
+Scratch storage is another rejection criterion. It retains temporary glyph and
+break-opportunity records sized to the longest expanded physical line. One
+1 MiB ASCII line retains 94.4 MB and counts in roughly 40 ms cold / 17.3 ms warm.
+A 64 KiB tab line retains 47.2 MB and takes roughly 14.1 / 5.3 ms. Warm zero
+allocations do not make those memory footprints acceptable. Tab expansion makes
+a line-count limit an insufficient bound; enforce byte and glyph budgets.
+
+These are phase attribution measurements, with allocator headers and external
+syntax/loading work excluded. They are not an end-to-end candidate comparison,
+RSS measurements or production percentiles. The isolated refactor is useful
+evidence and must not be merged as a compliant output-arena implementation.
+
+* Reproducible spike
+:PROPERTIES:
+:ID: org:01a1426f-7ba5-74de-bfa5-07df4bb2d034
+:ADDED: [2026-10-15 Thu 18:59]
+:END:
+
+The isolated prototype and attribution harnesses are committed at
+[[file-rev:1aa8a753:src/tui/buffer.rs][1aa8a753 on c600-count-spike]], without merging production changes. Formatting,
+full workspace tests and strict workspace/all-targets Clippy pass. Debug and
+release parity tests pass. The fixture is the committed source at =067b42e4=,
+SHA-256 =3b86e4ba1c4f261c4b68b21ef6ad5008ba59ffee12dbdc47db2a0448b394440b=.
+
+The generic count harness includes its fixture; the complete-projection
+harness defaults to that revision's source file. Build through
+=scripts/guarded-cargo test --release --bin org-view literal_projection_tests=.
+Under the host measurement and build locks, run the resulting test executable
+pinned to CPU 18 with =choom -n 1000= and the exact ignored test names:
+
+- =tui::buffer::literal_projection_tests::count_spike_attribution=
+- =tui::source_view::projection::attribution::source_projection_profile=
+
+Generic timing uses twelve samples per arm, rotating six orders twice. The
+scaling and pathological-line cases are individual diagnostic observations,
+not distributions. Retained capacities exclude allocator headers, accepted raw
+source storage and the absent global display-row index. The whole-projection
+harness uses three rounds per region/width. These boundaries matter when sizing
+an implementation; the prototype is not a compliant packed-output candidate.
+
+* Dense viewport storage
+:PROPERTIES:
+:ID: org:01a1426f-7ba5-74de-bfa5-07dec0e97a6b
+:ADDED: [2026-10-15 Thu 18:59]
+:END:
+
+The user specifically requested co-located dense data for a viewport or buffer
+range. A prepared viewport/range should have one owning arena/block and a dense
+row directory. Text, style runs, source correspondence and hit spans consumed
+together should be close in that block, addressed by validated offsets rather
+than separately owned row objects. Hot row traversal must not follow a graph of
+heap strings, vectors and maps.
+
+Share accepted source bytes and immutable buffer facts. Unchanged literal text
+can reference its backing range; synthesized rich-document text belongs in the
+prepared block. Avoid retaining both ANSI strings and equivalent typed styles
+unless a measured consumer requires both. Co-location does not justify copying
+the entire source into each window or every retained width.
+
+Compare row-local packed records and typed arenas by cache access, allocation
+cardinality, retained capacity and source-proof use. Define byte/glyph/row bounds
+and generation ownership before reusing storage. Arena initialization at a new
+file is allowed; layout/draw reuse must not reconstruct per-row heap objects.
+
+* Proposed direction
+:PROPERTIES:
+:ID: org:01a14269-6e79-77a1-8576-976e25239cc6
+:ADDED: [2026-10-15 Thu 18:52]
+:END:
+
+Prefer source-anchored bounded demand as the target architecture, combined with
+compact shared semantic facts/checkpoints and arena-backed visible output.
+The count-only experiment is not the complete solution: it retains a whole-file
+readiness dependency and unbounded longest-line scratch. A smaller count-based
+transition is acceptable only if its purpose and remaining cost are explicit;
+it cannot be presented as satisfying the cold-path requirement.
+
+The intended ownership flow is:
+
+#+begin_example
+immutable buffer snapshot + mode facts/checkpoints
+                       |
+window demand: proven anchor, geometry, row/byte budget, generation
+                       |
+worker: obtain required semantic context, prepare bounded output arena
+                       |
+sealed viewport: exact coverage/proof and immutable arena ranges
+                       |
+UI: adopt matching demand, compose one consistent completed frame
+
+optional global counts/index ----------------> background navigation facts
+#+end_example
+
+Keep semantic context and output separate. A deep syntax target may require
+prefix state, but that does not authorize styling or emitting every predecessor
+row. Rich document producers may require a surrounding block or table context;
+that does not authorize materializing the whole construct. Reuse existing
+snapshot proof and renderer components behind generic capabilities rather than
+adding a source-only alternate buffer path.
+
+The user authorized this incremental direction after the cold tracer evidence.
+Each production step must establish coverage, pending-state and movement
+contracts across mode producers; the tracer alone does not authorize bypassing
+those gates.
+
+* Incremental delivery route
+:PROPERTIES:
+:ID: org:01a1426f-7ba5-74de-bfa5-07dd3b6cf60b
+:ADDED: [2026-10-15 Thu 18:59]
+:END:
+
+The user authorized incremental implementation on this branch. Each step must leave a reviewable,
+working implementation and carry the relevant [[file:../C601/index.org][performance safeguards]] in the
+same change. Do not defer all enforcement until the final architecture lands.
+
+| Step | Delivered behavior/storage                                      | Remaining limitation                              |
+|------+-----------------------------------------------------------------+---------------------------------------------------|
+| 1    | Shared borrowed row/range contract and packed arena storage     | May still prepare the whole file                  |
+| 2    | Reused worker scratch; no per-line/per-row heap ownership       | Cold work still scales with the full preparation  |
+| 3    | Visible-range materialization with compact exact geometry facts | A cold global count scan may still gate readiness |
+| 4    | Source-anchored viewport demand and local readiness             | Semantic context/checkpoints can remain costly    |
+| 5    | Shared bounded semantic context and all producer adoption       | Backend-specific required parsing remains visible |
+| 6    | Retire transitional adapters and verify complete interactions   | No untracked legacy bypasses                      |
+
+The initial contract uses existing snapshot proof and mode capabilities. Adapt
+current literal, rich-document and generated producers behind it; do not add
+another controller, wrapping implementation or raw-input path. A borrowed row
+view can bridge current storage during migration without copying it. Packed
+storage and scratch reuse can land separately if their interfaces and tests
+make that split useful; neither change claims viewport-bounded total work yet.
+
+Range materialization is the next behavioral change. Keep compact exact counts
+where current navigation requires them, but stop building offscreen text, style
+and hit-test output. Those counts become reusable background facts in the
+source-anchored step rather than a discarded second index. Explicitly preserve
+folds, narrowing and source affinity while global extent is pending.
+
+The anchored step changes the readiness dependency: a proven local viewport is
+sufficient for presentation; a complete file-wide row table is not. One huge
+physical line needs bounded checkpoints/range processing rather than an arena
+sized to all of its expanded glyphs. Rich producers obtain block/paragraph/list
+and table context without materializing that entire context into output rows.
+
+Two independent improvements can land earlier once separately validated:
+exact parse-only syntax-prefix advancement with demanded rows ahead of
+speculative styling, and collapsing unnecessary staged FPS waits before the
+completed viewport. They must preserve parser state and coherent publication;
+they do not require waiting for the entire viewport architecture migration.
+
+For every step, report initial reserve versus reuse, cold and warm allocations,
+retained bytes, emitted output bounds and completed-result latency. Preserve
+behavior/style/source-proof parity and measure the actual first split and deep
+link path. An intermediate improvement is useful, but its remaining limitation
+must remain visible on the card instead of being relabeled as final success.
+
+* Decision gate
+:PROPERTIES:
+:ID: org:01a1425e-0e69-77c9-9ab5-9d64896b9601
+:ADDED: [2026-10-15 Thu 18:40]
+:END:
+
+This pre-selection gate is historical, superseded by the approved shared-storage
+and source-anchor route on [[file:index.org][the live card]]. The remaining backend and integrated
+acceptance gates still apply.
+
+No implementation is selected yet. The next evidence is an isolated count-only
+prototype with shared scanner/breaker parity, warm scratch allocation checks and
+bounded-memory measurements. The production proposal must also demonstrate
+arena-backed output: allocation count must remain bounded as the same fixture
+grows from N to 2N; per-line/per-row heap allocations fail the gate even when
+wall time improves. Distinguish initial reserve, legitimate capacity growth,
+reuse and warm-path allocations. Compare its cold scan cost with a source-anchored
+route, and record the remaining migration before proposing production work.
+
+The eventual acceptance cohort includes first split, cold width change, deep
+symbol and numeric links, retained returns and deliberate kill/reopen. Exercise
+Org, Markdown, source and generated buffers, at desktop and phone widths, with
+folds, narrowing, tabs, Unicode, hidden links and very long physical lines.
+Check exact target/cursor proof, cancellation and stale results, one completed
+update, memory bounds and reuse, zero-allocation warm paths and retained
+control/candidate measurements. A faster placeholder is not acceptance.
