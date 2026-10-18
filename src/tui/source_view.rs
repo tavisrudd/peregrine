@@ -828,6 +828,9 @@ struct WorkerSetup {
     #[cfg(test)]
     parsed_lines: Arc<std::sync::atomic::AtomicUsize>,
     source: Arc<crate::resource::ResourceBytes>,
+    /// The source's line index, shared with the view; built by the worker
+    /// when absent.
+    line_starts: Option<Arc<Vec<usize>>>,
     path: PathBuf,
     total: usize,
     delta_rows: Option<Arc<Vec<String>>>,
@@ -915,6 +918,7 @@ fn highlight_worker_notifying(
         #[cfg(test)]
         parsed_lines,
         source,
+        line_starts,
         path,
         total,
         delta_rows,
@@ -968,6 +972,7 @@ fn highlight_worker_notifying(
         Ok(assets) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             assets.highlighter_with_fallback(
                 &source,
+                line_starts.clone(),
                 &path,
                 highlight.syntax(),
                 highlight.fallback_syntax(),
@@ -2070,6 +2075,7 @@ impl SourceView {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             source: Arc::clone(&bytes),
+            line_starts: Some(Arc::clone(&line_starts)),
             path: path.clone(),
             total,
             delta_rows,
@@ -9530,6 +9536,7 @@ mod tests {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             source: Arc::new(crate::resource::ResourceBytes::new(source.into_bytes())),
+            line_starts: None,
             path: PathBuf::from("many.rs"),
             total: 1000,
             delta_rows: None,
@@ -9600,6 +9607,7 @@ mod tests {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             source: Arc::new(crate::resource::ResourceBytes::new(source.into_bytes())),
+            line_starts: None,
             path: PathBuf::from("far.rs"),
             total,
             delta_rows: None,
@@ -10027,6 +10035,7 @@ mod tests {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             source: Arc::new(crate::resource::ResourceBytes::new(source.into_bytes())),
+            line_starts: None,
             path: PathBuf::from("many.rs"),
             total: 1000,
             delta_rows: None,
@@ -10596,6 +10605,7 @@ mod tests {
             source: Arc::new(crate::resource::ResourceBytes::new(
                 source.clone().into_bytes(),
             )),
+            line_starts: None,
             path: PathBuf::from("many.rs"),
             total: 1000,
             delta_rows: None,

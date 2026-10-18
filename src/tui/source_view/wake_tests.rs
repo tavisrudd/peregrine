@@ -8,6 +8,7 @@ fn setup(total: usize) -> WorkerSetup {
         source: Arc::new(crate::resource::ResourceBytes::new(
             "plain source row\n".repeat(total).into_bytes(),
         )),
+        line_starts: None,
         path: PathBuf::from("highlight-wake.txt"),
         total,
         delta_rows: None,

@@ -99,6 +99,7 @@ impl Worker {
         let setup = WorkerSetup {
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             source: Arc::new(crate::resource::ResourceBytes::new(b"print(1)\n".to_vec())),
+            line_starts: None,
             path: PathBuf::from("embedded.txt"),
             total: 1,
             delta_rows: None,

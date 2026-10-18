@@ -12,6 +12,7 @@ use std::{
     fmt::Write as _,
     ops::Range,
     path::Path,
+    sync::Arc,
     sync::{Mutex, OnceLock},
 };
 
@@ -46,6 +47,7 @@ pub(crate) fn highlight_excerpt(
         let mut highlighter = assets
             .highlighter_with_fallback(
                 text.as_bytes(),
+                None,
                 path,
                 mode.highlight().syntax(),
                 mode.highlight().fallback_syntax(),
@@ -136,12 +138,15 @@ impl Assets {
         language: Option<&str>,
         syntax: Option<SyntaxTheme>,
     ) -> Result<ChunkHighlighter<'a>, String> {
-        self.highlighter_with_fallback(source, path, language, None, syntax)
+        self.highlighter_with_fallback(source, None, path, language, None, syntax)
     }
 
+    /// `line_starts` is the source's line index ([`crate::resource::line_starts`])
+    /// when the caller has one; otherwise it is built here.
     pub(super) fn highlighter_with_fallback<'a>(
         &'a self,
         source: &'a [u8],
+        line_starts: Option<Arc<Vec<usize>>>,
         path: &Path,
         language: Option<&str>,
         fallback: Option<&str>,
@@ -179,6 +184,7 @@ impl Assets {
         .unwrap_or_else(|| syntax_set.find_syntax_plain_text());
         Ok(ChunkHighlighter::new(
             source,
+            line_starts,
             syntax_set,
             found,
             self.theme(syntax),
@@ -195,7 +201,7 @@ thread_local! {
 
 pub(super) struct ChunkHighlighter<'a> {
     source: &'a [u8],
-    line_starts: Vec<usize>,
+    line_starts: Arc<Vec<usize>>,
     chunk: usize,
     syntax_set: &'a SyntaxSet,
     highlighter: Highlighter<'a>,
@@ -258,21 +264,13 @@ fn leading_indent(line: &str, limit: usize) -> usize {
 impl<'a> ChunkHighlighter<'a> {
     fn new(
         source: &'a [u8],
+        line_starts: Option<Arc<Vec<usize>>>,
         syntax_set: &'a SyntaxSet,
         syntax: &SyntaxReference,
         theme: &'a Theme,
     ) -> Self {
-        let mut line_starts = Vec::new();
-        if !source.is_empty() {
-            line_starts.push(0);
-            line_starts.extend(
-                source
-                    .iter()
-                    .enumerate()
-                    .filter(|(index, byte)| **byte == b'\n' && index + 1 < source.len())
-                    .map(|(index, _)| index + 1),
-            );
-        }
+        let line_starts =
+            line_starts.unwrap_or_else(|| Arc::new(crate::resource::line_starts(source)));
         let highlighter = Highlighter::new(theme);
         let plain_style = Style {
             foreground: theme.settings.foreground.unwrap_or(Color::BLACK),
@@ -878,6 +876,7 @@ mod tests {
         let mut highlighter = assets
             .highlighter_with_fallback(
                 source,
+                None,
                 path,
                 mode.highlight().syntax(),
                 mode.highlight().fallback_syntax(),
@@ -933,7 +932,7 @@ mod tests {
                 .unwrap()
                 .rows;
             let actual = assets
-                .highlighter_with_fallback(text.as_bytes(), path, None, Some("Conf"), None)
+                .highlighter_with_fallback(text.as_bytes(), None, path, None, Some("Conf"), None)
                 .unwrap()
                 .highlight(0, true, false)
                 .unwrap()

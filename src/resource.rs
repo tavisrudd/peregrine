@@ -310,13 +310,7 @@ impl ResourceData {
         file_stamp: Option<FileStamp>,
         backing_path: Option<std::path::PathBuf>,
     ) -> Arc<Self> {
-        let mut line_starts = Vec::new();
-        if !bytes.is_empty() {
-            line_starts.push(0);
-            line_starts.extend(bytes.iter().enumerate().filter_map(|(index, byte)| {
-                (*byte == b'\n' && index + 1 < bytes.len()).then_some(index + 1)
-            }));
-        }
+        let line_starts = line_starts(&bytes);
         Arc::new(Self {
             bytes: Arc::new(ResourceBytes::new(bytes)),
             line_starts: Arc::new(line_starts),
@@ -583,5 +577,32 @@ mod navigation_tests {
         ] {
             assert!(NavigationContext::decode(&invalid).is_err(), "{invalid}");
         }
+    }
+}
+
+/// The byte offset of each line's start: zero, then the byte after each
+/// newline that is not the last byte. Empty text has no lines.
+pub(crate) fn line_starts(bytes: &[u8]) -> Vec<usize> {
+    if bytes.is_empty() {
+        return Vec::new();
+    }
+    std::iter::once(0)
+        .chain(
+            memchr::memchr_iter(b'\n', bytes)
+                .map(|index| index + 1)
+                .filter(|start| *start < bytes.len()),
+        )
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn line_starts_skip_a_final_newline_and_keep_empty_lines() {
+        assert!(super::line_starts(b"").is_empty());
+        assert_eq!(super::line_starts(b"a"), [0]);
+        assert_eq!(super::line_starts(b"a\n"), [0]);
+        assert_eq!(super::line_starts(b"a\nb"), [0, 2]);
+        assert_eq!(super::line_starts(b"\n\nc\n"), [0, 1, 2]);
     }
 }
