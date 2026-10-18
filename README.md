@@ -2258,7 +2258,6 @@ file opening and previews; changing a buffer's mode explicitly preserves that
 choice on reload. Named source modes select their own syntax grammar even
 when a cookie or shebang contradicts the filename.
 
-
 YAML (`.yaml` and `.yml`) uses `yaml-mode` and follows the selected source wrap style.
 Literal `|` scalars color clear shell or Python bodies in that language, retaining
 indentation and original source positions. Detection samples at most 8 KiB per

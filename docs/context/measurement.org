@@ -954,20 +954,23 @@ regressions cover a single complete transport submission, short-write failure
 and recovery, and zero allocations for warmed dirty frames.
 
 * Source line layout
+:PROPERTIES:
+:ID: org:01a13be8-d8a6-7531-9b23-6fbd871845b4
+:ADDED: [2026-10-14 Wed 12:34]
+:END:
 The ignored =source_context_profile= test accepts =OV_CONTEXT_FILE= and measures
 fresh syntax parser/source-index construction through the visible chunk two
 thirds into that fixture. Grammar assets are shared and loaded before the timed
 section. It reports allocation calls, parsed physical rows, CPU/wall time and a
 colored-output digest for independent N/2N/A-B-A-A attribution. This is exact
 context advancement plus demanded syntax output, not run_core startup, geometry,
-I/O, presenter or terminal latency. Recreate the natural Rust fixture from the
-C600 committed source revision and retain both test executables before comparing.
+I/O, presenter or terminal latency. Use the same fixture revision for both arms,
+such as =4a8b2f56:src/tui/source_view.rs=, and retain both test executables.
 Retain all three markers even when the test harness prefixes the first line with
 its test name; that round includes lazy backend initialization absent in later
 fresh-parser runs. Rust allocation counts exclude native Oniguruma. The context
 regression compares omitted/collected region ownership at 32/64 rows and keeps
-the existing plain-backend five-calls-per-row ceiling visible. It does not grant
-that per-row ownership to the future packed/prepared backend.
+the existing plain-backend five-calls-per-row ceiling visible.
 
 The ready-typed-syntax first-use regression prepares 32/64 source lines with zero
 geometry allocations at desktop and phone widths. It checks retained proof and
@@ -983,18 +986,21 @@ not eight per line. The tests also check stable transient backing storage and
 compare text, geometry and producer proof after cancellation/reuse across narrow,
 wide, wrapped and truncated policies. These are intermediate storage-debt bounds,
 not a zero-allocation claim for cold projection. Native syntax allocation is
-outside this test; the separate preparation spike accounts for it.
-The existing frame checker reports wrapped-source offset warnings at 54 columns
-and two current-line warnings during wide jumps on the frozen large Rust fixture,
-with both the unchanged control and scratch candidate. C600 records that
-acceptance gap; unchanged reproduction does not establish that every warning is
-an observer error. Wide source scroll/fold checks and allocation/parity tests are
-separate evidence.
+outside this test.
 
-:PROPERTIES:
-:ID: org:01a13be8-d8a6-7531-9b23-6fbd871845b4
-:ADDED: [2026-10-14 Wed 12:34]
-:END:
+The ignored =source_projection_profile= test in
+=src/tui/source_view/projection.rs= reads =OV_PROJECTION_FILE= (default
+=src/tui.rs=) and reports allocations and time for literal projection of the
+first and last 64 lines and the first half of the file. It covers glyph,
+producer-proof and row construction; loading, syntax, scheduling and
+presentation are excluded.
+
+The frame checker reports wrapped-source offset warnings at 54 columns and two
+current-line warnings during wide jumps on the large Rust fixture, with or
+without this workspace. Some of the current-line warnings come from the
+checker's first-body-row assumption; [[file:../../notes/C614/index.org][C614]]
+fixes the checker.
+
 Warm allocation regressions cover all three source styles at desktop and phone
 widths. Source byte-to-column lookup scans only its cached chunk, and horizontal
 slice materialization decodes a bounded prepared prefix plus the visible width.

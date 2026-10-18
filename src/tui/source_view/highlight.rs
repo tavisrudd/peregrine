@@ -1052,8 +1052,8 @@ mod tests {
                 );
                 if path == "x.txt" {
                     // Syntect still makes five parser-operation allocations per
-                    // plain row. This legacy ceiling excludes the removed
-                    // region owner; the packed backend must not inherit it.
+                    // plain row. This ceiling excludes the removed region
+                    // owner.
                     assert!(
                         counts[0] <= 5 * count as u64,
                         "legacy plain parser debt: {:?}",

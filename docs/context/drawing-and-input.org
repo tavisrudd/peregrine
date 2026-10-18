@@ -1873,8 +1873,7 @@ Literal painting consumes =LiteralRowRef=, an immutable lending view of text,
 geometry and producer records. Wrapped rows and horizontal slices share this
 boundary. The view does not carry accepted-screen authority; existing snapshot
 and presentation witnesses still validate cursor and pointer correspondence.
-Current owned rows supply it without copying text or evidence. Packed storage
-can later supply the same consumer contract.
+Current owned rows supply it without copying text or evidence.
 
 Ready typed syntax paints over the source adapter's existing literal geometry;
 first styling no longer reconstructs that geometry from an equivalent ANSI row.

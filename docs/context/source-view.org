@@ -659,6 +659,10 @@ carry the marker's extent to the shared compositor, preserving the first-cell
 underlay while fading the remaining span to its ordinary background.
 
 * Source line layout
+:PROPERTIES:
+:ID: org:01a13be2-afa1-75d8-b98d-41a7e47f9023
+:ADDED: [2026-10-14 Wed 12:27]
+:END:
 Syntax context-only advancement consumes the same base/embedded parse and
 highlight iterators as emitted rows but retains no discarded style-region vector.
 Checkpoint and highlight-stack state remain exact; sparse visible emission still
@@ -666,10 +670,6 @@ collects requested regions normally. Syntect's parser/backend allocations and
 full-prefix work remain preparation debt, not a zero-allocation or bounded-
 viewport implementation.
 
-:PROPERTIES:
-:ID: org:01a13be2-afa1-75d8-b98d-41a7e47f9023
-:ADDED: [2026-10-14 Wed 12:27]
-:END:
 The buffer-local =line-wrap-style= selects a complete shared policy: =indented=
 (the default), =character=, or =off=. The global default is explicit session
 state loaded once; local toggles remember the previous active style, and reset
@@ -728,8 +728,9 @@ workspace per job. Fixed wrapping policy is resolved before the line loop;
 measured glyphs, break opportunities and producer-position scratch are reused.
 Published rows remain independently owned and preserve their existing source
 proof. This reduces transient cold allocation but still prepares the whole file
-and retains per-row strings/vectors. Bounded demand and packed retained output
-remain on [[file:../../notes/C600/index.org][the viewport preparation card]].
+and retains per-row strings/vectors. Packed retained output is on
+[[file:../../notes/C617/index.org][C617]]; viewport-bounded preparation is on
+[[file:../../notes/C618/index.org][C618]].
 
 Layout requests are identified by width, style and wrapping state, independently
 of the installed projection. Replacing a request cancels its worker. Large
