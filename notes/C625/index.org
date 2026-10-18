@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C625
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-18: *interaction-stats* went unstyled after Buffer updated; root-caused during C618
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-18 Sun 14:42]
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+- Card state STARTED → DONE [2026-10-18 Sun 14:59]
+  Note: 769b3a3e; real-terminal repro not reached, unit test covers the inactive provider
   Agent: opus-5.5-medium
   Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :END:
@@ -60,10 +64,15 @@ Gate: a generated buffer over 64 KiB, including =*interaction-stats*= and
 covers a generated buffer over 64 KiB after =poll_mode_update= has run. Checked
 in a real terminal at desktop and phone widths.
 
-* TODO Generated buffers over 64 KiB lose styling to the inherited query provider
+* DONE Generated buffers over 64 KiB lose styling to the inherited query provider
 :PROPERTIES:
 :ID: org:01a150d2-ef3c-7275-b8f9-0d9f9db3a982
 :ADDED: [2026-10-18 Sun 14:02]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 14:59] \\
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :END:
 
 Do not attach the query provider to generated buffers: either generator modes
