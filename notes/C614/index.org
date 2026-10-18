@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C614
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C613 review of c600-rabbits: frame_check.py hard-codes the first body row; finding recorded in c51547f1
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:ID: org:01a15013-37bc-7562-a740-f4f8583ad7b4
+:ADDED: [2026-10-18 Sun 10:33]
+:END:
+#+title: C614 — Frame check handles headerless and wrapped source views
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15013-e83a-7018-a85c-d0523e44d8b5
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+
+=scripts/frame_check.py= assumes that the first body row is terminal row one
+(=layout()= returns =1, modeline=). A headerless source view can put the
+highlighted row on row zero, so the checker reports a missing current-line
+marker that is in fact drawn. The C600 validation replayed the rejected Rust
+frames, found the expected current-line background in the first cell, and got
+identical reports from both the control and the candidate. The checker's manual
+source reference also assumes truncation, so it cannot validate wrapped phone
+rows.
+
+[[file:../C580/index.org][C580]] asks for a renderer diagnosis of missing
+markers. Fix this observer first, because some of those reports come from it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15013-e83a-7018-a85c-d051983fd056
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+
+Allowed paths: =scripts/frame_check.py=, its doc entry in
+=docs/context/measurement.org=, and a note on C580. Gate: the checker derives
+the body origin from the frame (header present or absent). The Rust desktop
+jump case passes on the current binary. Wrapped phone rows are either validated
+against a matching wrapped reference or explicitly reported as unsupported.
+
+* TODO Derive the body origin from the frame
+:PROPERTIES:
+:ID: org:01a15013-e83a-7018-a85c-d050cdc5daa1
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+* TODO Wrapped reference rows
+:PROPERTIES:
+:ID: org:01a15013-e83a-7018-a85c-d04f93219e6f
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+* TODO Record the observer cause on C580
+:PROPERTIES:
+:ID: org:01a15013-e83a-7018-a85c-d04e3e4c7f33
+:ADDED: [2026-10-18 Sun 10:34]
+:END:

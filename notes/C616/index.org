@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C616
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C613 review of c600-rabbits: pre-existing defect recorded only in the C600 card; committed main fails too
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:ID: org:01a15013-3833-715c-b5a3-1839d82e2d20
+:ADDED: [2026-10-18 Sun 10:33]
+:END:
+#+title: C616 — Parked-window burst commands drop characters
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15013-e856-72ee-be93-48ee45a732d3
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+
+The broad parked-window burst-command case loses typed characters both on
+committed main and on the C600 candidate. A parked window is a window whose
+directory query is hidden while another window is selected. The record is in
+[[file:../C600/index.org][C600]], in its atomic source-target admission
+evidence. That card set it aside as a pre-existing burst-input issue and did not
+identify the observer script.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15013-e856-72ee-be93-48ed24d9ae37
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+
+First identify which completed-frame observer exercises parked-window bursts
+(candidates: =scripts/interaction_burst_check.py=,
+=scripts/link_preview_check.py= =check_click_parked=). Reproduce on current
+main, then fix the lost input. Gate: no characters are lost in the burst case
+at desktop and phone widths, with a regression test.
+
+* TODO Identify and reproduce the burst case
+:PROPERTIES:
+:ID: org:01a15013-e856-72ee-be93-48ec416070ed
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+* TODO Fix lost burst input
+:PROPERTIES:
+:ID: org:01a15013-e856-72ee-be93-48ebe4b3decf
+:ADDED: [2026-10-18 Sun 10:34]
+:END:

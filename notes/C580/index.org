@@ -53,6 +53,13 @@ and cursor publication invariant.
 :ADDED: [2026-10-14 Wed 20:02]
 :END:
 
+Some desktop jump reports come from the observer, not the renderer:
+=scripts/frame_check.py= hard-codes the first body row as one, while a
+headerless view can place the highlighted source on row zero. The Rust jump
+frames show the expected current-line background, and the control build
+reports the same frames. [[file:../C614/index.org][C614]] fixes the observer.
+The Org fold and staging cases are not explained by this.
+
 Start with [[file-rev:6fd569d0:scripts/frame_check.py][the completed-frame observer]] using
 =--only org --runs jumps --widths 100=. Capture and inspect the first rejected
 frame around frame 36 on the generated Org fixture. Compare the marker cell,

@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C618
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User goal from C600, restated after the C613 review: fast cold open, jump, zoom and peek into the tail of large source files
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:ID: org:01a15013-38af-7457-bed0-399eb9354e11
+:ADDED: [2026-10-18 Sun 10:33]
+:END:
+#+title: C618 — Cold deep source opens proportional to the viewport
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15013-e86f-70a9-959e-67be2cb19489
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+
+The user's goal: cold opens of large source files, and jump, zoom, peek and
+outline moves into the tail of those files, should be fast. [[file:../C600/index.org][C600]]
+did not move this (see the review on [[file:../C613/index.org][C613]]).
+
+On main, a cold deep open still makes three whole-file passes before the first
+styled frame:
+- it lays out and counts rows for every line;
+- it runs a full tree-sitter parse for the outline;
+- it syntax-parses every line from line 1 down to the target.
+
+Measured on 2026-10-18 with a pseudo-terminal harness:
+- Line 15,103 of a 15k-line Rust file takes about 550–700 ms.
+- Line 60,892 of a 61k-line file takes about 2.1 s.
+- Mid-file in the 15k file takes about 320 ms.
+- A non-TTY =peek --pretty= of the same 15k excerpt takes about 240 ms.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15013-e86f-70a9-959e-67bda24ada4e
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+
+One acceptance number: time from launch to the target line drawn with syntax
+colour, for =ov FILE:15103= on the 15k fixture and =ov FILE:60892= on the 61k
+fixture (the base =source_view.rs= and four copies of it). Report this number
+after every commit, and say plainly when a commit does not move it. Remove the
+whole-file passes directly. Add no new admission, ownership or proof types. The
+first usable frame may be provisional, but it must not be blank or wrong.
+
+* TODO Commit the timing harness
+:PROPERTIES:
+:ID: org:01a15013-e86f-70a9-959e-67bcd3f5bf9b
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+* TODO Remove the prefix syntax parse
+:PROPERTIES:
+:ID: org:01a15013-e86f-70a9-959e-67bb4b1a168f
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+* TODO Remove whole-file layout before first frame
+:PROPERTIES:
+:ID: org:01a15013-e86f-70a9-959e-67ba0f660eaa
+:ADDED: [2026-10-18 Sun 10:34]
+:END:
+* TODO Outline off the first-frame path
+:PROPERTIES:
+:ID: org:01a15013-e86f-70a9-959e-67b95437c146
+:ADDED: [2026-10-18 Sun 10:34]
+:END:

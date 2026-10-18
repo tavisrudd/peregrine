@@ -106,15 +106,38 @@ Commits between =95b0ab13= and that integration commit build, but their test
 targets do not compile. Squash the integration commit into =95b0ab13= when the
 user refines the branch.
 
-* TODO Review c600-rabbits for missed extractions
+* DONE Review c600-rabbits for missed extractions
 :PROPERTIES:
 :ID: org:01a1500c-d9a2-76c8-8093-ad01f848fb64
 :ADDED: [2026-10-18 Sun 10:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 10:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
 :END:
 
 A sonnet agent reads every commit in =4a8b2f56..c600-rabbits= for pre-existing
 bugs fixed, generic improvements and tooling worth extracting. Each finding is
 either cherry-picked here or recorded on a new card.
+
+Extracted onto =main-next=:
+- The interaction statistics check now uses a bound recenter key and refreshes before checking dump retention (=46551a55=).
+- The isearch origin check waits for result faces (=918dad53=).
+- The opt-in source fold group and its doc entry were added to the latency check (=69e6026a=).
+- Both checks that could run pass against the =main-next= release build.
+
+Recorded as cards:
+- [[file:../C614/index.org][C614]]: the =frame_check.py= body-row observer bug, with a note on C580.
+- [[file:../C615/index.org][C615]] and [[file:../C616/index.org][C616]]: two pre-existing defects that were tracked only in the C600 card.
+- [[file:../C617/index.org][C617]]: re-port of the dropped packed rows.
+- [[file:../C618/index.org][C618]]: the cold-open goal itself.
+
+Left behind:
+- Two new check scripts (=source_reload_search_check.py=, =source_completion_check.py=). They were written against C600's search worker.
+- The syntax-stall timeout. It is a new feature, not a fix.
+- The prepared-assets policy text for =performance.org=. It is a user decision.
+- The editor-cancellation test race. C599 already records it.
 
 * TODO Verify rebuilt branch
 :PROPERTIES:
