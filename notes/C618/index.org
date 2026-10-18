@@ -223,3 +223,31 @@ Remaining costs on the first-frame path, from a temporary per-phase trace:
 - Text sanitation of the whole file (1.4–2.5 ms at 61k lines) and the
   partial layout's whole-file row counts (about 1 ms).
 - The peek outline parse; the peek target is not met (29 ms median, noisy).
+
+Startup stages are now named spans in the event trace
+(=event_trace::stage=), and =scripts/deep_open_timing.py --stages= reports
+them per run. Since then:
+- The syntax worker reuses the resource's line index instead of rebuilding
+  it, which cut syntax detection from about 3 ms to 0.4 ms on the 61k file.
+- A view under construction sends no syntax demand before its jump target
+  is placed. Before this, a deep open could spend one exact chunk on the top
+  of the file first.
+- Neither moved the end-to-end acceptance median beyond noise (61k: 22–24 ms).
+
+What the stage spans show for the 61k open (medians):
+
+| Stage                           | Duration |
+|---------------------------------+----------|
+| Source view construction        | 3.6 ms   |
+| Display text (sanitize check)   | 2.2 ms   |
+| Source layout (partial window)  | 1.2 ms   |
+| Syntax assets (prefetched)      | 2.2 ms   |
+| First approximate syntax chunk  | 4.5–13 ms |
+
+The first approximate chunk is the critical path. Most of its cost is
+syntect's first use of the Rust syntax: it deserializes the syntax's contexts
+and compiles each regex on first match. Syntect keeps contexts private, so
+the regexes cannot be enumerated and compiled ahead of time without patching
+syntect, and Oniguruma regexes cannot be built at compile time at all.
+Decision for the user: patch syntect to expose a warm-up, or warm by parsing
+in parallel.
