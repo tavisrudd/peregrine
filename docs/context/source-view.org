@@ -207,8 +207,14 @@ document facade. Resize continues to retain source caches and native owners.
   checks cancellation and shares the accepted immutable rows and source columns.
   Evicted and finally released bulk projections retire on workers, including
   window styling overlays. Cache hits retain independent point and viewport
-  restoration through the ordinary projection adoption path. A first unseen
-  width still requires complete source projection; it is not a latency guarantee.
+  restoration through the ordinary projection adoption path. While a first
+  unseen width is projected on a worker, the view adopts a partial projection:
+  only a window of lines around the viewport (four viewports each side) is
+  laid out, and every other line counts one row. Viewport readiness, frame
+  holds and interaction completion need only that window to cover the
+  viewport, and drawing re-windows synchronously when motion leaves it. The
+  complete projection replaces it through the same adoption path, which keeps
+  the viewport's source lines; partial projections are never cached.
   Plain-only search preparation and wrapped projection share =PlainBuilder= for
   tabs, control characters and Unicode glyph widths. Preparing boundary geometry
   does not change the searchable text or its occurrence offsets.

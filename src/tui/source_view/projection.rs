@@ -217,19 +217,22 @@ impl ProjectionCache {
 #[derive(Default)]
 pub(super) struct ProjectionLines {
     base: Option<Arc<Retired<Vec<buffer::LiteralLine>>>>,
+    /// Line index of the first base line; a partial projection starts later.
+    first: usize,
     styled: HashMap<usize, buffer::LiteralLine>,
 }
 impl ProjectionLines {
-    pub(super) fn new(base: Arc<Retired<Vec<buffer::LiteralLine>>>) -> Self {
+    pub(super) fn new(base: Arc<Retired<Vec<buffer::LiteralLine>>>, first: usize) -> Self {
         Self {
             base: Some(base),
+            first,
             styled: HashMap::new(),
         }
     }
     pub(super) fn get(&self, index: usize) -> Option<&buffer::LiteralLine> {
         self.styled
             .get(&index)
-            .or_else(|| self.base.as_ref()?.get(index))
+            .or_else(|| self.base.as_ref()?.get(index.checked_sub(self.first)?))
     }
     #[cfg(test)]
     pub(super) fn first(&self) -> Option<&buffer::LiteralLine> {
@@ -298,20 +301,27 @@ impl std::ops::Index<&usize> for ProjectionLinks {
     }
 }
 
+/// Source column hints of each projected line, from the first line index.
+type ColumnHints = (Arc<Retired<Vec<Vec<usize>>>>, usize);
 #[derive(Default)]
-pub(super) struct ProjectionColumns(Option<Arc<Retired<Vec<Vec<usize>>>>>);
+pub(super) struct ProjectionColumns(Option<ColumnHints>);
 impl ProjectionColumns {
-    pub(super) fn new(columns: Arc<Retired<Vec<Vec<usize>>>>) -> Self {
-        Self(Some(columns))
+    pub(super) fn new(columns: Arc<Retired<Vec<Vec<usize>>>>, first: usize) -> Self {
+        Self(Some((columns, first)))
     }
     pub(super) fn get(&self, line: usize) -> Option<&Vec<usize>> {
-        self.0.as_ref()?.get(line)
+        let (columns, first) = self.0.as_ref()?;
+        columns.get(line.checked_sub(*first)?)
     }
 }
 
 pub(super) struct LiteralProjection {
+    /// Projected lines from line index `first`: every line, or for a partial
+    /// projection only a window of them.
     pub lines: Arc<Retired<Vec<buffer::LiteralLine>>>,
     pub columns: Arc<Retired<Vec<Vec<usize>>>>,
+    pub first: usize,
+    /// Display rows of every line; one for each line outside a partial window.
     pub counts: Arc<Vec<usize>>,
     pub links: Arc<Retired<HashMap<usize, CommentLinks>>>,
     pub width: usize,
@@ -329,12 +339,77 @@ impl LiteralProjection {
         syntax: Option<&'static dyn crate::mode::CommentLinks>,
         permit: Option<&WorkerPermit>,
     ) -> Result<Self, String> {
+        Self::prepare_lines(
+            source, raw_source, width, wrapped, options, syntax, permit, None,
+        )
+    }
+
+    /// Whether every line is projected, not only a window.
+    pub fn complete(&self) -> bool {
+        self.first == 0 && self.lines.len() == self.counts.len()
+    }
+
+    /// The projected line indices.
+    pub fn window(&self) -> std::ops::Range<usize> {
+        self.first..self.first + self.lines.len()
+    }
+
+    /// Project only `lines` of a source with `starts.len()` lines, where
+    /// `starts` holds each line's byte offset, shared by both texts. Other
+    /// lines count one row each until a complete projection replaces this.
+    #[allow(clippy::too_many_arguments)] // `prepare`'s inputs plus the window
+    pub fn prepare_window(
+        source: &crate::resource::ResourceBytes,
+        raw_source: &crate::resource::ResourceBytes,
+        width: usize,
+        wrapped: bool,
+        options: crate::tui::line_layout::WrapOptions,
+        syntax: Option<&'static dyn crate::mode::CommentLinks>,
+        starts: &[usize],
+        lines: std::ops::Range<usize>,
+    ) -> Self {
+        let lines = lines.start.min(starts.len())..lines.end.min(starts.len());
+        Self::prepare_lines(
+            source,
+            raw_source,
+            width,
+            wrapped,
+            options,
+            syntax,
+            None,
+            Some((lines, starts)),
+        )
+        .expect("synchronous projection cannot be cancelled")
+    }
+
+    #[allow(clippy::too_many_arguments)] // `prepare`'s inputs plus the window
+    fn prepare_lines(
+        source: &crate::resource::ResourceBytes,
+        raw_source: &crate::resource::ResourceBytes,
+        width: usize,
+        wrapped: bool,
+        options: crate::tui::line_layout::WrapOptions,
+        syntax: Option<&'static dyn crate::mode::CommentLinks>,
+        permit: Option<&WorkerPermit>,
+        window: Option<(std::ops::Range<usize>, &[usize])>,
+    ) -> Result<Self, String> {
         let mut lines = Vec::new();
         let mut line_columns = Vec::new();
         let mut links_by_line = HashMap::new();
         let mut projector = buffer::LiteralProjector::new(width, options, wrapped);
-        let mut raw_lines = raw_source.text().unwrap_or("").split_inclusive('\n');
-        for (index, raw) in source.text().unwrap_or("").lines().enumerate() {
+        let (first, take, offset) = match &window {
+            Some((range, starts)) => (
+                range.start,
+                range.len(),
+                starts.get(range.start).copied().unwrap_or(0),
+            ),
+            None => (0, usize::MAX, 0),
+        };
+        let text = source.text().unwrap_or("");
+        let raw_text = raw_source.text().unwrap_or("");
+        let mut raw_lines = raw_text.get(offset..).unwrap_or("").split_inclusive('\n');
+        let window_lines = text.get(offset..).unwrap_or("").lines().take(take);
+        for (index, raw) in (first..).zip(window_lines) {
             if let Some(permit) = permit {
                 permit.check()?;
             }
@@ -361,11 +436,21 @@ impl LiteralProjection {
                 links_by_line.insert(index + 1, links);
             }
         }
-        let counts = Arc::new(lines.iter().map(|line| line.rows.len()).collect());
+        let counts = match &window {
+            Some((_, starts)) => {
+                let mut counts = vec![1; starts.len()];
+                for (count, line) in counts[first..].iter_mut().zip(&lines) {
+                    *count = line.rows.len();
+                }
+                counts
+            }
+            None => lines.iter().map(|line| line.rows.len()).collect(),
+        };
         Ok(Self {
             lines: Arc::new(Retired::new(lines)),
             columns: Arc::new(Retired::new(line_columns)),
-            counts,
+            first,
+            counts: Arc::new(counts),
             links: Arc::new(Retired::new(links_by_line)),
             width,
             wrapped,
@@ -559,8 +644,8 @@ mod tests {
             None,
         )
         .unwrap();
-        let mut first = ProjectionLines::new(prepared.lines.clone());
-        let second = ProjectionLines::new(prepared.lines.clone());
+        let mut first = ProjectionLines::new(prepared.lines.clone(), 0);
+        let second = ProjectionLines::new(prepared.lines.clone(), 0);
         first.set(0, buffer::LiteralLine::project("styled replacement", 40));
         assert_eq!(ov_text::strip_ansi(&second[0].rows[0].text), "original");
         assert_eq!(

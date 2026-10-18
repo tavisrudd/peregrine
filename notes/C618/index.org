@@ -143,11 +143,43 @@ Review follow-up not yet done: a service-level test that approximate rows are
 never stored as shared readiness and reach only windows still waiting for the
 chunk. The view-level protocol, including a stopped worker, has injected-result
 tests.
-* TODO Remove whole-file layout before first frame
+* DONE Remove whole-file layout before first frame
 :PROPERTIES:
 :ID: org:01a15013-e86f-70a9-959e-67ba0f660eaa
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 13:55] \\
+  Agent: opus-5.5-medium
+  Session-ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
+:END:
+
+Delivered: the first frame waits only for the layout of the lines it shows.
+While the complete layout of a large file (over 64 KiB) runs on its worker, the
+view adopts a partial layout. It lays out a window of four viewports on each
+side of the viewport, and every other line counts one row. Readiness, frame
+holds and interaction completion need only the window to cover the viewport,
+and drawing re-windows when motion leaves it. When the complete layout lands,
+it replaces the partial one and keeps the viewport's source lines. A resize to
+a new width also shows the partial layout at once instead of holding the frame.
+
+| Case                                      | Approximate syntax only | Partial layout |
+|-------------------------------------------+-------------------------+----------------|
+| Line 15,103 of 15k, 120 columns           | 44 ms                   | 23 ms          |
+| Line 60,892 of 61k, 120 columns           | 163 ms                  | 29 ms          |
+| Line 15,103 of 15k, 50 columns            | 46 ms                   | 23 ms          |
+| Line 7,354 of 15k (mid-file)              | 44 ms                   | 17 ms          |
+| TTY peek of =function_lines= in =mode.rs= | 38 ms                   | 28 ms          |
+
+Medians of 5 interleaved cold launches. The 61k open no longer grows with
+file length.
+
+Known limits:
+- Until the complete layout lands, row positions above the window are
+  estimates, so a row-based position such as a scroll bar can jump once.
+  The viewport's lines do not move.
+- Lines longer than 64 KiB still wait for the complete layout before their
+  styling is prepared.
 * TODO Outline off the first-frame path
 :PROPERTIES:
 :ID: org:01a15013-e86f-70a9-959e-67b95437c146

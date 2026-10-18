@@ -1448,6 +1448,9 @@ pub(super) struct SourceView {
     projection_job: Option<WorkerJob<Arc<LiteralProjection>>>,
     projection_request_width: usize,
     projection_request_policy: Option<(bool, super::line_layout::WrapOptions)>,
+    /// Lines of the adopted projection when it is a partial window, laid
+    /// out around the viewport while the complete projection is prepared.
+    projection_window: Option<std::ops::Range<usize>>,
     picker: Option<SymbolPicker>,
     tree: Companion,
     /// The tree companion's width as the window's divider drag left it.
@@ -2223,6 +2226,7 @@ impl SourceView {
             projection_job: None,
             projection_request_width: usize::MAX,
             projection_request_policy: None,
+            projection_window: None,
             picker: None,
             tree: Companion::new(0),
             tree_share: None,
@@ -2738,7 +2742,7 @@ impl SourceView {
         let options = self.buffer.line_wrap.options();
         let width = if wrapped { width } else { 128 };
         let same_policy = self.projection_wrapped == wrapped && self.projection_options == options;
-        if self.projection_width == width && same_policy {
+        if self.projection_width == width && same_policy && self.projection_window.is_none() {
             self.projection_job = None;
             self.projection_request_width = width;
             return;
@@ -2747,6 +2751,7 @@ impl SourceView {
             && self.projection_request_width == width
             && self.projection_request_policy == Some((wrapped, options))
         {
+            self.cover_viewport_projection();
             return;
         }
         self.projection_job = None;
@@ -2770,6 +2775,7 @@ impl SourceView {
             self.projection_job = Some(WorkerJob::spawn_waking("Source reflow", move |permit| {
                 cache.prepare(&source, &raw, key, syntax, permit)
             }));
+            self.cover_viewport_projection();
         } else {
             let prepared = Arc::new(
                 LiteralProjection::prepare(
@@ -2788,8 +2794,58 @@ impl SourceView {
         }
     }
 
+    /// The line indices the viewport shows.
+    fn viewport_lines(&self) -> Option<std::ops::Range<usize>> {
+        let first = self.frame_layout().content_top(self.top);
+        let end = (first + self.viewport())
+            .min(self.visible.len)
+            .max(first + 1);
+        let top = self.visible.line_at(first)?;
+        let bottom = self.visible.line_at(end - 1).unwrap_or(top);
+        Some(top - 1..bottom)
+    }
+
+    /// Whether the viewport needs no projection beyond the adopted one.
+    fn projection_covers_viewport(&self) -> bool {
+        match &self.projection_window {
+            None => self.projection_job.is_none(),
+            Some(window) => self
+                .viewport_lines()
+                .is_none_or(|lines| window.start <= lines.start && lines.end <= window.end),
+        }
+    }
+
+    /// While the complete projection is prepared on a worker, lay out a
+    /// window of lines around the viewport, so the first frame and early
+    /// motion do not wait for every line of a large file. Lines outside the
+    /// window count one row each until the complete projection replaces it.
+    fn cover_viewport_projection(&mut self) {
+        if self.projection_job.is_none() || self.projection_covers_viewport() {
+            return;
+        }
+        let Some((wrapped, options)) = self.projection_request_policy else {
+            return;
+        };
+        let Some(lines) = self.viewport_lines() else {
+            return;
+        };
+        let margin = 4 * self.viewport().max(16);
+        let prepared = LiteralProjection::prepare_window(
+            &self.buffer.source,
+            &self.buffer.resource.bytes,
+            self.projection_request_width,
+            wrapped,
+            options,
+            self.buffer.comment_link_syntax,
+            &self.buffer.line_starts,
+            lines.start.saturating_sub(margin)..lines.end + margin,
+        );
+        self.adopt_projection(Arc::new(prepared));
+    }
+
     fn adopt_projection(&mut self, prepared: Arc<LiteralProjection>) {
         let layout = reload::capture_layout(self);
+        self.projection_window = (!prepared.complete()).then(|| prepared.window());
         self.projection_width = prepared.width;
         self.projection_wrapped = prepared.wrapped;
         self.projection_options = prepared.options;
@@ -2801,8 +2857,8 @@ impl SourceView {
         }
         self.search_projection_cache = None;
         self.projection_counts = prepared.counts.clone();
-        self.literal_lines = ProjectionLines::new(prepared.lines.clone());
-        self.literal_columns = ProjectionColumns::new(prepared.columns.clone());
+        self.literal_lines = ProjectionLines::new(prepared.lines.clone(), prepared.first);
+        self.literal_columns = ProjectionColumns::new(prepared.columns.clone(), prepared.first);
         self.comment_links = ProjectionLinks::new(prepared.links.clone());
         self.literal_styled.clear();
         self.literal_styled.resize(self.buffer.total, false);
@@ -2826,7 +2882,7 @@ impl SourceView {
 
     fn prepare_literal_line(&mut self, line: usize) {
         let index = line - 1;
-        if self.literal_lines.is_empty() || self.literal_styled[index] {
+        if self.literal_lines.get(index).is_none() || self.literal_styled[index] {
             return;
         }
         let chunk = index / CHUNK;
@@ -4768,7 +4824,7 @@ impl SourceView {
     }
 
     pub(super) fn first_viewport_ready(&self) -> bool {
-        if self.projection_job.is_some() {
+        if !self.projection_covers_viewport() {
             return false;
         }
         if self.tree_only() && self.frame_layout().companion.is_none() {
@@ -5758,6 +5814,8 @@ impl SourceView {
         layout: super::window::FrameLayout,
         now: Instant,
     ) -> io::Result<()> {
+        // Motion since the last poll may have left a partial projection.
+        self.cover_viewport_projection();
         if !layout.tree {
             self.project_rows(layout.rects.body.width);
             self.reveal_horizontal_point(layout.rects.body.width);
@@ -6914,19 +6972,19 @@ impl buffer::InteractionReadiness for SourceView {
     }
     fn interaction_pending(&self) -> bool {
         self.search_work_pending()
-            || self.projection_job.is_some()
+            || !self.projection_covers_viewport()
             || (self.highlighting && !self.first_viewport_ready())
     }
 }
 
 impl buffer::StyledRows for SourceView {
     fn geometry_pending(&self) -> bool {
-        self.projection_job.is_some() || self.literal_style_job.is_some()
+        !self.projection_covers_viewport() || self.literal_style_job.is_some()
     }
 
     fn visible_rows_styled(&mut self) -> bool {
         self.poll_preparation();
-        if self.projection_job.is_some() {
+        if !self.projection_covers_viewport() {
             return false;
         }
         if !self.highlighting {
@@ -15324,6 +15382,10 @@ mod tests {
         let (mut view, path) = open_ready("wrap-worker", "txt", &source.repeat(400), None);
         view.wait_for_first_viewport(&WorkerPermit::for_test())
             .unwrap();
+        // The first viewport needs only a partial projection; let the
+        // complete one land so it is cached for the resizes below.
+        view.wait_until("complete projection", |view| view.projection_job.is_none());
+        assert!(view.projection_window.is_none());
         use super::buffer::InteractionReadiness;
         assert!(!view.interaction_pending());
         assert!(!view.interaction_task_pending());
@@ -15340,7 +15402,9 @@ mod tests {
         view.full_pending = false;
         view.resize(54, 30);
         assert!(view.projection_job.is_some());
-        assert!(view.interaction_pending());
+        // A window around the viewport is laid out while the rest reflows.
+        assert!(view.projection_window.is_some());
+        assert!(!view.interaction_pending());
         assert!(!view.interaction_task_pending());
         view.resize(80, 30);
         assert!(view.projection_job.is_none());
@@ -15360,6 +15424,36 @@ mod tests {
         assert_eq!(frame.row_text(1).chars().last(), Some('↩'));
         std::fs::remove_file(path).unwrap();
     }
+    #[test]
+    fn a_large_far_open_lays_out_only_the_viewport_until_reflow_lands() {
+        let line = "0123456789 abcdefghij ".repeat(10) + "\n";
+        let (mut view, path) = open_ready("partial-reflow", "txt", &line.repeat(4000), None);
+        view.go_to(3500);
+        view.wait_for_first_viewport(&WorkerPermit::for_test())
+            .unwrap();
+        let top = view
+            .visible
+            .line_at(view.frame_layout().content_top(view.top));
+        if let Some(window) = view.projection_window.clone() {
+            let shown = view.viewport_lines().unwrap();
+            assert!(window.start <= shown.start && shown.end <= window.end);
+            assert!(window.len() < 1000, "the partial window is bounded");
+            assert!(view.literal_lines.get(0).is_none());
+            assert!(view.literal_lines.get(3499).is_some());
+            assert!(!buffer::StyledRows::geometry_pending(&view));
+        }
+        view.wait_until("complete projection", |view| view.projection_job.is_none());
+        assert!(view.projection_window.is_none());
+        assert!(view.literal_lines.get(0).is_some());
+        assert_eq!(
+            view.visible
+                .line_at(view.frame_layout().content_top(view.top)),
+            top,
+            "adopting the complete projection keeps the viewport's lines"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn source_glyph_mapping_keeps_joined_and_combining_columns() {
         let raw = "a👩\u{200d}💻e\u{301}\t表x";
