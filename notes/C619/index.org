@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C619
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request during C613: flag the duplication left after the C600 rebuild for cleanup
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
 :ID: org:01a15032-e705-7161-9516-6593967dd630
 :ADDED: [2026-10-18 Sun 11:07]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-18 Sun 12:28]
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
 :END:
 #+title: C619 — One literal projection entry point
 #+date: 2026-10-18
@@ -62,11 +67,21 @@ comparison shows no regression.
 :ID: org:01a15033-11fa-7101-8f5e-67d684f4195a
 :ADDED: [2026-10-18 Sun 11:08]
 :END:
-* TODO Decide LiteralRowRef
+* DONE Decide LiteralRowRef
 :PROPERTIES:
 :ID: org:01a15033-11fa-7101-8f5e-67d562bf3a48
 :ADDED: [2026-10-18 Sun 11:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 12:36] \\
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:END:
+
+Removed. It had one implementation over owned rows. [[file:../C617/index.org][C617]],
+the only reason to keep it, waits on [[file:../C618/index.org][C618]]'s storage
+decision, and can reintroduce a borrowed view if packed rows return. Painting
+borrows =&LiteralRow= directly.
 * TODO Share search link facts with projection
 :PROPERTIES:
 :ID: org:01a15033-11fa-7101-8f5e-67d43cabd4ac

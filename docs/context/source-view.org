@@ -710,10 +710,9 @@ keep their displayed-row boundaries. Search and exact mark restoration reveal
 their source boundary. Warm unchanged
 wrapped and truncated draws reuse storage, including slice caches.
 
-The literal painter borrows row text and producer data through =LiteralRowRef=
-for both wrapped rows and horizontal slices. Coordinate metadata remains
-unchanged, while text, position runs and canvas spans stay with their owning
-projection. The lending view grants no new source authority and introduces no
+The literal painter borrows =LiteralRow= text and producer data for both wrapped
+rows and horizontal slices. Text, position runs and canvas spans stay with their
+owning projection; painting grants no new source authority and introduces no
 row copy or independent cache.
 
 Complete typed ASCII syntax rows paint directly over accepted literal geometry.

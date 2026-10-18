@@ -484,43 +484,10 @@ pub(super) struct LiteralRow {
     pub plain_canvas: Vec<PlainCanvasSpan>,
 }
 
-/// Immutable row data lent by its owning projection. This carries producer
-/// records, not an accepted-screen witness or independent source authority.
-/// Consumers do not depend on a row's owned String/Vec representation.
-pub(super) struct LiteralRowRef<'a> {
-    pub text: &'a str,
-    pub positions: &'a [crate::render::provenance::Run],
-    pub columns: std::ops::Range<usize>,
-    pub continued: bool,
-    pub indent: usize,
-    pub plain_bytes: std::ops::Range<usize>,
-    pub characters: std::ops::Range<usize>,
-    pub plain_canvas: &'a [PlainCanvasSpan],
-}
-
-impl LiteralRowRef<'_> {
-    fn local_column(&self, column: usize) -> usize {
-        self.indent + column.saturating_sub(self.columns.start)
-    }
-}
-
 impl LiteralRow {
-    pub(super) fn view(&self) -> LiteralRowRef<'_> {
-        LiteralRowRef {
-            text: &self.text,
-            positions: &self.positions,
-            columns: self.columns.clone(),
-            continued: self.continued,
-            indent: self.indent,
-            plain_bytes: self.plain_bytes.clone(),
-            characters: self.characters.clone(),
-            plain_canvas: &self.plain_canvas,
-        }
-    }
-
     /// Map an unwrapped display column into the padded row's canvas space.
     pub(super) fn local_column(&self, column: usize) -> usize {
-        self.view().local_column(column)
+        self.indent + column.saturating_sub(self.columns.start)
     }
 }
 
@@ -971,8 +938,8 @@ impl<'a> LiteralBreaks<'a> {
 }
 
 impl LiteralLine {
-    pub(super) fn row(&self, part: usize) -> Option<LiteralRowRef<'_>> {
-        self.rows.get(part).map(LiteralRow::view)
+    pub(super) fn row(&self, part: usize) -> Option<&LiteralRow> {
+        self.rows.get(part)
     }
 
     /// Plain displayed text shared by wrapped and clipped literal producers.

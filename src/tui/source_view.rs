@@ -5771,9 +5771,7 @@ impl SourceView {
                     .search()
                     .filter(|_| self.external_picker_rows.is_none());
                 let visible_literal = if truncated {
-                    self.horizontal_rows
-                        .get(row)
-                        .map(|cached| cached.row.view())
+                    self.horizontal_rows.get(row).map(|cached| &cached.row)
                 } else {
                     self.literal_lines
                         .get(index)
@@ -5841,7 +5839,7 @@ impl SourceView {
                         canvas,
                         screen_row,
                         literal.indent + usize::from(truncated),
-                        literal.text,
+                        &literal.text,
                         if truncated {
                             text_width.saturating_sub(literal.indent)
                         } else {
