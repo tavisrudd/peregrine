@@ -334,7 +334,7 @@ impl super::search_ui::SearchRows for SourceSearchRows<'_> {
             (links, identity)
         };
         self.view.prepare_literal_line(row);
-        if prove_boundaries && self.view.literal_lines.is_empty() && !identity {
+        if prove_boundaries && self.view.literal_lines.get(row - 1).is_none() && !identity {
             self.view.ensure_search_projection(row);
         }
         let literal = self.view.literal_lines.get(row - 1).or_else(|| {
@@ -831,6 +831,9 @@ struct WorkerSetup {
     /// was made or last restyled.
     syntax_theme: Option<SyntaxTheme>,
 }
+
+/// The most source bytes a partial projection lays out on the UI thread.
+const PARTIAL_PROJECTION_BYTES: usize = 256 * 1024;
 
 /// A queued chunk this far beyond the exact parse frontier first gets
 /// approximate rows, so a deep first view does not wait for the parse of
@@ -2829,7 +2832,27 @@ impl SourceView {
         let Some(lines) = self.viewport_lines() else {
             return;
         };
+        // The window is laid out on the UI thread, so it is bounded in bytes:
+        // very long lines or a wide fold wait for the worker instead.
+        let starts = &self.buffer.line_starts;
+        let byte = |line: usize| {
+            starts
+                .get(line)
+                .copied()
+                .unwrap_or(self.buffer.source.len())
+        };
+        let budget = PARTIAL_PROJECTION_BYTES / 4;
+        if byte(lines.end) - byte(lines.start) > 2 * budget {
+            return;
+        }
         let margin = 4 * self.viewport().max(16);
+        let low = byte(lines.start).saturating_sub(budget);
+        let high = byte(lines.end) + budget;
+        let window = lines
+            .start
+            .saturating_sub(margin)
+            .max(starts.partition_point(|start| *start < low))
+            ..(lines.end + margin).min(starts.partition_point(|start| *start <= high));
         let prepared = LiteralProjection::prepare_window(
             &self.buffer.source,
             &self.buffer.resource.bytes,
@@ -2838,13 +2861,22 @@ impl SourceView {
             options,
             self.buffer.comment_link_syntax,
             &self.buffer.line_starts,
-            lines.start.saturating_sub(margin)..lines.end + margin,
+            window,
         );
         self.adopt_projection(Arc::new(prepared));
     }
 
     fn adopt_projection(&mut self, prepared: Arc<LiteralProjection>) {
         let layout = reload::capture_layout(self);
+        let rows = self.viewport();
+        // Rows above a partial projection's window are estimates, so the
+        // kept top line can push point off screen when either side of the
+        // swap is partial. Other reflows keep their existing anchoring.
+        let estimated = self.projection_window.is_some() || !prepared.complete();
+        let point_offset = self
+            .visible_row()
+            .checked_sub(self.frame_layout().content_top(self.top))
+            .filter(|offset| estimated && *offset < rows);
         self.projection_window = (!prepared.complete()).then(|| prepared.window());
         self.projection_width = prepared.width;
         self.projection_wrapped = prepared.wrapped;
@@ -2876,6 +2908,18 @@ impl SourceView {
         self.sync_point_part();
         let (_, top) = layout.rows(|mark| self.row_for_source_mark(mark), 0, self.visible_row());
         self.top = top.min(self.max_top());
+        if let Some(offset) = point_offset {
+            // Keep a visible point at its screen row.
+            let covered = self.frame_layout().content_top(0);
+            let first = self.top + covered;
+            let row = self.visible_row();
+            if row < first || row >= first + rows {
+                self.top = row
+                    .saturating_sub(offset)
+                    .saturating_sub(covered)
+                    .min(self.max_top());
+            }
+        }
         self.current_line_highlight = layout.highlight.carried_to(self.point_line());
         self.request_visible();
     }
@@ -4984,7 +5028,11 @@ impl SourceView {
             self.projection_job = None;
             match result {
                 Ok(prepared) => self.adopt_projection(prepared),
-                Err(error) => self.error = Some(error),
+                Err(error) => {
+                    // Keep the partial rows, but do not request them again.
+                    self.projection_window = None;
+                    self.error = Some(error);
+                }
             }
             changed = true;
         }
@@ -15425,32 +15473,62 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
     #[test]
-    fn a_large_far_open_lays_out_only_the_viewport_until_reflow_lands() {
+    fn a_partial_projection_keeps_point_visible_until_reflow_lands() {
         let line = "0123456789 abcdefghij ".repeat(10) + "\n";
         let (mut view, path) = open_ready("partial-reflow", "txt", &line.repeat(4000), None);
-        view.go_to(3500);
-        view.wait_for_first_viewport(&WorkerPermit::for_test())
-            .unwrap();
-        let top = view
-            .visible
-            .line_at(view.frame_layout().content_top(view.top));
-        if let Some(window) = view.projection_window.clone() {
-            let shown = view.viewport_lines().unwrap();
-            assert!(window.start <= shown.start && shown.end <= window.end);
+        view.wait_until("complete projection", |view| view.projection_job.is_none());
+        let point_visible = |view: &SourceView| {
+            let first = view.frame_layout().content_top(view.top);
+            (first..first + view.viewport()).contains(&view.visible_row())
+        };
+        // A new width starts a complete reflow; hold it so the partial
+        // projection stays in place for every check below.
+        view.resize(54, 30);
+        let (release, held) = mpsc::channel::<()>();
+        let source = Arc::clone(&view.buffer.source);
+        let raw = view.buffer.resource.bytes.clone();
+        let options = view.buffer.line_wrap.options();
+        view.projection_job = Some(WorkerJob::spawn_waking("held reflow", move |_| {
+            held.recv().ok();
+            LiteralProjection::prepare(&source, &raw, 54, true, options, None, None).map(Arc::new)
+        }));
+        for target in [3500, 4000] {
+            view.go_to(target);
+            let mut frame = Canvas::new(54, 30);
+            view.draw(&mut frame).unwrap();
+            let window = view
+                .projection_window
+                .clone()
+                .expect("a partial projection");
+            assert!(window.contains(&(target - 1)));
             assert!(window.len() < 1000, "the partial window is bounded");
             assert!(view.literal_lines.get(0).is_none());
-            assert!(view.literal_lines.get(3499).is_some());
+            assert!(point_visible(&view), "line {target} is off screen");
             assert!(!buffer::StyledRows::geometry_pending(&view));
         }
+        release.send(()).unwrap();
         view.wait_until("complete projection", |view| view.projection_job.is_none());
         assert!(view.projection_window.is_none());
         assert!(view.literal_lines.get(0).is_some());
-        assert_eq!(
-            view.visible
-                .line_at(view.frame_layout().content_top(view.top)),
-            top,
-            "adopting the complete projection keeps the viewport's lines"
+        assert!(
+            point_visible(&view),
+            "the complete projection moved point off screen"
         );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_partial_projection_is_bounded_in_bytes() {
+        // Two lines of 200 KiB: the viewport alone exceeds the UI-thread
+        // budget, so the view waits for the complete reflow instead.
+        let line = "word ".repeat(40 * 1024) + "\n";
+        let (mut view, path) = open_ready("partial-budget", "txt", &line.repeat(2), None);
+        view.wait_until("complete projection", |view| view.projection_job.is_none());
+        view.resize(54, 30);
+        assert!(view.projection_job.is_some());
+        assert!(view.projection_window.is_none());
+        assert!(buffer::StyledRows::geometry_pending(&view));
+        view.wait_until("complete projection", |view| view.projection_job.is_none());
         std::fs::remove_file(path).unwrap();
     }
 

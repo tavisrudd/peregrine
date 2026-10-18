@@ -174,12 +174,21 @@ a new width also shows the partial layout at once instead of holding the frame.
 Medians of 5 interleaved cold launches. The 61k open no longer grows with
 file length.
 
+The review of this step found that a jump such as end of buffer during the
+partial layout could leave point below the viewport, and that the window was
+bounded only in lines, so a file of a few huge lines was laid out on the UI
+thread. Both are fixed: a swap involving a partial layout keeps a visible point
+at its screen row, and the window is bounded to 256 KiB of source, falling
+back to waiting for the worker when the viewport alone is larger.
+
 Known limits:
 - Until the complete layout lands, row positions above the window are
   estimates, so a row-based position such as a scroll bar can jump once.
-  The viewport's lines do not move.
 - Lines longer than 64 KiB still wait for the complete layout before their
   styling is prepared.
+- Each re-window does work proportional to the file, and search results wait
+  for the complete layout; both are recorded as debt in the source-view
+  context doc.
 * TODO Outline off the first-frame path
 :PROPERTIES:
 :ID: org:01a15013-e86f-70a9-959e-67b95437c146

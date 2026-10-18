@@ -214,7 +214,15 @@ document facade. Resize continues to retain source caches and native owners.
   holds and interaction completion need only that window to cover the
   viewport, and drawing re-windows synchronously when motion leaves it. The
   complete projection replaces it through the same adoption path, which keeps
-  the viewport's source lines; partial projections are never cached.
+  the viewport's source lines; partial projections are never cached. The
+  window is laid out on the UI thread, so it is bounded to 256 KiB of source:
+  when the viewport's own lines exceed half of that (very long lines, or a
+  fold spanning many hidden lines), the view waits for the worker as before.
+  Because rows above the window are estimates, a swap involving a partial
+  projection keeps a visible point at its screen row rather than keeping the
+  top line. Recorded debt: each re-window still does work proportional to the
+  file (row counts, styling flags and the visible-line map are rebuilt, and an
+  active search reruns), and search results wait for the complete projection.
   Plain-only search preparation and wrapped projection share =PlainBuilder= for
   tabs, control characters and Unicode glyph widths. Preparing boundary geometry
   does not change the searchable text or its occurrence offsets.
