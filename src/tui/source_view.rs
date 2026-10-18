@@ -2800,23 +2800,13 @@ impl SourceView {
                         .get(&line)
                         .map_or(&[][..], |links| links.hidden.as_slice()),
                 };
-                if self.projection_wrapped {
-                    buffer::LiteralLine::project_source_with_options_checked(
-                        &text,
-                        self.projection_width,
-                        source,
-                        self.projection_options,
-                        || Ok(()),
-                    )
-                    .expect("unchecked styling projection")
-                } else {
-                    buffer::LiteralLine::project_source_for_slicing_checked(
-                        &text,
-                        source,
-                        || Ok(()),
-                    )
-                    .expect("unchecked slicing projection")
-                }
+                buffer::LiteralProjector::new(
+                    self.projection_width,
+                    self.projection_options,
+                    self.projection_wrapped,
+                )
+                .project_source_checked(&text, source, || Ok(()))
+                .expect("unchecked styling projection")
             }
             _ => buffer::LiteralLine::project(&text, self.projection_width),
         };

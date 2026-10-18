@@ -119,19 +119,8 @@ impl SourceView {
                     .as_ref()
                     .map_or(&[][..], |links| links.hidden.as_slice()),
             };
-            let prepared = if wrapped {
-                buffer::LiteralLine::project_source_with_options_checked(
-                    &styled,
-                    width,
-                    source,
-                    options,
-                    || permit.check(),
-                )?
-            } else {
-                buffer::LiteralLine::project_source_for_slicing_checked(&styled, source, || {
-                    permit.check()
-                })?
-            };
+            let prepared = buffer::LiteralProjector::new(width, options, wrapped)
+                .project_source_checked(&styled, source, || permit.check())?;
             Ok(StyledLine {
                 line,
                 width,
