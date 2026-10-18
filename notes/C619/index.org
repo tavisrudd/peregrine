@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C619
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request during C613: flag the duplication left after the C600 rebuild for cleanup
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-18 Sun 12:28]
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+- Card state STARTED → DONE [2026-10-18 Sun 12:49]
+  Note: a229a092 cfdaaa8c
   Agent: opus-5.5-medium
   Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
 :END:
