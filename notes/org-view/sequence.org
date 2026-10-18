@@ -56,6 +56,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C621/index.org][C621]] — Burst-typed isearch keys attributed to Unknown command.
 - [[file:../C626/index.org][C626]] — Mode update failures name the buffer, provider and operation.
 - [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
+- [[file:../C629/index.org][C629]] — Link handoff reap test reads the PID file before it is written.
 
 ** 3. User requests and decided designs
 :PROPERTIES:

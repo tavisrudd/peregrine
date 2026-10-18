@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C629
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C618 session: make test failed once with ParseIntError Empty at src/tui/external.rs:860; wait_for(&pid_file) only waits for existence
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a1511b-468b-723a-8b4c-514165e17ca3
+:ADDED: [2026-10-18 Sun 15:21]
+:END:
+#+title: C629 — Link handoff reap test reads the PID file before it is written
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1511b-468b-723a-8b4c-5140e35b09a5
+:ADDED: [2026-10-18 Sun 15:21]
+:END:
+
+Link handoff reap test reads the PID file before it is written
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1511b-468b-723a-8b4c-513f9d8fd3a5
+:ADDED: [2026-10-18 Sun 15:21]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Link handoff reap test reads the PID file before it is written
+:PROPERTIES:
+:ID: org:01a1511b-468b-723a-8b4c-513e9b96ec73
+:ADDED: [2026-10-18 Sun 15:21]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

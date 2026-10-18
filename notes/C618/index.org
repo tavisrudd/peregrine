@@ -194,3 +194,32 @@ Known limits:
 :ID: org:01a15013-e86f-70a9-959e-67b95437c146
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
+Finding: for line targets the outline was already off the first-frame path
+after the two steps above; in the 61k open it lands after the first frame. A
+=peek= zoom still needs it, because narrowing needs the symbol's extent, so
+the outline parse (about 13–20 ms for =mode.rs=) is most of the peek time.
+
+Delivered so far, measured with =scripts/deep_open_timing.py= (medians of 9
+interleaved cold launches, control at =6cddf925=):
+
+| Case                                      | Control | After  |
+|-------------------------------------------+---------+--------|
+| Line 15,103 of 15k, 120 columns           | 23 ms   | 21 ms  |
+| Line 60,892 of 61k, 120 columns           | 27 ms   | 22 ms  |
+| Line 15,103 of 15k, 50 columns            | 23 ms   | 22 ms  |
+| Line 7,354 of 15k (mid-file)              | 17 ms   | 16 ms  |
+| TTY peek of =function_lines= in =mode.rs= | 28 ms   | 29 ms  |
+
+- Link candidates are checked per line on demand; opening no longer scans
+  every byte of the file (2–4 ms at 61k lines).
+- An approximate chunk right below the previous one continues from its end
+  state; the second viewport chunk no longer re-parses its context.
+- Building a source view starts loading the syntax assets in the background.
+
+Remaining costs on the first-frame path, from a temporary per-phase trace:
+- Syntect compiles its regexes lazily on first use, adding 4–8 ms to the
+  first chunk highlighted. Oniguruma regexes cannot be serialized, so they
+  cannot be compiled at build time.
+- Text sanitation of the whole file (1.4–2.5 ms at 61k lines) and the
+  partial layout's whole-file row counts (about 1 ms).
+- The peek outline parse; the peek target is not met (29 ms median, noisy).
