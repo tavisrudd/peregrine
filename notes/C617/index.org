@@ -10,7 +10,14 @@
 :ID: org:01a15013-3870-7607-bfbb-bc11868adb2d
 :ADDED: [2026-10-18 Sun 10:33]
 :END:
+:LOGBOOK:
+- Card tag +parked [2026-10-18 Sun 12:56]
+  Note: Waits for C618's storage decision
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+:END:
 #+title: C617 — Packed source rows on the shared projection cache
+#+filetags: :parked:
 #+date: 2026-10-18
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 

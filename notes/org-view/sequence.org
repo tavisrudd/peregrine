@@ -1,7 +1,7 @@
 #+title: org-view forward sequence
 #+date: 2026-09-28
 
-The main agent must read [[file:rules.org][Workflow Rules]] in full every session and
+The main agent reads [[file:rules.org][Workflow Rules]] in full every session and
 after every compaction.
 
 * Forward execution plan
@@ -10,56 +10,17 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-An explicit user-selected next card takes precedence. Otherwise, real bugs
-come first, then small independent fixes in groups, then user requests. The fused-renderer migration chain and other agent-proposed
-architecture are parked (=:parked:= tag) after the backlog survey of 2026-10-05;
-nothing below depends on them. The
-[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies architectural contracts; cards supply live gates.
-
-The user-directed priority is to continue the [[file:../C501/index.org][C501]]
-cleanup and refactoring after the stage-wait fixes. Take the TUI module-boundary
-cards before feature work.
-
-The core stream works on one card at a time. Review and test each coherent change, integrate
-frequently, and use roughly an hour as a checkpoint against rabbit holes.
-Some redesign is expected. Move on when the redesign no longer makes sense,
-would worsen the codebase, or rests on stale prerequisites; record why on the card.
-Mark a card moved past as WAITING for the user's judgment, never DONE.
-For a questionable card, establish whether it came from an agent proposal,
-a specific user request, or a bug report. Include that origin and the concern
-when asking for judgment; do not treat an agent proposal as a user requirement.
-
-Luna may prepare patch branches for small bug fixes later in the sequence.
-Keep at most three cards active, with only one major card involving design.
-Refine cards before implementation. A Sol sub may research later cards: verify
-origin, current behavior and dependencies,
-repair stale scope, and define a concrete implementation route and acceptance
-cases. Keep this preparation on the cards so implementation can start smoothly.
-The Sol refinement sub may also propose related groups of small cards farther
-down the backlog for Luna, checking current defects, dependencies and independent
-scope. The coordinator reviews those proposals and chooses promotion and order;
-proposals do not change card state or override the active-card limit.
-Choose bounded fixes from the first eligible cards below. Historical revision
-retention is an independent alternative; activation follows card gates and the
-active-card limit.
-Review new input, polling and drawing paths for the standing no-allocation rule;
-keep cold preparation and mapping work out of the hot loop.
-Inspect the design rules in [[file-rev:c2b1ad9c:performance.org][performance.org]]
-during review, including ownership, invalidation, cancellation and bounded work.
-After each major card lands on main, the coordinator rebases those branches,
-reviews and tests the combined result, and integrates the ready fixes.
-
-** Streams and coordination
-:PROPERTIES:
-:ID: org:01a0fea0-3d99-7c02-9ebe-6a0ecee85002
-:ADDED: [2026-10-02 Fri 14:58]
-:END:
-
-| Stream                 | Remaining route                                     | Outcome                                                                             |
-|------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
-| Bugs                   | Section 1 below, in order                           | Fix crashes, red checks and visible rendering defects first.                        |
-| Small fixes            | Section 2 groups, each by one Sonnet implementer    | Deliver independent fixes on disjoint paths.                                        |
-| Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
+- A card the user selects goes first. Otherwise take real bugs, then small fixes
+  in groups, then user requests.
+- At most three cards are active, and only one of them is a design card.
+- Each card states its acceptance measure. Check it about every hour; when a
+  step does not move it, say so on the card and stop rather than widen scope.
+- A card left unfinished is WAITING for the user, never DONE.
+- Agent-proposed architecture stays parked (=:parked:=) until the user promotes
+  it. Record a card's origin before asking the user to judge it.
+- Review each change against [[file-rev:d6d43ced:performance.org][performance.org]]
+  before it lands: no allocation in hot loops, and bounded, cancellable
+  background work.
 
 * Forward priority order
 :PROPERTIES:
@@ -67,8 +28,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-Live status is managed by `c`. Clean up this list as work is done.
-
+Live status is in =c=. Remove a card's line when it starts or closes.
 
 ** 1. Real bugs
 :PROPERTIES:
@@ -76,70 +36,49 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-1. [[file:../C618/index.org][C618 — Cold deep source opens proportional to the viewport]]. The C600 goal, after the rebuild.
-2. [[file:../C615/index.org][C615 — Scrolled Org preview accept after resize]].
-3. [[file:../C616/index.org][C616 — Parked-window burst commands drop characters]].
-4. [[file:../C620/index.org][C620 — Height-only resize leaves point off-screen]].
+1. [[file:../C618/index.org][C618]] — Cold deep source opens proportional to the
+   viewport. The design card; start it in a fresh session. [[file:../C617/index.org][C617]]
+   is parked until it settles storage, and [[file:../C102/index.org][C102]] is
+   re-measured after it.
+2. [[file:../C615/index.org][C615]] — Scrolled Org preview accept after resize.
+3. [[file:../C616/index.org][C616]] — Parked-window burst commands drop characters.
+4. [[file:../C620/index.org][C620]] — Height-only resize leaves point off-screen.
 
+Items 2–4 are bounded and may run beside C618.
 
-** 2. Small fixes for Sonnet implementers
+** 2. Small fixes
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f98055193332
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-One implementer per group; each card is its own commit.
+One implementer for the group; each card is its own commit.
 
-Test and benchmark hygiene (one group):
 - [[file:../C614/index.org][C614]] — Frame check handles headerless and wrapped source views.
 - [[file:../C621/index.org][C621]] — Burst-typed isearch keys attributed to Unknown command.
 
-
-Stage waiting (one group):
-
-
-
-** 3. TUI module boundaries
-:PROPERTIES:
-:ID: org:01a12927-7438-77b6-8919-0bd9fa981147
-:ADDED: [2026-10-10 Sat 21:10]
-:END:
-
-Follow-ups of the C501 audit, in dependency order. One card active at a time;
-each removes its import-guard exceptions where applicable.
-
-Continue the [[file:../C530/index.org][current root audit]] with the first eligible card below.
-The order below combines bounded extractions with their existing semantic
-prerequisites. Predecessor gates must pass before dependent work starts;
-parked ownership redesigns retain their current status.
-
-
-
-** 4. User requests and decided designs
-
+** 3. User requests and decided designs
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f97fcce337f3
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C617/index.org][C617]] — Packed source rows on the shared projection cache.
-- [[file:../C622/index.org][C622]] — Interaction statistics table at phone width (layout decision first).
-- [[file:../C172/index.org][C172]] — Cache matchers and search prompts.
+- [[file:../C622/index.org][C622]] — Interaction statistics at phone width (layout decision first).
+- [[file:../C172/index.org][C172]] — Cache isearch matchers by query.
 - [[file:../C546/index.org][C546]] — Shared completion list and layered maps.
-- [[file:../C152/index.org][C152]] — Shared file-picker row drawing.
+- [[file:../C152/index.org][C152]] — One picker row drawing.
 - [[file:../C547/index.org][C547]] — Shared candidate adapters.
-- [[file:../C548/index.org][C548]] — Source narrowing and help.
+- [[file:../C548/index.org][C548]] — Completion source narrowing and help.
 - [[file:../C549/index.org][C549]] — Vertical and reverse completion displays.
-- [[file:../C550/index.org][C550]] — Quick jump and exit.
-- [[file:../C387/index.org][C387]] — Global buffer list (ordering decision before runtime work).
+- [[file:../C550/index.org][C550]] — Completion quick jump and exit.
+- [[file:../C387/index.org][C387]] — Global buffer list (ordering decision first).
 - [[file:../C539/index.org][C539]] — Worker-prepared project roots.
 - [[file:../C551/index.org][C551]] — General and project selection multitools.
 - [[file:../C552/index.org][C552]] — Completion buffer and temporary window lifecycle.
-
-- [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
+- [[file:../C329/index.org][C329]] — Retained file versions and change views.
 - [[file:../C516/index.org][C516]] — Folded point shows on its own heading.
 
-** 5. Remaining fixes
+** 4. Remaining fixes
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f97e90fb0184
 :ADDED: [2026-10-05 Mon 19:36]
@@ -148,9 +87,8 @@ parked ownership redesigns retain their current status.
 - [[file:../C54/index.org][C54]] — Org list reflow gaps.
 - [[file:../C82/index.org][C82]] — Visible-first Babel highlighting.
 - [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
-- [[file:../C102/index.org][C102]] — Startup over budget on large files; re-measure first.
-- [[file:../C34/index.org][C34]] — Benchmark instructions fix; profiling candidates from C209.
-- [[file:../C59/index.org][C59]] — Typed style runs for document code blocks, for C197.
+- [[file:../C34/index.org][C34]] — Large print benchmark and residual cost.
+- [[file:../C59/index.org][C59]] — Typed style runs for document code blocks.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
 - [[file:../C364/index.org][C364]] — Second complete code review, after the bug wave.
 
