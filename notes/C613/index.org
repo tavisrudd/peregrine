@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C613
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: C600 review found no cold-open progress; rebuild main from the C600 start and keep only useful work
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-18 Sun 10:26]
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+- Card state STARTED → DONE [2026-10-18 Sun 12:27]
+  Note: main rebuilt from 4a8b2f56 as 922b8f6e; old main kept as c600-rabbits
   Agent: opus-5.5-medium
   Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
 :END:
@@ -61,13 +65,16 @@ Gate:
   work either extracted or recorded on a card.
 - The user has accepted the branch.
 
-* STARTED Rebuild branch from pre-C600 base
+* DONE Rebuild branch from pre-C600 base
 :PROPERTIES:
 :ID: org:01a1500c-d9a2-76c8-8093-ad025677ad08
 :ADDED: [2026-10-18 Sun 10:26]
 :END:
 :LOGBOOK:
 - State "STARTED"       from "TODO" [2026-10-18 Sun 10:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
+- State "DONE"       from "STARTED" [2026-10-18 Sun 12:27] \\
   Agent: opus-5.5-medium
   Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
 :END:

@@ -76,11 +76,10 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-1. [[file:../C613/index.org][C613 — Rebuild main from pre-C600 base]]. User-selected; in progress on =main-next=.
-2. [[file:../C618/index.org][C618 — Cold deep source opens proportional to the viewport]]. The C600 goal, after the rebuild.
-3. [[file:../C615/index.org][C615 — Scrolled Org preview accept after resize]].
-4. [[file:../C616/index.org][C616 — Parked-window burst commands drop characters]].
-5. [[file:../C620/index.org][C620 — Height-only resize leaves point off-screen]].
+1. [[file:../C618/index.org][C618 — Cold deep source opens proportional to the viewport]]. The C600 goal, after the rebuild.
+2. [[file:../C615/index.org][C615 — Scrolled Org preview accept after resize]].
+3. [[file:../C616/index.org][C616 — Parked-window burst commands drop characters]].
+4. [[file:../C620/index.org][C620 — Height-only resize leaves point off-screen]].
 
 
 ** 2. Small fixes for Sonnet implementers
