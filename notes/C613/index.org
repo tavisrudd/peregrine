@@ -139,15 +139,41 @@ Left behind:
 - The prepared-assets policy text for =performance.org=. It is a user decision.
 - The editor-cancellation test race. C599 already records it.
 
-* TODO Verify rebuilt branch
+* DONE Verify rebuilt branch
 :PROPERTIES:
 :ID: org:01a1500c-d9a2-76c8-8093-ad000dbe80ce
 :ADDED: [2026-10-18 Sun 10:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 10:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: 78cbe724-c78f-41db-ab93-e69f0869202c
 :END:
 
 Compare cold deep-open timing for =main-next= against =4a8b2f56= and
 =c600-rabbits=. Check reload and source views in a real terminal at desktop
 and phone widths.
+
+Cold-start timing, as medians of 5 interleaved rounds; run-to-run spread was
+about ±150 ms:
+
+| Case                       | 4a8b2f56 | c600-rabbits | main-next |
+|----------------------------+----------+--------------+-----------|
+| Open at 15,103, 120 cols   | 719 ms   | 362 ms       | 614 ms    |
+| Open at 15,103, 50 cols    | 656 ms   | 616 ms       | 529 ms    |
+| Open at 60,892 of 61k      | 2118 ms  | 2140 ms      | 1669 ms   |
+| Peek near the tail         | 798 ms   | 776 ms       | 755 ms    |
+| Mid-file, 15k              | 317 ms   | 316 ms       | 322 ms    |
+
+No arm is reliably faster than the others. Peak memory on main-next is 56 MB,
+against 44 MB on c600-rabbits; the gap is the packed rows, tracked on
+[[file:../C617/index.org][C617]].
+
+Checked in a private tmux server at 100 and 54 columns:
+- A deep open renders with syntax colours.
+- An external edit shows the stale notice, and =C-l= reloads the new text with no further key.
+- Wrapped phone rows and continuation markers render correctly.
+- Incremental search lands on its match.
 
 * C600 review
 :PROPERTIES:
