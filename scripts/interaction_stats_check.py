@@ -412,7 +412,7 @@ def check(binary: Path, width: int, root: Path) -> None:
         assert snapshot_version(view) == version, view.text()
         # Recenter is global and never replaces the frozen snapshot.
         advance(view, b"\x0c\x0c\x0c", "global recenter cycle")
-        view.send(b"\x1b<")
+        view.send(b"gs")
         view.wait_for(lambda _text: snapshot_version(view) == version,
                       "recenter preserves frozen snapshot", timeout=10)
         view.send(b"gi")
@@ -484,7 +484,19 @@ def check(binary: Path, width: int, root: Path) -> None:
         assert "First-response distribution" not in view.text()
         assert not files_under(state), files_under(state)
 
-        view.execute("interaction-stats-dump")
+        # The dump can snapshot before its own command reaches the collector.
+        # Older diagnostics may have aged out of the intentionally tiny raw
+        # ring after the searches above. Establish one completed fresh refresh
+        # before asserting exclusion; never rely on the dump retaining itself.
+        view.send(b"gs")
+        view.wait_for(lambda _text: snapshot_version(view) is not None,
+                      "top before diagnostic retention check", timeout=10)
+        version = snapshot_version(view)
+        view.send(b"gi")
+        view.wait_for(lambda _text: (snapshot_version(view) or 0) > version,
+                      "fresh diagnostic before bounded trace dump", timeout=10)
+        drain(view)
+        view.send(b"d")
         first, report = wait_dump(view, state, set())
         validate_report(report, view.process.pid)
         original = first.read_bytes()
