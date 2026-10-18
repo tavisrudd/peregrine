@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C618
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User goal from C600, restated after the C613 review: fast cold open, jump, zoom and peek into the tail of large source files
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
 :ID: org:01a15013-38af-7457-bed0-399eb9354e11
 :ADDED: [2026-10-18 Sun 10:33]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-18 Sun 12:57]
+  Agent: opus-5.5-medium
+  Session-ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
 :END:
 #+title: C618 — Cold deep source opens proportional to the viewport
 #+date: 2026-10-18
@@ -36,6 +41,9 @@ Measured on 2026-10-18 with a pseudo-terminal harness:
 - Mid-file in the 15k file takes about 320 ms.
 - A non-TTY =peek --pretty= of the same 15k excerpt takes about 240 ms.
 - An explicit reload of the 15k file takes about 1.3 s, so reload repeats the same whole-file preparation.
+
+[[file:../C617/index.org][C617]] stays parked until this card settles source storage, and
+[[file:../C102/index.org][C102]] is re-measured after it.
 
 * Scope and gate
 :PROPERTIES:
