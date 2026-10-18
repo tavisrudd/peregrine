@@ -166,18 +166,47 @@ pub fn unsafe_control(bytes: &[u8], index: usize) -> usize {
     0
 }
 
+/// Bytes that can start an unsafe sequence ([`unsafe_control`]): C0
+/// controls other than newline and tab, DEL, and the lead bytes of C1 and
+/// bidi controls. Every other byte is safe without looking further.
+const MAY_START_UNSAFE: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut byte = 0;
+    while byte < 0x20 {
+        table[byte] = byte != b'\n' as usize && byte != b'\t' as usize;
+        byte += 1;
+    }
+    table[0x7F] = true;
+    table[0xC2] = true;
+    table[0xE2] = true;
+    table
+};
+
+/// The index of the first unsafe sequence at or after `from`.
+fn next_unsafe(bytes: &[u8], from: usize) -> Option<(usize, usize)> {
+    let mut index = from;
+    while let Some(offset) = bytes[index..]
+        .iter()
+        .position(|byte| MAY_START_UNSAFE[usize::from(*byte)])
+    {
+        index += offset;
+        let count = unsafe_control(bytes, index);
+        if count != 0 {
+            return Some((index, count));
+        }
+        index += 1;
+    }
+    None
+}
+
 /// Replace unsafe controls in place. Single-byte and C1 controls become `?`;
 /// a bidi control becomes U+FFFD, which has the same UTF-8 length. Byte
 /// offsets therefore never move.
 pub fn sanitize_bytes(bytes: &mut [u8]) -> bool {
     let mut changed = replace_invalid_utf8(bytes);
     let mut index = 0;
-    while index < bytes.len() {
-        let count = unsafe_control(bytes, index);
-        if count == 0 {
-            index += 1;
-            continue;
-        }
+    while let Some((at, count)) = next_unsafe(bytes, index) {
+        index = at;
         if count == 3 {
             bytes[index..index + 3].copy_from_slice("\u{FFFD}".as_bytes());
         } else {
@@ -190,7 +219,7 @@ pub fn sanitize_bytes(bytes: &mut [u8]) -> bool {
 }
 
 pub fn sanitize_text(text: Cow<'_, str>) -> Cow<'_, str> {
-    if !(0..text.len()).any(|index| unsafe_control(text.as_bytes(), index) != 0) {
+    if next_unsafe(text.as_bytes(), 0).is_none() {
         return text;
     }
     let mut bytes = text.into_owned().into_bytes();
@@ -249,6 +278,34 @@ mod tests {
         assert_eq!(strip_ansi("lone\x1b"), "lone");
         assert_eq!(strip_ansi("é\x1bé"), "éé");
     }
+    #[test]
+    fn only_listed_bytes_can_start_an_unsafe_sequence() {
+        for first in 0..=u8::MAX {
+            if MAY_START_UNSAFE[usize::from(first)] {
+                continue;
+            }
+            for second in 0..=u8::MAX {
+                for third in [b'\n', b'a', 0x80, 0xA6, 0xA9, 0xAA, 0xAE] {
+                    assert_eq!(unsafe_control(&[first, second, third], 0), 0);
+                }
+            }
+        }
+        let sample = "safe \u{0085} text\u{202A}\x07 end";
+        let mut found = Vec::new();
+        let mut index = 0;
+        while let Some((at, count)) = next_unsafe(sample.as_bytes(), index) {
+            found.push((at, count));
+            index = at + count;
+        }
+        let expected: Vec<_> = (0..sample.len())
+            .filter_map(|at| {
+                let count = unsafe_control(sample.as_bytes(), at);
+                (count != 0).then_some((at, count))
+            })
+            .collect();
+        assert_eq!(found, expected);
+    }
+
     #[test]
     fn controls_are_neutralized_without_changing_offsets() {
         let source = "one\x1b[31m\nheading\u{009b}2m\tend";
