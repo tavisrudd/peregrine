@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C657
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C615: picker_preview_pointer_check find-project-file rs case at 100 and 54 columns; fails on builds before 2026-10-19 too
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:ID: org:01a154f7-e9f6-75e0-b4cd-fe9b37cc4f40
+:ADDED: [2026-10-19 Mon 09:21]
+:END:
+#+title: C657 — Accepted source preview gains its header a frame late
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a154f7-e9f6-75e0-b4cd-fe9a70edba03
+:ADDED: [2026-10-19 Mon 09:21]
+:END:
+
+Accepting a Rust find-file preview with Enter first draws the opened buffer
+with =ROW_000= on the top row, and the next frame adds the header row above
+it, moving the content down one row. The preview pointer checker
+(=scripts/picker_preview_pointer_check.py=, the =find-project-file= =rs= case)
+fails on this at 100 and 54 columns, on builds from before 2026-10-19 as well.
+The fixture file holds only comments, so its outline is empty and the header
+row stays blank once it appears. Found while working
+[[file:../C615/index.org][C615]]. Related: C618 noted that the breadcrumb can
+arrive after the first frame of a source view.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a154f7-e9f6-75e0-b4cd-fe99f9ad9f4d
+:ADDED: [2026-10-19 Mon 09:21]
+:END:
+
+Gate: the first frame after accepting a source preview already has the row
+layout it keeps (header row present or not), so content does not move when the
+outline lands. The checker's =rs= cases pass at both widths, and a terminal
+check confirms no shift.
+
+* TODO Stable header row on accept
+:PROPERTIES:
+:ID: org:01a154f7-e9f6-75e0-b4cd-fe9813d20d11
+:ADDED: [2026-10-19 Mon 09:21]
+:END:
+
+Find where the accepted source view decides its header row, and make that decision before the first frame.
