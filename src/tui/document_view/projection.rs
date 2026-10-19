@@ -816,9 +816,10 @@ impl App {
     }
 
     /// Fit this window to its recorded geometry from the buffer's retained
-    /// render of the same key, as a fresh render's adoption would: the window
-    /// keeps its point and viewport and re-lands point through the position
-    /// map. The rows being replaced are retained first, so returning to this
+    /// render of the same key, as a worker geometry stage would: point and the
+    /// viewport are captured before and placed on the new rows by the same
+    /// code (`GeometryRows`), so point keeps its screen row and a
+    /// wheel-scrolled viewport its top line. The rows being replaced are retained first, so returning to this
     /// geometry adopts them too. Probes without waiting; false when no ready
     /// render matches.
     pub(in crate::tui) fn adopt_retained_render(&mut self) -> bool {
@@ -829,7 +830,9 @@ impl App {
         let Some(ready) = self.buffer.renders.get(&key) else {
             return false;
         };
+        let rows = super::reload::GeometryRows::capture(self);
         self.reflow_with_projection(self.width, self.height, Some(ready));
+        rows.restore(self);
         self.view_key = Some(key);
         true
     }
@@ -1063,6 +1066,12 @@ mod tests {
             height: 40,
         };
         let mut app = App::new(&source, path, 160, 40);
+        app.buffer.shared_state().set_fill_column(Some(400));
+        app.refresh_buffer_state();
+        crate::tui::motion::CursorWindow::put_character_point(
+            &mut app,
+            source.find("needle 7").unwrap(),
+        );
         let hidden = app.view.clone();
         let mut stage = None;
         assert!(window::companion_command(&mut app, Command::ToggleTree));
@@ -1075,7 +1084,12 @@ mod tests {
         }
         let shown = app.view.clone();
         assert!(!Arc::ptr_eq(&hidden, &shown));
+        // Each width keeps one placement of point and the top line across
+        // repeated toggles, as the worker geometry stage does.
+        let mut placements = std::collections::HashMap::new();
         for (command, retained) in [
+            (Command::HideTree, &hidden),
+            (Command::ToggleTree, &shown),
             (Command::HideTree, &hidden),
             (Command::ToggleTree, &shown),
             (Command::SelectAndHideTree, &hidden),
@@ -1087,18 +1101,140 @@ mod tests {
             assert!(Arc::ptr_eq(&app.view, retained), "{command:?}");
             if command != Command::SelectAndHideTree {
                 assert_eq!(app.source_point(), point.as_ref());
+                let placed = placement(&app);
+                assert_eq!(
+                    *placements
+                        .entry(Arc::ptr_eq(retained, &hidden))
+                        .or_insert(placed),
+                    placed,
+                    "{command:?}"
+                );
             }
             assert!(!fit_active_view(screen, &mut app, None, &mut stage));
         }
     }
 
+    /// Point and the viewport where a geometry fit leaves them: the screen
+    /// row of point, the source line on the top row and point.
+    fn placement(app: &App) -> (usize, Option<usize>, Option<usize>) {
+        (
+            app.cursor - app.top,
+            app.view.source_lines.get(app.top).copied().flatten(),
+            app.source_point().map(|point| point.byte()),
+        )
+    }
+
+    /// A window at 160 columns with point mid-document, the tree shown once
+    /// (rendering the narrower width), optionally wheel-scrolled, then the
+    /// tree hidden through a cache hit or through the worker geometry stage.
+    fn hide_after_show(stage: bool, wheel: bool) -> (usize, Option<usize>, Option<usize>) {
+        use crate::tui::window;
+        use crate::tui::{fit_active_view, ScreenSize};
+        let source = retained_source();
+        let mut app = App::new(&source, Path::new("placement.org"), 160, 40);
+        // Paragraphs fill to the window, so rows above point change with width.
+        app.buffer.shared_state().set_fill_column(Some(400));
+        app.refresh_buffer_state();
+        crate::tui::motion::CursorWindow::put_character_point(
+            &mut app,
+            source.find("needle 7").unwrap(),
+        );
+        let screen = ScreenSize {
+            width: 160,
+            height: 40,
+        };
+        let mut slot = None;
+        window::companion_command(&mut app, Command::ToggleTree);
+        fit_active_view(screen, &mut app, None, &mut slot);
+        while slot.is_some() {
+            crate::tui::preparation::advance_stage(&mut slot, &mut app);
+            std::thread::yield_now();
+        }
+        if wheel {
+            let body = app.frame_layout().rects.body;
+            for _ in 0..3 {
+                app.mouse(MouseEvent {
+                    kind: MouseEventKind::ScrollDown,
+                    column: (body.x + 4) as u16,
+                    row: (body.y + 4) as u16,
+                    modifiers: KeyModifiers::NONE,
+                });
+            }
+        }
+        window::companion_command(&mut app, Command::HideTree);
+        if stage {
+            let mut slot = Some(crate::tui::preparation::spawn_view_update(&app));
+            while slot.is_some() {
+                crate::tui::preparation::advance_stage(&mut slot, &mut app);
+                std::thread::yield_now();
+            }
+        } else {
+            assert!(fit_active_view(screen, &mut app, None, &mut slot));
+            assert!(slot.is_none(), "the hidden-tree width was retained");
+        }
+        assert!(!app.reflow_pending());
+        placement(&app)
+    }
+
     #[test]
-    fn retained_render_probe_hit_allocates_nothing() {
+    fn retained_adoption_places_point_and_viewport_as_the_geometry_stage_does() {
+        for wheel in [true, false] {
+            assert_eq!(
+                hide_after_show(false, wheel),
+                hide_after_show(true, wheel),
+                "wheel scrolled: {wheel}"
+            );
+        }
+    }
+
+    #[test]
+    fn worker_renders_use_the_buffer_fill_column_and_retained_hits_agree() {
+        use crate::tui::window;
+        use crate::tui::{fit_active_view, ScreenSize};
+        let path = Path::new("fill.org");
+        let source = retained_source();
+        let mut app = App::new(&source, path, 160, 40);
+        app.buffer.shared_state().set_fill_column(Some(50));
+        app.refresh_buffer_state();
+        let widest = |app: &App| {
+            app.view
+                .plain_rows()
+                .filter(|row| row.contains("paragraph") || row.contains("wrap"))
+                .map(|row| unicode_width::UnicodeWidthStr::width(row.trim_start()))
+                .max()
+                .unwrap()
+        };
+        assert!(widest(&app) <= 50, "{}", widest(&app));
+        let screen = ScreenSize {
+            width: 160,
+            height: 40,
+        };
+        let mut slot = None;
+        for (command, staged) in [
+            (Command::ToggleTree, true),
+            (Command::HideTree, false),
+            (Command::ToggleTree, false),
+        ] {
+            window::companion_command(&mut app, command);
+            assert!(fit_active_view(screen, &mut app, None, &mut slot));
+            assert_eq!(slot.is_some(), staged, "{command:?}");
+            while slot.is_some() {
+                crate::tui::preparation::advance_stage(&mut slot, &mut app);
+                std::thread::yield_now();
+            }
+            assert!(widest(&app) <= 50, "{command:?}: {}", widest(&app));
+            assert_eq!(app.paragraph_layout.fill_column(), 50);
+        }
+    }
+
+    #[test]
+    fn retained_render_key_and_probe_hit_allocate_nothing() {
         let (mut app, _, _) = two_widths(&retained_source(), Path::new("probe.org"));
         app.record_resize(100, 30);
-        let key = app.render_key(window::render_width(app.frame_layout().rects.body.width));
+        let width = window::render_width(app.frame_layout().rects.body.width);
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..256 {
+                let key = app.render_key(width);
                 assert!(app.buffer.renders.get(&key).is_some());
             }
         });

@@ -370,7 +370,11 @@ impl State {
             || app.companion_preview != layout.companion.shown
             || app.rendered_width != app.frame_layout().rects.body.width
             || app.rendered_height != app.height
-            || app.theme_generation != faces::generation();
+            || app.theme_generation != faces::generation()
+            || app.paragraph_layout.fill_column()
+                != self.fill_column.unwrap_or_else(|| {
+                    crate::render::ParagraphLayout::default_fill_column(app.buffer.major_mode())
+                });
         app.folded = folded;
         self.apply_drawer_policy(app, permit)?;
         self.restore_projection(
@@ -435,26 +439,12 @@ impl State {
         if mapping.reveal_point() && app.row_for_mark(&mark).is_none() {
             buffer::LandOnMark::restore_on_mark(app, &saved);
         }
-        let leading = leading_unmapped_rows(&app.view.source_lines);
-        let (cursor, top) = layout.rows(|mark| app.row_for_mark(&mark), leading, app.cursor);
-        app.cursor = cursor;
-        app.retain_exact_mark(&mark);
-        app.top = if self.geometry_window {
-            // Geometry retains the existing EOF padding and reveal policy.
-            top
-        } else {
-            let rows = app.window_rows();
-            top.clamp(rows.start, rows.max_top(motion::EndRule::Flush))
-        };
-        if self.geometry_window {
-            if self.geometry_wheel {
-                app.top = app
-                    .top
-                    .min(app.view.row_count().saturating_sub(app.viewport_height()));
-            } else {
-                app.keep_point_visible();
-            }
-        }
+        place_rows(
+            app,
+            &layout,
+            &mark,
+            self.geometry_window.then_some(self.geometry_wheel),
+        );
         app.tree_cache = (layout.companion.shown || layout.companion.selection.is_some())
             .then(|| app.build_tree());
         app.pointer_tree = None;
@@ -854,6 +844,64 @@ pub(in crate::tui) fn rebase_saved_mark(
     }
     Ok(mark)
 }
+/// Put point and the viewport on the rows a layout captured. `geometry` is
+/// `Some(wheel_scrolled)` when only the window's geometry changed: the viewport
+/// keeps its EOF padding and reveal policy, and a wheel-scrolled viewport stays
+/// where the wheel left it.
+fn place_rows(
+    app: &mut App,
+    layout: &super::super::state_transfer::Layout<Mark>,
+    mark: &Mark,
+    geometry: Option<bool>,
+) {
+    let leading = leading_unmapped_rows(&app.view.source_lines);
+    let (cursor, top) = layout.rows(|mark| app.row_for_mark(&mark), leading, app.cursor);
+    app.cursor = cursor;
+    app.retain_exact_mark(mark);
+    app.top = if geometry.is_some() {
+        top
+    } else {
+        let rows = app.window_rows();
+        top.clamp(rows.start, rows.max_top(motion::EndRule::Flush))
+    };
+    match geometry {
+        Some(true) => {
+            app.top = app
+                .top
+                .min(app.view.row_count().saturating_sub(app.viewport_height()));
+        }
+        Some(false) => app.keep_point_visible(),
+        None => {}
+    }
+}
+
+/// A window's point and viewport captured before a geometry fit replaces its
+/// rows with another projection of the same section, and placed again on the
+/// new rows by the same code as a worker geometry stage.
+pub(in crate::tui) struct GeometryRows {
+    layout: super::super::state_transfer::Layout<Mark>,
+    wheel: bool,
+}
+impl GeometryRows {
+    pub(in crate::tui) fn capture(app: &App) -> Self {
+        Self {
+            layout: capture_geometry_layout(app, app.narrowed_to),
+            wheel: app
+                .viewport_preview
+                .as_ref()
+                .is_some_and(|preview| preview.wheel_scrolled),
+        }
+    }
+    pub(in crate::tui) fn restore(&self, app: &mut App) {
+        place_rows(
+            app,
+            &self.layout,
+            &point_mark(&self.layout),
+            Some(self.wheel),
+        );
+    }
+}
+
 fn point_mark(layout: &super::super::state_transfer::Layout<Mark>) -> Mark {
     match layout.point.clone() {
         super::super::state_transfer::Point::Source(mark) => mark,

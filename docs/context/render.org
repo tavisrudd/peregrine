@@ -446,9 +446,13 @@ inputs count toward the query byte budget.
   =RetainedCache= of =src/tui/preparation/retained.rs=; peer windows of the same
   preparation share it, a replacement preparation never does. Only a geometry
   fit uses it: =adopt_retained_render= retains the outgoing rows, probes for the
-  new key without waiting, and adopts a hit through the projection installer, so
-  point and viewport re-land through the position map as after a fresh render.
-  The =ov-view-update= producer adopts or retains the same way. Ordinary
+  new key without waiting, and adopts a hit through the projection installer.
+  Point and the viewport are captured before and placed on the new rows by
+  =GeometryRows= in =reload.rs=, the same placement a worker geometry stage
+  uses, so point keeps its screen row and a wheel-scrolled viewport its top line.
+  The =ov-view-update= producer adopts or retains the same way, rendering with
+  the buffer's fill column and title so its rows match their key; a geometry
+  stage also renders again when the fill column differs. Ordinary
   relayouts (folds, drawers, restyle) never read the cache, so their warm render
   still allocates nothing. One README render holds about 6 MB and the window
   plan about 2.7 MB at desktop width; the cache adds at most one such render per

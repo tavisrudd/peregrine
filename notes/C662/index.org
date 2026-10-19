@@ -131,6 +131,16 @@ buffers). Delivered as follows.
   windows hold an =Arc= to the immutable rows. A window that alone holds its
   rows renders into them in place (=Retired= gained =DerefMut= for that);
   shared rows are never mutated.
+- A cache hit places point and the viewport with the same code as the worker
+  geometry stage (=GeometryRows=, factored out of the stage's row restoration),
+  so point keeps its screen row and a wheel-scrolled viewport keeps its top
+  line. A test compares the hit with the stage for both cases.
+- The =ov-view-update= worker used to render with the mode's default fill
+  column and the section's title, so a buffer with its own fill column showed
+  default-filled rows after a tree toggle (also on the control). It now renders
+  with the buffer's fill column and title, and a geometry stage renders again
+  when only the fill column differs. A test sets fill column 50 and checks
+  rows across a staged show and retained hide and show.
 - Outside the card's allowed paths: =src/tui/entry_view.rs= (the =DerefMut=),
   =src/tui/mark_picker.rs= (dropped a redundant rebind of shared rows),
   =src/tui/source_view.rs= (two call sites of the generic cache) and two

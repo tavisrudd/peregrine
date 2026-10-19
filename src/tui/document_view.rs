@@ -29,6 +29,13 @@ pub(in crate::tui) type RenderCache = super::preparation::retained::RetainedCach
     RenderKey,
     super::entry_view::Retired<RenderOutput>,
 >;
+/// What another window of a buffer renders with besides the document: the
+/// buffer's retained renders and its render settings.
+pub(in crate::tui) struct RetainedFit {
+    pub(in crate::tui) renders: Arc<super::entry_view::Retired<RenderCache>>,
+    pub(in crate::tui) fill_column: Option<usize>,
+    pub(in crate::tui) title: Option<String>,
+}
 /// Renders retained per interpretation: current and previous.
 const RETAINED_RENDERS: usize = 2;
 
@@ -336,20 +343,32 @@ impl App {
     }
 
     /// [`Self::with_literals`] fitting another window of a buffer to new
-    /// geometry: it adopts that buffer's retained render of the same key, or
-    /// renders and retains one.
+    /// geometry: it renders with that buffer's fill column and title, and
+    /// adopts the buffer's retained render of the same key, or renders and
+    /// retains one.
     pub(super) fn with_retained_literals(
         document: OutlineDocument,
         runtime: crate::mode::runtime::Runtime,
         path: &Path,
         (width, height): (usize, usize),
-        show_drawers: bool,
-        folded: Folds,
-        renders: Arc<super::entry_view::Retired<RenderCache>>,
+        (show_drawers, folded): (bool, Folds),
+        buffer: RetainedFit,
     ) -> Self {
-        let mut app =
-            Self::literal_shell(document, runtime, path, width, height, show_drawers, folded);
-        app.buffer.renders = renders;
+        let mut app = Self::literal_shell(
+            document,
+            runtime,
+            path,
+            width,
+            height,
+            show_drawers,
+            folded.clone(),
+        );
+        app.buffer.shared =
+            shared::SharedDocumentState::with_fill_column(folded, show_drawers, buffer.fill_column);
+        // Synchronize from that state before rendering, as an attached view does.
+        app.fold_generation = u64::MAX;
+        app.buffer.set_title(buffer.title);
+        app.buffer.renders = buffer.renders;
         if !app.adopt_retained_render() {
             app.reflow(width, height);
             app.retain_render();

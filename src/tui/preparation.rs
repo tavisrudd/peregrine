@@ -26,8 +26,13 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
     let total_source_lines = app.total_source_lines;
     let title = app.buffer.title().map(str::to_owned);
     let path_label = app.buffer.path_label().to_owned();
-    // The worker renders into, and reuses, the buffer's retained renders.
-    let renders = app.buffer.renders.clone();
+    // The worker renders with the buffer's fill column and title, into and
+    // from the buffer's retained renders.
+    let fit = document_view::RetainedFit {
+        renders: app.buffer.renders.clone(),
+        fill_column: app.buffer.shared_state().fill_column(),
+        title,
+    };
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
         let mut prepared = App::with_retained_literals(
@@ -35,9 +40,8 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
             runtime,
             &path,
             (render_width, height),
-            show_drawers,
-            folded,
-            renders,
+            (show_drawers, folded),
+            fit,
         );
         prepared.width = width;
         prepared.companion_preview = companion_preview || tree_shown;
@@ -45,7 +49,6 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
         debug_assert_eq!(prepared.source_byte_base, source_byte_base);
         prepared.source_line_base = source_line_base;
         prepared.total_source_lines = total_source_lines;
-        prepared.buffer.set_title(title);
         prepared.buffer.set_path_label(path_label);
         crate::worker::publish_result(&tx, prepared, crate::wake::result_ready);
     });
