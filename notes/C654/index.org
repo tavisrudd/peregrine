@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C654
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19: replace cycle-frame-rate with a menu of the choices; option 1 (extract a generic choice list from the theme picker)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:ID: org:01a154aa-d39a-752a-8bf2-92c2faca459a
+:ADDED: [2026-10-19 Mon 07:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 07:57]
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:END:
+#+title: C654 — Frame-rate menu on a shared choice list
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a154aa-d39a-752a-8bf2-92c1e8b707c8
+:ADDED: [2026-10-19 Mon 07:57]
+:END:
+
+=core/cycle-frame-rate= steps through 30, 60, 120 and unrestricted one call at a
+time. The user wants a menu of the choices instead (2026-10-19), and chose to
+build it on a generic choice list extracted from the theme picker rather than a
+second picker or one command per rate.
+
+The theme picker ([[file-rev:e7e56eab:src/tui/theme_picker.rs][theme_picker.rs]]) holds query
+editing, Orderless matching, selection, row drawing and Enter/Esc handling,
+all written for themes. [[file:../C546/index.org][C546]] plans the full shared
+completion list for =M-x= and the theme commands; this card extracts the part
+both menus here need, so C546 later extends it to =M-x= instead of starting
+over.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a154aa-d39a-752a-8bf2-92c05c358d62
+:ADDED: [2026-10-19 Mon 07:57]
+:END:
+
+Gate:
+- =M-x set-frame-rate= (=core/set-frame-rate=) opens a minibuffer menu of
+  =none=, =auto=, =30=, =60= and =120=, each with a short note, the current
+  policy selected and marked. Enter applies the choice to the frame, as the
+  cycle command did, and echoes it; Esc and =C-g= leave the rate unchanged.
+- =core/cycle-frame-rate= is removed, with no alias.
+- The query, matching, selection, viewport, row painting and accept/cancel
+  handling live in one generic choice list. The theme picker and the frame-rate
+  menu are its two clients; each supplies only its entries, notes and what
+  accepting (and, for themes, moving) does. No copy of the theme picker.
+- Theme picker behaviour is unchanged: initial selection, live preview on
+  move, and restoring the original stack on cancel.
+- README, =*help*=, the drawing-and-input context doc and the scripts that call
+  the cycle command are updated. A grooming note on C546 says what now exists.
+- Checked in a terminal at 100 and 54 columns, both menus.
+
+Allowed paths: =src/tui/theme_picker.rs=, a new shared choice-list module
+under =src/tui/=, =src/tui/frame_rate.rs=, =src/tui/overlay.rs=,
+=src/tui/keymap.rs=, =src/tui/help.rs=, =src/tui/search_ui.rs=, =src/tui.rs= for
+dispatch only, the overlay match sites that list =ThemePicker= (presenter,
+readiness, input orchestration), affected tests, scripts that call
+=core/cycle-frame-rate=, =README.md=, routed context docs, and the
+=decision-unrestricted-default= entry in the window plan.
+
+* TODO Shared choice list and frame-rate menu
+:PROPERTIES:
+:ID: org:01a154aa-d39a-752a-8bf2-92bfbdbd8f57
+:ADDED: [2026-10-19 Mon 07:57]
+:END:
+
+Extract the generic choice list from the theme picker, move the theme picker
+onto it, add =core/set-frame-rate= as its second client, and remove the cycle
+command.

@@ -1,0 +1,85 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C655
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19: peek feels 2x slow; profile shows a whole-file tree-sitter parse for one symbol
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:ID: org:01a154aa-d3d8-7149-9fc0-38049ef58d09
+:ADDED: [2026-10-19 Mon 07:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 07:57]
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:END:
+#+title: C655 — Peek and heading targets from a bounded parse
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a154aa-d3d8-7149-9fc0-38032bb6bea7
+:ADDED: [2026-10-19 Mon 07:57]
+:END:
+
+=ov peek function_lines src/mode.rs= takes about 22 ms with or without a
+terminal; =ov --print= of the same file takes 2.6 ms. A profile (2026-10-19)
+puts about 65% of the time in one tree-sitter parse of the whole 108 KB file,
+and about 10% in walking that tree to list every symbol, all to find the
+extent and enclosing path of one function. The parse itself runs at about
+7 MB/s, so the cost is parsing the whole file, not parser speed. Peek cost
+therefore grows with file size rather than with the symbol shown.
+
+The same whole-file outline resolves startup heading jumps
+(=--jump heading:NAME=) and =--zoom=. [[file:../C649/index.org][C649]] plans to
+share one whole parse between those paths and colouring; this card avoids the
+whole parse on the startup path altogether. The whole outline is still built,
+in the background, for the header breadcrumb and outline commands.
+
+Approach: a symbol whose name matches the target must contain that name in the
+source text, so a byte search for the name finds a superset of the candidate
+locations. For each occurrence, parse only the enclosing top-level item (from
+the nearest preceding top-level item start to its end) and collect that
+region's symbols with their lines offset, as the piecewise outline parse
+already does ([[file-rev:e7e56eab:src/source_outline.rs][symbols_by_piece in source_outline.rs]]). Resolve the target
+over those symbols with the existing rules. Fall back to the whole parse when
+a region cannot be bounded, has parse errors, or the candidate set may differ
+from what the whole outline would give.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a154aa-d3d7-7513-818f-ea6503980a4b
+:ADDED: [2026-10-19 Mon 07:57]
+:END:
+
+Gate:
+- Peek, startup heading jumps and =--zoom= resolve the same symbol, extent and
+  enclosing path as the whole-file outline. A test checks this for every
+  symbol name in a set of repository source files, including nested items
+  (=impl= methods, =mod tests= functions), duplicate names and names that also
+  appear in comments and strings.
+- Non-terminal =ov peek function_lines src/mode.rs= drops from about 22 ms to
+  under 8 ms (hyperfine, control and candidate interleaved), and the
+  =peek-mode= case of =scripts/deep_open_timing.py= drops accordingly.
+- No file-type branches outside the mode loader: where a top-level item starts
+  is a question the mode's outline capability answers, as with its other
+  outline questions.
+- The background whole outline still lands for the header breadcrumb.
+
+Allowed paths: =src/source_outline.rs= and its modules, =src/mode.rs= and mode
+capability traits, the peek/jump/zoom resolution in =src/cli.rs=,
+=src/tui/bootstrap.rs=, =src/tui/async_open.rs=, =src/tui/source_view.rs= only
+where it waits for the outline before narrowing, =src/headless.rs=, affected
+tests, and the source-view context doc.
+
+* TODO Bounded target resolution
+:PROPERTIES:
+:ID: org:01a154aa-d3d7-7513-818f-ea642b4c5ccd
+:ADDED: [2026-10-19 Mon 07:57]
+:END:
+
+Implement the bounded resolution with the whole-parse fallback, add the
+equivalence test, and measure peek before and after.
