@@ -1002,6 +1002,7 @@ pub(super) struct Preview {
 
 impl Preview {
     pub(super) fn new(options: PreviewOptions, origin_key: BufferKey) -> Self {
+        super::source_view::prefetch_syntax_theme();
         Self {
             source_layout: super::line_wrap::Defaults::default(),
             frame_interval: super::frame_rate::FrameRate::Fps60.interval(),

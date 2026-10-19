@@ -86,3 +86,95 @@ Find why the preview prepares (and re-prepares) a full-file projection and
 parse, compare with the Org/Markdown preview path the user calls much faster,
 and make source previews viewport-bounded through the shared source view
 preparation, not a directory-only path.
+
+Current state: the avoidable full-file work is gone and source previews are
+about a quarter faster, but the gate is not met. Moving through =src/= with
+Down now costs p50 2.2–2.8 ms and p95 3.2–4.5 ms per step (control p50
+2.9–3.5 ms, p95 5.0–5.8 ms); the remaining cost is dominated by the
+tree-sitter parse of the first visible chunk, which needs the larger syntax
+design below.
+
+User evidence on the deployed build (=ov src/=, moving through all files and
+opening =producer.rs=): =core/menu-next= ×54 p50 3.5 ms, p75 4.3 ms, p95
+6.4 ms, max 9.5 ms; =core/menu-previous= ×10 p50 1.9 ms, p95 4.1 ms;
+=core/menu-accept= 2.2 ms; startup 4.4 ms. Accepting is cheap because it
+adopts the source view the preview already built; the preview step is the
+whole open.
+
+What a directory-mode source preview built before this change, in order:
+
+1. The shared preview worker (=load_preview=, the same loader as =x f=)
+   reads the file and builds a complete =SourceView=: a new highlight
+   worker thread, the mode runtime, per-line search and style tables, and
+   the projection of every line at the pane width. Below 64 KiB that
+   projection ran on the preview worker, on the key path (up to 3.6 ms for
+   =org_scan.rs=); above 64 KiB a viewport window was laid out there and the
+   complete projection ran on a =Source reflow= worker (4.8 ms for =cli.rs=,
+   26–30 ms for =render.rs=) whose result the preview never needed. There
+   was no second projection at another width: the "twice" in the profile
+   was the window plus the complete reflow of large files.
+2. Only then does the view send its visible syntax demand; the highlight
+   worker loads the syntax theme (1.4 ms on the first preview, cold) and
+   parses a tree-sitter window around chunk 0 (128 lines, extended to close
+   the item it ends in): 0.5–1.9 ms, then the preview publishes.
+3. The superseded preview retires its complete projection and tables on
+   =ov-entry-retire=.
+
+Org and Markdown previews render only the first 64 KiB section of the
+document and need no tree-sitter parse, which is why they feel faster. A
+cold open does the same work as a source preview and also waits for the
+first viewport's syntax on its worker.
+
+Delivered:
+
+- A picker preview (any view with external picker rows: directory mode,
+  =x f=, marks) projects only a window of one viewport each side of its
+  viewport, re-windows when scrolled or resized, and projects every line
+  only once it leaves the picker (or when the viewport exceeds the window
+  byte budget). The =Source reflow= worker no longer runs for previews and
+  the preview worker's projection is bounded by visible lines.
+- Creating a preview engine warms the active syntax theme on a worker, so
+  the first preview's =syntax theme= stage is about 0.07 ms instead of
+  1.4 ms.
+
+Measurements (profiling and retained release builds, =ov src/= at 100 and
+54 columns, 45 Down steps, interaction statistics dump):
+
+| Per step                 | Control    | Candidate  |
+|--------------------------+------------+------------|
+| p50 latency              | 2.9–3.5 ms | 2.2–2.8 ms |
+| p95 latency              | 5.0–5.8 ms | 3.2–4.5 ms |
+| Preview worker CPU       | 1.6 ms     | 0.8 ms     |
+| Source reflow worker CPU | 1.2 ms     | none       |
+| Highlight worker CPU     | 1.3 ms     | 1.3 ms     |
+| UI thread CPU            | 1.1 ms     | 1.1 ms     |
+| =source layout= stage    | 0.1–3.6 ms | 0.1–0.4 ms |
+
+Rendered preview text is identical to the control over 45 steps at 100 and
+54 columns. The print, scroll-harness and find-file picker comparisons are
+a wash with output parity.
+
+Typing =produ= in =ov src/= (candidate): =p= 3.8–4.4 ms, =r= 2.8–3.3 ms
+(each selects a new file and builds its preview), =o d u= 0.5–1.4 ms. The
+=p= key runs the directory summary layout and rows twice because the query
+result changes the selection from no preview to a file preview, which
+narrows the listing; =install_projection_result= then reschedules the
+projection at the new width (about 0.2 ms of worker time plus a round trip).
+Removing it means predicting the preview-bearing listing width in the query
+worker; that is entry-view work outside this card.
+
+Remaining cost and the design it needs: after these fixes a step is about
+0.2 ms dispatch, 0.4–0.6 ms preview construction, 1.0–1.8 ms first-chunk
+tree-sitter parse and 0.3 ms adoption and frame. The parse dominates:
+tree-sitter-rust parses about 6 MB/s warm, a fresh highlight thread runs it
+at about half that speed (new allocator arena and cold caches), and the
+window covers chunk 0 plus the rest of its last item rather than the
+viewport. Reaching p50 under 1.5 ms needs (1) visible-row tree-sitter
+windows that parse only through the viewport's last line, with per-row
+readiness for a partial chunk as syntect's visible rows already have
+(expected 2–3× less parse for large files), (2) one long-lived highlight
+worker shared by source views instead of a thread per view (expected
+about 0.4 ms per preview), and (3) sending the first viewport's demand
+before the view's projection and tables are built (about 0.2 ms).
+Occasional 4.5 ms stalls in the preview's file read were seen only while
+other builds loaded the host and disappeared on a quiet host.

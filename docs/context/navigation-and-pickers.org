@@ -1020,8 +1020,10 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   offscreen block prefetch. A document's individual block worker still
   highlights the whole requested block; visible-first block results remain
   [[id:org:01a0ee4a-ac11-7243-a8f4-8dad1119c75d][the Babel highlighting card]]. The
-  preview renders at most the first 64 KiB of an Org or Markdown file; the
-  whole file is still read, since accepting the preview keeps it. Candidate
+  preview renders at most the first 64 KiB of an Org or Markdown file, and
+  a source preview projects only the lines around its viewport (see the
+  partial projections in =docs/context/source-view.org=); the whole file is
+  still read, since accepting the preview keeps it. Candidate
   labels are computed once per candidate and root, not on every keystroke.
   Project-file scan workers prepare labels, relative directory depth and raw
   path-byte-length order before publication. The UI merges compact candidate

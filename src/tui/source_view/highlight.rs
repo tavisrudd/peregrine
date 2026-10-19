@@ -101,6 +101,22 @@ pub(super) fn theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
     )
 }
 
+/// Load the active syntax theme on a worker unless it is loaded, so the
+/// first highlighter of a picker's preview finds it ready rather than
+/// deserializing it on the preview's key path.
+pub(super) fn prefetch_theme() {
+    let syntax = crate::tui::faces::syntax_colours().theme;
+    let loaded = syntax.map_or_else(|| DEFAULT_THEME.get().is_some(), SyntaxTheme::is_loaded);
+    if !loaded {
+        // Loading never polls for cancellation; dropping the job leaves it
+        // to finish.
+        drop(crate::worker::WorkerJob::spawn("Syntax theme", move |_| {
+            theme(syntax);
+            Ok(())
+        }));
+    }
+}
+
 pub(super) struct Assets {
     shared: &'static SharedAssets,
 }

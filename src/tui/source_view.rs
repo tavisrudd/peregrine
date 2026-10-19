@@ -816,6 +816,12 @@ enum HighlightResult {
     FullComplete(Result<(), String>, SyntaxColours, usize),
 }
 
+/// Warm the active syntax theme off the key path for a picker preview's
+/// first source view.
+pub(super) fn prefetch_syntax_theme() {
+    highlight::prefetch_theme();
+}
+
 /// Whether a file gets the whole-file syntax pass: a file of at most 512
 /// KiB with more than one chunk, in a mode that asks for the pass.
 fn full_cache_eligible(mode: &'static MajorMode, bytes: usize, lines: usize) -> bool {
@@ -3071,26 +3077,49 @@ impl SourceView {
             self.projection_request_width = width;
             return;
         }
-        if self.projection_job.is_some()
-            && self.projection_request_width == width
-            && self.projection_request_policy == Some((wrapped, options))
-        {
+        let same_request = self.projection_request_width == width
+            && self.projection_request_policy == Some((wrapped, options));
+        if self.projection_job.is_some() && same_request {
             self.cover_viewport_projection();
             return;
         }
-        self.projection_job = None;
-        self.projection_request_width = width;
-        self.projection_request_policy = Some((wrapped, options));
         let key = projection::Key {
             width,
             theme: faces::generation(),
             wrapped,
             options,
         };
+        // A preview lays out only the lines around its viewport, and again
+        // when its viewport leaves them. Its complete projection waits until
+        // the view leaves the picker or its viewport exceeds the window budget.
+        if self.previewing() && same_request && self.projection_window.is_some() {
+            if !self.projection_covers_viewport() && !self.project_viewport_window() {
+                self.prepare_complete_projection(key);
+            }
+            return;
+        }
+        self.projection_job = None;
+        self.projection_request_width = width;
+        self.projection_request_policy = Some((wrapped, options));
         if let Some(ready) = self.buffer.projections.get(key) {
             self.adopt_projection(ready);
             return;
         }
+        if self.previewing() && self.project_viewport_window() {
+            return;
+        }
+        self.prepare_complete_projection(key);
+    }
+
+    /// Project every line: on a worker for a large file, with the viewport's
+    /// window laid out meanwhile, else here.
+    fn prepare_complete_projection(&mut self, key: projection::Key) {
+        let projection::Key {
+            width,
+            wrapped,
+            options,
+            ..
+        } = key;
         if self.buffer.source.len() > 64 * 1024 {
             let source = Arc::clone(&self.buffer.source);
             let raw = self.buffer.resource.bytes.clone();
@@ -3147,11 +3176,19 @@ impl SourceView {
         if self.projection_job.is_none() || self.projection_covers_viewport() {
             return;
         }
+        self.project_viewport_window();
+    }
+
+    /// Adopt a projection of the requested width and policy for a window of
+    /// lines around the viewport. False when the viewport has no lines or
+    /// exceeds the window's byte budget; only the complete projection then
+    /// covers it.
+    fn project_viewport_window(&mut self) -> bool {
         let Some((wrapped, options)) = self.projection_request_policy else {
-            return;
+            return false;
         };
         let Some(lines) = self.viewport_lines() else {
-            return;
+            return false;
         };
         // The window is laid out on the UI thread, so it is bounded in bytes:
         // very long lines or a wide fold wait for the worker instead.
@@ -3164,9 +3201,15 @@ impl SourceView {
         };
         let budget = PARTIAL_PROJECTION_BYTES / 4;
         if byte(lines.end) - byte(lines.start) > 2 * budget {
-            return;
+            return false;
         }
-        let margin = 4 * self.viewport().max(16);
+        // A preview re-windows when scrolled, so it lays out one viewport
+        // around the visible lines rather than the open view's margin.
+        let margin = if self.previewing() {
+            self.viewport()
+        } else {
+            4 * self.viewport().max(16)
+        };
         let low = byte(lines.start).saturating_sub(budget);
         let high = byte(lines.end) + budget;
         let window = lines
@@ -3185,6 +3228,7 @@ impl SourceView {
             window,
         );
         self.adopt_projection(Arc::new(prepared));
+        true
     }
 
     fn adopt_projection(&mut self, prepared: Arc<LiteralProjection>) {
@@ -10266,6 +10310,102 @@ mod tests {
         assert!(view.approximate.is_empty());
         assert!(view.row_exact(1) && view.row_exact(400));
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_preview_projects_only_its_viewport_until_accepted() {
+        use buffer::PickerPanel;
+        // Wrapped comment lines; one file below and one above the size at
+        // which an open reflows on a worker.
+        for (lines, name) in [(400, "small"), (3000, "large")] {
+            let source: String = (0..lines)
+                .map(|i| format!("// line {i:04} {}\n", "word ".repeat(20)))
+                .collect();
+            let path = std::env::temp_dir().join(format!(
+                "ov-preview-window-{name}-{}.rs",
+                std::process::id()
+            ));
+            fs::write(&path, &source).unwrap();
+            let link = FileLink {
+                path: path.clone(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            for width in [100, 54] {
+                let mut view = SourceView::open_in_window(
+                    &link,
+                    crate::mode::mode_for(&path),
+                    width,
+                    30,
+                    Some(buffer::PickerRows {
+                        contents_only: true,
+                        rows: 10,
+                        current_line: false,
+                    }),
+                )
+                .unwrap();
+                // Only lines around the viewport are laid out, with no
+                // complete projection on any thread.
+                let window = view.projection_window.clone().expect("windowed preview");
+                assert!(view.projection_job.is_none(), "{name} {width}");
+                assert!(window.len() < 4 * view.viewport(), "{window:?}");
+                view.wait_until("preview rows", |view| view.first_viewport_ready());
+                assert!(view.projection_job.is_none());
+                let mut canvas = Canvas::new(width, 30);
+                view.draw(&mut canvas).unwrap();
+                let windowed = canvas.text_rows();
+                assert!(
+                    windowed.iter().any(|row| row.contains("// line 0000 word")),
+                    "{windowed:#?}"
+                );
+                // The same preview with every line projected draws the same text.
+                let key = projection::Key {
+                    width: view.projection_request_width,
+                    theme: faces::generation(),
+                    wrapped: view.projection_wrapped,
+                    options: view.projection_options,
+                };
+                view.prepare_complete_projection(key);
+                view.wait_until("complete projection", |view| {
+                    view.projection_job.is_none() && view.projection_window.is_none()
+                });
+                view.wait_until("complete rows", |view| view.first_viewport_ready());
+                let mut canvas = Canvas::new(width, 30);
+                view.draw(&mut canvas).unwrap();
+                assert_eq!(canvas.text_rows(), windowed, "{name} {width}");
+
+                // A fresh preview scrolled past its window lays out a new
+                // window there, still without a complete projection.
+                let mut view = SourceView::open_in_window(
+                    &link,
+                    crate::mode::mode_for(&path),
+                    width,
+                    30,
+                    Some(buffer::PickerRows {
+                        contents_only: true,
+                        rows: 10,
+                        current_line: false,
+                    }),
+                )
+                .unwrap();
+                view.top = lines / 2;
+                let mut canvas = Canvas::new(width, 30);
+                view.draw(&mut canvas).unwrap();
+                let moved = view.projection_window.clone().expect("moved window");
+                assert!(moved.start > window.end, "{moved:?} after {window:?}");
+                assert!(view.projection_job.is_none());
+                assert!(view.projection_covers_viewport());
+                // Leaving the picker projects every line.
+                view.set_picker(None);
+                view.wait_until("accepted projection", |view| {
+                    view.projection_job.is_none() && view.projection_window.is_none()
+                });
+                assert_eq!(view.projection_counts.len(), lines);
+            }
+            fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

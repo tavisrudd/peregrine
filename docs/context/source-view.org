@@ -239,7 +239,13 @@ document facade. Resize continues to retain source caches and native owners.
   fold spanning many hidden lines), the view waits for the worker as before.
   Because rows above the window are estimates, a swap involving a partial
   projection keeps a visible point at its screen row rather than keeping the
-  top line. Recorded debt: each re-window still does work proportional to the
+  top line. A picker preview (a view with external picker rows) never starts
+  the complete projection: at every width it lays out only a window of one
+  viewport each side of its viewport, re-windows when its viewport leaves it,
+  and projects every line once it leaves the picker, or synchronously or on
+  the reflow worker when its viewport exceeds the window budget. A preview
+  step therefore costs its visible lines, not the file, and a discarded
+  preview retires no complete projection. Recorded debt: each re-window still does work proportional to the
   file (row counts, styling flags and the visible-line map are rebuilt, and an
   active search reruns), and search results wait for the complete projection.
   Plain-only search preparation and wrapped projection share =PlainBuilder= for
@@ -493,7 +499,10 @@ separate allocation cost. Source-worker lifecycle regressions live in
   one continues from that one's end state instead of starting afresh. Building a source view in a syntect mode starts loading the
   shared syntax assets in the background, so the syntax worker finds them
   ready; a tree-sitter mode skips them (its worker's =syntax theme= stage
-  replaces =syntax assets= and =syntax detection=). A view under construction sends no syntax
+  replaces =syntax assets= and =syntax detection=). Creating a picker's preview
+  engine loads the active syntax theme on a worker unless it is loaded, so the
+  first preview's =syntax theme= stage does not deserialize it on the key path.
+  A view under construction sends no syntax
   demand until its jump target is placed, so the worker never starts on the
   top of the file for a deep open. The chunk stays queued, so the exact rows
   follow and replace them. SourceService forwards approximate rows only to

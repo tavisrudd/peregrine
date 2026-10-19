@@ -1241,6 +1241,11 @@ impl SyntaxTheme {
         &self.0.name
     }
 
+    /// Whether [`Self::theme`] has loaded its colours.
+    pub(crate) fn is_loaded(self) -> bool {
+        self.0.theme.get().is_some()
+    }
+
     /// Its colours, loaded from bat's theme set the first time.
     pub(crate) fn theme(self) -> &'static syntect::highlighting::Theme {
         self.0.theme.get_or_init(|| {
