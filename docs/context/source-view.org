@@ -445,8 +445,10 @@ separate allocation cost. Source-worker lifecycle regressions live in
   retiring the old whole-text harness is [[file:../../notes/C358/index.org][the word-motion card]]. Cold geometry and syntax slicing allocate; active search
   and linked-row hit collection retain the existing allocation debt.
 - Each source interpretation has one highlight worker shared by its windows.
-  Workers share one immutable
-  syntax set and default theme, initialized off the UI thread for the process.
+  Syntect workers share one immutable
+  syntax set, initialized off the UI thread for the process; every worker
+  shares bat's default theme, unpacked alone (=highlight::theme=), so a
+  tree-sitter worker loads no grammar assets.
   Bat's non-Sync asset wrapper is locked only for path-to-syntax lookup;
   each worker has its own parse and highlight state, and parsing takes no
   asset lookup lock. Embedded grammars are immutable, so this cache has no
@@ -464,9 +466,10 @@ separate allocation cost. Source-worker lifecycle regressions live in
   embedded regions, a fresh syntect parser
   starts at the nearest least indented line of the preceding 256 and parses
   only through the chunk, and an approximate chunk right below the previous
-  one continues from that one's end state instead of starting afresh. Building a source view starts loading the
+  one continues from that one's end state instead of starting afresh. Building a source view in a syntect mode starts loading the
   shared syntax assets in the background, so the syntax worker finds them
-  ready. A view under construction sends no syntax
+  ready; a tree-sitter mode skips them (its worker's =syntax theme= stage
+  replaces =syntax assets= and =syntax detection=). A view under construction sends no syntax
   demand until its jump target is placed, so the worker never starts on the
   top of the file for a deep open. The chunk stays queued, so the exact rows
   follow and replace them. SourceService forwards approximate rows only to

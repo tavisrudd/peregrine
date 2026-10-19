@@ -81,13 +81,24 @@ pub(super) struct HighlightedChunk {
     pub(super) typed: Option<SyntaxChunk>,
 }
 
-/// Immutable grammars and default colours shared by source workers. Bat's
-/// lazy asset wrapper is not Sync, so only its path-mapping lookup is locked;
-/// parsing uses the shared, thread-safe SyntaxSet without that lock.
+/// Immutable grammars shared by syntect source workers. Bat's lazy asset
+/// wrapper is not Sync, so only its path-mapping lookup is locked; parsing
+/// uses the shared, thread-safe SyntaxSet without that lock.
 struct SharedAssets {
     syntax_set: SyntaxSet,
-    default_theme: Theme,
     mappings: Mutex<HighlightingAssets>,
+}
+
+static DEFAULT_THEME: OnceLock<Theme> = OnceLock::new();
+
+/// The colours of `syntax`, else bat's default theme. Only that theme is
+/// unpacked, not bat's syntax set, so a tree-sitter source loads no grammar
+/// assets.
+pub(super) fn theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
+    syntax.map_or_else(
+        || DEFAULT_THEME.get_or_init(|| HighlightingAssets::from_binary().get_theme("").clone()),
+        SyntaxTheme::theme,
+    )
 }
 
 pub(super) struct Assets {
@@ -117,16 +128,15 @@ impl Assets {
                 let assets = HighlightingAssets::from_binary();
                 SharedAssets {
                     syntax_set: assets.get_syntax_set().expect("bat syntax assets").clone(),
-                    default_theme: assets.get_theme("").clone(),
                     mappings: Mutex::new(assets),
                 }
             }),
         }
     }
 
-    /// The colours of `syntax`, else bat's default theme.
+    /// The colours of `syntax`, else bat's default theme (see [`theme`]).
     pub(super) fn theme(&self, syntax: Option<SyntaxTheme>) -> &'static Theme {
-        syntax.map_or(&self.shared.default_theme, SyntaxTheme::theme)
+        theme(syntax)
     }
 
     /// Choose the syntax the way bat does for a named input: path mappings,
@@ -135,7 +145,7 @@ impl Assets {
     /// Colours come from `syntax` (see [`Self::theme`]).
     #[cfg(test)]
     pub(super) fn highlighter<'a>(
-        &'a self,
+        &self,
         source: &'a [u8],
         path: &Path,
         language: Option<&str>,
@@ -147,7 +157,7 @@ impl Assets {
     /// `line_starts` is the source's line index ([`crate::resource::line_starts`])
     /// when the caller has one; otherwise it is built here.
     pub(super) fn highlighter_with_fallback<'a>(
-        &'a self,
+        &self,
         source: &'a [u8],
         line_starts: Option<Arc<Vec<usize>>>,
         path: &Path,
@@ -155,7 +165,7 @@ impl Assets {
         fallback: Option<&str>,
         syntax: Option<SyntaxTheme>,
     ) -> Result<ChunkHighlighter<'a>, String> {
-        let syntax_set = &self.shared.syntax_set;
+        let syntax_set: &'static SyntaxSet = &self.shared.syntax_set;
         let found = if let Some(language) = language {
             syntax_set.find_syntax_by_token(language)
         } else {

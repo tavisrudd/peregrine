@@ -980,8 +980,8 @@ struct Progress<'q> {
 }
 
 impl Colourer<'_> {
-    fn retheme(&mut self, assets: &highlight::Assets, syntax: SyntaxColours) {
-        let theme = assets.theme(syntax.theme);
+    fn retheme(&mut self, syntax: SyntaxColours) {
+        let theme = highlight::theme(syntax.theme);
         match self {
             // New colours over the same parse: every checkpoint stays.
             Self::Syntect(active) => active.retheme(theme),
@@ -1213,38 +1213,42 @@ fn highlight_worker_notifying(
         }
     }
     let setup_context = context.map(crate::event_trace::context_guard);
-    let assets_stage = crate::event_trace::stage("syntax assets");
-    let assets = std::panic::catch_unwind(highlight::Assets::load)
-        .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
-    drop(assets_stage);
-    let highlighter_stage = crate::event_trace::stage("syntax detection");
-    let mut highlighter = match &assets {
-        Ok(assets) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            match highlight.tree_sitter() {
-                Some(colour) => Ok(Colourer::Tree(highlight::TreeHighlighter::new(
+    let failed = || "Syntax highlighting failed; showing plain text".to_owned();
+    let mut highlighter = if let Some(colour) = highlight.tree_sitter() {
+        // A tree-sitter mode needs only its syntax theme, not bat's
+        // grammars.
+        let _stage = crate::event_trace::stage("syntax theme");
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            Colourer::Tree(highlight::TreeHighlighter::new(
+                &source,
+                line_starts.clone(),
+                colour,
+                highlight::theme(syntax.theme),
+                syntax.faces,
+                whole,
+            ))
+        }))
+        .map_err(|_| failed())
+    } else {
+        let assets_stage = crate::event_trace::stage("syntax assets");
+        let assets = std::panic::catch_unwind(highlight::Assets::load).map_err(|_| failed());
+        drop(assets_stage);
+        let _stage = crate::event_trace::stage("syntax detection");
+        assets.and_then(|assets| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                assets.highlighter_with_fallback(
                     &source,
                     line_starts.clone(),
-                    colour,
-                    assets.theme(syntax.theme),
-                    syntax.faces,
-                    whole,
-                ))),
-                None => assets
-                    .highlighter_with_fallback(
-                        &source,
-                        line_starts.clone(),
-                        &path,
-                        highlight.syntax(),
-                        highlight.fallback_syntax(),
-                        syntax.theme,
-                    )
-                    .map(Colourer::Syntect),
-            }
-        }))
-        .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned())),
-        Err(error) => Err(error.clone()),
+                    &path,
+                    highlight.syntax(),
+                    highlight.fallback_syntax(),
+                    syntax.theme,
+                )
+            }))
+            .unwrap_or_else(|_| Err(failed()))
+            .map(Colourer::Syntect)
+        })
     };
-    drop(highlighter_stage);
     drop(setup_context);
     let mut broken = highlighter.as_ref().err().cloned();
     let mut queue: Vec<HighlightWork> = Vec::new();
@@ -1289,8 +1293,8 @@ fn highlight_worker_notifying(
             }
             if request.syntax != syntax {
                 syntax = request.syntax;
-                if let (Ok(assets), Ok(active)) = (&assets, &mut highlighter) {
-                    active.retheme(assets, syntax);
+                if let Ok(active) = &mut highlighter {
+                    active.retheme(syntax);
                 }
                 full_next = if pass_enabled { 0 } else { chunk_count };
                 full_reported = !pass_enabled;
@@ -2253,7 +2257,8 @@ impl SourceView {
         )>,
     ) -> io::Result<Self> {
         let _stage = crate::event_trace::stage("source view construction");
-        if delta_rows.is_none() {
+        // A tree-sitter mode colours without bat's grammars.
+        if delta_rows.is_none() && major_mode.highlight().tree_sitter().is_none() {
             highlight::Assets::prefetch();
         }
         let display_stage = crate::event_trace::stage("display text");

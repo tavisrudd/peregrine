@@ -1372,3 +1372,30 @@ fn c636_one_parse() {
         );
     }
 }
+
+/// C636: what bat's assets cost cold, split into the theme set and default
+/// theme a tree-sitter view needs and the syntax set and file-type mappings
+/// it does not. Run the test binary once per sample: each piece is cold
+/// only once per process.
+#[test]
+#[ignore = "C636 measurement; run in release, one process per sample"]
+fn c636_asset_split() {
+    let (assets, wrapper) = time(bat::assets::HighlightingAssets::from_binary);
+    let (_, theme) = time(|| assets.get_theme("").clone());
+    let (_, syntax_set) = time(|| assets.get_syntax_set().expect("syntax set").clone());
+    let (_, mapping) = time(|| {
+        assets
+            .get_syntax_for_path(
+                std::path::Path::new("/tmp/x.rs"),
+                &bat::SyntaxMapping::default(),
+            )
+            .is_ok()
+    });
+    println!(
+        "c636 assets.wrapper_ms={} assets.default_theme_ms={} assets.syntax_set_ms={} assets.mapping_ms={}",
+        ms(wrapper),
+        ms(theme),
+        ms(syntax_set),
+        ms(mapping)
+    );
+}

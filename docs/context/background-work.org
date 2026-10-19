@@ -694,7 +694,7 @@ attribute under the current context and records nothing when tracing is off
 or no context is current, so steps stay marked in every build. Source opens
 mark view construction, display text, the layout window, the outline and
 first-viewport waits, and the syntax worker's asset load and syntax
-detection. Directory listings mark project root resolution, the root
+detection (a tree-sitter worker's syntax theme instead). Directory listings mark project root resolution, the root
 directory read, the budgeted prefix scan (with =ov.directory.enumerations=
 and =ov.directory.nodes=), the prefix copy, and each summary projection's
 row layout and row text; the remaining discovery task records its final

@@ -194,3 +194,27 @@ colouring without loading the assets. If bat syntax themes stay selectable,
 take their colours for the capture faces from a build-time table or by
 unpacking only the selected theme. Languages without a grammar keep the
 background asset prefetch.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a152c9-3c3d-741d-9b02-b98394991b10
+:ADDED: [2026-10-18 Sun 23:11]
+:END:
+A tree-sitter source loads none of bat's grammar assets: its view skips the
+background asset prefetch, and its worker unpacks only the syntax theme it
+draws with (=highlight::theme=, bat's default theme or the selected
+=syntax-theme=, each unpacked once per process). Syntect modes, embedded
+regions and content excerpts keep the shared syntax set.
+
+Cold cost of bat's assets, one fresh process per sample (=c636_asset_split=,
+medians of five): the wrapper 0.11 ms, the default theme 0.35 ms, the syntax
+set 2.6 ms, and the first file-type mapping lookup 2.9 ms more. On a cold
+open (=deep_open_timing.py --stages=, seven interleaved rounds, the previous
+commit as control) the worker's asset stage drops from 2.3–2.8 ms to about
+0.5 ms, the first chunk starts about 2 ms sooner, settled peak RSS falls by
+about 3.5 MB, and the styled target arrives as soon or sooner (=mid15k= 12.6
+to 9.9 ms, =peek-mode= 28.1 to 23.6 ms, the 15k deep cases unchanged).
+
+Open: the compact signature highlighter for type information at point
+(=highlight_excerpt=) still colours Rust with syntect and loads the syntax
+set on first use, so its colours can differ from the buffer's.
