@@ -8,6 +8,9 @@
 //!   scripts/guarded-cargo test --release c631_measure -- --ignored --nocapture
 //! # one cold first use in this process (run the test binary once per sample)
 //! OV_C631_COLD=ts-first ... c631_cold -- --ignored --nocapture
+//! # C633: one cold compile of a query variant per process; pattern classes
+//! OV_C633_CASE=rest ... c633_compile_cold -- --ignored --nocapture
+//! ... c633_classes c633_pattern_costs -- --ignored --nocapture
 //! ```
 //!
 //! Colours come from the syntax theme through TextMate scopes: each capture
@@ -1043,5 +1046,430 @@ fn c631_grammar_queries() {
             }
             Err(error) => println!("grammar={name} error={error}"),
         }
+    }
+}
+
+// C633: where the cold query compile goes, and a node-kind table for the
+// single-node rules.
+
+/// One top-level pattern of a highlight query, as written.
+#[derive(Clone, Debug, PartialEq)]
+struct QueryPattern<'a> {
+    text: &'a str,
+    class: PatternClass,
+}
+
+/// How a pattern matches: one node by kind alone, or anything more.
+#[derive(Clone, Debug, PartialEq)]
+enum PatternClass {
+    /// A node kind, an anonymous token, or an alternation of them, with one
+    /// capture and nothing else: `(kind) @c`, `"tok" @c`, `["a" (b)] @c`.
+    /// Each entry is a kind and whether it is named.
+    Single {
+        kinds: Vec<(String, bool)>,
+        capture: String,
+    },
+    /// Fields, parents, children or anchors, without predicates.
+    Contextual,
+    /// Anything with a `#match?`, `#eq?` or other predicate.
+    Predicate,
+}
+
+#[derive(Debug, PartialEq)]
+enum QueryToken<'a> {
+    Open(char),
+    Close(char),
+    Str(String),
+    Capture(&'a str),
+    Word(&'a str),
+}
+
+/// Tokens of a pattern's text; comments and whitespace dropped.
+fn query_tokens(text: &str) -> Vec<QueryToken<'_>> {
+    let bytes = text.as_bytes();
+    let mut tokens = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let byte = bytes[at];
+        match byte {
+            b';' => {
+                while at < bytes.len() && bytes[at] != b'\n' {
+                    at += 1;
+                }
+            }
+            b'(' | b'[' => {
+                tokens.push(QueryToken::Open(byte as char));
+                at += 1;
+            }
+            b')' | b']' => {
+                tokens.push(QueryToken::Close(byte as char));
+                at += 1;
+            }
+            b'"' => {
+                let mut value = String::new();
+                at += 1;
+                while bytes[at] != b'"' {
+                    if bytes[at] == b'\\' {
+                        at += 1;
+                    }
+                    value.push(bytes[at] as char);
+                    at += 1;
+                }
+                at += 1;
+                tokens.push(QueryToken::Str(value));
+            }
+            _ if byte.is_ascii_whitespace() => at += 1,
+            _ => {
+                let start = at;
+                while at < bytes.len()
+                    && !bytes[at].is_ascii_whitespace()
+                    && !matches!(bytes[at], b'(' | b')' | b'[' | b']' | b'"' | b';')
+                {
+                    at += 1;
+                }
+                let word = &text[start..at];
+                tokens.push(match word.strip_prefix('@') {
+                    Some(name) => QueryToken::Capture(name),
+                    None => QueryToken::Word(word),
+                });
+            }
+        }
+    }
+    tokens
+}
+
+fn classify_pattern(text: &str) -> PatternClass {
+    let tokens = query_tokens(text);
+    if tokens
+        .iter()
+        .any(|token| matches!(token, QueryToken::Word(word) if word.starts_with('#')))
+    {
+        return PatternClass::Predicate;
+    }
+    // One item: `(kind)` or `"tok"`; returns it and the tokens it used.
+    let item = |tokens: &[QueryToken<'_>]| -> Option<((String, bool), usize)> {
+        match tokens {
+            [QueryToken::Str(token), ..] => Some(((token.clone(), false), 1)),
+            [QueryToken::Open('('), QueryToken::Word(kind), QueryToken::Close(')'), ..]
+                if *kind != "_" && !kind.ends_with(':') =>
+            {
+                Some(((kind.to_string(), true), 3))
+            }
+            _ => None,
+        }
+    };
+    let (kinds, used) = if let Some(QueryToken::Open('[')) = tokens.first() {
+        let mut kinds = Vec::new();
+        let mut at = 1;
+        loop {
+            if let Some(QueryToken::Close(']')) = tokens.get(at) {
+                break (kinds, at + 1);
+            }
+            match item(&tokens[at..]) {
+                Some((kind, used)) => {
+                    kinds.push(kind);
+                    at += used;
+                }
+                None => return PatternClass::Contextual,
+            }
+        }
+    } else {
+        match item(&tokens) {
+            Some((kind, used)) => (vec![kind], used),
+            None => return PatternClass::Contextual,
+        }
+    };
+    match &tokens[used..] {
+        [QueryToken::Capture(capture)] => PatternClass::Single {
+            kinds,
+            capture: capture.to_string(),
+        },
+        _ => PatternClass::Contextual,
+    }
+}
+
+/// The top-level patterns of `query` in order, split without compiling it:
+/// a pattern is one top-level item and the captures and quantifiers after it.
+fn split_patterns(query: &str) -> Vec<QueryPattern<'_>> {
+    let bytes = query.as_bytes();
+    let mut spans: Vec<Range<usize>> = Vec::new();
+    let (mut depth, mut at) = (0usize, 0);
+    while at < bytes.len() {
+        let byte = bytes[at];
+        match byte {
+            b';' => {
+                while at < bytes.len() && bytes[at] != b'\n' {
+                    at += 1;
+                }
+                continue;
+            }
+            b'"' => {
+                if depth == 0 {
+                    spans.push(at..at);
+                }
+                at += 1;
+                while bytes[at] != b'"' {
+                    at += 1 + usize::from(bytes[at] == b'\\');
+                }
+            }
+            b'(' | b'[' => {
+                if depth == 0 {
+                    spans.push(at..at);
+                }
+                depth += 1;
+            }
+            b')' | b']' => depth -= 1,
+            _ => {}
+        }
+        at += 1;
+        if !byte.is_ascii_whitespace() {
+            if let Some(span) = spans.last_mut() {
+                span.end = at;
+            }
+        }
+    }
+    spans
+        .into_iter()
+        .map(|span| {
+            let text = &query[span];
+            QueryPattern {
+                text,
+                class: classify_pattern(text),
+            }
+        })
+        .collect()
+}
+
+/// `text` with every `(#predicate ...)` group removed.
+fn strip_predicates(text: &str) -> String {
+    let mut out = String::new();
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'(' && bytes.get(at + 1) == Some(&b'#') {
+            let mut depth = 0;
+            loop {
+                match bytes[at] {
+                    b'(' => depth += 1,
+                    b')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            at += 1;
+                            break;
+                        }
+                    }
+                    b'"' => {
+                        at += 1;
+                        while bytes[at] != b'"' {
+                            at += 1 + usize::from(bytes[at] == b'\\');
+                        }
+                    }
+                    _ => {}
+                }
+                at += 1;
+            }
+        } else {
+            out.push(bytes[at] as char);
+            at += 1;
+        }
+    }
+    out
+}
+
+fn rust_full_query() -> String {
+    format!("{RUST_REFINE}\n{}", tree_sitter_rust::HIGHLIGHTS_QUERY)
+}
+
+fn join_patterns<'a>(patterns: impl IntoIterator<Item = &'a QueryPattern<'a>>) -> String {
+    patterns
+        .into_iter()
+        .map(|pattern| pattern.text)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The splitter finds the same patterns, at the same offsets, as
+/// tree-sitter's own compile.
+#[test]
+fn c633_split_matches_tree_sitter() {
+    let query = rust_full_query();
+    let patterns = split_patterns(&query);
+    let language: Language = tree_sitter_rust::LANGUAGE.into();
+    let compiled = Query::new(&language, &query).expect("query compiles");
+    assert_eq!(patterns.len(), compiled.pattern_count());
+    for (index, pattern) in patterns.iter().enumerate() {
+        let start = pattern.text.as_ptr() as usize - query.as_ptr() as usize;
+        assert_eq!(start, compiled.start_byte_for_pattern(index), "{pattern:?}");
+    }
+    let single = patterns
+        .iter()
+        .filter(|pattern| matches!(pattern.class, PatternClass::Single { .. }))
+        .count();
+    assert!(single > patterns.len() / 2, "{single} single-node patterns");
+    assert_eq!(
+        classify_pattern("[\"fn\" (crate)] @keyword"),
+        PatternClass::Single {
+            kinds: vec![("fn".into(), false), ("crate".into(), true)],
+            capture: "keyword".into()
+        }
+    );
+    assert_eq!(
+        classify_pattern("(use_list (self) @keyword)"),
+        PatternClass::Contextual
+    );
+    assert_eq!(
+        classify_pattern("((identifier) @c (#match? @c \"^[A-Z]\"))"),
+        PatternClass::Predicate
+    );
+    Query::new(&language, &strip_predicates(&query)).expect("stripped query compiles");
+}
+
+/// Prints the pattern classes of the Rust query with counts.
+#[test]
+#[ignore = "C633 measurement"]
+fn c633_classes() {
+    let query = rust_full_query();
+    let patterns = split_patterns(&query);
+    let mut counts = [0usize; 3];
+    let mut kinds = 0;
+    for pattern in &patterns {
+        match &pattern.class {
+            PatternClass::Single { kinds: list, .. } => {
+                counts[0] += 1;
+                kinds += list.len();
+            }
+            PatternClass::Contextual => counts[1] += 1,
+            PatternClass::Predicate => counts[2] += 1,
+        }
+        if std::env::var_os("OV_C633_SHOW").is_some() {
+            println!("{:?}\t{}", pattern.class, pattern.text.replace('\n', " "));
+        }
+    }
+    println!(
+        "patterns={} single={} single_kinds={kinds} contextual={} predicate={}",
+        patterns.len(),
+        counts[0],
+        counts[1],
+        counts[2]
+    );
+}
+
+/// One cold compile in a fresh process, chosen by `OV_C633_CASE`: `all`,
+/// `crate`, `single`, `rest` (contextual and predicate), `contextual`,
+/// `predicate`, `rest-nopred`, `all-nopred`, `split-N` (all patterns in N
+/// consecutive queries, compiled in turn), `rest-split-N`, `resolve` (look up
+/// every single-node kind's ID) and `all-twice` (a second, warm compile).
+#[test]
+#[ignore = "C633 measurement; one sample per process"]
+fn c633_compile_cold() {
+    let case = std::env::var("OV_C633_CASE").expect("OV_C633_CASE names a case");
+    let full = rust_full_query();
+    let patterns = split_patterns(&full);
+    let pick = |keep: &dyn Fn(&PatternClass) -> bool| {
+        join_patterns(patterns.iter().filter(|pattern| keep(&pattern.class)))
+    };
+    let single = |class: &PatternClass| matches!(class, PatternClass::Single { .. });
+    let language: Language = tree_sitter_rust::LANGUAGE.into();
+    let compile = |text: &str| {
+        let (query, took) = time(|| Query::new(&language, text).expect("query compiles"));
+        (query.pattern_count(), took)
+    };
+    let chunks = |list: &[&QueryPattern<'_>], count: usize| -> (usize, Duration) {
+        let size = list.len().div_ceil(count);
+        list.chunks(size)
+            .map(|chunk| compile(&join_patterns(chunk.iter().copied())))
+            .fold((0, Duration::ZERO), |(n, t), (m, u)| (n + m, t + u))
+    };
+    let all: Vec<&QueryPattern<'_>> = patterns.iter().collect();
+    let rest: Vec<&QueryPattern<'_>> = patterns.iter().filter(|p| !single(&p.class)).collect();
+    let (count, took) = match case.as_str() {
+        "all" => compile(&full),
+        "crate" => compile(tree_sitter_rust::HIGHLIGHTS_QUERY),
+        "single" => compile(&pick(&single)),
+        "rest" => compile(&pick(&|class| !single(class))),
+        "contextual" => compile(&pick(&|class| *class == PatternClass::Contextual)),
+        "predicate" => compile(&pick(&|class| *class == PatternClass::Predicate)),
+        "rest-nopred" => compile(&strip_predicates(&pick(&|class| !single(class)))),
+        "all-nopred" => compile(&strip_predicates(&full)),
+        "all-twice" => {
+            compile(&full);
+            compile(&full)
+        }
+        "resolve" => {
+            let (ids, took) = time(|| {
+                patterns
+                    .iter()
+                    .filter_map(|pattern| match &pattern.class {
+                        PatternClass::Single { kinds, .. } => Some(kinds),
+                        _ => None,
+                    })
+                    .flatten()
+                    .map(|(kind, named)| language.id_for_node_kind(kind, *named))
+                    .collect::<Vec<u16>>()
+            });
+            assert!(ids.iter().all(|id| *id != 0), "every kind resolves");
+            (ids.len(), took)
+        }
+        other => match (
+            other.strip_prefix("split-"),
+            other.strip_prefix("rest-split-"),
+        ) {
+            (Some(count), _) => chunks(&all, count.parse().expect("split count")),
+            (_, Some(count)) => chunks(&rest, count.parse().expect("split count")),
+            _ => panic!("unknown case {other}"),
+        },
+    };
+    println!("c633 case={case} patterns={count} ms={}", ms(took));
+}
+
+/// Warm, in one process: the compile time of a trivial query, of each
+/// contextual or predicate pattern alone, and of the residual query without
+/// each one in turn (median of `OV_C631_REPS`).
+#[test]
+#[ignore = "C633 measurement"]
+fn c633_pattern_costs() {
+    let full = rust_full_query();
+    let patterns = split_patterns(&full);
+    let language: Language = tree_sitter_rust::LANGUAGE.into();
+    let reps = reps();
+    let cost = |text: &str| {
+        median(
+            (0..reps)
+                .map(|_| time(|| Query::new(&language, text).expect("query compiles")).1)
+                .collect(),
+        )
+    };
+    cost(&full);
+    println!("trivial ms={}", ms(cost("(identifier) @x")));
+    let rest: Vec<&QueryPattern<'_>> = patterns
+        .iter()
+        .filter(|pattern| !matches!(pattern.class, PatternClass::Single { .. }))
+        .collect();
+    let residual = join_patterns(rest.iter().copied());
+    println!("rest ms={}", ms(cost(&residual)));
+    for (index, pattern) in rest.iter().enumerate() {
+        let others = join_patterns(
+            rest.iter()
+                .enumerate()
+                .filter(|(other, _)| *other != index)
+                .map(|(_, pattern)| *pattern),
+        );
+        // Interleaved, so drift in clock speed cancels.
+        let (mut with, mut without) = (Vec::new(), Vec::new());
+        for _ in 0..reps {
+            with.push(time(|| Query::new(&language, &residual).expect("compiles")).1);
+            without.push(time(|| Query::new(&language, &others).expect("compiles")).1);
+        }
+        let (whole, without) = (median(with), median(without));
+        println!(
+            "alone_ms={} saved_ms={} {}",
+            ms(cost(pattern.text)),
+            ms(whole.saturating_sub(without)),
+            pattern
+                .text
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
     }
 }

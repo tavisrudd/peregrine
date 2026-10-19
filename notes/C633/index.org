@@ -68,6 +68,100 @@ single-node rules; only contextual and predicate rules; with and without the
 =#match?= predicates. Count how many rules fall in each class. Record the
 numbers here and say whether the table is worth building.
 
+*Verdict: the table is not worth building as proposed.* The single-node rules
+are almost free to compile. The cold cost is in the contextual and predicate
+rules, and those alone, as a residual query, compile as slowly as the whole
+query (17.8 ms against 17.4 ms cold). A node-kind table would take nothing
+measurable off the first-frame path, so the table task was not started.
+
+Rule classes in the Rust query with the spike's refinement prepended:
+
+| Class                                        | Patterns | Example                                                       |
+|----------------------------------------------+----------+---------------------------------------------------------------|
+| Single-node (one kind or token, one capture) |       75 | =(line_comment) @comment=, =["fn" "let"] @keyword=            |
+| Contextual (fields, parents, children)       |       27 | =(function_item name: (identifier) @function.definition)=     |
+| Predicate (=#match?=)                        |        7 | =((identifier) @constructor (#match? @constructor "^[A-Z]"))= |
+| All                                          |      109 |                                                               |
+
+The single-node patterns name 105 node kinds and tokens in all; resolving
+every one of them to its grammar ID at first use with
+=Language::id_for_node_kind= takes 0.06 ms, so IDs would not need to be fixed
+at build time.
+
+Cold compile, one =Query::new= in a fresh process, release build pinned to one
+core, seven interleaved rounds, load average 1.5–6.9 (milliseconds):
+
+| Query compiled                                        | Patterns | Median | Min  |
+|-------------------------------------------------------+----------+--------+------|
+| All rules (refinement and crate query)                |      109 |   17.4 | 17.2 |
+| Crate query alone                                     |       94 |   15.7 | 15.0 |
+| Single-node rules only                                |       75 |    2.6 |  2.4 |
+| Contextual and predicate rules (the residual query)   |       34 |   17.8 | 16.8 |
+| Contextual rules only                                 |       27 |   13.3 | 12.7 |
+| Predicate rules only                                  |        7 |    6.7 |  6.2 |
+| Residual query, predicates removed                    |       34 |   16.9 | 16.4 |
+| All rules, predicates removed                         |      109 |   17.1 | 16.7 |
+| All rules, a second compile in the same process       |      109 |   16.9 | 16.7 |
+| All rules split into 2 queries, total                 |      109 |   19.4 | 18.9 |
+| All rules split into 4 queries, total                 |      109 |   22.5 | 21.8 |
+| All rules split into 8 queries, total                 |      109 |   28.4 | 28.0 |
+| One query per pattern, total                          |      109 |  180.0 |  171 |
+| Residual split into 2 queries, total                  |       34 |   19.0 | 18.7 |
+| Residual, one query per pattern, total                |       34 |   66.8 | 66.2 |
+
+Where the time goes:
+- A profile of the compile puts 91 % of it in tree-sitter's pattern analysis:
+  =ts_query__analyze_patterns= scans the whole Rust parse table once per
+  query, which is a fixed cost of about 1.5–2 ms (a one-pattern query takes
+  that long), and =ts_query__perform_analysis= explores every pattern that has
+  a parent and child step. A pattern without children skips the exploration,
+  which is why 75 single-node patterns cost under a millisecond above the
+  fixed cost.
+- The exploration is roughly additive per contextual pattern, up to about 0.5 ms
+  for a parent with one child and 1–1.5 ms for two levels of nesting
+  (=(call_expression function: (field_expression field: ...))=, the four
+  uppercase-path =#match?= rules). Removing one pattern from the residual
+  query saves about what that pattern costs alone above the fixed cost, and
+  the savings add up to the residual's cost above the fixed cost: no single
+  pattern dominates.
+- The predicates cost under a millisecond: =#match?= is checked by the Rust
+  binding while matching, not compiled into the analysis. The predicate rules
+  are slow because they are nested, not because of the regex.
+- The cost is not a cold-process effect: a second compile in the same process
+  takes as long as the first.
+- Splitting never helps: every extra query pays the parse-table scan again,
+  and the analysis is not superlinear in the number of patterns.
+
+What would remove the compile from the first-frame path, for a follow-up card:
+- Compile on a worker at launch, as the spike recommended; the deep viewport
+  then waits for whatever part of the 17 ms is left when it is asked for.
+- Drop =Query= for colouring entirely: every contextual rule in this query is a
+  chain of at most three nodes with fields, anonymous sibling tokens and
+  =#match?= on the captured text. A generated matcher that checks a node's
+  kind, then its parent's and grandparent's kinds and field names, would cover
+  all 109 patterns with a table walk and no compile, with the full query's
+  rows as the test oracle. It is a small query interpreter for a subset of the
+  query language, and each further grammar's query would have to fit that
+  subset or fall back to =Query=.
+- Ask tree-sitter upstream for a way to skip the analysis, which only checks
+  that patterns can match and computes matching hints.
+
+The measurements are ignored tests in the spike module
+[[file-rev:67b21353:src/tui/source_view/highlight/ts_colour_spike.rs][ts_colour_spike]]
+(=c633_compile_cold=, =c633_classes=, =c633_pattern_costs=). The pattern
+splitter they use is checked against tree-sitter's own pattern offsets by the
+unignored =c633_split_matches_tree_sitter=.
+
+#+begin_src sh
+# release test binary
+scripts/guarded-cargo test --release -p org-view --bin org-view --no-run
+B=$(ls -t target/release/deps/org_view-* | grep -v '\.d$' | head -1)
+# one cold compile per process; cases are listed on c633_compile_cold
+OV_C633_CASE=rest taskset -c 7 $B c633_compile_cold --ignored --nocapture
+# pattern classes (OV_C633_SHOW=1 lists each pattern) and per-pattern costs
+$B c633_classes c633_pattern_costs --ignored --nocapture
+#+end_src
+
 * TODO Generate the node-kind table and a residual query
 :PROPERTIES:
 :ID: org:01a1519a-711c-7098-99f9-adb83f7187f8
