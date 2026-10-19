@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C635
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C631 spike follow-up; user decision 2026-10-18: colour with tree-sitter whenever a grammar exists
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-18 Sun 20:04]
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+- Card state STARTED → DONE [2026-10-18 Sun 21:34]
+  Note: bcd0a326..667ce88a; deep15k 37->21 ms, deep61k 35->22 ms
   Agent: opus-5.5-medium
   Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :END:
@@ -60,10 +64,15 @@ target from a partial parse, cold time no worse than today, and a test shows
 partial rows are replaced by whole-parse rows when they land. Generic: the mode
 supplies its grammar and query only.
 
-* TODO Partial-parse colouring for deep viewports
+* DONE Partial-parse colouring for deep viewports
 :PROPERTIES:
 :ID: org:01a151a2-22ac-775b-80d8-40c937f0ca46
 :ADDED: [2026-10-18 Sun 17:49]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 21:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :END:
 
 Implement the window parse with restart on error, behind the existing
