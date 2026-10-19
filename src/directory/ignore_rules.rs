@@ -53,6 +53,7 @@ pub(super) struct Rules {
     /// facts root and some rules above the root need it.
     canonical_root: Option<PathBuf>,
     root_frame: FrameRef,
+    probe: PathBuf,
 }
 
 impl Rules {
@@ -64,6 +65,7 @@ impl Rules {
             global: Gitignore::empty(),
             canonical_root: None,
             root_frame: FrameRef(None),
+            probe: PathBuf::new(),
         };
         if no_ignore {
             return rules;
@@ -116,21 +118,27 @@ impl Rules {
     }
 
     fn push_frame(&mut self, directory: &Path, parent: FrameRef, above_root: bool) -> FrameRef {
-        let mut path = directory.to_path_buf();
-        path.push(".git");
-        let git_type = path.metadata().ok().map(|metadata| metadata.file_type());
-        path.set_file_name(".jj");
-        let has_git = git_type.is_some() || path.exists();
+        // One reused probe path: a directory without ignore files costs its
+        // stats and no allocation once the buffer is warm.
+        let probe = &mut self.probe;
+        probe.as_mut_os_string().clear();
+        probe.push(directory);
+        probe.push(".git");
+        let git_type = probe.metadata().ok().map(|metadata| metadata.file_type());
+        probe.set_file_name(".jj");
+        let has_git = git_type.is_some() || probe.exists();
         let mut error = false;
-        let ignore = load_file(directory, directory, ".ignore", &mut error);
-        let git_ignore = load_file(directory, directory, ".gitignore", &mut error);
+        probe.set_file_name(".ignore");
+        let ignore = load_file(directory, probe, &mut error);
+        probe.set_file_name(".gitignore");
+        let git_ignore = load_file(directory, probe, &mut error);
         // Without `.git` there is no exclude file to stat; a `.git` file names
         // the real directory through its common directory.
         let git_exclude = match git_type {
             None => Gitignore::empty(),
             Some(file_type) => match git_common_directory(directory, file_type) {
                 Ok(git_directory) => {
-                    load_file(directory, &git_directory, "info/exclude", &mut error)
+                    load_file(directory, &git_directory.join("info/exclude"), &mut error)
                 }
                 Err(failed) => {
                     error |= failed;
@@ -163,14 +171,14 @@ impl Rules {
     }
 }
 
-/// `root/name` compiled relative to `root`; a missing file is no rules.
-fn load_file(root: &Path, directory: &Path, name: &str, error: &mut bool) -> Gitignore {
-    let path = directory.join(name);
+/// The ignore file at `path` compiled relative to `root`; a missing file is
+/// no rules.
+fn load_file(root: &Path, path: &Path, error: &mut bool) -> Gitignore {
     if !path.exists() {
         return Gitignore::empty();
     }
     let mut builder = GitignoreBuilder::new(root);
-    if let Some(failure) = builder.add(&path) {
+    if let Some(failure) = builder.add(path) {
         *error |= !failure.is_io();
     }
     match builder.build() {

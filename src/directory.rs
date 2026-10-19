@@ -191,7 +191,8 @@ struct Node {
     depth: usize,
 }
 
-#[derive(Clone, Debug)]
+/// `Default` is an empty placeholder, never a published snapshot.
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Facts {
     pub(crate) root: PathBuf,
     pub(crate) discovery_complete: bool,
@@ -324,19 +325,28 @@ impl Facts {
             path.push(std::ffi::OsStr::from_bytes(name));
             return path;
         }
-        let mut chain = Vec::new();
-        let mut node = entry;
-        while let Some(parent) = self.nodes[node].parent {
-            chain.push(node);
-            node = parent;
-        }
-        let mut path = self.root.clone();
-        for node in chain.into_iter().rev() {
+        let mut path = PathBuf::new();
+        self.write_path(entry, &mut path);
+        path
+    }
+
+    /// [`Facts::path`] written into a reused buffer: the root's raw bytes, then
+    /// each ancestor's name, without allocating once the buffer is warm.
+    pub(crate) fn write_path(&self, entry: usize, path: &mut PathBuf) {
+        path.as_mut_os_string().clear();
+        path.as_mut_os_string().push(self.root.as_os_str());
+        self.push_names(entry, path);
+    }
+
+    fn push_names(&self, entry: usize, path: &mut PathBuf) {
+        use std::os::unix::ffi::OsStrExt;
+        // Depth is bounded by the scan's depth limit.
+        if let Some(parent) = self.nodes[entry].parent {
+            self.push_names(parent, path);
             path.push(std::ffi::OsStr::from_bytes(
-                &self.names[self.nodes[node].name.clone()],
+                &self.names[self.nodes[entry].name.clone()],
             ));
         }
-        path
     }
 
     pub(crate) fn label(&self, entry: usize) -> &str {

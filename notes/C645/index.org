@@ -269,3 +269,69 @@ and review arena growth: names and labels arenas, node vectors, the
 partial-result copy and row building. Remove avoidable allocations, size
 arenas up front where the count is known, and add an allocation regression
 for the per-entry path.
+
+** Findings
+:PROPERTIES:
+:ID: org:01a152d2-b18f-703c-a838-a53a0e209602
+:ADDED: [2026-10-18 Sun 23:21]
+:END:
+
+Counted with =count_allocations= on a worker-side reproduction of the startup
+path (a root of 31 entries, one 1,000-file directory, 30 one-file
+directories, a repository root with a =.gitignore=), before and after this
+step:
+
+| Step                                   | Before | After | Note                                   |
+|----------------------------------------+--------+-------+----------------------------------------|
+| Rule loading, first in the process     | 2,032  | 2,019 | regex and Aho-Corasick first use        |
+| Rule loading, again                    | 139    | 126   | global excludes file compile            |
+| 1,000-entry visit                      | 2,029  | 2,023 | two per entry in the standard reader   |
+| 30 one-entry visits                    | 330    | 120   | path buffers reused                    |
+| Prefix copy before the first frame     | 5      | 0     | moved, copied back by discovery        |
+| First query projection, 63 rows        | 2,455  | 2,455 | about 2,200 are first-use lazy setup   |
+| Repeated query projection, 63 rows     | 241    | 241   | about four per row                     |
+| Partial scan, start to snapshot        | 2,604  | 2,395 |                                        |
+
+- Per entry: two allocations remain, both inside the standard library's
+  directory reader (the entry's name and the owned copy =file_name= returns).
+  Removing them needs raw =readdir= through unsafe code; not done. The new
+  regression asserts that ceiling for the per-entry path and three
+  allocations for an empty directory, recorded as debt in the navigation
+  context doc.
+- Per visit: the directory path and the four ignore-file probe paths were
+  fresh allocations each visit; both now reuse one buffer
+  (=Facts::write_path=, which =Facts::path= also uses, and the rules' probe
+  buffer).
+- Names, labels and node arenas: they grow by doubling, which costs a few
+  reallocations per arena over a whole scan; directory sizes are unknown
+  before reading, so no up-front size is better than the doubling. The node
+  record is 80 bytes (=usize= parents, ranges and depth); 32-bit indices would
+  halve it and the copies of it, which touches every directory module and is
+  left for a separate change.
+- The partial-result copy (=scanner.facts.clone()=) no longer precedes the
+  first frame: the prefix moves into the published snapshot and the discovery
+  worker clones it back before continuing. Its =directory prefix copy= stage
+  is now follow-up work.
+- Row building allocates about four times per row (row text, tree prefix
+  formatting and the target path), proportional to the rows on screen, not to
+  the facts; nothing to remove there. The first projection in a process pays
+  about 2,200 allocations of one-time setup outside the directory code.
+
+** Startup after all five steps
+:PROPERTIES:
+:ID: org:01a152d2-b18f-703c-a838-a5393aa8d13f
+:ADDED: [2026-10-18 Sun 23:21]
+:END:
+
+Eight interleaved release rounds under a load average near 3.5 from other
+work, medians from launch to the first listing frame (control =ba08b1e1=,
+task 4 commit, this commit, and a second control arm as null):
+
+| Tree                   | Control  | Task 4  | This step | Null     | Follow-up discovery, control → now |
+|------------------------+----------+---------+-----------+----------+------------------------------------|
+| C642 fixture           | 7.23 ms  | 3.41 ms | 2.57 ms   | 6.86 ms  | 39 → 18 ms                         |
+| 10,000-file repository | 13.49 ms | 3.09 ms | 3.01 ms   | 13.30 ms | 148 → 14 ms                        |
+| This repository        | 8.32 ms  | 2.70 ms | 2.77 ms   | 8.46 ms  | 69 → 7.3 ms                        |
+
+This step does not move startup beyond noise: after the first-frame cap the
+prefix copy it removes was already a few microseconds.

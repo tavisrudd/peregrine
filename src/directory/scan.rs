@@ -20,6 +20,8 @@ struct Scanner {
     /// A directory whose enumeration the partial scan stopped, with the
     /// accepted entries read so far held outside the published facts.
     suspended: Option<(Visit, Tail)>,
+    /// The visited directory's path, reused across visits.
+    path: std::path::PathBuf,
 }
 
 /// One directory enumeration in progress.
@@ -73,6 +75,7 @@ impl Scanner {
             rules,
             matcher: DirectoryMatcher::default(),
             suspended: None,
+            path: std::path::PathBuf::new(),
         })
     }
 
@@ -142,6 +145,7 @@ impl Scanner {
             queue,
             rules,
             matcher,
+            path,
             ..
         } = self;
         permit.check()?;
@@ -154,13 +158,13 @@ impl Scanner {
             facts.limit = Some(Limit::Depth);
             return Ok(None);
         }
-        let path = facts.path(parent);
+        facts.write_path(parent, path);
         // Errors in an ancestor's ignore files were reported on every visit
         // below them by the walker this replaces.
         let mut unreadable = rules.inherited_error(frame);
-        let frame = rules.enter(&path, frame);
-        matcher.prepare(rules, frame, &path, &facts.root);
-        let entries = match std::fs::read_dir(&path) {
+        let frame = rules.enter(path, frame);
+        matcher.prepare(rules, frame, path, &facts.root);
+        let entries = match std::fs::read_dir(&*path) {
             Ok(entries) => Some(entries.peekable()),
             Err(_) => {
                 unreadable = true;
@@ -487,12 +491,17 @@ impl StartedScan {
                 discovery: None,
             });
         }
-        let copy_stage = trace::stage("directory prefix copy");
-        let snapshot = Arc::new(scanner.facts.clone());
-        drop(copy_stage);
+        // The prefix moves into the published snapshot; the traversal copies it
+        // back on its own worker, off the first frame's path.
+        let snapshot = Arc::new(std::mem::take(&mut scanner.facts));
+        let published = Arc::clone(&snapshot);
         // The rest of the traversal is follow-up work: its task span outlives the
         // interaction that started it and is not one of its foreground barriers.
         let discovery = WorkerJob::spawn_waking("entry-discovery", move |permit| {
+            let copy_stage = trace::stage("directory prefix copy");
+            scanner.facts = Facts::clone(&published);
+            drop(published);
+            drop(copy_stage);
             let facts = scanner.finish(permit)?;
             trace::attribute(
                 "ov.directory.nodes",
@@ -777,6 +786,34 @@ mod tests {
         let paths: Vec<_> = (0..facts.len()).map(|entry| facts.path(entry)).collect();
         assert!(!paths.contains(&tree.0.join("new-root.org")));
         assert!(paths.contains(&tree.0.join("branch/new-child.org")));
+    }
+
+    #[test]
+    fn directory_visits_allocate_per_entry_only_in_the_directory_reader() {
+        let tree = crate::directory::tests::Tree::new();
+        std::fs::create_dir_all(tree.0.join("empty")).unwrap();
+        for index in 0..256 {
+            tree.file(&format!("narrow/entry-{index:04}.org"));
+        }
+        for index in 0..512 {
+            tree.file(&format!("wide/entry-{index:04}.org"));
+        }
+        let permit = WorkerPermit::for_test();
+        let mut scanner =
+            Scanner::new(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+        // The root visit warms the reused path buffers and queues the three
+        // directories in name order.
+        assert!(scanner.visit_next(&permit).unwrap());
+        let mut visit =
+            || crate::alloc_count::count_allocations(|| scanner.visit_next(&permit).unwrap()).1;
+        let empty = visit();
+        let narrow = visit();
+        let wide = visit();
+        // An empty directory costs only the directory reader's handle and path.
+        assert!(empty <= 3, "empty directory visit: {empty}");
+        // Each entry costs the standard reader's two name allocations; arena
+        // growth adds a few doublings. This ceiling is recorded as debt.
+        assert!(wide - narrow <= 2 * 256 + 8, "narrow {narrow}, wide {wide}");
     }
 
     proptest::proptest! {

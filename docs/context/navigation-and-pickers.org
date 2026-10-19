@@ -1554,8 +1554,9 @@ completed facts equal an uncapped scan's. A partly read directory is never
 shown partly listed: directory streams are unsorted, so the sorted subset read
 so far is not a prefix of the sorted listing and later rows would appear
 between rows already shown. Entries past the cap are not read before the first
-frame. One immutable prefix is copied on the worker; the original traversal
-continues without rescanning. =EntryLoad=
+frame. The prefix moves into the published immutable snapshot, and the
+discovery worker copies it back before continuing the original traversal
+without rescanning, so no copy precedes the first frame. =EntryLoad=
 transfers its cancellable completion job to the shared =EntryBuffer= authority.
 Queued results use the existing snapshot retirement wrapper. Completion advances
 the shared revision; each attached window reruns its current query and preserves
@@ -1589,6 +1590,16 @@ ignore-file error in an ancestor still counts each directory below it as
 unreadable, as the walker reported it. A test keeps that walker as the parity
 reference over nested ignore files, negations, hidden names, a nested repository
 and rules above the scan root; an ignored test runs it on a real checkout.
+
+Visits reuse one path buffer for the directory and one for ignore-file
+probes, so a directory without ignore files allocates only the standard
+directory reader's handle and path. Recorded debt, asserted as a ceiling by
+an allocation regression: every entry costs two allocations inside the
+standard reader (its entry name and the owned copy =file_name= returns), plus
+amortized arena growth. Compiling ignore rules allocates heavily on first use
+in a process (about two thousand allocations for the regex and Aho-Corasick
+internals behind the global excludes file), once per scan rather than per
+directory.
 
 The test-only directory profiling module samples those existing discovery,
 query and summary methods; the entry-provider profiling module uses the shared

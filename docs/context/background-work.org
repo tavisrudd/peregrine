@@ -696,9 +696,11 @@ mark view construction, display text, the layout window, the outline and
 first-viewport waits, and the syntax worker's asset load and syntax
 detection (a tree-sitter worker's syntax theme instead). Directory listings mark project root resolution, the root
 directory read, the budgeted prefix scan (with =ov.directory.enumerations=
-and =ov.directory.nodes=), the prefix copy, and each summary projection's
-row layout and row text; the remaining discovery task records its final
-node count. Stage spans appear by name among the longest retained phases and
+and =ov.directory.nodes=, plus =ov.directory.suspended= when the first-frame
+entry cap stopped a directory), and each summary projection's row layout and
+row text. The prefix moves into the published snapshot; the remaining
+discovery task copies it back (its =directory prefix copy= stage, follow-up
+work) and records its final node count. Stage spans appear by name among the longest retained phases and
 in each detailed event, in start order, and are never added to phase totals.
 
 Work an interaction started can outlive it: directory discovery and the
