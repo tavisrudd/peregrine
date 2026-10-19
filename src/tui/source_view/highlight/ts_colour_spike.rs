@@ -32,6 +32,12 @@ use tree_sitter::{
 
 use super::{bat_row, Assets};
 
+mod matcher_gen;
+// Written by `matcher_gen::c641_generate`; formatted by the generator.
+#[rustfmt::skip]
+mod matcher_rust;
+mod matcher_runtime;
+
 /// Rows in the measured viewport.
 const VIEW_ROWS: usize = 30;
 /// Lines a partial parse may look back above its target.
@@ -107,20 +113,19 @@ fn scope_for(capture: &str) -> Option<&'static str> {
     }
 }
 
-/// One language's compiled highlight query and the style of each capture.
-struct Colouring {
-    query: Query,
+/// The style of each capture of one highlight query, by capture index, and
+/// the row writer shared by every way of finding captures (the compiled
+/// `Query` here, the C641 generated matcher).
+struct Palette {
     styles: Vec<Option<Style>>,
     plain: Style,
 }
 
-impl Colouring {
-    fn new(language: &Language, query: &str, theme: &Theme) -> Self {
-        let query = Query::new(language, query).expect("highlight query compiles");
+impl Palette {
+    fn new<'n>(names: impl IntoIterator<Item = &'n str>, theme: &Theme) -> Self {
         let highlighter = Highlighter::new(theme);
-        let styles = query
-            .capture_names()
-            .iter()
+        let styles = names
+            .into_iter()
             .map(|name| {
                 scope_for(name).map(|scope| {
                     highlighter.style_for_stack(&[Scope::new(scope).expect("scope parses")])
@@ -132,50 +137,43 @@ impl Colouring {
             background: theme.settings.background.unwrap_or(Color::WHITE),
             font_style: FontStyle::empty(),
         };
-        Self {
-            query,
-            styles,
-            plain,
-        }
+        Self { styles, plain }
     }
 
-    /// ANSI rows for `lines` of `source`, coloured from `tree`, whose byte
-    /// offsets are `base` bytes into `source` (a standalone parse of a
-    /// window) or zero (a whole parse, or one with included ranges).
-    /// Innermost capture wins; for one node, the earliest pattern wins.
+    /// ANSI rows for `lines` of `source` from the captures `feed` reports
+    /// as (node byte range, pattern index, capture index), whose offsets are
+    /// `base` bytes into `source` (a standalone parse of a window) or zero (a
+    /// whole parse, or one with included ranges). Innermost capture wins; for
+    /// one node, the earliest pattern wins.
     fn rows(
         &self,
-        tree: &Tree,
         source: &[u8],
         base: usize,
         starts: &[usize],
         lines: Range<usize>,
-        cursor: &mut QueryCursor,
+        feed: impl FnOnce(Range<usize>, &mut dyn FnMut(Range<usize>, u32, u32)),
     ) -> Vec<String> {
         let first = starts[lines.start];
         let last = starts.get(lines.end).copied().unwrap_or(source.len());
         let span = last - first;
         // (node length, pattern, style + 1) per byte; zero style is plain.
         let mut paint: Vec<(u32, u32, u16)> = vec![(u32::MAX, u32::MAX, 0); span];
-        cursor.set_byte_range(first.saturating_sub(base)..last - base);
-        let text = &source[base..];
-        let mut captures = cursor.captures(&self.query, tree.root_node(), text);
-        while let Some((hit, index)) = captures.next() {
-            let capture = hit.captures[*index];
-            if self.styles[capture.index as usize].is_none() {
-                continue;
-            }
-            let node = capture.node.byte_range();
-            let length = (node.end - node.start) as u32;
-            let pattern = hit.pattern_index as u32;
-            let start = (node.start + base).max(first) - first;
-            let end = (node.end + base).min(last).saturating_sub(first);
-            for slot in paint.iter_mut().take(end).skip(start) {
-                if (length, pattern) < (slot.0, slot.1) {
-                    *slot = (length, pattern, capture.index as u16 + 1);
+        feed(
+            first.saturating_sub(base)..last - base,
+            &mut |node, pattern, capture| {
+                if self.styles[capture as usize].is_none() {
+                    return;
                 }
-            }
-        }
+                let length = (node.end - node.start) as u32;
+                let start = (node.start + base).max(first) - first;
+                let end = (node.end + base).min(last).saturating_sub(first);
+                for slot in paint.iter_mut().take(end).skip(start) {
+                    if (length, pattern) < (slot.0, slot.1) {
+                        *slot = (length, pattern, capture as u16 + 1);
+                    }
+                }
+            },
+        );
         let mut rows = Vec::with_capacity(lines.len());
         let mut regions: Vec<(Style, &str)> = Vec::new();
         for line in lines {
@@ -199,6 +197,46 @@ impl Colouring {
             rows.push(bat_row(&regions));
         }
         rows
+    }
+}
+
+/// One language's compiled highlight query and the style of each capture.
+struct Colouring {
+    query: Query,
+    palette: Palette,
+}
+
+impl Colouring {
+    fn new(language: &Language, query: &str, theme: &Theme) -> Self {
+        let query = Query::new(language, query).expect("highlight query compiles");
+        let palette = Palette::new(query.capture_names().iter().copied(), theme);
+        Self { query, palette }
+    }
+
+    /// ANSI rows for `lines` of `source`, coloured from `tree` by the
+    /// compiled query; see [`Palette::rows`] for `base`.
+    fn rows(
+        &self,
+        tree: &Tree,
+        source: &[u8],
+        base: usize,
+        starts: &[usize],
+        lines: Range<usize>,
+        cursor: &mut QueryCursor,
+    ) -> Vec<String> {
+        self.palette
+            .rows(source, base, starts, lines, |range, emit| {
+                cursor.set_byte_range(range);
+                let mut captures = cursor.captures(&self.query, tree.root_node(), &source[base..]);
+                while let Some((hit, index)) = captures.next() {
+                    let capture = hit.captures[*index];
+                    emit(
+                        capture.node.byte_range(),
+                        hit.pattern_index as u32,
+                        capture.index,
+                    );
+                }
+            })
     }
 }
 
@@ -945,12 +983,9 @@ fn c631_error_cases() {
     }
 }
 
-/// Which grammar crates ship a highlight query that compiles against the
-/// linked tree-sitter, how long it takes to compile, and which of its
-/// captures the scope map leaves plain.
-#[test]
-#[ignore = "C631 spike measurement"]
-fn c631_grammar_queries() {
+/// Every grammar crate's highlight query (and the shipped injection
+/// queries), by name, with its language.
+fn grammar_queries() -> Vec<(&'static str, Language, String)> {
     let javascript_typescript = format!(
         "{}\n{}",
         tree_sitter_typescript::HIGHLIGHTS_QUERY,
@@ -961,74 +996,83 @@ fn c631_grammar_queries() {
         tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
         tree_sitter_javascript::HIGHLIGHT_QUERY
     );
-    let grammars: Vec<(&str, Language, &str)> = vec![
+    vec![
         (
             "rust",
             tree_sitter_rust::LANGUAGE.into(),
-            tree_sitter_rust::HIGHLIGHTS_QUERY,
+            tree_sitter_rust::HIGHLIGHTS_QUERY.to_owned(),
         ),
         (
             "rust injections",
             tree_sitter_rust::LANGUAGE.into(),
-            tree_sitter_rust::INJECTIONS_QUERY,
+            tree_sitter_rust::INJECTIONS_QUERY.to_owned(),
         ),
         (
             "c",
             tree_sitter_c::LANGUAGE.into(),
-            tree_sitter_c::HIGHLIGHT_QUERY,
+            tree_sitter_c::HIGHLIGHT_QUERY.to_owned(),
         ),
         (
             "bash",
             tree_sitter_bash::LANGUAGE.into(),
-            tree_sitter_bash::HIGHLIGHT_QUERY,
+            tree_sitter_bash::HIGHLIGHT_QUERY.to_owned(),
         ),
         (
             "sql",
             tree_sitter_sequel::LANGUAGE.into(),
-            tree_sitter_sequel::HIGHLIGHTS_QUERY,
+            tree_sitter_sequel::HIGHLIGHTS_QUERY.to_owned(),
         ),
         (
             "elisp",
             tree_sitter_elisp::LANGUAGE.into(),
-            tree_sitter_elisp::HIGHLIGHTS_QUERY,
+            tree_sitter_elisp::HIGHLIGHTS_QUERY.to_owned(),
         ),
         (
             "go",
             tree_sitter_go::LANGUAGE.into(),
-            tree_sitter_go::HIGHLIGHTS_QUERY,
+            tree_sitter_go::HIGHLIGHTS_QUERY.to_owned(),
         ),
         (
             "javascript",
             tree_sitter_javascript::LANGUAGE.into(),
-            &javascript_jsx,
+            javascript_jsx,
         ),
         (
             "javascript injections",
             tree_sitter_javascript::LANGUAGE.into(),
-            tree_sitter_javascript::INJECTIONS_QUERY,
+            tree_sitter_javascript::INJECTIONS_QUERY.to_owned(),
         ),
         (
             "typescript",
             tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
-            &javascript_typescript,
+            javascript_typescript,
         ),
         (
             "json",
             tree_sitter_json::LANGUAGE.into(),
-            tree_sitter_json::HIGHLIGHTS_QUERY,
+            tree_sitter_json::HIGHLIGHTS_QUERY.to_owned(),
         ),
         (
             "python",
             tree_sitter_python::LANGUAGE.into(),
-            tree_sitter_python::HIGHLIGHTS_QUERY,
+            tree_sitter_python::HIGHLIGHTS_QUERY.to_owned(),
         ),
         (
             "toml",
             tree_sitter_toml_ng::LANGUAGE.into(),
-            tree_sitter_toml_ng::HIGHLIGHTS_QUERY,
+            tree_sitter_toml_ng::HIGHLIGHTS_QUERY.to_owned(),
         ),
-    ];
-    for (name, language, source) in grammars {
+    ]
+}
+
+/// Which grammar crates ship a highlight query that compiles against the
+/// linked tree-sitter, how long it takes to compile, and which of its
+/// captures the scope map leaves plain.
+#[test]
+#[ignore = "C631 spike measurement"]
+fn c631_grammar_queries() {
+    for (name, language, source) in grammar_queries() {
+        let source = source.as_str();
         let (query, took) = time(|| Query::new(&language, source));
         match query {
             Ok(query) => {
@@ -1106,17 +1150,28 @@ fn query_tokens(text: &str) -> Vec<QueryToken<'_>> {
                 at += 1;
             }
             b'"' => {
-                let mut value = String::new();
+                // Escapes as tree-sitter's query parser reads them.
+                let mut value = Vec::new();
                 at += 1;
                 while bytes[at] != b'"' {
                     if bytes[at] == b'\\' {
                         at += 1;
+                        value.push(match bytes[at] {
+                            b'n' => b'\n',
+                            b'r' => b'\r',
+                            b't' => b'\t',
+                            b'0' => b'\0',
+                            other => other,
+                        });
+                    } else {
+                        value.push(bytes[at]);
                     }
-                    value.push(bytes[at] as char);
                     at += 1;
                 }
                 at += 1;
-                tokens.push(QueryToken::Str(value));
+                tokens.push(QueryToken::Str(
+                    String::from_utf8(value).expect("query strings are UTF-8"),
+                ));
             }
             _ if byte.is_ascii_whitespace() => at += 1,
             _ => {
