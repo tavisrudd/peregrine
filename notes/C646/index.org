@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C646
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   user request 2026-10-18: broot-style 'name …' for folded dirs to save rows; run after C645
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :ID: org:01a1528d-7249-729f-ace1-d195d44dfb3a
 :ADDED: [2026-10-18 Sun 22:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-18 Sun 23:29]
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :END:
 #+title: C646 — Folded directories show an inline ellipsis instead of an unlisted row
 #+date: 2026-10-18
