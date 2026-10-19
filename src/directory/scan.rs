@@ -198,7 +198,11 @@ impl Scanner {
         };
         let mut read = 0;
         while let Some(entry) = entries.next() {
-            permit.check()?;
+            // Cancellation is one atomic load; the deadline needs the clock,
+            // so it is read once per 64 entries.
+            if permit.cancelled() || read % 64 == 0 {
+                permit.check()?;
+            }
             read += 1;
             let accepted = match entry {
                 Err(_) => {
@@ -359,15 +363,44 @@ pub(super) fn sort_children(nodes: &mut [Node], names: &[u8]) {
     nodes.sort_unstable_by(|a, b| {
         let left = &names[a.name.clone()];
         let right = &names[b.name.clone()];
-        left.iter()
-            .map(u8::to_ascii_lowercase)
-            .cmp(right.iter().map(u8::to_ascii_lowercase))
+        cmp_folded(left, right)
             .then_with(|| left.cmp(right))
             // Packed, nonempty filenames have unique increasing offsets. This
             // preserves the old stable insertion order even if a changing
             // directory enumeration repeats a raw filename.
             .then_with(|| a.name.start.cmp(&b.name.start))
     });
+}
+
+/// Byte order with ASCII letters folded to lowercase, as comparing
+/// `to_ascii_lowercase` bytes would give, eight bytes at a time.
+fn cmp_folded(left: &[u8], right: &[u8]) -> std::cmp::Ordering {
+    let whole = left.len().min(right.len()) / 8 * 8;
+    let (left_words, _) = left[..whole].as_chunks::<8>();
+    let (right_words, _) = right[..whole].as_chunks::<8>();
+    for (a, b) in left_words.iter().zip(right_words) {
+        let a = fold8(u64::from_be_bytes(*a));
+        let b = fold8(u64::from_be_bytes(*b));
+        if a != b {
+            return a.cmp(&b);
+        }
+    }
+    left[whole..]
+        .iter()
+        .map(u8::to_ascii_lowercase)
+        .cmp(right[whole..].iter().map(u8::to_ascii_lowercase))
+}
+
+/// Lowercase the ASCII capitals among eight bytes. Each lane holds at most
+/// 0x7f before an addition of at most 0x3f, so no carry crosses lanes.
+fn fold8(bytes: u64) -> u64 {
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    const HIGH: u64 = 0x8080_8080_8080_8080;
+    let low = bytes & !HIGH;
+    let at_least_a = low + ONES * (0x80 - u64::from(b'A'));
+    let past_z = low + ONES * (0x80 - u64::from(b'Z') - 1);
+    let capitals = at_least_a & !past_z & !bytes & HIGH;
+    bytes | (capitals >> 2)
 }
 
 /// The scan after its root enumeration, which a launcher starts before the
@@ -744,6 +777,28 @@ mod tests {
         let paths: Vec<_> = (0..facts.len()).map(|entry| facts.path(entry)).collect();
         assert!(!paths.contains(&tree.0.join("new-root.org")));
         assert!(paths.contains(&tree.0.join("branch/new-child.org")));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn folded_comparison_matches_lowercased_bytes(
+            left in proptest::collection::vec(
+                proptest::sample::select(b"@AZ[`az{.-0\x7f\x80\xc3\xe9\xff".to_vec()), 0..24),
+            right in proptest::collection::vec(
+                proptest::sample::select(b"@AZ[`az{.-0\x7f\x80\xc3\xe9\xff".to_vec()), 0..24),
+        ) {
+            let expected = left
+                .iter()
+                .map(u8::to_ascii_lowercase)
+                .cmp(right.iter().map(u8::to_ascii_lowercase));
+            proptest::prop_assert_eq!(cmp_folded(&left, &right), expected);
+            let all: Vec<u8> = (0..=255).collect();
+            let folded: Vec<u8> = all.chunks(8).flat_map(|chunk| {
+                fold8(u64::from_be_bytes(chunk.try_into().unwrap())).to_be_bytes()
+            }).collect();
+            let lowered: Vec<u8> = all.iter().map(u8::to_ascii_lowercase).collect();
+            proptest::prop_assert_eq!(folded, lowered);
+        }
     }
 
     fn wait(load: crate::tui::entry_view::EntryLoad) -> crate::tui::entry_view::OwnedSnapshot {
