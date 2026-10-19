@@ -1208,9 +1208,12 @@ at the end of the query. They stay beyond the query while you edit inside it,
 use only spare minibuffer space, and appear only
 for a nonempty query after discovery finishes. You can type and
 move through available rows meanwhile; completion preserves your query and selection.
-Ancestor rows keep matches in context. `N unlisted` counts known omitted immediate
-children; `? unlisted` marks contents whose child count is still unknown.
-Partial scans are marked separately.
+Ancestor rows keep matches in context. A directory none of whose children are
+shown ends with `…` on its own row, whether its children are known, beyond the
+depth limit or not scanned yet; Enter still opens it. Below a partly listed
+directory, `N unlisted` counts its known omitted children, and `? unlisted` marks
+contents that a scan limit or read error left incomplete. Partial scans are
+marked separately.
 Directory-mode is a window whose persistent search uses the frame minibuffer.
 Its modeline shows the selected path, octal permissions and local modification
 time when space permits, without a major-mode name caption. Selection metadata
@@ -1302,7 +1305,7 @@ Preview uses the same selection, retained-buffer cache, readiness and publicatio
 pipeline as the named project file picker; moving selection keeps the previous preview until its replacement
 is ready. Files and directories preview above the tree on phone widths and to its right
 on wider screens. Directory previews show a bounded contents tree through three
-levels. Connected branches, mode icons and dimmed omission rows keep the tree
+levels. Connected branches, mode icons and dimmed omission markers keep the tree
 readable as the query narrows it. Very short windows hide preview. Opening uses the file's ordinary
 major mode in the current window and closes the departing directory view. Attached
 windows share discovery facts and keep their own search and preview until they leave.

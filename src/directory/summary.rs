@@ -9,7 +9,6 @@ pub(crate) enum RowKind {
     Root,
     Unlisted(usize),
     Unexplored,
-    DepthLimited,
 }
 
 #[derive(Debug)]
@@ -110,23 +109,21 @@ pub(super) fn project(
         }
     }
     let mut omitted = eligible_children;
-    for entry in 1..count {
-        if visible[entry] {
-            omitted[facts.nodes[entry].parent.unwrap()] -= 1;
-        }
-    }
-    let indicators = |entry: usize, omitted: &[usize]| -> usize {
-        if !facts.is_dir(entry) {
-            return 0;
-        }
-        usize::from(omitted[entry] != 0)
-            + usize::from(facts.nodes[entry].state != Children::Complete)
-    };
-    let mut used = visible
+    let mut shown = vec![0; count];
+    for (node, _) in facts
+        .nodes
         .iter()
-        .enumerate()
-        .filter(|(_, yes)| **yes)
-        .map(|(entry, _)| 1 + indicators(entry, &omitted))
+        .zip(&visible)
+        .skip(1)
+        .filter(|(_, v)| **v)
+    {
+        let parent = node.parent.unwrap();
+        omitted[parent] -= 1;
+        shown[parent] += 1;
+    }
+    let mut used = (0..count)
+        .filter(|entry| visible[*entry])
+        .map(|entry| 1 + omission_rows(facts, entry, shown[entry], omitted[entry]))
         .sum::<usize>();
     let mut level = VecDeque::from([(0, facts.nodes[0].children.start)]);
     while !level.is_empty() {
@@ -146,14 +143,18 @@ pub(super) fn project(
                 continue;
             }
             if !visible[entry] {
-                let removes_parent_indicator = omitted[parent] == 1;
-                let additional =
-                    1 + indicators(entry, &omitted) - usize::from(removes_parent_indicator);
+                // A newly shown entry has no shown children, so its own
+                // omission is the inline marker and costs no row; its parent
+                // may gain or lose an omission row.
+                let before = omission_rows(facts, parent, shown[parent], omitted[parent]);
+                let after = omission_rows(facts, parent, shown[parent] + 1, omitted[parent] - 1);
+                let additional = 1 + after - before;
                 if used.saturating_add(additional) > budget {
                     continue;
                 }
                 visible[entry] = true;
                 omitted[parent] -= 1;
+                shown[parent] += 1;
                 used += additional;
             }
             if facts.is_dir(entry) {
@@ -172,7 +173,7 @@ pub(super) fn project(
             }
         }
         if let Some(last) = last {
-            sibling_after[last] = indicators(parent, &omitted) != 0;
+            sibling_after[last] = omission_rows(facts, parent, shown[parent], omitted[parent]) != 0;
         }
     }
     drop(layout_stage);
@@ -185,6 +186,10 @@ pub(super) fn project(
         permit.check()?;
         let node = &facts.nodes[entry];
         if after_children {
+            // A directory with no shown children carries its omission inline.
+            if shown[entry] == 0 {
+                continue;
+            }
             let unexplored = facts.is_dir(entry) && node.state != Children::Complete;
             if omitted[entry] != 0 {
                 let prefix = tree_prefix(
@@ -217,17 +222,14 @@ pub(super) fn project(
                     &mut prefix_chain,
                     &mut prefix_text,
                 );
-                let (kind, label) = if node.state == Children::DepthLimited {
-                    (RowKind::DepthLimited, "… depth limit")
-                } else {
-                    (RowKind::Unexplored, "? unlisted")
-                };
+                // Shown children with incomplete contents: a limit or a read
+                // error stopped the directory, never the depth limit.
                 rows.push(Row {
                     entry: None,
                     depth: node.depth + 1,
-                    kind,
+                    kind: RowKind::Unexplored,
                     text: format!(
-                        "{}{prefix}{}{label}\x1b[0m",
+                        "{}{prefix}{}? unlisted\x1b[0m",
                         crate::tui::faces::OUTLINE_PATH,
                         crate::tui::faces::OUTLINE_FRONT_MATTER
                     ),
@@ -255,6 +257,23 @@ pub(super) fn project(
             span.0 += indent;
             span.1 += indent;
         }
+        let mut text = format!(
+            "{}{prefix}{}{} {}{}\x1b[0m",
+            crate::tui::faces::OUTLINE_PATH,
+            icon.face,
+            icon.glyph,
+            facts.label(entry),
+            if facts.is_dir(entry) { "/" } else { "" }
+        );
+        if is_folded(facts, entry, shown[entry], omitted[entry]) {
+            // After the name, so match highlights keep their offsets.
+            use std::fmt::Write;
+            let _ = write!(
+                text,
+                "{}{FOLDED_MARKER}\x1b[0m",
+                crate::tui::faces::OUTLINE_FRONT_MATTER
+            );
+        }
         rows.push(Row {
             entry: Some(entry),
             depth: node.depth,
@@ -265,14 +284,7 @@ pub(super) fn project(
             } else {
                 RowKind::Context
             },
-            text: format!(
-                "{}{prefix}{}{} {}{}\x1b[0m",
-                crate::tui::faces::OUTLINE_PATH,
-                icon.face,
-                icon.glyph,
-                facts.label(entry),
-                if facts.is_dir(entry) { "/" } else { "" }
-            ),
+            text,
             highlights: spans,
         });
         stack.push((entry, true));
@@ -320,6 +332,28 @@ pub(super) fn project(
         selected,
         partial: query.partial,
     })
+}
+
+/// Written after a directory's name when none of its children are shown,
+/// whether they are known, beyond the depth limit or not yet scanned.
+pub(crate) const FOLDED_MARKER: &str = " …";
+
+/// Whether a directory's children are omitted with none shown, so its row
+/// carries [`FOLDED_MARKER`] instead of omission rows.
+fn is_folded(facts: &Facts, entry: usize, shown: usize, omitted: usize) -> bool {
+    facts.is_dir(entry)
+        && shown == 0
+        && (omitted != 0 || facts.nodes[entry].state != Children::Complete)
+}
+
+/// Rows a directory spends after its shown children: `N unlisted` for known
+/// omitted children and one more for contents not yet complete. A directory
+/// with no shown children spends none; it is [`is_folded`] instead.
+fn omission_rows(facts: &Facts, entry: usize, shown: usize, omitted: usize) -> usize {
+    if !facts.is_dir(entry) || shown == 0 {
+        return 0;
+    }
+    usize::from(omitted != 0) + usize::from(facts.nodes[entry].state != Children::Complete)
 }
 
 /// The tree and flat occurrence list share line-number faces, highlight offsets

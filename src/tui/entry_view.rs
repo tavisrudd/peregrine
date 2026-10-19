@@ -756,9 +756,7 @@ fn project_directory(
                     crate::directory::EntryKind::Other => None,
                 }
             }),
-            crate::directory::RowKind::Unlisted(_)
-            | crate::directory::RowKind::Unexplored
-            | crate::directory::RowKind::DepthLimited => None,
+            crate::directory::RowKind::Unlisted(_) | crate::directory::RowKind::Unexplored => None,
         };
         rows.push(EntryRow {
             candidate: collect

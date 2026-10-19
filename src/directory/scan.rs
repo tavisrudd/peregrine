@@ -896,11 +896,13 @@ mod tests {
                     .sum::<usize>()
             );
             let rows = load.snapshot.prepare("", 40, None, &permit).unwrap();
-            let text: Vec<_> = rows.rows.iter().map(|row| row.text.clone()).collect();
-            assert!(
-                text.iter().any(|row| row.contains("? unlisted")),
-                "{text:?}"
-            );
+            let text: Vec<_> = rows
+                .rows
+                .iter()
+                .map(|row| ov_text::strip_ansi(&row.text))
+                .collect();
+            assert!(text.iter().any(|row| row.ends_with("big/ …")), "{text:?}");
+            assert!(!text.iter().any(|row| row.contains("unlisted")), "{text:?}");
             assert!(!load.snapshot.discovery_complete());
         }
         let complete = wait(load);

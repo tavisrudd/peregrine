@@ -409,6 +409,64 @@ fn branches_share_rows_and_immediate_omissions_fit_budget() {
 }
 
 #[test]
+fn folded_directories_carry_an_inline_marker_instead_of_an_omission_row() {
+    let tree = Tree::new();
+    for file in ["a.rs", "b.rs", "c.rs"] {
+        tree.file(&format!("alpha/{file}"));
+    }
+    tree.file("beta/only.rs");
+    fs::create_dir_all(tree.0.join("gamma")).unwrap();
+    tree.file("z.org");
+    let facts = tree.facts();
+    let text = |summary: &Summary| -> Vec<String> {
+        summary
+            .rows
+            .iter()
+            .map(|row| ov_text::strip_ansi(&row.text))
+            .collect()
+    };
+    let permit = WorkerPermit::for_test();
+    // The root's entries fill the budget: both branches fold on their own
+    // rows, the empty directory has nothing to mark, and no row is spent.
+    let summary = facts.summary("", 5, None, &permit).unwrap();
+    let rows = text(&summary);
+    assert_eq!(rows.len(), 5, "{rows:?}");
+    assert!(
+        rows[1].ends_with("alpha/ …") && rows[1].contains("├─"),
+        "{rows:?}"
+    );
+    assert!(rows[2].ends_with("beta/ …"), "{rows:?}");
+    assert!(rows[3].ends_with("gamma/"), "{rows:?}");
+    assert!(
+        rows[4].ends_with("z.org") && rows[4].contains("└─"),
+        "{rows:?}"
+    );
+    assert!(summary.rows.iter().all(|row| row.entry.is_some()));
+    // A partly listed directory keeps its count row; a single child costs one row.
+    let summary = facts.summary("", 8, None, &permit).unwrap();
+    let rows = text(&summary);
+    assert_eq!(rows.len(), 8, "{rows:?}");
+    assert!(rows[1].ends_with("alpha/"), "{rows:?}");
+    assert!(rows[2].ends_with("a.rs"), "{rows:?}");
+    assert!(rows[3].ends_with("2 unlisted"), "{rows:?}");
+    assert!(rows[4].ends_with("beta/"), "{rows:?}");
+    assert!(rows[5].ends_with("only.rs"), "{rows:?}");
+    assert_eq!(summary.rows[3].kind, RowKind::Unlisted(2));
+    assert!(!rows.iter().any(|row| row.ends_with("…")), "{rows:?}");
+    // Match highlights on a folded name stay on the name.
+    let summary = facts.summary("alp", 2, None, &permit).unwrap();
+    let row = &summary.rows[1];
+    let plain = ov_text::strip_ansi(&row.text);
+    assert!(plain.ends_with("alpha/ …"), "{plain:?}");
+    assert!(row.highlights.iter().any(|(start, end)| plain
+        .chars()
+        .skip(*start)
+        .take(end - start)
+        .collect::<String>()
+        == "alp"));
+}
+
+#[test]
 fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
     let tree = Tree::new();
     for file in 0..10 {
@@ -603,10 +661,22 @@ fn limits_report_partial_and_protected_selection_can_overflow() {
         .summary("", 4, None, &WorkerPermit::for_test())
         .unwrap();
     assert!(summary.partial);
+    // Too few rows to list a child: the stopped branch folds inline.
+    assert_eq!(summary.rows.len(), 2);
+    assert!(ov_text::strip_ansi(&summary.rows[1].text).ends_with("branch/ …"));
+    // A listed child keeps both the known count and the unscanned remainder.
+    let summary = facts
+        .summary("", 5, None, &WorkerPermit::for_test())
+        .unwrap();
     assert!(summary
         .rows
         .iter()
         .any(|row| row.kind == RowKind::Unexplored));
+    assert!(summary
+        .rows
+        .iter()
+        .any(|row| row.kind == RowKind::Unlisted(2)));
+    assert!(!ov_text::strip_ansi(&summary.rows[1].text).ends_with("…"));
     let full = tree.facts();
     let target = tree.0.join("branch/file9.rs");
     let summary = full
@@ -802,14 +872,13 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
         .rows
         .iter()
         .any(|row| row.text.contains(".hidden.org")));
+    // The depth boundary folds the last scanned directory inline, on its own
+    // selectable row, with no omission row.
     assert!(visible
         .rows
         .iter()
-        .any(|row| row.text.contains("depth limit") && row.target.is_none()));
-    assert!(!visible
-        .rows
-        .iter()
-        .any(|row| row.text.contains("? unlisted")));
+        .any(|row| ov_text::strip_ansi(&row.text).ends_with("three/ …") && row.target.is_some()));
+    assert!(visible.rows.iter().all(|row| row.target.is_some()));
     let snapshot = DirectorySource
         .load_preview(
             &tree.0,

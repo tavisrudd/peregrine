@@ -68,7 +68,7 @@ pub(crate) struct RowCounts {
     pub(crate) unlisted_rows: usize,
     pub(crate) unlisted_children: usize,
     pub(crate) unexplored_rows: usize,
-    pub(crate) depth_limited_rows: usize,
+    pub(crate) folded_rows: usize,
     pub(crate) matched: usize,
     pub(crate) selected_row: Option<usize>,
     pub(crate) overflow: bool,
@@ -169,13 +169,18 @@ fn row_counts(summary: &super::Summary) -> RowCounts {
         unlisted_rows: 0,
         unlisted_children: 0,
         unexplored_rows: 0,
-        depth_limited_rows: 0,
+        folded_rows: 0,
         matched: summary.matched,
         selected_row: summary.selected,
         overflow: summary.overflow,
         partial: summary.partial,
     };
     for row in &summary.rows {
+        // Names hold no separator, so only a folded directory ends this way.
+        counts.folded_rows += usize::from(
+            ov_text::strip_ansi(&row.text)
+                .ends_with(&format!("/{}", super::summary::FOLDED_MARKER)),
+        );
         match row.kind {
             RowKind::Match => counts.matches += 1,
             RowKind::Context => counts.contexts += 1,
@@ -185,7 +190,6 @@ fn row_counts(summary: &super::Summary) -> RowCounts {
                 counts.unlisted_children += children;
             }
             RowKind::Unexplored => counts.unexplored_rows += 1,
-            RowKind::DepthLimited => counts.depth_limited_rows += 1,
         }
     }
     counts
@@ -264,8 +268,14 @@ mod tests {
         assert_eq!(profile.facts.accepted_files, 3);
         assert_eq!(profile.query_result.matched_facts, 4);
         assert!(!profile.facts.partial);
-        assert!(profile.summary.unlisted_rows > 0);
-        assert_eq!(profile.summary.unlisted_children, 3);
+        // One row folds the branch inline; four list one child and count the rest.
+        assert_eq!(profile.summary.folded_rows, 1);
+        assert_eq!(profile.summary.unlisted_rows, 0);
+        let profile =
+            profile_empty_pipeline(fixture.path(), 54, 4, &WorkerPermit::for_test()).unwrap();
+        assert_eq!(profile.summary.folded_rows, 0);
+        assert_eq!(profile.summary.unlisted_rows, 1);
+        assert_eq!(profile.summary.unlisted_children, 2);
         assert!(profile.facts.capacity_bytes >= profile.facts.logical_bytes);
     }
 }

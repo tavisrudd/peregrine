@@ -79,3 +79,30 @@ Then skip the first-frame scan of folded directories: decide which
 directories the first frame expands from the rows available, read only
 those, and leave the rest to the background scan. Measure startup on the
 C642 tree and a large real tree against main with the C642 stage spans.
+
+** Inline marker
+:PROPERTIES:
+:ID: org:01a152e8-0053-758c-b1ca-32656e06ff86
+:ADDED: [2026-10-18 Sun 23:44]
+:END:
+
+A directory none of whose children are shown now ends with =…= on its own row,
+in the omission face, and spends no omission row (=FOLDED_MARKER= and
+=is_folded= in =src/directory/summary.rs=). Known omitted children, the depth
+limit and unscanned contents all fold the same way, so the separate
+depth-limit row kind is gone. A partly listed directory keeps =N unlisted=, and
+=? unlisted= remains only below a directory with shown children whose contents
+a node or byte limit or a read error left incomplete.
+
+The marker is appended after the name and its colour reset, so match
+highlights keep their character offsets and the row stays an ordinary entry
+row: point, Enter, preview and selection treat it as before. Layout charges a
+folded directory nothing; listing its first child costs the child's row plus
+the =N unlisted= row when more children remain, so a single child costs one
+row and two or more cost two. Root entries are still always listed.
+
+Narrow widths: the tree painter clips rows at the window edge without its own
+marker, so a name too long to fit loses the =…= together with its tail. That
+was kept: the marker is never cut into a partial glyph, and making the name
+give way to the marker would need the shared tree painter to keep a row suffix
+visible, a change to every tree view for one marker.

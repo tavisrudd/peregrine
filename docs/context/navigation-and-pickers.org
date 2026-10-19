@@ -1454,8 +1454,16 @@ cancel only geometry projection and retain prepared query facts. Publication
 checks discovery revision and the window request generation. An attached window
 can reuse completed facts but starts its own request when preparation is pending. Summaries search all accepted facts rather
 than only listed rows, retain ancestors, balance branches and protect selection.
-Known immediate children omitted from the summary appear as =N unlisted=;
-unreadable or unscanned contents appear as =? unlisted= until their count is known.
+A directory none of whose children the summary shows carries =…= after its
+name on its own row (=FOLDED_MARKER= in =src/directory/summary.rs=), in the
+omission face and with no omission row, whether its children are known, depth
+limited or not yet scanned; the marker shows no count, so those cases need no
+distinction. The marker follows the name, so match highlights keep their
+character offsets, and the row stays an ordinary entry row for point, Enter,
+preview and selection. Below a partly listed directory, known omitted children
+appear as =N unlisted=, and contents a scan limit or read error left incomplete
+as =? unlisted=. Layout charges a folded directory no extra row: listing its
+first child costs that child's row plus the =N unlisted= row when more remain.
 Elision rows are not
 selectable. Retained root children or selected ancestor chains can overflow the
 height budget; the shared tree viewport scrolls those rows.
@@ -1547,7 +1555,7 @@ Navigation admission uses a bounded breadth-first prefix: at most the requested
 viewport-height number of directory enumerations, with a soft 4,096-node stop
 between directories. The prefix reads at most 1,024 entries of any one
 directory, the root included (=FIRST_FRAME_DIRECTORY_ENTRIES=). A larger
-directory ends the prefix: it stays unlisted (=? unlisted=), its accepted
+directory ends the prefix: it stays folded (=…=), its accepted
 entries so far are held outside the published facts with the open directory
 stream, and the background traversal resumes that enumeration first, so its
 completed facts equal an uncapped scan's. A partly read directory is never
@@ -1565,8 +1573,7 @@ or block M-x, input or available-row navigation. Enter with no available target
 waits for discovery and the current query to settle. Refresh cancels it before changing
 policy. Failure is retained in shared buffer state with refresh guidance. The
 match-count notice remains blank for an empty or whitespace-only query and until
-completion. Navigation never displays a scroll notice. Omission rows distinguish
-known counts from unscanned contents. Preview loading retains its existing bounded
+completion. Navigation never displays a scroll notice. Preview loading retains its existing bounded
 complete scan and shared factory.
 
 Discovery is breadth first, preserves raw filename bytes independently of safe
@@ -1634,8 +1641,8 @@ entry revision and listing policy. Ordinary mark previews still reuse a provider
 across different landing points. The shared entry provider factory prepares both
 opened directory buffers and directory previews; preview presentation uses the
 whole body, with no query, selection marker or nested preview. Directory preview
-scans stop at 5,000 nodes, 8 MiB of logical facts or depth three. Depth-limit rows
-are distinct from known unlisted children and unexplored contents. Connected
+scans stop at 5,000 nodes, 8 MiB of logical facts or depth three; directories at
+the depth boundary fold with the same =…= marker. Connected
 branches and mode-loader icons are prepared with the summary on a worker; theme
 changes invalidate their styled projection. The shared tree painter accepts
 selection presentation options and keeps its ordinary document/source defaults.
