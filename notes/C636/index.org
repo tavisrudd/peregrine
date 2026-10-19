@@ -57,3 +57,21 @@ user approves (open question in the report).
 :END:
 
 Build the worker pipeline and retire syntect for these languages.
+
+* TODO Skip bat's assets for grammar languages
+:PROPERTIES:
+:ID: org:01a1521c-4894-75d4-b1cd-b266f6c7d618
+:ADDED: [2026-10-18 Sun 20:02]
+:END:
+
+Loading bat's assets costs about 3 ms on a cold open, mostly unpacking
+syntect's whole syntax set. Once a grammar language is coloured by tree-sitter
+through named faces, nothing on its path needs that set: the mode loader
+already picks the language and the generated matcher replaces syntect's
+grammars. First measure how the cost splits between the syntax set, the theme
+and bat's file-type mappings (the =syntax assets= stage in
+=scripts/deep_open_timing.py --stages=). Then start a grammar language's
+colouring without loading the assets. If bat syntax themes stay selectable,
+take their colours for the capture faces from a build-time table or by
+unpacking only the selected theme. Languages without a grammar keep the
+background asset prefetch.

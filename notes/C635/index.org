@@ -36,6 +36,14 @@ against about 25 ms ([[file:../C641/index.org][C641]],
 [[file:../C641/report--generated-matcher.org][matcher report]]). =Query=,
 compiled on a worker, stays only for a language whose query leaves the subset.
 
+Open points from the matcher spike:
+- The generator is an ignored test that writes the module; give it a proper
+  home (a checked-in generator command, with the freshness test kept).
+- With the compile gone, a cold deep viewport costs about 1 ms of window parse;
+  bat's asset load (about 3 ms) is the next cold cost
+  ([[file:../C636/index.org][C636]] task).
+- Each grammar needs its own row oracle before its generated code ships.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a151a2-22ac-775b-80d8-40ca3aaba230

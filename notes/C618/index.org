@@ -249,5 +249,30 @@ syntect's first use of the Rust syntax: it deserializes the syntax's contexts
 and compiles each regex on first match. Syntect keeps contexts private, so
 the regexes cannot be enumerated and compiled ahead of time without patching
 syntect, and Oniguruma regexes cannot be built at compile time at all.
-Decision for the user: patch syntect to expose a warm-up, or warm by parsing
-in parallel.
+The user decided instead to colour with tree-sitter wherever a grammar exists
+(=decision-tree-sitter-colours= in the window plan). A generated highlight
+matcher removes the rule compile entirely ([[file:../C641/index.org][C641]]),
+so the cold syntax cost moves to [[file:../C635/index.org][C635]].
+
+Later commits on this task:
+- Text sanitation skips safe bytes with a lead-byte table: the display-text
+  stage dropped from 2.2 ms to 0.74 ms on the 61k file.
+- Placing the jump before the first partial layout was tried and reverted: it
+  did not move the acceptance numbers.
+- Acceptance medians at the end of the session (2026-10-18): 61k open
+  19–22 ms, 15k open 20–22 ms, =peek-mode= 28–29 ms (target under 30 ms,
+  still marginal; the outline parse dominates it).
+
+* TODO Re-measure after tree-sitter deep colouring
+:PROPERTIES:
+:ID: org:01a1521c-4881-717a-a18c-5e8cca292359
+:ADDED: [2026-10-18 Sun 20:02]
+:END:
+
+When [[file:../C635/index.org][C635]] lands, rerun
+=scripts/deep_open_timing.py --stages= on all cases. Remaining first-frame
+costs then: view construction (about 2.4 ms at 61k lines), the partial layout
+(about 1.2 ms), and for =peek= the whole-file outline parse, which
+[[file:../C636/index.org][C636]] and [[file:../C638/index.org][C638]] change.
+Close the card when the acceptance cases are stable, or record what still
+grows with file length.
