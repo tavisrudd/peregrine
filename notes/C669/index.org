@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C669
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User question 2026-10-19: can we cheaply track resident mem over time in the interaction stats histogram/timeline
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a155d6-ed08-7085-99f1-5d443bddae43
+:ADDED: [2026-10-19 Mon 13:25]
+:END:
+#+title: C669 — Resident memory over time in interaction statistics
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a155d6-ed08-7085-99f1-5d4396f58857
+:ADDED: [2026-10-19 Mon 13:25]
+:END:
+
+The user wants resident memory over time beside interaction latency, cheaply.
+Nothing in the viewer samples resident memory today; only a test reads
+=/proc/self/status=.
+
+Proposed design:
+- The interaction-statistics collector thread
+  ([[file-rev:c880200f:src/tui/interaction_collector.rs][interaction_collector.rs]])
+  samples =/proc/self/statm= once per completed interaction record: the file
+  is opened once and re-read with =pread= at offset 0 into a fixed buffer, one
+  system call and no allocation per sample. Resident pages times the page size
+  is stored as a =u32= KiB beside each retained recent sample (16 KiB at the
+  4096-sample capacity). Never on the UI thread.
+- An optional slow idle tick (about 500 ms while the collector is parked)
+  catches growth from background work between interactions; it is a new
+  periodic wakeup, so it stays opt-in and the default idle viewer makes none.
+- Display: a resident-memory line over the recent-events timeline with its
+  own scale, min/max/current in the summary header, resident memory in event
+  details, and =rss_kib= per sample in =interaction-stats-dump=.
+
+Limits to document: the sample is taken when the collector processes the
+record, which can trail the frame by milliseconds, so it shows the trend, not
+one event's exact cost; resident memory includes freed heap glibc keeps
+(see [[file:../C111/index.org][C111]]), so it is not live allocation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a155d6-ed08-7085-99f1-5d42f4390c2b
+:ADDED: [2026-10-19 Mon 13:25]
+:END:
+
+Allowed paths: =src/tui/interaction_collector.rs=,
+=src/tui/interaction_statistics.rs=, =src/tui/interaction_timing.rs=,
+=src/tui/interaction_details.rs=, the timeline chart code, their tests,
+=README.md= (interaction statistics section) and
+=docs/context/measurement.org=.
+
+Gate: sampling allocates nothing and costs under 10 µs per record on the
+collector thread (allocation regression and a timing note); the timeline
+shows the memory line at desktop and phone width without disturbing the
+latency glyphs; the dump carries the samples; no new wakeup unless the idle
+tick is enabled.
+
+* TODO Sample and show resident memory
+:PROPERTIES:
+:ID: org:01a155d6-ed08-7085-99f1-5d413727b658
+:ADDED: [2026-10-19 Mon 13:25]
+:END:
+
+Sample per record on the collector, retain beside recent samples, draw the
+timeline line and summary values, export in the dump; decide the idle tick
+with the user.
