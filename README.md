@@ -1828,7 +1828,11 @@ focus, paste, timers, file changes and socket activity. The legend shows
 observed types. A Braille cell uses its most frequent type; tied leaders use
 Mixed. Height indicates latency on a logarithmic scale from 45 µs to 50 ms;
 values outside that range stay on the nearest edge. Exact timings remain in
-the statistics and exports. Green background shades show rolling p50, p75
+the statistics and exports. The horizontal axis is the sequence of presented
+results, oldest first: coalesced, cancelled, unchanged and failed records take
+no position, so every column holds at least one plotted event. Fewer results
+than columns get one column each and a narrower plot. The label below the axis
+counts the plotted results and names the record ordinals of the first and last. Green background shades show rolling p50, p75
 and p95 bands; the dashed `60fps` line marks 16.67 ms. Distributions show
 aggregate, event-type and named-command results, with logarithmic latency and
 count axes, percentile markers and a `60fps` reference. A `30fps` guide appears

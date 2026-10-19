@@ -191,6 +191,14 @@ groups keep the shared hover background and their event foreground. Painting
 resolves the current theme from the retained face without preparing new members
 or changing the cached row geometry.
 
+The timeline's x axis is the sequence of presented samples only: =TimelinePlot=
+gives each drawn sample a dot position by its rank among drawn samples, so
+undrawn outcomes (coalesced key and wheel bursts, cancelled, unchanged, failed)
+leave no blank columns, and selection members use the same mapping. With no
+more drawn samples than allotted columns the plot narrows to one column per
+sample; otherwise ranks spread over every column. The range label counts drawn
+samples and shows their first and last record ordinals.
+
 The timeline uses a logarithmic 45 µs–50 ms viewport. Values outside that
 range remain on its edge; retained samples, quantiles and exported timings keep
 their exact values. Distribution axes retain their independent lower bound.

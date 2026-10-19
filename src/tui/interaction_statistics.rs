@@ -517,7 +517,7 @@ impl Statistics {
         }
         let mut caveats = OrgNode::new(None, "Details");
         caveats.body.push(OrgBlock::Paragraph(vec![format!(
-            "Frozen snapshot; {} lifetime records. All interactions and rolling percentiles exclude startup; its grey timeline point and separate distributions retain it. Other summaries and distributions use the retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event. Unknown denotes unavailable interactive-input command metadata. Independent File, Timer, Focus and Resize events have no UI command; worker publications without a proven cause are Unattributed worker. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unnamed categories always remain separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: ordinal gaps retain other outcomes; latency is log-scaled from 45 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
+            "Frozen snapshot; {} lifetime records. All interactions and rolling percentiles exclude startup; its grey timeline point and separate distributions retain it. Other summaries and distributions use the retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event. Unknown denotes unavailable interactive-input command metadata. Independent File, Timer, Focus and Resize events have no UI command; worker publications without a proven cause are Unattributed worker. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unnamed categories always remain separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: x positions are presented events in record order; other outcomes take none; latency is log-scaled from 45 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
         ).into()]));
         let mut command_names = OrgNode::new(None, "Command names");
         for (index, group) in groups.iter().filter(|group| group.command).enumerate() {
@@ -1290,6 +1290,9 @@ pub(super) struct TimelineCell {
 pub(super) struct TimelinePlot {
     pub(super) columns: usize,
     pub(super) cells: Vec<TimelineCell>,
+    /// Presented events drawn on the axis, and the record ordinals of the
+    /// first and last of them.
+    drawn: usize,
     first: u64,
     last: u64,
     members: Vec<usize>,
@@ -1306,8 +1309,28 @@ fn timeline_row(us: u64) -> usize {
 }
 
 impl TimelinePlot {
+    /// Only presented samples are drawn, so only they take x positions: the
+    /// axis is the sequence of drawn events, never record ordinals, and
+    /// coalesced, cancelled, unchanged or failed records leave no blank
+    /// columns. Fewer drawn events than columns get one column each and a
+    /// narrower plot; more spread over every column, so each column holds at
+    /// least one drawn event.
     fn new(samples: &VecDeque<Sample>, version: u64, columns: usize) -> Self {
-        let columns = columns.max(1);
+        let drawn: Vec<usize> = samples
+            .iter()
+            .enumerate()
+            .filter(|(_, sample)| sample.outcome == Outcome::Presented)
+            .map(|(index, _)| index)
+            .collect();
+        let spread = drawn.len() > columns.max(1);
+        let columns = if spread { columns } else { drawn.len().max(1) };
+        let dot_x = |rank: usize| {
+            if spread {
+                rank * (columns * 2 - 1) / (drawn.len() - 1)
+            } else {
+                rank * 2
+            }
+        };
         let reference_row = timeline_row(TIMELINE_FRAME_US) / 4;
         let mut cells = vec![
             TimelineCell {
@@ -1324,11 +1347,8 @@ impl TimelinePlot {
         }
         let mut column_samples = vec![Vec::new(); columns];
         const BITS: [[u8; 4]; 2] = [[1, 2, 4, 64], [8, 16, 32, 128]];
-        for (ordinal, sample) in samples.iter().enumerate() {
-            if sample.outcome != Outcome::Presented {
-                continue;
-            }
-            let x = ordinal * (columns * 2 - 1) / samples.len().saturating_sub(1).max(1);
+        for (rank, sample) in drawn.iter().map(|index| &samples[*index]).enumerate() {
+            let x = dot_x(rank);
             let y = timeline_row(sample.elapsed_us);
             let cell = &mut cells[(y / 4) * columns + x / 2];
             cell.dots |= BITS[x % 2][y % 4];
@@ -1347,15 +1367,13 @@ impl TimelinePlot {
         }
         let mut members = vec![0; offset];
         let mut cursors: Vec<_> = member_ranges.iter().map(|range| range.start).collect();
-        for (index, sample) in samples.iter().enumerate() {
-            if sample.outcome != Outcome::Presented {
-                continue;
-            }
-            let x = index * (columns * 2 - 1) / samples.len().saturating_sub(1).max(1);
-            let cell = timeline_row(sample.elapsed_us) / 4 * columns + x / 2;
+        for (rank, index) in drawn.iter().copied().enumerate() {
+            let cell = timeline_row(samples[index].elapsed_us) / 4 * columns + dot_x(rank) / 2;
             members[cursors[cell]] = index;
             cursors[cell] += 1;
         }
+        let first_ordinal = version.saturating_sub(samples.len() as u64) + 1;
+        let ordinal = |index: usize| first_ordinal + index as u64;
         let half_window = (columns / 12).max(2);
         let mut window = Vec::new();
         for column in 0..columns {
@@ -1389,12 +1407,9 @@ impl TimelinePlot {
             cells,
             members,
             member_ranges,
-            first: if samples.is_empty() {
-                0
-            } else {
-                version - samples.len() as u64 + 1
-            },
-            last: version,
+            drawn: drawn.len(),
+            first: drawn.first().map_or(0, |index| ordinal(*index)),
+            last: drawn.last().map_or(0, |index| ordinal(*index)),
         }
     }
 
@@ -1428,7 +1443,10 @@ impl TimelinePlot {
             lines.push(format!("{:>6} │{glyphs}", labels[row]));
         }
         lines.push(format!("       └{}", "─".repeat(self.columns)));
-        lines.push(format!("{} → {}", self.first, self.last));
+        lines.push(format!(
+            "{} presented · #{} → #{}",
+            self.drawn, self.first, self.last
+        ));
         lines
     }
 }
@@ -1687,9 +1705,11 @@ mod tests {
                 .unwrap();
             assert_eq!(plot.cells[cell].count, 1);
             assert_eq!(plot.cells[cell].face(), faces::STATS_TABLE_COMMAND);
-            let mut without_startup = samples.clone();
-            without_startup[0].outcome = Outcome::NoChange;
-            let bands = TimelinePlot::new(&without_startup, 3, 24);
+            // Undrawn records take no column, so compare against a startup at
+            // another latency rather than removing it.
+            let mut other_startup = samples.clone();
+            other_startup[0].elapsed_us = if startup_us == 50_000 { 45 } else { 50_000 };
+            let bands = TimelinePlot::new(&other_startup, 3, 24);
             assert!(
                 plot.cells
                     .iter()
@@ -2105,7 +2125,7 @@ mod tests {
     #[test]
     fn chart_annotations_retain_exact_members_and_use_full_allocated_width() {
         let mut stats = Statistics::default();
-        for us in [100, 100, 500, 20_000] {
+        for us in [100, 100, 500, 20_000].repeat(100) {
             stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
         }
         for width in [54usize, 100, 200] {
@@ -2451,7 +2471,7 @@ mod tests {
     }
 
     #[test]
-    fn ordinal_plot_clamps_outliers_and_preserves_nonpresented_gaps() {
+    fn ordinal_plot_clamps_outliers_and_gives_nonpresented_records_no_position() {
         assert_eq!(timeline_row(0), TIMELINE_ROWS * 4 - 1);
         assert_eq!(timeline_row(4), timeline_row(0));
         assert_eq!(timeline_row(45), timeline_row(0));
@@ -2463,18 +2483,14 @@ mod tests {
         stats.record(Kind::Key, Outcome::Coalesced, Duration::from_millis(1));
         stats.record(Kind::Key, Outcome::Presented, Duration::from_secs(1));
         let plot = TimelinePlot::new(&stats.recent, stats.version, 5);
+        assert_eq!(plot.columns, 2, "one column per drawn event");
         assert_eq!(plot.cells.iter().map(|cell| cell.count).sum::<u32>(), 2);
-        assert_eq!(plot.cells[(TIMELINE_ROWS - 1) * 5].count, 1);
-        assert_eq!(plot.cells[4].count, 1);
-        assert!(plot
-            .cells
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| index % 5 == 2)
-            .all(|(_, cell)| cell.count == 0));
+        assert_eq!(plot.cells[(TIMELINE_ROWS - 1) * 2].count, 1);
+        assert_eq!(plot.cells[1].count, 1);
+        assert_eq!(plot.lines().last().unwrap(), "2 presented · #1 → #3");
         let reference = timeline_row(TIMELINE_FRAME_US) / 4;
         assert!(plot.lines()[reference].contains("60fps"));
-        assert!(plot.lines()[reference].contains("┄┄┄┄┄"));
+        assert!(plot.lines()[reference].contains("┄┄"));
         assert!(plot.lines()[TIMELINE_ROWS - 1].contains("45 µs"));
         let exported: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
         assert_eq!(exported["recent_plot"]["floor_us"], 45);
@@ -2483,6 +2499,60 @@ mod tests {
             exported["recent_samples"][2]["completed_result_us"],
             1_000_000
         );
+    }
+
+    /// Every column belongs to a drawn event whatever mix of undrawn records
+    /// surrounds the presented ones, and selection members stay exact.
+    #[test]
+    fn timeline_columns_all_hold_drawn_events_among_timer_and_undrawn_records() {
+        for (columns, presented_runs) in [(84usize, 40usize), (84, 300), (38, 600), (1, 3)] {
+            let mut stats = Statistics::default();
+            let mut drawn = Vec::new();
+            for run in 0..presented_runs {
+                // A burst of undrawn records, then a key and a timer result.
+                for outcome in [
+                    Outcome::Coalesced,
+                    Outcome::Coalesced,
+                    Outcome::Cancelled,
+                    Outcome::NoChange,
+                    Outcome::Failed,
+                ] {
+                    stats.record(Kind::Wheel, outcome, Duration::from_micros(300));
+                }
+                stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(200));
+                drawn.push(stats.recent.len() - 1);
+                if run % 3 == 0 {
+                    stats.record(Kind::Timer, Outcome::Presented, Duration::from_micros(900));
+                    drawn.push(stats.recent.len() - 1);
+                    stats.record(Kind::Timer, Outcome::NoChange, Duration::from_micros(40));
+                }
+            }
+            let plot = TimelinePlot::new(&stats.recent, stats.version, columns);
+            assert_eq!(plot.columns, columns.min(drawn.len()));
+            for column in 0..plot.columns {
+                assert!(
+                    (0..TIMELINE_ROWS).any(|row| plot.cells[row * plot.columns + column].count > 0),
+                    "empty column {column} of {}",
+                    plot.columns
+                );
+            }
+            let mut members = plot.members.clone();
+            members.sort_unstable();
+            assert_eq!(
+                members, drawn,
+                "every drawn event is selectable exactly once"
+            );
+            let first = stats.version - stats.recent.len() as u64 + 1;
+            assert_eq!(
+                plot.lines().last().unwrap(),
+                &format!(
+                    "{} presented · #{} → #{}",
+                    drawn.len(),
+                    first + drawn[0] as u64,
+                    first + *drawn.last().unwrap() as u64
+                )
+            );
+        }
     }
 
     #[test]

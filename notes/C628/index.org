@@ -52,3 +52,20 @@ columns. Checked in a real terminal at desktop and phone widths.
 
 Find which samples take x positions without being drawn, and lay out the x
 axis over drawn events only.
+
+The gaps came from coalesced records, not timers. A reproduction (fast key
+repeats and wheel bursts over README.md, then =g i= and a dump) retained 48
+coalesced key and wheel records and 2 unchanged ones beside 15 presented
+results; each took an x position without a dot, so the first half of the plot
+was blank. Functional timer results are presented and drawn with the Timer
+color; animation ticks were already excluded by the collector.
+
+=TimelinePlot= now positions only presented samples, by rank among them, and
+selection members use the same mapping. With no more drawn samples than
+columns the plot narrows to one column per sample; otherwise ranks spread over
+every column, so each column holds a drawn event. The range label reads
+"N presented · #first → #last" with record ordinals. The plot is built once per
+snapshot on the preparation worker, so no draw or recording path changed.
+Checked in tmux at 100 and 54 columns: no blank columns, and clicking cells
+opens the matching contributors (a single Resize record; Startup plus the
+first wheel result in a shared cell).
