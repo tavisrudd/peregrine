@@ -471,6 +471,15 @@ impl App {
             .carried_to(next.cursor);
     }
 
+    /// Every path that replaces this view in place with a fresh one of the
+    /// same buffer calls this: the frame and window it is shown in stay. A
+    /// fresh view otherwise names the first window, and the presented layout
+    /// would route the window's input to that one (C675).
+    pub(in crate::tui) fn carry_window_identity(&self, next: &mut App) {
+        next.frame_id = self.frame_id;
+        next.window_id = self.window_id;
+    }
+
     pub(in crate::tui) fn frame_layout(&self) -> window::FrameLayout {
         self.layout_for_size(ScreenSize {
             width: self.width,

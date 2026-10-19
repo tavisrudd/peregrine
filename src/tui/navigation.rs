@@ -1171,6 +1171,7 @@ pub(super) fn refresh_generated_view(
     // must not wipe the prompt off the echo area.
     next.echo_message = app.echo_message.take();
     app.carry_current_line(&mut next);
+    app.carry_window_identity(&mut next);
     *app = next;
     true
 }
@@ -3121,6 +3122,7 @@ impl Navigation {
         land_on_link(&mut next, target.as_ref().map(|t| (t, true)), &pulse)?;
         next.buffer.transfer_marks_from(&mut self.app.buffer);
         next.record_link_jump(before);
+        self.app.carry_window_identity(&mut next);
         self.app = next;
         self.switched_source = Some(contents);
         self.stage_rx = None;

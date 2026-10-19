@@ -683,6 +683,7 @@ fn execute_prepared_here(
             nav.app.buffer.runtime().clone(),
         );
         full.buffer.transfer_marks_from(&mut nav.app.buffer);
+        nav.app.carry_window_identity(&mut full);
         nav.app = full;
         nav.stage_rx = None;
         nav.partial_zoom = false;

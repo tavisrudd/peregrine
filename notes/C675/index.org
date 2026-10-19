@@ -127,3 +127,51 @@ and accept focus through the same sequence, checked at 172 and 54 columns.
 Get the exact key sequence (the user can dump interaction statistics from the
 live process), reproduce it on a private server, then find why the selected
 window and the drawn window diverge.
+
+** Deterministic recipe
+:PROPERTIES:
+:ID: org:01a1565d-8793-72b2-97fa-09109d23dc52
+:ADDED: [2026-10-19 Mon 15:52]
+:END:
+The user found it, and it needs no wheel input: =ov README.md= at 170x60,
+=C-x 2= (or =C-x 3=), =C-x o= into the second window, =g i=, =g i= again,
+then a left click anywhere in the =*interaction-stats*= window. The
+statistics move into the first window and the second window's region goes
+blank, without a mode line. A single =g i= followed by the click leaves both
+windows drawn. The user also saw the click trigger it after a wheel burst
+crossed the border; any refresh of the statistics in the second window sets
+it up.
+
+** Cause and fix
+:PROPERTIES:
+:ID: org:01a1565d-8793-72b2-97fa-090fc2a97ab9
+:ADDED: [2026-10-19 Mon 15:52]
+:END:
+The second =g i= refreshes the statistics buffer in place
+(=refresh_generated_view=), which builds a fresh =App= for the same buffer.
+A fresh view names the first window (=WindowId::FIRST=) and frame 0, and the
+refresh did not carry the window identity over. The selected window's
+presented layout comes from its view, so it then named the first window
+while keeping the second window's rectangle. A click routed through it
+became =MouseTarget::Window(first)=, which =select_input_window= selected
+in the frame without the navigation switching windows: the frame drew the
+live view (the statistics) in the first window's place, and the second
+window, whose state the navigation still held as selected, had no parked
+view to draw, so its region stayed blank and unreachable while its divider
+still resized. =g i= kept finding the statistics in the "selected" window,
+which explains the stale "a window shows it" record after =C-x 1=. The first
+report, where =t= showed the statistics' tree in the left window, is the
+same state: keys act on the live view, which the frame draws in the first
+window's place.
+
+The fix is one helper, =App::carry_window_identity=, called by every path
+that replaces the window's view in place with a fresh one of the same
+buffer: the generated-buffer refresh, the worker-prepared stage
+installation (which carried the identity by hand), the whole-document
+reload when landing on a link in the same file, and the full-document
+rebuild in link activation. =FrameRuntime::place_selected_layout= now
+asserts in debug builds that the selected view names the selected window,
+so the whole test suite checks the invariant on every presented frame.
+The regression test =a_refreshed_generated_buffer_keeps_its_window_identity=
+covers both split orientations, including the routing of a press, and fails
+on the previous code.

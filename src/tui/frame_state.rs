@@ -2233,6 +2233,9 @@ impl FrameRuntime {
 
     pub(super) fn place_selected_layout(&self, local: window::FrameLayout) -> window::FrameLayout {
         let selected = self.selection.selected();
+        // The selected window's view names that window; a view that names
+        // another would route this window's input there (C675).
+        debug_assert_eq!(local.window, selected, "the selected view names its window");
         let Some((_, rect)) = self.display.leaves.iter().find(|(id, _)| *id == selected) else {
             return local.with_frame_surface(self.display.surface);
         };
@@ -4862,6 +4865,60 @@ mod tests {
                 .navigation
                 .buffers
                 .contains(&(fixture.path("b.org"), None)));
+        }
+    }
+
+    #[test]
+    fn a_refreshed_generated_buffer_keeps_its_window_identity() {
+        // C675: `g i` twice in the second window rebuilt the statistics view
+        // with the first window's identity; the presented layout then routed
+        // a click in the second window to the first one, which left the
+        // second window undrawn.
+        for command in [ViewCommand::SplitWindowRight, ViewCommand::SplitWindowBelow] {
+            let fixture = Fixture::new("generated-identity");
+            let mut session = session(&fixture, 101);
+            assert_eq!(session.run_window_command(command), WindowChange::Refit);
+            refit(&mut session);
+            session.run_window_command(ViewCommand::OtherWindow);
+            let second = session.frame.selection.selected();
+            assert_ne!(second, window::WindowId::FIRST);
+            let path = std::path::Path::new(crate::mode::LOG_PATH);
+            session.messages.push("first".to_owned());
+            let (width, height) = (
+                session.frame.display.requested.width,
+                session.frame.display.requested.height,
+            );
+            session.navigation.open_generated(
+                path,
+                &crate::mode::SessionData::with_log(&session.messages),
+                width,
+                height,
+            );
+            assert_eq!(session.navigation.app.window_id, second);
+            session.messages.push("second".to_owned());
+            assert!(session
+                .navigation
+                .refresh_generated(&crate::mode::SessionData::with_log(&session.messages)));
+            assert_eq!(
+                session.navigation.app.window_id, second,
+                "{command:?}: the refreshed view stays in its window"
+            );
+            let layout = session
+                .frame
+                .place_selected_layout(session.navigation.window().frame_layout());
+            assert_eq!(layout.window, second, "{command:?}");
+            // A press in the selected window routes to that window.
+            let press = MouseEvent {
+                kind: MouseEventKind::Down(crossterm::event::MouseButton::Left),
+                column: (layout.rects.body.x + 2) as u16,
+                row: (layout.rects.body.y + 1) as u16,
+                modifiers: KeyModifiers::NONE,
+            };
+            assert_eq!(
+                layout.route_mouse(press).map(|routed| routed.target),
+                Some(window::MouseTarget::Window(second)),
+                "{command:?}"
+            );
         }
     }
 

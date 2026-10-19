@@ -787,7 +787,14 @@ wake. Tree-only views and viewport previews always answer with point.
   from their selected leaf origin, including inside a lower row subtree; the
   frame surface remains independent of those leaf coordinates.
   =FrameDisplay::others=
-  keeps their presented layouts for routing. Nested splits use the same frame
+  keeps their presented layouts for routing. The selected window's layout
+  comes from its view, which names its frame and window: a view replaced in
+  place by a fresh one of the same buffer (a generated-buffer refresh such as
+  a second =g i=, a whole-document reload for a link) takes them over through
+  =App::carry_window_identity=, and =FrameRuntime::place_selected_layout=
+  asserts in debug builds that the view names the selected window. Otherwise
+  the presented layout names another window, a press routes there, and the
+  selected window stops drawing. Nested splits use the same frame
   tree and shared placement path. =Frame::resize_selected= changes the nearest
   containing split on the requested axis, clamping to cached subtree minima;
   the tree owns exact ratios for keyboard resizing and pointer dragging.

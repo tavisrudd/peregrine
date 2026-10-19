@@ -32,8 +32,7 @@ impl App {
         self.link_preview_space = previous.link_preview_space;
         self.link_preview_covered = previous.link_preview_covered;
         self.link_preview_min_columns = previous.link_preview_min_columns;
-        self.frame_id = previous.frame_id;
-        self.window_id = previous.window_id;
+        previous.carry_window_identity(&mut self);
         self.buffer.share_marks_from(&previous.buffer);
         self.buffer.carry_runtime_from(&previous.buffer);
         self.buffer.share_state_from(&previous.buffer);
