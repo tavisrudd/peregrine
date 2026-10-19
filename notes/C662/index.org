@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C662
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: core/tree-select-and-hide is much slower than the sum of the underlying actions; profile and speed up
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 10:38]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → WAITING [2026-10-19 Mon 11:02]
+  Note: OK to share source width cache with documents and retain a second render?
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -25,7 +29,39 @@
 :ADDED: [2026-10-19 Mon 10:38]
 :END:
 
-Tree select-and-hide slower than its parts
+The user reported =core/tree-select-and-hide= as much slower than the sum of
+its parts. Measured on the release build at 160 columns, the command costs
+the same as a plain tree hide; both pay one full re-render of the document,
+because showing or hiding the tree changes the contents width.
+
+| Buffer                       | Show or hide tree | Select-and-hide | Select (move) |
+|------------------------------+-------------------+-----------------+---------------|
+| Window plan (1.9k lines Org) | 8 ms              | 7.7 ms          | 0.3 ms        |
+| README (3.2k lines Org)      | 23 ms             | 25 ms           | 0.3 ms        |
+| =src/tui.rs= (source view)   | 0.4 ms            | 0.3 ms          | 0.3 ms        |
+
+Focusing an already visible tree does not change the layout and stays cheap.
+The parts usually compared (selecting, focusing) never change the width,
+which is why select-and-hide looks expensive next to them.
+
+** Where the time goes
+:PROPERTIES:
+:ID: org:01a15554-9e28-764e-8ba7-0dfd5c958467
+:ADDED: [2026-10-19 Mon 11:02]
+:END:
+The event's task phase waits on the UI thread while the =ov-view-update=
+worker rebuilds the whole document: [[file-rev:549bbd2c:src/tui/preparation.rs::pub(super) fn spawn_view_update(app: &App) -> StageSlot {][spawn_view_update]]
+constructs a new =App= with =App::with_literals= at the new body width,
+started from [[file-rev:549bbd2c:src/tui/preparation.rs::pub(super) fn fit_active_view(][fit_active_view]]
+when =rendered_width= differs from the layout. A =perf= profile of repeated
+show and hide puts 83% of samples on that worker: fused rendering, word
+wrapping, =RenderOutput::index_rows= sorting, provenance indexing and fact
+interning. The UI thread itself is mostly idle.
+
+Source views are cheap because [[file:../C590/index.org][C590]] retained source projections per width
+([[file-rev:549bbd2c:src/tui/source_view/projection.rs::pub(super) struct ProjectionCache {][ProjectionCache]]).
+Org and Markdown documents have no equivalent, so toggling the tree
+alternates between two widths and rebuilds the render each time.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +69,39 @@ Tree select-and-hide slower than its parts
 :ADDED: [2026-10-19 Mon 10:38]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: =src/tui/preparation.rs=, =src/tui/preparation/*=,
+=src/tui/source_view/projection.rs= (to share its cache machinery), the
+document render retention in =src/tui/document_view*= and =src/tui/app*=,
+their tests, and =docs/context/render.org=, =docs/context/source-view.org=,
+=docs/context/background-work.org=.
 
-* TODO Tree select-and-hide slower than its parts
+Gate:
+- Showing and hiding the tree on the README at 160 columns, after the first
+  use of each width, completes at p50 under 2 ms with output identical to a
+  fresh render.
+- Folds, drawers, theme or document changes never reuse a stale render.
+- Retained memory is bounded and stated; control/candidate comparison per
+  =performance.org=; tmux check at desktop and phone width.
+
+* TODO Shared width-keyed render retention
 :PROPERTIES:
-:ID: org:01a1553e-8ee9-73ad-8e0d-4440193d7e3d
-:ADDED: [2026-10-19 Mon 10:38]
+:ID: org:01a15554-9e28-764e-8ba7-0dfc4d4845c2
+:ADDED: [2026-10-19 Mon 11:02]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Generalize the slot and wait machinery of the source =ProjectionCache= into
+one width-keyed retained-projection cache, then make the document view a
+second user of it: key by document revision, width, folds, drawer state,
+theme and companion-preview state, keep at most the current and previous
+widths, retire evicted renders on a worker, and adopt a ready entry instead
+of spawning =spawn_view_update=. Waiting on the user's OK for the shared
+cache and for holding a second full render in memory.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Evidence and comparison
+:PROPERTIES:
+:ID: org:01a15554-9e28-764e-8ba7-0dfbd23a9d96
+:ADDED: [2026-10-19 Mon 11:02]
+:END:
+
+Repeat the cohorts above against a retained control, record first-use and
+warm costs and the retained memory per entry.
