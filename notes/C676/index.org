@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C676
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19 15:03 refining C670 (screenshot 2026-10-19-15-03-23): colour the directory prefix of compacted rows in the directory face; when matches overflow the screen, show directories with up to 3 matching files as compacted rows per file; no collapsing when everything fits
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 15:07]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → DONE [2026-10-19 Mon 16:16]
+  Note: 73404deb
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -65,10 +69,15 @@ open and match stepping act on its own file; the empty-query overview
 unchanged; layout stage time not measurably worse at =~/src=; terminal check
 from the project root (=x d=, =org=) and from =notes/= at 100 and 54 columns.
 
-* TODO Prefix colour and small-directory compaction on overflow
+* DONE Prefix colour and small-directory compaction on overflow
 :PROPERTIES:
 :ID: org:01a15634-748c-75de-8bf5-570d61245af3
 :ADDED: [2026-10-19 Mon 15:07]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 16:16] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Implement the three rules in the shared summary layout and row writer.
