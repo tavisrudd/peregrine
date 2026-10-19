@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C624
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered in the C618 startup deep-dive: the first flush of a source startup is an empty placeholder labelled (Fundamental)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 08:53]
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+- Card state STARTED → DONE [2026-10-19 Mon 09:01]
+  Note: No startup frame before the source view is ready
   Agent: opus-5.5-medium
   Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
@@ -43,14 +47,44 @@ have. Either it shows the loaded mode and plain target rows, or no placeholder
 frame is flushed before the usable one. Checked in a real terminal at desktop
 and phone widths.
 
-* TODO Startup placeholder frame shows a blank Fundamental body
+* DONE Startup placeholder frame shows a blank Fundamental body
 :PROPERTIES:
 :ID: org:01a150af-d6ef-72b0-87c4-e95317b83b9c
 :ADDED: [2026-10-18 Sun 13:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 09:01] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:END:
 
 Decide between a correct provisional frame and no provisional frame, with the
 user if the choice changes visible behaviour.
+
+Decision (user, 2026-10-19): no provisional frame. The event loop presents no
+frame while the initial source job is pending, so the first frame is the
+opened view with its own mode. A slow open, such as a 6 MB single-line
+JavaScript file (about one second), leaves the alternate screen blank until the
+view is ready; no timer reveals a loading frame, following the standing rule
+that nothing appears while work runs. The extra-file admission flag that
+guarded presentation during a pending open was always true afterwards and is
+removed.
+
+Medians of 9 interleaved cold launches with =scripts/deep_open_timing.py=,
+control at =59d72366=:
+
+| Case                                      | Control | No placeholder |
+|-------------------------------------------+---------+----------------|
+| Line 15,103 of 15k, 120 columns           | 13 ms   | 12 ms          |
+| Line 60,892 of 61k, 120 columns           | 14 ms   | 15 ms          |
+| Line 15,103 of 15k, 50 columns            | 13 ms   | 12 ms          |
+| Line 7,354 of 15k (mid-file)              | 9 ms    | 9 ms           |
+| TTY peek of =function_lines= in =mode.rs= | 9 ms    | 9 ms           |
+
+Times are unchanged, as expected; the harness now also counts frames drawn
+before the target (=frames_before_target=), which was 1 on the control and is
+0 here. Checked in a terminal at 54 and 100 columns: deep open, an
+out-of-range line target and the slow single-line file.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -62,4 +96,6 @@ user if the choice changes visible behaviour.
 delays the first usable frame. Phone width paces at 60 fps, so a deep open whose
 content is ready at about 9 ms waits until about 20 ms for the frame slot after
 the placeholder (24 ms launch to styled target, against 12 ms at desktop width,
-which is unpaced). Not flushing a placeholder removes that wait.
+which is unpaced). Not flushing a placeholder removes that wait. Since C652 made
+frame publication unrestricted by default, that wait applies only with an
+explicit rate or =auto=.

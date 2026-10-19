@@ -25,8 +25,11 @@ the body width. Ordinary wheel remains unrestricted; only native-picker body
 fallback is bounded.
 
 Source payloads move through the shared provider lease envelopes when borrowed
-for reopening. The source startup placeholder is provisional; the real source
-provider registers when installed. Worker return commits after placement and
+for reopening. The source startup's empty stand-in buffer is never drawn: the
+event loop presents no frame while the initial source job is pending, so the
+first frame is the opened view, and a slow open leaves the alternate screen
+blank until then rather than showing a timer-revealed loading frame. The real
+source provider registers when installed. Worker return commits after placement and
 before prepared fold edits publish and UI highlighting demand resumes. Borrowed
 resize/mark preparation may change its local projection, but preserves the
 original shared fold authority until installation; dropping its result leaves

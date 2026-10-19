@@ -5055,7 +5055,13 @@ fn run_core_loop(
         // Diagnostic producers hold only their own event, never directory or input results.
         let diagnostic_pending = runtime.frame.interaction_dump.pending()
             || runtime.frame.input.interaction_timing.collector.waiting();
-        if runtime.frame.display.redraw && !runtime.frame.display.initial_resource.pending() {
+        // A source startup draws nothing until its view is ready: the empty
+        // stand-in buffer has no rows and the wrong mode, and the alternate
+        // screen is already blank.
+        if runtime.frame.display.redraw
+            && !runtime.frame.display.initial_resource.pending()
+            && runtime.navigation.pending_initial_source.is_none()
+        {
             let menu_active = runtime.frame.input.overlay.is_menu();
             let task_ready = pending_visit.is_none()
                 && pending_entries.is_none()
@@ -5162,7 +5168,6 @@ fn run_core_loop(
                 );
                 runtime.frame.display.timer.drawing(now);
                 runtime.frame.display.timer.canvas(Instant::now());
-                let initial_source_ready = runtime.navigation.pending_initial_source.is_none();
                 let ready_draft = frame_present::prepare(runtime, ghosting, menu_active)?;
                 if let Some(draft) = ready_draft {
                     // Private cursor composition may have settled the last
@@ -5189,18 +5194,15 @@ fn run_core_loop(
                         draft,
                         Some(frame_present::StartupAdmission {
                             extras: &mut extras,
-                            initial_source_ready,
                             path: start_path,
                         }),
                     )?;
                     if let Some(loading) = presented.startup_buffers {
                         runtime.navigation.startup_buffers = Some(loading);
                     }
-                    if initial_source_ready {
-                        runtime
-                            .navigation
-                            .after_entry_present(runtime.frame.display.surface);
-                    }
+                    runtime
+                        .navigation
+                        .after_entry_present(runtime.frame.display.surface);
                     if let Some(link) = presented.link {
                         let activation = LinkActivation {
                             link: link.target,

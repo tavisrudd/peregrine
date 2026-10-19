@@ -348,7 +348,8 @@ pub(super) struct Initialized<'a> {
 }
 
 /// Extra files may start once, after a usable frame was successfully presented.
-/// The runner keeps the successful-presentation admission site explicit.
+/// The runner keeps the successful-presentation admission site explicit; no
+/// frame is presented while the initial source is still opening.
 #[derive(Default)]
 pub(super) struct DeferredExtras<'a>(Option<&'a [PathBuf]>);
 
@@ -359,17 +360,13 @@ impl<'a> DeferredExtras<'a> {
 
     pub(super) fn after_present(
         &mut self,
-        initial_source_ready: bool,
         start_path: &Path,
     ) -> Option<navigation::StartupBuffers> {
-        self.take_ready(initial_source_ready)
+        self.take_ready()
             .map(|files| navigation::StartupBuffers::start(files, start_path))
     }
 
-    fn take_ready(&mut self, initial_source_ready: bool) -> Option<&'a [PathBuf]> {
-        if !initial_source_ready {
-            return None;
-        }
+    fn take_ready(&mut self) -> Option<&'a [PathBuf]> {
         self.0.take().filter(|files| !files.is_empty())
     }
 }

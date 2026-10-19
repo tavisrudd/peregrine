@@ -18,7 +18,6 @@ pub(super) struct PresentFacets<'a> {
 
 pub(super) struct StartupAdmission<'a, 'files> {
     pub extras: &'a mut DeferredExtras<'files>,
-    pub initial_source_ready: bool,
     pub path: &'a Path,
 }
 
@@ -531,11 +530,7 @@ pub(super) fn publish(
         .presenter
         .set_pointer_shape(output, hand_pointer)?;
     frame.display.last_frame = Some(frame_started);
-    let startup_buffers = startup.and_then(|startup| {
-        startup
-            .extras
-            .after_present(startup.initial_source_ready, startup.path)
-    });
+    let startup_buffers = startup.and_then(|startup| startup.extras.after_present(startup.path));
     frame.display.redraw = false;
     let link = frame.take_presented_link(navigation, layout);
     Ok(PresentedOutcome {

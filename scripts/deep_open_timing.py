@@ -11,7 +11,9 @@ and reports the startup's named stage spans (=ov.stage.name=) and worker tasks
 keeps reading frames for that long and reports the peak resident memory after
 it (settled_rss_kb, so background parsing is included) and how many screen
 lines with unchanged text changed colour (recoloured_lines), the sign of
-provisional colours being replaced. A frame may show the target before it is styled; styled_ms is the
+provisional colours being replaced. frames_before_target counts completed
+frames drawn before the target appeared; a startup flushes no placeholder, so
+it is 0. A frame may show the target before it is styled; styled_ms is the
 acceptance number. Arms are interleaved round by round and each round uses a
 fresh state directory, so every launch is cold.
 
@@ -135,7 +137,8 @@ def run_case(binary: Path, root: Path, case: tuple, timeout: float,
              stages: bool = False, settle_ms: float = 0) -> dict:
     name, width, arguments, keyword, target = case
     home = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=root))
-    result = {"case": name, "target_ms": None, "styled_ms": None, "rss_kb": None}
+    result = {"case": name, "target_ms": None, "styled_ms": None, "rss_kb": None,
+              "frames_before_target": 0}
     with TimingViewer(binary, [], width, home, arguments=[a.replace("{}", str(root)) for a in arguments],
                       tui_flag=arguments[0] != "peek",
                       extra_env={"XDG_STATE_HOME": str(home / "state"),
@@ -146,6 +149,8 @@ def run_case(binary: Path, root: Path, case: tuple, timeout: float,
                 break
             at = round((view.last_frame_receipt_ns - view.started_ns) / 1e6, 1)
             visible, styled = styled_row(view, keyword, target)
+            if not visible and result["target_ms"] is None:
+                result["frames_before_target"] += 1
             if visible and result["target_ms"] is None:
                 result["target_ms"] = at
             if styled:
@@ -193,6 +198,7 @@ def main() -> None:
     args.root.mkdir(parents=True, exist_ok=True)
     fixtures(args.root)
     samples: dict[tuple[str, str], list[float]] = {}
+    placeholders: dict[str, int] = {}
     for round_ in range(1, args.rounds + 1):
         for case in cases:
             for binary in args.binary:
@@ -206,6 +212,8 @@ def main() -> None:
                     raise SystemExit(f"{binary}: {case[0]} never drew a styled target\n"
                                      f"{result.get('screen', '')}")
                 samples.setdefault((case[0], binary.name), []).append(result["styled_ms"])
+                placeholders[binary.name] = max(placeholders.get(binary.name, 0),
+                                                result["frames_before_target"])
                 print(json.dumps(result), flush=True)
     print("\nMedian launch to styled target (ms):")
     arms = [b.name for b in args.binary]
@@ -216,6 +224,8 @@ def main() -> None:
         row = "".join(f"{statistics.median(samples[(case[0], a)]):>{width + 2}.0f}" for a in arms)
         print(f"{mark}{case[0]:<15}{row}")
     print("* acceptance cases")
+    print("Most frames drawn before the target: "
+          + ", ".join(f"{arm} {count}" for arm, count in placeholders.items()))
 
 
 if __name__ == "__main__":
