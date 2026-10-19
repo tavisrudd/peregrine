@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C674
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C670 follow-up 2026-10-19: a long compacted chain (a/b/c.org) is clipped at the window edge like any long name, hiding the file name; shortening the middle needs highlight offsets remapped
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a15626-6d0f-7354-b2bb-3de4ad52cdfb
+:ADDED: [2026-10-19 Mon 14:52]
+:END:
+#+title: C674 — Compacted directory chains lose the file name at narrow widths
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15626-6d0f-7354-b2bb-3de3dd6887ff
+:ADDED: [2026-10-19 Mon 14:52]
+:END:
+
+[[file:../C670/index.org][C670]] compacts a directory holding one matching
+entry onto one row (=C10/index.org=), recursively for chains. A long chain is
+clipped at the window edge like any long name, so at phone width a deep chain
+can hide the file name, which is the part the user is looking for.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15626-6d0f-7354-b2bb-3de21f18ef00
+:ADDED: [2026-10-19 Mon 14:52]
+:END:
+
+Allowed paths: =src/directory/summary.rs= row writing and its tests. Gate:
+at 54 columns a deep compacted chain keeps its final entry visible with its
+match highlight; the elided middle is marked; highlight offsets stay correct.
+
+* TODO Elide the middle of long compacted chains
+:PROPERTIES:
+:ID: org:01a15626-6d0f-7354-b2bb-3de1cc6dd204
+:ADDED: [2026-10-19 Mon 14:52]
+:END:
+
+Shorten the middle segments of a compacted row that does not fit, keeping
+the final entry whole, and remap each segment's highlight offsets.
+

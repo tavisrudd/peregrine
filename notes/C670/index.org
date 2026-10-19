@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C670
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-19 13:37: regression today; search 'org' in ov notes/ reports 884 matches but notes/C*/ stay folded instead of showing their org files (screenshot 2026-10-19-13-37-31)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 13:39]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → DONE [2026-10-19 Mon 14:52]
+  Note: 163024cc
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -94,10 +98,15 @@ test with hundreds of single-file directories and a query matching only the
 files fails on today's code; terminal check at 100 and 54 columns in
 =notes/=.
 
-* TODO Compact single-entry directories into one row
+* DONE Compact single-entry directories into one row
 :PROPERTIES:
 :ID: org:01a155e3-7b39-7000-9e9a-6565715a54cd
 :ADDED: [2026-10-19 Mon 13:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 14:52] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 In the summary layout and row writing, a shown directory whose retained
@@ -110,6 +119,10 @@ check it against the C646 first-frame rules), and keep the root-level
 preservation rule unchanged.
 
 ** Compacted rows
+:PROPERTIES:
+:ID: org:01a15622-59ee-720f-90b0-c7fb4d20b06f
+:ADDED: [2026-10-19 Mon 14:47]
+:END:
 A shown directory that does not match the query itself, is not the root, has
 complete contents and retains a single entry shares that entry's row:
 =C10/index.org=, and chains compact the same way (=a/b/c.org=). The rule lives
@@ -131,6 +144,10 @@ directory had folded to =C10/ …=.
   its contents are incomplete.
 
 ** Matching directories and the empty query
+:PROPERTIES:
+:ID: org:01a15622-59ee-720f-90b0-c7fa09ecb38d
+:ADDED: [2026-10-19 Mon 14:47]
+:END:
 Compaction stops at a directory that matches the query: it is a result of its
 own and must stay selectable (=src/= queries exist to find directories). The
 empty query keeps today's overview as a consequence, since every entry matches
@@ -143,6 +160,10 @@ per screen row before the first frame, the cost C646 removed, or rewrite every
 itself is unchanged.
 
 ** Validation
+:PROPERTIES:
+:ID: org:01a15622-59ee-720f-90b0-c7f9c802f406
+:ADDED: [2026-10-19 Mon 14:47]
+:END:
 - Regression tests in =src/directory/tests.rs= fail on the base revision: three
   hundred single-file card directories under =notes/= with a budget of twelve
   rows (base shows only =C*/ …= rows), compacted chains, a chain ending at a

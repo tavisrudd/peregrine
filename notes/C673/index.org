@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C673
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C670 discovery 2026-10-19: scripts/directory_content_check.py passes at 100 cols but times out at 54 waiting for line results and matching preview; same on deployed main
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a15626-6cc7-778f-bd6c-e119b63faa07
+:ADDED: [2026-10-19 Mon 14:52]
+:END:
+#+title: C673 — Directory content check times out at 54 columns
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15626-6cc7-778f-bd6c-e1185bf0e692
+:ADDED: [2026-10-19 Mon 14:52]
+:END:
+
+=scripts/directory_content_check.py= passes at 100 columns but times out at 54
+waiting for "line results and matching preview". It fails the same way on the
+deployed main binary, so it predates C670, which found it. The companion
+check =scripts/directory_mode_check.py= fails at 54 columns for a different
+reason, tracked on [[file:../C651/index.org][C651]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15626-6cc7-778f-bd6c-e1172e7f3502
+:ADDED: [2026-10-19 Mon 14:52]
+:END:
+
+Allowed paths: =scripts/directory_content_check.py=, and the directory
+content view only if the viewer is at fault. Gate: the check passes at both
+widths on main.
+
+* TODO Find why the 54-column content check never sees its results
+:PROPERTIES:
+:ID: org:01a15626-6cc7-778f-bd6c-e116ee3b3234
+:ADDED: [2026-10-19 Mon 14:52]
+:END:
+
+Decide whether the script's expectation or the viewer's phone layout is
+wrong, from the captured frames, and fix that one.
+
