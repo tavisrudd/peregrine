@@ -31,30 +31,40 @@ but every =notes/C*/= directory stays folded (=C83/ …=) instead of showing its
 
 ** What the evidence shows
 :PROPERTIES:
-:ID: org:01a155eb-79ff-7362-9b00-732e9648ff18
-:ADDED: [2026-10-19 Mon 13:47]
+:ID: org:01a155ed-df51-762e-99e0-d045bcf8bba1
+:ADDED: [2026-10-19 Mon 13:50]
 :END:
-Every retained build back to 2026-10-17 lays this query out the same way at
-100x40 (deployed main, a841dd25 before C646, 2c581b34 before C645, 86708ed5,
-6cddf925, 0fb181b4 from mid-day 2026-10-18, and cf0701a7). Before
-[[file-rev:23ba6310:src/directory/summary.rs][C646's inline ellipsis]] each
-folded directory showed a separate "1 unlisted" row; now it shows =C83/ …=.
-Neither shows the matching file, so this is a long-standing layout limit made
-more visible, not a change in what is laid out. A query whose matches fit
-the screen (=C66 org=, 18 matches) opens every directory to its =index.org=.
+The user's search runs from the project root (=x d=, or =ov .=), not from
+=notes/=. There, builds before C646 (a841dd25, 2c581b34 and 0fb181b4 from
+mid-day 2026-10-18) list =C10/=, =C100/= and =C101/= each with its
+=index.org=; deployed main lists =C1/ …=, =C10/ …= folded, with no files.
+(From =ov notes/= every build hides the files: there the over 670 =C*=
+ancestors are all root entries, which the layout always keeps.)
 
 ** Cause
 :PROPERTIES:
-:ID: org:01a155eb-79ff-7362-9b00-732d126b0477
-:ADDED: [2026-10-19 Mon 13:47]
+:ID: org:01a155ed-df51-762e-99e0-d04487ff02cc
+:ADDED: [2026-10-19 Mon 13:50]
 :END:
-[[file-rev:b2208c4c:src/directory/summary.rs::pub(super) fn layout(][summary::layout]]
-keeps every retained root-level entry ("Preserve root-level context and
-entries, matching broot's default overflow policy"), then gives each level one
-more child in turn while the row budget lasts. For =org= none of the =C*=
-directories matches; each is retained only as the ancestor of a matching
-file. Over 670 such ancestors fill the screen budget at the root level, so no
-matching file gets a row.
+[[file-rev:23ba6310:src/directory/summary.rs][C646's inline ellipsis (23ba6310)]]
+changed the cost model in
+[[file-rev:82d4a2d2:src/directory/summary.rs::pub(super) fn layout(][summary::layout]].
+Before it, showing a directory with omitted children cost two rows (the
+directory and its "N unlisted" row), so each level used the budget more
+slowly and the next level could replace an "unlisted" row with a matching
+file at no extra cost. Now the omission is an inline =…= costing nothing, so a
+newly shown sibling directory costs one row; the level-by-level loop spends
+the whole budget on more =C*= directories and never reaches their files.
+
+** Desired presentation (user, 2026-10-19)
+:PROPERTIES:
+:ID: org:01a155ed-df51-762e-99e0-d04341cf5a61
+:ADDED: [2026-10-19 Mon 13:50]
+:END:
+A directory holding exactly one retained entry shows it on the same row as a
+compacted path, =C10/index.org=, rather than =C10/ …=. That row costs the same
+as the folded directory, so it fits the C646 budget and shows the match.
+Chains of single-entry directories compact the same way (=a/b/c.org=).
 
 ** Test gap
 :PROPERTIES:
@@ -75,22 +85,26 @@ Allowed paths: =src/directory/summary.rs=, =src/directory/tests.rs=, the
 directory mode check script if it gains a case, =README.md= (directory search
 behaviour) and =docs/context/navigation-and-pickers.org=.
 
-Gate: with more matching descendants than the screen holds, the result shows
-matching entries with their ancestor chains in tree order instead of only
-ancestors; the empty query keeps today's broot-style overview; a regression
+Gate: in a search from the project root, every shown =notes/C*/= directory
+with one matching file shows as =C<N>/index.org= on one row, with the match
+highlighted and selection, preview and opening acting on the file; a
+directory with several matches keeps =…= or its children as today; the empty
+query keeps today's broot-style overview; a regression
 test with hundreds of single-file directories and a query matching only the
 files fails on today's code; terminal check at 100 and 54 columns in
 =notes/=.
 
-* TODO Spend the search row budget on matches first
+* TODO Compact single-entry directories into one row
 :PROPERTIES:
 :ID: org:01a155e3-7b39-7000-9e9a-6565715a54cd
 :ADDED: [2026-10-19 Mon 13:38]
 :END:
 
-Proposed rule for non-empty queries: an entry retained only as an ancestor of
-matches does not get the preserved root slot; the budget goes to matched
-entries in tree order, each shown with its ancestor chain, and remaining
-matches stay counted in the omission markers. Confirm the rule with the user
-before changing it, since the root-level preservation was a deliberate
-broot-like choice.
+In the summary layout and row writing, a shown directory whose retained
+contents are a single entry renders as one compacted row ending at that
+entry, recursively for chains. The row's identity for selection, preview,
+opening, the tree indicators and the =N unlisted= counts is the deepest
+entry; its ancestors count as shown. Decide with evidence whether the
+empty-query overview should compact too (likely yes for a single child, but
+check it against the C646 first-frame rules), and keep the root-level
+preservation rule unchanged.
