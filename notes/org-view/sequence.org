@@ -66,6 +66,7 @@ One implementer for the group; each card is its own commit.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C646/index.org][C646]] — Folded directories show an inline ellipsis (after C645 merges).
 - [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.
 - [[file:../C638/index.org][C638]] — Outline parse of large files without piecewise retries.
 - [[file:../C630/index.org][C630]] — Org tree and =M-t= segments use the part before =::=.

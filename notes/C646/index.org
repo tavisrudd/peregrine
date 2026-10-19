@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C646
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   user request 2026-10-18: broot-style 'name …' for folded dirs to save rows; run after C645
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+:ID: org:01a1528d-7249-729f-ace1-d195d44dfb3a
+:ADDED: [2026-10-18 Sun 22:06]
+:END:
+#+title: C646 — Folded directories show an inline ellipsis instead of an unlisted row
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1528d-7249-729f-ace1-d19462eeaba0
+:ADDED: [2026-10-18 Sun 22:06]
+:END:
+
+Directory mode spends one row under each directory whose children are not
+shown: =N unlisted=, =? unlisted= (not scanned yet) or =… depth limit=
+(=src/directory/summary.rs=, the omission rows after a node's children). The
+user wants broot's form instead: a directory none of whose children are shown
+carries a trailing =…= on its own row, so the omission row disappears and the
+listing fits more entries. Example from the user (broot):
+
+#+begin_example
+home/tavis/src/org-view ᚜ main +0-0          [0/1085]
+  ├──  Cargo.toml
+  ├──  crates …
+  ├──  docs …
+  ├──  flake.lock
+#+end_example
+
+Depends on [[file:../C645/index.org][C645]], which changes the same scan
+and summary code (a partly listed directory on the first frame); start after
+it merges.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1528d-7249-729f-ace1-d193757fa9d3
+:ADDED: [2026-10-18 Sun 22:06]
+:END:
+
+Allowed paths: =src/directory/=, =src/directory.rs=, the directory view's
+row and point handling in =src/tui/entry_view.rs=, their tests, README.md and
+the routed context docs.
+
+Gate:
+- A directory with no shown children shows an inline marker after its name
+  and no omission row: =…= when its children are known and hidden or depth
+  limited; the not-yet-scanned case keeps a visibly distinct inline marker
+  (for example =?= or =…= in another face), recorded here.
+- A partly listed directory keeps its =N unlisted= row.
+- Point, selection, enter, match highlights and the tree connectors stay
+  right; row counts in the header reflect the saved rows.
+- Checked in tmux at 100 and 54 columns, including names that truncate.
+
+* TODO Inline ellipsis for folded directories
+:PROPERTIES:
+:ID: org:01a1528d-7249-729f-ace1-d192f487a20c
+:ADDED: [2026-10-18 Sun 22:06]
+:END:
+
+Replace the omission row of a directory with no shown children by an inline
+marker on the directory's own row, keeping the partly listed case as is.
