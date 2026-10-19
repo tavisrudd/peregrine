@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C650
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C645 discovery: parity-kept old walker behaviour; one bad glob makes every directory below unreadable
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+:ID: org:01a152d9-938c-773e-b76c-02f402632405
+:ADDED: [2026-10-18 Sun 23:29]
+:END:
+#+title: C650 — Malformed gitignore glob marks directories below it unreadable
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a152d9-938c-773e-b76c-02f3deafb608
+:ADDED: [2026-10-18 Sun 23:29]
+:END:
+
+A malformed glob in any =.gitignore= marks every directory below it as
+unreadable in directory mode. [[file:../C645/index.org][C645]] kept this
+behaviour of the old =ignore= walker for parity in
+=src/directory/ignore_rules.rs=; git itself skips the bad line.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a152d9-938c-773e-b76c-02f25fa8366e
+:ADDED: [2026-10-18 Sun 23:29]
+:END:
+
+Allowed paths: =src/directory/= and its tests. Gate: a test with a
+malformed glob shows the directories below it listed, the bad line ignored,
+and the other rules in that file still applied.
+
+* TODO Skip malformed ignore lines
+:PROPERTIES:
+:ID: org:01a152d9-938c-773e-b76c-02f1fe3f8f1a
+:ADDED: [2026-10-18 Sun 23:29]
+:END:
+
+Skip a malformed line as git does, keeping the file's other rules.
