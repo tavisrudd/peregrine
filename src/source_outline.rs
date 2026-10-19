@@ -97,10 +97,10 @@ const PIECE_BYTES: usize = 1 << 18;
 const CUTS_TRIED: usize = 3;
 
 /// Whether a piece of a source may start at `at`: the start of a line whose
-/// first byte opens something (not indentation, not a closing bracket).
-fn starts_item(source: &[u8], at: usize) -> bool {
-    at > 0
-        && source[at - 1] == b'\n'
+/// first byte opens something (not indentation, not a closing bracket). The
+/// window parse of deep source rows starts at such a line too.
+pub(crate) fn starts_item(source: &[u8], at: usize) -> bool {
+    (at == 0 || source[at - 1] == b'\n')
         && source
             .get(at)
             .is_some_and(|byte| !byte.is_ascii_whitespace() && !matches!(byte, b'}' | b')' | b']'))

@@ -40,6 +40,7 @@ mod target_selection;
 #[cfg(test)]
 mod test_fixtures;
 mod tmux_pick;
+mod ts_highlight;
 mod tui;
 mod wake;
 mod worker;

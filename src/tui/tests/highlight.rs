@@ -345,11 +345,13 @@ fn a_source_frame_is_held_after_a_jump_until_its_rows_are_coloured() {
     use crate::tui::Overlay;
     use crossterm::event::{Event, KeyEvent, KeyModifiers};
     // Past the idle whole-file pass (512 KiB), so far rows are
-    // highlighted only when a jump shows them.
+    // highlighted only when a jump shows them. Emacs Lisp has no tree-sitter
+    // colouring, so far rows wait for syntect's rows, long enough to observe
+    // the hold; a tree-sitter window parse colours them within a millisecond.
     let contents = (1..=16_000)
         .map(|line| format!("fn item_{line}() -> usize {{ {line} }}\n"))
         .collect::<String>();
-    let path = std::env::temp_dir().join(format!("ov-jump-hold-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("ov-jump-hold-{}.el", std::process::id()));
     std::fs::write(&path, &contents).unwrap();
     let link = crate::tui::FileLink {
         path: path.clone(),

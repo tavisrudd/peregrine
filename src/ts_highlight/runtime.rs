@@ -1,4 +1,4 @@
-//! C641 spike, test-only: the runtime a generated highlight matcher calls.
+//! The runtime a generated highlight matcher calls.
 //!
 //! [`run`] walks the nodes of a tree that intersect a byte range, keeping the
 //! chain of ancestors with each one's field in its parent, and calls the
@@ -21,13 +21,13 @@ pub(super) struct Frame<'t> {
 
 /// Where a capture goes: the captured node, its pattern index and its
 /// capture index, numbered as `Query` numbers them.
-pub(super) type Emit<'e, 't> = dyn FnMut(Node<'t>, u32, u32) + 'e;
+pub(crate) type Emit<'e, 't> = dyn FnMut(Node<'t>, u32, u32) + 'e;
 
 /// A generated check of one query step against one child.
 pub(super) type StepFn = for<'t> fn(&mut Walk<'t>, Frame<'t>) -> bool;
 
 /// The walk's state as `visit` sees it.
-pub(super) struct Walk<'t> {
+pub(crate) struct Walk<'t> {
     text: &'t [u8],
     /// The visited node's ancestors, root first; the last is the node itself.
     stack: Vec<Frame<'t>>,
@@ -158,7 +158,7 @@ pub(super) fn children_match_by<'t>(
 
 /// Calls `visit` for every node of the tree under `root` that intersects
 /// `range` (byte offsets into `text`), parents before children.
-pub(super) fn run<'t>(
+pub(crate) fn run<'t>(
     root: Node<'t>,
     text: &'t [u8],
     range: Range<usize>,

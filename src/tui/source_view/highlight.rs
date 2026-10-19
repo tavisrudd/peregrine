@@ -4,7 +4,9 @@
 //! highlight state at the start of every chunk it has passed is kept, so any
 //! earlier chunk is re-highlighted from its own checkpoint and a later one
 //! only continues from the furthest point reached. Far rows can first be
-//! highlighted approximately from a nearby line, outside that exact parse. Rows are written in the
+//! highlighted approximately from a nearby line, outside that exact parse, or
+//! for a mode with a tree-sitter colour capability from a window parse
+//! ([`ts_colour`]). Rows are written in the
 //! exact form bat's printer uses (no wrapping, no decorations), and typed rows
 //! come from the same regions, so the two displays cannot disagree.
 
@@ -25,6 +27,7 @@ use syntect::{
 };
 
 use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
+use crate::ts_highlight::TreeSitterColour;
 use crate::tui::faces::SyntaxTheme;
 
 /// Colour one bounded excerpt on its worker using the source view's grammars.
@@ -205,8 +208,11 @@ pub(super) struct ChunkHighlighter<'a> {
     chunk: usize,
     syntax_set: &'a SyntaxSet,
     highlighter: Highlighter<'a>,
+    theme: &'a Theme,
     plain_style: Style,
     embedded_regions: Vec<EmbeddedPlan<'a>>,
+    /// The mode's tree-sitter colouring of approximate rows, when it has one.
+    tree_sitter: Option<ts_colour::TreeColourer>,
     /// `checkpoints[k]` is the state at the first line of chunk
     /// `k * stride`. The stride grows with the file so their count stays
     /// at most [`MAX_CHECKPOINTS`]: memory is bounded, and a chunk costs at
@@ -295,8 +301,10 @@ impl<'a> ChunkHighlighter<'a> {
             chunk,
             syntax_set,
             highlighter,
+            theme,
             plain_style,
             embedded_regions: Vec::new(),
+            tree_sitter: None,
             checkpoints: vec![start],
             stride,
             parsed: 0,
@@ -342,12 +350,23 @@ impl<'a> ChunkHighlighter<'a> {
         Ok(())
     }
 
+    /// Colour approximate rows from window parses with `colour`, the mode's
+    /// capability, instead of syntect's lookback, unless the source has
+    /// embedded regions. Exact rows stay syntect's.
+    pub(super) fn set_tree_sitter(&mut self, colour: Option<&'static TreeSitterColour>) {
+        self.tree_sitter = colour.map(|colour| ts_colour::TreeColourer::new(colour, self.theme));
+    }
+
     /// Highlights with `theme` from now on. The parse so far stands: each
     /// checkpoint keeps its parse state and scope stack, and only its
     /// highlight state is rebuilt for the new colours, so no line is parsed
-    /// again.
+    /// again; a tree-sitter window keeps its tree and restyles its captures.
     pub(super) fn retheme(&mut self, theme: &'a Theme) {
         self.highlighter = Highlighter::new(theme);
+        self.theme = theme;
+        if let Some(colourer) = &mut self.tree_sitter {
+            colourer.retheme(theme);
+        }
         self.plain_style = Style {
             foreground: theme.settings.foreground.unwrap_or(Color::BLACK),
             background: theme.settings.background.unwrap_or(Color::WHITE),
@@ -567,6 +586,7 @@ impl<'a> ChunkHighlighter<'a> {
             });
         };
         let end = offsets.last().copied().unwrap() + 1;
+        self.release_window();
         let mut state = self.state_at(first + start)?;
         if let Some(typed) = &mut typed {
             for _ in 0..start {
@@ -600,14 +620,17 @@ impl<'a> ChunkHighlighter<'a> {
         })
     }
 
-    /// Every row of chunk `chunk`, without parsing the file above it: a
-    /// fresh parser starts at most [`APPROXIMATE_CONTEXT`] lines earlier, at
-    /// the nearest least indented line there, the place most likely to be
-    /// outside any multiline construct. The rows can differ from exact ones,
-    /// so callers replace them once the exact parse reaches them. A chunk
-    /// right below the previous approximate one continues from where that
-    /// one ended, with no fresh start. The exact parse frontier, checkpoints
-    /// and cursor are untouched.
+    /// Every row of chunk `chunk`, without parsing the file above it. With
+    /// a tree-sitter capability (and no embedded regions) the rows come from
+    /// a window parse ([`ts_colour::partial`]), reusing the last window when
+    /// it covers the chunk. Otherwise a fresh syntect parser starts at most
+    /// [`APPROXIMATE_CONTEXT`] lines earlier, at the nearest least indented
+    /// line there, the place most likely to be outside any multiline
+    /// construct, and a chunk right below the previous approximate one
+    /// continues from where that one ended, with no fresh start. The rows
+    /// can differ from exact ones, so callers replace them once the exact
+    /// parse reaches them. The exact parse frontier, checkpoints and cursor
+    /// are untouched.
     pub(super) fn highlight_approximate(
         &mut self,
         chunk: usize,
@@ -615,6 +638,27 @@ impl<'a> ChunkHighlighter<'a> {
     ) -> Result<HighlightedChunk, String> {
         let first = chunk * self.chunk;
         let last = (first + self.chunk).min(self.line_starts.len());
+        if let (Some(colourer), true) = (&mut self.tree_sitter, self.embedded_regions.is_empty()) {
+            let mut rows = Vec::with_capacity(last - first);
+            let mut builder = typed.then(|| TypedChunkBuilder::new(last - first));
+            let coloured = colourer.rows(
+                self.source,
+                &self.line_starts,
+                first..last,
+                |line, regions, too_long| {
+                    rows.push(bat_row(regions));
+                    if let Some(builder) = &mut builder {
+                        builder.push_line(line, regions, too_long);
+                    }
+                },
+            );
+            if coloured {
+                return Ok(HighlightedChunk {
+                    rows,
+                    typed: builder.map(TypedChunkBuilder::finish),
+                });
+            }
+        }
         let mut state = match self.approximate.take() {
             Some((at, state)) if at == first => state,
             _ => self.approximate_start(first)?,
@@ -678,6 +722,7 @@ impl<'a> ChunkHighlighter<'a> {
         }
         let first = chunk * self.chunk;
         let last = (first + self.chunk).min(self.line_starts.len());
+        self.release_window();
         // Context-only progress continues a partially parsed chunk rather
         // than reparsing the viewport prefix it already consumed.
         let start = self
@@ -695,6 +740,14 @@ impl<'a> ChunkHighlighter<'a> {
         };
         self.cursor = Some((last, state));
         Ok(highlighted)
+    }
+
+    /// Exact rows are being made: a tree-sitter window's tree is not needed
+    /// any more.
+    fn release_window(&mut self) {
+        if let Some(colourer) = &mut self.tree_sitter {
+            colourer.release_window();
+        }
     }
 
     /// Every row of `lines`, parsed from `state`.
@@ -808,8 +861,23 @@ pub(super) fn highlight_lines(
     Some(HighlightedChunk { rows, typed })
 }
 
+mod ts_colour;
 #[cfg(test)]
 mod ts_colour_spike;
+
+/// Rust whose line 2,500 opens a block comment that closes on line
+/// 2,830, inside chunk 22 (lines 2,816 to 2,943): a parse that starts
+/// within 256 lines of the chunk starts inside the comment.
+#[cfg(test)]
+pub(super) fn comment_closing_in_chunk() -> String {
+    (0..3000)
+        .map(|i| match i {
+            2500 => "/*\n".to_owned(),
+            2830 => "*/\n".to_owned(),
+            _ => format!("fn f{i}() {{}}\n"),
+        })
+        .collect()
+}
 
 #[cfg(test)]
 mod tests {
@@ -1646,5 +1714,181 @@ mod tests {
         let rows = highlighter.highlight(0, true, false).unwrap().unwrap().rows;
         assert!(rows[0].contains("\x1b["));
         assert!(ov_text::strip_ansi(&rows[1]).contains("hello"));
+    }
+
+    /// A highlighter for `path` with its mode's tree-sitter colouring.
+    fn mode_highlighter<'a>(
+        assets: &'a Assets,
+        source: &'a [u8],
+        path: &Path,
+    ) -> ChunkHighlighter<'a> {
+        let mut highlighter = assets.highlighter(source, path, None, None).unwrap();
+        highlighter.set_tree_sitter(crate::mode::mode_for(path).highlight().tree_sitter());
+        highlighter
+    }
+
+    fn exact_chunk(assets: &Assets, source: &[u8], path: &Path, chunk: usize) -> Vec<String> {
+        let mut highlighter = assets.highlighter(source, path, None, None).unwrap();
+        while highlighter.reachable() <= chunk {
+            let next = highlighter.reachable() - 1;
+            highlighter.highlight(next, false, false).unwrap();
+        }
+        highlighter
+            .highlight(chunk, true, false)
+            .unwrap()
+            .unwrap()
+            .rows
+    }
+
+    #[test]
+    fn tree_sitter_approximate_rows_see_a_comment_opened_far_above() {
+        let source = comment_closing_in_chunk();
+        let path = Path::new("deep.rs");
+        let assets = Assets::load();
+        let mut highlighter = mode_highlighter(&assets, source.as_bytes(), path);
+        let approximate = highlighter.highlight_approximate(22, true).unwrap();
+        assert_eq!(
+            highlighter.parsed_lines, 0,
+            "the rows came from syntect, not the window parse"
+        );
+        assert_eq!(highlighter.tree_sitter.as_ref().unwrap().parses, 1);
+        let lookback = assets
+            .highlighter(source.as_bytes(), path, None, None)
+            .unwrap()
+            .highlight_approximate(22, false)
+            .unwrap()
+            .rows;
+        let exact = exact_chunk(&assets, source.as_bytes(), path, 22);
+        let lines: Vec<&str> = source.lines().skip(22 * super::super::CHUNK).collect();
+        for (offset, row) in approximate.rows.iter().enumerate() {
+            assert_eq!(ov_text::strip_ansi(row), lines[offset], "row {offset}");
+        }
+        // Lines 2,816 to 2,830 are inside the comment.
+        for offset in 0..15 {
+            assert_eq!(
+                approximate.rows[offset], exact[offset],
+                "comment row {offset}"
+            );
+            assert_ne!(
+                lookback[offset], exact[offset],
+                "syntect's lookback starts inside the comment (row {offset})"
+            );
+        }
+        let typed = approximate.typed.unwrap();
+        assert!((0..super::super::CHUNK).all(|offset| typed.row(offset).is_some()));
+        assert!(highlighter.cursor.is_none() && highlighter.reachable() == 1);
+    }
+
+    #[test]
+    fn a_mode_without_tree_sitter_colouring_keeps_syntect_approximate_rows() {
+        let source = comment_closing_in_chunk();
+        let path = Path::new("deep.c");
+        assert!(crate::mode::mode_for(path)
+            .highlight()
+            .tree_sitter()
+            .is_none());
+        let assets = Assets::load();
+        let mut highlighter = mode_highlighter(&assets, source.as_bytes(), path);
+        let rows = highlighter.highlight_approximate(22, false).unwrap().rows;
+        assert!(highlighter.parsed_lines > 0, "syntect's lookback ran");
+        let plain = assets
+            .highlighter(source.as_bytes(), path, None, None)
+            .unwrap()
+            .highlight_approximate(22, false)
+            .unwrap()
+            .rows;
+        assert_eq!(rows, plain);
+    }
+
+    #[test]
+    fn tree_sitter_retheme_restyles_approximate_rows_without_reparsing() {
+        let source = comment_closing_in_chunk();
+        let path = Path::new("deep.rs");
+        let assets = Assets::load();
+        let mut highlighter = mode_highlighter(&assets, source.as_bytes(), path);
+        let before = highlighter.highlight_approximate(22, true).unwrap();
+        let (themes, problems) =
+            crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+        assert!(problems.is_empty());
+        let theme_assets = Assets::load();
+        highlighter.retheme(theme_assets.theme(themes.themes["nord"].settings.syntax_theme));
+        let after = highlighter.highlight_approximate(22, true).unwrap();
+        assert_eq!(
+            highlighter.tree_sitter.as_ref().unwrap().parses,
+            1,
+            "the covering window was parsed again"
+        );
+        assert_eq!(highlighter.parsed_lines, 0);
+        for (old, new) in before.rows.iter().zip(&after.rows) {
+            assert_eq!(ov_text::strip_ansi(old), ov_text::strip_ansi(new));
+        }
+        assert_ne!(before.rows, after.rows, "the new theme changed no colour");
+        let exact = exact_chunk(&assets, source.as_bytes(), path, 22);
+        assert_ne!(
+            after.rows[0], exact[0],
+            "Nord comment rows differ from the default"
+        );
+    }
+
+    #[test]
+    fn tree_sitter_rows_follow_syntect_line_rules() {
+        let mut source = "\u{feff}fn first() {}\r\nlet s = \"".as_bytes().to_vec();
+        source.extend(std::iter::repeat_n(b'x', LONG_LINE + 10));
+        source.extend_from_slice(b"\";\nlet bad = \"\xff\xfe\";\nfn after() -> u8 { 1 }\n");
+        let path = Path::new("rules.rs");
+        let assets = Assets::load();
+        let mut highlighter = mode_highlighter(&assets, &source, path);
+        let approximate = highlighter.highlight_approximate(0, true).unwrap();
+        assert_eq!(
+            highlighter.parsed_lines, 0,
+            "the window parse coloured the rows"
+        );
+        let exact = exact_chunk(&assets, &source, path, 0);
+        let strip = |rows: &[String]| {
+            rows.iter()
+                .map(|row| ov_text::strip_ansi(row))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(strip(&approximate.rows), strip(&exact));
+        assert_eq!(ov_text::strip_ansi(&approximate.rows[0]), "fn first() {}");
+        assert!(
+            approximate.rows[0].contains("\x1b["),
+            "the first row is coloured"
+        );
+        assert!(
+            !approximate.rows[1].contains("\x1b[0m\x1b["),
+            "a long row is one region"
+        );
+        assert!(ov_text::strip_ansi(&approximate.rows[2]).contains('\u{fffd}'));
+        assert!(approximate.typed.unwrap().row(3).unwrap().runs.len() > 1);
+    }
+
+    #[test]
+    fn tree_sitter_approximate_rows_allocate_no_more_than_syntect() {
+        let source = comment_closing_in_chunk();
+        let path = Path::new("deep.rs");
+        let assets = Assets::load();
+        let mut tree = mode_highlighter(&assets, source.as_bytes(), path);
+        let mut syntect = assets
+            .highlighter(source.as_bytes(), path, None, None)
+            .unwrap();
+        // Warm: the window is parsed and the paint buffer sized.
+        tree.highlight_approximate(22, true).unwrap();
+        syntect.highlight_approximate(22, true).unwrap();
+        let (_, tree_allocations) = crate::alloc_count::count_allocations(|| {
+            tree.highlight_approximate(22, true).unwrap();
+        });
+        let (_, again) = crate::alloc_count::count_allocations(|| {
+            tree.highlight_approximate(22, true).unwrap();
+        });
+        let (_, syntect_allocations) = crate::alloc_count::count_allocations(|| {
+            syntect.highlight_approximate(22, true).unwrap();
+        });
+        assert_eq!(tree.tree_sitter.as_ref().unwrap().parses, 1);
+        assert_eq!(tree_allocations, again, "reused storage grew");
+        assert!(
+            tree_allocations < syntect_allocations,
+            "tree-sitter rows {tree_allocations}, syntect rows {syntect_allocations}"
+        );
     }
 }

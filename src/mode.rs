@@ -24,6 +24,7 @@ use crate::command_name::{Name, NameDisplay};
 use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Grammar, Symbol, TagsOutline};
+use crate::ts_highlight::TreeSitterColour;
 use crate::tui::{faces, faces::FaceId, keymap::Command};
 use crate::xref::{
     ctags::Ctags,
@@ -757,6 +758,13 @@ pub(crate) trait Highlight: Sync {
     fn fallback_syntax(&self) -> Option<&'static str> {
         None
     }
+
+    /// The grammar and generated highlight matcher that colour rows far
+    /// below the exact parse from a window parse, instead of the syntax's
+    /// approximate rows. None keeps the syntax's own approximate rows.
+    fn tree_sitter(&self) -> Option<&'static TreeSitterColour> {
+        None
+    }
 }
 
 #[derive(Clone)]
@@ -798,7 +806,19 @@ impl Highlight for RustHighlight {
     fn typed_rows(&self) -> bool {
         true
     }
+
+    fn tree_sitter(&self) -> Option<&'static TreeSitterColour> {
+        Some(&RUST_COLOUR)
+    }
 }
+
+/// tree-sitter-rust with the matcher generated from its highlight query and
+/// the refinements in `src/ts_highlight/rust.scm`.
+pub(crate) static RUST_COLOUR: TreeSitterColour = TreeSitterColour {
+    language: || tree_sitter_rust::LANGUAGE.into(),
+    visit: crate::ts_highlight::rust::visit,
+    capture_names: crate::ts_highlight::rust::CAPTURE_NAMES,
+};
 
 impl Highlight for ElispHighlight {
     fn syntax(&self) -> Option<&'static str> {

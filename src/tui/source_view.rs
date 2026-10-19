@@ -982,6 +982,9 @@ fn highlight_worker_notifying(
         .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned())),
         Err(error) => Err(error.clone()),
     };
+    if let Ok(active) = &mut highlighter {
+        active.set_tree_sitter(highlight.tree_sitter());
+    }
     drop(highlighter_stage);
     drop(setup_context);
     let mut broken = highlighter.as_ref().err().cloned();
@@ -9610,32 +9613,30 @@ mod tests {
         source
     }
 
-    #[test]
-    fn far_rows_arrive_approximate_then_exact() {
-        let total = 3000;
-        let source = commented_source(total);
-        let exact =
-            highlight::highlight_lines(source.as_bytes(), Path::new("far.rs"), 2900, 2900, false)
-                .unwrap()
-                .rows;
+    /// The rows of line `line` (1-based) of `source` a viewport-only worker
+    /// for `name` sends, in order, each marked approximate or not.
+    fn far_rows(name: &str, source: &str, line: usize) -> Vec<(bool, String)> {
+        let total = source.lines().count();
         let (request_tx, request_rx) = mpsc::channel();
         let (result_tx, result_rx) = mpsc::channel();
         let setup = WorkerSetup {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            source: Arc::new(crate::resource::ResourceBytes::new(source.into_bytes())),
+            source: Arc::new(crate::resource::ResourceBytes::new(
+                source.as_bytes().to_vec(),
+            )),
             line_starts: None,
-            path: PathBuf::from("far.rs"),
+            path: PathBuf::from(name),
             total,
             delta_rows: None,
             full_eligible: false,
             demand: HighlightDemand::Visible,
             typed_eligible: true,
-            highlight: crate::mode::mode_for(Path::new("far.rs")).highlight(),
+            highlight: crate::mode::mode_for(Path::new(name)).highlight(),
             syntax_theme: None,
         };
-        let chunk = 2899 / CHUNK;
-        let offset = 2899 % CHUNK;
+        let chunk = (line - 1) / CHUNK;
+        let offset = (line - 1) % CHUNK;
         request_tx
             .send(Request {
                 epoch: 0,
@@ -9672,10 +9673,43 @@ mod tests {
             !received[1].0,
             "exact rows did not follow the approximate ones"
         );
+        received
+    }
+
+    #[test]
+    fn far_rows_arrive_approximate_then_exact() {
+        // C has no tree-sitter colouring: syntect's lookback starts inside
+        // the comment, so its approximate row is coloured as code.
+        let source = commented_source(3000);
+        let exact =
+            highlight::highlight_lines(source.as_bytes(), Path::new("far.c"), 2900, 2900, false)
+                .unwrap()
+                .rows;
+        let received = far_rows("far.c", &source, 2900);
         assert_eq!(ov_text::strip_ansi(&received[0].1), "fn f2899() {}");
         assert_ne!(
             received[0].1, received[1].1,
             "the comment context changed nothing"
+        );
+        assert_eq!(received[1].1, exact[0]);
+    }
+
+    #[test]
+    fn tree_sitter_far_rows_arrive_from_the_window_parse_then_exact() {
+        // A comment opened 320 lines above the row closes below it: the
+        // window parse grows past its opening, so the approximate row is
+        // already comment-coloured, and the exact row replaces it.
+        let source = highlight::comment_closing_in_chunk();
+        let line = 2820;
+        let exact =
+            highlight::highlight_lines(source.as_bytes(), Path::new("far.rs"), line, line, false)
+                .unwrap()
+                .rows;
+        let received = far_rows("far.rs", &source, line);
+        assert_eq!(ov_text::strip_ansi(&received[0].1), "fn f2819() {}");
+        assert_eq!(
+            received[0].1, exact[0],
+            "the window parse missed the comment"
         );
         assert_eq!(received[1].1, exact[0]);
     }
@@ -11633,11 +11667,12 @@ mod tests {
     fn g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured() {
         use super::buffer::{hold_for_styling, StyledRows};
         // Past the whole-file pass, so rows far down are highlighted only
-        // when asked for.
+        // when asked for. Emacs Lisp has no tree-sitter colouring, so the far
+        // rows wait for syntect long enough to observe the hold.
         let contents = (1..=40_000)
             .map(|line| format!("fn item_{line}() -> usize {{ {line} }}\n"))
             .collect::<String>();
-        let (mut view, path) = open_ready("file-marks-far", "rs", &contents, Some(1));
+        let (mut view, path) = open_ready("file-marks-far", "el", &contents, Some(1));
         view.wait_until(
             "the first rows highlighted",
             SourceView::first_viewport_ready,

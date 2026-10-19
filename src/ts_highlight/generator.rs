@@ -1,4 +1,4 @@
-//! C641 spike, test-only: generate matching code from a highlight query.
+//! Test-only: generate matching code from a highlight query.
 //!
 //! The generator reads a highlight query into steps (a node kind or
 //! anonymous token, its field in its parent, its ordered child steps, its
@@ -6,16 +6,17 @@
 //! inside the supported subset, and writes a Rust module whose `visit`
 //! dispatches on a node's kind ID and checks, for each pattern that can
 //! capture that node, the ancestors' kinds and fields, the ordered sibling
-//! steps and the predicates, through [`super::matcher_runtime`]. Kind and
-//! field IDs are resolved against the linked grammar when the module is
-//! generated; `c641_generated_is_fresh` regenerates it and fails when the
-//! checked-in module differs, so a grammar or query change cannot go stale.
+//! steps and the predicates, through [`super::runtime`]. Kind and field IDs
+//! are resolved against the linked grammar when the module is generated;
+//! `generated_matchers_are_fresh` regenerates every module in [`GENERATED`]
+//! and fails when a checked-in module differs, so a grammar or query change
+//! cannot go stale.
 //!
 //! ```sh
-//! # regenerate the checked-in Rust matcher
-//! OV_C641_WRITE=1 scripts/guarded-cargo test c641_generate -- --ignored
+//! # regenerate every checked-in matcher
+//! scripts/generate-highlight-matchers.sh
 //! # the supported subset over every grammar crate's highlight query
-//! scripts/guarded-cargo test c641_survey -- --ignored --nocapture
+//! scripts/guarded-cargo test highlight_query_survey -- --ignored --nocapture
 //! ```
 
 use std::{
@@ -24,17 +25,187 @@ use std::{
     fmt::Write as _,
     ops::Range,
     path::PathBuf,
-    time::{Duration, Instant},
 };
 
 use regex_syntax::hir::{Class, Hir, HirKind, Look};
-use syntect::highlighting::Theme;
 use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator, Tree};
 
-use super::{
-    matcher_runtime, ms, partial, query_tokens, rust_full_query, rust_parser, split_patterns, time,
-    Assets, Colouring, Palette, QueryToken, WindowRule, LOOKBACK, VIEW_ROWS,
-};
+use super::{runtime, TreeSitterColour};
+
+/// One generated matcher: the highlight query it is generated from (its
+/// parts joined by newlines, an earlier part winning for the same node), the
+/// checked-in module it is written to, and the capability that uses it.
+pub(crate) struct Generated {
+    /// The module's file name under `src/ts_highlight/`, without `.rs`.
+    pub(crate) module: &'static str,
+    pub(crate) query: fn() -> String,
+    pub(crate) colour: &'static TreeSitterColour,
+    pub(crate) pattern_count: usize,
+}
+
+/// Every generated matcher. A mode whose `Highlight::tree_sitter` names a
+/// capability must have its entry here (`every_tree_sitter_mode_is_generated`).
+pub(crate) const GENERATED: &[Generated] = &[Generated {
+    module: "rust",
+    query: || {
+        format!(
+            "{}\n{}",
+            include_str!("rust.scm"),
+            tree_sitter_rust::HIGHLIGHTS_QUERY
+        )
+    },
+    colour: &crate::mode::RUST_COLOUR,
+    pattern_count: super::rust::PATTERN_COUNT,
+}];
+
+/// The [`GENERATED`] entry of `module`.
+pub(crate) fn generated(module: &str) -> &'static Generated {
+    GENERATED
+        .iter()
+        .find(|generated| generated.module == module)
+        .unwrap_or_else(|| panic!("no generated matcher {module}"))
+}
+
+impl Generated {
+    pub(crate) fn language(&self) -> Language {
+        (self.colour.language)()
+    }
+
+    fn path(&self) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src/ts_highlight")
+            .join(format!("{}.rs", self.module))
+    }
+
+    fn code(&self) -> String {
+        generate(
+            &self.language(),
+            &(self.query)(),
+            &format!("`src/ts_highlight/generator.rs` entry `{}`", self.module),
+        )
+        .unwrap_or_else(|outside| panic!("{} query outside the subset: {outside:#?}", self.module))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The query, split into patterns and tokens without compiling it.
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum QueryToken<'a> {
+    Open(char),
+    Close(char),
+    Str(String),
+    Capture(&'a str),
+    Word(&'a str),
+}
+
+/// Tokens of a pattern's text; comments and whitespace dropped.
+pub(crate) fn query_tokens(text: &str) -> Vec<QueryToken<'_>> {
+    let bytes = text.as_bytes();
+    let mut tokens = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let byte = bytes[at];
+        match byte {
+            b';' => {
+                while at < bytes.len() && bytes[at] != b'\n' {
+                    at += 1;
+                }
+            }
+            b'(' | b'[' => {
+                tokens.push(QueryToken::Open(byte as char));
+                at += 1;
+            }
+            b')' | b']' => {
+                tokens.push(QueryToken::Close(byte as char));
+                at += 1;
+            }
+            b'"' => {
+                // Escapes as tree-sitter's query parser reads them.
+                let mut value = Vec::new();
+                at += 1;
+                while bytes[at] != b'"' {
+                    if bytes[at] == b'\\' {
+                        at += 1;
+                        value.push(match bytes[at] {
+                            b'n' => b'\n',
+                            b'r' => b'\r',
+                            b't' => b'\t',
+                            b'0' => b'\0',
+                            other => other,
+                        });
+                    } else {
+                        value.push(bytes[at]);
+                    }
+                    at += 1;
+                }
+                at += 1;
+                tokens.push(QueryToken::Str(
+                    String::from_utf8(value).expect("query strings are UTF-8"),
+                ));
+            }
+            _ if byte.is_ascii_whitespace() => at += 1,
+            _ => {
+                let start = at;
+                while at < bytes.len()
+                    && !bytes[at].is_ascii_whitespace()
+                    && !matches!(bytes[at], b'(' | b')' | b'[' | b']' | b'"' | b';')
+                {
+                    at += 1;
+                }
+                let word = &text[start..at];
+                tokens.push(match word.strip_prefix('@') {
+                    Some(name) => QueryToken::Capture(name),
+                    None => QueryToken::Word(word),
+                });
+            }
+        }
+    }
+    tokens
+}
+
+/// The top-level patterns of `query` in order, split without compiling it:
+/// a pattern is one top-level item and the captures and quantifiers after it.
+pub(crate) fn split_patterns(query: &str) -> Vec<&str> {
+    let bytes = query.as_bytes();
+    let mut spans: Vec<Range<usize>> = Vec::new();
+    let (mut depth, mut at) = (0usize, 0);
+    while at < bytes.len() {
+        let byte = bytes[at];
+        match byte {
+            b';' => {
+                while at < bytes.len() && bytes[at] != b'\n' {
+                    at += 1;
+                }
+                continue;
+            }
+            b'"' => {
+                if depth == 0 {
+                    spans.push(at..at);
+                }
+                at += 1;
+                while bytes[at] != b'"' {
+                    at += 1 + usize::from(bytes[at] == b'\\');
+                }
+            }
+            b'(' | b'[' => {
+                if depth == 0 {
+                    spans.push(at..at);
+                }
+                depth += 1;
+            }
+            b')' | b']' => depth -= 1,
+            _ => {}
+        }
+        at += 1;
+        if !byte.is_ascii_whitespace() {
+            if let Some(span) = spans.last_mut() {
+                span.end = at;
+            }
+        }
+    }
+    spans.into_iter().map(|span| &query[span]).collect()
+}
 
 // ---------------------------------------------------------------------------
 // The query, read into steps.
@@ -578,8 +749,8 @@ fn parse_pattern(text: &str) -> Pattern {
 /// Every pattern of `query`, in `Query`'s pattern order.
 fn parse_query(query: &str) -> Vec<Pattern> {
     split_patterns(query)
-        .iter()
-        .map(|pattern| parse_pattern(pattern.text))
+        .into_iter()
+        .map(parse_pattern)
         .collect()
 }
 
@@ -588,7 +759,7 @@ fn capture_names(query: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for pattern in split_patterns(query) {
         let mut in_predicate = 0usize;
-        for token in query_tokens(pattern.text) {
+        for token in query_tokens(pattern) {
             match token {
                 QueryToken::Word(word) if word.starts_with('#') => in_predicate += 1,
                 QueryToken::Close(')') if in_predicate > 0 => in_predicate -= 1,
@@ -1048,8 +1219,8 @@ fn generate(language: &Language, query: &str, source_note: &str) -> Result<Strin
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "//! @generated by `matcher_gen::c641_generate` from {source_note}; do not edit.\n\
-         //! Kind and field IDs are the linked grammar's; `c641_generated_is_fresh`\n\
+        "//! @generated by `scripts/generate-highlight-matchers.sh` from {source_note}; do not edit.\n\
+         //! Kind and field IDs are the linked grammar's; `generated_matchers_are_fresh`\n\
          //! fails when they or the query change.\n\
          \n\
          // Generated code: unused helpers are kept for a uniform shape.\n\
@@ -1057,12 +1228,12 @@ fn generate(language: &Language, query: &str, source_note: &str) -> Result<Strin
          \n\
          use std::sync::OnceLock;\n\
          \n\
-         use super::matcher_runtime::{{children_match, Atom, Emit, Frame, Re, Walk}};\n"
+         use super::runtime::{{children_match, Atom, Emit, Frame, Re, Walk}};\n"
     );
     let _ = writeln!(out, "/// Capture names, numbered as `Query` numbers them.");
     let _ = writeln!(
         out,
-        "pub(super) const CAPTURE_NAMES: &[&str] = &[\n{}\n];\n",
+        "pub(crate) const CAPTURE_NAMES: &[&str] = &[\n{}\n];\n",
         names
             .iter()
             .map(|name| format!("    {name:?},"))
@@ -1071,13 +1242,13 @@ fn generate(language: &Language, query: &str, source_note: &str) -> Result<Strin
     );
     let _ = writeln!(
         out,
-        "pub(super) const PATTERN_COUNT: usize = {};\n",
+        "pub(crate) const PATTERN_COUNT: usize = {};\n",
         patterns.len()
     );
     let _ = writeln!(
         out,
         "/// Captures every pattern makes of the visited node.\n\
-         pub(super) fn visit<'t>(w: &mut Walk<'t>, emit: &mut Emit<'_, 't>) {{\n    let node = w.node();"
+         pub(crate) fn visit<'t>(w: &mut Walk<'t>, emit: &mut Emit<'_, 't>) {{\n    let node = w.node();"
     );
     if let Some(rules) = by_kind.get(&None) {
         for rule in rules {
@@ -1116,8 +1287,8 @@ fn generate(language: &Language, query: &str, source_note: &str) -> Result<Strin
     let _ = writeln!(
         out,
         "/// Every kind (name, named, ID) and field (name, ID) the matcher tests.\n\
-         pub(super) const KIND_IDS: &[(&str, bool, u16)] = &[\n{}\n];\n\n\
-         pub(super) const FIELD_IDS: &[(&str, u16)] = &[\n{}\n];\n",
+         pub(crate) const KIND_IDS: &[(&str, bool, u16)] = &[\n{}\n];\n\n\
+         pub(crate) const FIELD_IDS: &[(&str, u16)] = &[\n{}\n];\n",
         generator
             .kinds
             .borrow()
@@ -1139,58 +1310,153 @@ fn generate(language: &Language, query: &str, source_note: &str) -> Result<Strin
     Ok(out)
 }
 
-fn rust_language() -> Language {
-    tree_sitter_rust::LANGUAGE.into()
-}
-
-fn generate_rust() -> String {
-    generate(
-        &rust_language(),
-        &rust_full_query(),
-        "the spike's `RUST_REFINE` and tree-sitter-rust's `HIGHLIGHTS_QUERY`",
-    )
-    .unwrap_or_else(|outside| panic!("Rust query outside the subset: {outside:#?}"))
-}
-
-fn generated_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("src/tui/source_view/highlight/ts_colour_spike/matcher_rust.rs")
-}
-
-/// Writes the Rust matcher module when `OV_C641_WRITE` is set.
+/// Writes every generated matcher module when `OV_WRITE_MATCHERS` is set,
+/// else prints them; `scripts/generate-highlight-matchers.sh` runs it.
 #[test]
-#[ignore = "C641 generator; set OV_C641_WRITE=1 to write the module"]
-fn c641_generate() {
-    let code = generate_rust();
-    if std::env::var_os("OV_C641_WRITE").is_some() {
-        std::fs::write(generated_path(), code).expect("module writes");
-    } else {
-        println!("{code}");
+#[ignore = "generator; scripts/generate-highlight-matchers.sh writes the modules"]
+fn generate_highlight_matchers() {
+    for generated in GENERATED {
+        let code = generated.code();
+        if std::env::var_os("OV_WRITE_MATCHERS").is_some() {
+            std::fs::write(generated.path(), code).expect("module writes");
+        } else {
+            println!("{code}");
+        }
     }
 }
 
-/// The checked-in Rust matcher is what the generator writes today.
+/// Each checked-in matcher module is what the generator writes today.
 #[test]
-fn c641_generated_is_fresh() {
-    let code = generate_rust();
-    let current = std::fs::read_to_string(generated_path()).expect("module reads");
-    assert!(
-        code == current,
-        "matcher_rust.rs is stale: OV_C641_WRITE=1 cargo test c641_generate -- --ignored"
-    );
+fn generated_matchers_are_fresh() {
+    for generated in GENERATED {
+        let file = format!("src/ts_highlight/{}.rs", generated.module);
+        let current = crate::test_fixtures::SOURCES
+            .iter()
+            .find(|(path, _)| *path == file)
+            .unwrap_or_else(|| panic!("{file} is embedded"))
+            .1;
+        assert!(
+            generated.code() == current,
+            "{file} is stale: run scripts/generate-highlight-matchers.sh"
+        );
+    }
+}
+
+/// Every mode with a tree-sitter colour capability uses a generated matcher
+/// listed in [`GENERATED`], so its freshness and oracle tests run.
+#[test]
+fn every_tree_sitter_mode_is_generated() {
+    let mut found = 0;
+    for mode in crate::mode::commands() {
+        let Some(colour) = mode.highlight().tree_sitter() else {
+            continue;
+        };
+        found += 1;
+        assert!(
+            GENERATED
+                .iter()
+                .any(|generated| std::ptr::eq(generated.colour, colour)),
+            "{} colours with a matcher that is not generated",
+            mode.name
+                .render(crate::command_name::NameDisplay::Qualified)
+        );
+    }
+    assert!(found > 0, "no mode has a tree-sitter colour capability");
 }
 
 // ---------------------------------------------------------------------------
 // The supported subset over every grammar crate's highlight query.
+
+/// Every grammar crate's highlight query (and the shipped injection
+/// queries), by name, with its language.
+pub(crate) fn grammar_queries() -> Vec<(&'static str, Language, String)> {
+    let javascript_typescript = format!(
+        "{}\n{}",
+        tree_sitter_typescript::HIGHLIGHTS_QUERY,
+        tree_sitter_javascript::HIGHLIGHT_QUERY
+    );
+    let javascript_jsx = format!(
+        "{}\n{}",
+        tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
+        tree_sitter_javascript::HIGHLIGHT_QUERY
+    );
+    vec![
+        (
+            "rust",
+            tree_sitter_rust::LANGUAGE.into(),
+            tree_sitter_rust::HIGHLIGHTS_QUERY.to_owned(),
+        ),
+        (
+            "rust injections",
+            tree_sitter_rust::LANGUAGE.into(),
+            tree_sitter_rust::INJECTIONS_QUERY.to_owned(),
+        ),
+        (
+            "c",
+            tree_sitter_c::LANGUAGE.into(),
+            tree_sitter_c::HIGHLIGHT_QUERY.to_owned(),
+        ),
+        (
+            "bash",
+            tree_sitter_bash::LANGUAGE.into(),
+            tree_sitter_bash::HIGHLIGHT_QUERY.to_owned(),
+        ),
+        (
+            "sql",
+            tree_sitter_sequel::LANGUAGE.into(),
+            tree_sitter_sequel::HIGHLIGHTS_QUERY.to_owned(),
+        ),
+        (
+            "elisp",
+            tree_sitter_elisp::LANGUAGE.into(),
+            tree_sitter_elisp::HIGHLIGHTS_QUERY.to_owned(),
+        ),
+        (
+            "go",
+            tree_sitter_go::LANGUAGE.into(),
+            tree_sitter_go::HIGHLIGHTS_QUERY.to_owned(),
+        ),
+        (
+            "javascript",
+            tree_sitter_javascript::LANGUAGE.into(),
+            javascript_jsx,
+        ),
+        (
+            "javascript injections",
+            tree_sitter_javascript::LANGUAGE.into(),
+            tree_sitter_javascript::INJECTIONS_QUERY.to_owned(),
+        ),
+        (
+            "typescript",
+            tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+            javascript_typescript,
+        ),
+        (
+            "json",
+            tree_sitter_json::LANGUAGE.into(),
+            tree_sitter_json::HIGHLIGHTS_QUERY.to_owned(),
+        ),
+        (
+            "python",
+            tree_sitter_python::LANGUAGE.into(),
+            tree_sitter_python::HIGHLIGHTS_QUERY.to_owned(),
+        ),
+        (
+            "toml",
+            tree_sitter_toml_ng::LANGUAGE.into(),
+            tree_sitter_toml_ng::HIGHLIGHTS_QUERY.to_owned(),
+        ),
+    ]
+}
 
 /// Per grammar: patterns inside the subset, features used, the deepest
 /// capture, `#match?` regexes and whether each translates, and the patterns
 /// outside the subset. Also checks the reader against `Query`: the same
 /// pattern count and capture names for every query.
 #[test]
-#[ignore = "C641 survey"]
-fn c641_survey() {
-    for (name, language, query) in super::grammar_queries() {
+#[ignore = "survey of the grammar crates' queries"]
+fn highlight_query_survey() {
+    for (name, language, query) in grammar_queries() {
         if name.contains("injections") {
             continue;
         }
@@ -1259,7 +1525,7 @@ fn c641_survey() {
                     .join(" ")
             );
         }
-        if std::env::var_os("OV_C641_SHOW").is_some() {
+        if std::env::var_os("OV_SURVEY_SHOW").is_some() {
             for pattern in patterns.iter().filter(|pattern| pattern.supported()) {
                 let unchecked: Vec<&Feature> = pattern
                     .features
@@ -1292,47 +1558,10 @@ fn collect_regexes(step: &Step, out: &mut Vec<String>) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The oracle: the generated matcher against the full `Query`.
-
-/// The generated Rust matcher with its capture styles.
-struct Generated {
-    palette: Palette,
-}
-
-impl Generated {
-    fn new(theme: &Theme) -> Self {
-        Self {
-            palette: Palette::new(super::matcher_rust::CAPTURE_NAMES.iter().copied(), theme),
-        }
-    }
-
-    /// The generated twin of [`Colouring::rows`].
-    fn rows(
-        &self,
-        tree: &Tree,
-        source: &[u8],
-        base: usize,
-        starts: &[usize],
-        lines: Range<usize>,
-    ) -> Vec<String> {
-        self.palette
-            .rows(source, base, starts, lines, |range, emit| {
-                matcher_runtime::run(
-                    tree.root_node(),
-                    &source[base..],
-                    range,
-                    super::matcher_rust::visit,
-                    &mut |node, pattern, capture| emit(node.byte_range(), pattern, capture),
-                )
-            })
-    }
-}
-
 /// (start, end, pattern, capture) of every capture in a whole tree.
-type CaptureSet = BTreeSet<(usize, usize, u32, u32)>;
+pub(crate) type CaptureSet = BTreeSet<(usize, usize, u32, u32)>;
 
-fn query_captures(query: &Query, tree: &Tree, source: &[u8]) -> CaptureSet {
+pub(crate) fn query_captures(query: &Query, tree: &Tree, source: &[u8]) -> CaptureSet {
     let mut cursor = QueryCursor::new();
     let mut set = CaptureSet::new();
     let mut captures = cursor.captures(query, tree.root_node(), source);
@@ -1348,13 +1577,17 @@ fn query_captures(query: &Query, tree: &Tree, source: &[u8]) -> CaptureSet {
     set
 }
 
-fn generated_captures(tree: &Tree, source: &[u8]) -> CaptureSet {
+/// The same for a generated matcher.
+pub(crate) fn generated_captures(
+    colour: &TreeSitterColour,
+    tree: &Tree,
+    source: &[u8],
+) -> CaptureSet {
     let mut set = CaptureSet::new();
-    matcher_runtime::run(
+    colour.captures(
         tree.root_node(),
         source,
         0..usize::MAX,
-        super::matcher_rust::visit,
         &mut |node, pattern, capture| {
             set.insert((node.start_byte(), node.end_byte(), pattern, capture));
         },
@@ -1363,12 +1596,17 @@ fn generated_captures(tree: &Tree, source: &[u8]) -> CaptureSet {
 }
 
 /// Differences between two capture sets, described for a failure message.
-fn capture_diff(source: &[u8], expected: &CaptureSet, actual: &CaptureSet) -> Vec<String> {
+pub(crate) fn capture_diff(
+    names: &[&str],
+    source: &[u8],
+    expected: &CaptureSet,
+    actual: &CaptureSet,
+) -> Vec<String> {
     let show = |(start, end, pattern, capture): &(usize, usize, u32, u32)| {
         format!(
             "{start}..{end} {:?} pattern {pattern} @{}",
             String::from_utf8_lossy(&source[*start..*end]),
-            super::matcher_rust::CAPTURE_NAMES[*capture as usize]
+            names[*capture as usize]
         )
     };
     let missing = expected
@@ -1381,7 +1619,7 @@ fn capture_diff(source: &[u8], expected: &CaptureSet, actual: &CaptureSet) -> Ve
 }
 
 /// Every pattern of the Rust query, and syntax to exercise each one.
-const FIXTURE: &str = r##"//! Inner doc.
+pub(crate) const RUST_FIXTURE: &str = r##"//! Inner doc.
 #![allow(unused)]
 /// Outer doc.
 /** Block doc. */
@@ -1470,158 +1708,21 @@ pub extern "C" fn exported() -> i32 { let _ = gen { yield 1; }; 0 }
 unsafe impl Send for Bits {}
 "##;
 
-/// Rust sources in the normal suite: the fixture, two of the repository's
-/// sources, and windows opened inside a block comment and a raw string.
-fn quick_sources() -> Vec<(String, Vec<u8>)> {
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let mut sources = vec![("fixture".to_owned(), FIXTURE.as_bytes().to_vec())];
-    for file in ["src/tui/faces.rs", "src/xref/locals.rs"] {
-        sources.push((
-            file.to_owned(),
-            std::fs::read(repo.join(file)).expect("source reads"),
-        ));
-    }
-    let code = |name: &str, count: usize| -> String {
-        (0..count)
-            .map(|i| format!("fn {name}_{i}(value: u32) -> u32 {{\n    let text = \"s{i}\";\n    value + {i} // note\n}}\n"))
-            .collect()
-    };
-    sources.push((
-        "block comment".to_owned(),
-        format!(
-            "{}/*\n{}*/\n{}",
-            code("head", 20),
-            code("fake", 75),
-            code("after", 20)
-        )
-        .into_bytes(),
-    ));
-    sources.push((
-        "raw string".to_owned(),
-        format!(
-            "{}const DOC: &str = r#\"\n{}\"#;\n{}",
-            code("head", 20),
-            code("fake", 75),
-            code("after", 20)
-        )
-        .into_bytes(),
-    ));
-    sources
-}
-
-/// Patterns no test source makes: the crate's all-caps constant pattern,
-/// whose regex ends in a stray quote and cannot match.
-const NEVER_MATCHED: &[usize] = &[18];
-
-/// The generated matcher's captures and rows equal the full query's: whole
-/// files as capture sets, sampled viewports of window parses (all three
-/// window rules, so trees with errors too) and whole-tree viewports as rows.
-/// Returns the patterns `Query` matched.
-fn oracle(
-    sources: &[(String, Vec<u8>)],
-    step: usize,
-    theme: &Theme,
-    colouring: &Colouring,
-) -> BTreeSet<u32> {
-    let generated = Generated::new(theme);
-    let mut parser = rust_parser();
-    let mut cursor = QueryCursor::new();
-    let mut hit = BTreeSet::new();
-    for (name, source) in sources {
-        let starts = crate::resource::line_starts(source);
-        let lines = starts.len();
-        let tree = parser.parse(source, None).expect("parse");
-        let expected = query_captures(&colouring.query, &tree, source);
-        let actual = generated_captures(&tree, source);
-        assert!(
-            expected == actual,
-            "{name}: whole-file captures differ:\n{}",
-            capture_diff(source, &expected, &actual).join("\n")
-        );
-        hit.extend(expected.iter().map(|capture| capture.2));
-        let whole = colouring.rows(&tree, source, 0, &starts, 0..lines, &mut cursor);
-        assert_eq!(
-            whole,
-            generated.rows(&tree, source, 0, &starts, 0..lines),
-            "{name}: whole-file rows"
-        );
-        let targets: Vec<usize> = (0..lines.saturating_sub(VIEW_ROWS)).step_by(step).collect();
-        let (mut viewports, mut differing) = (0, 0);
-        for &target in &targets {
-            let view = target..target + VIEW_ROWS;
-            assert_eq!(
-                colouring.rows(&tree, source, 0, &starts, view.clone(), &mut cursor),
-                generated.rows(&tree, source, 0, &starts, view.clone()),
-                "{name}: whole-tree viewport at line {}",
-                target + 1
-            );
-            for rule in [WindowRule::Indent, WindowRule::Item, WindowRule::Grow] {
-                if target < LOOKBACK && !matches!(rule, WindowRule::Grow) {
-                    continue;
-                }
-                let (window, base, _) =
-                    partial(&mut parser, source, &starts, target, view.end, rule);
-                let expected =
-                    colouring.rows(&window, source, base, &starts, view.clone(), &mut cursor);
-                let actual = generated.rows(&window, source, base, &starts, view.clone());
-                viewports += 1;
-                differing += usize::from(expected != whole[view.clone()]);
-                assert_eq!(
-                    expected,
-                    actual,
-                    "{name}: {rule:?} window viewport at line {}",
-                    target + 1
-                );
-            }
-        }
-        if std::env::var_os("OV_C641_SHOW").is_some() {
-            println!(
-                "oracle file={name} lines={lines} captures={} viewports={viewports} \
-                 window_rows_unlike_whole_parse={differing}",
-                expected.len()
-            );
-        }
-    }
-    hit
-}
-
-/// The generated module numbers captures and patterns as `Query` does.
+/// Each generated module numbers captures and patterns as `Query` does.
 #[test]
-fn c641_generated_numbering_matches_query() {
-    let query = rust_full_query();
-    let compiled = Query::new(&rust_language(), &query).expect("query compiles");
-    assert_eq!(super::matcher_rust::CAPTURE_NAMES, compiled.capture_names());
-    assert_eq!(super::matcher_rust::PATTERN_COUNT, compiled.pattern_count());
-}
-
-/// Rows and captures equal the full query's on the quick sources, and the
-/// sources exercise every pattern but the unmatchable one.
-#[test]
-fn c641_generated_matches_query() {
-    let assets = Assets::load();
-    let theme = assets.theme(None);
-    let colouring = super::rust_colouring(theme, true);
-    let hit = oracle(&quick_sources(), 41, theme, &colouring);
-    let missed: Vec<usize> = (0..super::matcher_rust::PATTERN_COUNT)
-        .filter(|pattern| !hit.contains(&(*pattern as u32)))
-        .collect();
-    let query = rust_full_query();
-    let patterns = split_patterns(&query);
-    assert_eq!(
-        missed,
-        NEVER_MATCHED,
-        "patterns no source matched: {:#?}",
-        missed
-            .iter()
-            .map(|index| patterns[*index].text)
-            .collect::<Vec<_>>()
-    );
+fn generated_numbering_matches_query() {
+    for generated in GENERATED {
+        let compiled =
+            Query::new(&generated.language(), &(generated.query)()).expect("query compiles");
+        assert_eq!(generated.colour.capture_names, compiled.capture_names());
+        assert_eq!(generated.pattern_count, compiled.pattern_count());
+    }
 }
 
 /// Translated regexes decide as the regex crate does, including on
 /// non-ASCII text (where the regex is compiled for `\d`).
 #[test]
-fn c641_regex_translation_matches_regex() {
+fn regex_translation_matches_regex() {
     let texts = [
         "",
         "A",
@@ -1661,7 +1762,7 @@ fn c641_regex_translation_matches_regex() {
         };
         // Interpret the generated atom list through the runtime.
         let program = parse_atoms(&atoms);
-        let re = matcher_runtime::Re {
+        let re = runtime::Re {
             pattern: Box::leak(pattern.to_owned().into_boxed_str()),
             atoms: Box::leak(program.into_boxed_slice()),
             ascii_only: translated.as_ref().is_some_and(|(_, ascii)| *ascii),
@@ -1693,20 +1794,20 @@ fn c641_regex_translation_matches_regex() {
 }
 
 /// The runtime atoms the generator wrote as `atoms` source text.
-fn parse_atoms(text: &str) -> Vec<matcher_runtime::Atom> {
+fn parse_atoms(text: &str) -> Vec<runtime::Atom> {
     let inner = text.trim_start_matches("&[").trim_end_matches(']');
     let mut atoms = Vec::new();
     for part in inner.split("Atom::").filter(|part| !part.trim().is_empty()) {
         let part = part.trim().trim_end_matches(',').trim();
         atoms.push(match part {
-            "Start" => matcher_runtime::Atom::Start,
-            "End" => matcher_runtime::Atom::End,
+            "Start" => runtime::Atom::Start,
+            "End" => runtime::Atom::End,
             set => {
                 let number = |key: &str| -> &str {
                     let from = set.find(key).expect("key") + key.len();
                     set[from..].split([',', ' ', '}']).next().expect("number")
                 };
-                matcher_runtime::Atom::Set {
+                runtime::Atom::Set {
                     bits: u128::from_str_radix(number("bits: ").trim_start_matches("0x"), 16)
                         .expect("bits"),
                     min: number("min: ").parse().expect("min"),
@@ -1716,56 +1817,6 @@ fn parse_atoms(text: &str) -> Vec<matcher_runtime::Atom> {
         });
     }
     atoms
-}
-
-/// The oracle over the C631 and C633 files: the three deep-open fixtures
-/// (`OV_C641_DIR`, default `~/.cache/org-view/deep-open-timing`) and four
-/// repository sources, every 41 lines (`OV_C631_STEP`).
-#[test]
-#[ignore = "C641 oracle over large files; run in release"]
-fn c641_oracle_sweep() {
-    let dir = std::env::var("OV_C641_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            PathBuf::from(std::env::var("HOME").expect("HOME"))
-                .join(".cache/org-view/deep-open-timing")
-        });
-    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let mut files: Vec<PathBuf> = ["mode.rs", "big.rs", "huge.rs"]
-        .iter()
-        .map(|name| dir.join(name))
-        .collect();
-    files.extend(
-        [
-            "src/tui.rs",
-            "src/render.rs",
-            "src/tui/faces.rs",
-            "src/source_outline.rs",
-            "src/xref/locals.rs",
-        ]
-        .iter()
-        .map(|name| repo.join(name)),
-    );
-    let step = std::env::var("OV_C631_STEP")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(41);
-    let mut sources = quick_sources();
-    sources.extend(files.iter().map(|path| {
-        (
-            path.display().to_string(),
-            std::fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display())),
-        )
-    }));
-    let assets = Assets::load();
-    let theme = assets.theme(None);
-    let colouring = super::rust_colouring(theme, true);
-    let hit = oracle(&sources, step, theme, &colouring);
-    println!(
-        "oracle sources={} patterns_hit={}",
-        sources.len(),
-        hit.len()
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1853,7 +1904,7 @@ fn kind_matches(step: &Resolved, node: Option<tree_sitter::Node<'_>>) -> bool {
 }
 
 fn content_matches<'t>(
-    walk: &mut matcher_runtime::Walk<'t>,
+    walk: &mut runtime::Walk<'t>,
     step: &Resolved,
     node: tree_sitter::Node<'t>,
     fixed: Option<(usize, tree_sitter::Node<'t>)>,
@@ -1866,7 +1917,7 @@ fn content_matches<'t>(
             .iter()
             .all(|(test, positive)| test(walk.text(node)) == *positive)
         && (step.children.len() == usize::from(fixed.is_some())
-            || matcher_runtime::children_match_by(
+            || runtime::children_match_by(
                 walk,
                 node,
                 step.children.len(),
@@ -1880,7 +1931,7 @@ fn content_matches<'t>(
             ))
 }
 
-fn rule_matches(walk: &mut matcher_runtime::Walk<'_>, rule: &InterpretedRule) -> bool {
+fn rule_matches(walk: &mut runtime::Walk<'_>, rule: &InterpretedRule) -> bool {
     let depth = rule.path.len() - 1;
     let structure = (1..=depth).all(|up| {
         let child = &rule.path[depth - up + 1];
@@ -1948,7 +1999,7 @@ fn interpreted_captures(
         }
     }
     let mut set = CaptureSet::new();
-    matcher_runtime::run(
+    runtime::run(
         tree.root_node(),
         source,
         0..usize::MAX,
@@ -2018,15 +2069,15 @@ fn interpret_oracle(
 /// with `Query` on the fixture, and small sources in the grammars whose
 /// queries use wildcards and optional steps agree too.
 #[test]
-fn c641_interpreted_steps_match_query() {
-    let rust = rust_full_query();
+fn interpreted_steps_match_query() {
+    let rust = generated("rust");
     interpret_oracle(
         "rust",
-        &rust_language(),
-        &rust,
-        &[("fixture".to_owned(), FIXTURE.as_bytes().to_vec())],
+        &rust.language(),
+        &(rust.query)(),
+        &[("fixture".to_owned(), RUST_FIXTURE.as_bytes().to_vec())],
     );
-    let queries = super::grammar_queries();
+    let queries = grammar_queries();
     let query = |wanted: &str| {
         queries
             .iter()
@@ -2061,12 +2112,12 @@ fn c641_interpreted_steps_match_query() {
 }
 
 /// The interpreted steps against `Query` for every grammar on sample
-/// sources: bat's syntax-test sources (`OV_C641_SAMPLES`, default in the
+/// sources: bat's syntax-test sources (`OV_SURVEY_SAMPLES`, default in the
 /// cargo registry) and this repository's Python, TOML and JSON files.
 #[test]
-#[ignore = "C641 survey oracle over sample sources"]
-fn c641_interpret_other_grammars() {
-    let samples = std::env::var("OV_C641_SAMPLES").map(PathBuf::from).unwrap_or_else(|_| {
+#[ignore = "survey oracle over sample sources"]
+fn interpret_other_grammars() {
+    let samples = std::env::var("OV_SURVEY_SAMPLES").map(PathBuf::from).unwrap_or_else(|_| {
         PathBuf::from(std::env::var("HOME").expect("HOME")).join(
             ".cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bat-0.26.1/tests/syntax-tests/source",
         )
@@ -2122,7 +2173,7 @@ fn c641_interpret_other_grammars() {
             ],
         ),
     ];
-    let queries = super::grammar_queries();
+    let queries = grammar_queries();
     for (name, paths) in sources {
         let (_, language, query) = queries
             .iter()
@@ -2135,216 +2186,4 @@ fn c641_interpret_other_grammars() {
             hit.len()
         );
     }
-}
-
-// ---------------------------------------------------------------------------
-// Measurements.
-
-/// Resolves every kind and field the generated module tests against the
-/// linked grammar and checks the IDs: the first-use alternative to the
-/// freshness test.
-fn verify_ids(language: &Language) {
-    for (name, named, id) in super::matcher_rust::KIND_IDS {
-        assert_eq!(language.id_for_node_kind(name, *named), *id, "{name}");
-    }
-    for (name, id) in super::matcher_rust::FIELD_IDS {
-        assert_eq!(
-            language.field_id_for_name(name).map(|id| id.get()),
-            Some(*id),
-            "{name}"
-        );
-    }
-}
-
-/// One cold first use in a fresh process, chosen by `OV_C641_COLD`, on the
-/// viewport at `OV_C631_LINE` of `OV_C631_FILE`, coloured from a growing
-/// window parse: `gen-deep-partial` (the generated matcher),
-/// `gen-deep-partial-verify` (the same, resolving and checking every ID
-/// first), `query-deep-partial` (`Query::new` on the path, as in C631) and
-/// `regex` (compiling the Rust query's `#match?` regexes, which the
-/// generated matcher avoids).
-#[test]
-#[ignore = "C641 measurement; one sample per process"]
-fn c641_cold() {
-    let (_, source, starts, target) = super::fixture();
-    let case = std::env::var("OV_C641_COLD").expect("OV_C641_COLD names a case");
-    let begin = Instant::now();
-    let (assets, assets_time) = time(Assets::load);
-    let theme = assets.theme(None);
-    let view = target..(target + VIEW_ROWS).min(starts.len());
-    let start = Instant::now();
-    let mut steps: Vec<(&str, Duration)> = Vec::new();
-    let window =
-        |parser: &mut Parser| partial(parser, &source, &starts, target, view.end, WindowRule::Grow);
-    let rows = match case.as_str() {
-        "gen-deep-partial" | "gen-deep-partial-verify" => {
-            if case.ends_with("verify") {
-                let ((), took) = time(|| verify_ids(&rust_language()));
-                steps.push(("verify_ids", took));
-            }
-            let (generated, took) = time(|| Generated::new(theme));
-            steps.push(("styles", took));
-            let mut parser = rust_parser();
-            let ((tree, base, _), parse) = time(|| window(&mut parser));
-            let (rows, took) = time(|| generated.rows(&tree, &source, base, &starts, view.clone()));
-            steps.push(("parse", parse));
-            steps.push(("highlight", took));
-            rows
-        }
-        "query-deep-partial" => {
-            let (colouring, took) = time(|| super::rust_colouring(theme, true));
-            steps.push(("query_compile", took));
-            let mut parser = rust_parser();
-            let mut cursor = QueryCursor::new();
-            let ((tree, base, _), parse) = time(|| window(&mut parser));
-            let (rows, took) =
-                time(|| colouring.rows(&tree, &source, base, &starts, view.clone(), &mut cursor));
-            steps.push(("parse", parse));
-            steps.push(("highlight", took));
-            rows
-        }
-        "regex" => {
-            let ((), took) = time(|| {
-                for pattern in ["^[A-Z]", "^[A-Z][A-Z\\d_]+$", "^[A-Z][A-Z\\d_]+$'"] {
-                    regex::bytes::Regex::new(pattern).expect("regex compiles");
-                }
-            });
-            steps.push(("regex_compile", took));
-            vec![String::new(); view.len()]
-        }
-        other => panic!("unknown case {other}"),
-    };
-    let coloured = start.elapsed();
-    assert_eq!(rows.len(), view.len());
-    let steps: Vec<String> = steps
-        .iter()
-        .map(|(name, took)| format!("{name}_ms={}", ms(*took)))
-        .collect();
-    println!(
-        "cold case={case} assets_ms={} coloured_after_assets_ms={} total_ms={} {}",
-        ms(assets_time),
-        ms(coloured),
-        ms(begin.elapsed()),
-        steps.join(" ")
-    );
-}
-
-/// Warm costs in one process, generated matcher against `QueryCursor`, on
-/// `OV_C631_FILE` at `OV_C631_LINE` (medians of `OV_C631_REPS`): a 30-row
-/// viewport and a 128-line chunk over the whole tree, the whole file's
-/// rows, the whole file's captures alone (no rows), and a growing window
-/// parse with its viewport.
-#[test]
-#[ignore = "C641 measurement; run in release"]
-fn c641_warm() {
-    let (path, source, starts, target) = super::fixture();
-    let reps = super::reps();
-    let lines = starts.len();
-    let assets = Assets::load();
-    let theme = assets.theme(None);
-    let colouring = super::rust_colouring(theme, true);
-    let generated = Generated::new(theme);
-    let mut parser = rust_parser();
-    let mut cursor = QueryCursor::new();
-    let tree = parser.parse(&source, None).expect("parse");
-    println!(
-        "file={} lines={lines} target_line={}",
-        path.display(),
-        target + 1
-    );
-    let median = |samples: Vec<Duration>| ms(super::median(samples));
-    let chunk = super::super::super::CHUNK;
-    let ranges = [
-        ("viewport", target..(target + VIEW_ROWS).min(lines)),
-        ("chunk", target..(target + chunk).min(lines)),
-        ("whole_file", 0..lines),
-    ];
-    for (name, range) in ranges {
-        let (mut query, mut generated_times) = (Vec::new(), Vec::new());
-        for _ in 0..reps {
-            query.push(
-                time(|| colouring.rows(&tree, &source, 0, &starts, range.clone(), &mut cursor)).1,
-            );
-            generated_times
-                .push(time(|| generated.rows(&tree, &source, 0, &starts, range.clone())).1);
-        }
-        println!(
-            "warm.{name} query_ms={} generated_ms={}",
-            median(query),
-            median(generated_times)
-        );
-    }
-    let (mut query, mut generated_times) = (Vec::new(), Vec::new());
-    let mut counts = (0, 0);
-    for _ in 0..reps.min(5) {
-        query.push(
-            time(|| {
-                let mut captures = cursor.captures(&colouring.query, tree.root_node(), &source[..]);
-                let mut count = 0usize;
-                while captures.next().is_some() {
-                    count += 1;
-                }
-                counts.0 = count;
-            })
-            .1,
-        );
-        generated_times.push(
-            time(|| {
-                let mut count = 0usize;
-                matcher_runtime::run(
-                    tree.root_node(),
-                    &source,
-                    0..usize::MAX,
-                    super::matcher_rust::visit,
-                    &mut |_, _, _| count += 1,
-                );
-                counts.1 = count;
-            })
-            .1,
-        );
-    }
-    println!(
-        "warm.captures_only query_ms={} generated_ms={} query_captures={} generated_captures={}",
-        median(query),
-        median(generated_times),
-        counts.0,
-        counts.1
-    );
-    let view = target..(target + VIEW_ROWS).min(lines);
-    let (mut query, mut generated_times) = (Vec::new(), Vec::new());
-    for _ in 0..reps {
-        query.push(
-            time(|| {
-                let (tree, base, _) = partial(
-                    &mut parser,
-                    &source,
-                    &starts,
-                    target,
-                    view.end,
-                    WindowRule::Grow,
-                );
-                colouring.rows(&tree, &source, base, &starts, view.clone(), &mut cursor)
-            })
-            .1,
-        );
-        generated_times.push(
-            time(|| {
-                let (tree, base, _) = partial(
-                    &mut parser,
-                    &source,
-                    &starts,
-                    target,
-                    view.end,
-                    WindowRule::Grow,
-                );
-                generated.rows(&tree, &source, base, &starts, view.clone())
-            })
-            .1,
-        );
-    }
-    println!(
-        "warm.partial_viewport query_ms={} generated_ms={}",
-        median(query),
-        median(generated_times)
-    );
 }

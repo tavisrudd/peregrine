@@ -1,5 +1,5 @@
 #+title: Source view
-#+routes: src/mode/detection.rs src/tui/source_view* src/source_outline* src/resource.rs src/mode/yaml.rs
+#+routes: src/mode/detection.rs src/tui/source_view* src/source_outline* src/resource.rs src/mode/yaml.rs src/ts_highlight* scripts/generate-highlight-matchers.sh
 
 This document covers source views, their tree-sitter outlines and the buffer
 interpretation's shared highlight service. Read it before any change under
