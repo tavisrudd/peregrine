@@ -186,6 +186,16 @@ document facade. Resize continues to retain source caches and native owners.
   Static-query fixtures gate every registered grammar; runtime diagnostic
   propagation remains an existing limitation of the vector-returning interface.
   =src/tui/source_view/highlight.rs=: syntax operations used by the interpretation worker.
+  =src/tui/source_view/highlight/ts_colour.rs=: tree-sitter approximate rows:
+  the capture-to-scope map, the per-theme style table, the window rule and
+  the row writer; its test-only =oracle= compares each generated matcher's
+  rows with tree-sitter's compiled =Query=. =ts_colour_spike.rs= keeps the
+  C631, C633 and C641 measurements as ignored tests over the same code.
+  =src/ts_highlight.rs=: the generic =TreeSitterColour= capability data
+  (grammar, generated =visit=, capture names) and the grammar-agnostic
+  matcher runtime; =src/ts_highlight/rust.rs= is generated from
+  =src/ts_highlight/rust.scm= (refinements) and tree-sitter-rust's highlight
+  query by the test-only =src/ts_highlight/generator.rs=.
   =src/tui/source_view/service.rs=: one worker, central result ingestion, shared
   immutable chunk/outline readiness and independent window demand membership.
   Partial chunk merging preserves both ANSI coverage and typed row palettes, so
@@ -441,11 +451,14 @@ separate allocation cost. Source-worker lifecycle regressions live in
   between the furthest parsed point and it. Forward progress resumes the
   exact line state; backward requests use the nearest saved checkpoint.
   A queued chunk at least four context windows beyond the exact frontier first
-  gets approximate rows for the whole chunk: a fresh parser starts at the
-  nearest least indented line of the preceding 256 and parses only through
-  the chunk, without touching the exact frontier or checkpoints. An
-  approximate chunk right below the previous one continues from that one's
-  end state instead of starting afresh. Building a source view starts loading the
+  gets approximate rows for the whole chunk, without touching the exact
+  frontier or checkpoints. A mode whose =Highlight::tree_sitter= capability
+  names a grammar and generated matcher (Rust today) colours them from a
+  tree-sitter window parse; see "Tree-sitter approximate rows" below.
+  Otherwise, or for a source with embedded regions, a fresh syntect parser
+  starts at the nearest least indented line of the preceding 256 and parses
+  only through the chunk, and an approximate chunk right below the previous
+  one continues from that one's end state instead of starting afresh. Building a source view starts loading the
   shared syntax assets in the background, so the syntax worker finds them
   ready. A view under construction sends no syntax
   demand until its jump target is placed, so the worker never starts on the
@@ -579,6 +592,53 @@ separate allocation cost. Source-worker lifecycle regressions live in
   no worker thread stack (a stack overflow aborts the process). It lists at most 256
   levels and ends the listing with one marker entry; the TOML and Elisp walkers still
   recurse.
+
+* Tree-sitter approximate rows
+A deep chunk of a mode with a tree-sitter colour capability is coloured
+from a parse of a window of lines around it, so a construct opened above
+the syntect lookback (a block comment or string opened hundreds of lines
+up) is coloured right before the exact rows land. The window:
+
+- starts at the nearest line within 256 above the chunk that starts an item
+  (=source_outline::starts_item=, the outline's piece rule), else at the
+  least indented line there that does not open with a closer;
+- ends at the first line after the chunk indented no deeper than the start
+  that starts something (exclusive) or holds only closers (inclusive), within
+  1,024 lines; when the item the window opened in is longer than that (rows
+  inside a long test module), it ends at the least indented such line, so
+  the item the rows end in is closed;
+- grows upward (256, 512, ... up to 8,192 lines, and at most 1 MiB) while
+  the tree has an error or missing node before the chunk's end. An error
+  made only of closers does not count: it is the end of a block the window
+  opened inside, and growing to that block's start would parse all of it.
+
+The generated matcher reports every (node, pattern, capture); the row writer
+paints each byte with the innermost capture, the earliest pattern for one
+node, maps captures to TextMate scopes and styles them from the active
+syntax theme through syntect's theme matcher. Rows go through the same
+=bat_row= and =TypedChunkBuilder= as syntect's, with syntect's line rules: a
+byte order mark is dropped from line 0, a line over 16 KiB or one that is
+not UTF-8 is one plain region. A retheme rebuilds the style table only; the
+last window's tree serves the next chunk it covers and is dropped once
+exact rows are made. No highlight query is compiled at run time: a language
+whose query left the generator's subset would need a compiled =Query= on a
+worker, which nothing needs yet.
+
+Regenerate the matchers after a grammar crate upgrade or a query change;
+=generated_matchers_are_fresh= fails until then, and
+=every_tree_sitter_mode_is_generated= requires each capability to be listed
+in the generator, whose row oracle (=generated_rows_match_query=) needs
+sources for each grammar:
+
+#+begin_src sh
+scripts/generate-highlight-matchers.sh   # rewrites src/ts_highlight/<grammar>.rs
+#+end_src
+
+Recorded debt: exact rows are still syntect's
+([[file:../../notes/C636/index.org][one parse for outline and colours]]), so
+tree-sitter's colours and syntect's differ where they replace each other:
+tree-sitter colours user types and path-qualified calls that bat leaves
+plain. Macro arguments stay plain without the injection query.
 
 * Invariants this area leans on
 :PROPERTIES:
