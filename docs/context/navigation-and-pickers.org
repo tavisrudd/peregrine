@@ -1551,9 +1551,24 @@ ordinary literal position and mark; changed files require search refresh.
 The same preview cache, current-line styling and acceptance pipeline serve these
 locations and normal find-file previews. No nested isearch layer is created.
 
-Navigation admission uses a bounded breadth-first prefix: at most the requested
-viewport-height number of directory enumerations, with a soft 4,096-node stop
-between directories. The prefix reads at most 1,024 entries of any one
+Navigation admission uses a bounded breadth-first prefix that reads only the
+directories the first frame lists children of (=FirstFramePlan= in
+=src/directory/summary.rs=). The summary layout gives each level's shown
+directories one child in turn in tree order, the order discovery visits them,
+so before the first directory of each depth the plan lays out the facts read
+so far, which places every level above exactly, and then admits that depth's
+directories in order while each is shown and its first child's rows (one for a
+single child, two with the =N unlisted= row) fit the viewport height. It stops
+at the first directory that is not shown or whose first child does not fit;
+the prefix must stay a breadth-first prefix so the background traversal
+completes the same facts as a full scan. That stop costs at most one read
+directory that the frame folds and, because at most one row is then left, at
+most one row the completed layout would use for a single child. An unread
+directory, even an empty one, shows folded until discovery reaches it. The
+plan assumes an empty query and the screen height, a few rows more than the
+list allocation, so it may read the directories that would fill those rows.
+The prefix also stops after the viewport-height number of enumerations and at
+a soft 4,096-node limit between directories. The prefix reads at most 1,024 entries of any one
 directory, the root included (=FIRST_FRAME_DIRECTORY_ENTRIES=). A larger
 directory ends the prefix: it stays folded (=…=), its accepted
 entries so far are held outside the published facts with the open directory

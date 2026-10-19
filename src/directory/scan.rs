@@ -465,9 +465,18 @@ impl StartedScan {
         let prefix_stage = trace::stage("directory prefix scan");
         let mut attempts = 1;
         let mut enumerations = usize::from(more);
+        // Read only directories the first frame lists children of; the rest
+        // show folded until the background traversal reaches them.
+        let mut plan = super::summary::FirstFramePlan::new(budget);
         while more && attempts < budget.max(1) && scanner.facts.len() < 4096 {
+            let Some(&(directory, _)) = scanner.queue.front() else {
+                break;
+            };
+            if !plan.admits(&scanner.facts, directory, permit)? {
+                break;
+            }
             let step = scanner.visit_next_capped(Some(cap), permit)?;
-            more = step == Step::Visited;
+            more = step == Step::Visited && plan.read(&scanner.facts, directory);
             attempts += 1;
             enumerations += usize::from(step != Step::Idle);
         }
@@ -850,6 +859,109 @@ mod tests {
                 "discovery did not finish"
             );
             std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    /// Shown directories whose children the summary lists, by entry.
+    fn listed_parents(facts: &Facts, budget: usize) -> Vec<bool> {
+        let summary = facts
+            .summary("", budget, None, &WorkerPermit::for_test())
+            .unwrap();
+        let mut listed = vec![false; facts.len()];
+        for row in &summary.rows {
+            if let Some(parent) = row.entry.and_then(|entry| facts.nodes[entry].parent) {
+                listed[parent] = true;
+            }
+        }
+        listed
+    }
+
+    #[test]
+    fn partial_scan_reads_only_directories_the_first_frame_lists() {
+        let tree = crate::directory::tests::Tree::new();
+        for index in 0..6 {
+            tree.file(&format!("root-{index}.org"));
+        }
+        for (branch, files) in [("a", 3), ("b", 1), ("c", 4), ("d", 2), ("e", 5)] {
+            for index in 0..files {
+                tree.file(&format!("{branch}/f{index}.org"));
+                tree.file(&format!("{branch}/sub{index}/g.org"));
+                tree.file(&format!("{branch}/sub{index}/deeper/h.org"));
+            }
+        }
+        std::fs::create_dir_all(tree.0.join("empty")).unwrap();
+        let permit = WorkerPermit::for_test();
+        let full = scan(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+        let rows = |facts: &Facts, budget: usize| -> Vec<String> {
+            facts
+                .summary("", budget, None, &permit)
+                .unwrap()
+                .rows
+                .iter()
+                .map(|row| ov_text::strip_ansi(&row.text))
+                .collect()
+        };
+        for budget in 1..60 {
+            let load = scan_navigation(
+                &tree.0,
+                Policy::default(),
+                Limits::default(),
+                budget,
+                &permit,
+            )
+            .unwrap();
+            {
+                let any: &dyn std::any::Any = load.snapshot.as_ref();
+                let prefix = any.downcast_ref::<Facts>().unwrap();
+                // Every directory read before the first frame has a child on
+                // it, except the last one read when its first child did not
+                // fit; nothing is read for a directory the frame folds.
+                let listed = listed_parents(prefix, budget);
+                let read: Vec<_> = (0..prefix.len())
+                    .filter(|&entry| {
+                        prefix.is_dir(entry) && !prefix.nodes[entry].children.is_empty()
+                    })
+                    .collect();
+                let folded: Vec<_> = read.iter().filter(|&&entry| !listed[entry]).collect();
+                assert!(folded.len() <= 1, "budget {budget}: {folded:?}");
+                if let Some(&&entry) = folded.first() {
+                    assert_eq!(Some(&entry), read.last(), "budget {budget}");
+                }
+                // The first frame lists what the completed tree lists at this
+                // height, except that stopping at the first directory whose
+                // first child does not fit can leave its one remaining row
+                // unused. An unread directory is folded even when it turns
+                // out empty or its parent of that lost row, so the first
+                // frame may add markers but never drops one.
+                let (early, mut late) = (rows(prefix, budget), rows(&full, budget));
+                let bare = |rows: &[String]| -> Vec<String> {
+                    rows.iter()
+                        .map(|row| row.trim_end_matches(" …").to_owned())
+                        .collect()
+                };
+                if late.len() == early.len() + 1 {
+                    let extra = (0..early.len())
+                        .find(|&row| bare(&early[row..=row]) != bare(&late[row..=row]))
+                        .unwrap_or(early.len());
+                    late.remove(extra);
+                    // Only a stop on a directory read but folded loses a row.
+                    assert_eq!(folded.len(), 1, "budget {budget}");
+                }
+                assert_eq!(bare(&early), bare(&late), "budget {budget}");
+                for (early, late) in early.iter().zip(&late) {
+                    assert!(
+                        early == late || *early == format!("{late} …"),
+                        "budget {budget}: {early} {late}"
+                    );
+                }
+            }
+            if load.discovery.is_some() {
+                let complete = wait(load);
+                assert!(
+                    complete.same_entries(&full, &permit).unwrap(),
+                    "budget {budget}"
+                );
+            }
         }
     }
 

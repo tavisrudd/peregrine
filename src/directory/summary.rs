@@ -79,19 +79,6 @@ pub(super) fn project(
             node = parent;
         }
     }
-    let mut eligible_children = vec![0; count];
-    for entry in 1..count {
-        if retained[entry] {
-            eligible_children[facts.nodes[entry].parent.unwrap()] += 1;
-        }
-    }
-    let mut visible = vec![false; count];
-    visible[0] = true;
-    // Preserve root-level context and entries, matching broot's default
-    // overflow policy. This is separate from descendant summarization.
-    for child in facts.nodes[0].children.clone() {
-        visible[child] = retained[child];
-    }
     let mut selection_eligible = matches.to_vec();
     selection_eligible[0] = query.root_selectable;
     let selected = selected
@@ -99,70 +86,12 @@ pub(super) fn project(
         .transpose()?
         .flatten()
         .or_else(|| (1..count).find(|entry| matches[*entry]));
-    if let Some(mut entry) = selected {
-        loop {
-            visible[entry] = true;
-            let Some(parent) = facts.nodes[entry].parent else {
-                break;
-            };
-            entry = parent;
-        }
-    }
-    let mut omitted = eligible_children;
-    let mut shown = vec![0; count];
-    for (node, _) in facts
-        .nodes
-        .iter()
-        .zip(&visible)
-        .skip(1)
-        .filter(|(_, v)| **v)
-    {
-        let parent = node.parent.unwrap();
-        omitted[parent] -= 1;
-        shown[parent] += 1;
-    }
-    let mut used = (0..count)
-        .filter(|entry| visible[*entry])
-        .map(|entry| 1 + omission_rows(facts, entry, shown[entry], omitted[entry]))
-        .sum::<usize>();
-    let mut level = VecDeque::from([(0, facts.nodes[0].children.start)]);
-    while !level.is_empty() {
-        let mut deeper = VecDeque::new();
-        while let Some((parent, mut cursor)) = level.pop_front() {
-            permit.check()?;
-            let end = facts.nodes[parent].children.end;
-            while cursor < end && !retained[cursor] {
-                cursor += 1;
-            }
-            if cursor == end {
-                continue;
-            }
-            let entry = cursor;
-            level.push_back((parent, cursor + 1));
-            if !visible[parent] {
-                continue;
-            }
-            if !visible[entry] {
-                // A newly shown entry has no shown children, so its own
-                // omission is the inline marker and costs no row; its parent
-                // may gain or lose an omission row.
-                let before = omission_rows(facts, parent, shown[parent], omitted[parent]);
-                let after = omission_rows(facts, parent, shown[parent] + 1, omitted[parent] - 1);
-                let additional = 1 + after - before;
-                if used.saturating_add(additional) > budget {
-                    continue;
-                }
-                visible[entry] = true;
-                omitted[parent] -= 1;
-                shown[parent] += 1;
-                used += additional;
-            }
-            if facts.is_dir(entry) {
-                deeper.push_back((entry, facts.nodes[entry].children.start));
-            }
-        }
-        level = deeper;
-    }
+    let Layout {
+        visible,
+        omitted,
+        shown,
+        used,
+    } = layout(facts, &retained, selected, budget, permit)?;
     let mut sibling_after = vec![false; count];
     for (parent, node) in facts.nodes.iter().enumerate() {
         permit.check()?;
@@ -332,6 +261,176 @@ pub(super) fn project(
         selected,
         partial: query.partial,
     })
+}
+
+/// Which entries a summary shows and the rows they cost, before any text.
+pub(super) struct Layout {
+    pub(super) visible: Vec<bool>,
+    omitted: Vec<usize>,
+    shown: Vec<usize>,
+    pub(super) used: usize,
+}
+
+/// Show the root's retained entries and the selected path, then give each
+/// level's shown directories one more retained child in turn while the rows
+/// fit `budget`.
+pub(super) fn layout(
+    facts: &Facts,
+    retained: &[bool],
+    selected: Option<usize>,
+    budget: usize,
+    permit: &WorkerPermit,
+) -> Result<Layout, String> {
+    let count = facts.len();
+    let mut eligible_children = vec![0; count];
+    for entry in 1..count {
+        if retained[entry] {
+            eligible_children[facts.nodes[entry].parent.unwrap()] += 1;
+        }
+    }
+    let mut visible = vec![false; count];
+    visible[0] = true;
+    // Preserve root-level context and entries, matching broot's default
+    // overflow policy. This is separate from descendant summarization.
+    for child in facts.nodes[0].children.clone() {
+        visible[child] = retained[child];
+    }
+    if let Some(mut entry) = selected {
+        loop {
+            visible[entry] = true;
+            let Some(parent) = facts.nodes[entry].parent else {
+                break;
+            };
+            entry = parent;
+        }
+    }
+    let mut omitted = eligible_children;
+    let mut shown = vec![0; count];
+    for (node, _) in facts
+        .nodes
+        .iter()
+        .zip(&visible)
+        .skip(1)
+        .filter(|(_, v)| **v)
+    {
+        let parent = node.parent.unwrap();
+        omitted[parent] -= 1;
+        shown[parent] += 1;
+    }
+    let mut used = (0..count)
+        .filter(|entry| visible[*entry])
+        .map(|entry| 1 + omission_rows(facts, entry, shown[entry], omitted[entry]))
+        .sum::<usize>();
+    // Each level gives the shown directories of the level above one child
+    // in turn, in tree order: the order breadth-first discovery visits them.
+    let mut parents = vec![0];
+    while !parents.is_empty() {
+        let mut level: VecDeque<_> = parents
+            .iter()
+            .map(|&parent| (parent, facts.nodes[parent].children.start))
+            .collect();
+        while let Some((parent, mut cursor)) = level.pop_front() {
+            permit.check()?;
+            let end = facts.nodes[parent].children.end;
+            while cursor < end && !retained[cursor] {
+                cursor += 1;
+            }
+            if cursor == end {
+                continue;
+            }
+            let entry = cursor;
+            level.push_back((parent, cursor + 1));
+            if !visible[entry] {
+                // A newly shown entry has no shown children, so its own
+                // omission is the inline marker and costs no row; its parent
+                // may gain or lose an omission row.
+                let before = omission_rows(facts, parent, shown[parent], omitted[parent]);
+                let after = omission_rows(facts, parent, shown[parent] + 1, omitted[parent] - 1);
+                let additional = 1 + after - before;
+                if used.saturating_add(additional) > budget {
+                    continue;
+                }
+                visible[entry] = true;
+                omitted[parent] -= 1;
+                shown[parent] += 1;
+                used += additional;
+            }
+        }
+        parents = parents
+            .iter()
+            .flat_map(|&parent| facts.nodes[parent].children.clone())
+            .filter(|&child| visible[child] && facts.is_dir(child))
+            .collect();
+    }
+    Ok(Layout {
+        visible,
+        omitted,
+        shown,
+        used,
+    })
+}
+
+/// Which directories the first frame's empty-query summary lists children
+/// of, decided while discovery reads them, so the partial scan reads only
+/// those. Discovery visits directories breadth first in tree order, the
+/// order in which [`layout`] gives each level's directories their first
+/// child, so the plan stops at the first directory the layout would fold.
+pub(super) struct FirstFramePlan {
+    budget: usize,
+    /// The depth whose directories are being read, with the layout of
+    /// everything above it.
+    depth: Option<usize>,
+    visible: Vec<bool>,
+    used: usize,
+}
+
+impl FirstFramePlan {
+    pub(super) fn new(budget: usize) -> Self {
+        Self {
+            budget,
+            depth: None,
+            visible: Vec::new(),
+            used: 0,
+        }
+    }
+
+    /// Whether `directory`, the next one discovery would read, can have a
+    /// child shown. The first directory of each depth lays out the facts
+    /// read so far, which places every level above it exactly.
+    pub(super) fn admits(
+        &mut self,
+        facts: &Facts,
+        directory: usize,
+        permit: &WorkerPermit,
+    ) -> Result<bool, String> {
+        let depth = facts.nodes[directory].depth;
+        if self.depth != Some(depth) {
+            let retained = vec![true; facts.len()];
+            let layout = layout(facts, &retained, None, self.budget, permit)?;
+            self.depth = Some(depth);
+            self.visible = layout.visible;
+            self.used = layout.used;
+        }
+        Ok(self.visible.get(directory).copied().unwrap_or(false)
+            && self.used.saturating_add(1) <= self.budget)
+    }
+
+    /// Account for a directory just read: its first child's rows if they
+    /// fit, as the layout's first round at this depth spends them. False
+    /// when they do not: at most one row is left, which only a later
+    /// directory with a single child could use, so discovery stops here.
+    pub(super) fn read(&mut self, facts: &Facts, directory: usize) -> bool {
+        let children = facts.nodes[directory].children.len();
+        if children == 0 {
+            return true;
+        }
+        let cost = 1 + omission_rows(facts, directory, 1, children - 1);
+        if self.used.saturating_add(cost) > self.budget {
+            return false;
+        }
+        self.used += cost;
+        true
+    }
 }
 
 /// Written after a directory's name when none of its children are shown,

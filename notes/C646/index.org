@@ -106,3 +106,44 @@ marker, so a name too long to fit loses the =…= together with its tail. That
 was kept: the marker is never cut into a partial glyph, and making the name
 give way to the marker would need the shared tree painter to keep a row suffix
 visible, a change to every tree view for one marker.
+
+** First-frame scan of shown directories only
+:PROPERTIES:
+:ID: org:01a152ee-1792-7400-a982-1d4e5e5b5aab
+:ADDED: [2026-10-18 Sun 23:51]
+:END:
+
+The partial scan now reads only directories whose children the first frame
+lists (=FirstFramePlan= in =src/directory/summary.rs=, used by
+=StartedScan::finish=). Before this, it read up to one directory per screen
+row in breadth-first order and the layout then folded most of them: on a
+30-row screen over this repository it read about 30 directories to list the
+children of three.
+
+How the scan and the layout agree:
+- The summary layout (=layout=, now shared by the projection and the plan)
+  gives each level's shown directories one child in turn. Its next level now
+  lists those directories in tree order, which is the order breadth-first
+  discovery visits them; before, it followed the order the previous level
+  revealed them.
+- Before the first directory of each depth, the plan lays out the facts read
+  so far. Every level above is then placed exactly, because all of its
+  directories were read.
+- Within the depth it admits the next queued directory while that directory
+  is shown and one more row fits, reads it, and charges its first child's
+  rows: one for a single child, two when an =N unlisted= row follows.
+
+The prefix must stay a breadth-first prefix: the background traversal
+continues the same scanner, and its completed facts must equal a full scan's
+node for node. So the plan stops at the first directory that is not shown or
+whose first child does not fit, rather than skipping it. That costs at most
+one directory read only to be folded (the one whose child count was needed to
+learn it does not fit) and, since at most one row is then left, at most one
+row the completed layout fills with a single child. A test checks both bounds
+for every height from 1 to 59 on a mixed tree, and that the completed listing
+equals a full scan's.
+
+Known approximations: the plan assumes the launcher's empty query and uses the
+screen height, a few rows more than the list allocation, so it can read the
+directories that would fill those rows. An unread directory shows =…= even
+when it turns out empty, until discovery reaches it.
