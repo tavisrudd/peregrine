@@ -37,14 +37,13 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :END:
 
 1. [[file:../C620/index.org][C620]] — Height-only resize leaves point off-screen.
-2. [[file:../C628/index.org][C628]] — Interaction timeline leaves gaps for undrawn events.
-3. [[file:../C643/index.org][C643]] — Directory readiness ignores a discovery rerun before the first flush.
-4. [[file:../C650/index.org][C650]] — Malformed gitignore glob marks directories below it unreadable.
-5. [[file:../C653/index.org][C653]] — Queued edge arrows test flakes under full-suite load.
-6. [[file:../C657/index.org][C657]] — Accepted source preview gains its header a frame late.
-7. [[file:../C658/index.org][C658]] — Core event check fails on Rust split markers and tree Ctrl-click.
-8. [[file:../C660/index.org][C660]] — Link preview loads carry no trace context.
-9. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
+2. [[file:../C643/index.org][C643]] — Directory readiness ignores a discovery rerun before the first flush.
+3. [[file:../C650/index.org][C650]] — Malformed gitignore glob marks directories below it unreadable.
+4. [[file:../C653/index.org][C653]] — Queued edge arrows test flakes under full-suite load.
+5. [[file:../C657/index.org][C657]] — Accepted source preview gains its header a frame late.
+6. [[file:../C658/index.org][C658]] — Core event check fails on Rust split markers and tree Ctrl-click.
+7. [[file:../C660/index.org][C660]] — Link preview loads carry no trace context.
+8. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
 
 ** 2. Small fixes
 :PROPERTIES:
@@ -62,7 +61,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C644/index.org][C644]] — Break down pre-first-frame and main-thread directory setup.
 - [[file:../C667/index.org][C667]] — Share retained document rows with search, highlights and resize.
 - [[file:../C668/index.org][C668]] — Prepare the tree-width render after opening a file (after C662).
-- [[file:../C669/index.org][C669]] — Resident memory over time in interaction statistics.
 - [[file:../C651/index.org][C651]] — Directory mode check expects a slash the 54-column root row cuts off.
 
 ** 3. User requests and decided designs

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C669
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User question 2026-10-19: can we cheaply track resident mem over time in the interaction stats histogram/timeline
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :ID: org:01a155d6-ed08-7085-99f1-5d443bddae43
 :ADDED: [2026-10-19 Mon 13:25]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 13:35]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 #+title: C669 — Resident memory over time in interaction statistics
 #+date: 2026-10-19
