@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs
+#+routes: src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -1228,7 +1228,16 @@ wake. Tree-only views and viewport previews always answer with point.
   cached signatures are restyled without another hover. The shared echo painter
   accepts borrowed plain/styled text and uses the canvas's existing ANSI-aware
   elision for styled rows, preserving ordinary notice and prompt priority.
-- =src/tui/theme_picker.rs=: =ThemePicker=, the minibuffer menu of
+- =src/tui/choice_list.rs=: =ChoiceList=, the shared minibuffer menu of
+  labelled entries with notes (=core/choice-list-mode=, =Overlay::Choice=). It
+  owns the query, Orderless matching, selection, viewport, row painting and
+  Enter/Esc/=C-g=. A client implements the =ChoiceClient= trait: the command
+  whose name the prompt shows, what moving the selection does (optional), what
+  cancelling undoes (optional), and what accepting an entry does through
+  =ChoiceEffects= (echo, =*log*= warnings, the frame's rate). The event loop
+  never asks which client it holds. Its clients are the theme picker and the
+  frame-rate menu.
+- =src/tui/theme_picker.rs=: the =ChoiceList= client of
   =M-x load-theme=, =enable-theme= and =disable-theme=. Moving the selection
   activates the stack it would give for every split window; Esc/=C-g=
   activates the opening stack again, RET keeps and saves the shown one.
@@ -1475,8 +1484,10 @@ definitions-only project index offers =M-.= without advertising =M-k=.
 
 - =src/tui/frame_rate.rs= owns the shared =FrameRate= policy. =FrameDisplay=
   retains the frame-local selection, initialized from =[display] frame-rate=.
-  =core/cycle-frame-rate= cycles 30, 60, 120 FPS and unrestricted without
-  writing configuration. =FpsPolicy= resolves CLI over config over the
+  =core/set-frame-rate= opens a =ChoiceList= of the =FpsPolicy= values
+  (=frame_rate::menu=) with the current policy selected and marked; accepting
+  resolves the policy against the terminal width without writing
+  configuration, and the event loop restarts the cadence when the rate changed. =FpsPolicy= resolves CLI over config over the
   unrestricted default. Auto resolves to 60 FPS at 60 columns or fewer and
   unrestricted otherwise; =lay_out_windows= resolves automatic policy again from the whole terminal on
   resize. Explicit configuration, CLI rates and interactive selections remain

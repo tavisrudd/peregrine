@@ -154,6 +154,7 @@ mod store_link;
 mod survey;
 mod text_prompt;
 use text_prompt::{Action as TextPromptAction, TextPrompt};
+mod choice_list;
 mod theme_picker;
 mod visibility_dispatch;
 use crate::wake;
@@ -167,6 +168,7 @@ mod zoxide;
 use crate::target_selection::org_file_search_target;
 use async_open::{spawn_named, OpenJob, WorkerJob, WorkerPermit};
 use canvas::{Canvas, Patch};
+use choice_list::Action as ChoiceAction;
 use command_palette::{Action as PaletteAction, CommandPalette};
 use confirm::{Answer, ConfirmAction, Confirmation, Response as ConfirmResponse, Tick};
 use current_line::{CurrentLine, CurrentLineHighlight, CurrentLineOptions, LineContext};
@@ -236,7 +238,6 @@ use search_ui::{
     wheel_direction, MatchedRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
-use theme_picker::Action as ThemeAction;
 #[cfg(test)]
 use visibility_dispatch::run_org_cycle;
 use visibility_dispatch::{
@@ -5035,7 +5036,7 @@ fn run_core_loop(
                 | Overlay::Zoxide(_)
                 | Overlay::MarkPicker(_)
                 | Overlay::CommandPalette(_)
-                | Overlay::ThemePicker(_)
+                | Overlay::Choice(_)
         ) {
             let active = file_location(
                 &runtime.navigation.app,
@@ -7186,7 +7187,8 @@ fn run_core_loop(
                         | ViewCommand::FileInfo
                         | ViewCommand::LoadTheme
                         | ViewCommand::EnableTheme
-                        | ViewCommand::DisableTheme),
+                        | ViewCommand::DisableTheme
+                        | ViewCommand::SetFrameRate),
                     ) => {
                         if let Some(opened) = command_overlay(
                             command,
@@ -7194,6 +7196,7 @@ fn run_core_loop(
                             &root_path,
                             &recent_files,
                             runtime.frame.display.requested.height,
+                            runtime.frame.display.frame_rate,
                         ) {
                             runtime.frame.input.overlay = opened;
                         }
@@ -7363,15 +7366,6 @@ fn run_core_loop(
                     }
                     KeyResolution::Command(command) if command.changes_heading_display() => {
                         run_heading_display_command(&mut runtime.navigation, command);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::CycleFrameRate) => {
-                        runtime.frame.display.frame_rate = runtime.frame.display.frame_rate.cycle();
-                        runtime
-                            .navigation
-                            .echo(format!("Frame rate: {}", runtime.frame.display.frame_rate));
-                        runtime.frame.display.last_frame = None;
                         runtime.frame.display.redraw = true;
                         continue;
                     }
@@ -7987,7 +7981,7 @@ fn run_core_loop(
                     | Overlay::Zoxide(_)
                     | Overlay::FilePicker(_)
                     | Overlay::CommandPalette(_)
-                    | Overlay::ThemePicker(_)
+                    | Overlay::Choice(_)
             )
         {
             if let Event::Key(key) = input {
@@ -8211,12 +8205,9 @@ fn run_core_loop(
                 continue;
             }
         }
-        if let Some(mut picker) = runtime.frame.input.overlay.take_theme_picker() {
-            interaction_context::legacy_handler(
-                "theme-picker",
-                runtime.navigation.telemetry_path(),
-            );
-            let action = picker.handle(
+        if let Some(mut list) = runtime.frame.input.overlay.take_choice_list() {
+            interaction_context::legacy_handler("choice-list", runtime.navigation.telemetry_path());
+            let action = list.handle(
                 input,
                 &mut runtime.navigation.app,
                 &mut runtime.navigation.source_view,
@@ -8224,21 +8215,25 @@ fn run_core_loop(
                 runtime.frame.display.presented,
             );
             match action {
-                ThemeAction::Keep => runtime.frame.input.overlay = Overlay::ThemePicker(picker),
-                ThemeAction::Cancel => {}
-                ThemeAction::Accept(stack) => match faces::save_stack(&stack) {
-                    Ok(_) => runtime
-                        .navigation
-                        .echo(format!("Theme: {}", theme_picker::stack_label(&stack))),
-                    Err(problem) => {
-                        let warning = format!(
-                            "Theme {} not kept for the next start: {problem}",
-                            theme_picker::stack_label(&stack)
-                        );
-                        runtime.messages.push_warning(warning.clone());
-                        runtime.navigation.echo(warning);
+                ChoiceAction::Keep => runtime.frame.input.overlay = Overlay::Choice(list),
+                ChoiceAction::Cancel => {}
+                ChoiceAction::Accept(entry) => {
+                    let display = &mut runtime.frame.display;
+                    let rate = display.frame_rate;
+                    list.accept(
+                        entry,
+                        &mut choice_list::ChoiceEffects {
+                            navigation: &mut runtime.navigation,
+                            messages: &mut runtime.messages,
+                            frame_rate: &mut display.frame_rate,
+                            columns: display.surface.width,
+                        },
+                    );
+                    // A new rate starts its cadence from this frame.
+                    if display.frame_rate != rate {
+                        display.last_frame = None;
                     }
-                },
+                }
             }
             runtime.frame.display.redraw = true;
             continue;

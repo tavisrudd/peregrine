@@ -833,7 +833,7 @@ Zoom is per window, including when two windows display the same buffer.
   at every width. User direction, 2026-10-19: =--fps none= (alias =no=) and
   =[display] frame-rate = "none"= select it, and it is the default when neither
   is given; =auto= keeps the 60 FPS phone-width pacing as an opt-in.
-  =core/cycle-frame-rate= goes 30, 60, 120, then unrestricted. Reason: the
+  =core/set-frame-rate= chooses any policy from a menu (C654). Reason: the
   phone-width pacing made a cold deep open wait one frame slot after the
   startup placeholder (C652).
 - <<decision-survey-writes>> ov stays a viewer, with one exception: survey

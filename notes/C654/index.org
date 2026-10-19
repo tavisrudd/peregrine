@@ -76,3 +76,11 @@ readiness, input orchestration), affected tests, scripts that call
 Extract the generic choice list from the theme picker, move the theme picker
 onto it, add =core/set-frame-rate= as its second client, and remove the cycle
 command.
+
+Delivered: =src/tui/choice_list.rs= (=ChoiceList=, =ChoiceClient=,
+=ChoiceEffects=, minor mode =core/choice-list-mode=) replaces the theme
+picker's own list; the theme picker and =core/set-frame-rate= are its clients.
+The list's row drawing is the theme picker's former loop with the label width
+computed once at opening, so a frame allocates no more than before. The older
+=decision-fast-scroll-rate= entry in the window plan still names the removed
+cycle command as history of that decision.

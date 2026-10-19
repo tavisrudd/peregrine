@@ -195,11 +195,11 @@ def check(binary: Path, root: Path, suffix: str, width: int, frame_rate: int | N
             viewer.execute("core/toggle-line-wrap")
             viewer.pump(0.3)
         if frame_rate is not None:
-            for rate in (30, 60, 120):
-                viewer.execute("core/cycle-frame-rate")
-                viewer.wait_text(f"Frame rate: {rate} fps")
-                if rate == frame_rate:
-                    break
+            # The frame-rate menu filters its policies by the typed rate.
+            viewer.execute("core/set-frame-rate")
+            viewer.wait_text("set-frame-rate:")
+            viewer.send(f"{frame_rate}\r".encode())
+            viewer.wait_text(f"Frame rate: {frame_rate} fps")
         viewer.pump(2.2)
 
         # Establish a real, visible content point before testing fragmented
@@ -266,7 +266,7 @@ def main() -> None:
                         help="toggle wrapping off before movement (source mode only)")
     pacing = parser.add_mutually_exclusive_group()
     pacing.add_argument("--frame-rate", type=int, choices=(30, 60, 120),
-                        help="cycle the live frame rate before checking movement")
+                        help="choose the live frame rate from the frame-rate menu before checking movement")
     pacing.add_argument("--fps", choices=("none", "auto", "30", "60", "120"),
                         help="pass the frame-rate policy to the viewer (none: unrestricted; "
                              "auto: desktop unrestricted, phone 60)")

@@ -1,21 +1,23 @@
 //! The frame's overlay: the one minibuffer menu (find file, marked buffers,
-//! mark ring, `M-x`, definitions), full-frame panel (file info) or
+//! mark ring, `M-x`, definitions, choice lists), full-frame panel (file info) or
 //! confirmation window over the window, and the commands that open one.
 
 use super::{
     canvas::Canvas,
+    choice_list::ChoiceList,
     command_palette::CommandPalette,
     confirm::Confirmation,
     faces,
     file_info::FileInfo,
     file_location,
     file_picker::FilePicker,
+    frame_rate::{self, FrameRate},
     keymap::{Command as ViewCommand, Mode as KeyMode},
     mark_picker::MarkPicker,
     navigation::Navigation,
     preview::Preview,
     text_prompt::TextPrompt,
-    theme_picker::{Purpose as ThemePurpose, ThemePicker},
+    theme_picker::{self, Purpose as ThemePurpose},
     window::FrameLayout,
     xref::XrefPicker,
     ScreenSize,
@@ -49,8 +51,9 @@ pub(super) enum Overlay {
     /// Definition or reference candidates (`M-.`, `M-k`), previewed in
     /// the window. Boxed like the mark picker: it holds its preview.
     Xref(Box<XrefPicker>),
-    /// `M-x load-theme`, `enable-theme` and `disable-theme`.
-    ThemePicker(ThemePicker),
+    /// A shared choice list (`core/choice-list-mode`): `M-x load-theme`,
+    /// `enable-theme`, `disable-theme` and `set-frame-rate`.
+    Choice(ChoiceList),
     /// A yes-or-no question in the confirmation window
     /// (`core/confirm-mode`), such as whether to open a web link.
     Confirm(Confirmation),
@@ -74,7 +77,7 @@ impl Overlay {
                 | Self::MarkPicker(_)
                 | Self::CommandPalette(_)
                 | Self::Xref(_)
-                | Self::ThemePicker(_)
+                | Self::Choice(_)
                 | Self::TextPrompt(_)
         )
     }
@@ -85,7 +88,7 @@ impl Overlay {
             Self::CommandPalette(_) => Some(KeyMode::CommandPalette),
             Self::Xref(_) => Some(KeyMode::Xref),
             Self::Zoxide(_) => Some(KeyMode::Zoxide),
-            Self::ThemePicker(_) => Some(KeyMode::ThemePicker),
+            Self::Choice(_) => Some(KeyMode::ChoiceList),
             Self::FilePicker(picker) => Some(if picker.is_project_files() {
                 KeyMode::FindFile
             } else {
@@ -113,8 +116,8 @@ impl Overlay {
             Self::MarkPicker(picker) => picker.draw(frame, screen, layout),
             Self::CommandPalette(palette) => palette.draw(frame, screen, layout),
             Self::Xref(picker) => picker.draw(frame, layout),
-            Self::ThemePicker(picker) => {
-                picker.draw(frame, screen, layout);
+            Self::Choice(list) => {
+                list.draw(frame, screen, layout);
                 Ok(())
             }
             Self::Confirm(confirmation) => {
@@ -208,9 +211,9 @@ impl Overlay {
         }
     }
 
-    pub(super) fn take_theme_picker(&mut self) -> Option<ThemePicker> {
+    pub(super) fn take_choice_list(&mut self) -> Option<ChoiceList> {
         match std::mem::take(self) {
-            Self::ThemePicker(picker) => Some(picker),
+            Self::Choice(list) => Some(list),
             other => {
                 *self = other;
                 None
@@ -262,8 +265,9 @@ fn marked_buffer_picker(nav: &mut Navigation, height: usize) -> FilePicker {
     picker
 }
 
-/// The overlay a command opens: find file, marked buffers, file info or the
-/// theme picker. Key bindings, the modeline click and `M-x` all open them
+/// The overlay a command opens: find file, marked buffers, file info, the
+/// theme picker or the frame-rate menu of a frame publishing at
+/// `frame_rate`. Key bindings, the modeline click and `M-x` all open them
 /// through here. A theme command with nothing to choose echoes why and
 /// opens nothing (`Overlay::None`).
 pub(super) fn command_overlay(
@@ -272,6 +276,7 @@ pub(super) fn command_overlay(
     root_path: &Path,
     recent_files: &[PathBuf],
     height: usize,
+    frame_rate: FrameRate,
 ) -> Option<Overlay> {
     match command {
         ViewCommand::OpenProjectFile => {
@@ -311,10 +316,10 @@ pub(super) fn command_overlay(
                 _ => ThemePurpose::Disable,
             };
             Some(
-                match ThemePicker::open(purpose, faces::faces_file(), faces::stack()) {
-                    Ok(picker) => {
-                        picker.adjust_viewport(&mut nav.app, &mut nav.source_view, height);
-                        Overlay::ThemePicker(picker)
+                match theme_picker::open(purpose, faces::faces_file(), faces::stack()) {
+                    Ok(list) => {
+                        list.adjust_viewport(&mut nav.app, &mut nav.source_view, height);
+                        Overlay::Choice(list)
                     }
                     Err(message) => {
                         nav.echo(message);
@@ -322,6 +327,11 @@ pub(super) fn command_overlay(
                     }
                 },
             )
+        }
+        ViewCommand::SetFrameRate => {
+            let list = frame_rate::menu(frame_rate);
+            list.adjust_viewport(&mut nav.app, &mut nav.source_view, height);
+            Some(Overlay::Choice(list))
         }
         _ => None,
     }

@@ -294,15 +294,22 @@ const AREAS: &[Area] = &[
         mode: Some(Mode::Survey),
     },
     Area {
+        title: "Choice lists",
+        intro: "The keys of core/choice-list-mode, the minibuffer menu that M-x load-theme, enable-theme, disable-theme and set-frame-rate open. Typing filters the entries with Orderless terms; a term starting with & matches an entry's note. Enter chooses the selected entry; Escape or C-g closes the menu and changes nothing. The theme commands preview each theme as the selection moves.",
+        commands: &[
+            Command::SetFrameRate,
+            Command::LoadTheme,
+            Command::EnableTheme,
+            Command::DisableTheme,
+        ],
+        mode: Some(Mode::ChoiceList),
+    },
+    Area {
         title: "Other",
         intro: "Commands without a key of their own run from M-x by name.",
         commands: &[
             Command::Execute,
             Command::Suspend,
-            Command::CycleFrameRate,
-            Command::LoadTheme,
-            Command::EnableTheme,
-            Command::DisableTheme,
             Command::OrgToggleLevelNumbers,
             Command::OrgCycleKeywordMarkers,
             Command::OutlineToggleIds,

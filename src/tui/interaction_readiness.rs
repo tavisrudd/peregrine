@@ -56,7 +56,7 @@ fn overlay_pending(overlay: &Overlay) -> bool {
         Overlay::None
         | Overlay::FileInfo(_)
         | Overlay::CommandPalette(_)
-        | Overlay::ThemePicker(_)
+        | Overlay::Choice(_)
         | Overlay::Confirm(_)
         | Overlay::TextPrompt(_) => false,
     }

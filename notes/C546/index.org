@@ -67,3 +67,26 @@ restores the theme and point, and retained palette input survives execution.
 Desktop/phone checks cover narrowing, empty results, mouse/page movement,
 Unicode editing and accept/cancel. Shared draw loops borrow cached matchers;
 no draw-time regex compilation or per-row formatted matching text remains.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a154b5-5f49-7cad-9186-f733e3cbcba1
+:ADDED: [2026-10-19 Mon 08:08]
+:END:
+Groomed 2026-10-19 by C654.
+
+[[file:../C654/index.org][C654]] extracted part of this card's shared list:
+=src/tui/choice_list.rs= holds =ChoiceList=, which owns the query, Orderless
+matching, selection, viewport, row painting and Enter, Esc and =C-g= for a list
+of labelled entries with notes, under one minor mode
+(=core/choice-list-mode=). Clients implement the =ChoiceClient= trait (prompt
+command, optional selection and cancel effects, accept effect through
+=ChoiceEffects=). The theme commands and =core/set-frame-rate= are its clients,
+so the theme half of this card's gate is met.
+
+Still to do here: move =M-x= (=command_palette.rs=) onto the same list,
+extending =ChoiceList= and =ChoiceClient= rather than starting a new
+=CompletionList= (qualified command matching, query-edit selection policy and
+retained palette input are palette needs the list lacks); cache the matcher
+the draw loop rebuilds each frame; and the overlay map stack with
+=core/vertico-mode= and =core/vertico-directory-mode=.

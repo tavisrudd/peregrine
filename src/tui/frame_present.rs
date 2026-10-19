@@ -328,7 +328,7 @@ fn compose(
             frame_echo::OverlayEcho::Exclusive(picker.preview.error.as_deref())
         }
         Overlay::CommandPalette(_)
-        | Overlay::ThemePicker(_)
+        | Overlay::Choice(_)
         | Overlay::Confirm(_)
         | Overlay::TextPrompt(_) => frame_echo::OverlayEcho::Exclusive(None),
         Overlay::None | Overlay::FileInfo(_) => frame_echo::OverlayEcho::Ordinary,

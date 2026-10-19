@@ -449,7 +449,7 @@ pub(super) fn active_minor_modes(
                 | KeyMode::BufferSearch
                 | KeyMode::CommandPalette
                 | KeyMode::Xref
-                | KeyMode::ThemePicker
+                | KeyMode::ChoiceList
         ) {
             vec![KeyMode::Minibuffer, mode]
         } else {

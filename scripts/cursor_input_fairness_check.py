@@ -65,8 +65,10 @@ def check(binary: Path, source: Path | None, root: Path, width: int) -> dict:
         # A continuation must not hide newly arrived input behind its own
         # unkeyed deferred replay. The named command is an observable receipt.
         viewer.send(b"\x07")
-        viewer.execute("core/cycle-frame-rate")
-        # Cycling automatic policy selects explicit 30 FPS.
+        viewer.execute("core/set-frame-rate")
+        viewer.wait_text("set-frame-rate:", timeout=3.0)
+        # The frame-rate menu filters its policies by the typed rate.
+        viewer.send(b"30\r")
         viewer.wait_text("Frame rate: 30 fps", timeout=3.0)
         movement_frames = viewer.frames - start_frames
         assert movement_frames <= keys * 4 + 100, (

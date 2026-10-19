@@ -306,7 +306,7 @@ pub(crate) enum Command {
     /// Toggle this buffer's soft wrapping independently of other buffers.
     ToggleLineWrap,
     /// Cycle this frame's terminal publication rate for live comparison.
-    CycleFrameRate,
+    SetFrameRate,
     /// Inherit the global line-wrap default again.
     LineWrapReset,
     ConfirmYes,
@@ -386,7 +386,9 @@ pub(crate) enum Mode {
     BufferSearch,
     CommandPalette,
     Xref,
-    ThemePicker,
+    /// The shared choice list (`choice_list.rs`): the theme picker and
+    /// the frame-rate menu.
+    ChoiceList,
     WhichKey,
     Minibuffer,
     /// The confirmation window's yes-or-no question.
@@ -416,7 +418,7 @@ impl Mode {
             Self::BufferSearch => "buffer-search-mode",
             Self::CommandPalette => "command-palette-mode",
             Self::Xref => "xref-mode",
-            Self::ThemePicker => "theme-picker-mode",
+            Self::ChoiceList => "choice-list-mode",
             Self::WhichKey => "which-key-mode",
             Self::Minibuffer => "minibuffer-mode",
             Self::Confirm => "confirm-mode",
@@ -762,7 +764,7 @@ impl Keymap {
             Mode::BufferSearch,
             Mode::CommandPalette,
             Mode::Xref,
-            Mode::ThemePicker,
+            Mode::ChoiceList,
         ] {
             let scope = Scope::Minor(mode);
             for (key, command) in [
@@ -787,7 +789,7 @@ impl Keymap {
             Mode::BufferSearch,
             Mode::CommandPalette,
             Mode::Xref,
-            Mode::ThemePicker,
+            Mode::ChoiceList,
         ] {
             map.bind_kbd_in(Scope::Minor(mode), "C-l", Command::Recenter)
                 .unwrap();
@@ -1677,7 +1679,7 @@ impl Command {
             Self::OutlineToggleIds => "Show or hide each heading's Org ID (the [ID] after its title) in the heading tree, in every buffer of the session. The command-line --tree output always shows them.",
             Self::OrgCycleKeywordMarkers => "Cycle how headings show their TODO keyword, in every buffer of the session: the keyword alone, its marker beside it (☐ TODO, ◧ STARTED, ⧗ WAITING, ☑ DONE, ☒ CANCELLED), or the marker instead of it. A file's own #+TODO: words take the TODO or DONE marker by their side of the |.",
             Self::SetFillColumn => "Ask in the minibuffer for the column this buffer's paragraphs and list items fill to, as Emacs's set-fill-column does, starting from the current column. A number is kept between 20 and 500, and the echo says when it was clamped; anything else changes nothing. Only this buffer changes, in every window that shows it; other buffers keep theirs. Rows still wrap at the window's width.",
-            Self::CycleFrameRate => "Cycle this frame's publication rate: 30, 60, 120 frames per second, then unrestricted. The rate applies at every terminal width and during previews. The echo reports the new rate.",
+            Self::SetFrameRate => "Choose this frame's publication rate from a menu: none (unrestricted), auto (60 frames per second at phone width, else unrestricted), 30, 60 or 120. The current policy is selected and marked. An explicit rate applies at every terminal width and during previews; configuration is unchanged. The echo reports the new rate.",
             Self::ToggleLineWrap => "Toggle soft wrapping for this buffer in every window that shows it, remembering the previous wrapping style. Other buffers keep their setting. With wrapping off, the window scrolls horizontally to keep point visible and marks clipped text at its edges.",
             Self::LineWrapReset => "Clear this buffer's line-wrap override and inherit source.line-wrap-style from config.toml again (indented by default).",
             Self::FillColumnReset => "Give this buffer the fill column of its mode again: 80, or what --fill-column, --org-fill-column or --markdown-fill-column set.",
@@ -1783,7 +1785,7 @@ impl Command {
         Self::SetFillColumn,
         Self::FillColumnReset,
         Self::ToggleLineWrap,
-        Self::CycleFrameRate,
+        Self::SetFrameRate,
         Self::LineWrapReset,
         Self::SurveyMode,
         Self::IsearchReverse,
@@ -1962,7 +1964,7 @@ impl Command {
             Self::OrgCycleKeywordMarkers => Id::global("org-cycle-keyword-markers"),
             Self::SetFillColumn => Id::global("set-fill-column"),
             Self::FillColumnReset => Id::global("fill-column-reset"),
-            Self::CycleFrameRate => Id::global("cycle-frame-rate"),
+            Self::SetFrameRate => Id::global("set-frame-rate"),
             Self::ToggleLineWrap => Id::global("toggle-line-wrap"),
             Self::LineWrapReset => Id::global("line-wrap-reset"),
             Self::OutlineToggleIds => Id::global("outline-toggle-ids"),
@@ -2347,7 +2349,7 @@ impl Command {
             | Self::LoadTheme
             | Self::EnableTheme
             | Self::DisableTheme
-            | Self::CycleFrameRate
+            | Self::SetFrameRate
             | Self::Quit => true,
             Self::RefreshInteractionStats => {
                 mode.generator()
@@ -4355,7 +4357,7 @@ mod tests {
             Mode::BufferSearch,
             Mode::CommandPalette,
             Mode::Xref,
-            Mode::ThemePicker,
+            Mode::ChoiceList,
         ] {
             map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
             assert_eq!(
@@ -4432,7 +4434,7 @@ mod tests {
             (&ORG_MODE, Mode::BufferSearch),
             (&ORG_MODE, Mode::CommandPalette),
             (&ORG_MODE, Mode::Xref),
-            (&ORG_MODE, Mode::ThemePicker),
+            (&ORG_MODE, Mode::ChoiceList),
         ] {
             map.set_modes(major, &[Mode::Minibuffer, minor], &[]);
             assert_eq!(
@@ -4864,7 +4866,7 @@ mod tests {
             Mode::BufferSearch,
             Mode::CommandPalette,
             Mode::Xref,
-            Mode::ThemePicker,
+            Mode::ChoiceList,
         ] {
             map.set_modes(&crate::mode::DIRECTORY_MODE, &[Mode::Minibuffer, mode], &[]);
             for key in [
@@ -4948,10 +4950,10 @@ mod tests {
 
     #[test]
     fn frame_rate_command_is_global_and_unbound() {
-        let command = Command::CycleFrameRate;
+        let command = Command::SetFrameRate;
         assert_eq!(
             command.identity().render(NameDisplay::Qualified),
-            "core/cycle-frame-rate"
+            "core/set-frame-rate"
         );
         assert!(Command::named().any(|candidate| candidate == command));
         let map = Keymap::document_defaults();
@@ -5395,7 +5397,7 @@ mod tests {
             Mode::BufferSearch,
             Mode::CommandPalette,
             Mode::Xref,
-            Mode::ThemePicker,
+            Mode::ChoiceList,
         ] {
             map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
             assert_eq!(map.feed(key), Resolution::Command(Command::Recenter));

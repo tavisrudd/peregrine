@@ -1130,6 +1130,7 @@ Only `&` conditions inspect annotations; other conditions inspect text:
 | `r`, `g m`                 | the marked line                    | the file location and the heading |
 | `M-t`, tree search         | the heading or symbol path         | none                              |
 | `M-x load-theme`           | the theme name                     | its description                   |
+| `M-x set-frame-rate`       | the policy (`none`, `auto`, `30`)  | what it does                      |
 | `/`, `C-s`, `C-r`          | each line                          | none                              |
 
 A term with no annotation to match (a search that has none) is ignored. A `/`
@@ -1789,9 +1790,12 @@ apply to the entire frame, including menus and previews, and survive splitting
 and resizing. They limit sustained updates; the first input after a pause
 responds immediately. The 8 ms work budget is independent of this setting.
 
-`M-x cycle-frame-rate` selects 30 FPS from the unrestricted or automatic policy,
-then cycles through 60 and 120 FPS and back to unrestricted. This makes the current frame's rate explicit and leaves saved
-configuration unchanged. The echo area shows the selected rate.
+`M-x set-frame-rate` opens a minibuffer menu of the policies `none`, `auto`, `30`,
+`60` and `120`, each with a note on what it does. The current policy is selected
+and its note ends in `current`. `RET` applies the selected policy to the current
+frame, resolving `auto` against the terminal's width, and the echo area shows
+the new rate; saved configuration is unchanged. `ESC` or `C-g` leaves the rate
+as it was. The menu takes the same completion keys as the theme menus.
 
 ### Interaction statistics
 
