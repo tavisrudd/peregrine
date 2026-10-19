@@ -166,6 +166,7 @@ fn modeline_parts_with_status(
     let crate::mode::Icon {
         glyph,
         face: icon_face,
+        ..
     } = mode.icon();
     let request = IconLabelRequest {
         allocated_columns: columns,

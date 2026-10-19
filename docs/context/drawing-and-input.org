@@ -1196,7 +1196,14 @@ wake. Tree-only views and viewport previews always answer with point.
   only for the face table and bat's typed syntax colors. A theme stack (the
   default theme, then sparse overlays such as the user's =faces.toml= or
   =OV_FACES= file) is composited once into a flat =ResolvedTheme= that every
-  render and draw path reads by =FaceId= index. =activate= swaps it; caches of
+  render and draw path reads by =FaceId= index. Faces listed in =INHERITS=
+  resolve as Emacs's =:inherit= does during compositing: the parent's
+  composited style, the face's own default attributes, then each layer's
+  attributes for the face itself; their =DEFAULTS= entry restates the
+  default-theme result (a test keeps them equal). The =directory-entry-*=
+  listing faces, returned by =mode::listing_icon= from each mode icon's
+  =listing= face, inherit the mode-line icon faces and =link= this way.
+  =activate= swaps it; caches of
   styled output compare its generation (=App::restyle=,
   =SourceView::restyle=). Besides faces a theme carries =ThemeSettings=,
   typed settings that composite through the same stack (topmost wins; parsed

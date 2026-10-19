@@ -1123,6 +1123,7 @@ impl FilePicker {
             let crate::mode::Icon {
                 glyph,
                 face: icon_face,
+                ..
             } = mode_for(path).icon();
             let presentation = ResponsivePolicy::file_icon(IconLabelRequest {
                 allocated_columns: width,

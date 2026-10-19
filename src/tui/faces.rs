@@ -601,6 +601,30 @@ faces! {
     PATH_TREE_DIRECTORY "path-tree-directory" = FaceStyle::plain();
     /// The project component in a current-directory path below its root.
     DIRECTORY_PROJECT_ROOT "directory-project-root" = fg(197, 123, 219).bold();
+    // Directory-mode entries. Each inherits the face named in `INHERITS`, so
+    // a theme can restyle the listing alone.
+    /// Directories in a directory-mode listing.
+    DIRECTORY_ENTRY_DIRECTORY "directory-entry-directory" = fg(81, 175, 239).bold();
+    /// Org files in a directory-mode listing.
+    DIRECTORY_ENTRY_ORG "directory-entry-org" = fg(197, 123, 219);
+    /// Markdown files in a directory-mode listing.
+    DIRECTORY_ENTRY_MARKDOWN "directory-entry-markdown" = fg(110, 200, 150);
+    /// Rust files in a directory-mode listing.
+    DIRECTORY_ENTRY_RUST "directory-entry-rust" = fg(222, 143, 74);
+    /// Python files in a directory-mode listing.
+    DIRECTORY_ENTRY_PYTHON "directory-entry-python" = fg(160, 200, 110);
+    /// JavaScript files in a directory-mode listing.
+    DIRECTORY_ENTRY_JAVASCRIPT "directory-entry-javascript" = fg(219, 193, 89);
+    /// TypeScript files in a directory-mode listing.
+    DIRECTORY_ENTRY_TYPESCRIPT "directory-entry-typescript" = fg(220, 120, 130);
+    /// JSON files in a directory-mode listing.
+    DIRECTORY_ENTRY_JSON "directory-entry-json" = fg(195, 179, 89);
+    /// TOML files in a directory-mode listing.
+    DIRECTORY_ENTRY_TOML "directory-entry-toml" = fg(174, 174, 174);
+    /// Emacs Lisp files in a directory-mode listing.
+    DIRECTORY_ENTRY_ELISP "directory-entry-elisp" = fg(157, 116, 198);
+    /// Other files in a directory-mode listing.
+    DIRECTORY_ENTRY_OTHER "directory-entry-other" = fg(164, 164, 164);
     /// The minibuffer's cursor.
     MINIBUFFER_CURSOR "cursor" = bg(220, 50, 47);
     /// The minibuffer, echo area and picker result rows.
@@ -1029,7 +1053,7 @@ static TABLES: Mutex<Vec<&'static ResolvedTheme>> = Mutex::new(Vec::new());
 fn default_theme() -> &'static ResolvedTheme {
     DEFAULT_THEME.get_or_init(|| {
         let theme: &'static ResolvedTheme = Box::leak(Box::new(ResolvedTheme::build(
-            DEFAULTS.iter().map(|(_, style, _)| *style).collect(),
+            composite(&[]),
             ThemeSettings::default(),
             0,
         )));
@@ -1352,14 +1376,84 @@ impl SettingsLoader {
     }
 }
 
+/// Attributes that change nothing, for an inheriting face with no own default.
+const SAME: FaceAttributes = FaceAttributes {
+    fg: None,
+    bg: None,
+    attrs_mask: 0,
+    attrs: 0,
+};
+
+/// Faces that inherit, as Emacs's `:inherit` does: the parent's composited
+/// style, then the face's own default attributes, then what each theme sets
+/// for the face itself. A parent comes before any face inheriting from it.
+/// Each face's entry in `DEFAULTS` is what this yields in the default theme
+/// (a test keeps the two in step).
+const INHERITS: &[(FaceId, FaceId, FaceAttributes)] = &[
+    (
+        DIRECTORY_ENTRY_DIRECTORY,
+        LINK,
+        FaceAttributes {
+            attrs_mask: Face::UNDERLINE,
+            ..SAME
+        },
+    ),
+    (DIRECTORY_ENTRY_ORG, MODELINE_ICON_ORG, SAME),
+    // The mode-line Markdown, Python and TypeScript blues sit next to the
+    // directory blue, so their entries default to distinct colours.
+    (
+        DIRECTORY_ENTRY_MARKDOWN,
+        MODELINE_ICON_MARKDOWN,
+        FaceAttributes {
+            fg: Some(Some([110, 200, 150])),
+            ..SAME
+        },
+    ),
+    (DIRECTORY_ENTRY_RUST, MODELINE_ICON_RUST, SAME),
+    (
+        DIRECTORY_ENTRY_PYTHON,
+        MODELINE_ICON_PYTHON,
+        FaceAttributes {
+            fg: Some(Some([160, 200, 110])),
+            ..SAME
+        },
+    ),
+    (DIRECTORY_ENTRY_JAVASCRIPT, MODELINE_ICON_JAVASCRIPT, SAME),
+    (
+        DIRECTORY_ENTRY_TYPESCRIPT,
+        MODELINE_ICON_TYPESCRIPT,
+        FaceAttributes {
+            fg: Some(Some([220, 120, 130])),
+            ..SAME
+        },
+    ),
+    (DIRECTORY_ENTRY_JSON, MODELINE_ICON_JSON, SAME),
+    (DIRECTORY_ENTRY_TOML, MODELINE_ICON_TOML, SAME),
+    (DIRECTORY_ENTRY_ELISP, MODELINE_ICON_ELISP, SAME),
+    (DIRECTORY_ENTRY_OTHER, MODELINE_ICON_OTHER, SAME),
+];
+
 /// The default theme with `overlays` applied in order, later ones winning;
-/// unspecified attributes fall through to the layer below.
+/// unspecified attributes fall through to the layer below, and inheriting
+/// faces resolve from their parents (see [`INHERITS`]).
 pub(crate) fn composite(overlays: &[&Theme]) -> Vec<FaceStyle> {
     let mut styles: Vec<FaceStyle> = DEFAULTS.iter().map(|(_, style, _)| *style).collect();
     for theme in overlays {
         for (face, attributes) in &theme.faces {
             attributes.apply(&mut styles[face.0 as usize]);
         }
+    }
+    for &(child, parent, own) in INHERITS {
+        let mut style = styles[parent.0 as usize];
+        own.apply(&mut style);
+        for theme in overlays {
+            for (face, attributes) in &theme.faces {
+                if *face == child {
+                    attributes.apply(&mut style);
+                }
+            }
+        }
+        styles[child.0 as usize] = style;
     }
     styles
 }
@@ -2367,6 +2461,85 @@ syntax-theme = 3
         });
         assert!(sum > 0);
         assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn inheriting_faces_declare_their_resolved_defaults() {
+        let resolved = composite(&[]);
+        for &(child, _, _) in INHERITS {
+            assert_eq!(
+                child.default_style(),
+                resolved[child.0 as usize],
+                "{}",
+                child.name()
+            );
+        }
+        let directory = resolved[DIRECTORY_ENTRY_DIRECTORY.0 as usize];
+        assert_eq!(directory.attrs & Face::UNDERLINE, 0);
+        assert_ne!(directory.attrs & Face::BOLD, 0);
+    }
+
+    #[test]
+    fn a_theme_restyles_listing_faces_through_their_parent_or_alone() {
+        let red = FaceAttributes {
+            fg: Some(Some([200, 30, 30])),
+            ..SAME
+        };
+        let green = FaceAttributes {
+            fg: Some(Some([30, 200, 30])),
+            ..SAME
+        };
+        // A parent's colour reaches an entry that keeps the parent's colour.
+        let parent = Theme {
+            name: "parent".to_owned(),
+            faces: vec![(MODELINE_ICON_RUST, red)],
+            settings: ThemeSettings::default(),
+        };
+        let styles = composite(&[&parent]);
+        assert_eq!(
+            styles[DIRECTORY_ENTRY_RUST.0 as usize].fg,
+            Some([200, 30, 30])
+        );
+        // The listing face alone changes only the listing.
+        let child = Theme {
+            name: "child".to_owned(),
+            faces: vec![(DIRECTORY_ENTRY_RUST, green)],
+            settings: ThemeSettings::default(),
+        };
+        let styles = composite(&[&parent, &child]);
+        assert_eq!(
+            styles[DIRECTORY_ENTRY_RUST.0 as usize].fg,
+            Some([30, 200, 30])
+        );
+        assert_eq!(
+            styles[MODELINE_ICON_RUST.0 as usize].fg,
+            Some([200, 30, 30])
+        );
+    }
+
+    #[test]
+    fn listing_entries_stand_apart_from_directories() {
+        let resolved = composite(&[]);
+        let [r, g, b] = resolved[DIRECTORY_ENTRY_DIRECTORY.0 as usize].fg.unwrap();
+        for face in [
+            DIRECTORY_ENTRY_MARKDOWN,
+            DIRECTORY_ENTRY_PYTHON,
+            DIRECTORY_ENTRY_TYPESCRIPT,
+        ] {
+            let [fr, fg, fb] = resolved[face.0 as usize].fg.unwrap();
+            let distance = (i32::from(fr) - i32::from(r)).abs()
+                + (i32::from(fg) - i32::from(g)).abs()
+                + (i32::from(fb) - i32::from(b)).abs();
+            assert!(
+                distance >= 90,
+                "{} is {distance} from directories",
+                face.name()
+            );
+        }
+        let icon = crate::mode::listing_icon(std::path::Path::new("README.md"), false);
+        assert_eq!(icon.face, DIRECTORY_ENTRY_MARKDOWN);
+        let directory = crate::mode::listing_icon(std::path::Path::new("src"), true);
+        assert_eq!(directory.face, DIRECTORY_ENTRY_DIRECTORY);
     }
 
     #[test]

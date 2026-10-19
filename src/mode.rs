@@ -92,7 +92,10 @@ pub(crate) struct MajorMode {
 #[derive(Clone, Copy)]
 pub(crate) struct Icon {
     pub(crate) glyph: &'static str,
+    /// The icon's face in the mode line.
     pub(crate) face: FaceId,
+    /// Its face, and its entry name's, in a directory-mode listing.
+    pub(crate) listing: FaceId,
 }
 
 impl MajorMode {
@@ -1267,6 +1270,8 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_OTHER,
+
+        listing: faces::DIRECTORY_ENTRY_OTHER,
     }),
     ..MajorMode::BASE
 };
@@ -1307,6 +1312,8 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_ORG,
+
+        listing: faces::DIRECTORY_ENTRY_ORG,
     }),
     parent: Some(&TEXT_MODE),
     keys: &ORG_KEYS,
@@ -1326,6 +1333,8 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_MARKDOWN,
+
+        listing: faces::DIRECTORY_ENTRY_MARKDOWN,
     }),
     parent: Some(&TEXT_MODE),
     keys: OUTLINE_KEYS,
@@ -1368,6 +1377,8 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_RUST,
+
+        listing: faces::DIRECTORY_ENTRY_RUST,
     }),
     locals: Some(&RUST_LOCALS),
     language_server: Some(&RUST_LANGUAGE_SERVER),
@@ -1391,6 +1402,8 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_PYTHON,
+
+        listing: faces::DIRECTORY_ENTRY_PYTHON,
     }),
     locals: Some(&PYTHON_LOCALS),
     tags: Some(&PYTHON_TAGS),
@@ -1413,6 +1426,8 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_JAVASCRIPT,
+
+        listing: faces::DIRECTORY_ENTRY_JAVASCRIPT,
     }),
     locals: Some(&JS_LOCALS),
     symbol_chars: Some("$"),
@@ -1447,6 +1462,8 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_TYPESCRIPT,
+
+        listing: faces::DIRECTORY_ENTRY_TYPESCRIPT,
     }),
     locals: Some(&TYPESCRIPT_LOCALS),
     symbol_chars: Some("$"),
@@ -1615,6 +1632,8 @@ pub(crate) static JSON_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_JSON,
+
+        listing: faces::DIRECTORY_ENTRY_JSON,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -1634,6 +1653,8 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_TOML,
+
+        listing: faces::DIRECTORY_ENTRY_TOML,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -1654,6 +1675,8 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_ELISP,
+
+        listing: faces::DIRECTORY_ENTRY_ELISP,
     }),
     locals: Some(&ELISP_LOCALS),
     symbol_chars: Some("-+*/<>=!?$%&:^~"),
@@ -1679,6 +1702,8 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "󰍩",
         face: faces::MODELINE_ICON_OTHER,
+
+        listing: faces::DIRECTORY_ENTRY_OTHER,
     }),
     parent: Some(&ORG_MODE),
     keys: CLOSE_KEYS,
@@ -1694,6 +1719,8 @@ pub(crate) static HELP_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "󰋖",
         face: faces::MODELINE_ICON_OTHER,
+
+        listing: faces::DIRECTORY_ENTRY_OTHER,
     }),
     parent: Some(&ORG_MODE),
     keys: CLOSE_KEYS,
@@ -1745,6 +1772,8 @@ pub(crate) static FILES_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
         face: faces::MODELINE_ICON_OTHER,
+
+        listing: faces::DIRECTORY_ENTRY_OTHER,
     }),
     parent: Some(&ORG_MODE),
     special: Some(&LauncherBuffer),
@@ -1759,6 +1788,8 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "󰉋",
         face: faces::LINK,
+
+        listing: faces::DIRECTORY_ENTRY_DIRECTORY,
     }),
     doc: Some("Browse a directory tree with Orderless search and file or directory preview."),
     parent: Some(&SPECIAL_MODE),
@@ -2067,12 +2098,17 @@ pub(crate) fn org_source_globs() -> Vec<String> {
         .collect()
 }
 
-/// Listing presentation follows the same mode loader and icon descriptors.
+/// Listing presentation follows the same mode loader and icon descriptors;
+/// the returned icon's `face` is the listing face.
 pub(crate) fn listing_icon(path: &Path, directory: bool) -> Icon {
-    if directory {
+    let icon = if directory {
         DIRECTORY_MODE.icon()
     } else {
         mode_for(path).icon()
+    };
+    Icon {
+        face: icon.listing,
+        ..icon
     }
 }
 

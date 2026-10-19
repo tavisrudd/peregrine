@@ -2943,215 +2943,234 @@ takes a colour on a smooth curve through the points, in steps of a quarter
 millisecond, so a theme that changes a point's colour changes the blend around
 it.
 
-| Face                            | Default                 | Used for                                                              |
-|---------------------------------|-------------------------|-----------------------------------------------------------------------|
-| `org-level-1`                   | #51afef bold            | Level 1 headings.                                                     |
-| `org-level-2`                   | #c57bdb                 | Level 2 headings.                                                     |
-| `org-level-3`                   | #a991f1 bold            | Level 3 headings.                                                     |
-| `org-level-4`                   | #7cc3f3 bold            | Level 4 headings.                                                     |
-| `org-level-5`                   | #d39ce4 bold            | Level 5 headings.                                                     |
-| `org-level-6`                   | #a8d7f7 bold            | Level 6 headings.                                                     |
-| `org-level-7`                   | #e2bded bold            | Level 7 headings.                                                     |
-| `org-level-8`                   | #dceffb bold            | Level 8 headings and deeper.                                          |
-| `org-headline-done`             | #999999                 | The title of a heading marked DONE.                                   |
-| `org-hide`                      | #242730                 | The leading stars of a heading.                                       |
-| `org-todo`                      | #005fff dim             | The TODO keyword.                                                     |
-| `org-done`                      | #228b22 dim             | The DONE and CANCELLED keywords.                                      |
-| `org-todo-started`              | #ffa500 dim             | The STARTED keyword.                                                  |
-| `org-todo-waiting`              | #ffa500 dim             | The WAITING keyword.                                                  |
-| `org-priority`                  | #ffa500                 | A heading's priority cookie.                                          |
-| `org-tag`                       | #62686e                 | A heading's tags.                                                     |
-| `org-level-number`              | #34373c dim             | The level number after a heading's bullet.                            |
-| `org-comment`                   | #60656f                 | Comment lines and the COMMENT heading keyword.                        |
-| `org-meta-line`                 | #7e7e87                 | `#+RESULTS:` lines.                                                   |
-| `link`                          | #51afef bold underline  | Links.                                                                |
-| `org-target`                    | #c6a46c bold            | Link anchors (`<<target>>`).                                          |
-| `org-coderef`                   | #c6a46c                 | Link targets inside source blocks.                                    |
-| `org-code`                      | #ffd39b                 | Inline code, Markdown code spans and fixed-width lines.               |
-| `org-verbatim`                  | #7bc275                 | Verbatim text.                                                        |
-| `bold`                          | bold                    | Bold text.                                                            |
-| `italic`                        | italic                  | Italic text.                                                          |
-| `underline`                     | underline               | Underlined text.                                                      |
-| `strike-through`                | strike-through          | Struck-through text.                                                  |
-| `org-emphasis-marker`           | #363a42                 | Emphasis markers and Markdown backticks.                              |
-| `org-date`                      | #1e90ff                 | Timestamps.                                                           |
-| `org-latex-and-related`         | #bc8fcb                 | LaTeX fragments and environments.                                     |
-| `org-superscript`               | #84648e                 | Superscripts with no Unicode superscript characters.                  |
-| `org-subscript`                 | #3c7f88                 | Subscripts with no Unicode subscript characters.                      |
-| `org-checkbox`                  | #7bc275 bold            | List checkboxes.                                                      |
-| `org-drawer`                    | #62686e                 | Drawer delimiters (`:PROPERTIES:`, `:END:`).                          |
-| `org-special-keyword`           | #555555                 | Property keys and CLOCK outside a logbook.                            |
-| `org-property-value`            | #7e7e87                 | Property values.                                                      |
-| `org-logbook`                   | #b1b4b7                 | Logbook entries.                                                      |
-| `org-table-border`              | #62686e                 | Table borders and rules.                                              |
-| `org-block`                     | on #1a1d24              | Source block backgrounds.                                             |
-| `org-block-border`              | #62686e                 | Source block frames.                                                  |
-| `wrap-sigil`                    | #44484e                 | The sigil that starts a wrapped continuation row.                     |
-| `line-wrap-continuation`        | #44484e                 | The left marker on a source continuation row.                         |
-| `line-wrap-indicator`           | #5ca5ce                 | The end marker on a wrapped source row.                               |
-| `line-truncation-gutter`        | on #274150              | The left gutter when source text is hidden to the left.               |
-| `line-truncation-indicator`     | #5ca5ce                 | The ellipsis when source text is hidden to the right.                 |
-| `stats-key`                     | #6dbe77                 | Keyboard events.                                                      |
-| `stats-mouse`                   | #dc8bc5                 | Mouse button and motion events.                                       |
-| `stats-wheel`                   | #5ac3d2                 | Mouse wheel events.                                                   |
-| `stats-resize`                  | #efa65c                 | Terminal resize events.                                               |
-| `stats-focus`                   | #aa94de                 | Terminal focus events.                                                |
-| `stats-paste`                   | #b5ca73                 | Paste events.                                                         |
-| `stats-timer`                   | #919aa5                 | Timer events.                                                         |
-| `stats-file`                    | #e7c464                 | File change events.                                                   |
-| `stats-socket`                  | #649fe2                 | Socket and controller events.                                         |
-| `stats-worker`                  | #e1757c                 | Worker completion events.                                             |
-| `stats-mixed`                   | #dcdcdc                 | Equal dominant event types in one aggregated chart cell.              |
-| `stats-guide`                   | #69919b                 | Statistics labels and frame reference guides.            |
-| `stats-table-header`              | #f5f5f5                   | The compact statistics table header.                                    |
-| `stats-table-aggregate`           | #eeeeee                   | Aggregate labels and counts in the statistics table.                    |
-| `stats-table-event`               | #dddddd                   | Event-type labels and counts in the statistics table.                   |
-| `stats-table-command`             | #cccccc                   | Command labels and counts in the statistics table.                      |
-| `stats-table-fast-00`             | #9bd28a                   | Green latency ramp, level 1 of 16 (fast to slow).                       |
-| `stats-table-fast-01`             | #96cd86                   | Green latency ramp, level 2 of 16 (fast to slow).                       |
-| `stats-table-fast-02`             | #90c882                   | Green latency ramp, level 3 of 16 (fast to slow).                       |
-| `stats-table-fast-03`             | #8bc37d                   | Green latency ramp, level 4 of 16 (fast to slow).                       |
-| `stats-table-fast-04`             | #85be79                   | Green latency ramp, level 5 of 16 (fast to slow).                       |
-| `stats-table-fast-05`             | #80b975                   | Green latency ramp, level 6 of 16 (fast to slow).                       |
-| `stats-table-fast-06`             | #7bb471                   | Green latency ramp, level 7 of 16 (fast to slow).                       |
-| `stats-table-fast-07`             | #75af6d                   | Green latency ramp, level 8 of 16 (fast to slow).                       |
-| `stats-table-fast-08`             | #70a968                   | Green latency ramp, level 9 of 16 (fast to slow).                       |
-| `stats-table-fast-09`             | #6aa464                   | Green latency ramp, level 10 of 16 (fast to slow).                      |
-| `stats-table-fast-10`             | #659f60                   | Green latency ramp, level 11 of 16 (fast to slow).                      |
-| `stats-table-fast-11`             | #609a5c                   | Green latency ramp, level 12 of 16 (fast to slow).                      |
-| `stats-table-fast-12`             | #5a9558                   | Green latency ramp, level 13 of 16 (fast to slow).                      |
-| `stats-table-fast-13`             | #559053                   | Green latency ramp, level 14 of 16 (fast to slow).                      |
-| `stats-table-fast-14`             | #4f8b4f                   | Green latency ramp, level 15 of 16 (fast to slow).                      |
-| `stats-table-fast-15`             | #4a864b                   | Green latency ramp, level 16 of 16 (fast to slow).                      |
-| `stats-table-slow-12ms`           | #4280d6                   | Slow latency gradient point at 12 ms.                                   |
-| `stats-table-slow-14ms`           | #3eaca0                   | Slow latency gradient point at 14 ms.                                   |
-| `stats-table-slow-16ms`           | #b3c752                   | Slow latency gradient point at 16 ms.                                   |
-| `stats-table-slow-17ms`           | #e8cb48                   | Slow latency gradient point at 17 ms.                                   |
-| `stats-table-slow-25ms`           | #e0913c                   | Slow latency gradient point at 25 ms.                                   |
-| `stats-table-microseconds`        | #aaaaaa                   | Microsecond units in the compact statistics table.                      |
-| `stats-table-over-budget`         | #246238                   | Slow latency gradient point at 8 ms, the frame budget.                  |
-| `stats-table-over-frame`          | #a32c2c                   | Slow latency gradient point at 33 ms (a 30fps frame) and above.         |
-| `stats-summary`                 | #808080                 | Compact distribution numerical summaries.               |
-| `stats-distribution`            | #8c8c8c                 | Aggregate and command distribution bars.                 |
-| `stats-distribution-selected`   | #ffd75f                 | Selected distribution bars sharing inspected events.    |
-| `stats-axis`                    | #d0d0d0                 | Distribution axes and count/latency ticks.               |
-| `stats-p50-marker`              | #87af87                 | The p50 distribution marker and label.                   |
-| `stats-p75-marker`              | #87af5f                 | The p75 distribution marker and label.                   |
-| `stats-p95-marker`              | #d7af87                 | The p95 distribution marker and label.                   |
-| `stats-30fps`                   | #d787af                 | The 30fps distribution reference.                        |
-| `stats-p50`                     | on #001800              | The rolling p50 latency band background.                 |
-| `stats-p75`                     | on #000e00              | The rolling p75 latency band background.                 |
-| `stats-p95`                     | on #000600              | The rolling p95 latency band background.                 |
-| `document-header-title`         | #c57bdb bold            | The title in a document header.                                       |
-| `document-header-file`          | dim                     | The file name in a document header.                                   |
-| `org-document-info-keyword`     | #898c91                 | The document title row's label.                                       |
-| `org-document-title`            | #d2b48c bold            | The document title row's title.                                       |
-| `log-error`                     | #dc5f5f bold            | ERROR entries in `*log*`.                                             |
-| `log-warn`                      | #ffa500 bold            | WARN entries in `*log*`.                                              |
-| `log-perf`                      | #bc8fcb bold            | PERF entries in `*log*`.                                              |
-| `log-info`                      | #898c91                 | INFO entries in `*log*`.                                              |
-| `syntax-keyword`                | syntax theme            | Keywords in source coloured by tree-sitter.                           |
-| `syntax-keyword-storage`        | syntax theme            | Storage keywords such as `fn`, `let` and `struct`.                    |
-| `syntax-keyword-modifier`       | syntax theme            | Modifier keywords such as `pub` and `mut`.                            |
-| `syntax-function`               | syntax theme            | Function and method calls.                                            |
-| `syntax-function-definition`    | syntax theme            | Function names where they are defined.                                |
-| `syntax-function-method`        | syntax theme            | Method calls.                                                         |
-| `syntax-function-macro`         | syntax theme            | Macro invocations.                                                    |
-| `syntax-type`                   | syntax theme            | Type names.                                                           |
-| `syntax-type-definition`        | syntax theme            | Type names where they are defined.                                    |
-| `syntax-type-builtin`           | syntax theme            | Built-in types such as `u32` and `str`.                               |
-| `syntax-constructor`            | syntax theme            | Constructors and capitalized names such as enum variants.             |
-| `syntax-property`               | syntax theme            | Fields and properties.                                                |
-| `syntax-variable-parameter`     | syntax theme            | Function and closure parameters.                                      |
-| `syntax-variable-builtin`       | syntax theme            | Built-in variables such as `self`.                                    |
-| `syntax-label`                  | syntax theme            | Labels and lifetimes.                                                 |
-| `syntax-comment`                | syntax theme            | Comments.                                                             |
-| `syntax-comment-documentation`  | syntax theme            | Documentation comments.                                               |
-| `syntax-string`                 | syntax theme            | Strings and characters.                                               |
-| `syntax-escape`                 | syntax theme            | Escape sequences in strings.                                          |
-| `syntax-constant`               | syntax theme            | Constants.                                                            |
-| `syntax-constant-builtin`       | syntax theme            | Built-in constants such as `true` and numbers.                        |
-| `syntax-number`                 | syntax theme            | Numbers, in grammars that capture them apart from constants.          |
-| `syntax-attribute`              | syntax theme            | Attributes.                                                           |
-| `syntax-operator`               | syntax theme            | Operators.                                                            |
-| `syntax-tag`                    | syntax theme            | Markup tags.                                                          |
-| `mode-line`                     | on #222222              | The mode line band; segments set their own foreground.                |
-| `mode-line-inactive`            | #767676 on #161616      | Laid over the mode line of every window but the selected one.         |
-| `auto-dim-other-buffers`        | terminal default        | The body background of the other windows; off by default.             |
-| `mode-line-directory`           | #a0a0a0                 | The directory in the mode line.                                       |
-| `mode-line-buffer-id`           | #e7e7e7 bold            | The file name in the mode line.                                       |
-| `mode-line-icon-org`            | #c57bdb                 | The Org mode icon in the mode line.                                   |
-| `mode-line-icon-markdown`       | #54a6db                 | The Markdown mode icon in the mode line.                              |
-| `mode-line-icon-rust`           | #de8f4a                 | The Rust mode icon in the mode line.                                  |
-| `mode-line-icon-python`         | #71a6da                 | The Python mode icon in the mode line.                                |
-| `mode-line-icon-javascript`     | #dbc159                 | The JavaScript mode icon in the mode line.                            |
-| `mode-line-icon-typescript`     | #5a99d7                 | The TypeScript mode icon in the mode line.                            |
-| `mode-line-icon-json`           | #c3b359                 | The JSON mode icon in the mode line.                                  |
-| `mode-line-icon-toml`           | #aeaeae                 | The TOML mode icon in the mode line.                                  |
-| `mode-line-icon-elisp`          | #9d74c6                 | The Emacs Lisp mode icon in the mode line.                            |
-| `mode-line-icon-other`          | #a4a4a4                 | Every other mode's icon in the mode line.                             |
-| `header-line`                  | terminal default        | The breadcrumb header, unfilled by default.                                  |
-| `header-line-active`            | bold                    | A companion header while its window has keyboard focus.                      |
-| `outline-selected-active`      | bold                    | The selected companion row while its window has keyboard focus.       |
-| `outline-inactive`             | dim                     | The text of an outline companion without keyboard focus.              |
-| `outline-front-matter`         | #a0a0aa (italic)        | The outline preamble entry.                                           |
-| `header-line-separator`         | #696c71                 | The separator between breadcrumbs.                                    |
-| `file-picker-directory-near`    | #c7c7c7                 | The nearest directory of a file picker path.                          |
-| `file-picker-directory-middle`  | #b5b5b5                 | The second directory of a file picker path.                           |
-| `file-picker-directory-far`     | #a3a3a3                 | The third directory of a file picker path.                            |
-| `file-picker-directory-distant` | #9a9a9a                 | Directories further out in a file picker path.                        |
-| `hl-line`                      | on #262626              | The current-line marker and selected tree row background.                    |
-| `hl-line-inactive`             | on #1e1e1e              | The current-line marker and tree selection of every unselected window.       |
-| `link-hover`                    | on #403d39              | The background under a hovered link; the link keeps its foreground.   |
-| `lazy-highlight`                | #dfdfdf on #387aa7 bold | Search matches.                                                       |
-| `isearch`                       | #ffffff on #8b0000      | The current search match.                                             |
-| `search-line-number`            | #7d8088                 | Line numbers of search results.                                       |
-| `search-wrapped-line-number`    | #dbb559                 | Result line numbers on the opposite side of the search origin.        |
-| `search-marker`                 | #54a6db                 | The marker of the selected search result.                             |
-| `picker-collected`              | on #a6da95              | The background of the first tree cell for a collected picker target.  |
-| `diff-hunk-header`              | #54a6db                 | Delta's hunk header in a commit view: file name, line number and box. |
-| `which-key-key`                | #82cdfa bold            | Pending prefix key labels.                                            |
-| `which-key-command`            | #dcdcdc                 | Pending prefix command names.                                         |
-| `which-key-prefix`             | #bda5ee bold            | A prefix group within the pending choices.                            |
-| `minibuffer-prompt`             | #c29bb9                 | A minibuffer prompt's label.                                          |
-| `directory-search-prompt`       | #c29bb9                 | A directory window's search prompt label.                             |
-| `directory-search-count`        | #808080                 | The match count beside a directory search prompt.                     |
-| `path-tree-project`             | #dead74                 | A Git project root in a generated directory tree.                      |
-| `path-tree-connector`           | #303030                 | Dim connectors in a generated directory tree.                              |
-| `path-tree-ancestor`            | #9a9a9a                 | Context directories outside a project.                                |
-| `path-tree-directory`           | terminal default        | Directories inside a project.                                         |
-| `directory-project-root`        | #c57bdb bold            | The project component in a current-directory path below its root.     |
-| `cursor`                        | on #dc322f              | The minibuffer's cursor.                                              |
-| `search-result`                 | terminal default        | The minibuffer, echo area and picker result rows.                     |
-| `search-selected-result`        | on #181818              | The selected picker result and the selected tree row while searching. |
-| `completions-annotations`       | #898c91                 | Locations and descriptions beside picker results.                     |
-| `xref-location`                 | #8c8c8c                 | The file and line of a definition in the xref picker.                 |
-| `position-notice`               | #808080                 | The position notice in the echo area, which fades from this colour.   |
-| `outline-path`                  | #808080                 | Separators and the ellipsis of an outline path in heading search.     |
-| `outline-id`                    | #60656f                 | A heading's ID beside it in the tree.                                 |
-| `vertical-border`               | #5a5a5a                 | Divider between a buffer's tree companion and contents.               |
-| `preview-border`                | #464646                 | The faint inset border around a link preview.                         |
-| `vertical-border-highlight`     | #54a6db bold            | The divider between two windows while hovered or dragged.             |
-| `outline-symbol`                | #52aedf                 | Symbol names in a source outline and imenu.                            |
-| `outline-keyword`               | #c594c5                 | Declaration keywords in a source outline and imenu.                    |
-| `fold-marker`                   | #6e7076                 | The ellipsis after a folded definition's first line.                  |
-| `pulse-highlight-start`         | on #2c5da4              | The landing pulse at its brightest.                                   |
-| `pulse-rest`                    | on #0c131b              | The colour the landing pulse fades to on a row with no background.    |
-| `file-info-header`              | on #1e1e1e              | The file info panel's header band.                                    |
-| `file-info-title`               | #d2b48c bold            | The file info panel's title.                                          |
-| `file-info-section`             | #919191                 | The file info panel's section headings.                               |
-| `file-info-sha`                 | #82af82                 | Commit hashes in the file info panel.                                 |
-| `file-info-path`                | #999b9f                 | The path in the file info panel's mode line.                          |
-| `file-info-warm-header`         | on #2a231f              | The file info panel's header band in its warm skin.                   |
-| `file-info-warm-title`          | #deb27b bold            | The file info panel's title in its warm skin.                         |
-| `file-info-warm-section`        | #ad9482                 | The file info panel's section headings in its warm skin.              |
-| `file-info-warm-sha`            | #b2a770                 | Commit hashes in the file info panel's warm skin.                     |
-| `file-info-warm-mode-line`      | on #251f1d              | The file info panel's mode line band in its warm skin.                |
-| `confirm-window`                | #d0d0d0 on #1e1e1e      | The confirmation window's text and background.                        |
-| `confirm-border`                | #696c71                 | The confirmation window's border.                                     |
-| `confirm-target`                | #51afef                 | The link or file a confirmation asks about.                           |
-| `custom-button`                 | #e7e7e7 on #3e3e3e bold | The confirmation window's buttons.                                    |
-| `confirm-countdown`             | #dbb559                 | The confirmation window's countdown to its automatic No.              |
+A face can inherit another, as Emacs's `:inherit` does: it starts from the
+parent's colours in the active theme, then its own defaults, then whatever a
+theme sets for the face itself. The `directory-entry-*` faces colour the names
+and icons in a directory-mode listing this way, so a theme that restyles the
+mode-line icons restyles the listing too, and a theme can restyle the listing
+alone by naming the `directory-entry-*` faces. The Markdown, Python and
+TypeScript entries default to their own colours, away from the directory blue.
+
+| Face                            | Default                                  | Used for                                                               |
+|---------------------------------|------------------------------------------|------------------------------------------------------------------------|
+| `org-level-1`                   | #51afef bold                             | Level 1 headings.                                                      |
+| `org-level-2`                   | #c57bdb                                  | Level 2 headings.                                                      |
+| `org-level-3`                   | #a991f1 bold                             | Level 3 headings.                                                      |
+| `org-level-4`                   | #7cc3f3 bold                             | Level 4 headings.                                                      |
+| `org-level-5`                   | #d39ce4 bold                             | Level 5 headings.                                                      |
+| `org-level-6`                   | #a8d7f7 bold                             | Level 6 headings.                                                      |
+| `org-level-7`                   | #e2bded bold                             | Level 7 headings.                                                      |
+| `org-level-8`                   | #dceffb bold                             | Level 8 headings and deeper.                                           |
+| `org-headline-done`             | #999999                                  | The title of a heading marked DONE.                                    |
+| `org-hide`                      | #242730                                  | The leading stars of a heading.                                        |
+| `org-todo`                      | #005fff dim                              | The TODO keyword.                                                      |
+| `org-done`                      | #228b22 dim                              | The DONE and CANCELLED keywords.                                       |
+| `org-todo-started`              | #ffa500 dim                              | The STARTED keyword.                                                   |
+| `org-todo-waiting`              | #ffa500 dim                              | The WAITING keyword.                                                   |
+| `org-priority`                  | #ffa500                                  | A heading's priority cookie.                                           |
+| `org-tag`                       | #62686e                                  | A heading's tags.                                                      |
+| `org-level-number`              | #34373c dim                              | The level number after a heading's bullet.                             |
+| `org-comment`                   | #60656f                                  | Comment lines and the COMMENT heading keyword.                         |
+| `org-meta-line`                 | #7e7e87                                  | `#+RESULTS:` lines.                                                    |
+| `link`                          | #51afef bold underline                   | Links.                                                                 |
+| `org-target`                    | #c6a46c bold                             | Link anchors (`<<target>>`).                                           |
+| `org-coderef`                   | #c6a46c                                  | Link targets inside source blocks.                                     |
+| `org-code`                      | #ffd39b                                  | Inline code, Markdown code spans and fixed-width lines.                |
+| `org-verbatim`                  | #7bc275                                  | Verbatim text.                                                         |
+| `bold`                          | bold                                     | Bold text.                                                             |
+| `italic`                        | italic                                   | Italic text.                                                           |
+| `underline`                     | underline                                | Underlined text.                                                       |
+| `strike-through`                | strike-through                           | Struck-through text.                                                   |
+| `org-emphasis-marker`           | #363a42                                  | Emphasis markers and Markdown backticks.                               |
+| `org-date`                      | #1e90ff                                  | Timestamps.                                                            |
+| `org-latex-and-related`         | #bc8fcb                                  | LaTeX fragments and environments.                                      |
+| `org-superscript`               | #84648e                                  | Superscripts with no Unicode superscript characters.                   |
+| `org-subscript`                 | #3c7f88                                  | Subscripts with no Unicode subscript characters.                       |
+| `org-checkbox`                  | #7bc275 bold                             | List checkboxes.                                                       |
+| `org-drawer`                    | #62686e                                  | Drawer delimiters (`:PROPERTIES:`, `:END:`).                           |
+| `org-special-keyword`           | #555555                                  | Property keys and CLOCK outside a logbook.                             |
+| `org-property-value`            | #7e7e87                                  | Property values.                                                       |
+| `org-logbook`                   | #b1b4b7                                  | Logbook entries.                                                       |
+| `org-table-border`              | #62686e                                  | Table borders and rules.                                               |
+| `org-block`                     | on #1a1d24                               | Source block backgrounds.                                              |
+| `org-block-border`              | #62686e                                  | Source block frames.                                                   |
+| `wrap-sigil`                    | #44484e                                  | The sigil that starts a wrapped continuation row.                      |
+| `line-wrap-continuation`        | #44484e                                  | The left marker on a source continuation row.                          |
+| `line-wrap-indicator`           | #5ca5ce                                  | The end marker on a wrapped source row.                                |
+| `line-truncation-gutter`        | on #274150                               | The left gutter when source text is hidden to the left.                |
+| `line-truncation-indicator`     | #5ca5ce                                  | The ellipsis when source text is hidden to the right.                  |
+| `stats-key`                     | #6dbe77                                  | Keyboard events.                                                       |
+| `stats-mouse`                   | #dc8bc5                                  | Mouse button and motion events.                                        |
+| `stats-wheel`                   | #5ac3d2                                  | Mouse wheel events.                                                    |
+| `stats-resize`                  | #efa65c                                  | Terminal resize events.                                                |
+| `stats-focus`                   | #aa94de                                  | Terminal focus events.                                                 |
+| `stats-paste`                   | #b5ca73                                  | Paste events.                                                          |
+| `stats-timer`                   | #919aa5                                  | Timer events.                                                          |
+| `stats-file`                    | #e7c464                                  | File change events.                                                    |
+| `stats-socket`                  | #649fe2                                  | Socket and controller events.                                          |
+| `stats-worker`                  | #e1757c                                  | Worker completion events.                                              |
+| `stats-mixed`                   | #dcdcdc                                  | Equal dominant event types in one aggregated chart cell.               |
+| `stats-guide`                   | #69919b                                  | Statistics labels and frame reference guides.                          |
+| `stats-table-header`            | #f5f5f5                                  | The compact statistics table header.                                   |
+| `stats-table-aggregate`         | #eeeeee                                  | Aggregate labels and counts in the statistics table.                   |
+| `stats-table-event`             | #dddddd                                  | Event-type labels and counts in the statistics table.                  |
+| `stats-table-command`           | #cccccc                                  | Command labels and counts in the statistics table.                     |
+| `stats-table-fast-00`           | #9bd28a                                  | Green latency ramp, level 1 of 16 (fast to slow).                      |
+| `stats-table-fast-01`           | #96cd86                                  | Green latency ramp, level 2 of 16 (fast to slow).                      |
+| `stats-table-fast-02`           | #90c882                                  | Green latency ramp, level 3 of 16 (fast to slow).                      |
+| `stats-table-fast-03`           | #8bc37d                                  | Green latency ramp, level 4 of 16 (fast to slow).                      |
+| `stats-table-fast-04`           | #85be79                                  | Green latency ramp, level 5 of 16 (fast to slow).                      |
+| `stats-table-fast-05`           | #80b975                                  | Green latency ramp, level 6 of 16 (fast to slow).                      |
+| `stats-table-fast-06`           | #7bb471                                  | Green latency ramp, level 7 of 16 (fast to slow).                      |
+| `stats-table-fast-07`           | #75af6d                                  | Green latency ramp, level 8 of 16 (fast to slow).                      |
+| `stats-table-fast-08`           | #70a968                                  | Green latency ramp, level 9 of 16 (fast to slow).                      |
+| `stats-table-fast-09`           | #6aa464                                  | Green latency ramp, level 10 of 16 (fast to slow).                     |
+| `stats-table-fast-10`           | #659f60                                  | Green latency ramp, level 11 of 16 (fast to slow).                     |
+| `stats-table-fast-11`           | #609a5c                                  | Green latency ramp, level 12 of 16 (fast to slow).                     |
+| `stats-table-fast-12`           | #5a9558                                  | Green latency ramp, level 13 of 16 (fast to slow).                     |
+| `stats-table-fast-13`           | #559053                                  | Green latency ramp, level 14 of 16 (fast to slow).                     |
+| `stats-table-fast-14`           | #4f8b4f                                  | Green latency ramp, level 15 of 16 (fast to slow).                     |
+| `stats-table-fast-15`           | #4a864b                                  | Green latency ramp, level 16 of 16 (fast to slow).                     |
+| `stats-table-slow-12ms`         | #4280d6                                  | Slow latency gradient point at 12 ms.                                  |
+| `stats-table-slow-14ms`         | #3eaca0                                  | Slow latency gradient point at 14 ms.                                  |
+| `stats-table-slow-16ms`         | #b3c752                                  | Slow latency gradient point at 16 ms.                                  |
+| `stats-table-slow-17ms`         | #e8cb48                                  | Slow latency gradient point at 17 ms.                                  |
+| `stats-table-slow-25ms`         | #e0913c                                  | Slow latency gradient point at 25 ms.                                  |
+| `stats-table-microseconds`      | #aaaaaa                                  | Microsecond units in the compact statistics table.                     |
+| `stats-table-over-budget`       | #246238                                  | Slow latency gradient point at 8 ms, the frame budget.                 |
+| `stats-table-over-frame`        | #a32c2c                                  | Slow latency gradient point at 33 ms (a 30fps frame) and above.        |
+| `stats-summary`                 | #808080                                  | Compact distribution numerical summaries.                              |
+| `stats-distribution`            | #8c8c8c                                  | Aggregate and command distribution bars.                               |
+| `stats-distribution-selected`   | #ffd75f                                  | Selected distribution bars sharing inspected events.                   |
+| `stats-axis`                    | #d0d0d0                                  | Distribution axes and count/latency ticks.                             |
+| `stats-p50-marker`              | #87af87                                  | The p50 distribution marker and label.                                 |
+| `stats-p75-marker`              | #87af5f                                  | The p75 distribution marker and label.                                 |
+| `stats-p95-marker`              | #d7af87                                  | The p95 distribution marker and label.                                 |
+| `stats-30fps`                   | #d787af                                  | The 30fps distribution reference.                                      |
+| `stats-p50`                     | on #001800                               | The rolling p50 latency band background.                               |
+| `stats-p75`                     | on #000e00                               | The rolling p75 latency band background.                               |
+| `stats-p95`                     | on #000600                               | The rolling p95 latency band background.                               |
+| `document-header-title`         | #c57bdb bold                             | The title in a document header.                                        |
+| `document-header-file`          | dim                                      | The file name in a document header.                                    |
+| `org-document-info-keyword`     | #898c91                                  | The document title row's label.                                        |
+| `org-document-title`            | #d2b48c bold                             | The document title row's title.                                        |
+| `log-error`                     | #dc5f5f bold                             | ERROR entries in `*log*`.                                              |
+| `log-warn`                      | #ffa500 bold                             | WARN entries in `*log*`.                                               |
+| `log-perf`                      | #bc8fcb bold                             | PERF entries in `*log*`.                                               |
+| `log-info`                      | #898c91                                  | INFO entries in `*log*`.                                               |
+| `syntax-keyword`                | syntax theme                             | Keywords in source coloured by tree-sitter.                            |
+| `syntax-keyword-storage`        | syntax theme                             | Storage keywords such as `fn`, `let` and `struct`.                     |
+| `syntax-keyword-modifier`       | syntax theme                             | Modifier keywords such as `pub` and `mut`.                             |
+| `syntax-function`               | syntax theme                             | Function and method calls.                                             |
+| `syntax-function-definition`    | syntax theme                             | Function names where they are defined.                                 |
+| `syntax-function-method`        | syntax theme                             | Method calls.                                                          |
+| `syntax-function-macro`         | syntax theme                             | Macro invocations.                                                     |
+| `syntax-type`                   | syntax theme                             | Type names.                                                            |
+| `syntax-type-definition`        | syntax theme                             | Type names where they are defined.                                     |
+| `syntax-type-builtin`           | syntax theme                             | Built-in types such as `u32` and `str`.                                |
+| `syntax-constructor`            | syntax theme                             | Constructors and capitalized names such as enum variants.              |
+| `syntax-property`               | syntax theme                             | Fields and properties.                                                 |
+| `syntax-variable-parameter`     | syntax theme                             | Function and closure parameters.                                       |
+| `syntax-variable-builtin`       | syntax theme                             | Built-in variables such as `self`.                                     |
+| `syntax-label`                  | syntax theme                             | Labels and lifetimes.                                                  |
+| `syntax-comment`                | syntax theme                             | Comments.                                                              |
+| `syntax-comment-documentation`  | syntax theme                             | Documentation comments.                                                |
+| `syntax-string`                 | syntax theme                             | Strings and characters.                                                |
+| `syntax-escape`                 | syntax theme                             | Escape sequences in strings.                                           |
+| `syntax-constant`               | syntax theme                             | Constants.                                                             |
+| `syntax-constant-builtin`       | syntax theme                             | Built-in constants such as `true` and numbers.                         |
+| `syntax-number`                 | syntax theme                             | Numbers, in grammars that capture them apart from constants.           |
+| `syntax-attribute`              | syntax theme                             | Attributes.                                                            |
+| `syntax-operator`               | syntax theme                             | Operators.                                                             |
+| `syntax-tag`                    | syntax theme                             | Markup tags.                                                           |
+| `mode-line`                     | on #222222                               | The mode line band; segments set their own foreground.                 |
+| `mode-line-inactive`            | #767676 on #161616                       | Laid over the mode line of every window but the selected one.          |
+| `auto-dim-other-buffers`        | terminal default                         | The body background of the other windows; off by default.              |
+| `mode-line-directory`           | #a0a0a0                                  | The directory in the mode line.                                        |
+| `mode-line-buffer-id`           | #e7e7e7 bold                             | The file name in the mode line.                                        |
+| `mode-line-icon-org`            | #c57bdb                                  | The Org mode icon in the mode line.                                    |
+| `mode-line-icon-markdown`       | #54a6db                                  | The Markdown mode icon in the mode line.                               |
+| `mode-line-icon-rust`           | #de8f4a                                  | The Rust mode icon in the mode line.                                   |
+| `mode-line-icon-python`         | #71a6da                                  | The Python mode icon in the mode line.                                 |
+| `mode-line-icon-javascript`     | #dbc159                                  | The JavaScript mode icon in the mode line.                             |
+| `mode-line-icon-typescript`     | #5a99d7                                  | The TypeScript mode icon in the mode line.                             |
+| `mode-line-icon-json`           | #c3b359                                  | The JSON mode icon in the mode line.                                   |
+| `mode-line-icon-toml`           | #aeaeae                                  | The TOML mode icon in the mode line.                                   |
+| `mode-line-icon-elisp`          | #9d74c6                                  | The Emacs Lisp mode icon in the mode line.                             |
+| `mode-line-icon-other`          | #a4a4a4                                  | Every other mode's icon in the mode line.                              |
+| `header-line`                   | terminal default                         | The breadcrumb header, unfilled by default.                            |
+| `header-line-active`            | bold                                     | A companion header while its window has keyboard focus.                |
+| `outline-selected-active`       | bold                                     | The selected companion row while its window has keyboard focus.        |
+| `outline-inactive`              | dim                                      | The text of an outline companion without keyboard focus.               |
+| `outline-front-matter`          | #a0a0aa (italic)                         | The outline preamble entry.                                            |
+| `header-line-separator`         | #696c71                                  | The separator between breadcrumbs.                                     |
+| `file-picker-directory-near`    | #c7c7c7                                  | The nearest directory of a file picker path.                           |
+| `file-picker-directory-middle`  | #b5b5b5                                  | The second directory of a file picker path.                            |
+| `file-picker-directory-far`     | #a3a3a3                                  | The third directory of a file picker path.                             |
+| `file-picker-directory-distant` | #9a9a9a                                  | Directories further out in a file picker path.                         |
+| `hl-line`                       | on #262626                               | The current-line marker and selected tree row background.              |
+| `hl-line-inactive`              | on #1e1e1e                               | The current-line marker and tree selection of every unselected window. |
+| `link-hover`                    | on #403d39                               | The background under a hovered link; the link keeps its foreground.    |
+| `lazy-highlight`                | #dfdfdf on #387aa7 bold                  | Search matches.                                                        |
+| `isearch`                       | #ffffff on #8b0000                       | The current search match.                                              |
+| `search-line-number`            | #7d8088                                  | Line numbers of search results.                                        |
+| `search-wrapped-line-number`    | #dbb559                                  | Result line numbers on the opposite side of the search origin.         |
+| `search-marker`                 | #54a6db                                  | The marker of the selected search result.                              |
+| `picker-collected`              | on #a6da95                               | The background of the first tree cell for a collected picker target.   |
+| `diff-hunk-header`              | #54a6db                                  | Delta's hunk header in a commit view: file name, line number and box.  |
+| `which-key-key`                 | #82cdfa bold                             | Pending prefix key labels.                                             |
+| `which-key-command`             | #dcdcdc                                  | Pending prefix command names.                                          |
+| `which-key-prefix`              | #bda5ee bold                             | A prefix group within the pending choices.                             |
+| `minibuffer-prompt`             | #c29bb9                                  | A minibuffer prompt's label.                                           |
+| `directory-search-prompt`       | #c29bb9                                  | A directory window's search prompt label.                              |
+| `directory-search-count`        | #808080                                  | The match count beside a directory search prompt.                      |
+| `path-tree-project`             | #dead74                                  | A Git project root in a generated directory tree.                      |
+| `path-tree-connector`           | #303030                                  | Dim connectors in a generated directory tree.                          |
+| `path-tree-ancestor`            | #9a9a9a                                  | Context directories outside a project.                                 |
+| `path-tree-directory`           | terminal default                         | Directories inside a project.                                          |
+| `directory-project-root`        | #c57bdb bold                             | The project component in a current-directory path below its root.      |
+| `directory-entry-directory`     | inherits `link`, no underline            | Directories in a directory-mode listing.                               |
+| `directory-entry-org`           | inherits `mode-line-icon-org`            | Org files in a directory-mode listing.                                 |
+| `directory-entry-markdown`      | #6ec896 over `mode-line-icon-markdown`   | Markdown files in a directory-mode listing.                            |
+| `directory-entry-rust`          | inherits `mode-line-icon-rust`           | Rust files in a directory-mode listing.                                |
+| `directory-entry-python`        | #a0c86e over `mode-line-icon-python`     | Python files in a directory-mode listing.                              |
+| `directory-entry-javascript`    | inherits `mode-line-icon-javascript`     | JavaScript files in a directory-mode listing.                          |
+| `directory-entry-typescript`    | #dc7882 over `mode-line-icon-typescript` | TypeScript files in a directory-mode listing.                          |
+| `directory-entry-json`          | inherits `mode-line-icon-json`           | JSON files in a directory-mode listing.                                |
+| `directory-entry-toml`          | inherits `mode-line-icon-toml`           | TOML files in a directory-mode listing.                                |
+| `directory-entry-elisp`         | inherits `mode-line-icon-elisp`          | Emacs Lisp files in a directory-mode listing.                          |
+| `directory-entry-other`         | inherits `mode-line-icon-other`          | Other files in a directory-mode listing.                               |
+| `cursor`                        | on #dc322f                               | The minibuffer's cursor.                                               |
+| `search-result`                 | terminal default                         | The minibuffer, echo area and picker result rows.                      |
+| `search-selected-result`        | on #181818                               | The selected picker result and the selected tree row while searching.  |
+| `completions-annotations`       | #898c91                                  | Locations and descriptions beside picker results.                      |
+| `xref-location`                 | #8c8c8c                                  | The file and line of a definition in the xref picker.                  |
+| `position-notice`               | #808080                                  | The position notice in the echo area, which fades from this colour.    |
+| `outline-path`                  | #808080                                  | Separators and the ellipsis of an outline path in heading search.      |
+| `outline-id`                    | #60656f                                  | A heading's ID beside it in the tree.                                  |
+| `vertical-border`               | #5a5a5a                                  | Divider between a buffer's tree companion and contents.                |
+| `preview-border`                | #464646                                  | The faint inset border around a link preview.                          |
+| `vertical-border-highlight`     | #54a6db bold                             | The divider between two windows while hovered or dragged.              |
+| `outline-symbol`                | #52aedf                                  | Symbol names in a source outline and imenu.                            |
+| `outline-keyword`               | #c594c5                                  | Declaration keywords in a source outline and imenu.                    |
+| `fold-marker`                   | #6e7076                                  | The ellipsis after a folded definition's first line.                   |
+| `pulse-highlight-start`         | on #2c5da4                               | The landing pulse at its brightest.                                    |
+| `pulse-rest`                    | on #0c131b                               | The colour the landing pulse fades to on a row with no background.     |
+| `file-info-header`              | on #1e1e1e                               | The file info panel's header band.                                     |
+| `file-info-title`               | #d2b48c bold                             | The file info panel's title.                                           |
+| `file-info-section`             | #919191                                  | The file info panel's section headings.                                |
+| `file-info-sha`                 | #82af82                                  | Commit hashes in the file info panel.                                  |
+| `file-info-path`                | #999b9f                                  | The path in the file info panel's mode line.                           |
+| `file-info-warm-header`         | on #2a231f                               | The file info panel's header band in its warm skin.                    |
+| `file-info-warm-title`          | #deb27b bold                             | The file info panel's title in its warm skin.                          |
+| `file-info-warm-section`        | #ad9482                                  | The file info panel's section headings in its warm skin.               |
+| `file-info-warm-sha`            | #b2a770                                  | Commit hashes in the file info panel's warm skin.                      |
+| `file-info-warm-mode-line`      | on #251f1d                               | The file info panel's mode line band in its warm skin.                 |
+| `confirm-window`                | #d0d0d0 on #1e1e1e                       | The confirmation window's text and background.                         |
+| `confirm-border`                | #696c71                                  | The confirmation window's border.                                      |
+| `confirm-target`                | #51afef                                  | The link or file a confirmation asks about.                            |
+| `custom-button`                 | #e7e7e7 on #3e3e3e bold                  | The confirmation window's buttons.                                     |
+| `confirm-countdown`             | #dbb559                                  | The confirmation window's countdown to its automatic No.               |
 
 #### Choosing themes
 
