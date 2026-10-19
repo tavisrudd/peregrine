@@ -1769,27 +1769,28 @@ also shows moves that window to the buffer the killing window shows next.
 
 ### Frame rate
 
-The default `auto` policy is unrestricted on desktop terminals and 60 FPS at
-phone width (60 columns or fewer). Automatic pacing follows terminal width
-changes. Rendering remains demand driven; worker readiness and intentional timer
+The default `none` policy (alias `no`) publishes frames as soon as they are
+ready, at every terminal width. The `auto` policy is unrestricted on desktop
+terminals and 60 FPS at phone width (60 columns or fewer); its pacing follows
+terminal width changes. Rendering remains demand driven; worker readiness and intentional timer
 deadlines still apply. No terminal backpressure detection is assumed.
 
-Use `ov --fps auto|30|60|120 FILE` to override the startup policy for one session.
-The same option works with directory startup and `ov pick`. An explicit CLI
-policy, including `auto`, overrides saved configuration:
+Use `ov --fps none|auto|30|60|120 FILE` to override the startup policy for one
+session. The same option works with directory startup and `ov pick`. An explicit
+CLI policy, including `none`, overrides saved configuration:
 
 ```toml
 [display]
 frame-rate = "auto"
 ```
 
-Configuration accepts `"auto"` or the integers 30, 60 and 120. Explicit rates
+Configuration accepts `"none"`, `"no"`, `"auto"` or the integers 30, 60 and 120. Explicit rates
 apply to the entire frame, including menus and previews, and survive splitting
 and resizing. They limit sustained updates; the first input after a pause
 responds immediately. The 8 ms work budget is independent of this setting.
 
-`M-x cycle-frame-rate` selects 30 FPS from automatic policy, then cycles through
-60, 120 and 30 FPS. This makes the current frame's rate explicit and leaves saved
+`M-x cycle-frame-rate` selects 30 FPS from the unrestricted or automatic policy,
+then cycles through 60 and 120 FPS and back to unrestricted. This makes the current frame's rate explicit and leaves saved
 configuration unchanged. The echo area shows the selected rate.
 
 ### Interaction statistics

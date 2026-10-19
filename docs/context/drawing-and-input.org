@@ -96,11 +96,12 @@ requests preserve their admitted identities. Timer observations carry static
 owner reasons; executing burst followers retain their own resolved command.
 Render readiness is observed before the frame-rate wait and again after bounded
 owner adoption, rather than only immediately before composition.
-The =--fps auto|30|60|120= CLI policy is explicit launch state passed through
-bootstrap. It overrides =[display] frame-rate=, which accepts ="auto"= or an
-explicit integer rate. Automatic desktop frames have zero interval, skip FPS
+The =--fps none|auto|30|60|120= CLI policy is explicit launch state passed
+through bootstrap. It overrides =[display] frame-rate=, which accepts ="none"=
+(alias ="no"=), ="auto"= or an explicit integer rate. The default is =none=.
+Unrestricted frames, and automatic desktop frames, have zero interval, skip FPS
 polling and emit no FpsWait span; automatic phone frames use 60 FPS. No
-backpressure heuristic is installed. Cycling selects an explicit 30 FPS.
+backpressure heuristic is installed. Cycling goes 30, 60, 120, unrestricted.
 
 =src/tui/startup_timing.rs= captures a bounded launch request and one causal
 identity before initial source scheduling. The tracker registers that interaction
@@ -1474,10 +1475,10 @@ definitions-only project index offers =M-.= without advertising =M-k=.
 
 - =src/tui/frame_rate.rs= owns the shared =FrameRate= policy. =FrameDisplay=
   retains the frame-local selection, initialized from =[display] frame-rate=.
-  =core/cycle-frame-rate= cycles 30, 60 and 120 FPS without writing
-  configuration. =FpsPolicy= resolves CLI over config over automatic default.
-  Auto resolves to 60 FPS at 60 columns or fewer and unrestricted otherwise;
-  =lay_out_windows= resolves automatic policy again from the whole terminal on
+  =core/cycle-frame-rate= cycles 30, 60, 120 FPS and unrestricted without
+  writing configuration. =FpsPolicy= resolves CLI over config over the
+  unrestricted default. Auto resolves to 60 FPS at 60 columns or fewer and
+  unrestricted otherwise; =lay_out_windows= resolves automatic policy again from the whole terminal on
   resize. Explicit configuration, CLI rates and interactive selections remain
   fixed across terminal widths and fast preview runs. All preview placements and
   readiness polling borrow the resolved whole-frame interval. The cadence anchor

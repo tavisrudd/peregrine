@@ -267,8 +267,9 @@ def main() -> None:
     pacing = parser.add_mutually_exclusive_group()
     pacing.add_argument("--frame-rate", type=int, choices=(30, 60, 120),
                         help="cycle the live frame rate before checking movement")
-    pacing.add_argument("--fps", choices=("auto", "30", "60", "120"),
-                        help="pass the frame-rate policy to the viewer (auto: desktop unrestricted, phone 60)")
+    pacing.add_argument("--fps", choices=("none", "auto", "30", "60", "120"),
+                        help="pass the frame-rate policy to the viewer (none: unrestricted; "
+                             "auto: desktop unrestricted, phone 60)")
     parser.add_argument("--evidence-dir", type=Path,
                         help="retain raw bytes and per-key transactions in this new directory")
     args = parser.parse_args()

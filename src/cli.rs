@@ -155,8 +155,8 @@ struct Cli {
     /// Treat `-` as this file: its extension picks the type, its directory resolves links, its base name is the name
     #[arg(long = "as", value_name = "PATH", help_heading = "Standard input")]
     as_path: Option<PathBuf>,
-    /// Frame-rate policy: auto is unrestricted on desktop and 60 FPS at phone width
-    #[arg(long, value_name = "auto|30|60|120", conflicts_with_all = ["print", "plain", "pretty", "tree", "bench"])]
+    /// Frame-rate limit: none (default, alias no), auto (60 FPS at phone width), 30, 60 or 120
+    #[arg(long, value_name = "none|auto|30|60|120", conflicts_with_all = ["print", "plain", "pretty", "tree", "bench"])]
     fps: Option<tui::FpsPolicy>,
     /// Version-1 sidecar identifying the original containing document of stdin
     #[arg(long, value_name = "PATH", help_heading = "Internal / developer")]
@@ -227,8 +227,8 @@ struct PickCli {
     /// Inline terminal height as rows, a percentage, or auto
     #[arg(long, value_name = "HEIGHT")]
     height: Option<crate::tui::terminal_region::Height>,
-    /// Frame-rate policy: auto is unrestricted on desktop and 60 FPS at phone width
-    #[arg(long, value_name = "auto|30|60|120")]
+    /// Frame-rate limit: none (default, alias no), auto (60 FPS at phone width), 30, 60 or 120
+    #[arg(long, value_name = "none|auto|30|60|120")]
     fps: Option<tui::FpsPolicy>,
 }
 
@@ -1836,7 +1836,7 @@ mod tests {
 
     #[test]
     fn fps_policy_is_explicit_for_every_interactive_cli_route() {
-        for policy in ["auto", "30", "60", "120"] {
+        for policy in ["none", "no", "auto", "30", "60", "120"] {
             let expected = policy.parse::<crate::tui::FpsPolicy>().unwrap();
             for mut arguments in [
                 vec!["ov"],

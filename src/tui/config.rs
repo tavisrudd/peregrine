@@ -245,14 +245,17 @@ fn parse_display(display: &toml::Table, config: &mut Config) {
             .as_integer()
             .and_then(super::frame_rate::FpsPolicy::from_fps)
             .or_else(|| {
-                (value.as_str() == Some("auto")).then_some(super::frame_rate::FpsPolicy::Auto)
+                value
+                    .as_str()
+                    .filter(|text| matches!(*text, "none" | "no" | "auto"))
+                    .and_then(|text| text.parse().ok())
             })
         {
             config.frame_rate = Some(rate);
         } else {
             config
                 .problems
-                .push("display.frame-rate: expected auto, 30, 60 or 120".to_owned());
+                .push("display.frame-rate: expected none, auto, 30, 60 or 120".to_owned());
         }
     }
 }
@@ -384,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn display_frame_rate_accepts_auto_or_supported_integers() {
+    fn display_frame_rate_accepts_none_auto_or_supported_integers() {
         use super::super::frame_rate::FpsPolicy;
         let config = parse("", None);
         assert_eq!(config.frame_rate, None);
@@ -393,6 +396,12 @@ mod tests {
             parse("[display]\nframe-rate='auto'", None).frame_rate,
             Some(FpsPolicy::Auto)
         );
+        for spelling in ["none", "no"] {
+            assert_eq!(
+                parse(&format!("[display]\nframe-rate='{spelling}'"), None).frame_rate,
+                Some(FpsPolicy::Unrestricted)
+            );
+        }
         for rate in [30, 60, 120] {
             let config = parse(&format!("[display]\nframe-rate={rate}"), None);
             assert_eq!(config.frame_rate, FpsPolicy::from_fps(rate));

@@ -816,7 +816,8 @@ Zoom is per window, including when two windows display the same buffer.
   buffers become explicit, it becomes the first transient window with its
   own generated buffer; the keymap, commands, countdown and drawing carry
   over. Status: done in card C47.
-- <<decision-fast-scroll-rate>> Frame publication defaults to automatic policy:
+- <<decision-fast-scroll-rate>> Automatic frame publication policy (no longer
+  the default; see =decision-unrestricted-default=):
   unrestricted at desktop widths, 60 FPS at phone width (60 columns or fewer),
   following terminal resize. User direction, 2026-10-15: =--fps auto|30|60|120=
   replaces the unpaced diagnostic flag. It overrides =[display] frame-rate=,
@@ -828,6 +829,13 @@ Zoom is per window, including when two windows display the same buffer.
   policy after eligible owner results are collected. These settings supersede
   the earlier 30 FPS phone/60 FPS desktop startup defaults and unpaced CLI
   diagnostic. Completed preview state has no separate rate limiter.
+- <<decision-unrestricted-default>> Frame publication is unrestricted by default
+  at every width. User direction, 2026-10-19: =--fps none= (alias =no=) and
+  =[display] frame-rate = "none"= select it, and it is the default when neither
+  is given; =auto= keeps the 60 FPS phone-width pacing as an opt-in.
+  =core/cycle-frame-rate= goes 30, 60, 120, then unrestricted. Reason: the
+  phone-width pacing made a cold deep open wait one frame slot after the
+  startup placeholder (C652).
 - <<decision-survey-writes>> ov stays a viewer, with one exception: survey
   mode writes answers back to the file being surveyed (user request
   2026-10-05, card C360). The user answers yes, no or other on Org list

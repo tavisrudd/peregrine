@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C652
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: --fps no|none, default no limiting
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 07:42]
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+- Card state STARTED → DONE [2026-10-19 Mon 07:49]
+  Note: Unrestricted default; phone deep open 22 to 11 ms
   Agent: opus-5.5-medium
   Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
@@ -43,11 +47,40 @@ width, and so does launching with no =--fps= and no =[display] frame-rate=.
 =scripts/deep_open_timing.py= on all cases; the phone-width deep open should
 match the desktop one.
 
-* TODO Unrestricted policy and default
+* DONE Unrestricted policy and default
 :PROPERTIES:
 :ID: org:01a1549c-ccf9-74e7-9b76-74e9074be810
 :ADDED: [2026-10-19 Mon 07:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 07:49] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:END:
 
 Add the =none= policy to the CLI, configuration and the cycle command, make it
 the default, and update the frame-rate docs.
+
+Delivered: =--fps none= (alias =no=) and =[display] frame-rate = "none"= select
+unrestricted publication at every width, and it is the default.
+=auto= keeps 60 FPS at phone width as an opt-in. =core/cycle-frame-rate= now
+goes 30, 60, 120, then unrestricted. The user decision is recorded as
+=decision-unrestricted-default= in the
+[[file-rev:f7d8f6cb:docs/window-and-position-plan-2026-09-28.org][window plan]], next to the automatic-policy decision.
+
+Re-measure with =scripts/deep_open_timing.py=, medians of 9 interleaved cold
+launches, control at =13c5ba0c=:
+
+| Case                                      | Control | Unrestricted default |
+|-------------------------------------------+---------+----------------------|
+| Line 15,103 of 15k, 120 columns           | 12 ms   | 11 ms                |
+| Line 60,892 of 61k, 120 columns           | 12 ms   | 12 ms                |
+| Line 15,103 of 15k, 50 columns            | 22 ms   | 11 ms                |
+| Line 7,354 of 15k (mid-file)              | 8 ms    | 8 ms                 |
+| TTY peek of =function_lines= in =mode.rs= | 22 ms   | 23 ms                |
+
+The phone-width deep open now matches desktop width; the other cases are
+unchanged, as expected, since desktop width was already unpaced.
+
+Checked in a terminal at 54 and 100 columns: =--fps no= starts, the cycle
+command echoes each rate in turn, and an invalid value names the accepted ones.

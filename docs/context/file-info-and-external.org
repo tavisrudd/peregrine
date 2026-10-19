@@ -393,9 +393,10 @@ target changes after validation are not locked against unrelated clients.
 Neither the packaged launcher nor its default popup path needs Python. Bash
 completion and directory jumps retain their separate Python result consumer.
 
-The interactive =--fps auto|30|60|120= option passes typed startup policy through
-document, source, directory, frontend and standalone picker adapters. Explicit
-CLI policy overrides configuration without changing it or reading event-path
-environment state. Automatic policy is unrestricted on desktop and 60 FPS at
-phone width; explicit rates survive resize. The cycle command selects 30 FPS
-from automatic policy.
+The interactive =--fps none|auto|30|60|120= option passes typed startup policy
+through document, source, directory, frontend and standalone picker adapters.
+Explicit CLI policy overrides configuration without changing it or reading
+event-path environment state. The default =none= is unrestricted at every
+width; automatic policy is unrestricted on desktop and 60 FPS at phone width;
+explicit rates survive resize. The cycle command selects 30 FPS from the
+unrestricted or automatic policy.
