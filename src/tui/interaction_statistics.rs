@@ -2161,6 +2161,13 @@ mod tests {
             (7999, faces::STATS_TABLE_FAST_15),
             (8000, faces::STATS_TABLE_OVER_BUDGET),
             (8001, faces::STATS_TABLE_OVER_BUDGET),
+            (11_999, faces::STATS_TABLE_SLOW_03),
+            (12_000, faces::STATS_TABLE_SLOW_04),
+            (16_999, faces::STATS_TABLE_SLOW_08),
+            (17_000, faces::STATS_TABLE_SLOW_09),
+            (24_999, faces::STATS_TABLE_SLOW_12),
+            (25_000, faces::STATS_TABLE_SLOW_13),
+            (32_999, faces::STATS_TABLE_SLOW_14),
             (33_000, faces::STATS_TABLE_OVER_FRAME),
             (1_000_000, faces::STATS_TABLE_OVER_FRAME),
         ] {

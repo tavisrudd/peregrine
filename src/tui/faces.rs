@@ -398,37 +398,37 @@ faces! {
     STATS_TABLE_FAST_15 "stats-table-fast-15" = fg(74, 134, 75);
     /// Microsecond units in the compact statistics table.
     STATS_TABLE_MICROSECONDS "stats-table-microseconds" = fg(170, 170, 170);
-    /// Orange-to-red latency ramp, level 1 of 16.
-    STATS_TABLE_OVER_BUDGET "stats-table-over-budget" = fg(224, 145, 60);
-    /// Orange-to-red latency ramp, level 2 of 16.
-    STATS_TABLE_WARM_01 "stats-table-warm-01" = fg(220, 138, 59);
-    /// Orange-to-red latency ramp, level 3 of 16.
-    STATS_TABLE_WARM_02 "stats-table-warm-02" = fg(216, 132, 58);
-    /// Orange-to-red latency ramp, level 4 of 16.
-    STATS_TABLE_WARM_03 "stats-table-warm-03" = fg(212, 125, 57);
-    /// Orange-to-red latency ramp, level 5 of 16.
-    STATS_TABLE_WARM_04 "stats-table-warm-04" = fg(208, 118, 56);
-    /// Orange-to-red latency ramp, level 6 of 16.
-    STATS_TABLE_WARM_05 "stats-table-warm-05" = fg(204, 111, 55);
-    /// Orange-to-red latency ramp, level 7 of 16.
-    STATS_TABLE_WARM_06 "stats-table-warm-06" = fg(200, 105, 54);
-    /// Orange-to-red latency ramp, level 8 of 16.
-    STATS_TABLE_WARM_07 "stats-table-warm-07" = fg(196, 98, 53);
-    /// Orange-to-red latency ramp, level 9 of 16.
-    STATS_TABLE_WARM_08 "stats-table-warm-08" = fg(191, 91, 51);
-    /// Orange-to-red latency ramp, level 10 of 16.
-    STATS_TABLE_WARM_09 "stats-table-warm-09" = fg(187, 84, 50);
-    /// Orange-to-red latency ramp, level 11 of 16.
-    STATS_TABLE_WARM_10 "stats-table-warm-10" = fg(183, 78, 49);
-    /// Orange-to-red latency ramp, level 12 of 16.
-    STATS_TABLE_WARM_11 "stats-table-warm-11" = fg(179, 71, 48);
-    /// Orange-to-red latency ramp, level 13 of 16.
-    STATS_TABLE_WARM_12 "stats-table-warm-12" = fg(175, 64, 47);
-    /// Orange-to-red latency ramp, level 14 of 16.
-    STATS_TABLE_WARM_13 "stats-table-warm-13" = fg(171, 57, 46);
-    /// Orange-to-red latency ramp, level 15 of 16.
-    STATS_TABLE_WARM_14 "stats-table-warm-14" = fg(167, 51, 45);
-    /// Orange-to-red latency ramp, level 16 of 16.
+    /// Slow latency ramp, level 1 of 16 (from 8 ms).
+    STATS_TABLE_OVER_BUDGET "stats-table-over-budget" = fg(36, 98, 56);
+    /// Slow latency ramp, level 2 of 16 (from 9 ms).
+    STATS_TABLE_SLOW_01 "stats-table-slow-01" = fg(40, 107, 97);
+    /// Slow latency ramp, level 3 of 16 (from 10 ms).
+    STATS_TABLE_SLOW_02 "stats-table-slow-02" = fg(46, 116, 136);
+    /// Slow latency ramp, level 4 of 16 (from 11 ms).
+    STATS_TABLE_SLOW_03 "stats-table-slow-03" = fg(55, 122, 175);
+    /// Slow latency ramp, level 5 of 16 (from 12 ms).
+    STATS_TABLE_SLOW_04 "stats-table-slow-04" = fg(66, 128, 214);
+    /// Slow latency ramp, level 6 of 16 (from 13 ms).
+    STATS_TABLE_SLOW_05 "stats-table-slow-05" = fg(62, 152, 189);
+    /// Slow latency ramp, level 7 of 16 (from 14 ms).
+    STATS_TABLE_SLOW_06 "stats-table-slow-06" = fg(62, 172, 160);
+    /// Slow latency ramp, level 8 of 16 (from 15 ms).
+    STATS_TABLE_SLOW_07 "stats-table-slow-07" = fg(124, 189, 117);
+    /// Slow latency ramp, level 9 of 16 (from 16 ms).
+    STATS_TABLE_SLOW_08 "stats-table-slow-08" = fg(179, 199, 82);
+    /// Slow latency ramp, level 10 of 16 (from 17 ms).
+    STATS_TABLE_SLOW_09 "stats-table-slow-09" = fg(232, 203, 72);
+    /// Slow latency ramp, level 11 of 16 (from 19 ms).
+    STATS_TABLE_SLOW_10 "stats-table-slow-10" = fg(231, 189, 69);
+    /// Slow latency ramp, level 12 of 16 (from 21 ms).
+    STATS_TABLE_SLOW_11 "stats-table-slow-11" = fg(229, 174, 66);
+    /// Slow latency ramp, level 13 of 16 (from 23 ms).
+    STATS_TABLE_SLOW_12 "stats-table-slow-12" = fg(227, 160, 63);
+    /// Slow latency ramp, level 14 of 16 (from 25 ms).
+    STATS_TABLE_SLOW_13 "stats-table-slow-13" = fg(224, 145, 60);
+    /// Slow latency ramp, level 15 of 16 (from 29 ms).
+    STATS_TABLE_SLOW_14 "stats-table-slow-14" = fg(194, 97, 53);
+    /// Slow latency ramp, level 16 of 16 (from 33 ms).
     STATS_TABLE_OVER_FRAME "stats-table-over-frame" = fg(163, 44, 44);
     /// Compact distribution numerical summaries.
     STATS_SUMMARY "stats-summary" = fg(128, 128, 128);
@@ -638,20 +638,20 @@ pub(crate) const STATS_TABLE_LATENCY: [(u64, FaceId); 32] = [
     (4666, STATS_TABLE_FAST_14),
     (6500, STATS_TABLE_FAST_15),
     (8000, STATS_TABLE_OVER_BUDGET),
-    (9667, STATS_TABLE_WARM_01),
-    (11333, STATS_TABLE_WARM_02),
-    (13000, STATS_TABLE_WARM_03),
-    (14667, STATS_TABLE_WARM_04),
-    (16333, STATS_TABLE_WARM_05),
-    (18000, STATS_TABLE_WARM_06),
-    (19667, STATS_TABLE_WARM_07),
-    (21333, STATS_TABLE_WARM_08),
-    (23000, STATS_TABLE_WARM_09),
-    (24667, STATS_TABLE_WARM_10),
-    (26333, STATS_TABLE_WARM_11),
-    (28000, STATS_TABLE_WARM_12),
-    (29667, STATS_TABLE_WARM_13),
-    (31333, STATS_TABLE_WARM_14),
+    (9000, STATS_TABLE_SLOW_01),
+    (10000, STATS_TABLE_SLOW_02),
+    (11000, STATS_TABLE_SLOW_03),
+    (12000, STATS_TABLE_SLOW_04),
+    (13000, STATS_TABLE_SLOW_05),
+    (14000, STATS_TABLE_SLOW_06),
+    (15000, STATS_TABLE_SLOW_07),
+    (16000, STATS_TABLE_SLOW_08),
+    (17000, STATS_TABLE_SLOW_09),
+    (19000, STATS_TABLE_SLOW_10),
+    (21000, STATS_TABLE_SLOW_11),
+    (23000, STATS_TABLE_SLOW_12),
+    (25000, STATS_TABLE_SLOW_13),
+    (29000, STATS_TABLE_SLOW_14),
     (33000, STATS_TABLE_OVER_FRAME),
 ];
 
