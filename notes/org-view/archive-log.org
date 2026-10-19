@@ -495,6 +495,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 07:34] [[file:../C618/index.org][C618]] — Re-measured at f7d8f6cb: 12 ms (15k) and 16 ms (61k)
 - [2026-10-19 Mon 07:49] [[file:../C652/index.org][C652]] — Unrestricted default; phone deep open 22 to 11 ms
 - [2026-10-19 Mon 08:14] [[file:../C654/index.org][C654]] — 4ff66f7b; set-frame-rate menu on shared choice list
+- [2026-10-19 Mon 08:35] [[file:../C655/index.org][C655]] — 07c6f78c; non-TTY peek 22 to 3 ms
 * meta
 :PROPERTIES:
 :LANE:     org-view

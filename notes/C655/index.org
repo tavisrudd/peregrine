@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C655
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: peek feels 2x slow; profile shows a whole-file tree-sitter parse for one symbol
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 07:57]
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+- Card state STARTED → DONE [2026-10-19 Mon 08:35]
+  Note: 07c6f78c; non-TTY peek 22 to 3 ms
   Agent: opus-5.5-medium
   Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
@@ -75,10 +79,15 @@ capability traits, the peek/jump/zoom resolution in =src/cli.rs=,
 where it waits for the outline before narrowing, =src/headless.rs=, affected
 tests, and the source-view context doc.
 
-* TODO Bounded target resolution
+* DONE Bounded target resolution
 :PROPERTIES:
 :ID: org:01a154aa-d3d7-7513-818f-ea642b4c5ccd
 :ADDED: [2026-10-19 Mon 07:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 08:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
 
 Implement the bounded resolution with the whole-parse fallback, add the
@@ -119,4 +128,6 @@ under 1 ms; the remaining startup is projection and the first syntax chunk.
 Open: Python, JavaScript, TypeScript and Go have no nesting scan and still
 resolve over the whole outline. A source with a syntax error outside the
 parsed items but balanced braces could outline differently under a whole
-parse's error recovery.
+parse's error recovery. If that happens to a startup zoom, the background
+outline holds no symbol matching the pending one, and the window widens to the
+whole file instead of keeping the narrowed lines.
