@@ -66,3 +66,8 @@ state, close/removal updates once, and split/resize/cancel leave peers intact.
 Run repository code/docs checks, private desktop/phone checks, warm-allocation
 and retained picker comparison gates. C551 consumes this snapshot and does
 not repeat global ordering or registry work.
+
+User report 2026-10-19 14:57, two side-by-side windows: =x b= in the right
+window lists 4 buffers (its plan, the ADR, the ov-render README,
+performance.org) but not the left window's =architecture-review=; in the left
+window it lists only =architecture-review= and =performance.org=.
