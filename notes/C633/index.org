@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C633
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-18 after C631: the Rust highlight query takes about 17 ms to compile cold; compile simple rules into a build-time node-kind table and keep only contextual and predicate rules in a small runtime query; measure first
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a1519a-44e0-75d2-8395-ec94908fe6a3
+:ADDED: [2026-10-18 Sun 17:40]
+:END:
+#+title: C633 — Build-time colouring table for tree-sitter highlight rules
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1519a-44e0-75d2-8395-ec933554f8f2
+:ADDED: [2026-10-18 Sun 17:40]
+:END:
+
+The tree-sitter colouring spike measured the cold cost of compiling the Rust
+highlight query at about 17 ms in a fresh process
+([[file:../C631/index.org][C631]],
+[[file-rev:3668269b:notes/C631/report--tree-sitter-colouring.org][report]]).
+That compile sits on the first-frame path of a cold deep jump coloured by a
+partial parse. A compiled =Query= cannot be serialized, so it cannot be built
+at compile time as is.
+
+Proposal: most highlight rules are single-node rules (a node kind, or an
+anonymous keyword token, mapped to a capture). Compile those into a static
+table indexed by the grammar's node kind ID, generated at build time, so
+colouring them is a tree walk with a table lookup and no runtime compile. Only
+contextual rules (fields, parents, nesting) and predicate rules (=#match?=,
+=#eq?=) stay in a small runtime query, compiled on a worker at launch or on
+first use, off the first-frame path.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1519a-44e0-75d2-8395-ec9256921a90
+:ADDED: [2026-10-18 Sun 17:40]
+:END:
+
+Measure first; build the table only if the measurement says it removes most of
+the cold cost.
+
+Gate: cold time from a fresh process to the first coloured viewport of a deep
+Rust jump, without a runtime compile on that path, with rows identical to the
+full query's rows on the spike's sampled viewports. Allowed paths: the spike
+module under =src/tui/source_view/highlight/=, a build script or generated
+table module, =Cargo.toml=, and =notes/C633/=.
+
+* TODO Measure where the query compile time goes
+:PROPERTIES:
+:ID: org:01a1519a-44e0-75d2-8395-ec915002caf9
+:ADDED: [2026-10-18 Sun 17:40]
+:END:
+
+Using the spike's measurement tests, time the cold compile of the Rust query
+(with the spike's refinement rules) split several ways: all rules; only
+single-node rules; only contextual and predicate rules; with and without the
+=#match?= predicates. Count how many rules fall in each class. Record the
+numbers here and say whether the table is worth building.
+
+* TODO Generate the node-kind table and a residual query
+:PROPERTIES:
+:ID: org:01a1519a-711c-7098-99f9-adb83f7187f8
+:ADDED: [2026-10-18 Sun 17:40]
+:END:
+
+Generate the table at build time from the grammar's highlight query, keep the
+residual query small and compile it off the first-frame path, and show the
+rows match the full query.
