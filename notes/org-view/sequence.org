@@ -36,13 +36,12 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-1. [[file:../C615/index.org][C615]] — Scrolled Org preview accept after resize.
-2. [[file:../C616/index.org][C616]] — Parked-window burst commands drop characters.
-3. [[file:../C620/index.org][C620]] — Height-only resize leaves point off-screen.
-4. [[file:../C628/index.org][C628]] — Interaction timeline leaves gaps for undrawn events.
-5. [[file:../C643/index.org][C643]] — Directory readiness ignores a discovery rerun before the first flush.
-6. [[file:../C650/index.org][C650]] — Malformed gitignore glob marks directories below it unreadable.
-7. [[file:../C653/index.org][C653]] — Queued edge arrows test flakes under full-suite load.
+1. [[file:../C616/index.org][C616]] — Parked-window burst commands drop characters.
+2. [[file:../C620/index.org][C620]] — Height-only resize leaves point off-screen.
+3. [[file:../C628/index.org][C628]] — Interaction timeline leaves gaps for undrawn events.
+4. [[file:../C643/index.org][C643]] — Directory readiness ignores a discovery rerun before the first flush.
+5. [[file:../C650/index.org][C650]] — Malformed gitignore glob marks directories below it unreadable.
+6. [[file:../C653/index.org][C653]] — Queued edge arrows test flakes under full-suite load.
 
 ** 2. Small fixes
 :PROPERTIES:
