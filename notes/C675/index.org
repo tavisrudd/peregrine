@@ -60,6 +60,16 @@ retained statistics include =core/split-window-below=. Not reproduced with
 the same buffer in both windows by gentle or burst wheel scrolling over the
 unselected bottom window (C616 parked-window burst input).
 
+In the second occurrence =*interaction-stats*= was the bottom window, and
+after the scroll it "jumped up": the statistics moved into the top window
+and the bottom window went blank. Both occurrences had =*interaction-stats*=
+in the split. It is the one buffer with a lower inspection pane opened
+automatically when point reaches a chart cell at desktop width, sized from
+the contents area, and with "reuse the window that already shows it"
+display logic; either could place it in, or size it from, the wrong window.
+Not reproduced with wheel scrolling over the statistics as the selected or
+the unselected bottom window.
+
 A likely class: a window left "parked" (the frame layout keeps a parked
 window's rows but does not present it) or keyboard selection and drawn
 selection disagreeing after the directory-mode open, since =t= acted on the
