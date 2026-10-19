@@ -918,18 +918,24 @@ impl<'a> TreeHighlighter<'a> {
                 );
             }
             Whole::Pending => {
-                if !self
-                    .colourer
-                    .rows(self.source, &self.line_starts, first..last, &mut each)
-                {
+                if !self.colourer.rows(
+                    self.source,
+                    &self.line_starts,
+                    first..last,
+                    false,
+                    &mut each,
+                ) {
                     return Err("no window of these rows parses".to_owned());
                 }
             }
             Whole::Windows => {
-                if !self
-                    .colourer
-                    .rows(self.source, &self.line_starts, first..last, &mut each)
-                {
+                if !self.colourer.rows(
+                    self.source,
+                    &self.line_starts,
+                    first..last,
+                    false,
+                    &mut each,
+                ) {
                     self.colourer.plain_rows(
                         self.source,
                         &self.line_starts,
@@ -945,9 +951,83 @@ impl<'a> TreeHighlighter<'a> {
         })
     }
 
+    /// Whether [`Self::visible_rows`] makes only the rows at `offsets` of
+    /// `chunk`: rows of the first chunk, whose window starts at the top of
+    /// the source. A window below the top must read to the end of the chunk
+    /// (and the item it ends in) to see the errors that show it opened
+    /// inside a construct, so deeper rows come a chunk at a time.
+    pub(super) fn viewport_window(&self, chunk: usize) -> bool {
+        chunk == 0 && !self.exact()
+    }
+
+    /// The rows at `offsets` (ascending) of chunk `chunk`, approximate from
+    /// a window parse from the top of the source through the last of them
+    /// (and the rest of the item it ends in); every other row is empty. A
+    /// picker preview's first viewport needs no more, and the rest of the
+    /// chunk follows from [`Self::rows`]. An error when no window parses,
+    /// as there. Only for a chunk [`Self::viewport_window`] allows.
+    pub(super) fn visible_rows(
+        &mut self,
+        chunk: usize,
+        offsets: &[usize],
+        typed: bool,
+    ) -> Result<HighlightedChunk, String> {
+        let first = chunk * self.chunk;
+        let count = self.chunk.min(self.line_starts.len().saturating_sub(first));
+        let mut rows = vec![String::new(); count];
+        let mut builder = typed.then(|| TypedChunkBuilder::new(count));
+        let (Some(&start), Some(&last)) = (offsets.first(), offsets.last()) else {
+            return Ok(HighlightedChunk {
+                rows,
+                typed: builder.map(TypedChunkBuilder::finish),
+            });
+        };
+        let end = (last + 1).min(count);
+        if let Some(builder) = &mut builder {
+            for _ in 0..start {
+                builder.skip_row();
+            }
+        }
+        let mut wanted = offsets.iter().copied().peekable();
+        let mut offset = start;
+        let mut each = |line: &str, regions: &[(Style, &str)], too_long: bool| {
+            if wanted.peek() == Some(&offset) {
+                wanted.next();
+                rows[offset] = bat_row(regions);
+                if let Some(builder) = &mut builder {
+                    builder.push_line(line, regions, too_long);
+                }
+            } else if let Some(builder) = &mut builder {
+                builder.skip_row();
+            }
+            offset += 1;
+        };
+        if start < end
+            && !self.colourer.rows(
+                self.source,
+                &self.line_starts,
+                first + start..first + end,
+                true,
+                &mut each,
+            )
+        {
+            return Err("no window of these rows parses".to_owned());
+        }
+        Ok(HighlightedChunk {
+            rows,
+            typed: builder.map(TypedChunkBuilder::finish),
+        })
+    }
+
     #[cfg(test)]
     pub(super) fn window_parses(&self) -> usize {
         self.colourer.parses
+    }
+
+    /// The line after the last window parse's lines.
+    #[cfg(test)]
+    pub(super) fn window_end(&self) -> usize {
+        self.colourer.window_end()
     }
 }
 
@@ -1939,6 +2019,53 @@ mod tests {
             .unwrap()
             .unwrap()
             .rows
+    }
+
+    #[test]
+    fn viewport_rows_parse_only_through_the_viewport_and_match_the_chunk() {
+        // Every top-level repository source: a first viewport's rows, from a
+        // window read only through them, are the rows the whole chunk's
+        // window makes, and the window stops well short of the chunk.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let offsets: Vec<usize> = (0..28).collect();
+        let mut checked = 0;
+        let mut shorter = 0;
+        for entry in std::fs::read_dir(&root).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|extension| extension != "rs") {
+                continue;
+            }
+            let source = std::fs::read(&path).unwrap();
+            let mut viewport = tree_highlighter(&source, &path, true);
+            let rows = viewport.visible_rows(0, &offsets, true).unwrap();
+            let mut chunk = tree_highlighter(&source, &path, true);
+            let whole = chunk.rows(0, true).unwrap();
+            let count = whole.rows.len();
+            assert_eq!(rows.rows.len(), count);
+            for offset in 0..count {
+                if offset < offsets.len() {
+                    assert_eq!(
+                        rows.rows[offset],
+                        whole.rows[offset],
+                        "{} line {}",
+                        path.display(),
+                        offset + 1
+                    );
+                } else {
+                    assert!(rows.rows[offset].is_empty(), "a row nobody asked for");
+                }
+            }
+            if viewport.window_end() < chunk.window_end() {
+                shorter += 1;
+            }
+            checked += 1;
+        }
+        assert!(checked > 10, "too few sources: {checked}");
+        assert!(
+            shorter * 2 > checked,
+            "viewport windows read as far as chunk windows in {} of {checked} sources",
+            checked - shorter
+        );
     }
 
     #[test]

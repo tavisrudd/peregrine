@@ -985,10 +985,45 @@ enum Next {
     Done,
 }
 
+/// The rows already sent approximate in this epoch and theme, by chunk:
+/// every row (None) or the listed offsets, ascending.
+#[derive(Default)]
+struct Approximated(HashMap<usize, Option<Vec<usize>>>);
+
+impl Approximated {
+    /// Whether `visible` rows of `chunk` (every row when None) were sent.
+    fn covers(&self, chunk: usize, visible: Option<&[usize]>) -> bool {
+        match (self.0.get(&chunk), visible) {
+            (None, _) => false,
+            (Some(None), _) => true,
+            (Some(Some(_)), None) => false,
+            (Some(Some(sent)), Some(wanted)) => wanted
+                .iter()
+                .all(|offset| sent.binary_search(offset).is_ok()),
+        }
+    }
+
+    fn record(&mut self, chunk: usize, visible: Option<&[usize]>) {
+        match (self.0.entry(chunk).or_insert(Some(Vec::new())), visible) {
+            (sent @ Some(_), None) => *sent = None,
+            (Some(sent), Some(rows)) => {
+                sent.extend_from_slice(rows);
+                sent.sort_unstable();
+                sent.dedup();
+            }
+            (None, _) => {}
+        }
+    }
+
+    fn clear(&mut self) {
+        self.0.clear();
+    }
+}
+
 /// Where the worker is in its queue and full pass, for choosing the next unit.
 struct Progress<'q> {
     queue: &'q mut Vec<HighlightWork>,
-    approximated: &'q mut HashSet<usize>,
+    approximated: &'q mut Approximated,
     full_next: usize,
     pass_enabled: bool,
     chunk_count: usize,
@@ -1017,7 +1052,9 @@ impl Colourer<'_> {
     /// its exact rows, else one chunk of progress toward the nearest queued
     /// chunk, else one chunk of the full pass. Tree-sitter: the most urgent
     /// queued chunk and then the full pass once its exact rows can be made;
-    /// until then approximate rows for each queued chunk, then nothing.
+    /// until then approximate rows for the rows each queued chunk asks for
+    /// (all of them for a whole-chunk request), then for the rest of each
+    /// queued chunk, then nothing.
     fn next(&self, progress: Progress<'_>) -> Next {
         let Progress {
             queue,
@@ -1046,7 +1083,7 @@ impl Colourer<'_> {
                 let reachable = active.reachable();
                 let far = queue.iter().rposition(|work| {
                     (work.chunk + 1).saturating_sub(reachable) * CHUNK >= APPROXIMATE_DISTANCE
-                        && !approximated.contains(&work.chunk)
+                        && !approximated.covers(work.chunk, None)
                 });
                 if let Some(position) = queue.iter().rposition(|work| work.chunk < reachable) {
                     Next::Work {
@@ -1056,7 +1093,7 @@ impl Colourer<'_> {
                         approximate: false,
                     }
                 } else if let Some(position) = far {
-                    approximated.insert(queue[position].chunk);
+                    approximated.record(queue[position].chunk, None);
                     Next::Work {
                         work: queue[position].clone(),
                         emit: true,
@@ -1101,21 +1138,49 @@ impl Colourer<'_> {
                 },
                 None => full(),
             },
-            Self::Tree(_) => match queue
-                .iter()
-                .rposition(|work| !approximated.contains(&work.chunk))
-            {
-                Some(position) => {
-                    approximated.insert(queue[position].chunk);
+            Self::Tree(active) => {
+                let unsent = |visible: bool| {
+                    queue.iter().rposition(|work| {
+                        !approximated.covers(
+                            work.chunk,
+                            work.visible
+                                .as_deref()
+                                .filter(|_| visible && active.viewport_window(work.chunk)),
+                        )
+                    })
+                };
+                if let Some(position) = unsent(true) {
+                    // The rows asked for, parsed only through the last, or
+                    // the whole chunk below the first.
+                    let mut work = queue[position].clone();
+                    if !active.viewport_window(work.chunk) {
+                        work.visible = None;
+                    }
+                    approximated.record(work.chunk, work.visible.as_deref());
                     Next::Work {
-                        work: queue[position].clone(),
+                        work,
                         emit: true,
                         from_queue: true,
                         approximate: true,
                     }
+                } else if let Some(position) = unsent(false) {
+                    // Then the rest of each chunk, so moving within it
+                    // parses nothing more; nobody waits for these rows.
+                    let chunk = queue[position].chunk;
+                    approximated.record(chunk, None);
+                    Next::Work {
+                        work: HighlightWork {
+                            chunk,
+                            visible: None,
+                        },
+                        emit: true,
+                        from_queue: false,
+                        approximate: true,
+                    }
+                } else {
+                    Next::Idle
                 }
-                None => Next::Idle,
-            },
+            }
         }
     }
 
@@ -1134,7 +1199,12 @@ impl Colourer<'_> {
                     .map(Some),
                 None => active.highlight(work.chunk, emit, typed),
             },
-            Self::Tree(active) => active.rows(work.chunk, typed).map(Some),
+            Self::Tree(active) => match &work.visible {
+                Some(offsets) if approximate => {
+                    active.visible_rows(work.chunk, offsets, typed).map(Some)
+                }
+                _ => active.rows(work.chunk, typed).map(Some),
+            },
         }
     }
 }
@@ -1275,7 +1345,7 @@ fn highlight_worker_notifying(
     // Tree-sitter modes have no embedded regions to prepare.
     let mut regions_prepared = matches!(highlighter, Ok(Colourer::Tree(_)));
     // Chunks already sent approximate rows for this epoch and theme.
-    let mut approximated = HashSet::new();
+    let mut approximated = Approximated::default();
     // Detector polling coalesces into the same request stream. It does not
     // consume a request without leaving it for ordinary epoch/theme admission.
     let mut pending = None;
@@ -1451,7 +1521,7 @@ fn highlight_worker_notifying(
             }
         };
         let stage = if approximate {
-            Some("approximate syntax chunk")
+            from_queue.then_some("approximate syntax chunk")
         } else if from_queue {
             Some("syntax chunk")
         } else if queued {
@@ -1471,6 +1541,9 @@ fn highlight_worker_notifying(
                 crate::event_trace::AttributeValue::U64(work.chunk as u64),
             );
         }
+        // Syntect approximates whole chunks; tree-sitter the rows asked for
+        // where its window can start at the top.
+        let tree = matches!(active, Colourer::Tree(_));
         let outcome = if let Some(error) = &broken {
             Err(error.clone())
         } else {
@@ -1487,12 +1560,13 @@ fn highlight_worker_notifying(
             // Exact rows follow from the queued work; a failed approximation
             // only means the view waits for them.
             if let Ok(Some(highlighted)) = outcome {
-                // The whole chunk, so any later demand within it is covered
-                // until its exact rows arrive.
+                // Every row made, the whole chunk unless only the visible
+                // rows were asked for, so a later demand they cover is
+                // answered until the chunk's exact rows arrive.
                 let message = HighlightResult::Chunk {
                     epoch,
                     chunk,
-                    visible: None,
+                    visible: work.visible.filter(|_| tree),
                     rows: Ok(Arc::new(highlighted.rows)),
                     typed: highlighted.typed.map(Arc::new),
                     syntax,
@@ -5536,7 +5610,9 @@ impl SourceView {
                             continue;
                         }
                         self.approximate.insert(chunk);
-                        self.store_chunk_rows(chunk, None, rows, typed, false);
+                        // Some rows only, when the worker parsed only
+                        // through the rows a viewport asked for.
+                        self.store_chunk_rows(chunk, visible, rows, typed, false);
                         changed = true;
                         continue;
                     }
@@ -9957,11 +10033,10 @@ mod tests {
 
     /// The rows of line `line` (1-based) of `source` a viewport-only worker
     /// for `name` sends, in order, each marked approximate or not.
-    fn far_rows(name: &str, source: &str, line: usize) -> Vec<(bool, String)> {
+    /// A viewport-demand worker setup for `source` named `name`.
+    fn worker_setup(source: &str, name: &str) -> WorkerSetup {
         let total = source.lines().count();
-        let (request_tx, request_rx) = mpsc::channel();
-        let (result_tx, result_rx) = mpsc::channel();
-        let setup = WorkerSetup {
+        WorkerSetup {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             source: Arc::new(crate::resource::ResourceBytes::new(
@@ -9976,7 +10051,13 @@ mod tests {
             typed_eligible: true,
             highlight: crate::mode::mode_for(Path::new(name)).highlight(),
             syntax: SyntaxColours::default(),
-        };
+        }
+    }
+
+    fn far_rows(name: &str, source: &str, line: usize) -> Vec<(bool, String)> {
+        let (request_tx, request_rx) = mpsc::channel();
+        let (result_tx, result_rx) = mpsc::channel();
+        let setup = worker_setup(source, name);
         let chunk = (line - 1) / CHUNK;
         let offset = (line - 1) % CHUNK;
         // A tree-sitter mode's exact rows wait for its whole parse, which
@@ -10008,15 +10089,21 @@ mod tests {
             .unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
         let mut received = Vec::new();
-        for _ in 0..2 {
+        // The requested row's approximate rows, then the exact ones; the
+        // rest of the chunk's approximate rows may come between.
+        while received.last().is_none_or(|(approximate, _)| *approximate) {
             match result_rx.recv_timeout(Duration::from_secs(30)).unwrap() {
                 HighlightResult::Chunk {
                     chunk: got,
                     rows,
                     approximate,
+                    visible,
                     ..
                 } => {
                     assert_eq!(got, chunk);
+                    if !received.is_empty() && approximate && visible.is_none() {
+                        continue;
+                    }
                     received.push((approximate, rows.unwrap()[offset].clone()));
                 }
                 HighlightResult::FullComplete(..) => panic!("viewport demand started a full pass"),
@@ -10025,6 +10112,7 @@ mod tests {
                 request_tx.send(WorkerInput::Colours(Some(runs))).unwrap();
             }
         }
+        assert_eq!(received.len(), 2, "more than one approximation of the row");
         drop(request_tx);
         worker.join().unwrap();
         assert!(
@@ -10074,6 +10162,49 @@ mod tests {
             "the window parse missed the comment"
         );
         assert_eq!(received[1].1, exact[0]);
+    }
+
+    #[test]
+    fn a_tree_sitter_viewport_gets_its_rows_first_then_the_rest_of_its_chunk() {
+        // A preview's demand (visible rows, no whole parse coming): the
+        // worker answers only the rows asked for, then fills the chunk.
+        let source: String = (0..600).map(|i| format!("fn item{i}() {{}}\n")).collect();
+        let (request_tx, request_rx) = mpsc::channel();
+        let (result_tx, result_rx) = mpsc::channel();
+        let setup = worker_setup(&source, "viewport.rs");
+        let wanted: Vec<usize> = (0..20).collect();
+        request_tx
+            .send(WorkerInput::Demand(Request {
+                epoch: 0,
+                chunks: vec![0],
+                visible: Some(vec![wanted.clone()]),
+                full_pass: false,
+                syntax: SyntaxColours::default(),
+                context: None,
+            }))
+            .unwrap();
+        let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
+        let next = || match result_rx.recv_timeout(Duration::from_secs(30)).unwrap() {
+            HighlightResult::Chunk {
+                chunk,
+                visible,
+                rows,
+                approximate,
+                ..
+            } => (chunk, visible, rows.unwrap(), approximate),
+            HighlightResult::FullComplete(..) => panic!("a preview started a full pass"),
+        };
+        let (chunk, visible, rows, approximate) = next();
+        assert_eq!((chunk, approximate), (0, true));
+        assert_eq!(visible.as_deref(), Some(&wanted[..]));
+        assert!(rows[..20].iter().all(|row| row.contains("\x1b[")));
+        assert!(rows[20..].iter().all(String::is_empty));
+        let (chunk, visible, rest, approximate) = next();
+        assert_eq!((chunk, visible, approximate), (0, None, true));
+        assert_eq!(rest[..20], rows[..20], "the chunk's rows differ");
+        assert!(rest.iter().all(|row| row.contains("\x1b[")));
+        drop(request_tx);
+        worker.join().unwrap();
     }
 
     #[test]

@@ -198,6 +198,61 @@ impl SourceService {
             HighlightResult::FullComplete(..) => false,
         }
     }
+    /// `result`'s rows over `previous`'s, when `result` has only some rows
+    /// of the chunk and `previous` has rows: the rows of both, ready where
+    /// either is. None when `result` replaces `previous`.
+    fn merge(previous: &HighlightResult, result: &HighlightResult) -> Option<HighlightResult> {
+        let (
+            HighlightResult::Chunk {
+                rows: Ok(previous),
+                visible: previous_visible,
+                typed: previous_typed,
+                ..
+            },
+            HighlightResult::Chunk {
+                epoch,
+                chunk,
+                rows: Ok(rows),
+                visible: Some(offsets),
+                typed,
+                syntax,
+                approximate,
+            },
+        ) = (previous, result)
+        else {
+            return None;
+        };
+        let mut merged = previous.clone();
+        let merged_rows = Arc::make_mut(&mut merged);
+        merged_rows.resize(rows.len(), String::new());
+        for &offset in offsets {
+            if let (Some(to), Some(from)) = (merged_rows.get_mut(offset), rows.get(offset)) {
+                *to = from.clone();
+            }
+        }
+        let mut ready = previous_visible.clone();
+        if let Some(ready) = &mut ready {
+            ready.extend(offsets);
+            ready.sort_unstable();
+            ready.dedup();
+        }
+        Some(HighlightResult::Chunk {
+            epoch: *epoch,
+            chunk: *chunk,
+            visible: ready,
+            rows: Ok(merged),
+            typed: (previous_typed.is_some() || typed.is_some()).then(|| {
+                Arc::new(SyntaxChunk::merge_rows(
+                    previous_typed.as_deref(),
+                    typed.as_deref(),
+                    offsets,
+                    rows.len(),
+                ))
+            }),
+            syntax: *syntax,
+            approximate: *approximate,
+        })
+    }
     fn ingest(state: &mut ServiceState, result: HighlightResult) {
         let (epoch, theme) = result.identity();
         if epoch != state.epoch || theme != state.theme {
@@ -215,75 +270,30 @@ impl SourceService {
         match &result {
             HighlightResult::Chunk { chunk, .. } if approximate => {
                 if !state.ready.contains_key(chunk) {
-                    state.provisional.insert(*chunk, result.clone());
+                    // Rows of a partial approximation join the chunk's
+                    // earlier approximate rows.
+                    let merged = state
+                        .provisional
+                        .get(chunk)
+                        .and_then(|previous| Self::merge(previous, &result))
+                        .unwrap_or_else(|| result.clone());
+                    state.provisional.insert(*chunk, merged);
                 }
             }
             HighlightResult::Chunk { chunk, .. } => {
                 state.provisional.remove(chunk);
-                let ready = match (state.ready.get(chunk), &result) {
-                    (
-                        Some(HighlightResult::Chunk {
-                            rows: Ok(previous),
-                            visible: previous_visible,
-                            typed: previous_typed,
-                            ..
-                        }),
-                        HighlightResult::Chunk {
-                            rows: Ok(rows),
-                            visible: Some(offsets),
-                            ..
-                        },
-                    ) => {
-                        let mut merged = previous.clone();
-                        let merged_rows = Arc::make_mut(&mut merged);
-                        merged_rows.resize(rows.len(), String::new());
-                        for &offset in offsets {
-                            if let (Some(to), Some(from)) =
-                                (merged_rows.get_mut(offset), rows.get(offset))
-                            {
-                                *to = from.clone();
-                            }
-                        }
-                        let mut ready = previous_visible.clone();
-                        if let Some(ready) = &mut ready {
-                            ready.extend(offsets);
-                            ready.sort_unstable();
-                            ready.dedup();
-                        }
-                        match &result {
-                            HighlightResult::Chunk {
-                                epoch,
-                                chunk,
-                                typed,
-                                syntax,
-                                ..
-                            } => HighlightResult::Chunk {
-                                epoch: *epoch,
-                                chunk: *chunk,
-                                visible: ready,
-                                rows: Ok(merged),
-                                typed: (previous_typed.is_some() || typed.is_some()).then(|| {
-                                    Arc::new(SyntaxChunk::merge_rows(
-                                        previous_typed.as_deref(),
-                                        typed.as_deref(),
-                                        offsets,
-                                        rows.len(),
-                                    ))
-                                }),
-                                syntax: *syntax,
-                                approximate: false,
-                            },
-                            _ => unreachable!(),
-                        }
-                    }
-                    _ => result.clone(),
-                };
+                let ready = state
+                    .ready
+                    .get(chunk)
+                    .and_then(|previous| Self::merge(previous, &result))
+                    .unwrap_or_else(|| result.clone());
                 state.ready.insert(*chunk, ready);
             }
             HighlightResult::FullComplete(..) => state.complete = Some(result.clone()),
         }
         let delivered = match &result {
             HighlightResult::Chunk { chunk, .. } if !approximate => state.ready.get(chunk).unwrap(),
+            HighlightResult::Chunk { chunk, .. } => state.provisional.get(chunk).unwrap_or(&result),
             _ => &result,
         };
         for subscriber in state.subscribers.values() {

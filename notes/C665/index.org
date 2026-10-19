@@ -197,6 +197,30 @@ line instead, with per-row readiness for a partly parsed chunk, as the
 syntect path already has for visible rows; the rest of the chunk follows
 without holding the preview.
 
+Delivered: a visible-row request in the first chunk of a tree-sitter source
+whose whole parse has not landed (a picker preview) gets approximate rows for
+those rows only, from a window that starts at the top of the source and ends
+where the viewport's last item closes. The worker then approximates the rest
+of the chunk untraced, so scrolling within it parses nothing more, and the
+service merges partial approximate rows like partial exact ones. Deeper rows
+keep chunk windows: a narrower window below the top missed a block comment
+opened above it, because the error that makes the window grow lies past the
+viewport.
+
+Measured (retained release builds, =ov src/= on a fixed copy of =src/=, 45
+Down steps, three interleaved rounds per width):
+
+| Per step                          | Control         | Candidate       |
+|-----------------------------------+-----------------+-----------------|
+| p50 latency                       | 2.3–2.6 ms      | 1.4–1.9 ms      |
+| p95 latency                       | 3.4–4.2 ms      | 2.0–2.6 ms      |
+| =approximate syntax chunk= p50    | 1.26–1.45 ms    | 0.19–0.40 ms    |
+
+One control round at 100 columns ran under a load spike (p50 6.6 ms) and is
+left out. Coloured captures of all 45 previews at 100 and 54 columns are
+identical to the control, and a test checks that every top-level repository
+source's first-viewport rows equal its chunk window's rows.
+
 * TODO One long-lived highlight thread
 :PROPERTIES:
 :ID: org:01a155b5-d73f-7188-9efd-954452167905

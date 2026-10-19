@@ -712,6 +712,11 @@ impl TreeColourer {
         self.palette = Palette::new(self.colour.capture_names, theme, faces);
     }
 
+    #[cfg(test)]
+    pub(super) fn window_end(&self) -> usize {
+        self.window.as_ref().map_or(0, |window| window.lines.end)
+    }
+
     /// Drops the last window's tree once exact rows are being made.
     pub(super) fn release_window(&mut self) {
         self.window = None;
@@ -754,12 +759,15 @@ impl TreeColourer {
 
     /// Calls `each` for every line of `lines` (see [`Palette::write_runs`]),
     /// coloured from a window parse, and returns true; or returns false
-    /// without calling it when no window can be parsed.
+    /// without calling it when no window can be parsed. With `from_top` the
+    /// window starts at the first line of the source, so nothing can be
+    /// open above it, and ends where the rows' last item closes.
     pub(super) fn rows(
         &mut self,
         source: &[u8],
         starts: &[usize],
         lines: Range<usize>,
+        from_top: bool,
         each: impl FnMut(&str, &[(Style, &str)], bool),
     ) -> bool {
         if lines.is_empty() {
@@ -791,7 +799,7 @@ impl TreeColourer {
                 parser,
                 source,
                 starts,
-                lines.start,
+                if from_top { 0 } else { lines.start },
                 lines.end,
                 WindowRule::GROW,
             ) else {
