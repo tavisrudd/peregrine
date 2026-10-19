@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C668
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19 (C662 follow-up): once a file is opened (not previewed), prepare the outline tree and its contents layout async so the first show-tree is ready; reuse the post-load parse rather than parsing again
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a155b4-2b70-77fa-9694-38fddc4e5de0
+:ADDED: [2026-10-19 Mon 12:47]
+:END:
+#+title: C668 — Prepare the tree-width render after opening a file
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a155b4-2b70-77fa-9694-38fc6da4ddea
+:ADDED: [2026-10-19 Mon 12:47]
+:END:
+
+The user wants the outline tree ready before it is first summoned: once a file
+is opened (not merely previewed), prepare what showing the tree needs in the
+background, reusing the parse the load already did.
+
+What the first show costs today, measured for [[file:../C662/index.org][C662]]
+at 160 columns: README 26 ms, window plan 9 ms, =src/tui.rs= 1.5 ms. After C662
+every later show adopts a retained render (README 1.6 ms).
+
+What that first show is made of:
+- Org and Markdown: the tree's entries come from the outline the load's Org
+  scan already built, so nothing is parsed again. The whole cost is laying out
+  the contents at the narrower body width:
+  [[file-rev:c2a076d8:src/tui/preparation.rs::pub(super) fn spawn_view_update(app: &App) -> StageSlot {][spawn_view_update]]
+  renders from =app.buffer.prepared_document()=, the prepared document of
+  the load. The C662 profile showed only layout (fused rendering, wrapping,
+  row indexing), no scanning.
+- Source files: one whole-file tree-sitter parse produces both the outline
+  and the colour runs ([[file-rev:c2a076d8:src/tui/source_view/service.rs::pub(super) fn start_outline(][start_outline]]:
+  "One parse: the outline from its tree, then the colour runs"), so the
+  outline must come from that pass, never a second parse. Check whether
+  =start_outline= runs at open or only on the first show.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a155b4-2b70-77fa-9694-38fb193015a6
+:ADDED: [2026-10-19 Mon 12:47]
+:END:
+
+Depends on C662 (the buffer-owned retained render cache). Allowed paths:
+=src/tui/preparation*=, =src/tui/document_view*=, =src/tui/source_view*=
+(outline start only), the open/adoption path that knows a file was opened
+rather than previewed, their tests, and =docs/context/render.org=,
+=docs/context/background-work.org=, =docs/context/source-view.org=.
+
+Gate:
+- After an open settles, the first tree show on the README at 160 columns
+  completes at the warm cost (p50 under 2 ms), with output identical to a
+  fresh render.
+- Previews never start this work; a window that will not fit the tree
+  (phone width) does not prepare it.
+- The background render is one low-priority, cancellable worker job, retired
+  on buffer close or replacement, and never delays the open's own first frame
+  or the post-load syntax pass; no second parse of the file.
+
+* TODO Prepare the tree-width render after open
+:PROPERTIES:
+:ID: org:01a155b4-2b70-77fa-9694-38fabccdf44c
+:ADDED: [2026-10-19 Mon 12:47]
+:END:
+
+After the opened buffer settles, compute the body width the window would have
+with the tree shown and render it into the retained cache on a worker; for
+source views, make sure the outline comes from the post-load whole-file pass.
