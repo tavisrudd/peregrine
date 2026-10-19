@@ -25,7 +25,45 @@
 :ADDED: [2026-10-19 Mon 13:38]
 :END:
 
-Directory search no longer unfolds directories holding matches
+Reported as a regression: searching =org= in =ov notes/= reports 886 matches
+but every =notes/C*/= directory stays folded (=C83/ …=) instead of showing its
+=index.org=.
+
+** What the evidence shows
+:PROPERTIES:
+:ID: org:01a155eb-79ff-7362-9b00-732e9648ff18
+:ADDED: [2026-10-19 Mon 13:47]
+:END:
+Every retained build back to 2026-10-17 lays this query out the same way at
+100x40 (deployed main, a841dd25 before C646, 2c581b34 before C645, 86708ed5,
+6cddf925, 0fb181b4 from mid-day 2026-10-18, and cf0701a7). Before
+[[file-rev:23ba6310:src/directory/summary.rs][C646's inline ellipsis]] each
+folded directory showed a separate "1 unlisted" row; now it shows =C83/ …=.
+Neither shows the matching file, so this is a long-standing layout limit made
+more visible, not a change in what is laid out. A query whose matches fit
+the screen (=C66 org=, 18 matches) opens every directory to its =index.org=.
+
+** Cause
+:PROPERTIES:
+:ID: org:01a155eb-79ff-7362-9b00-732d126b0477
+:ADDED: [2026-10-19 Mon 13:47]
+:END:
+[[file-rev:b2208c4c:src/directory/summary.rs::pub(super) fn layout(][summary::layout]]
+keeps every retained root-level entry ("Preserve root-level context and
+entries, matching broot's default overflow policy"), then gives each level one
+more child in turn while the row budget lasts. For =org= none of the =C*=
+directories matches; each is retained only as the ancestor of a matching
+file. Over 670 such ancestors fill the screen budget at the root level, so no
+matching file gets a row.
+
+** Test gap
+:PROPERTIES:
+:ID: org:01a155eb-79ff-7362-9b00-732ce65e1ae5
+:ADDED: [2026-10-19 Mon 13:47]
+:END:
+The directory summary tests cover overflow of matching root entries and
+first-frame omission, but not a query whose matches all lie one level down
+under more ancestors than the budget holds.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +71,26 @@ Directory search no longer unfolds directories holding matches
 :ADDED: [2026-10-19 Mon 13:38]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: =src/directory/summary.rs=, =src/directory/tests.rs=, the
+directory mode check script if it gains a case, =README.md= (directory search
+behaviour) and =docs/context/navigation-and-pickers.org=.
 
-* TODO Directory search no longer unfolds directories holding matches
+Gate: with more matching descendants than the screen holds, the result shows
+matching entries with their ancestor chains in tree order instead of only
+ancestors; the empty query keeps today's broot-style overview; a regression
+test with hundreds of single-file directories and a query matching only the
+files fails on today's code; terminal check at 100 and 54 columns in
+=notes/=.
+
+* TODO Spend the search row budget on matches first
 :PROPERTIES:
 :ID: org:01a155e3-7b39-7000-9e9a-6565715a54cd
 :ADDED: [2026-10-19 Mon 13:38]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
-
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Proposed rule for non-empty queries: an entry retained only as an ancestor of
+matches does not get the preserved root slot; the budget goes to matched
+entries in tree order, each shown with its ancestor chain, and remaining
+matches stay counted in the omission markers. Confirm the rule with the user
+before changing it, since the root-level preservation was a deliberate
+broot-like choice.
