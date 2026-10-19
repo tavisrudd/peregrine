@@ -483,6 +483,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-18 Sun 14:59] [[file:../C625/index.org][C625]] — 769b3a3e; real-terminal repro not reached, unit test covers the inactive provider
 - [2026-10-18 Sun 17:39] [[file:../C632/index.org][C632]] — 8ad4638b cherry-picked
 - [2026-10-18 Sun 17:39] [[file:../C631/index.org][C631]] — report merged; follow-up cards await the user's answers in the report
+- [2026-10-18 Sun 18:08] [[file:../C633/index.org][C633]] — 96d3d954; table not worth building
 * meta
 :PROPERTIES:
 :LANE:     org-view

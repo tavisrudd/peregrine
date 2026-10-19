@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C633
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-18 after C631: the Rust highlight query takes about 17 ms to compile cold; compile simple rules into a build-time node-kind table and keep only contextual and predicate rules in a small runtime query; measure first
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-18 Sun 17:41]
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+- Card state STARTED → DONE [2026-10-18 Sun 18:08]
+  Note: 96d3d954; table not worth building
   Agent: opus-5.5-medium
   Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :END:
@@ -56,10 +60,15 @@ full query's rows on the spike's sampled viewports. Allowed paths: the spike
 module under =src/tui/source_view/highlight/=, a build script or generated
 table module, =Cargo.toml=, and =notes/C633/=.
 
-* TODO Measure where the query compile time goes
+* DONE Measure where the query compile time goes
 :PROPERTIES:
 :ID: org:01a1519a-44e0-75d2-8395-ec915002caf9
 :ADDED: [2026-10-18 Sun 17:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 18:08] \\
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :END:
 
 Using the spike's measurement tests, time the cold compile of the Rust query
@@ -162,10 +171,16 @@ OV_C633_CASE=rest taskset -c 7 $B c633_compile_cold --ignored --nocapture
 $B c633_classes c633_pattern_costs --ignored --nocapture
 #+end_src
 
-* TODO Generate the node-kind table and a residual query
+* CANCELLED Generate the node-kind table and a residual query
 :PROPERTIES:
 :ID: org:01a1519a-711c-7098-99f9-adb83f7187f8
 :ADDED: [2026-10-18 Sun 17:40]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-18 Sun 18:08] \\
+  measurement: residual query alone costs the full 17.8 ms
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :END:
 
 Generate the table at build time from the grammar's highlight query, keep the
