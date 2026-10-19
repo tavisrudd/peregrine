@@ -1,0 +1,397 @@
+#+title: C631 — Tree-sitter colouring spike
+#+date: 2026-10-18
+
+* Summary and recommendation
+:PROPERTIES:
+:ID: org:01a1518c-a3b1-7262-8a75-f76f91fb97f8
+:ADDED: [2026-10-18 Sun 17:25]
+:END:
+
+Tree-sitter can colour Rust faster and more exactly than syntect once its
+highlight query is compiled, and one whole parse can serve both the outline
+and the colours. The cost to watch is the first query compile, about 17 ms
+for Rust in a fresh process, which is longer than syntect's whole cold first
+chunk.
+
+- *Viewport over an existing tree:* 0.10–0.15 ms for 30 rows and about
+  0.6 ms for a 128-line chunk on every fixture. A syntect chunk costs about
+  4.5 ms.
+- *Deep target, partial parse:* a bounded window parse plus query colours the
+  viewport at line 60,892 of =huge.rs= in 0.6 ms warm. Syntect's
+  approximate rows take 8–10 ms. Cold, in a fresh process, the partial parse
+  takes 18 ms, of which 17 ms is the query compile; syntect's approximate
+  rows take 13–15 ms.
+- *Partial parse correctness:* with the error-driven window rule described
+  under deep targets, the partial rows match the whole parse in all but a
+  handful of the sampled viewports, and they recover from block comments and
+  strings opened above the window, where syntect's approximate rows stay wrong.
+- *One parse:* a whole parse plus the outline walk costs 88 ms on =big.rs=
+  and 340 ms on =huge.rs=, where today's piecewise outline alone costs
+  254 ms and 1.6 s. The tree costs 35 bytes per source byte (85 MB for
+  =huge.rs=), so it should be kept only as long as the colour query needs it.
+- *Colours:* captures map to TextMate scopes and take their styles from the
+  active bat theme through syntect's theme matcher, so every theme keeps
+  working. With a short Rust refinement query the result is close to bat's;
+  the remaining differences are listed under colours.
+
+Recommendation: adopt tree-sitter colouring for the modes that already have a
+grammar, Rust first, in three steps, each its own card:
+1. Deep and approximate rows from a partial tree-sitter parse (the largest
+   and safest gain), with the language's query compiled on a worker at
+   launch.
+2. One whole parse per source on the worker, feeding the outline walk and a
+   compact per-chunk capture-run cache, after which the tree is dropped;
+   this replaces the piecewise outline parse for those modes.
+3. Further languages, each with its query and scope mapping checked against
+   bat in screenshots. Syntect stays for modes without a grammar.
+
+Decisions for the user are under [[decisions][open questions]].
+
+* Method
+:PROPERTIES:
+:ID: org:01a1518c-a3b1-7262-8a75-f76e5521c9de
+:ADDED: [2026-10-18 Sun 17:25]
+:END:
+
+The prototype is the ignored test module
+[[file-rev:760c7987:src/tui/source_view/highlight/ts_colour_spike.rs][ts_colour_spike]]
+under =highlight.rs=. It uses =tree_sitter::QueryCursor= over
+=tree_sitter_rust::HIGHLIGHTS_QUERY= with a short Rust refinement query
+prepended, and writes rows with the syntect path's own =bat_row= writer, so
+ANSI rows from both paths compare byte for byte. Nothing in the viewer uses it.
+
+=tree-sitter-highlight= was not used: its =Highlighter::highlight= parses the
+source itself, so it cannot reuse the outline's tree, colour a byte range of a
+retained tree, or parse only a window. The prototype instead applies
+tree-sitter-highlight's precedence itself: the innermost capture wins, and for
+one node the earliest pattern wins. Injections (Rust macro token trees
+re-parsed as Rust) are not implemented.
+
+Fixtures are the C618 files written by =scripts/deep_open_timing.py=:
+=mode.rs= (2,953 lines, 104 KiB), =big.rs= (15,263 lines, 584 KiB) and
+=huge.rs= (61,052 lines, 2.3 MiB, four copies of =big.rs=). Every run is a
+release build pinned to one core with =taskset=, at load average 1.2–2.6.
+In-process numbers are medians of nine repetitions; cold numbers are medians
+of seven fresh processes per case, interleaved round by round. Run-to-run
+variation between separate runs was up to about 30 % on the smallest file;
+one early run under memory pressure measured a 565 ms whole parse of
+=huge.rs= against 280 ms in every later run.
+
+#+begin_src sh
+# release test binary, then each measurement; OV_C631_LINE is 1-based
+scripts/guarded-cargo test --release -p org-view --bin org-view --no-run
+B=$(ls -t target/release/deps/org_view-* | grep -v '\.d$' | head -1)
+F=~/.cache/org-view/deep-open-timing
+# in-process: parse, queries, outline, syntect, partial windows
+OV_C631_FILE=$F/huge.rs OV_C631_LINE=60892 taskset -c 5 $B c631_measure --ignored --nocapture
+# one cold sample per process; cases are listed on c631_cold
+OV_C631_FILE=$F/huge.rs OV_C631_LINE=60892 OV_C631_COLD=ts-deep-partial taskset -c 5 $B c631_cold --ignored --nocapture
+# partial-parse correctness over sampled viewports, and synthetic error cases
+OV_C631_FILE=src/render.rs $B c631_partial_sweep --ignored --nocapture
+$B c631_error_cases --ignored --nocapture
+# which grammar crates ship a highlight query that compiles
+$B c631_grammar_queries --ignored --nocapture
+#+end_src
+
+* Cost of tree-sitter colouring
+:PROPERTIES:
+:ID: org:01a1518c-a3b1-7262-8a75-f76d4344e689
+:ADDED: [2026-10-18 Sun 17:25]
+:END:
+
+Warm, in one process (milliseconds, medians):
+
+| Step                                    | mode.rs | big.rs | huge.rs |
+|-----------------------------------------+---------+--------+---------|
+| Tree-sitter whole parse                 |    9–14 |     72 |     281 |
+| Query, 30-row viewport over the tree    |    0.15 |   0.15 |    0.15 |
+| Query, 128-line chunk over the tree     |    0.65 |   0.59 |    0.56 |
+| Query, whole file                       |   10–14 |     70 |     260 |
+| Partial parse and query, deep viewport  |    0.30 |   0.61 |    0.61 |
+| Syntect chunk (median over a full pass) | 4.0–5.7 |    4.5 |     4.5 |
+| Syntect full pass                       |  95–133 |    537 |   2,143 |
+| Syntect approximate rows, deep viewport | 4.4–6.2 |   10.3 |     8.2 |
+
+A whole tree-sitter pass (parse plus query) costs about a quarter of
+syntect's full pass, and a chunk over a retained tree about an eighth of a
+syntect chunk. Query time scales with the rows asked for, not with the file:
+=set_byte_range= confines the cursor to the viewport.
+
+Cold, one fresh process per sample. The bat assets load in about 2.3 ms in
+every case and are excluded; "coloured" is from then until the rows exist:
+
+| Case                                   | Coloured | Of which                             |
+|----------------------------------------+----------+--------------------------------------|
+| Syntect first chunk, =mode.rs=         |      7.5 | chunk 4.5, highlighter setup 3.0     |
+| Syntect first chunk, =big.rs=          |      9.0 | chunk 5.8                            |
+| Syntect first chunk, =huge.rs=         |      9.8 | chunk 5.8                            |
+| Tree-sitter first chunk, whole parse   |     29.1 | query 17.0, parse 11.0 (=mode.rs=)   |
+| Tree-sitter first chunk, whole parse   |     93.4 | query 16.9, parse 71.2 (=big.rs=)    |
+| Tree-sitter first chunk, partial parse |     18.4 | query 16.9–17.0, parse 0.8–1.2       |
+| Syntect deep viewport, =big.rs=        |     15.3 | approximate rows                     |
+| Syntect deep viewport, =huge.rs=       |     13.3 | approximate rows                     |
+| Tree-sitter deep, partial parse        |     18.0 | query 17.0, parse 0.6, highlight 0.3 |
+| Tree-sitter deep, whole =big.rs=       |     93.7 | parse 71.9                           |
+| Tree-sitter deep, whole =huge.rs=      |    320.7 | parse 286.1                          |
+
+=Query::new= for Rust takes about 17 ms (15 ms for the crate query alone).
+It runs once per language per process and does not depend on the file, so it
+can be compiled on a worker at launch, the way =Assets::prefetch= loads the
+bat assets today; whether launch leaves 17 ms of lead time before the first
+viewport is an open question. Without the compile, tree-sitter's cold
+viewport is about 1 ms against syntect's 5–15 ms.
+
+* One parse for outline and colours
+:PROPERTIES:
+:ID: org:01a1518c-a3b1-7262-8a75-f76cc741626c
+:ADDED: [2026-10-18 Sun 17:25]
+:END:
+
+Today the outline parses sources above 256 KiB in pieces, because a tree
+costs about 35 bytes per source byte; each piece's tree is dropped. Rust is
+such a mode, so =big.rs= and =huge.rs= never have one whole tree. Measured:
+
+| Fixture   | Tree heap | Drop tree | Outline today | Whole parse + outline walk |
+|-----------+-----------+-----------+---------------+----------------------------|
+| =mode.rs= | 3.3 MB    | 1–2 ms    | 13–17 ms      | 12 + 3 ms                  |
+| =big.rs=  | 21.1 MB   | 10 ms     | 254 ms        | 72 + 18 ms                 |
+| =huge.rs= | 84.5 MB   | 18–81 ms  | 1,616 ms      | 281 + 59 ms                |
+
+The piecewise outline is slower than a whole parse because a piece that
+parses with an error is refused and retried larger; in =big.rs= the test
+module spans most of the file with no column-zero line inside it, so pieces
+keep failing and growing. That is a separate defect worth its own card.
+
+So yes, the outline's tree can serve colouring, and one whole parse is
+cheaper than today's outline alone on large files. The service should not
+retain the tree, though: 85 MB for a 2.3 MiB file is too much to keep for a
+view. It should run the outline walk and the whole-file colour query on the
+worker right after the parse, keep the colours as compact per-chunk capture
+runs (capture index rather than colour, so a theme change restyles without
+reparsing), and drop the tree. At the current typed-row encoding of 12 bytes
+per run, a few runs per line come to a few MB for =huge.rs=. The transient
+peak of 35 bytes per source byte remains; a size cap above which the mode
+keeps its piecewise outline and the partial-parse colours is an open question.
+
+* Deep targets
+:PROPERTIES:
+:ID: org:01a1518c-a3b1-7262-8a75-f76bf0b6d13b
+:ADDED: [2026-10-18 Sun 17:25]
+:END:
+
+Time to a coloured viewport at line 60,892 of =huge.rs= and 15,103 of
+=big.rs=: a whole parse takes 72 ms and 281 ms warm (94 ms and 321 ms cold),
+while a partial parse takes 0.6 ms warm and 18 ms cold, 17 of them the
+query compile. The partial rows are then replaced when the whole-parse
+colours land, through the existing approximate-row protocol.
+
+** Window rule
+:PROPERTIES:
+:ID: org:01a1518c-a3b1-7262-8a75-f76a62691215
+:ADDED: [2026-10-18 Sun 17:25]
+:END:
+
+The partial window is parsed as its own source; parsing the whole source
+with the window as an included range gives identical rows in the same time
+and keeps node offsets absolute, which suits integration. The window:
+
+- Starts at the nearest column-zero line above the target that starts an item
+  (the outline's own cut rule), within 256 lines, else at the least-indented
+  line there that does not open with a closing bracket.
+- Ends at the first line after the viewport indented no deeper than the start
+  that either starts something (exclusive) or holds only closers (inclusive),
+  so the item the window opened in is closed. Ending at a fixed line, or at
+  the indentation of the viewport's last line, cut items open; error recovery
+  then placed errors inside the viewport, typically dropping the name capture
+  of a function header on the last row.
+- Grows upward while the tree has an error or missing node before the end of
+  the viewport: it restarts at the nearest item at least 256, 512, 1,024 …
+  lines above the target, up to 8,192 lines. Errors past the viewport come
+  from the cut and are ignored. This is the outline's rule for refusing a
+  piece that was cut inside an item.
+
+** How wrong a window parse can be
+:PROPERTIES:
+:ID: org:01a1518c-a3b1-7262-8a75-f76922acd316
+:ADDED: [2026-10-18 Sun 17:25]
+:END:
+
+Sampled viewports every 41 lines, 30 rows each, compared with the whole parse
+(tree-sitter) or the exact parse (syntect). "Fixed start" is the first two
+window rules without growth; "growing" adds the third:
+
+| File                    | Viewports | Fixed start wrong | Growing wrong | Growing mean lines | Syntect approximate wrong |
+|-------------------------+-----------+-------------------+---------------+--------------------+---------------------------|
+| =mode.rs= fixture       |        66 |                 0 |             0 |                136 |                         0 |
+| =big.rs= fixture        |       366 |                 0 |             0 |                283 | 3 (4 rows)                |
+| =src/tui.rs=            |       205 | 12 (19 rows)      | 1 (1 row)     |                580 | 2 (4 rows)                |
+| =src/render.rs=         |       310 | 10 (33 rows)      | 2 (2 rows)    |                496 | 2 (2 rows)                |
+| =src/tui/faces.rs=      |        40 | 5 (103 rows)      |             0 |                442 |                         0 |
+| =src/source_outline.rs= |        27 |                 0 |             0 |                323 | 1 (14 rows)               |
+| =src/xref/locals.rs=    |        29 | 6 (51 rows)       | 2 (14 rows)   |                699 | 12 (330 rows)             |
+
+Synthetic sources where a construct opened above the window closes ten rows
+into a 30-row viewport (wrong rows, and wrong rows below the closer):
+
+| Construct                            | Fixed start | Growing | Syntect approximate |
+|--------------------------------------+-------------+---------+---------------------|
+| Block comment opened 300 lines above |       11, 0 |    0, 0 |               11, 0 |
+| Block comment opened 100 lines above |       11, 0 |    0, 0 |                0, 0 |
+| Indented block comment in a function |       11, 0 |    0, 0 |               11, 0 |
+| Raw string opened 300 lines above    |      29, 18 |    0, 0 |              30, 19 |
+| Plain string opened 300 lines above  |      29, 18 |    0, 0 |              30, 19 |
+
+How tree-sitter's error recovery behaves when the window opens inside a
+construct:
+- Inside a block comment, the comment's text parses as code and is coloured
+  as code; the closing =*/= becomes an error node and recovery is immediate:
+  rows below it are right.
+- Inside a string, the closing quote opens a new string that swallows the
+  code below it until the next quote, so rows stay wrong well past the
+  closer. Syntect's approximate rows fail the same way.
+- Either way the tree has an error before the end of the viewport, which is
+  the signal the growing rule uses; syntect's approximate parse has no such
+  signal, which is why its errors persist.
+
+Remaining partial-parse errors come from the window end: a viewport whose
+last item is not closed within 1,024 lines (one row), and a string literal
+with column-zero lines inside it (=src/xref/locals.rs= near line 1,000, where
+the end rule stops inside a test's embedded JavaScript and the last 12 rows
+of the viewport are wrong). Both are replaced when the whole parse lands. The
+growing rule's cost is its window: mean 136–699 lines in the sweep, and up
+to 8,192 lines (a few milliseconds) in the worst case.
+
+* Colours
+:PROPERTIES:
+:ID: org:01a1518c-a3b1-7262-8a75-f768c4a931a6
+:ADDED: [2026-10-18 Sun 17:25]
+:END:
+
+Each capture name maps to one TextMate scope (=keyword.storage= to
+=storage.type=, =function= to =support.function=, =type= to
+=entity.name.type= and so on, trying shorter dotted prefixes), and syntect's
+=Highlighter::style_for_stack= gives that scope's style in the active bat
+theme. The style table is built once per theme; retheming needs no reparse.
+
+The crate's Rust query alone lumps every keyword under =keyword=, so =fn= and
+=let= cannot match bat's colour for storage keywords. A short refinement
+query prepended to it (an earlier pattern wins for the same node) splits
+storage keywords and modifiers, marks definition names, and fixes three
+crate-query defects: its all-caps constant pattern has a stray quote and
+never matches, its =property= pattern shadows its own method-call pattern,
+and it captures no comparison or assignment operators or closure parameters.
+
+Screenshots at 100 and 54 columns of two =mode.rs= viewports (doc comments
+and signatures; a test with macros, strings and constants) in the default
+Monokai Extended theme, before and after the refinement, compared with
+syntect. With the refinement:
+- Keywords, strings, comments, doc comments, numbers, constants, lifetimes,
+  attributes, parameters, closure parameters and operators match bat.
+- Type names in signatures (=MajorMode=, =Path=, =ResourceData=) are green in
+  tree-sitter; bat leaves user types plain and colours only =Option=,
+  =Result= and =Ok=.
+- Path-qualified calls (=detection::mode_for_bytes=, =Path::new=) are
+  coloured as functions in tree-sitter and plain in bat.
+- Inside macro arguments (=assert_eq!(mode.highlight() …)=) tree-sitter sees
+  only a token tree, so method calls stay plain where bat colours them.
+  Implementing the crate's injection query (re-parsing each macro token tree
+  as Rust) would close this at the cost of one small parse per macro.
+- Narrow width changes nothing: rows are clipped, not reflowed, and
+  colours are per byte.
+
+Grammar crates and their queries (compile time on first use in a process):
+
+| Grammar              | Highlight query                           | Injection query    | Compile (ms) |
+|----------------------+-------------------------------------------+--------------------+--------------|
+| Rust                 | =HIGHLIGHTS_QUERY=                        | =INJECTIONS_QUERY= |           15 |
+| C                    | =HIGHLIGHT_QUERY=                         | none               |          2.4 |
+| Bash                 | =HIGHLIGHT_QUERY=                         | none               |          4.3 |
+| SQL (=sequel=)       | =HIGHLIGHTS_QUERY=                        | commented out      |           13 |
+| Elisp                | =HIGHLIGHTS_QUERY=                        | commented out      |          0.5 |
+| Go                   | =HIGHLIGHTS_QUERY=                        | none               |          1.3 |
+| JavaScript           | =HIGHLIGHT_QUERY=, =JSX_HIGHLIGHT_QUERY=  | =INJECTIONS_QUERY= |          6.8 |
+| TypeScript, TSX      | =HIGHLIGHTS_QUERY= (adds to JavaScript's) | none               |           16 |
+| JSON                 | =HIGHLIGHTS_QUERY=                        | none               |         0.02 |
+| Python               | =HIGHLIGHTS_QUERY=                        | none               |          4.2 |
+| TOML                 | =HIGHLIGHTS_QUERY=                        | none               |          0.1 |
+| LaTeX, Lean, Nushell | none shipped                              | none               | —            |
+
+Every shipped query compiles against the linked tree-sitter. TypeScript's
+query only adds to JavaScript's and must be concatenated with it. The SQL
+query uses older Neovim capture names (=storageclass=, =conditional=,
+=float=, =boolean=) that the scope map does not cover yet, and LaTeX, Lean
+and Nushell would need queries written for them.
+
+* Integration sketch
+:PROPERTIES:
+:ID: org:01a1518c-a3b1-7262-8a75-f76728edd0a2
+:ADDED: [2026-10-18 Sun 17:25]
+:END:
+
+The behaviour is written once; a mode only answers which grammar and query
+colour its text.
+
+#+begin_example
+  mode.rs                          source_view/highlight (generic)
+  ───────                          ───────────────────────────────
+  Highlight::tree_sitter()  ──►   TreeSitterColouring (one per language,
+    -> Option<&'static              compiled on a worker at launch)
+       TreeSitterColour {            · capture → scope → theme style table
+         language, query,            · rows(tree, lines) → HighlightedChunk
+         injections }                  (bat-format ANSI + TypedChunkBuilder)
+                                     · partial(lines) → approximate chunk
+  (None: syntect, as today)
+                                   source_view/service (unchanged protocol)
+                                     · one whole parse per source on the worker:
+                                       outline walk + capture runs per chunk,
+                                       then the tree is dropped
+                                     · chunk cache, partial merges, typed rows,
+                                       approximate rows replaced by exact ones
+#+end_example
+
+- *Mode capability.* =trait Highlight= in =src/mode.rs= gains one method
+  returning the language and query text, with a default of none. The Rust
+  descriptor returns its grammar (already in its =Grammar=) and the crate
+  query with its refinement prefix. No other code asks which language it is.
+- *One colouring primitive.* A =TreeSitterColouring= next to
+  =ChunkHighlighter= holds the compiled query and the capture-to-style table,
+  and emits the same =HighlightedChunk= (ANSI rows and typed rows through the
+  existing =TypedChunkBuilder=), so the service, the chunk cache, partial
+  merging and the canvas are unchanged. The scope map is generic: capture
+  names are a shared convention, so it is written once for all languages.
+- *Choosing the colourer.* The worker asks the mode's capability once when it
+  builds its colourer; both colourers sit behind one small trait with the
+  chunk, approximate-chunk and retheme operations the worker already calls.
+- *Approximate rows.* =highlight_approximate= for a tree-sitter mode runs the
+  growing-window partial parse with included ranges. Its rows are marked
+  approximate and replaced when the whole-parse colours arrive.
+- *One parse.* The outline job and the syntax worker share one whole parse per
+  source: the worker parses, walks the outline, runs the colour query over the
+  file into capture runs, and drops the tree. Exact chunks then come from the
+  run cache. A size cap decides when a source keeps the piecewise outline and
+  partial-parse colours instead.
+- *Theme changes* rebuild the style table only.
+- *Contract change.* The typed rows no longer claim to colour exactly as bat
+  does for tree-sitter modes; the bat parity tests keep covering syntect modes.
+
+* Open questions for the user
+:PROPERTIES:
+:ID: org:01a1518c-a3b1-7262-8a75-f7667866e0f2
+:ADDED: [2026-10-18 Sun 17:25]
+:END:
+<<decisions>>
+
+1. Colour parity: accept tree-sitter's colours where they differ from bat's
+   (user types coloured, path-qualified calls coloured, macro arguments plain
+   without injections), or tune each mode's query toward bat's look?
+2. Query compile: compile each grammar's query on a worker at launch (about
+   17 ms for Rust, once per process), or only when the first source of that
+   language opens? Startup timing from C618 decides whether the launch path
+   has that much lead time.
+3. Memory: the whole parse needs 35 bytes per source byte while it runs. Up
+   to which source size should a mode take the one-parse path rather than
+   pieces and partial parses?
+4. Rust macro injections: worth one extra small parse per macro invocation to
+   colour method calls inside macro arguments?
+5. LaTeX, Lean and Nushell ship no highlight query: write queries for them,
+   or keep syntect for those modes?
