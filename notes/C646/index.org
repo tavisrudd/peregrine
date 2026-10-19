@@ -183,3 +183,27 @@ the plan arm is =d129a5bd=, and the null is a second control arm.
 - Follow-up discovery is unchanged within noise (9 ms, 20 ms and 14 ms).
 
 No =--print= path changed, so =bench_ab.py= was not run.
+
+** Terminal check
+:PROPERTIES:
+:ID: org:01a152f9-350a-72a2-aa43-0ba61a2849ae
+:ADDED: [2026-10-19 Mon 00:03]
+:END:
+
+Checked with the debug build on a private tmux server at 100×30, 54×30 and
+30×10, on this repository, the C642 fixture and a small tree with a long
+directory name, a partly listed directory, an empty directory and a deep
+chain:
+- Folded directories read =name/ …= with the marker in the dim omission face;
+  partly listed directories keep =N unlisted= under their first child, and
+  empty directories carry no marker. Connectors run straight past folded rows.
+- On this repository the first frame and the frame after discovery are the
+  same; on the C642 fixture every root directory is folded on both.
+- A query for a file inside a folded directory reveals its ancestors and the
+  file; a query matching folded directory names highlights the names and
+  leaves the marker plain.
+- Enter on a folded directory opens it; arrows select folded rows like any
+  other entry.
+- A directory preview (depth three) folds the boundary directory as =l3/ …=.
+- A long directory name clipped at the window edge loses its marker with its
+  tail, and no partial glyph is drawn.
