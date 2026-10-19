@@ -621,6 +621,14 @@ impl App {
             .as_ref()
             .is_some_and(|preview| preview.waiting())
     }
+    /// The prepared offset of the link the companion last selected.
+    #[cfg(test)]
+    pub(super) fn link_preview_selected_offset(&self) -> Option<usize> {
+        self.link_preview
+            .as_ref()
+            .and_then(|companion| companion.offset)
+            .map(|(offset, _)| offset)
+    }
     pub(super) fn suspend_link_preview(&mut self) {
         if let Some(companion) = self.link_preview.as_mut() {
             companion.suspend();

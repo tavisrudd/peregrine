@@ -2025,7 +2025,13 @@ Link previews prepare an independent interpretation, preserving the source
 snapshot and explicit mode. They do not change canonical origin or peer folds.
 Prepared producers report their resolved physical provider key separately from
 request identity. Passive publication keeps the last displayed target while the
-new selection loads. Where retained, the provider modeline names the displayed file, and
+new selection loads. The event loop observes link selection once per turn,
+before frame admission. A cursor motion that scrolls the window installs its
+point later, when frame preparation replays it over the composed rows, so that
+preparation observes the selection again after each replay. The new row's
+preview request then holds the interaction open until its own content is
+published: each scrolling Down loads one target, and a held Down shows every
+link it passes. Where retained, the provider modeline names the displayed file, and
 loading adds no target header or status text. All previews reclaim the header
 row for content through shared =FrameLayout::with_preview_chrome=. Existing
 =PickerRows.contents_only= intent applies it during document and source fitting;

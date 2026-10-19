@@ -155,6 +155,18 @@ Regression test: with link preview on, put point on the last body row over a
 list of links and dispatch =core/next-line=. Before publication, assert that the
 companion has selected the new row's target and reports waiting.
 
+Delivered: =frame_present::prepare= records whether it replayed a cursor
+motion during the call and, once =pending_cursor= is empty, polls the link
+preview after that replay as well as after a producer action. A frame without a
+replay pays nothing new. The regression
+=scrolling_cursor_replay_selects_its_own_link_preview_before_publication=
+(in =src/tui/tests/cursor_publication.rs=) walks Down through rows of links of
+different widths at 100 and 54 columns. For each scrolling Down it asserts,
+before publication, that the companion selected the replayed row's link and
+reports waiting, that the point stays in the window, and that the point
+survives the preview's later layout change. Without the fix it fails on the
+first scrolling Down.
+
 * TODO Measure and check the change in a terminal
 :PROPERTIES:
 :ID: org:01a1554e-19b5-738f-85c6-c65aee121d16
@@ -166,3 +178,27 @@ for the extra poll in =prepare=. The draw path gains one call per replayed
 motion. Check =*c list*= at desktop and phone width: a held Down shows each card
 in the preview, and the statistics view shows no fast/slow alternation for
 scrolling Downs.
+
+Results. CPU comparison (=scripts/bench_ab.py=, base 00bf0bc6 against the
+change, six interleaved rounds with an A/A null): =--print= instruction ratios
+stay between 0.996 and 1.005 with identical output on every document, and the
+=source_scroll_harness= frame times at 100×30 and 54×30 match the null. This
+is a wash, as expected: source views never take the new branch, and print does
+not prepare frames.
+
+Terminal check of =*c list*= with preview on (=x p=), 60 Downs at 120 ms from
+the first TODO card, release builds of the base and the change at 100×30.
+Once the viewport starts scrolling, the base shows only every second card in
+the preview (it skipped C172, C152, C550 and C539 in this run), and the change
+shows every card in order. At 54 columns the change also showed each card in
+turn. Event durations from =core/interaction-stats-dump=:
+
+| Down kind, scrolling part of the run | Base                                | Change       |
+|--------------------------------------+-------------------------------------+--------------|
+| Down onto a new card link            | 0.3 ms, preview not updated         | 1.4–1.7 ms   |
+| Down onto a wrapped row after a link | 1.5 ms, paying the previous preview | 0.2–0.5 ms   |
+| Two link rows in a row               | 0.3 ms then 2.7 ms                  | 1.4–1.6 ms   |
+
+Each link Down now pays for its own preview, at the same level as Downs that
+move inside the viewport (1.4–1.7 ms in both builds), and the 2.7 ms level with
+its cancelled load is gone.

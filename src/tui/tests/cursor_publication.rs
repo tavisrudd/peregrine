@@ -442,3 +442,112 @@ fn automatic_action_preview_holds_cursor_replay_until_details_are_ready() {
         .is_some());
     assert!(runtime.navigation.app.inspection_waiting());
 }
+
+#[test]
+fn scrolling_cursor_replay_selects_its_own_link_preview_before_publication() {
+    use super::super::{buffer::LineLinks, frame_present};
+    let fixture = Fixture::new("scroll-replay-link-preview");
+    // Each row holds a link of a different width, so every selection changes
+    // the companion's minimum contents columns and calls `keep_point_visible`.
+    let mut source = String::from("#+STARTUP: showall\n* Links\n");
+    for row in 0..80 {
+        source.push_str(&format!(
+            "[[file:b.org::*Beta {row}][card {row} {}]]\n",
+            "x".repeat(30 + row % 7)
+        ));
+    }
+    fs::write(fixture.path("a.org"), source).unwrap();
+    for width in [100, 54] {
+        let mut runtime = session(&fixture, width);
+        let app = &mut runtime.navigation.app;
+        let first = app.link_hits()[0].row;
+        app.set_point_row(first);
+        app.toggle_link_preview();
+        let settle = |runtime: &mut SessionRuntime| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let app = &mut runtime.navigation.app;
+                app.poll_link_preview(false, Duration::ZERO);
+                if app.reflow_pending() {
+                    app.reflow(app.width, app.height);
+                }
+                if !app.link_preview_waiting() && !app.reflow_pending() {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "width {width}: preview never settled");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        settle(&mut runtime);
+        present_cursor_frame(&mut runtime, width);
+        let mut output = TestOutput::new();
+        let mut scrolled = 0;
+        for _ in 0..60 {
+            let before = runtime.navigation.app.source_point().cloned();
+            runtime.frame.input.admit_controller();
+            cursor_dispatch::run(&mut runtime, ViewCommand::LineDown, None);
+            let replay = runtime.frame.input.pending_cursor.is_some();
+            let draft = if replay {
+                // The event loop's own observation ran before this replay; only
+                // frame preparation sees the motion's final point.
+                let draft = frame_present::prepare(&mut runtime, false, false)
+                    .unwrap()
+                    .expect("a settled replay composes a frame");
+                assert!(runtime.frame.input.pending_cursor.is_none());
+                let app = &runtime.navigation.app;
+                let point = app.source_point().cloned();
+                assert_ne!(point, before, "width {width}: replay moved point");
+                let target = app.preview_link(false).map(|link| link.prepared_offset);
+                assert!(target.is_some(), "width {width}: every row holds a link");
+                assert_eq!(
+                    app.link_preview_selected_offset(),
+                    target,
+                    "width {width}: the companion selected the replayed row's link"
+                );
+                assert!(
+                    app.link_preview_waiting(),
+                    "width {width}: the interaction waits for this row's preview"
+                );
+                let row = app.cursor;
+                let rows = motion::PointMotion::window_rows(app);
+                assert!(
+                    (rows.top.max(0) as usize..rows.top.max(0) as usize + rows.height)
+                        .contains(&row),
+                    "width {width}: replayed point stays visible"
+                );
+                scrolled += 1;
+                draft
+            } else {
+                let deadline = Instant::now() + Duration::from_secs(2);
+                loop {
+                    if let Some(draft) = frame_present::prepare(&mut runtime, false, false).unwrap()
+                    {
+                        break draft;
+                    }
+                    assert!(Instant::now() < deadline);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            };
+            frame_present::publish(
+                frame_present::PresentFacets {
+                    navigation: &mut runtime.navigation,
+                    frame: &mut runtime.frame,
+                    messages: &mut runtime.messages,
+                },
+                &mut output,
+                draft,
+                None,
+            )
+            .unwrap();
+            let published = runtime.navigation.app.source_point().cloned();
+            settle(&mut runtime);
+            // Loading the selected preview can change the companion's layout;
+            // the replayed point survives it.
+            assert_eq!(runtime.navigation.app.source_point().cloned(), published);
+            if scrolled == 5 {
+                break;
+            }
+        }
+        assert_eq!(scrolled, 5, "width {width}: Down reached scrolling rows");
+    }
+}

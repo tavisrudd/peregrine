@@ -124,17 +124,24 @@ pub(super) fn prepare(
         return Ok(None);
     }
     let started = Instant::now();
+    // Whether this call replayed a cursor motion. The event loop observes link
+    // selection before frame admission, so a point installed by the replay
+    // below is unseen until it is observed here.
+    let mut replayed = false;
     for _ in 0..4 {
         // Cursor replay can install its final point inside this loop. Observe
         // selection only after it settles, before any publishable composition.
         // The details and cursor are one movement result, even when the worker
-        // takes longer than the ordinary temporary styling hold.
+        // takes longer than the ordinary temporary styling hold. A link preview
+        // selected here keeps the interaction open until its own content is
+        // installed, rather than loading the previous row's target next turn.
         if runtime.frame.input.pending_cursor.is_none() && runtime.navigation.source_view.is_none()
         {
             let covered = !runtime.frame.input.overlay.is_none();
             let desktop =
                 !window::ResponsivePolicy::phone_width(runtime.frame.display.surface.width);
-            if runtime.navigation.app.follow_action_point(covered, desktop) {
+            let followed = runtime.navigation.app.follow_action_point(covered, desktop);
+            if followed | std::mem::take(&mut replayed) {
                 runtime
                     .navigation
                     .app
@@ -180,6 +187,7 @@ pub(super) fn prepare(
         if !super::cursor_dispatch::resume_composed(runtime, draft.layout) {
             break;
         }
+        replayed = true;
     }
     Ok(None)
 }
