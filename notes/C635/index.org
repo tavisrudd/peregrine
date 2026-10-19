@@ -68,3 +68,58 @@ supplies its grammar and query only.
 
 Implement the window parse with restart on error, behind the existing
 approximate-row protocol, compiling the query off the first-frame path.
+
+Delivered (branch =c635=): a deep chunk of a mode with a tree-sitter colour
+capability is coloured from a window parse with the generated matcher, and the
+exact syntect rows replace it through the unchanged approximate-row protocol.
+No query is compiled at run time, so the user decision to compile on a worker
+at startup is moot for Rust; the =Query= worker fallback was not built, as no
+shipped grammar's query leaves the generator's subset. How it works and the
+generator command: [[file-rev:5e1725fd:docs/context/source-view.org][source view context, "Tree-sitter approximate rows"]].
+
+- Capability :: =Highlight::tree_sitter()= returns a =TreeSitterColour=
+  (grammar, generated =visit=, capture names) from the neutral
+  =src/ts_highlight= module; Rust returns its generated matcher. Generic code
+  never names a language.
+- Shared rule :: the window start uses the outline's =starts_item=; no copy.
+- Window rule changes from C631 :: measuring 128-line chunks (not 30-row
+  viewports) found two costly cases. An error made only of closers (the end
+  of a long =mod tests=) grew the window to the whole module, 60–70 ms; it no
+  longer counts. A window ending inside an item longer than the 1,024-line
+  lookahead could parse as one error over the whole window; it now ends at
+  the least indented boundary. The C631 sweep (=src/tui.rs=, =src/render.rs=,
+  =src/tui/faces.rs=, =src/source_outline.rs=, =src/xref/locals.rs= and the
+  fixtures) gives the same wrong rows as before with smaller windows, and the
+  synthetic comment and string cases stay at zero wrong rows.
+
+Cold launch to the coloured target (=scripts/deep_open_timing.py=, eleven
+interleaved rounds, two cores; control =86708ed5=, candidate =f0867284=):
+
+| Case          | Control median (ms) | Candidate median (ms) | Approximate chunk work (ms) |
+|---------------+---------------------+-----------------------+-----------------------------|
+| deep15k       |                  37 |                    21 | 23.4 → 5.3                  |
+| deep61k       |                  35 |                    22 | 25.1 → 5.9                  |
+| deep15k-phone |                  34 |                    22 | 21.7 → 4.0                  |
+| mid15k        |                  19 |                    17 | 8.6 → 1.2                   |
+| peek-mode     |                  37 |                    31 | 5.4 → 1.2                   |
+
+=bench_ab.py= (control =86708ed5=, candidate =f0867284=): =--print= is
+unchanged in instructions with output parity. The cold source scroll harness
+shows frame p50 3–5 µs higher with parity; the candidate's frames show
+coloured rows where the control's still showed plain ones (half the
+unstyled-frame count, 1.5 times the painted bytes), so it is the cost of
+drawing colour, not of the highlighter.
+
+Colour change when the exact rows land (tmux, deep jumps in =big.rs= and
+=huge.rs=, Monokai Extended): the user should decide whether this flash is
+acceptable until C636 makes the exact rows tree-sitter's too.
+- Tree-sitter colours type names in =use= lists and paths (=MarkPicker=,
+  =Navigation=, =KeyModifiers=) and path-qualified calls (=fs::remove_file=);
+  syntect leaves them plain, so they lose colour on replacement.
+- Field and method names after a dot that are not calls (=.collect::<>=,
+  =.query=) are white in tree-sitter, plain in syntect (nearly the same).
+- Syntect colours method calls inside macro arguments (=assert_eq!(…
+  .search().unwrap())=), format placeholders (={i}=, ={{}}=) and the =..=
+  operator; tree-sitter leaves them plain, so they gain colour.
+- Keywords, strings, comments, numbers, constants, closure parameters and
+  operators keep their colours.
