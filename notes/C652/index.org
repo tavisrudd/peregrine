@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C652
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19: --fps no|none, default no limiting
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:ID: org:01a1549c-ccf9-74e7-9b76-74ec7eab77a1
+:ADDED: [2026-10-19 Mon 07:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 07:42]
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:END:
+#+title: C652 — Unlimited frame rate as the default
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1549c-ccf9-74e7-9b76-74eb5937d63b
+:ADDED: [2026-10-19 Mon 07:42]
+:END:
+
+The automatic frame-rate policy paces phone-width terminals at 60 FPS. On a
+cold deep open the frame after the startup placeholder then waits for the next
+16.7 ms slot: 24 ms launch to styled target at 50 columns against 12 ms at 120
+columns ([[file:../C618/index.org][C618]] re-measure). The user asked for an
+unrestricted policy named =none= (alias =no=) and for it to be the default.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1549c-ccf9-74e7-9b76-74ea858c4441
+:ADDED: [2026-10-19 Mon 07:42]
+:END:
+
+Gate: =--fps none= and =--fps no= select unrestricted publication at every
+width, and so does launching with no =--fps= and no =[display] frame-rate=.
+=auto=, 30, 60 and 120 keep their meaning. Re-measure
+=scripts/deep_open_timing.py= on all cases; the phone-width deep open should
+match the desktop one.
+
+* TODO Unrestricted policy and default
+:PROPERTIES:
+:ID: org:01a1549c-ccf9-74e7-9b76-74e9074be810
+:ADDED: [2026-10-19 Mon 07:42]
+:END:
+
+Add the =none= policy to the CLI, configuration and the cycle command, make it
+the default, and update the frame-rate docs.
