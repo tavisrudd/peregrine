@@ -248,8 +248,18 @@ projection receiver -> provenance check -> compact window capture
 - [[file-rev:2610fb48:src/tui/document_view/highlighting.rs][src/tui/document_view/highlighting.rs]]: document-window code-block demand,
   polling, cache release and frame hold adapter. Shared worker/runtime owners
   and companion suspension behavior are preserved.
+- =src/tui/preparation/retained.rs=: =RetainedCache=, the one bounded cache of
+  immutable width-keyed projections a buffer interpretation retains, used by
+  source projections and document renders. The UI probes and retains with
+  =try_lock= and never waits; only workers wait, on an equal in-flight key or
+  for capacity, polling their permit. In-flight keys are never evicted, a failed
+  preparation frees its slot, and retaining a held key makes it the most recent.
+  Evicted values retire on a worker through their own =Retired= wrappers.
 - =src/tui/preparation.rs=: existing =spawn_view_update= snapshots App and sends
-  a prepared App from the =ov-view-update= thread; =stage_view_change= and
+  a prepared App from the =ov-view-update= thread, which adopts the buffer's
+  retained render of the same key or renders and retains one. =fit_shown_document=
+  and =fit_active_view= first try =adopt_retained_render= on the UI thread and
+  start no stage when it hits; =stage_view_change= and
   =run_search_stage= retain pending/fold/landing and supersession/input-priority
   order. =fit_shown_document= and =fit_active_view= preserve restyle, companion
   synchronization and resize/stage guards. After replacing a provisional document

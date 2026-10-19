@@ -15,6 +15,26 @@ pub(super) struct HoverWitness {
     pointer: MouseEvent,
 }
 
+/// The inputs of one document render, so a retained render is reused only
+/// for identical rows. It names the buffer's prepared revision and section
+/// and the window's render width; it holds no point, viewport or window id.
+/// The companion tree and link preview reach the rows only through the body
+/// width, which `width` already names.
+#[derive(Clone, PartialEq)]
+pub(in crate::tui) struct RenderKey {
+    revision: crate::document::PreparedRevision,
+    /// Byte base and length of the rendered section.
+    section: (usize, usize),
+    width: usize,
+    folds: Folds,
+    show_drawers: bool,
+    fill_column: usize,
+    headings: crate::render::HeadingDisplay,
+    theme: u64,
+    /// The buffer title, which the leading Org title row shows, hashed.
+    title: u64,
+}
+
 impl App {
     /// Source identity survives relayout; the displayed row tuple does not.
     pub(super) fn capture_link_hover(&self) -> Option<HoverWitness> {
@@ -549,7 +569,7 @@ impl App {
         &mut self,
         width: usize,
         height: usize,
-        prepared: Option<RenderOutput>,
+        prepared: Option<SharedRender>,
     ) {
         let hovered = self.capture_link_hover();
         let precise_point = self.source_point().cloned();
@@ -603,71 +623,46 @@ impl App {
         self.width = width;
         self.height = height;
         self.theme_generation = faces::generation();
-        if let Some(prepared) = prepared {
-            self.view = prepared;
-            self.fallback_unreported = self
-                .view
-                .fallback
-                .is_some_and(|refused| refused.offset.is_some());
-            self.highlighted_code = self.view.code_blocks.iter().map(|_| None).collect();
-            self.prefetch_top = usize::MAX;
-            self.prefetch_cursor = 0;
-        } else {
-            self.renderer.set_conversion_facts(
-                self.buffer.prepared_document().conversion_facts(),
-                self.source_byte_base,
-            );
-            self.renderer.render(
-                &crate::render::RenderInput {
-                    source: &self.source,
-                    width: render_width,
-                    color: true,
-                    folded: &self.folded,
-                    show_drawers: self.show_drawers,
-                    highlight_source_blocks: false,
-                    layout: self.paragraph_layout,
-                    literals: self.literals.view(0..self.source.len()),
-                    todo: Some(self.buffer.prepared_document().todo_keywords()),
-                },
-                &mut self.view,
-            );
-            self.view
-                .bind_positions(self.buffer.prepared_document(), self.source_byte_base);
-            self.fallback_unreported = self
-                .view
-                .fallback
-                .is_some_and(|refused| refused.offset.is_some());
-            if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
-                prepend_org_title_row(&mut self.view, &row);
+        // Only rows rendered here carry a key: a prepared projection's
+        // inputs are its producer's to vouch for.
+        self.view_key = match prepared {
+            Some(prepared) => {
+                self.view = prepared;
+                None
             }
-            // A block highlighted before keeps its rows when only its place
-            // changed (a fold elsewhere, or of another block): same bytes,
-            // width and faces. Both lists are in source order.
-            let mut previous = std::mem::take(&mut self.highlighted_code)
-                .into_iter()
-                .flatten()
-                .filter(|_| same_theme)
-                .peekable();
-            self.highlighted_code = self
-                .view
-                .code_blocks
-                .iter()
-                .map(|span| {
-                    while previous
-                        .next_if(|cache| cache.start_byte() < span.start_byte())
-                        .is_some()
-                    {}
-                    previous
-                        .next_if(|cache| cache.start_byte() == span.start_byte())
-                        .and_then(|cache| cache.moved(*span, render_width))
-                })
-                .collect();
-            self.prefetch_top = usize::MAX;
-            self.prefetch_cursor = 0;
-            self.view.index_rows();
-            self.view
-                .prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);
-        }
+            None => {
+                self.render_rows(render_width);
+                Some(self.render_key(render_width))
+            }
+        };
+        self.fallback_unreported = self
+            .view
+            .fallback
+            .is_some_and(|refused| refused.offset.is_some());
+        // A block highlighted before keeps its rows when only its place
+        // changed (a fold elsewhere, or of another block): same bytes,
+        // width and faces. Both lists are in source order.
+        let mut previous = std::mem::take(&mut self.highlighted_code)
+            .into_iter()
+            .flatten()
+            .filter(|_| same_theme)
+            .peekable();
+        self.highlighted_code = self
+            .view
+            .code_blocks
+            .iter()
+            .map(|span| {
+                while previous
+                    .next_if(|cache| cache.start_byte() < span.start_byte())
+                    .is_some()
+                {}
+                previous
+                    .next_if(|cache| cache.start_byte() == span.start_byte())
+                    .and_then(|cache| cache.moved(*span, render_width))
+            })
+            .collect();
+        self.prefetch_top = usize::MAX;
+        self.prefetch_cursor = 0;
         self.layout_matches = None;
         self.cursor = self.cursor.min(self.view.row_count().saturating_sub(1));
         if let Some(mode) = self.search().map(|s| s.mode) {
@@ -755,6 +750,90 @@ impl App {
         self.restore_link_hover(hovered);
     }
 
+    /// Every input that decides this window's rows at `render_width`. Equal
+    /// keys render equal rows, so a key names a retained render exactly.
+    /// Building one allocates nothing.
+    pub(in crate::tui) fn render_key(&self, render_width: usize) -> RenderKey {
+        use std::hash::{Hash, Hasher};
+        let layout = self.paragraph_layout.with_session_headings();
+        let mut title = std::collections::hash_map::DefaultHasher::new();
+        self.buffer.title().hash(&mut title);
+        RenderKey {
+            revision: self.buffer.prepared_document().revision(),
+            section: (self.source_byte_base, self.source.len()),
+            width: render_width,
+            folds: self.folded.clone(),
+            show_drawers: self.show_drawers,
+            fill_column: layout.fill_column(),
+            headings: layout.headings(),
+            theme: faces::generation(),
+            title: title.finish(),
+        }
+    }
+
+    /// Render this window's source at `render_width`, in place: into the
+    /// window's own rows and arenas when it alone holds them, otherwise into
+    /// fresh rows, leaving the shared render untouched.
+    fn render_rows(&mut self, render_width: usize) {
+        if Arc::get_mut(&mut self.view).is_none() {
+            self.view = super::empty_render();
+        }
+        let view = Arc::get_mut(&mut self.view).expect("unshared rows");
+        self.renderer.set_conversion_facts(
+            self.buffer.prepared_document().conversion_facts(),
+            self.source_byte_base,
+        );
+        self.renderer.render(
+            &crate::render::RenderInput {
+                source: &self.source,
+                width: render_width,
+                color: true,
+                folded: &self.folded,
+                show_drawers: self.show_drawers,
+                highlight_source_blocks: false,
+                layout: self.paragraph_layout,
+                literals: self.literals.view(0..self.source.len()),
+                todo: Some(self.buffer.prepared_document().todo_keywords()),
+            },
+            view,
+        );
+        view.bind_positions(self.buffer.prepared_document(), self.source_byte_base);
+        if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
+            let view = Arc::get_mut(&mut self.view).expect("unshared rows");
+            prepend_org_title_row(view, &row);
+        }
+        let view = Arc::get_mut(&mut self.view).expect("unshared rows");
+        view.index_rows();
+        view.prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);
+    }
+
+    /// Retain this window's rows in the buffer's renders, where a later
+    /// geometry fit of any window of the buffer can adopt them.
+    pub(in crate::tui) fn retain_render(&self) {
+        if let Some(key) = &self.view_key {
+            self.buffer.renders.remember(key.clone(), self.view.clone());
+        }
+    }
+
+    /// Fit this window to its recorded geometry from the buffer's retained
+    /// render of the same key, as a fresh render's adoption would: the window
+    /// keeps its point and viewport and re-lands point through the position
+    /// map. The rows being replaced are retained first, so returning to this
+    /// geometry adopts them too. Probes without waiting; false when no ready
+    /// render matches.
+    pub(in crate::tui) fn adopt_retained_render(&mut self) -> bool {
+        self.synchronize_buffer_state();
+        self.retain_render();
+        let body = self.frame_layout().rects.body.width;
+        let key = self.render_key(window::render_width(body));
+        let Some(ready) = self.buffer.renders.get(&key) else {
+            return false;
+        };
+        self.reflow_with_projection(self.width, self.height, Some(ready));
+        self.view_key = Some(key);
+        true
+    }
+
     /// Whether the rows on hand were laid out for another body size, so the
     /// view waits for the background stage that [`Self::record_resize`] began.
     pub(in crate::tui) fn reflow_pending(&self) -> bool {
@@ -811,6 +890,245 @@ mod tests {
             app.reflow(20, 30);
             assert_eq!(painted(&app), "⠿界e\u{301}⠇");
             assert!(app.view.row_faces(0).is_empty());
+        }
+    }
+
+    fn retained_text(markdown: bool) -> String {
+        let paragraph = "A paragraph long enough to wrap differently at each width, \
+            with a [[file:target.org][link]] and *emphasis* in it. "
+            .repeat(3);
+        (0..12)
+            .map(|index| {
+                if markdown {
+                    format!("# Heading {index}\n\n{paragraph}\n\n## Child {index}\n\nneedle {index} {paragraph}\n\n")
+                } else {
+                    format!(
+                        "* Heading {index}\n{paragraph}\n:PROPERTIES:\n:ID: {index}\n:END:\n\
+                         ** Child {index}\nneedle {index} {paragraph}\n"
+                    )
+                }
+            })
+            .collect()
+    }
+
+    fn retained_source() -> String {
+        retained_text(false)
+    }
+
+    fn plain(app: &App) -> Vec<String> {
+        app.view.plain_rows().map(str::to_owned).collect()
+    }
+
+    /// Fit `app` to `width` columns as the event loop does, waiting for a
+    /// background render when one starts; whether it adopted retained rows.
+    fn fit(app: &mut App, width: usize) -> bool {
+        use crate::tui::preparation::{advance_stage, StageStep};
+        use crate::tui::{fit_active_view, ScreenSize};
+        let mut stage = None;
+        assert!(fit_active_view(
+            ScreenSize { width, height: 30 },
+            app,
+            None,
+            &mut stage
+        ));
+        let adopted = stage.is_none();
+        while stage.is_some() {
+            match advance_stage(&mut stage, app) {
+                StageStep::Installed { .. } | StageStep::Pending => std::thread::yield_now(),
+                step => panic!("current stage ended as {step:?}"),
+            }
+        }
+        assert!(!app.reflow_pending());
+        adopted
+    }
+
+    /// Render at 100 then 54 columns; both renders stay retained.
+    fn two_widths(source: &str, path: &Path) -> (App, SharedRender, SharedRender) {
+        let mut app = App::new(source, path, 100, 30);
+        let wide = app.view.clone();
+        assert!(!fit(&mut app, 54));
+        let narrow = app.view.clone();
+        assert!(!Arc::ptr_eq(&wide, &narrow));
+        (app, wide, narrow)
+    }
+
+    #[test]
+    fn returning_to_a_width_adopts_retained_rows_equal_to_a_fresh_render() {
+        for name in ["retained.org", "retained.md"] {
+            let path = Path::new(name);
+            let source = retained_text(name.ends_with(".md"));
+            let mut app = App::new(&source, path, 100, 30);
+            crate::tui::motion::CursorWindow::put_character_point(
+                &mut app,
+                source.find("needle 7").unwrap(),
+            );
+            let point = app.source_point().cloned();
+            assert!(point.is_some());
+            let wide = app.view.clone();
+            assert!(!fit(&mut app, 54), "{name}: 54 columns are new");
+            let narrow = app.view.clone();
+            assert_eq!(app.source_point(), point.as_ref());
+            for (width, retained) in [(100, &wide), (54, &narrow), (100, &wide)] {
+                assert!(fit(&mut app, width), "{name} at {width}");
+                assert!(Arc::ptr_eq(&app.view, retained));
+                assert_eq!(plain(&app), plain(&App::new(&source, path, width, 30)));
+                assert_eq!(app.source_point(), point.as_ref(), "{name} at {width}");
+                let row = app.cursor;
+                assert!(
+                    app.view.plain_row(row).contains("needle 7"),
+                    "{name} at {width}: {:?}",
+                    app.view.plain_row(row)
+                );
+                assert!((app.top..app.top + app.viewport_height()).contains(&row));
+            }
+            assert_eq!(app.buffer.renders.len(), 2);
+            // Three widths keep the two latest.
+            assert!(!fit(&mut app, 80));
+            assert!(fit(&mut app, 100));
+            assert!(!fit(&mut app, 54), "{name}: the oldest width was evicted");
+            assert_eq!(app.buffer.renders.len(), 2);
+        }
+    }
+
+    #[test]
+    fn folds_drawers_theme_and_document_changes_never_reuse_a_stale_render() {
+        let path = Path::new("stale.org");
+        let source = retained_source();
+        // Folds: the rows of the folded window are rendered again.
+        let (mut app, wide, _) = two_widths(&source, path);
+        app.folded.insert(app.outline[0].offset);
+        assert!(!fit(&mut app, 100));
+        assert!(!Arc::ptr_eq(&app.view, &wide));
+        assert_ne!(plain(&app), plain(&App::new(&source, path, 100, 30)));
+        // Drawers.
+        let (mut app, _, _) = two_widths(&source, path);
+        let shown = app.show_drawers;
+        app.stage_show_drawers(!shown);
+        app.record_resize(100, 30);
+        assert!(!app.adopt_retained_render());
+        // Heading display and fill column.
+        let (mut app, _, _) = two_widths(&source, path);
+        app.paragraph_layout = app
+            .paragraph_layout
+            .with_fill_column(app.paragraph_layout.fill_column() + 1);
+        app.record_resize(100, 30);
+        assert!(!app.adopt_retained_render());
+        // Theme.
+        let (mut app, _, _) = two_widths(&source, path);
+        let alternative = faces::Theme {
+            name: "retained-render".to_owned(),
+            faces: vec![(
+                faces::ORG_LEVEL_1,
+                faces::FaceAttributes {
+                    fg: Some(Some([1, 2, 3])),
+                    ..faces::FaceAttributes::default()
+                },
+            )],
+            ..faces::Theme::default()
+        };
+        faces::activate(&[&alternative]);
+        app.record_resize(100, 30);
+        let adopted = app.adopt_retained_render();
+        faces::activate(&[]);
+        assert!(!adopted);
+        // Title.
+        let (mut app, _, _) = two_widths(&source, path);
+        app.buffer.set_title(Some("Another title".into()));
+        app.record_resize(100, 30);
+        assert!(!app.adopt_retained_render());
+        // Document: a replacement preparation shares neither the retained
+        // renders nor, if handed them, any of their keys.
+        let (app, _, _) = two_widths(&source, path);
+        let mut other = App::new(&source.replace("needle", "thread"), path, 54, 30);
+        other.buffer.share_renders_from(&app.buffer);
+        assert!(!Arc::ptr_eq(&other.buffer.renders, &app.buffer.renders));
+        other.buffer.renders = app.buffer.renders.clone();
+        other.record_resize(100, 30);
+        assert!(!other.adopt_retained_render());
+        // A peer window of the same buffer shares them.
+        let (app, _, _) = two_widths(&source, path);
+        let mut peer = app.attached_view(54, 30, None);
+        assert!(Arc::ptr_eq(&peer.buffer.renders, &app.buffer.renders));
+        assert!(fit(&mut peer, 100));
+    }
+
+    #[test]
+    fn showing_and_hiding_the_tree_adopts_retained_rows_without_a_stage() {
+        use crate::tui::window::{self, CompanionView};
+        use crate::tui::{fit_active_view, ScreenSize};
+        let path = Path::new("tree-retained.org");
+        let source = retained_source();
+        let screen = ScreenSize {
+            width: 160,
+            height: 40,
+        };
+        let mut app = App::new(&source, path, 160, 40);
+        let hidden = app.view.clone();
+        let mut stage = None;
+        assert!(window::companion_command(&mut app, Command::ToggleTree));
+        assert!(app.companion().unwrap().shown);
+        assert!(fit_active_view(screen, &mut app, None, &mut stage));
+        assert!(stage.is_some(), "the first tree width renders on a worker");
+        while stage.is_some() {
+            crate::tui::preparation::advance_stage(&mut stage, &mut app);
+            std::thread::yield_now();
+        }
+        let shown = app.view.clone();
+        assert!(!Arc::ptr_eq(&hidden, &shown));
+        for (command, retained) in [
+            (Command::HideTree, &hidden),
+            (Command::ToggleTree, &shown),
+            (Command::SelectAndHideTree, &hidden),
+        ] {
+            let point = app.source_point().cloned();
+            window::companion_command(&mut app, command);
+            assert!(fit_active_view(screen, &mut app, None, &mut stage));
+            assert!(stage.is_none(), "{command:?} waited for a stage");
+            assert!(Arc::ptr_eq(&app.view, retained), "{command:?}");
+            if command != Command::SelectAndHideTree {
+                assert_eq!(app.source_point(), point.as_ref());
+            }
+            assert!(!fit_active_view(screen, &mut app, None, &mut stage));
+        }
+    }
+
+    #[test]
+    fn retained_render_probe_hit_allocates_nothing() {
+        let (mut app, _, _) = two_widths(&retained_source(), Path::new("probe.org"));
+        app.record_resize(100, 30);
+        let key = app.render_key(window::render_width(app.frame_layout().rects.body.width));
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..256 {
+                assert!(app.buffer.renders.get(&key).is_some());
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    /// Attribution only: the heap one retained render holds, measured as the
+    /// allocator's in-use bytes of rendering a second copy of the rows.
+    #[test]
+    #[ignore = "manual retained render size attribution"]
+    fn retained_render_bytes() {
+        let path = std::env::var_os("OV_RENDER_FILE")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
+        let source = std::fs::read_to_string(&path).unwrap();
+        for width in [160, 112, 100, 54] {
+            let mut app = App::new(&source, &path, width, 45);
+            app.reflow(width, 45);
+            let held = app.view.clone();
+            // SAFETY: mallinfo2 only reads the allocator's statistics.
+            let before = unsafe { libc::mallinfo2() }.uordblks;
+            app.reflow(width, 45);
+            let after = unsafe { libc::mallinfo2() }.uordblks;
+            assert!(!Arc::ptr_eq(&held, &app.view));
+            println!(
+                "render file={} width={width} rows={} bytes={}",
+                path.display(),
+                app.view.row_count(),
+                after.saturating_sub(before)
+            );
         }
     }
 }

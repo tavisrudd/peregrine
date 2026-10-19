@@ -37,6 +37,7 @@ impl App {
         self.buffer.share_marks_from(&previous.buffer);
         self.buffer.carry_runtime_from(&previous.buffer);
         self.buffer.share_state_from(&previous.buffer);
+        self.buffer.share_renders_from(&previous.buffer);
         self.fold_snapshot = baseline;
         self.drawer_snapshot = previous.show_drawers;
         self.fold_generation = u64::MAX;

@@ -435,6 +435,25 @@ inputs count toward the query byte budget.
   ranges, source bases, full-view caches and highlight-cache movement retain their
   existing order. The buffer retains its full prepared document and shared fold
   authority; section text/facts/literals and source bases remain window-local.
+  A window's rows are an immutable =SharedRender= (=Arc<Retired<RenderOutput>>=).
+  A relayout renders into the window's own rows and arenas when it alone holds
+  them and into fresh rows otherwise, recording the =RenderKey= it rendered:
+  prepared revision, section, render width, folds, drawer visibility, fill column,
+  heading display, theme generation and a hash of the title. The key holds no
+  point, viewport or window identity; the companion tree and link preview reach
+  the rows only through the body width. The buffer interpretation retains the
+  two most recently fitted renders in a =RenderCache=, the shared width-keyed
+  =RetainedCache= of =src/tui/preparation/retained.rs=; peer windows of the same
+  preparation share it, a replacement preparation never does. Only a geometry
+  fit uses it: =adopt_retained_render= retains the outgoing rows, probes for the
+  new key without waiting, and adopts a hit through the projection installer, so
+  point and viewport re-land through the position map as after a fresh render.
+  The =ov-view-update= producer adopts or retains the same way. Ordinary
+  relayouts (folds, drawers, restyle) never read the cache, so their warm render
+  still allocates nothing. One README render holds about 6 MB and the window
+  plan about 2.7 MB at desktop width; the cache adds at most one such render per
+  interpretation beyond what the windows show, and evicted renders retire on a
+  worker.
   Named preview movement borrows the existing PreviewWindow PointMotion owner.
   Outline-item commands wait for complete preparation instead of using partial
   outline facts. Native search input refreshes canonical buffer state before

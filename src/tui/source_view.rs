@@ -3101,7 +3101,7 @@ impl SourceView {
         self.projection_job = None;
         self.projection_request_width = width;
         self.projection_request_policy = Some((wrapped, options));
-        if let Some(ready) = self.buffer.projections.get(key) {
+        if let Some(ready) = self.buffer.projections.get(&key) {
             self.adopt_projection(ready);
             return;
         }
@@ -3126,7 +3126,7 @@ impl SourceView {
             let syntax = self.buffer.comment_link_syntax;
             let cache = self.buffer.projections.clone();
             self.projection_job = Some(WorkerJob::spawn_waking("Source reflow", move |permit| {
-                cache.prepare(&source, &raw, key, syntax, permit)
+                cache.prepare_projection(&source, &raw, key, syntax, permit)
             }));
             self.cover_viewport_projection();
         } else {

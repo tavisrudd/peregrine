@@ -18,6 +18,24 @@ mod search_worker;
 mod shared;
 pub(in crate::tui) mod viewport_preview;
 use interpretation::DocumentInterpretation;
+pub(in crate::tui) use projection::RenderKey;
+
+/// One immutable document render, shared by the windows that show it and
+/// by the buffer's retained renders; the last owner retires it on a worker.
+pub(in crate::tui) type SharedRender = Arc<super::entry_view::Retired<RenderOutput>>;
+/// The buffer interpretation's retained renders: the current and previous
+/// render keys, so a window returning to a width adopts its rows.
+pub(in crate::tui) type RenderCache = super::preparation::retained::RetainedCache<
+    RenderKey,
+    super::entry_view::Retired<RenderOutput>,
+>;
+/// Renders retained per interpretation: current and previous.
+const RETAINED_RENDERS: usize = 2;
+
+/// An empty render for a window that has not laid out yet.
+pub(in crate::tui) fn empty_render() -> SharedRender {
+    Arc::new(super::entry_view::Retired::new(RenderOutput::default()))
+}
 
 /// A queued change carries its planning baseline, rather than granting a
 /// window's complete fold snapshot authority over peer edits.
@@ -100,7 +118,11 @@ pub(super) struct App {
     fold_range: std::ops::Range<usize>,
     /// The window's renderer, whose arenas every relayout reuses.
     pub(super) renderer: crate::render::PositionRenderer,
-    pub(super) view: RenderOutput,
+    /// Immutable rows, shared with the buffer's retained renders.
+    pub(super) view: SharedRender,
+    /// The inputs `view` was rendered from, when this window rendered it or
+    /// adopted it from the buffer's retained renders.
+    pub(super) view_key: Option<RenderKey>,
     /// Whether the last relayout fell back at a construct and `*log*` has
     /// not been told (see `take_render_fallback`).
     pub(super) fallback_unreported: bool,
@@ -210,9 +232,9 @@ impl App {
             startup.show_drawers,
             startup.folds,
         );
+        // The render is already bound to the whole preparation at the
+        // section's canonical base (`literal_shell`).
         app.buffer.document = source.whole();
-        app.view
-            .bind_positions(app.buffer.prepared_document(), app.source_byte_base);
         let canonical = source
             .mode()
             .startup_visibility(app.buffer.prepared_document());
@@ -313,6 +335,29 @@ impl App {
         app
     }
 
+    /// [`Self::with_literals`] fitting another window of a buffer to new
+    /// geometry: it adopts that buffer's retained render of the same key, or
+    /// renders and retains one.
+    pub(super) fn with_retained_literals(
+        document: OutlineDocument,
+        runtime: crate::mode::runtime::Runtime,
+        path: &Path,
+        (width, height): (usize, usize),
+        show_drawers: bool,
+        folded: Folds,
+        renders: Arc<super::entry_view::Retired<RenderCache>>,
+    ) -> Self {
+        let mut app =
+            Self::literal_shell(document, runtime, path, width, height, show_drawers, folded);
+        app.buffer.renders = renders;
+        if !app.adopt_retained_render() {
+            app.reflow(width, height);
+            app.retain_render();
+        }
+        app.start_below_leading_rows();
+        app
+    }
+
     /// Worker preparation fills the final projection after calculating folds.
     pub(super) fn prepare_literal_shell(
         document: OutlineDocument,
@@ -381,6 +426,7 @@ impl App {
                 survey_on_open,
                 shared: shared::SharedDocumentState::new(folded.clone(), show_drawers),
                 marks: super::mark_ring::MarkRing::default(),
+                renders: RenderCache::with_capacity(RETAINED_RENDERS),
             },
             folded: folded.clone(),
             show_drawers,
@@ -397,7 +443,8 @@ impl App {
             total_source_lines: source.lines().count(),
             outline_generation: 0,
             renderer: crate::render::PositionRenderer::default(),
-            view: RenderOutput::default(),
+            view: empty_render(),
+            view_key: None,
             fallback_unreported: false,
             theme_generation: faces::generation(),
             highlighted_code: Vec::new(),

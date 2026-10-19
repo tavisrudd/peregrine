@@ -219,7 +219,10 @@ document facade. Resize continues to retain source caches and native owners.
   and visibility map into the window; displaced bulk data retires on a worker.
   Existing ordinary fold merges still have synchronous work recorded on C569.
   =src/tui/source_view/projection.rs=: literal-line geometry and source-column
-  adaptation for the shared =buffer::LiteralLine= projector.
+  adaptation for the shared =buffer::LiteralLine= projector. Its
+  =ProjectionCache= is the shared width-keyed =RetainedCache=
+  (=src/tui/preparation/retained.rs=) that document renders also use, holding
+  three geometry keys: a split's two adjacent widths and the width before it.
   Cache identity is scoped to one immutable resource and mode interpretation;
   replacing either creates another cache. UI lookups use =try_lock= and never
   wait for preparation. Worker preparation serializes equal-width misses,

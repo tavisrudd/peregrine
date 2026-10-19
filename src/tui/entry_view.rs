@@ -836,6 +836,13 @@ impl<T: Send + 'static> std::ops::Deref for Retired<T> {
         self.0.as_ref().expect("live retired value")
     }
 }
+/// A sole owner may update a retired value in place, as a window renders
+/// into its own unshared rows.
+impl<T: Send + 'static> std::ops::DerefMut for Retired<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.0.as_mut().expect("live retired value")
+    }
+}
 impl<T: Send + 'static> Drop for Retired<T> {
     fn drop(&mut self) {
         if let Some(value) = self.0.take() {

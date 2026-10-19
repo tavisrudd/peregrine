@@ -100,6 +100,42 @@ widths, retire evicted renders on a worker, and adopt a ready entry instead
 of spawning =spawn_view_update=. Waiting on the user's OK for the shared
 cache and for holding a second full render in memory.
 
+The user approved the change on the condition that it does not blur the
+ownership model around buffers and windows (session → frames → windows →
+buffers). Delivered as follows.
+
+| Owner                                            | Holds                                                                                            |
+|--------------------------------------------------+--------------------------------------------------------------------------------------------------|
+| Buffer interpretation (=DocumentInterpretation=) | =RenderCache=: the two most recently fitted renders, shared by peer windows of one preparation   |
+| Render (=SharedRender=)                          | Immutable rows and their position maps; no window state                                          |
+| Window (=App=)                                   | Its =SharedRender= and the =RenderKey= it came from, point, viewport, selection, tree, window id |
+
+- One cache implementation: =RetainedCache= in =src/tui/preparation/retained.rs=
+  generalizes the slot, wait and eviction machinery of the source
+  [[file-rev:00bf0bc6:src/tui/source_view/projection.rs][ProjectionCache]], which is now that cache with three keys. Documents are its second user with two keys. The UI probes and retains
+  with =try_lock= and never waits; only workers wait.
+- The key names every render input: prepared revision, section, render width,
+  folds, drawer visibility, fill column, heading display, theme generation and
+  a title hash. Companion-preview state is not a key component: the tree and
+  the link preview change the rows only through the body width, which the key
+  already names. Tests cover folds, drawers, fill column, theme, title and a
+  replacement document.
+- Only a geometry fit consults the cache. =adopt_retained_render= retains the
+  window's outgoing rows, probes for the new key and adopts a hit through the
+  existing projection installer, so the window keeps its point and viewport and
+  re-lands point through the position map exactly as after a fresh render. The
+  =ov-view-update= worker adopts or retains the same way when a stage is needed.
+  Fold, drawer and theme relayouts never read the cache and keep rendering into
+  the window's own arenas without allocating.
+- Nothing moved from window to buffer, and no buffer data is copied per window:
+  windows hold an =Arc= to the immutable rows. A window that alone holds its
+  rows renders into them in place (=Retired= gained =DerefMut= for that);
+  shared rows are never mutated.
+- Outside the card's allowed paths: =src/tui/entry_view.rs= (the =DerefMut=),
+  =src/tui/mark_picker.rs= (dropped a redundant rebind of shared rows),
+  =src/tui/source_view.rs= (two call sites of the generic cache) and two
+  expectation updates in =src/tui/tests/= where a fit now adopts retained rows.
+
 * TODO Evidence and comparison
 :PROPERTIES:
 :ID: org:01a15554-9e28-764e-8ba7-0dfbd23a9d96
@@ -108,3 +144,59 @@ cache and for holding a second full render in memory.
 
 Repeat the cohorts above against a retained control, record first-use and
 warm costs and the retained memory per entry.
+
+The gate is met: on the README at 160 columns, once each width has been used,
+showing the tree, hiding it and select-and-hide each complete at a p50 of about
+1.5 ms. Before the change each one cost 24 ms.
+
+Method: release builds of control =00bf0bc6= and the candidate working tree,
+run in alternating order (control, candidate, control, candidate) in a private
+tmux at 160 by 45. Each run repeats show, focus, Down Down, hide, show and
+Ctrl-click select-and-hide 18 times on the README, or 12 times on the window
+plan and =src/tui.rs=. Completed-result times come from
+=core/interaction-stats-dump=. "Warm" excludes the first use of each command.
+
+| Buffer            | Command         | Control warm p50 | Candidate warm p50 | Candidate first use |
+|-------------------+-----------------+------------------+--------------------+---------------------|
+| README (Markdown) | Show tree       | 24.8 ms          | 1.6 ms             | 26 ms               |
+| README (Markdown) | Hide tree       | 23.9 ms          | 1.5 ms             | 1.5 ms              |
+| README (Markdown) | Select-and-hide | 23.8 ms          | 1.35 ms            | 1.4 ms              |
+| Window plan (Org) | Show tree       | 8.0 ms           | 0.4 ms             | 9 ms                |
+| Window plan (Org) | Hide tree       | 7.9 ms           | 0.35 ms            | 0.3 ms              |
+| Window plan (Org) | Select-and-hide | 8.0 ms           | 0.35 ms            | 0.4 ms              |
+| =src/tui.rs=      | Show tree       | 0.4 ms           | 0.4 ms             | 1.5 ms              |
+| =src/tui.rs=      | Hide tree       | 0.35 ms          | 0.35 ms            | 0.4 ms              |
+
+Focusing an already visible tree costs about 0.3 ms in both builds. The first
+show still renders the narrower width on the worker. The first hide is already
+cheap, because the fit retains the rows of the wider width as it leaves them.
+The rest of the README's 1.5 ms over the plan's 0.4 ms has not been attributed.
+The likely cause is the full-width repaint together with code blocks at the new
+width being highlighted again: block highlights are window-local and are not
+retained with the rows.
+
+Retained memory: one README render holds about 6.1 MB at 100 to 160 columns
+(7.6 MB at 54), and one window-plan render about 2.7 MB. These figures come
+from allocator in-use bytes, measured by the ignored =retained_render_bytes=
+test. The cache holds at most two renders per buffer interpretation, so the
+extra memory over the control is at most one render (about 6 MB for the
+README). Evicted renders and the cache itself retire on a worker. RSS samples
+were too noisy to show the difference.
+
+=scripts/bench_ab.py= ran six rotated rounds with an A/A null, with =--print
+--pretty= on the README, the C1 report, the window plan and the synthetic
+source-heavy file at 100 and 54 columns. Output parity held. Every instruction
+ratio fell between 0.994 and 1.0004, inside the null's spread and the spread
+across corpus layouts. =source_scroll_harness= at 100x30 and 54x30 matched the
+control within the null on p50 and p95, with no frames over 8 ms beyond the
+null's. Source views move onto the shared cache without any measurable change.
+
+Real-terminal checks with the debug build:
+- At 160 columns: README tree show, hide and re-show, then Ctrl-click
+  select-and-hide on Search, which lands on the heading at full width.
+- Folding Search while the tree is shown, then hiding the tree: the full-width
+  rows show the fold, so no stale render is reused.
+- Resizing to 54 columns, where the tree replaces the contents, then back to
+  160.
+- At 160 columns: tree toggles in the window plan (Org) and in
+  =src/tui/preparation.rs= (source).

@@ -1,11 +1,8 @@
 //! Source adapter for the shared literal-row projector. Reflow owns geometry;
 //! the syntax cache remains a width-independent buffer resource.
 use super::super::entry_view::Retired;
+use super::super::preparation::retained::RetainedCache;
 use super::*;
-use std::{
-    collections::VecDeque,
-    sync::{Condvar, Mutex},
-};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Key {
@@ -15,70 +12,15 @@ pub(super) struct Key {
     pub options: super::super::line_layout::WrapOptions,
 }
 
-/// Shared immutable geometry belongs to one resource/mode interpretation.
-/// The UI probes without waiting; only workers may wait for another preparation.
-pub(super) struct ProjectionCache {
-    entries: Mutex<VecDeque<(Key, Arc<Slot>)>>,
-    changed: Condvar,
-}
-struct Slot {
-    state: Mutex<SlotState>,
-    changed: Condvar,
-}
-enum SlotState {
-    Empty,
-    Preparing,
-    Ready(Arc<LiteralProjection>),
-}
-struct Preparation<'a> {
-    cache: &'a ProjectionCache,
-    slot: &'a Slot,
-    completed: bool,
-}
-impl Drop for Preparation<'_> {
-    fn drop(&mut self) {
-        if !self.completed {
-            *self
-                .slot
-                .state
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()) = SlotState::Empty;
-            self.slot.changed.notify_all();
-            self.cache.notify_capacity();
-        }
-    }
-}
-impl ProjectionCache {
-    fn notify_capacity(&self) {
-        // Capacity waiters inspect slots while holding the index mutex. Notify
-        // under that mutex so their release-and-wait cannot lose this change.
-        let _index = self
-            .entries
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        self.changed.notify_all();
-    }
+/// Shared immutable geometry belongs to one resource/mode interpretation,
+/// retained by the shared width-keyed cache. Three keys cover a split's two
+/// adjacent widths and the width before it.
+pub(super) type ProjectionCache = RetainedCache<Key, LiteralProjection>;
+impl RetainedCache<Key, LiteralProjection> {
     pub(super) fn new() -> Arc<Retired<Self>> {
-        Arc::new(Retired::new(Self {
-            entries: Mutex::new(VecDeque::with_capacity(3)),
-            changed: Condvar::new(),
-        }))
+        Self::with_capacity(3)
     }
-    pub(super) fn get(&self, key: Key) -> Option<Arc<LiteralProjection>> {
-        let slot = self
-            .entries
-            .try_lock()
-            .ok()?
-            .iter()
-            .find(|(stored, _)| *stored == key)
-            .map(|(_, value)| value.clone())?;
-        let state = slot.state.try_lock().ok()?;
-        match &*state {
-            SlotState::Ready(ready) => Some(ready.clone()),
-            _ => None,
-        }
-    }
-    pub(super) fn prepare(
+    pub(super) fn prepare_projection(
         &self,
         source: &crate::resource::ResourceBytes,
         raw: &crate::resource::ResourceBytes,
@@ -86,130 +28,17 @@ impl ProjectionCache {
         syntax: Option<&'static dyn crate::mode::CommentLinks>,
         permit: &WorkerPermit,
     ) -> Result<Arc<LiteralProjection>, String> {
-        let slot = loop {
-            permit.check()?;
-            let mut entries = self
-                .entries
-                .lock()
-                .map_err(|_| "Source projection cache poisoned")?;
-            if let Some((_, slot)) = entries.iter().find(|(stored, _)| *stored == key) {
-                let slot = slot.clone();
-                let mut state = slot
-                    .state
-                    .lock()
-                    .map_err(|_| "Source projection slot poisoned")?;
-                match &*state {
-                    SlotState::Ready(ready) => return Ok(ready.clone()),
-                    SlotState::Empty => {
-                        *state = SlotState::Preparing;
-                        drop(state);
-                        break slot;
-                    }
-                    SlotState::Preparing => {
-                        drop(state);
-                        drop(entries);
-                        let state = slot
-                            .state
-                            .lock()
-                            .map_err(|_| "Source projection slot poisoned")?;
-                        // Check under the same mutex as publication to avoid a
-                        // lost notification between observing and waiting.
-                        if matches!(*state, SlotState::Preparing) {
-                            drop(
-                                slot.changed
-                                    .wait_timeout(state, Duration::from_millis(5))
-                                    .map_err(|_| "Source projection wait poisoned")?,
-                            );
-                        }
-                        continue;
-                    }
-                }
-            }
-            let replace = entries.iter().position(|(_, slot)| {
-                !matches!(
-                    *slot.state.lock().unwrap_or_else(|error| error.into_inner()),
-                    SlotState::Preparing
-                )
-            });
-            if entries.len() < 3 || replace.is_some() {
-                let evicted = if entries.len() == 3 {
-                    entries.remove(replace.expect("available cache slot"))
-                } else {
-                    None
-                };
-                let slot = Arc::new(Slot {
-                    state: Mutex::new(SlotState::Preparing),
-                    changed: Condvar::new(),
-                });
-                entries.push_back((key, slot.clone()));
-                drop(entries);
-                drop(evicted);
-                break slot;
-            }
-            // In-flight slots are never evicted. Both the cache and outstanding
-            // preparations stay bounded, and cancelled jobs leave this wait.
-            drop(
-                self.changed
-                    .wait_timeout(entries, Duration::from_millis(5))
-                    .map_err(|_| "Source projection capacity wait poisoned")?,
-            );
-        };
-        let mut ownership = Preparation {
-            cache: self,
-            slot: &slot,
-            completed: false,
-        };
-        // No mutex is held while preparing rows. Only the identical key waits;
-        // distinct widths run concurrently under their existing worker permits.
-        let prepared = Arc::new(LiteralProjection::prepare(
-            source,
-            raw,
-            key.width,
-            key.wrapped,
-            key.options,
-            syntax,
-            Some(permit),
-        )?);
-        permit.check()?;
-        *slot
-            .state
-            .lock()
-            .map_err(|_| "Source projection slot poisoned")? = SlotState::Ready(prepared.clone());
-        ownership.completed = true;
-        slot.changed.notify_all();
-        self.notify_capacity();
-        Ok(prepared)
-    }
-    pub(super) fn remember(&self, key: Key, ready: Arc<LiteralProjection>) {
-        let Ok(mut entries) = self.entries.try_lock() else {
-            return;
-        };
-        if entries.iter().any(|(stored, _)| *stored == key) {
-            return;
-        }
-        let replace = entries.iter().position(|(_, slot)| {
-            slot.state
-                .try_lock()
-                .ok()
-                .is_some_and(|state| !matches!(*state, SlotState::Preparing))
-        });
-        if entries.len() == 3 && replace.is_none() {
-            return;
-        }
-        let evicted = if entries.len() == 3 {
-            entries.remove(replace.expect("available cache slot"))
-        } else {
-            None
-        };
-        entries.push_back((
-            key,
-            Arc::new(Slot {
-                state: Mutex::new(SlotState::Ready(ready)),
-                changed: Condvar::new(),
-            }),
-        ));
-        drop(entries);
-        drop(evicted);
+        self.prepare(key, permit, || {
+            LiteralProjection::prepare(
+                source,
+                raw,
+                key.width,
+                key.wrapped,
+                key.options,
+                syntax,
+                Some(permit),
+            )
+        })
     }
 }
 
@@ -464,7 +293,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn projection_cache_is_bounded_and_hit_lookup_never_waits_or_allocates() {
+    fn source_projection_cache_shares_one_preparation_per_geometry() {
         let resource =
             crate::resource::ResourceData::new(b"first line\nsecond line\n".to_vec(), None);
         let cache = ProjectionCache::new();
@@ -474,161 +303,25 @@ mod tests {
             wrapped: true,
             options: super::super::super::line_layout::WrapOptions::default(),
         };
-        let first = cache
-            .prepare(
-                &resource.bytes,
-                &resource.bytes,
-                key,
-                None,
-                &WorkerPermit::for_test(),
-            )
-            .unwrap();
-        let same = cache
-            .prepare(
-                &resource.bytes,
-                &resource.bytes,
-                key,
-                None,
-                &WorkerPermit::for_test(),
-            )
-            .unwrap();
-        assert!(Arc::ptr_eq(&first, &same));
-        let ((), allocations) = crate::alloc_count::count_allocations(|| {
-            for _ in 0..1024 {
-                assert!(Arc::ptr_eq(&first, &cache.get(key).unwrap()));
-            }
-            let _held = cache.entries.lock().unwrap();
-            for _ in 0..1024 {
-                assert!(cache.get(key).is_none());
-            }
-        });
-        assert_eq!(allocations, 0);
-        for width in [41, 42, 43] {
+        let prepare = |key| {
             cache
-                .prepare(
+                .prepare_projection(
                     &resource.bytes,
                     &resource.bytes,
-                    Key { width, ..key },
+                    key,
                     None,
                     &WorkerPermit::for_test(),
                 )
-                .unwrap();
-        }
-        assert!(cache.get(key).is_none());
-        assert_eq!(cache.entries.lock().unwrap().len(), 3);
+                .unwrap()
+        };
+        let first = prepare(key);
+        assert!(Arc::ptr_eq(&first, &prepare(key)));
+        assert!(Arc::ptr_eq(&first, &cache.get(&key).unwrap()));
         assert_eq!(first.counts.as_ref(), &[1, 1]);
-    }
-
-    #[test]
-    fn unrelated_keys_prepare_independently_and_failed_owner_releases_its_slot() {
-        let resource = crate::resource::ResourceData::new(b"value = 1\n".to_vec(), None);
-        let cache = ProjectionCache::new();
-        let key = Key {
-            width: 40,
-            theme: 0,
-            wrapped: true,
-            options: super::super::super::line_layout::WrapOptions::default(),
-        };
-        cache
-            .prepare(
-                &resource.bytes,
-                &resource.bytes,
-                key,
-                None,
-                &WorkerPermit::for_test(),
-            )
-            .unwrap();
-        let slot = cache.entries.lock().unwrap()[0].1.clone();
-        *slot.state.lock().unwrap() = SlotState::Preparing;
-        let failed_owner = Preparation {
-            cache: &cache,
-            slot: &slot,
-            completed: false,
-        };
-        // Simulate one pending key while another width finishes. Neither the
-        // cache-index mutex nor the pending slot mutex is held by its producer.
-        let other = Key { width: 54, ..key };
-        cache
-            .prepare(
-                &resource.bytes,
-                &resource.bytes,
-                other,
-                None,
-                &WorkerPermit::for_test(),
-            )
-            .unwrap();
-        assert!(cache.get(key).is_none());
-        assert!(cache.get(other).is_some());
-        drop(failed_owner);
-        cache
-            .prepare(
-                &resource.bytes,
-                &resource.bytes,
-                key,
-                None,
-                &WorkerPermit::for_test(),
-            )
-            .unwrap();
-        assert!(
-            cache.get(key).is_some(),
-            "failure does not leave a permanent pending slot"
-        );
-    }
-
-    #[test]
-    fn full_inflight_cache_stays_bounded_and_worker_wait_obeys_deadline() {
-        let resource = crate::resource::ResourceData::new(b"value = 1\n".to_vec(), None);
-        let cache = ProjectionCache::new();
-        let key = Key {
-            width: 40,
-            theme: 0,
-            wrapped: true,
-            options: super::super::super::line_layout::WrapOptions::default(),
-        };
-        for width in [40, 41, 42] {
-            cache
-                .prepare(
-                    &resource.bytes,
-                    &resource.bytes,
-                    Key { width, ..key },
-                    None,
-                    &WorkerPermit::for_test(),
-                )
-                .unwrap();
+        for width in [41, 42, 43] {
+            prepare(Key { width, ..key });
         }
-        for (_, slot) in cache.entries.lock().unwrap().iter() {
-            *slot.state.lock().unwrap() = SlotState::Preparing;
-        }
-        let job_cache = cache.clone();
-        let job = WorkerJob::spawn_with_deadline(
-            "Projection capacity deadline",
-            Duration::from_millis(30),
-            move |permit| {
-                job_cache
-                    .prepare(
-                        &resource.bytes,
-                        &resource.bytes,
-                        Key { width: 54, ..key },
-                        None,
-                        permit,
-                    )
-                    .map(|_| ())
-            },
-        );
-        let until = Instant::now() + Duration::from_secs(5);
-        let result = loop {
-            if let Some(result) = job.poll() {
-                break result;
-            }
-            assert!(
-                Instant::now() < until,
-                "capacity wait failed to release at its deadline"
-            );
-            std::thread::sleep(Duration::from_millis(1));
-        };
-        assert_eq!(result.unwrap_err(), "timed out");
-        assert_eq!(cache.entries.lock().unwrap().len(), 3);
-        assert!(cache.get(Key { width: 54, ..key }).is_none());
+        assert!(cache.get(&key).is_none(), "three keys are retained");
     }
 
     #[test]

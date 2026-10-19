@@ -203,6 +203,7 @@ impl App {
         view.configure_source_layout(self.source_layout);
         view.buffer.share_state_from(&self.buffer);
         view.buffer.share_marks_from(&self.buffer);
+        view.buffer.share_renders_from(&self.buffer);
         view.fold_generation = u64::MAX;
         view.synchronize_buffer_state();
         view.reflow(width, height);

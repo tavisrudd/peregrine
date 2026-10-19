@@ -668,10 +668,9 @@ pub(super) fn preview_mark_with_runtime(
         height,
         runtime.clone(),
     );
-    app.source_byte_base = start;
+    // The section's canonical base is `start`: its render is bound there.
+    debug_assert_eq!(app.source_byte_base, start);
     app.source_line_base = line_base;
-    app.view
-        .bind_positions(app.buffer.prepared_document(), start);
     app.total_source_lines = source.lines().count();
     app.buffer.set_title(document_title(source));
     app.picker_rows = Some(rows);

@@ -18,6 +18,8 @@ pub(in crate::tui) struct DocumentInterpretation {
     pub(super) survey_on_open: bool,
     pub(super) shared: Arc<super::shared::SharedDocumentState>,
     pub(super) marks: super::super::mark_ring::MarkRing<Mark>,
+    /// Immutable renders retained for this interpretation's windows.
+    pub(in crate::tui) renders: Arc<crate::tui::entry_view::Retired<super::RenderCache>>,
 }
 
 impl DocumentInterpretation {
@@ -49,6 +51,13 @@ impl DocumentInterpretation {
     /// Carry the exact shared state handle into another window projection.
     pub(super) fn share_state_from(&mut self, other: &Self) {
         self.shared = other.shared.clone();
+    }
+
+    /// Carry the retained renders into another window of the same preparation.
+    pub(super) fn share_renders_from(&mut self, other: &Self) {
+        if self.document.shares_prepared(&other.document) {
+            self.renders = other.renders.clone();
+        }
     }
 
     /// Whether two projections retain the same canonical fold authority.

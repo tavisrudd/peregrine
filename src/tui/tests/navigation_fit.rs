@@ -15,8 +15,17 @@ fn hidden_views_fit_the_screen_when_they_return() {
     let mut stage_rx = None;
     assert!(fit_active_view(screen, &mut app, None, &mut stage_rx));
     assert_eq!((app.width, app.height), (100, 40));
-    assert!(stage_rx.is_some());
+    // Height is no render input: the retained rows of this width serve it.
+    assert!(stage_rx.is_none());
+    assert!(!app.reflow_pending());
     assert!(!fit_active_view(screen, &mut app, None, &mut stage_rx));
+    // A new width renders on a worker.
+    let wider = ScreenSize {
+        width: 120,
+        height: 40,
+    };
+    assert!(fit_active_view(wider, &mut app, None, &mut stage_rx));
+    assert!(stage_rx.is_some());
 
     // A source view laid out before the resize is refitted, and the Org
     // view behind it is left alone until it returns.

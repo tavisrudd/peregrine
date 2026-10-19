@@ -202,7 +202,8 @@ impl SearchSource for Source {
             .as_ref()
             .filter(|(folded, _)| *folded == app.folded)
             .map(|(_, view)| view.copy_prepared(permit))
-            .transpose()?;
+            .transpose()?
+            .map(|view| Arc::new(super::super::entry_view::Retired::new(view)));
         // The one shared projection installer handles both cold render and
         // immutable reuse. Native matching belongs only to SearchCache below.
         let search = app.take_search();

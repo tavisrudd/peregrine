@@ -4,6 +4,7 @@
 use super::*;
 
 mod geometry;
+pub(in crate::tui) mod retained;
 pub(super) use geometry::{StagePoll, StageSlot};
 
 pub(super) fn spawn_view_update(app: &App) -> StageSlot {
@@ -25,24 +26,24 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
     let total_source_lines = app.total_source_lines;
     let title = app.buffer.title().map(str::to_owned);
     let path_label = app.buffer.path_label().to_owned();
+    // The worker renders into, and reuses, the buffer's retained renders.
+    let renders = app.buffer.renders.clone();
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
-        let mut prepared = App::with_literals(
+        let mut prepared = App::with_retained_literals(
             document,
             runtime,
             &path,
-            render_width,
-            height,
+            (render_width, height),
             show_drawers,
             folded,
+            renders,
         );
         prepared.width = width;
         prepared.companion_preview = companion_preview || tree_shown;
-        prepared.source_byte_base = source_byte_base;
+        // The section's canonical base already bound the render's positions.
+        debug_assert_eq!(prepared.source_byte_base, source_byte_base);
         prepared.source_line_base = source_line_base;
-        prepared
-            .view
-            .bind_positions(prepared.buffer.prepared_document(), source_byte_base);
         prepared.total_source_lines = total_source_lines;
         prepared.buffer.set_title(title);
         prepared.buffer.set_path_label(path_label);
@@ -61,7 +62,7 @@ pub(super) fn fit_shown_document(nav: &mut Navigation, screen: ScreenSize) {
         return;
     }
     nav.app.record_resize(screen.width, screen.height);
-    if nav.app.loading.is_none() && nav.stage_rx.is_none() {
+    if nav.app.loading.is_none() && nav.stage_rx.is_none() && !nav.app.adopt_retained_render() {
         nav.stage_rx = Some(spawn_view_update(&nav.app));
     }
 }
@@ -214,7 +215,9 @@ pub(super) fn fit_active_view(
         return restyled;
     }
     app.record_resize(screen.width, screen.height);
-    if app.loading.is_none() && stage_rx.is_none() {
+    // A geometry this buffer rendered before adopts its retained rows at
+    // once; otherwise the worker renders, and retains, the new geometry.
+    if app.loading.is_none() && stage_rx.is_none() && !app.adopt_retained_render() {
         *stage_rx = Some(spawn_view_update(app));
     }
     true

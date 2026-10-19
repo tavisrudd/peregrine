@@ -1065,7 +1065,7 @@ fn companion_resize_stages_width_and_preserves_the_buffer_tree() {
     }
     app.tree_cache.as_mut().unwrap().cursor = 79;
     let mut stage = None;
-    for width in [100, 54, 100] {
+    for (width, retained) in [(100, false), (54, false), (100, true)] {
         assert!(fit_active_view(
             ScreenSize { width, height: 30 },
             &mut app,
@@ -1073,16 +1073,21 @@ fn companion_resize_stages_width_and_preserves_the_buffer_tree() {
             &mut stage
         ));
         let requested = app.frame_layout().rects.body.width;
-        assert_ne!(
-            app.rendered_width, requested,
-            "old rows stay intact until the worker lands"
-        );
-        let next = stage.take().unwrap().recv().unwrap();
-        assert!(
-            next.tree_cache.is_none(),
-            "reflow does not rebuild the buffer companion"
-        );
-        app.adopt_stage(next);
+        if retained {
+            // The buffer retained this width's render: it is adopted at once.
+            assert!(stage.is_none());
+        } else {
+            assert_ne!(
+                app.rendered_width, requested,
+                "old rows stay intact until the worker lands"
+            );
+            let next = stage.take().unwrap().recv().unwrap();
+            assert!(
+                next.tree_cache.is_none(),
+                "reflow does not rebuild the buffer companion"
+            );
+            app.adopt_stage(next);
+        }
         assert_eq!(app.rendered_width, requested);
         crate::tui::window::synchronize_companion(&mut app);
         let tree = app.companion().unwrap();
