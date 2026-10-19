@@ -53,6 +53,21 @@ pub(crate) enum Control {
     Shutdown,
     Cancel(String),
 }
+impl Control {
+    /// The protocol method that carried this control, for trace causes.
+    pub(crate) fn method(&self) -> &'static str {
+        match self {
+            Self::Initialize(_) => "session.initialize",
+            Self::Snapshot => "session.snapshot",
+            Self::Subscribe(_) => "session.subscribe",
+            Self::Open { uri, .. } if uri.is_empty() => "ui.jump",
+            Self::Open { .. } => "ui.open",
+            Self::Execute { .. } => "ui.execute",
+            Self::Shutdown => "session.shutdown",
+            Self::Cancel(_) => "request.cancel",
+        }
+    }
+}
 pub(crate) struct Request {
     pub(crate) id: String,
     pub(crate) control: Control,

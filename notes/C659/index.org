@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C659
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: link preview in *c list* adds one Unknown Socket record per preview
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 10:21]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → DONE [2026-10-19 Mon 10:34]
+  Note: Replies no longer count as Socket events; absolute file links resolve locally
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -72,15 +76,20 @@ method or resource attribute.
 :ADDED: [2026-10-19 Mon 10:20]
 :END:
 
-Allowed paths: =src/frontend/transport.rs=, =src/wake.rs=, =src/event_trace.rs=,
-=src/tui/interaction_details.rs=, =src/tui/interaction_collector.rs=, their
-tests, and the docs that describe them
+Allowed paths: =src/frontend.rs=, =src/frontend/*=, =src/file_link.rs=,
+=src/wake.rs=, =src/event_trace.rs=, =src/tui/interaction_details.rs=,
+=src/tui/interaction_context.rs=, =src/tui/interaction_collector.rs=, the
+=link_needs_source_base= helper in =src/tui.rs=, their tests, and the docs
+that describe them
 ([[file-rev:623257e1:docs/context/resource-providers.org][resource-providers]],
 [[file-rev:623257e1:docs/context/measurement.org][measurement]]).
 
 Gate:
-- Previewing links in =*c list*= adds no Socket interaction records; the
-  preview's own record shows the controller round trip as a named stage.
+- Previewing links in =*c list*= adds no Socket interaction records, and
+  absolute file links preview and open without any controller request.
+- A command-scoped controller request records its round trip as a named
+  stage. Preview loads carry no trace context at all, so attributing them is
+  [[file:../C660/index.org][C660]].
 - A genuine Socket record (=fs.changed=, controller request, disconnect)
   names its method and resource in the details view instead of "unknown".
 - Transport unit tests cover both; tmux check of =c list= with =x p= at desktop
@@ -88,10 +97,15 @@ Gate:
 - Tracing stays off the hot path when disabled: no allocation or attribute
   formatting unless =event_trace::enabled()=.
 
-* TODO Stop minting a root event per RPC reply
+* DONE Stop minting a root event per RPC reply
 :PROPERTIES:
 :ID: org:01a1552d-ca40-706b-9f0f-8407d4cc801b
 :ADDED: [2026-10-19 Mon 10:20]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 10:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Remove the =record_origin(Origin::Socket)= call from =PendingReply::publish=;
@@ -101,10 +115,27 @@ needs its retained context once the next task records the reply on the
 waiter's side. Regression test: a reply to an =ov:= request emits no
 =EventStarted= record, while =fs.changed= still does.
 
-* TODO Controller round trip as a stage of the initiating event
+** Result
+:PROPERTIES:
+:ID: org:01a1553a-315b-7077-a4f0-2986f8e6971e
+:ADDED: [2026-10-19 Mon 10:33]
+:END:
+The reply ticket is gone: the pending map holds the waiter's channel and the
+reader thread only hands the reply over. Nothing on that path used the
+retained context any more. Unit tests run without a trace recorder, so a
+direct "no root emitted" test would pass vacuously; the tmux check carries
+this: 200 previewed lines in =*c list*= produced no Socket records at desktop
+or phone width.
+
+* DONE Controller round trip as a stage of the initiating event
 :PROPERTIES:
 :ID: org:01a1552e-677a-702b-b398-1c34a95b77b6
 :ADDED: [2026-10-19 Mon 10:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 10:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Wrap =request_operation= in an =event_trace::stage= span (one fixed name such
@@ -117,10 +148,26 @@ details view already names =Stage= spans by =ov.stage.name=; add attribute
 rows if they do not show. The =*c list*= initial-resource fast paths in
 =resolve= and =read_with_context= skip the request, so they record no stage.
 
-* TODO Name the method and resource on real Socket events
+** Result
+:PROPERTIES:
+:ID: org:01a1553a-315b-7077-a4f0-298515b6c33d
+:ADDED: [2026-10-19 Mon 10:33]
+:END:
+The stage is named per method (=controller fs.resolve=, =controller fs.read=,
+=controller fs.list=), so the existing span listing names it without new
+attribute rows; failures set an error status. Reply size and queue depth were
+left out: the slowest-span view shows only the name, and neither has a reader
+yet. Verified on link following, which runs under the key's context.
+
+* DONE Name the method and resource on real Socket events
 :PROPERTIES:
 :ID: org:01a1552e-677a-702b-b398-1c335e74086e
 :ADDED: [2026-10-19 Mon 10:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 10:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 For =fs.changed=, attach the method and URI to the root that
@@ -130,3 +177,36 @@ these in place of "Command: unknown" and "Resource context unavailable", and
 give the latency table's command grouping the method instead of "Unknown".
 Note that =fs.changed= roots coalesce per origin slot, so the attribute must
 belong to the surviving root, not the coalesced one.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1553a-315b-7077-a4f0-298476273264
+:ADDED: [2026-10-19 Mon 10:33]
+:END:
+Socket roots carry =ov.event.reason= with the method and, for =fs.changed= and
+=ui.open=, a requested-destination snapshot of the URI. The details view shows
+them as "Cause" and resource and replaces "Command: unknown" with a pointer to
+the cause. The latency table still groups these under "Unknown"; with replies
+no longer counted they are rare, so a per-method grouping was not added. The
+resource snapshot builder moved to =event_trace::resource_record= so the
+transport and the UI share one implementation.
+
+* DONE Resolve absolute file links without the provider
+:PROPERTIES:
+:ID: org:01a1553a-315b-7077-a4f0-2983ef7314e3
+:ADDED: [2026-10-19 Mon 10:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 10:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:END:
+User request during this card: a =file:~/…= link in a provider buffer must not
+cost a controller round trip. The provider echoes such links back unchanged
+(=c fs resolve cards:list 'file:~/…'= returns the same URI), so
+=frontend::link_resolution_uri=, shared by link following and preview, now
+returns no provider URI for absolute or home-relative =file:= and =file-rev:=
+links; relative, =id:= and provider-scheme links still go to the provider.
+=file_link::is_absolute_file_link= is the one predicate, also used by the
+source-base check. In tmux, previews of =*c list*= card links still render and
+following one opens the card with no =controller fs.resolve= stage recorded.

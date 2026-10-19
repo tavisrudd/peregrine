@@ -33,6 +33,14 @@ pub(crate) fn parsed_file_target(target: &str) -> Option<(Option<String>, &str, 
     Some((revision, filename, search))
 }
 
+/// A `file:` or `file-rev:` link whose file is absolute or home-relative, so
+/// it resolves without the source's directory or a provider namespace.
+pub(crate) fn is_absolute_file_link(target: &str) -> bool {
+    parsed_file_target(target).is_some_and(|(_, filename, _)| {
+        Path::new(filename).is_absolute() || filename.starts_with("~/")
+    })
+}
+
 pub(crate) fn map_path(base: &Path, value: &str) -> Option<PathBuf> {
     let value = value.trim();
     if value.is_empty() {

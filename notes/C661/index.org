@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C661
+:LANE:     org-view
+:TODO_STATE: CANCELLED
+:MODE:     CONTRACT
+:ORIGIN:   C659 discovery 2026-10-19: cancelled_background_request_reaps_its_owned_process failed once with ParseIntError Empty
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a15539-8cc8-702b-a956-836ddeff6e01
+:ADDED: [2026-10-19 Mon 10:33]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-19 Mon 10:33]
+  Note: Duplicate of the C629 PID-file race; recorded there
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:END:
+#+title: C661 — Editor reap test reads its PID file before it is written
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15539-8cc8-702b-a956-836c6275cb41
+:ADDED: [2026-10-19 Mon 10:33]
+:END:
+
+=tui::external::editor::tests::cancelled_background_request_reaps_its_owned_process=
+waits until the PID file exists, then parses its contents. The child creates
+the file before writing the PID, so a read in between parses an empty string
+and panics with =ParseIntError { kind: Empty }=. It failed once in a full
+workspace run on 2026-10-19 and passed on three reruns.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15539-8cc8-702b-a956-836beb879307
+:ADDED: [2026-10-19 Mon 10:33]
+:END:
+
+Allowed paths: =src/tui/external/editor.rs= tests only. Gate: the test waits
+for a complete PID, for example by writing it to a temporary name and renaming.
+
+* TODO Wait for a complete PID in the reap test
+:PROPERTIES:
+:ID: org:01a15539-8cc8-702b-a956-836ab6334c0a
+:ADDED: [2026-10-19 Mon 10:33]
+:END:
+
+Make the fixture publish the PID atomically or have the test poll until the
+contents parse, within the existing deadline.
+

@@ -499,6 +499,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 09:01] [[file:../C624/index.org][C624]] — No startup frame before the source view is ready
 - [2026-10-19 Mon 09:21] [[file:../C615/index.org][C615]] — Checker race, not a viewer bug; C657 filed
 - [2026-10-19 Mon 09:50] [[file:../C616/index.org][C616]] — Terminal keys queue behind older typeahead
+- [2026-10-19 Mon 10:33] [[file:../C661/index.org][C661]] — CANCELLED: Duplicate of the C629 PID-file race; recorded there
+- [2026-10-19 Mon 10:34] [[file:../C659/index.org][C659]] — Replies no longer count as Socket events; absolute file links resolve locally
 * meta
 :PROPERTIES:
 :LANE:     org-view

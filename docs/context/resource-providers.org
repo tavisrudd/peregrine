@@ -53,7 +53,9 @@ worker-only destination resolution. A registered source's authority supplies its
 namespace even when generated text has no physical source position. The provider
 returns a canonical resource and optional ID, heading, anchor or line selector;
 preview loading applies that selector without adopting the provider into a window
-until an explicit preview-body click opens it.
+until an explicit preview-body click opens it. Absolute and home-relative
+=file:= and =file-rev:= links skip the provider: they name host files, so they
+resolve locally without a controller round trip.
 
 A resource address differs from a buffer identity. Aliases resolve to a canonical
 address before admission. A requested historical revision is distinct from the
@@ -168,6 +170,17 @@ The outgoing queue wakes the socket worker through a nonblocking local socket
 pair after enqueue. The worker polls both descriptors and drains coalesced
 wakes into a fixed stack buffer, preserving bounded queues and partial writes.
 The cancellation timer remains bounded; output does not wait for its timeout.
+
+* Interaction telemetry
+A reply to one of the viewer's own requests is transport for the waiting
+worker's event, never a new Socket interaction: the reader thread only hands it
+to the waiter. The waiter records the round trip as a stage span named after
+the method (=controller fs.resolve=, =controller fs.read=, =controller fs.list=)
+under whatever trace context is current, with an error status on failure.
+Controller ingress that is not a reply (=fs.changed=, controller requests,
+disconnect) is a Socket event whose =ov.event.reason= names the method, and
+whose requested-destination snapshot names the URI when it has one; the
+details view shows these as its cause and resource.
 
 Resource-only print connections acknowledge =session.initialize= with
 =mode: print= and a connection identity, without session/frame/window handles.

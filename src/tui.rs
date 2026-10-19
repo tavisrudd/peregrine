@@ -2,7 +2,7 @@
 
 use crate::command_name::NameDisplay;
 use crate::document::OutlineDocument;
-use crate::file_link::{normalize_path, parsed_file_target};
+use crate::file_link::normalize_path;
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
@@ -2543,9 +2543,7 @@ fn initial_source_mark(path: &Path, source: ResolvedSource) -> FileMark {
 
 fn link_needs_source_base(target: &str) -> bool {
     if target.starts_with("file:") || target.starts_with("file-rev:") {
-        return parsed_file_target(target).is_none_or(|(_, filename, _)| {
-            !Path::new(filename).is_absolute() && !filename.starts_with("~/")
-        });
+        return !crate::file_link::is_absolute_file_link(target);
     }
     link_scheme(target).is_none_or(|scheme| matches!(scheme, "id" | "coderef" | "fuzzy" | "radio"))
 }

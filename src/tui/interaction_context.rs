@@ -243,17 +243,7 @@ pub(super) fn resource_record(
     role: trace::ResourceRole,
     path: &std::path::Path,
 ) -> Record {
-    let source = path.as_os_str().as_encoded_bytes();
-    let kept = source.len().min(64);
-    let mut bytes = [0; 64];
-    bytes[..kept].copy_from_slice(&source[source.len() - kept..]);
-    Record::Resource {
-        id,
-        role,
-        original_len: source.len() as u64,
-        bytes,
-        truncated: kept < source.len(),
-    }
+    trace::resource_record(id, role, path.as_os_str().as_encoded_bytes())
 }
 
 pub(super) fn destination(context: Option<Context>, path: &std::path::Path) {

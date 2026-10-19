@@ -39,6 +39,11 @@ pub(crate) fn link_resolution_uri(
     if client.is_some_and(|client| client.accepts(target)) {
         return Some(target.to_owned());
     }
+    // An absolute file link names a host file; the provider would echo it
+    // back, so resolving it locally saves a controller round trip.
+    if crate::file_link::is_absolute_file_link(target) {
+        return None;
+    }
     match source {
         Some(source) => source
             .authority
@@ -82,4 +87,21 @@ pub(crate) fn discriminator(prefix: &str) -> String {
         std::process::id(),
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn absolute_file_links_resolve_without_the_provider() {
+        let host = super::virtual_path("vfs://cards/list").unwrap();
+        let resolve = |target| super::link_resolution_uri(None, target, None, &host);
+        assert_eq!(resolve("file:~/src/notes/C463/index.org"), None);
+        assert_eq!(resolve("file:/src/notes/C463/index.org::*Task"), None);
+        assert_eq!(resolve("file-rev:623257e1:/src/README.md"), None);
+        assert_eq!(
+            resolve("file:C463/index.org").as_deref(),
+            Some("vfs://cards/list")
+        );
+        assert_eq!(resolve("id:org:01a1").as_deref(), Some("vfs://cards/list"));
+    }
 }

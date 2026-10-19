@@ -42,3 +42,14 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a15539-ec69-743f-be7b-18fec8e19808
+:ADDED: [2026-10-19 Mon 10:33]
+:END:
+
+The same existence-then-parse race also hit
+=tui::external::editor::tests::cancelled_background_request_reaps_its_owned_process=
+(=src/tui/external/editor.rs=) once on 2026-10-19; fix both with one shared
+wait-for-complete-PID helper.

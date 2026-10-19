@@ -137,6 +137,21 @@ pub(crate) enum ResourceRole {
     PointerTarget,
 }
 
+/// A bounded resource snapshot. Long names keep their suffix so the target
+/// filename remains visible.
+pub(crate) fn resource_record(id: EventId, role: ResourceRole, source: &[u8]) -> Record {
+    let kept = source.len().min(64);
+    let mut bytes = [0; 64];
+    bytes[..kept].copy_from_slice(&source[source.len() - kept..]);
+    Record::Resource {
+        id,
+        role,
+        original_len: source.len() as u64,
+        bytes,
+        truncated: kept < source.len(),
+    }
+}
+
 /// Bounded unresolved startup intent; it grants no source-position authority.
 /// Numeric locations and UTF-8 queries share storage. Keeping this record below
 /// the existing event stride avoids enlarging every telemetry ring entry.

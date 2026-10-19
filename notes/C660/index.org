@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C660
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C659 discovery 2026-10-19: preview requests submitted from poll_link_preview have no trace context
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a15535-4713-7359-94be-5f3e2d5793a7
+:ADDED: [2026-10-19 Mon 10:28]
+:END:
+#+title: C660 — Link preview loads carry the moving key's trace context
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15535-4713-7359-94be-5f3dbcd643df
+:ADDED: [2026-10-19 Mon 10:28]
+:END:
+
+Link preview loads are submitted from =poll_link_preview= in the frame loop,
+after the key that moved point has finished dispatch, so the preview
+=LatestWorker= request captures no trace context. Its worker task, any
+=controller fs.*= stage ([[file:../C659/index.org][C659]]) and its file reads
+are therefore invisible in interaction statistics: a run of =next-line= with
+preview on shows only the key's own frame, never the preview load it caused.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15535-4713-7359-94be-5f3ce042c4f4
+:ADDED: [2026-10-19 Mon 10:28]
+:END:
+
+Allowed paths: =src/tui/link_preview.rs=, =src/tui/preview.rs= and their
+tests. Gate: a preview load caused by point movement records its worker task
+under that movement's event (or a named preview event linked to it), visible
+in the event details; tracing off allocates nothing extra.
+
+* TODO Attribute preview loads to the moving event
+:PROPERTIES:
+:ID: org:01a15535-4713-7359-94be-5f3b96d65061
+:ADDED: [2026-10-19 Mon 10:28]
+:END:
+
+Decide whether a preview load belongs to the last point-moving event or is
+its own event linked to it; coalesced movement during the settle interval
+means one load can follow many keys. Capture that context when point moves
+and install it around the =LatestWorker= request.
+

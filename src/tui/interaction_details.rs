@@ -1321,6 +1321,9 @@ fn event_details(
                     if let Some(reason) = dispatch.missing_command() {
                         return reason;
                     }
+                    if sample.kind == Kind::Socket && !causes.is_empty() {
+                        return "Command: none; controller message named in Cause.".to_owned();
+                    }
                     if matches!(
                         sample.kind,
                         Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste | Kind::Socket
@@ -2064,6 +2067,35 @@ mod tests {
         let text = render_event(vec![requested], sample(1, 1, 100_000));
         assert!(text.contains("Requested destination: /retained/project/target.rs"));
         assert!(!text.contains("Adopted destination:"));
+    }
+
+    #[test]
+    fn socket_event_names_its_controller_message_and_resource() {
+        let socket = RecentEvent {
+            kind: Kind::Socket,
+            ..sample(1, 1, 100_000)
+        };
+        let text = render_event(Vec::new(), socket);
+        assert!(text.contains("Command: unknown"));
+        let text = render_event(
+            vec![
+                Record::Attribute {
+                    context: Context::root(EventId(1)),
+                    key: "ov.event.reason",
+                    value: AttributeValue::Text("fs.changed"),
+                },
+                crate::event_trace::resource_record(
+                    EventId(1),
+                    crate::event_trace::ResourceRole::RequestedDestination,
+                    b"vfs://cards/C463/index.org",
+                ),
+            ],
+            socket,
+        );
+        assert!(text.contains("Cause: fs.changed."));
+        assert!(text.contains("controller message named in Cause"));
+        assert!(text.contains("Requested destination: vfs://cards/C463/index.org"));
+        assert!(!text.contains("Command: unknown"));
     }
 
     #[test]
