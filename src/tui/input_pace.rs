@@ -98,6 +98,12 @@ impl InputPace {
         gap
     }
 
+    /// Ends the current run: the next step starts a new one. The wheel ramp
+    /// does this when its ticks move to another window or pane.
+    pub(super) fn end_run(&mut self) {
+        self.run = None;
+    }
+
     /// Whether the current run is of `motion`'s kind: no input of another
     /// kind came since its latest step.
     pub(super) fn in_run(&self, motion: Motion) -> bool {

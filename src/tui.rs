@@ -6569,10 +6569,10 @@ fn run_core_loop(
                             window::MouseTarget::Frame(_) => None,
                             target => Some(target),
                         };
-                        if runtime.frame.input.wheel_window != target {
-                            runtime.frame.input.wheel_ramp = WheelRamp::default();
-                            runtime.frame.input.wheel_window = target;
-                        }
+                        runtime
+                            .frame
+                            .input
+                            .wheel_target(target, &mut runtime.navigation.pace);
                     }
                     if !runtime.frame.input.overlay.is_menu() && routed.target.focus().is_some() {
                         let tree = matches!(routed.target, window::MouseTarget::Companion(_));
@@ -7958,7 +7958,12 @@ fn run_core_loop(
                         let page = window_motion(&mut runtime.navigation).window_rows().height;
                         let amount = match burst {
                             ScrollBurst::Wheel(direction, _) => {
-                                runtime.frame.input.wheel_ramp.push(
+                                // The burst holds only ticks over this target.
+                                let target = mouse_target.filter(|target| {
+                                    !matches!(target, window::MouseTarget::Frame(_))
+                                });
+                                runtime.frame.input.wheel_amount(
+                                    target,
                                     &mut runtime.navigation.pace,
                                     direction,
                                     count,

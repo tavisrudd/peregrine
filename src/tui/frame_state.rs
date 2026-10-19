@@ -84,6 +84,36 @@ pub(super) struct PendingSearchCommand {
 }
 
 impl FrameInput {
+    /// The wheel is over `target` (`None` for frame rows). A wheel run and
+    /// its ramp belong to one target: ticks over another window or pane
+    /// start a new run and end the previous one's tail, so a burst crossing
+    /// a window border scrolls each window by its own ticks (C675).
+    pub(super) fn wheel_target(
+        &mut self,
+        target: Option<window::MouseTarget>,
+        pace: &mut super::input_pace::InputPace,
+    ) {
+        if self.wheel_window != target {
+            self.wheel_ramp = WheelRamp::default();
+            self.wheel_window = target;
+            pace.end_run();
+        }
+    }
+
+    /// The scroll amount of `count` wheel ticks in `direction` over
+    /// `target`, the one ramp step for the selected and every other window.
+    pub(super) fn wheel_amount(
+        &mut self,
+        target: Option<window::MouseTarget>,
+        pace: &mut super::input_pace::InputPace,
+        direction: isize,
+        count: usize,
+        now: Instant,
+    ) -> isize {
+        self.wheel_target(target, pace);
+        self.wheel_ramp.push(pace, direction, count, now)
+    }
+
     /// Keep already observed input behind an explicitly requested snapshot.
     /// The existing frame typeahead owns both order and ingress authority.
     pub(super) fn input_after_snapshot(&mut self, input: InputEvent) -> Option<InputEvent> {
@@ -1533,11 +1563,8 @@ impl SessionRuntime {
                 return OtherWindowInput::Consumed;
             }
             let direction = burst.wheel_direction().unwrap_or(0);
-            if self.frame.input.wheel_window != Some(routed.target) {
-                self.frame.input.wheel_ramp = WheelRamp::default();
-                self.frame.input.wheel_window = Some(routed.target);
-            }
-            let amount = self.frame.input.wheel_ramp.push(
+            let amount = self.frame.input.wheel_amount(
+                Some(routed.target),
                 &mut self.navigation.pace,
                 direction,
                 1,
@@ -6268,6 +6295,90 @@ mod tests {
             session.navigation.app.top, 0,
             "the selected window stays put"
         );
+    }
+
+    #[test]
+    fn a_wheel_burst_crossing_windows_scrolls_each_by_its_own_ticks() {
+        // C675: ticks over the other window ramped the selected window's next
+        // burst, so a burst crossing the border over-scrolled one window.
+        const TICKS: usize = 5;
+        for command in [ViewCommand::SplitWindowRight, ViewCommand::SplitWindowBelow] {
+            let split = || {
+                let fixture = Fixture::new("wheel-crossing");
+                let mut session = session(&fixture, 101);
+                assert_eq!(session.run_window_command(command), WindowChange::Refit);
+                refit(&mut session);
+                let layout = session
+                    .frame
+                    .place_selected_layout(session.navigation.window().frame_layout());
+                session.frame.display.canvas = Canvas::new(101, 30);
+                session.draw_other_windows(layout).unwrap();
+                session.frame.display.presented = layout;
+                session
+            };
+            // Ticks over the other window, one event at a time as its input
+            // arrives; returns how far that window scrolled.
+            let other_ticks = |session: &mut SessionRuntime| {
+                let other = session.frame.display.others[0];
+                let reference = session.reference(other.window);
+                let top = |session: &mut SessionRuntime| {
+                    session
+                        .navigation
+                        .parked_view_mut(reference)
+                        .unwrap()
+                        .companion_view()
+                        .window_rows()
+                        .top
+                };
+                let before = top(session);
+                let wheel = MouseEvent {
+                    kind: MouseEventKind::ScrollDown,
+                    column: (other.rects.body.x + 2) as u16,
+                    row: (other.rects.body.y + 1) as u16,
+                    modifiers: KeyModifiers::NONE,
+                };
+                for _ in 0..TICKS {
+                    assert!(matches!(
+                        session.other_window_input(wheel),
+                        OtherWindowInput::Consumed
+                    ));
+                }
+                top(session) - before
+            };
+            // One coalesced burst over the selected window.
+            let selected_burst = |session: &mut SessionRuntime| {
+                let target = window::MouseTarget::Window(session.frame.selection.selected());
+                session.frame.input.wheel_amount(
+                    Some(target),
+                    &mut session.navigation.pace,
+                    1,
+                    TICKS,
+                    Instant::now(),
+                )
+            };
+            let selected_alone = selected_burst(&mut split());
+            let other_alone = other_ticks(&mut split());
+            assert!(selected_alone > 0 && other_alone > 0, "{command:?}");
+
+            let mut session = split();
+            assert_eq!(other_ticks(&mut session), other_alone, "{command:?}");
+            assert_eq!(
+                selected_burst(&mut session),
+                selected_alone,
+                "{command:?}: the other window's ticks do not ramp this burst"
+            );
+            let mut session = split();
+            assert_eq!(selected_burst(&mut session), selected_alone, "{command:?}");
+            assert_eq!(
+                other_ticks(&mut session),
+                other_alone,
+                "{command:?}: this burst does not ramp the other window"
+            );
+            // Moving the wheel between targets stays allocation-free.
+            let (_, allocations) =
+                crate::alloc_count::count_allocations(|| selected_burst(&mut session));
+            assert_eq!(allocations, 0, "{command:?}: warm wheel target change");
+        }
     }
 
     #[test]

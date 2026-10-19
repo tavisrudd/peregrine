@@ -825,6 +825,14 @@ wake. Tree-only views and viewport previews always answer with point.
   replayed after the next presented frame so it lands through that window's
   cells; the wheel scrolls the window (or its tree) under the pointer without
   selecting it, through the same =wheel_pane= path as the selected window.
+  A wheel run belongs to one target (a window's contents or its tree):
+  the selected window coalesces only ticks routed to the same target
+  (=collect_scroll_burst=), every other window takes its ticks one at a
+  time, and both paths compute the step through =FrameInput::wheel_amount=.
+  A tick over another target resets the wheel ramp and ends the input
+  pace's run (=FrameInput::wheel_target=), so a burst crossing a window
+  border scrolls each window by its own ticks and ends the previous
+  window's tail instead of ramping the next window.
   Link hover follows the pointer into any window, as Emacs's =mouse-face=
   does: motion over another window clears the selected window's hover
   (=pointer_left=) and asks that window's view to hover the link under the
@@ -992,7 +1000,7 @@ wake. Tree-only views and viewport previews always answer with point.
   the clicked entry and keeps the existing preview/stage barrier before hiding.
   A dirty pending frame, non-node hit or suspended companion cannot admit the
   click; dispatch consumes it before ordinary focus or click handling.
-  Wheel bursts cannot cross window rectangles.
+  Wheel bursts cannot cross window rectangles or ramp across them.
   The layout reserves the frame panel and echo area,
   then returns header/body/modeline and prompt/candidate rectangles without
   allocation. Document/tree bodies keep their existing one-row minimum;

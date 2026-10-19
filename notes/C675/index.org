@@ -175,3 +175,39 @@ so the whole test suite checks the invariant on every presented frame.
 The regression test =a_refreshed_generated_buffer_keeps_its_window_identity=
 covers both split orientations, including the routing of a press, and fails
 on the previous code.
+
+** Wheel bursts crossing the border
+:PROPERTIES:
+:ID: org:01a1567c-44d0-75fa-80e1-1c9ffc912276
+:ADDED: [2026-10-19 Mon 16:25]
+:END:
+The coalescing itself was already per target: the selected window collects
+only ticks that route to the same target, and ticks over the other window
+reach it one at a time. What crossed the border was the ramp. Both paths
+stepped the selected window's input pace, and a change of target reset the
+wheel ramp but not the pace's run, so the selected window's next burst saw
+the other window's ticks as part of its own fast run and jumped to the
+fastest step: five ticks scrolled 14 rows instead of 9, plus a longer tail.
+In the card's reproduction on deployed main the bottom window did not move
+at all because the statistics refresh had also given the bottom view the
+top window's identity (see the cause above), so the presented layout sent
+its ticks to the top window.
+
+=FrameInput::wheel_target= now ends the pace's run whenever the wheel moves
+to another target, and =FrameInput::wheel_amount= is the one ramp step for
+the selected and every other window. A tick over another window still ends
+the previous window's tail, as any other input does. The regression test
+=a_wheel_burst_crossing_windows_scrolls_each_by_its_own_ticks= drives both
+split orientations in both orders and fails on the previous code (14 rows
+against 9).
+
+The change adds one target comparison per wheel input and no allocation
+(checked in the regression test). An interleaved release comparison against
+=b693a681= showed no change: =--print= instruction ratios within the A/A
+null's spread on every document, and =source_scroll_harness= wheel, page and
+arrow frame times equal at 100x30 and 54x30.
+
+Recorded debt: the other window's ticks still step the selected window's
+input pace rather than that window's own =WindowState::pace=; ending the run
+on a target change keeps them from ramping, but the frame has one wheel ramp
+and one tail rather than one per window.
