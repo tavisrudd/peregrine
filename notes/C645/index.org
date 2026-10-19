@@ -122,6 +122,39 @@ root read on a worker before terminal setup and first-frame work, as
 =Assets::prefetch= does for syntax assets, and hand the result to the
 directory view.
 
+** Result
+:PROPERTIES:
+:ID: org:01a15284-c7b8-727f-8def-c1f2947d5076
+:ADDED: [2026-10-18 Sun 21:56]
+:END:
+
+=EntrySource= has a new =start_navigation= capability: it begins a navigation
+load before the screen size is known and returns a continuation that finishes
+it with the viewport's enumeration budget. Sources without a staged first step
+return nothing and load in one call later. The directory source's first step
+is the root read (rule loading plus the root enumeration). The directory
+launcher (=run_directory_launcher=) starts the recorder, then a cancellable
+=entry-launch-read= worker that resolves the roots and calls that capability,
+before terminal setup and session construction; the launcher's opening worker
+waits for it and continues. The CLI needed no change: the launcher is already
+the point where the target is known to be a directory. A prefetch made under
+one listing policy is never used for another.
+
+On the C642 fixture the read now starts 0.38 ms after main entry instead of
+inside the opening worker at about 1.05 ms, and it ends about when that worker
+starts, so it is fully hidden behind terminal setup. Release startup, eight
+interleaved rounds (task 1 commit as control and null):
+
+| Tree                   | Control  | Candidate | Null     |
+|------------------------+----------+-----------+----------|
+| C642 fixture           | 6.51 ms  | 6.08 ms   | 6.45 ms  |
+| 10,000-file repository | 10.24 ms | 10.10 ms  | 10.64 ms |
+| This repository        | 3.68 ms  | 2.94 ms   | 3.62 ms  |
+
+The gain is bounded by the shorter of the root read and the main thread's
+setup, about 0.4 to 0.7 ms. On the 10,000-file repository the difference is
+inside the null's spread: its first frame is dominated by the prefix scan.
+
 * TODO First-frame cap inside a large directory
 :PROPERTIES:
 :ID: org:01a15243-4e77-702b-96ad-dbc18c7ba30d

@@ -24,6 +24,12 @@ pub(crate) use summary::{RowKind, Summary};
 
 pub(crate) struct DirectorySource;
 
+/// The entry capability's continuation type, spelled with the names this
+/// module already shares with the entry controller.
+type NavigationContinuation = Box<
+    dyn FnOnce(usize, &WorkerPermit) -> Result<crate::tui::entry_view::EntryLoad, String> + Send,
+>;
+
 impl crate::tui::entry_view::EntrySource for DirectorySource {
     fn seed(
         &self,
@@ -68,6 +74,25 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
             Limits::default(),
             permit,
         )?))
+    }
+    fn start_navigation(
+        &self,
+        root: &Path,
+        policy: crate::tui::entry_view::EntryPolicy,
+        permit: &WorkerPermit,
+    ) -> Result<Option<NavigationContinuation>, String> {
+        let started = scan::start_navigation(
+            root,
+            Policy {
+                hidden: policy.hidden,
+                no_ignore: policy.no_ignore,
+            },
+            Limits::default(),
+            permit,
+        )?;
+        Ok(Some(Box::new(move |budget, permit| {
+            started.finish(budget, permit)
+        })))
     }
     fn load_navigation(
         &self,

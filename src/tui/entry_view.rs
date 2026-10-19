@@ -40,7 +40,7 @@ use super::selection::{SelectionSession, SelectionSnapshot};
 use crate::selection::Candidate;
 use selection::ReviewOrigin;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct EntryPolicy {
     pub hidden: bool,
     pub no_ignore: bool,
@@ -67,6 +67,19 @@ pub(crate) trait EntrySource: Sync {
             snapshot: self.load(root, policy, permit)?,
             discovery: None,
         })
+    }
+    /// Begin a navigation load before the screen size is known, so a
+    /// launcher's first read overlaps terminal setup. The returned
+    /// continuation finishes it with the viewport's enumeration budget, as
+    /// [`EntrySource::load_navigation`] would. Sources without a staged
+    /// first step return `None` and load later in one call.
+    fn start_navigation(
+        &self,
+        _root: &Path,
+        _policy: EntryPolicy,
+        _permit: &WorkerPermit,
+    ) -> Result<Option<NavigationContinuation>, String> {
+        Ok(None)
     }
     /// A cheap immutable starting snapshot for launchers that can be shown
     /// while the full provider is prepared in the background.
@@ -102,6 +115,9 @@ pub(crate) struct EntryLoad {
     pub snapshot: Arc<dyn EntrySnapshot>,
     pub discovery: Option<WorkerJob<OwnedSnapshot>>,
 }
+/// The remainder of a started navigation load, given the enumeration budget.
+pub(crate) type NavigationContinuation =
+    Box<dyn FnOnce(usize, &WorkerPermit) -> Result<EntryLoad, String> + Send>;
 pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
     fn root(&self) -> &Path;
     /// Ordered directory providers can narrow without replacing their facts.
@@ -165,6 +181,31 @@ pub(crate) struct EntryLaunch {
     pub(crate) invocation_directory: PathBuf,
     pub(crate) root: EntryRootStart,
     pub(crate) pick_startup: Option<PickStartup>,
+}
+
+/// A launcher's root resolution and first navigation step, started before
+/// terminal setup and consumed once by its opening.
+pub(crate) struct LaunchPrefetch {
+    policy: EntryPolicy,
+    job: WorkerJob<PrefetchedLaunch>,
+}
+
+struct PrefetchedLaunch {
+    root_policy: Option<super::root_policy::RootPolicy>,
+    root: PathBuf,
+    started: Option<NavigationContinuation>,
+}
+
+impl PrefetchedLaunch {
+    fn into_parts(
+        self,
+    ) -> (
+        Option<super::root_policy::RootPolicy>,
+        PathBuf,
+        Option<NavigationContinuation>,
+    ) {
+        (self.root_policy, self.root, self.started)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -243,10 +284,21 @@ impl EntryLaunch {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(super) fn admit(
         self,
         nav: &mut Navigation,
         size: ScreenSize,
+    ) -> Result<Option<Opening>, String> {
+        self.admit_prefetched(nav, size, None)
+    }
+
+    /// Admit the launcher, finishing the root read its prefetch started.
+    pub(super) fn admit_prefetched(
+        self,
+        nav: &mut Navigation,
+        size: ScreenSize,
+        prefetch: Option<LaunchPrefetch>,
     ) -> Result<Option<Opening>, String> {
         self.admit_seed(nav, size)?;
         Ok(Opening::start_launcher(
@@ -254,7 +306,46 @@ impl EntryLaunch {
             self,
             EntryPolicy::default(),
             size,
+            prefetch,
         ))
+    }
+
+    /// Start root resolution and the source's first navigation step on a
+    /// worker before terminal setup; the launcher's opening finishes it.
+    pub(crate) fn prefetch(&self) -> Option<LaunchPrefetch> {
+        let source = self.mode.entries()?;
+        let launch = self.clone();
+        let policy = EntryPolicy::default();
+        Some(LaunchPrefetch {
+            policy,
+            job: WorkerJob::spawn("entry-launch-read", move |permit| {
+                let (root_policy, root) = launch.resolve_root(source, permit)?;
+                let started = source.start_navigation(&root, policy, permit)?;
+                Ok(PrefetchedLaunch {
+                    root_policy,
+                    root,
+                    started,
+                })
+            }),
+        })
+    }
+
+    /// The launcher's navigation roots and the root its listing starts at.
+    fn resolve_root(
+        &self,
+        source: &dyn EntrySource,
+        permit: &WorkerPermit,
+    ) -> Result<(Option<super::root_policy::RootPolicy>, PathBuf), String> {
+        let root_policy =
+            source.navigation_roots(&self.invocation_directory.join("*launcher*"), None, permit)?;
+        let root = match &self.root {
+            EntryRootStart::Project => root_policy.as_ref().map_or_else(
+                || self.invocation_directory.clone(),
+                |policy| policy.initial_root().to_owned(),
+            ),
+            EntryRootStart::Explicit(root) => root.clone(),
+        };
+        Ok((root_policy, root))
     }
 
     fn with_root(&self, root: PathBuf) -> Self {
@@ -273,7 +364,7 @@ impl EntryLaunch {
         if let Some(entries) = nav.app.entries.as_mut() {
             entries.begin_launcher_retry();
         }
-        Opening::start_launcher(nav, self, policy, size)
+        Opening::start_launcher(nav, self, policy, size, None)
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -2810,14 +2901,33 @@ fn prepare_entry_provider(
     size: ScreenSize,
     permit: &WorkerPermit,
 ) -> Result<(BufferKey, Buffer), String> {
+    prepare_started_entry_provider(source, mode, None, root, policy, options, size, permit)
+}
+
+/// The shared provider preparation, finishing a navigation load that an
+/// earlier worker started when one is supplied.
+#[allow(clippy::too_many_arguments)] // The shared factory's inputs plus the started load.
+fn prepare_started_entry_provider(
+    source: &'static dyn EntrySource,
+    mode: &'static MajorMode,
+    started: Option<NavigationContinuation>,
+    root: &Path,
+    policy: EntryPolicy,
+    options: EntryProviderOptions,
+    size: ScreenSize,
+    permit: &WorkerPermit,
+) -> Result<(BufferKey, Buffer), String> {
+    let budget = size.height.max(1);
     let load = permit.trace_task("entry-load", || {
         if options.presentation == EntryPresentation::Preview {
             Ok(EntryLoad {
                 snapshot: source.load_preview(root, policy, permit)?,
                 discovery: None,
             })
+        } else if let Some(started) = started {
+            started(budget, permit)
         } else {
-            source.load_navigation(root, policy, size.height.max(1), permit)
+            source.load_navigation(root, policy, budget, permit)
         }
     })?;
     prepare_loaded_entry_provider(source, mode, load, policy, options, size, permit)
@@ -3240,16 +3350,18 @@ impl Opening {
         launch: EntryLaunch,
         policy: EntryPolicy,
         size: ScreenSize,
+        prefetch: Option<LaunchPrefetch>,
     ) -> Option<Self> {
         let mode = launch.mode;
         let source = mode.entries()?;
         let origin = nav.key();
         let window = nav.selected_window_ref();
-        let invocation_directory = launch.invocation_directory.clone();
         let requested_root = match &launch.root {
-            EntryRootStart::Project => invocation_directory.clone(),
+            EntryRootStart::Project => launch.invocation_directory.clone(),
             EntryRootStart::Explicit(root) => root.clone(),
         };
+        // A prefetch started for another policy cannot serve this opening.
+        let prefetch = prefetch.filter(|prefetch| prefetch.policy == policy);
         Some(Self {
             root_zoomed: false,
             preserve_query: false,
@@ -3258,21 +3370,20 @@ impl Opening {
             requested_root: requested_root.clone(),
             root_policy: None,
             job: WorkerJob::spawn_waking("entry-launch", move |permit| {
-                let root_policy = source.navigation_roots(
-                    &invocation_directory.join("*launcher*"),
-                    None,
-                    permit,
-                )?;
-                let root = match &launch.root {
-                    EntryRootStart::Project => root_policy.as_ref().map_or_else(
-                        || invocation_directory.clone(),
-                        |policy| policy.initial_root().to_owned(),
-                    ),
-                    EntryRootStart::Explicit(root) => root.clone(),
+                let (root_policy, root, started) = match prefetch {
+                    // The prefetch's own worker checks its permit; this wait
+                    // lasts at most its root resolution and first read.
+                    Some(prefetch) => prefetch.job.wait_result()?.into_parts(),
+                    None => {
+                        let (root_policy, root) = launch.resolve_root(source, permit)?;
+                        (root_policy, root, None)
+                    }
                 };
-                let (key, buffer) = prepare_entry_provider(
+                permit.check()?;
+                let (key, buffer) = prepare_started_entry_provider(
                     source,
                     mode,
+                    started,
                     &root,
                     policy,
                     EntryProviderOptions {
@@ -5665,6 +5776,79 @@ mod tests {
         peer.schedule();
         settle(&mut peer);
         assert!(peer.notice.contains("refresh to retry"));
+    }
+
+    #[test]
+    fn prefetched_launcher_opening_matches_the_unprefetched_one() {
+        let fixture = FileFixture::new("launcher-prefetch");
+        let nested = fixture.0.join("nested");
+        std::fs::create_dir_all(nested.join("deeper")).unwrap();
+        std::fs::create_dir_all(fixture.0.join(".git")).unwrap();
+        std::fs::write(nested.join("deeper/leaf.md"), "leaf").unwrap();
+        std::fs::write(nested.join("note.org"), "* Note\n").unwrap();
+        std::fs::write(fixture.0.join(".hidden.org"), "* Hidden\n").unwrap();
+        let origin = fixture.0.join("origin.org");
+        std::fs::write(&origin, "* Origin\n").unwrap();
+        let size = ScreenSize {
+            width: 54,
+            height: 30,
+        };
+        let open = |launch: &EntryLaunch, policy: EntryPolicy, prefetch: Option<LaunchPrefetch>| {
+            let mut nav = Navigation::new(
+                App::new("* Origin\n", &origin, size.width, size.height),
+                None,
+                false,
+                origin.clone(),
+            );
+            launch.admit_seed(&mut nav, size).unwrap();
+            let opening =
+                Opening::start_launcher(&nav, launch.clone(), policy, size, prefetch).unwrap();
+            poll_opening(&mut nav, opening);
+            let entries = nav.app.entries.as_ref().unwrap();
+            let rows: Vec<String> = entries
+                .projection
+                .rows
+                .iter()
+                .map(|row| row.text.clone())
+                .collect();
+            (
+                entries.root().to_owned(),
+                entries.root_policy().cloned(),
+                rows,
+            )
+        };
+        for root in [
+            EntryRootStart::Project,
+            EntryRootStart::Explicit(nested.clone()),
+        ] {
+            let launch = EntryLaunch {
+                mode: &crate::mode::DIRECTORY_MODE,
+                invocation_directory: nested.clone(),
+                root,
+                pick_startup: None,
+            };
+            let plain = open(&launch, EntryPolicy::default(), None);
+            let prefetched = open(&launch, EntryPolicy::default(), launch.prefetch());
+            assert!(plain.2.iter().any(|row| row.contains("note.org")));
+            assert_eq!(prefetched, plain);
+        }
+        // A prefetch read under the default policy never serves another one.
+        let launch = EntryLaunch {
+            mode: &crate::mode::DIRECTORY_MODE,
+            invocation_directory: fixture.0.clone(),
+            root: EntryRootStart::Explicit(fixture.0.clone()),
+            pick_startup: None,
+        };
+        let hidden = EntryPolicy {
+            hidden: true,
+            no_ignore: false,
+        };
+        let (_, _, rows) = open(&launch, hidden, launch.prefetch());
+        assert!(
+            rows.iter().any(|row| row.contains(".hidden.org")),
+            "{rows:?}"
+        );
+        assert_eq!(rows, open(&launch, hidden, None).2);
     }
 
     #[test]

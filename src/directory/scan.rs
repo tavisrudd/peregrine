@@ -233,9 +233,89 @@ pub(super) fn sort_children(nodes: &mut [Node], names: &[u8]) {
     });
 }
 
-/// Admit one immutable prefix after whole-directory enumerations, retaining the
-/// original traversal for completion. The node threshold is checked between
-/// directories so accepted children stay sorted and form contiguous ranges.
+/// The scan after its root enumeration, which a launcher starts before the
+/// viewport's enumeration budget is known.
+pub(super) struct StartedScan {
+    scanner: Scanner,
+    more: bool,
+}
+
+/// Resolve the root and enumerate it: the first step of every navigation load.
+pub(super) fn start_navigation(
+    root: &Path,
+    policy: Policy,
+    limits: Limits,
+    permit: &WorkerPermit,
+) -> Result<StartedScan, String> {
+    // Stages name the startup listing's phases for the interaction trace; each
+    // covers whole directory enumerations, so none is recorded per entry.
+    let _root_stage = crate::event_trace::stage("directory root read");
+    let mut scanner = Scanner::new(root, policy, limits, permit)?;
+    let more = scanner.visit_next(permit)?;
+    Ok(StartedScan { scanner, more })
+}
+
+impl StartedScan {
+    /// Admit one immutable prefix after whole-directory enumerations, retaining
+    /// the original traversal for completion. The node threshold is checked
+    /// between directories so accepted children stay sorted and form
+    /// contiguous ranges.
+    pub(super) fn finish(
+        self,
+        budget: usize,
+        permit: &WorkerPermit,
+    ) -> Result<crate::tui::entry_view::EntryLoad, String> {
+        use crate::event_trace::{self as trace, AttributeValue};
+        use crate::{tui::entry_view::OwnedSnapshot, worker::WorkerJob};
+        use std::sync::Arc;
+        let Self {
+            mut scanner,
+            mut more,
+        } = self;
+        let prefix_stage = trace::stage("directory prefix scan");
+        let mut attempts = 1;
+        let mut enumerations = usize::from(more);
+        while more && attempts < budget.max(1) && scanner.facts.len() < 4096 {
+            more = scanner.visit_next(permit)?;
+            attempts += 1;
+            enumerations += usize::from(more);
+        }
+        trace::attribute(
+            "ov.directory.enumerations",
+            AttributeValue::U64(enumerations as u64),
+        );
+        trace::attribute(
+            "ov.directory.nodes",
+            AttributeValue::U64(scanner.facts.len() as u64),
+        );
+        drop(prefix_stage);
+        if scanner.queue.is_empty() {
+            scanner.facts.discovery_complete = true;
+            return Ok(crate::tui::entry_view::EntryLoad {
+                snapshot: Arc::new(scanner.facts),
+                discovery: None,
+            });
+        }
+        let copy_stage = trace::stage("directory prefix copy");
+        let snapshot = Arc::new(scanner.facts.clone());
+        drop(copy_stage);
+        // The rest of the traversal is follow-up work: its task span outlives the
+        // interaction that started it and is not one of its foreground barriers.
+        let discovery = WorkerJob::spawn_waking("entry-discovery", move |permit| {
+            let facts = scanner.finish(permit)?;
+            trace::attribute(
+                "ov.directory.nodes",
+                AttributeValue::U64(facts.len() as u64),
+            );
+            Ok(OwnedSnapshot::new(Arc::new(facts)))
+        });
+        Ok(crate::tui::entry_view::EntryLoad {
+            snapshot,
+            discovery: Some(discovery),
+        })
+    }
+}
+
 pub(super) fn scan_navigation(
     root: &Path,
     policy: Policy,
@@ -243,56 +323,7 @@ pub(super) fn scan_navigation(
     budget: usize,
     permit: &WorkerPermit,
 ) -> Result<crate::tui::entry_view::EntryLoad, String> {
-    use crate::event_trace::{self as trace, AttributeValue};
-    use crate::{tui::entry_view::OwnedSnapshot, worker::WorkerJob};
-    use std::sync::Arc;
-    // Stages name the startup listing's phases for the interaction trace; each
-    // covers whole directory enumerations, so none is recorded per entry.
-    let root_stage = trace::stage("directory root read");
-    let mut scanner = Scanner::new(root, policy, limits, permit)?;
-    let mut more = scanner.visit_next(permit)?;
-    drop(root_stage);
-    let prefix_stage = trace::stage("directory prefix scan");
-    let mut attempts = 1;
-    let mut enumerations = usize::from(more);
-    while more && attempts < budget.max(1) && scanner.facts.len() < 4096 {
-        more = scanner.visit_next(permit)?;
-        attempts += 1;
-        enumerations += usize::from(more);
-    }
-    trace::attribute(
-        "ov.directory.enumerations",
-        AttributeValue::U64(enumerations as u64),
-    );
-    trace::attribute(
-        "ov.directory.nodes",
-        AttributeValue::U64(scanner.facts.len() as u64),
-    );
-    drop(prefix_stage);
-    if scanner.queue.is_empty() {
-        scanner.facts.discovery_complete = true;
-        return Ok(crate::tui::entry_view::EntryLoad {
-            snapshot: Arc::new(scanner.facts),
-            discovery: None,
-        });
-    }
-    let copy_stage = trace::stage("directory prefix copy");
-    let snapshot = Arc::new(scanner.facts.clone());
-    drop(copy_stage);
-    // The rest of the traversal is follow-up work: its task span outlives the
-    // interaction that started it and is not one of its foreground barriers.
-    let discovery = WorkerJob::spawn_waking("entry-discovery", move |permit| {
-        let facts = scanner.finish(permit)?;
-        trace::attribute(
-            "ov.directory.nodes",
-            AttributeValue::U64(facts.len() as u64),
-        );
-        Ok(OwnedSnapshot::new(Arc::new(facts)))
-    });
-    Ok(crate::tui::entry_view::EntryLoad {
-        snapshot,
-        discovery: Some(discovery),
-    })
+    start_navigation(root, policy, limits, permit)?.finish(budget, permit)
 }
 
 #[cfg(test)]

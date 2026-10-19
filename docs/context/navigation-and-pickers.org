@@ -1330,7 +1330,12 @@ through the =EntrySource= navigation capability. =SessionRuntime= revokes both
 entry acceptance and deferred frame Enter before replacement openings. The CLI
 launcher uses the same =DirectorySource=, query controller, preview and provider
 assembly. It installs a root-only pending seed synchronously, then replaces that
-provider with worker-prepared facts without retaining seed history. Input queues
+provider with worker-prepared facts without retaining seed history. The
+directory launcher starts root resolution and the source's first navigation
+step (=EntrySource::start_navigation=; for directories the root read) on its
+own worker before terminal setup; the launcher's opening worker waits for it
+and finishes the load with the viewport's enumeration budget. A prefetch read
+under another listing policy is dropped and the opening loads afresh. Input queues
 in order until admission; a failed or cancelled opening leaves an unprepared seed
 that does not query incomplete facts. The mode exposes an inherited =EntrySource= factory.
 =src/directory.rs= and its =scan= and =summary= modules supply immutable facts;

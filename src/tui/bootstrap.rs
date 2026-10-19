@@ -86,6 +86,14 @@ pub(crate) fn run_directory_launcher(
     fps: Option<super::FpsPolicy>,
 ) -> io::Result<()> {
     let launcher = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
+    // Root resolution and the first directory read overlap terminal setup and
+    // session construction; the prefetch's spans need the recorder first.
+    let startup_request = super::startup_timing::Request::new(None, false);
+    let telemetry = Telemetry::start()?;
+    let entry_prefetch = {
+        let _context = crate::event_trace::context_guard(startup_request.context);
+        launch.prefetch()
+    };
     let empty = OutlineDocument::from_projection(
         crate::mode::placeholder_mode(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
@@ -97,7 +105,10 @@ pub(crate) fn run_directory_launcher(
         None,
         false,
         Startup {
+            telemetry: Some(telemetry),
+            startup_request: Some(startup_request),
             entry_launch: Some(launch),
+            entry_prefetch,
             fps,
             ..Startup::default()
         },
@@ -114,6 +125,8 @@ pub(super) struct Startup<'a> {
     startup_request: Option<super::startup_timing::Request>,
     source_location: Option<ResolvedSource>,
     entry_launch: Option<entry_view::EntryLaunch>,
+    /// The launcher's first read, started before terminal setup.
+    entry_prefetch: Option<entry_view::LaunchPrefetch>,
     duplicate: Option<&'a crate::paths::DuplicateId>,
     extra_files: &'a [PathBuf],
     frontend_uri: Option<String>,
@@ -384,6 +397,7 @@ pub(super) fn initialize<'a>(
         startup_request,
         source_location,
         mut entry_launch,
+        entry_prefetch,
         duplicate,
         extra_files,
         frontend_uri,
@@ -705,7 +719,11 @@ pub(super) fn initialize<'a>(
                 .admit_seed(&mut runtime.navigation, runtime.frame.display.requested)
                 .map(|()| None)
         } else {
-            launch.admit(&mut runtime.navigation, runtime.frame.display.requested)
+            launch.admit_prefetched(
+                &mut runtime.navigation,
+                runtime.frame.display.requested,
+                entry_prefetch,
+            )
         };
         match admission {
             Ok(opening) => opening,
