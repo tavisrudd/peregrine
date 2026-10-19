@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C642
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   user request 2026-10-18: check dir-mode startup latency excludes '? unlisted' updates; richer startup spans
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-18 Sun 20:06]
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+- Card state STARTED → DONE [2026-10-18 Sun 20:37]
+  Note: 1b8a00eb; measurement already correct; race to C643, setup spans to C644
   Agent: opus-5.5-medium
   Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :END:
@@ -58,10 +62,15 @@ Gate:
 - Directory startup has named spans for its phases, visible in the
   interaction timeline, with one real run's breakdown recorded here.
 
-* TODO Directory startup measurement and spans
+* DONE Directory startup measurement and spans
 :PROPERTIES:
 :ID: org:01a1521f-af33-73ab-83d1-f5b596c24944
 :ADDED: [2026-10-18 Sun 20:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 20:36] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :END:
 
 Trace how directory startup is recorded, from the command to the first

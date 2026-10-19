@@ -486,6 +486,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-18 Sun 18:08] [[file:../C633/index.org][C633]] — 96d3d954; table not worth building
 - [2026-10-18 Sun 18:12] [[file:../C634/index.org][C634]] — b05cf739 cherry-picked
 - [2026-10-18 Sun 19:04] [[file:../C641/index.org][C641]] — matcher spike merged; adopt for C635 and C636
+- [2026-10-18 Sun 20:37] [[file:../C642/index.org][C642]] — 1b8a00eb; measurement already correct; race to C643, setup spans to C644
 * meta
 :PROPERTIES:
 :LANE:     org-view

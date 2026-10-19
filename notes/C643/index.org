@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C643
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C642 finding: discovery finishing between row install and first flush holds startup open (src/tui/entry_view.rs)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+:ID: org:01a1523b-e68e-7263-8739-9f91319abad0
+:ADDED: [2026-10-18 Sun 20:36]
+:END:
+#+title: C643 — Directory readiness ignores a discovery rerun before the first flush
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1523b-e68e-7263-8739-9f9041e35104
+:ADDED: [2026-10-18 Sun 20:36]
+:END:
+
+If the background directory scan finishes after the first partial rows are
+installed but before that frame is flushed, its query rerun becomes part of
+the startup interaction, so startup ends at the filled-in frame instead of the
+first partial listing. C642 found the window in =src/tui/entry_view.rs='s
+readiness rule; in release runs it was under 0.4 ms against a scan of at
+least 4 ms, so it was never observed. See [[file:../C642/index.org][C642]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1523b-e68e-7263-8739-9f8f2a0eea83
+:ADDED: [2026-10-18 Sun 20:36]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs= and its tests. Gate: a test that
+completes discovery between row install and the first flush shows startup
+ending at the partial listing, with the rerun as follow-up work.
+
+* TODO Discovery rerun stays out of startup
+:PROPERTIES:
+:ID: org:01a1523b-e68e-7263-8739-9f8ec9dd8d0c
+:ADDED: [2026-10-18 Sun 20:36]
+:END:
+
+Change the readiness rule so a discovery rerun that lands before the first
+flush is follow-up work, and add the regression test.
