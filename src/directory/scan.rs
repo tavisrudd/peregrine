@@ -3,6 +3,11 @@ use super::{Children, EntryKind, Facts, Limit, Limits, Node, Policy};
 use crate::worker::WorkerPermit;
 use std::{collections::VecDeque, ffi::OsStr, ops::Range, os::unix::ffi::OsStrExt, path::Path};
 
+/// The partial scan for the first frame reads at most this many entries of
+/// one directory. A larger directory stays unlisted until the background scan
+/// resumes its enumeration where the partial scan stopped.
+pub(super) const FIRST_FRAME_DIRECTORY_ENTRIES: usize = 1024;
+
 /// Mutable discovery state is moved between workers without rescanning parents.
 /// Ignore rules are compiled once per scan: the global and parent rules on
 /// creation, then each visited directory's own files as one frame.
@@ -12,6 +17,36 @@ struct Scanner {
     queue: VecDeque<(usize, FrameRef)>,
     rules: Rules,
     matcher: DirectoryMatcher,
+    /// A directory whose enumeration the partial scan stopped, with the
+    /// accepted entries read so far held outside the published facts.
+    suspended: Option<(Visit, Tail)>,
+}
+
+/// One directory enumeration in progress.
+struct Visit {
+    parent: usize,
+    frame: FrameRef,
+    start: usize,
+    unreadable: bool,
+    entries: Option<std::iter::Peekable<std::fs::ReadDir>>,
+}
+
+/// Accepted entries of a suspended visit, split off the facts arenas so the
+/// published prefix holds none of them; their ranges stay valid on restore.
+struct Tail {
+    nodes: Vec<Node>,
+    names: Vec<u8>,
+    labels: String,
+}
+
+/// How far one visit got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    /// No directory was waiting.
+    Idle,
+    Visited,
+    /// The entry cap stopped the enumeration; the background scan resumes it.
+    Suspended,
 }
 
 impl Scanner {
@@ -37,31 +72,78 @@ impl Scanner {
             queue: VecDeque::from([(0, rules.root_frame())]),
             rules,
             matcher: DirectoryMatcher::default(),
+            suspended: None,
         })
     }
 
     fn visit_next(&mut self, permit: &WorkerPermit) -> Result<bool, String> {
-        let Some((parent, frame)) = self.queue.pop_front() else {
-            return Ok(false);
-        };
-        self.visit(parent, frame, permit)?;
-        Ok(true)
+        Ok(self.visit_next_capped(None, permit)? != Step::Idle)
     }
 
-    fn visit(
+    /// Visit the next queued directory, reading at most `cap` of its entries.
+    fn visit_next_capped(
+        &mut self,
+        cap: Option<usize>,
+        permit: &WorkerPermit,
+    ) -> Result<Step, String> {
+        debug_assert!(self.suspended.is_none(), "a suspended visit resumes first");
+        let Some((parent, frame)) = self.queue.pop_front() else {
+            return Ok(Step::Idle);
+        };
+        let Some(mut visit) = self.begin(parent, frame, permit)? else {
+            return Ok(Step::Visited);
+        };
+        if !self.read(&mut visit, cap, permit)? {
+            let facts = &mut self.facts;
+            // Accepted entries pack their name and label in order, so the
+            // first one's offsets start the visit's share of each arena.
+            let (names, labels) = facts.nodes[visit.start..]
+                .first()
+                .map_or((facts.names.len(), facts.labels.len()), |node| {
+                    (node.name.start, node.label.start)
+                });
+            let tail = Tail {
+                nodes: facts.nodes.split_off(visit.start),
+                names: facts.names.split_off(names),
+                labels: facts.labels.split_off(labels),
+            };
+            self.suspended = Some((visit, tail));
+            return Ok(Step::Suspended);
+        }
+        self.end(visit);
+        Ok(Step::Visited)
+    }
+
+    /// Finish a suspended enumeration exactly as an uncapped visit would have.
+    fn resume(&mut self, permit: &WorkerPermit) -> Result<(), String> {
+        let Some((mut visit, tail)) = self.suspended.take() else {
+            return Ok(());
+        };
+        self.facts.nodes.extend(tail.nodes);
+        self.facts.names.extend_from_slice(&tail.names);
+        self.facts.labels.push_str(&tail.labels);
+        if self.read(&mut visit, None, permit)? {
+            self.end(visit);
+        }
+        Ok(())
+    }
+
+    /// Open one directory and its ignore rules; `None` when the depth limit
+    /// ends discovery instead.
+    fn begin(
         &mut self,
         parent: usize,
         frame: FrameRef,
         permit: &WorkerPermit,
-    ) -> Result<(), String> {
+    ) -> Result<Option<Visit>, String> {
         let Self {
             facts,
             limits,
             queue,
             rules,
             matcher,
+            ..
         } = self;
-        let policy = facts.policy;
         permit.check()?;
         if facts.nodes[parent].depth >= limits.depth {
             facts.nodes[parent].state = Children::DepthLimited;
@@ -70,7 +152,7 @@ impl Scanner {
                 facts.nodes[entry].state = Children::DepthLimited;
             }
             facts.limit = Some(Limit::Depth);
-            return Ok(());
+            return Ok(None);
         }
         let path = facts.path(parent);
         // Errors in an ancestor's ignore files were reported on every visit
@@ -78,54 +160,89 @@ impl Scanner {
         let mut unreadable = rules.inherited_error(frame);
         let frame = rules.enter(&path, frame);
         matcher.prepare(rules, frame, &path, &facts.root);
-        let start = facts.nodes.len();
-        match std::fs::read_dir(&path) {
-            Err(_) => unreadable = true,
-            Ok(entries) => {
-                for entry in entries {
-                    permit.check()?;
-                    let Ok(entry) = entry else {
-                        unreadable = true;
-                        continue;
-                    };
-                    let Ok(file_type) = entry.file_type() else {
-                        unreadable = true;
-                        continue;
-                    };
-                    let name = entry.file_name();
-                    let name = name.as_os_str();
-                    let kind = if file_type.is_symlink() {
-                        EntryKind::Symlink
-                    } else if file_type.is_dir() {
-                        EntryKind::Directory
-                    } else if file_type.is_file() {
-                        EntryKind::File
-                    } else {
-                        EntryKind::Other
-                    };
-                    match matcher.matched(rules, name, kind == EntryKind::Directory) {
-                        Verdict::Ignore => continue,
-                        Verdict::None if !policy.hidden && name.as_bytes().starts_with(b".") => {
-                            continue
-                        }
-                        Verdict::None | Verdict::Whitelist => {}
+        let entries = match std::fs::read_dir(&path) {
+            Ok(entries) => Some(entries.peekable()),
+            Err(_) => {
+                unreadable = true;
+                None
+            }
+        };
+        Ok(Some(Visit {
+            parent,
+            frame,
+            start: facts.nodes.len(),
+            unreadable,
+            entries,
+        }))
+    }
+
+    /// Read entries until the directory ends, a limit stops discovery or
+    /// `cap` entries were read; false means the cap stopped it first.
+    fn read(
+        &mut self,
+        visit: &mut Visit,
+        cap: Option<usize>,
+        permit: &WorkerPermit,
+    ) -> Result<bool, String> {
+        let Self {
+            facts,
+            limits,
+            rules,
+            matcher,
+            ..
+        } = self;
+        let policy = facts.policy;
+        let parent = visit.parent;
+        let Some(entries) = visit.entries.as_mut() else {
+            return Ok(true);
+        };
+        let mut read = 0;
+        while let Some(entry) = entries.next() {
+            permit.check()?;
+            read += 1;
+            let accepted = match entry {
+                Err(_) => {
+                    visit.unreadable = true;
+                    None
+                }
+                Ok(entry) => match entry.file_type() {
+                    Err(_) => {
+                        visit.unreadable = true;
+                        None
                     }
-                    // Generated directories and binary extensions are always excluded,
-                    // just as in paths::file_listing_command, even with ignores off.
-                    if kind == EntryKind::Directory
-                        && crate::paths::JUNK_DIRECTORIES
-                            .iter()
-                            .any(|excluded| name == OsStr::new(excluded))
-                    {
-                        continue;
-                    }
-                    if kind != EntryKind::Directory
-                        && crate::mode::excluded_listing_path(Path::new(name))
-                    {
-                        continue;
-                    }
+                    Ok(file_type) => Some((entry, file_type)),
+                },
+            };
+            if let Some((entry, file_type)) = accepted {
+                let name = entry.file_name();
+                let name = name.as_os_str();
+                let kind = if file_type.is_symlink() {
+                    EntryKind::Symlink
+                } else if file_type.is_dir() {
+                    EntryKind::Directory
+                } else if file_type.is_file() {
+                    EntryKind::File
+                } else {
+                    EntryKind::Other
+                };
+                let shown = match matcher.matched(rules, name, kind == EntryKind::Directory) {
+                    Verdict::Ignore => false,
+                    Verdict::None => policy.hidden || !name.as_bytes().starts_with(b"."),
+                    Verdict::Whitelist => true,
+                };
+                // Generated directories and binary extensions are always excluded,
+                // just as in paths::file_listing_command, even with ignores off.
+                let excluded = if kind == EntryKind::Directory {
+                    crate::paths::JUNK_DIRECTORIES
+                        .iter()
+                        .any(|excluded| name == OsStr::new(excluded))
+                } else {
+                    crate::mode::excluded_listing_path(Path::new(name))
+                };
+                if shown && !excluded {
                     if facts.nodes.len() >= limits.nodes {
                         facts.limit = Some(Limit::Nodes);
+                        visit.entries = None;
                         break;
                     }
                     let used = facts.names.len()
@@ -138,6 +255,7 @@ impl Scanner {
                         limits.bytes.saturating_sub(used),
                     ) else {
                         facts.limit = Some(Limit::Bytes);
+                        visit.entries = None;
                         break;
                     };
                     facts.nodes.push(Node {
@@ -155,7 +273,26 @@ impl Scanner {
                     });
                 }
             }
+            // Peeking reads the next entry only to learn whether one is left;
+            // it stays in the iterator for the resumed enumeration.
+            if cap.is_some_and(|cap| read >= cap) && entries.peek().is_some() {
+                return Ok(false);
+            }
         }
+        visit.entries = None;
+        Ok(true)
+    }
+
+    /// Sort and publish one finished enumeration and queue its directories.
+    fn end(&mut self, visit: Visit) {
+        let Self { facts, queue, .. } = self;
+        let Visit {
+            parent,
+            frame,
+            start,
+            unreadable,
+            ..
+        } = visit;
         let end = facts.nodes.len();
         sort_children(&mut facts.nodes[start..end], &facts.names);
         facts.nodes[parent].children = start..end;
@@ -171,17 +308,17 @@ impl Scanner {
         };
         if facts.limit.is_some() {
             queue.clear();
-            return Ok(());
+            return;
         }
         queue.extend(
             (start..end)
                 .filter(|entry| facts.is_dir(*entry))
                 .map(|entry| (entry, frame)),
         );
-        Ok(())
     }
 
     fn finish(mut self, permit: &WorkerPermit) -> Result<Facts, String> {
+        self.resume(permit)?;
         while self.visit_next(permit)? {}
         self.facts.discovery_complete = true;
         Ok(self.facts)
@@ -238,6 +375,7 @@ pub(super) fn sort_children(nodes: &mut [Node], names: &[u8]) {
 pub(super) struct StartedScan {
     scanner: Scanner,
     more: bool,
+    cap: usize,
 }
 
 /// Resolve the root and enumerate it: the first step of every navigation load.
@@ -247,12 +385,26 @@ pub(super) fn start_navigation(
     limits: Limits,
     permit: &WorkerPermit,
 ) -> Result<StartedScan, String> {
+    start_navigation_capped(root, policy, limits, FIRST_FRAME_DIRECTORY_ENTRIES, permit)
+}
+
+fn start_navigation_capped(
+    root: &Path,
+    policy: Policy,
+    limits: Limits,
+    cap: usize,
+    permit: &WorkerPermit,
+) -> Result<StartedScan, String> {
     // Stages name the startup listing's phases for the interaction trace; each
     // covers whole directory enumerations, so none is recorded per entry.
     let _root_stage = crate::event_trace::stage("directory root read");
     let mut scanner = Scanner::new(root, policy, limits, permit)?;
-    let more = scanner.visit_next(permit)?;
-    Ok(StartedScan { scanner, more })
+    let step = scanner.visit_next_capped(Some(cap), permit)?;
+    Ok(StartedScan {
+        scanner,
+        more: step == Step::Visited,
+        cap,
+    })
 }
 
 impl StartedScan {
@@ -271,15 +423,21 @@ impl StartedScan {
         let Self {
             mut scanner,
             mut more,
+            cap,
         } = self;
         let prefix_stage = trace::stage("directory prefix scan");
         let mut attempts = 1;
         let mut enumerations = usize::from(more);
         while more && attempts < budget.max(1) && scanner.facts.len() < 4096 {
-            more = scanner.visit_next(permit)?;
+            let step = scanner.visit_next_capped(Some(cap), permit)?;
+            more = step == Step::Visited;
             attempts += 1;
-            enumerations += usize::from(more);
+            enumerations += usize::from(step != Step::Idle);
         }
+        trace::attribute(
+            "ov.directory.suspended",
+            AttributeValue::U64(u64::from(scanner.suspended.is_some())),
+        );
         trace::attribute(
             "ov.directory.enumerations",
             AttributeValue::U64(enumerations as u64),
@@ -289,7 +447,7 @@ impl StartedScan {
             AttributeValue::U64(scanner.facts.len() as u64),
         );
         drop(prefix_stage);
-        if scanner.queue.is_empty() {
+        if scanner.queue.is_empty() && scanner.suspended.is_none() {
             scanner.facts.discovery_complete = true;
             return Ok(crate::tui::entry_view::EntryLoad {
                 snapshot: Arc::new(scanner.facts),
@@ -586,5 +744,104 @@ mod tests {
         let paths: Vec<_> = (0..facts.len()).map(|entry| facts.path(entry)).collect();
         assert!(!paths.contains(&tree.0.join("new-root.org")));
         assert!(paths.contains(&tree.0.join("branch/new-child.org")));
+    }
+
+    fn wait(load: crate::tui::entry_view::EntryLoad) -> crate::tui::entry_view::OwnedSnapshot {
+        let discovery = load.discovery.expect("a capped prefix has a continuation");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            if let Some(result) = discovery.poll() {
+                break result.unwrap();
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "discovery did not finish"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identically() {
+        let tree = crate::directory::tests::Tree::new();
+        for index in 0..20 {
+            tree.file(&format!("r-{index:02}.org"));
+        }
+        for index in 0..50 {
+            tree.file(&format!("big/b-{index:02}.org"));
+        }
+        tree.file("big/.hidden.org");
+        tree.file("after/x.org");
+        tree.file("small/y.org");
+        tree.file("small/deeper/z.org");
+        let permit = WorkerPermit::for_test();
+        let full = scan(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+        let label = |facts: &Facts, entry: usize| facts.relative_label(entry);
+        // A cap that fits the root but not "big": the first frame lists the
+        // root and "after", and "big" shows as unscanned contents.
+        let load =
+            start_navigation_capped(&tree.0, Policy::default(), Limits::default(), 30, &permit)
+                .unwrap()
+                .finish(30, &permit)
+                .unwrap();
+        {
+            let any: &dyn std::any::Any = load.snapshot.as_ref();
+            let prefix = any.downcast_ref::<Facts>().unwrap();
+            let big = (1..prefix.len())
+                .find(|&entry| label(prefix, entry) == "big")
+                .unwrap();
+            assert_eq!(prefix.nodes[big].state, Children::Pending);
+            assert_eq!(prefix.nodes[big].children, 0..0);
+            assert!((1..prefix.len()).all(|entry| prefix.nodes[entry].parent != Some(big)));
+            assert!((1..prefix.len()).any(|entry| label(prefix, entry) == "after/x.org"));
+            // Nothing past "big" in the queue was visited.
+            assert!(!(1..prefix.len()).any(|entry| label(prefix, entry) == "small/y.org"));
+            assert_eq!(
+                prefix.names.len(),
+                prefix.nodes[1..]
+                    .iter()
+                    .map(|n| n.name.len())
+                    .sum::<usize>()
+            );
+            let rows = load.snapshot.prepare("", 40, None, &permit).unwrap();
+            let text: Vec<_> = rows.rows.iter().map(|row| row.text.clone()).collect();
+            assert!(
+                text.iter().any(|row| row.contains("? unlisted")),
+                "{text:?}"
+            );
+            assert!(!load.snapshot.discovery_complete());
+        }
+        let complete = wait(load);
+        assert!(complete.same_entries(&full, &permit).unwrap());
+        // A cap below the root's own size leaves even the root unlisted.
+        let load =
+            start_navigation_capped(&tree.0, Policy::default(), Limits::default(), 5, &permit)
+                .unwrap()
+                .finish(30, &permit)
+                .unwrap();
+        {
+            let any: &dyn std::any::Any = load.snapshot.as_ref();
+            let prefix = any.downcast_ref::<Facts>().unwrap();
+            assert_eq!(prefix.len(), 1);
+            assert_eq!(prefix.nodes[0].state, Children::Pending);
+            assert!(prefix.names.is_empty());
+        }
+        let complete = wait(load);
+        assert!(complete.same_entries(&full, &permit).unwrap());
+        // The suspended enumeration holds at most the capped entries.
+        let mut scanner =
+            Scanner::new(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+        assert_eq!(
+            scanner.visit_next_capped(Some(5), &permit).unwrap(),
+            Step::Suspended
+        );
+        let (_, tail) = scanner.suspended.as_ref().unwrap();
+        assert!(tail.nodes.len() <= 5);
+        assert_eq!(scanner.facts.len(), 1);
+        assert!(scanner
+            .finish(&permit)
+            .unwrap()
+            .same_discovery(&full, &permit)
+            .unwrap());
     }
 }

@@ -1545,9 +1545,17 @@ locations and normal find-file previews. No nested isearch layer is created.
 
 Navigation admission uses a bounded breadth-first prefix: at most the requested
 viewport-height number of directory enumerations, with a soft 4,096-node stop
-between directories. Root enumeration is always required, and an individual
-large directory can exceed that soft target. One immutable prefix is copied on
-the worker; the original traversal continues without rescanning. =EntryLoad=
+between directories. The prefix reads at most 1,024 entries of any one
+directory, the root included (=FIRST_FRAME_DIRECTORY_ENTRIES=). A larger
+directory ends the prefix: it stays unlisted (=? unlisted=), its accepted
+entries so far are held outside the published facts with the open directory
+stream, and the background traversal resumes that enumeration first, so its
+completed facts equal an uncapped scan's. A partly read directory is never
+shown partly listed: directory streams are unsorted, so the sorted subset read
+so far is not a prefix of the sorted listing and later rows would appear
+between rows already shown. Entries past the cap are not read before the first
+frame. One immutable prefix is copied on the worker; the original traversal
+continues without rescanning. =EntryLoad=
 transfers its cancellable completion job to the shared =EntryBuffer= authority.
 Queued results use the existing snapshot retirement wrapper. Completion advances
 the shared revision; each attached window reruns its current query and preserves

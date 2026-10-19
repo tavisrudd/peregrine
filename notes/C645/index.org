@@ -166,6 +166,54 @@ of entries, so the first frame shows it partly listed or unlisted and the
 background scan completes it. Elided entries get no matching, packing or
 sorting work in the partial scan. Background scan output stays identical.
 
+** Result
+:PROPERTIES:
+:ID: org:01a152a1-0adb-70d8-a5cc-e926a44bdfc5
+:ADDED: [2026-10-18 Sun 22:27]
+:END:
+
+The partial scan reads at most 1,024 entries of any one directory, the root
+included (=FIRST_FRAME_DIRECTORY_ENTRIES= in =src/directory/scan.rs=). When a
+directory has more, its enumeration is suspended and the prefix ends there:
+the directory stays unlisted on the first frame (=? unlisted=), and the
+scanner keeps the open directory stream and the entries accepted so far, split
+off the facts arenas so the published prefix holds none of them. The
+background scan restores them and resumes that stream before any other visit,
+so every node, name and child range lands where an uncapped scan puts it; a
+test compares the completed facts with a full scan's for a cap that suspends
+a subdirectory and one that suspends the root. Entries past the cap are not
+read before the first frame; one entry is peeked to learn whether the
+directory ended, and it stays in the stream.
+
+Shown unlisted rather than partly listed: directory streams are in hash or
+creation order, not name order, so the entries read so far, sorted, are a
+sorted subset rather than a prefix of the sorted listing. Showing them would
+put later rows between rows already on screen, and the summary could not say
+how many children are missing. An unlisted directory never shows rows that
+later move.
+
+The cap trades listing completeness for latency: a directory of up to 1,024
+entries is listed on the first frame as before; a larger one costs at most
+1,024 reads and is listed when discovery finishes. The constant is a starting
+value for the user to tune.
+
+Release startup, eight interleaved rounds (task 2 commit as control and null):
+
+| Tree                   | Control  | Candidate | Null    | Prefix scan, control → candidate |
+|------------------------+----------+-----------+---------+----------------------------------|
+| C642 fixture           | 6.09 ms  | 2.10 ms   | 4.94 ms | 3.54 → 0.71 ms                   |
+| 10,000-file repository | 10.72 ms | 3.97 ms   | 9.12 ms | 7.08 → 1.55 ms                   |
+| This repository        | 3.41 ms  | 3.16 ms   | 2.88 ms | 1.25 → 1.13 ms                   |
+
+This step does not move startup on this repository: no directory in its first
+prefix has more than 1,024 entries, and the difference is inside the null's
+spread. Follow-up discovery is unchanged within noise.
+
+In tmux (debug build) a 45,000-file directory first showed as =? unlisted=
+with its unvisited sibling, at 100 and 54 columns, and the filled-in frame
+then listed it with =44980 unlisted=; queries against a 100,000-file directory
+that reaches the node limit kept the limited-scan notice.
+
 * TODO Cheaper per-entry work
 :PROPERTIES:
 :ID: org:01a15243-4e77-702b-96ad-dbc08c660f1c
