@@ -37,6 +37,30 @@ directory, and every content (=#=) query. Phase 1 of this card measured and
 explained those costs and proposes the implementation below; no product code
 has changed yet.
 
+** Remeasured on the repository's src/
+:PROPERTIES:
+:ID: org:01a1555f-f31a-735b-9622-762e0afc2b63
+:ADDED: [2026-10-19 Mon 11:15]
+:END:
+The user's target is =./src/= of this repository (318 entries), not =~/src=.
+Release build at 5c80f13a, three fresh processes, typing =produ= at about one
+key per 0.7 s:
+
+| Key     | Total       | Search (=entry-query=) | File preview stages      |
+|---------+-------------+------------------------+--------------------------|
+| p       | 4.5–11.7 ms | 0.3–0.8 ms             | about 3–8 ms             |
+| r       | 2.4–3.1 ms  | 0.2–0.3 ms             | about 2 ms               |
+| o, d, u | 0.5–0.9 ms  | 0.13–0.22 ms           | none (selection unchanged) |
+
+Reassessment: on =./src/= the search is already under 1 ms per key, so
+narrowing saves almost nothing there. The whole per-key cost is the preview
+of the newly selected file, which builds a full source view even for the
+78-line =src/producer.rs=; that is now
+[[file:../C665/index.org][C665]]. The narrowing design below still holds
+for large trees and content queries, where matching, layout and the per-key
+=rg --files= walk dominate, and its tasks keep their order; the content-query
+task is the one that removes an outright breach of the user decision.
+
 ** User decision: one listing per search
 :PROPERTIES:
 :ID: org:01a15550-8ee3-774a-956e-fbb40c2ba517
