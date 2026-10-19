@@ -66,3 +66,21 @@ Define the supported query subset, generate the matcher for the Rust query
 with the spike's refinement rules, prove it against the full query, measure,
 and survey the other grammars' queries. Record results and a recommendation
 here or in a report.
+
+Result: the gate is met; details in the
+[[file-rev:63fbda22:notes/C641/report--generated-matcher.org][generated matcher report]].
+- The generated Rust matcher's rows and captures equal the full query's on
+  every sampled viewport of the C631 and C633 files (whole trees and window
+  parses under all three window rules); the oracle runs in the normal suite
+  on a fixture that exercises every pattern, with a heavier ignored sweep.
+- Cold deep viewport (=huge.rs= line 60,892, =big.rs= line 15,103): 1.3 ms
+  after the assets load, against 25 ms median (18 ms at best) with
+  =Query::new= on the path. Warm colouring takes about half the time of
+  =QueryCursor=.
+- Cost: about 15 KB of machine code and 0.3 s of optimised compile time; a
+  checked-in generator with a freshness test, no build script.
+- Every grammar crate's highlight query fits the subset, and an interpreter
+  of the same steps agrees with =Query= on sample sources for each.
+- Recommendation: adopt it for C635 and C636, Rust first, then every grammar
+  with a query; keep =Query= on a worker only for a language whose query
+  leaves the subset.
