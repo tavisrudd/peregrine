@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C656
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19: peregrine ASCII art after 36 ms as a loading screen for huge files, predicted from file size
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:ID: org:01a154ed-9b35-77de-a36b-900c94bbdefe
+:ADDED: [2026-10-19 Mon 09:10]
+:END:
+#+title: C656 — Peregrine loading screen for huge files
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a154ed-9b35-77de-a36b-900bde0fbc2d
+:ADDED: [2026-10-19 Mon 09:10]
+:END:
+
+Since [[file:../C624/index.org][C624]] a source startup draws nothing until its
+view is ready. Ordinary files are ready in about 10–15 ms, but a huge file can
+take much longer: a 6 MB single-line JavaScript file leaves the terminal blank
+for about a second. The user wants the peregrine art shown as a loading screen
+in that case (2026-10-19).
+
+This is an explicit user exception to the standing rule that nothing appears
+while work runs and no timer reveals a loading state. The exception is narrow:
+the screen shows only for opens predicted from the file's size to be slow, and
+only once 36 ms have passed without the view being ready, so ordinary opens
+never flash it. Record it as a user decision in the window plan.
+
+The approved art (truecolor peregrine with the PEREGRINE wordmark, in large,
+medium and small sizes, with 256-colour and ASCII fallbacks) is in
+=~/.cache/org-view/peregrine-art/2026-10-18-slate-moustache/=, outside the
+repository. Move the chosen files into the repository with this card rather
+than redrawing them; the planned rename of org-view to peregrine will reuse
+them.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a154ed-9b35-77de-a36b-900aa62b4314
+:ADDED: [2026-10-19 Mon 09:10]
+:END:
+
+Gate:
+- A source startup whose file size predicts a slow open shows the peregrine
+  art, centred and sized to the terminal, if the view is still not ready
+  36 ms after launch. The first real frame replaces it.
+- The prediction comes from measured open time against file size (and line
+  length, if that predicts better), with the threshold recorded on this card.
+  Every =scripts/deep_open_timing.py= case keeps =frames_before_target= at 0.
+- The screen names no mode and shows nothing from the stand-in buffer, so the
+  C624 gate still holds. Input typed during it is kept for the opened view, and
+  quitting works.
+- Truecolor terminals get the colour art; others get the 256-colour or ASCII
+  variant. Checked in a terminal at 100 and 54 columns and at a tiny size,
+  with the 6 MB single-line file and an ordinary file.
+
+* TODO Size-predicted loading screen
+:PROPERTIES:
+:ID: org:01a154ed-9b35-77de-a36b-9009e0864ced
+:ADDED: [2026-10-19 Mon 09:10]
+:END:
+
+Measure open time against size, import the art, add the delayed screen for
+predicted-slow opens, and record the decision.
