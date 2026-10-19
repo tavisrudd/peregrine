@@ -25,7 +25,81 @@
 :ADDED: [2026-10-19 Mon 10:42]
 :END:
 
-Bimodal Down latency while previewing c list links
+Holding =<down>= in =*c list*= with link preview on (=x p=) gives three latency
+levels in the interaction statistics. The two outer levels strictly alternate,
+one Down fast and the next slow, which is why they look simultaneous on the
+timeline. The user's screenshots show odd event numbers at 0.46–0.59 ms and the
+even ones between them at 2.98–3.39 ms.
+
+Reproduction on 549bbd2c (release binary, 200×55 terminal, Down every 120 ms
+through the card list, preview pane on the right):
+
+| Down kind                       | Count | p50    | Range      | Frames per event                     |
+|---------------------------------+-------+--------+------------+--------------------------------------|
+| Point moves inside the viewport |    20 | 1.8 ms | 1.5–2.2 ms | cursor frame, preview frame          |
+| Viewport scrolls, odd Downs     |    55 | 0.5 ms | 0.3–0.9 ms | scroll frame only, preview not moved |
+| Viewport scrolls, even Downs    |    46 | 3.3 ms | 2.7–4.1 ms | scroll, empty, preview frame         |
+| Row with no new link target     |    31 | 0.4 ms | 0.2–0.8 ms | cursor frame only                    |
+
+** Cause
+:PROPERTIES:
+:ID: org:01a1554e-19b5-738f-85c6-c65b931fa8c2
+:ADDED: [2026-10-19 Mon 10:55]
+:END:
+
+A Down at the last body row cannot move point in the painted cells, so
+=cursor_dispatch::run_projection= gets =Outcome::NeedRows=, scrolls the window by
+one row and stores the motion as =pending_cursor=
+([[file-rev:549bbd2c:src/tui/cursor_dispatch.rs][run_projection, Outcome::NeedRows]]).
+Point actually moves later, inside =frame_present::prepare=, when
+=cursor_dispatch::resume_composed= replays the motion over the composed rows
+([[file-rev:549bbd2c:src/tui/frame_present.rs][prepare]]).
+
+The link preview companion observes point only in =App::poll_link_preview=. The
+event loop calls it once at the top of each turn, before frame admission
+([[file-rev:549bbd2c:src/tui.rs][run_core loop, poll_link_preview call]]). Inside
+=prepare=, it is called only when =follow_action_point= reports a producer action,
+which =*c list*= links never do. So for a scrolling Down the companion sees the
+point from before the replay.
+
+That gives a two-Down cycle:
+
+#+begin_example
+Down A (fast)  loop top: point unchanged since the last poll → companion stable, nothing loads
+               prepare: replay moves point to row N+1 → frame published
+               nothing is waiting → event completes (~0.5 ms); loop blocks on input
+               preview pane still shows row N's target for the whole key interval
+
+Down B (slow)  loop top: point is row N+1 (A's move) → load N+1 starts, waiting=true
+               prepare: replay moves point to N+2 → frame published, event stays open
+               1 ms poll: point N+2 → load N+2 supersedes N+1, empty frame
+               1 ms poll: N+2 result installed → preview frame → event completes (~3.3 ms)
+#+end_example
+
+Because Down B waits for the preview, the loop turns again after B's replay and
+the companion catches up to B's final point. The next Down therefore finds the
+companion stable, which makes it a Down A again. The parity flips each key, so
+the levels interleave in time rather than forming phases.
+
+Evidence from probe logging (branch =c663-probe=, not merged) for consecutive
+scrolling Downs: the loop-top poll sees =top= already advanced but =cursor= one
+row behind; Down A logs no load request and ends at 0.93 ms; Down B logs two
+worker requests (offsets 4415 then 4531), one installed result, and ends at
+4.3 ms. Terminal output captured with =tmux pipe-pane= shows scroll frames for
+Downs A and B with no preview frame between them, then one preview frame for B.
+
+Effects:
+- The fast level under-reports: the preview pane is not updated at all for every
+  other scrolled row, so a held Down shows only every second card.
+- The slow level over-reports: it pays for a load of the previous row's target
+  that is cancelled about 1.5 ms later, plus an empty frame from the second
+  request.
+- The 1 ms steps inside the slow level are the preview's poll interval
+  ([[file-rev:549bbd2c:src/tui/preview.rs][Preview::poll_interval]]), not
+  rendering cost. Composite, encode and write totals are similar at both levels.
+
+The preview worker's own load is invisible in per-event spans; that gap is
+[[file:../C660/index.org][C660]]. It does not cause the alternation.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +107,55 @@ Bimodal Down latency while previewing c list links
 :ADDED: [2026-10-19 Mon 10:42]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: =src/tui/frame_present.rs=, =src/tui/link_preview.rs=, a regression
+test beside them, and the drawing-and-input and navigation-and-pickers context
+docs if their account of preview observation changes.
 
-* TODO Bimodal Down latency while previewing c list links
+Gate: each scrolling Down in =*c list*= with preview on loads only its own
+target once, and holds its event until that preview is published. Scrolling
+Downs then form one latency level, with no strict fast/slow alternation, and the
+preview pane shows every card a held Down passes.
+
+* TODO Observe link selection after cursor replay
 :PROPERTIES:
 :ID: org:01a15542-6aa7-714d-94d3-1ca28181e709
 :ADDED: [2026-10-19 Mon 10:42]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+In =frame_present::prepare=, once =pending_cursor= is empty, call
+=poll_link_preview= after every replay, not only when =follow_action_point=
+returns true. The existing comment there already states this rule for producer
+actions ("Observe selection only after it settles"); this extends it to ordinary
+links. The call is a cheap stable check when point has not moved. Track
+whether a replay ran during this =prepare= so that it does not add a second full
+poll on every frame. The readiness check after =prepare= in =run_core= then sees
+=link_preview_waiting()= and keeps the event open until its own preview is
+installed.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Probe result (the same probe binary with and without this change, 40 scrolling
+Downs at 120 ms): before the change, events alternate about 0.9 ms and 4.3 ms
+with 1.5 load requests per installed preview. After it, every Down presents
+a scroll frame and then a preview frame, with p50 2.8 ms (range 2.2–4.0 ms,
+logging included) and one request per install. The remaining 0.7–1 ms events
+are rows with no new link target.
+
+Risk: =poll_link_preview= can change the preview's minimum columns and call
+=keep_point_visible= during =prepare=. The =follow_action_point= branch already
+accepts that, but test that a layout change there does not drop the replayed
+point.
+
+Regression test: with link preview on, put point on the last body row over a
+list of links and dispatch =core/next-line=. Before publication, assert that the
+companion has selected the new row's target and reports waiting.
+
+* TODO Measure and check the change in a terminal
+:PROPERTIES:
+:ID: org:01a1554e-19b5-738f-85c6-c65aee121d16
+:ADDED: [2026-10-19 Mon 10:55]
+:END:
+
+Do the control/candidate comparison in [[file-rev:549bbd2c:docs/context/measurement.org][measurement.org]]
+for the extra poll in =prepare=. The draw path gains one call per replayed
+motion. Check =*c list*= at desktop and phone width: a held Down shows each card
+in the preview, and the statistics view shows no fast/slow alternation for
+scrolling Downs.
