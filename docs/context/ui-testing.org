@@ -401,7 +401,11 @@ review and retained instruction comparisons remain separate evidence.
 [[file-rev:b7131c0d:scripts/picker_preview_pointer_check.py][The preview pointer checker]] drives the real event loop at desktop
 and phone widths for Org, Markdown and Rust previews in find-file and directory
 mode. It verifies preview wheel movement, cancellation, ordinary Enter landing,
-click-to-open after scrolling and resize. Directory tree previews exercise
+click-to-open after scrolling and resize. The first frame after a resize
+can be one the viewer drew for the previous size while the resize was in
+flight, so a layout check after =Viewer.resize= must prove the new layout
+(the clicked row inside the preview pane), not just that the text is present.
+Directory tree previews exercise
 wheel movement, rejection of synthetic source positions and return reset. Directory
 cases also check wide closed borders and narrow single separators, with content
 starting at row zero on narrow screens. Click and wheel input on the retained

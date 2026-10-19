@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C615
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C613 review of c600-rabbits: pre-existing defect recorded only in the C600 card; control binary fails too
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 09:11]
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+- Card state STARTED → DONE [2026-10-19 Mon 09:21]
+  Note: Checker race, not a viewer bug; C657 filed
   Agent: opus-5.5-medium
   Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
@@ -43,13 +47,42 @@ current main, then find where resize invalidates the accept target. Gate: the
 scrolled Org accept-after-resize case opens the clicked row, with a regression
 test and a passing checker at both widths.
 
-* TODO Reproduce on current main
+* DONE Reproduce on current main
 :PROPERTIES:
 :ID: org:01a15013-e848-7106-8a68-635fec707993
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
-* TODO Fix accept after resize
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 09:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:END:
+
+Reproduced on =704016ec= with the release build, at 100 columns in directory
+mode, for Org and Markdown previews alike; the debug build passed, so the
+failure depended on timing.
+* DONE Fix accept after resize
 :PROPERTIES:
 :ID: org:01a15013-e848-7106-8a68-635e1589630b
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 09:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:END:
+
+Cause: the checker, not the viewer. After the checker resized from 54 back to
+100 columns, the first frame it received was one the viewer had drawn for the
+54-column layout while the resize was in flight (a paced preview frame). The
+checker's wait accepted that frame because =ROW_008= was on screen, and clicked
+where the 54-column layout had put it: row 0, the directory header. That click
+changed the directory selection, which reset the preview, matching the
+reported symptom. The next frame already had the 100-column layout with the
+preview's scroll intact, and a click there opens =ROW_008=.
+
+Fix: the checker now waits until the clicked row is drawn inside the preview
+pane of the restored layout before clicking, and the UI testing context doc
+records the pitfall. With that, every file-preview, directory-tree and
+inactive-preview case passes at 100 and 54 columns except the Rust find-file
+header case, a separate defect filed as [[file:../C657/index.org][C657]].

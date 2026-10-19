@@ -53,6 +53,16 @@ def inset_chrome(view: Viewer, target: str) -> None:
         assert view.rows() == rows, f"chrome changed directory preview\n{view.text()}"
 
 
+def preview_row_placed(view: Viewer, label: str, mode: str, width: int) -> bool:
+    """Whether LABEL is drawn in the preview of the layout for WIDTH: right of
+    the directory listing when directory mode shows the pair side by side."""
+    for line in view.rows():
+        column = line.find(label)
+        if column >= 0:
+            return not (mode == "directory-mode" and width >= 80) or column > width // 3
+    return False
+
+
 def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
              scratch: Path) -> None:
     scratch.mkdir()
@@ -108,7 +118,10 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
                       and "ROW_008" in text, "preview scroll before click")
         other = 54 if width == 100 else 100
         view.resize(other, lambda text: prompt in text and "ROW_008" in text)
-        view.resize(width, lambda text: prompt in text and "ROW_008" in text)
+        # The frame after SIGWINCH may still be the previous size's layout;
+        # click only once the restored layout puts the row where it belongs.
+        view.resize(width, lambda text: prompt in text
+                    and preview_row_placed(view, "ROW_008", mode, width))
         view.click("ROW_008")
         view.wait_for(lambda text: prompt not in text and "ROW_008" in text,
                       "click opens displayed preview at clicked row")

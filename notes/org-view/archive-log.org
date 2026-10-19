@@ -497,6 +497,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 08:14] [[file:../C654/index.org][C654]] — 4ff66f7b; set-frame-rate menu on shared choice list
 - [2026-10-19 Mon 08:35] [[file:../C655/index.org][C655]] — 07c6f78c; non-TTY peek 22 to 3 ms
 - [2026-10-19 Mon 09:01] [[file:../C624/index.org][C624]] — No startup frame before the source view is ready
+- [2026-10-19 Mon 09:21] [[file:../C615/index.org][C615]] — Checker race, not a viewer bug; C657 filed
 * meta
 :PROPERTIES:
 :LANE:     org-view
