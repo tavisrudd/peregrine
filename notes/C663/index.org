@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C663
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19: Down/preview latency in *c list* is bimodal and both levels interleave in time; explain why (screenshots 2026-10-19-10-40-30, 10-42-20, 10-42-33)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a15542-6aa7-714d-94d3-1ca5b8e255cc
+:ADDED: [2026-10-19 Mon 10:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 10:43]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:END:
+#+title: C663 — Bimodal Down latency while previewing c list links
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15542-6aa7-714d-94d3-1ca43d18c1d0
+:ADDED: [2026-10-19 Mon 10:42]
+:END:
+
+Bimodal Down latency while previewing c list links
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15542-6aa7-714d-94d3-1ca363957f0c
+:ADDED: [2026-10-19 Mon 10:42]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Bimodal Down latency while previewing c list links
+:PROPERTIES:
+:ID: org:01a15542-6aa7-714d-94d3-1ca28181e709
+:ADDED: [2026-10-19 Mon 10:42]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
