@@ -44,6 +44,14 @@ open a file, then =t=; and the same with the divider moved to column 101.
 Each time the tree appeared in the window where =t= was pressed and both
 windows kept drawing.
 
+After returning to one window, =g i= (core/interaction-stats) no longer
+showed the statistics. The buffer was still reachable with =[= and =]=
+(previous and next buffer); visiting it that way and closing it with =q=
+restored the state, and =g i= worked again. =g i= reuses a window in the
+frame that already shows =*interaction-stats*=, so the session still recorded
+the buffer as displayed in a window that no longer draws: the zombie window
+outlived =C-x 1= in the window registry, or its display record did.
+
 A likely class: a window left "parked" (the frame layout keeps a parked
 window's rows but does not present it) or keyboard selection and drawn
 selection disagreeing after the directory-mode open, since =t= acted on the
