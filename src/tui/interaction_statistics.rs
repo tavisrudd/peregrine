@@ -122,6 +122,9 @@ struct Sample {
     elapsed_us: u64,
     first_response_us: Option<u64>,
     outcome: Outcome,
+    /// Resident memory in KiB when the collector processed this record;
+    /// zero when no sample was taken.
+    rss_kib: u32,
 }
 
 pub(crate) struct Statistics {
@@ -133,6 +136,8 @@ pub(crate) struct Statistics {
     recent: VecDeque<Sample>,
     recent_capacity: usize,
     recent_index: FixedIndex,
+    /// The most recent resident-memory sample of any kind, in KiB.
+    latest_rss_kib: u32,
 }
 
 impl Default for Statistics {
@@ -187,6 +192,7 @@ impl Statistics {
             recent: VecDeque::with_capacity(recent_capacity),
             recent_capacity,
             recent_index: FixedIndex::with_capacity(recent_capacity),
+            latest_rss_kib: 0,
         }
     }
 
@@ -269,7 +275,32 @@ impl Statistics {
             elapsed_us,
             first_response_us,
             outcome,
+            rss_kib: 0,
         });
+    }
+
+    /// Attach the collector's resident-memory sample to the record just
+    /// added. Fixed-size and allocation-free, like the record itself.
+    pub(super) fn record_resident_memory(&mut self, rss_kib: u32) {
+        if let Some(sample) = self.recent.back_mut() {
+            sample.rss_kib = rss_kib;
+        }
+        if rss_kib != 0 {
+            self.latest_rss_kib = rss_kib;
+        }
+    }
+
+    /// Current, minimum and maximum resident memory over retained samples.
+    fn resident_memory_range(&self) -> Option<(u32, u32, u32)> {
+        let (minimum, maximum) = self
+            .recent
+            .iter()
+            .map(|sample| sample.rss_kib)
+            .filter(|kib| *kib != 0)
+            .fold(None, |range: Option<(u32, u32)>, kib| {
+                Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))))
+            })?;
+        Some((self.latest_rss_kib, minimum, maximum))
     }
 
     /// The same owner controls sample and identity lifetime. A late record can
@@ -343,6 +374,7 @@ impl Statistics {
             "outcome_elapsed_us": sample.elapsed_us,
             "completed_result_us": (sample.outcome == Outcome::Presented).then_some(sample.elapsed_us),
             "first_response_us": sample.first_response_us,
+            "rss_kib": (sample.rss_kib != 0).then_some(sample.rss_kib),
         })).collect();
         let kinds: Vec<_> = Kind::ALL.iter().map(|kind| json!({
             "kind": kind,
@@ -380,6 +412,11 @@ impl Statistics {
                 "presented_above_ceiling": self.plot_overflow(),
             },
             "recent_samples": samples,
+            "resident_memory": {
+                "unit": "KiB",
+                "source": "/proc/self/statm resident pages; per-record samples are taken when the collector processes the record and include freed heap the allocator retains",
+                "latest_kib": (self.latest_rss_kib != 0).then_some(self.latest_rss_kib),
+            },
         }).to_string()
     }
 
@@ -399,6 +436,7 @@ impl Statistics {
                 kind: sample.kind,
                 outcome: sample.outcome,
                 elapsed_us: sample.elapsed_us,
+                rss_kib: sample.rss_kib,
             })
             .collect()
     }
@@ -432,6 +470,15 @@ impl Statistics {
             self.version
         )
         .into()]));
+        if let Some((current, minimum, maximum)) = self.resident_memory_range() {
+            overview.body.push(OrgBlock::Paragraph(vec![format!(
+                "Resident memory · current {} · min {} · max {}.",
+                format_kib(current),
+                format_kib(minimum),
+                format_kib(maximum)
+            )
+            .into()]));
+        }
         overview.body.push(OrgBlock::StyledLiteral(summary_rows(
             &groups,
             width.saturating_sub(6),
@@ -498,7 +545,20 @@ impl Statistics {
             self.plot_overflow()
         )
         .into()]));
-        let plot = TimelinePlot::new(&self.recent, self.version, width.saturating_sub(16).max(1));
+        let memory_scale = if self
+            .recent
+            .iter()
+            .any(|sample| sample.outcome == Outcome::Presented && sample.rss_kib != 0)
+        {
+            MEMORY_SCALE_WIDTH
+        } else {
+            0
+        };
+        let plot = TimelinePlot::new(
+            &self.recent,
+            self.version,
+            width.saturating_sub(16 + memory_scale).max(1),
+        );
         recent
             .body
             .push(OrgBlock::StyledLiteral(origin_legend(&self.recent, &plot)));
@@ -551,6 +611,23 @@ fn quantile(sorted: &[u64], numerator: usize, denominator: usize) -> Option<u64>
         .div_ceil(denominator)
         .max(1);
     sorted.get(rank.saturating_sub(1)).copied()
+}
+
+/// Resident memory for prose: mebibytes with one decimal.
+pub(super) fn format_kib(kib: u32) -> String {
+    format!("{:.1} MiB", f64::from(kib) / 1024.0)
+}
+
+/// Resident memory for the timeline's right-hand scale, at most five columns.
+fn compact_kib(kib: u32) -> String {
+    let mib = f64::from(kib) / 1024.0;
+    if mib < 99.95 {
+        format!("{mib:.1}M")
+    } else if mib < 999.5 {
+        format!("{mib:.0}M")
+    } else {
+        format!("{:.2}G", mib / 1024.0)
+    }
 }
 
 pub(super) fn format_us(us: u64) -> String {
@@ -1267,6 +1344,11 @@ const TIMELINE_ROWS: usize = 16;
 const TIMELINE_FLOOR_US: u64 = 45;
 const TIMELINE_CEILING_US: u64 = 50_000;
 const TIMELINE_FRAME_US: u64 = 16_667;
+/// Columns right of the latency plot for the resident-memory scale labels.
+const MEMORY_SCALE_WIDTH: usize = 6;
+/// Scan-line glyphs from the bottom to the top quarter of a cell, so the
+/// resident-memory line has four levels per row.
+const MEMORY_GLYPHS: [char; 4] = ['⎽', '⎼', '⎻', '⎺'];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TimelineBand {
@@ -1297,6 +1379,11 @@ pub(super) struct TimelinePlot {
     last: u64,
     members: Vec<usize>,
     member_ranges: Vec<std::ops::Range<usize>>,
+    /// Resident memory per column in KiB: the latest drawn record's sample
+    /// in that column, zero when none was taken.
+    memory: Vec<u32>,
+    /// Lowest and highest plotted resident memory: the right-hand scale.
+    memory_range: Option<(u32, u32)>,
 }
 
 fn timeline_row(us: u64) -> usize {
@@ -1346,6 +1433,7 @@ impl TimelinePlot {
             cell.reference = true;
         }
         let mut column_samples = vec![Vec::new(); columns];
+        let mut memory = vec![0u32; columns];
         const BITS: [[u8; 4]; 2] = [[1, 2, 4, 64], [8, 16, 32, 128]];
         for (rank, sample) in drawn.iter().map(|index| &samples[*index]).enumerate() {
             let x = dot_x(rank);
@@ -1358,7 +1446,16 @@ impl TimelinePlot {
             if sample.kind != Kind::Startup {
                 column_samples[x / 2].push(sample.elapsed_us);
             }
+            if sample.rss_kib != 0 {
+                memory[x / 2] = sample.rss_kib;
+            }
         }
+        let memory_range = memory.iter().copied().filter(|kib| *kib != 0).fold(
+            None,
+            |range: Option<(u32, u32)>, kib| {
+                Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))))
+            },
+        );
         let mut member_ranges = Vec::with_capacity(cells.len());
         let mut offset = 0;
         for cell in &cells {
@@ -1407,9 +1504,39 @@ impl TimelinePlot {
             cells,
             members,
             member_ranges,
+            memory,
+            memory_range,
             drawn: drawn.len(),
             first: drawn.first().map_or(0, |index| ordinal(*index)),
             last: drawn.last().map_or(0, |index| ordinal(*index)),
+        }
+    }
+
+    /// The resident-memory glyph for an empty cell. Cells with latency
+    /// points keep them; the line only fills cells nothing else draws in.
+    fn memory_glyph(&self, row: usize, column: usize) -> Option<char> {
+        let (low, high) = self.memory_range?;
+        let kib = self.memory[column];
+        if kib == 0 || self.cells[row * self.columns + column].count != 0 {
+            return None;
+        }
+        let levels = TIMELINE_ROWS * 4 - 1;
+        let level = if high == low {
+            TIMELINE_ROWS * 2
+        } else {
+            (u64::from(kib - low) * levels as u64 / u64::from(high - low)) as usize
+        };
+        (TIMELINE_ROWS - 1 - level / 4 == row).then_some(MEMORY_GLYPHS[level % 4])
+    }
+
+    fn memory_label(&self, row: usize) -> Option<String> {
+        let (low, high) = self.memory_range?;
+        if row == 0 {
+            Some(format!(" {}", compact_kib(high)))
+        } else if row == TIMELINE_ROWS - 1 {
+            Some(format!(" {}", compact_kib(low)))
+        } else {
+            None
         }
     }
 
@@ -1428,11 +1555,14 @@ impl TimelinePlot {
         labels[timeline_row(TIMELINE_FRAME_US) / 4] = "60fps".into();
         let mut lines = Vec::with_capacity(TIMELINE_ROWS + 2);
         for (row, cells) in self.cells.chunks(self.columns).enumerate() {
-            let glyphs: String = cells
+            let mut glyphs: String = cells
                 .iter()
-                .map(|cell| {
+                .enumerate()
+                .map(|(column, cell)| {
                     if cell.count != 0 {
                         char::from_u32(0x2800 + u32::from(cell.dots)).unwrap()
+                    } else if let Some(glyph) = self.memory_glyph(row, column) {
+                        glyph
                     } else if cell.reference {
                         '┄'
                     } else {
@@ -1440,6 +1570,9 @@ impl TimelinePlot {
                     }
                 })
                 .collect();
+            if let Some(label) = self.memory_label(row) {
+                glyphs.push_str(&label);
+            }
             lines.push(format!("{:>6} │{glyphs}", labels[row]));
         }
         lines.push(format!("       └{}", "─".repeat(self.columns)));
@@ -1481,7 +1614,12 @@ impl TimelinePlot {
                 let mut actions = Vec::new();
                 if row < TIMELINE_ROWS {
                     let prefix = text.find('│').unwrap() + '│'.len_utf8();
+                    let mut plot_end = text.len();
                     for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
+                        if column == self.columns {
+                            plot_end = prefix + offset;
+                            break;
+                        }
                         let cell_index = row * self.columns + column;
                         let cell = &self.cells[cell_index];
                         if cell.count != 0 {
@@ -1503,6 +1641,8 @@ impl TimelinePlot {
                         }
                         let face = if cell.count != 0 {
                             Some(cell.face())
+                        } else if MEMORY_GLYPHS.contains(&character) {
+                            Some(faces::STATS_MEMORY)
                         } else if character == '┄' || cell.band != TimelineBand::None {
                             Some(faces::STATS_GUIDE)
                         } else {
@@ -1516,6 +1656,14 @@ impl TimelinePlot {
                                 background: band_face(cell.band),
                             });
                         }
+                    }
+                    if plot_end < text.len() {
+                        spans.push(SourceFace {
+                            start: plot_end,
+                            end: text.len(),
+                            face: faces::STATS_MEMORY,
+                            background: None,
+                        });
                     }
                 }
                 StyledLine {
@@ -1553,6 +1701,9 @@ fn origin_legend(samples: &VecDeque<Sample>, plot: &TimelinePlot) -> Vec<StyledL
         .any(|cell| cell.count != 0 && cell.face() == faces::STATS_MIXED)
     {
         entries.push(("Mixed", faces::STATS_MIXED));
+    }
+    if plot.memory_range.is_some() {
+        entries.push(("Resident memory", faces::STATS_MEMORY));
     }
     let mut lines = Vec::new();
     for group in entries.chunks(3) {
@@ -1659,6 +1810,7 @@ mod tests {
                 elapsed_us,
                 first_response_us: None,
                 outcome: Outcome::Presented,
+                rss_kib: 0,
             };
             let samples = VecDeque::from([
                 sample(Kind::Startup, startup_us),
@@ -1767,6 +1919,7 @@ mod tests {
                 elapsed_us: 10,
                 first_response_us: None,
                 outcome: Outcome::Presented,
+                rss_kib: 0,
             },
             Sample {
                 context: EventContext::default(),
@@ -1775,6 +1928,7 @@ mod tests {
                 elapsed_us: 200,
                 first_response_us: None,
                 outcome: Outcome::Presented,
+                rss_kib: 0,
             },
             Sample {
                 context: EventContext::default(),
@@ -1783,6 +1937,7 @@ mod tests {
                 elapsed_us: 9000,
                 first_response_us: None,
                 outcome: Outcome::Coalesced,
+                rss_kib: 0,
             },
         ]);
         let commands = HashMap::from([
@@ -1826,6 +1981,7 @@ mod tests {
                 elapsed_us: 100,
                 first_response_us: None,
                 outcome: Outcome::Presented,
+                rss_kib: 0,
             })
             .collect();
         let commands = HashMap::from([(crate::event_trace::EventId(3), "core/test-worker".into())]);
@@ -1910,6 +2066,7 @@ mod tests {
                 elapsed_us: 100 + index as u64,
                 first_response_us: None,
                 outcome: Outcome::Presented,
+                rss_kib: 0,
             })
             .collect();
         let commands: HashMap<_, _> = (11..=26)
@@ -2552,6 +2709,83 @@ mod tests {
                     first + *drawn.last().unwrap() as u64
                 )
             );
+        }
+    }
+
+    /// The memory line has its own right-hand scale, fills only cells with no
+    /// latency point, keeps band backgrounds and fits phone and desktop rows.
+    #[test]
+    fn resident_memory_line_never_covers_latency_points_or_bands() {
+        let mut stats = Statistics::default();
+        for index in 0..400u32 {
+            let us = [80, 400, 2_000, 9_000][index as usize % 4];
+            stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
+            stats.record_resident_memory(40_000 + index * 50);
+            stats.record(Kind::Wheel, Outcome::Coalesced, Duration::from_micros(us));
+            stats.record_resident_memory(30_000);
+        }
+        for width in [54usize, 100] {
+            let plot = TimelinePlot::new(
+                &stats.recent,
+                stats.version,
+                width - 16 - MEMORY_SCALE_WIDTH,
+            );
+            // Each column shows its latest record's sample.
+            let (low, high) = plot.memory_range.unwrap();
+            assert!((40_000..41_000).contains(&low), "{low}");
+            assert_eq!(high, 40_000 + 399 * 50);
+            let styled = plot.styled_lines();
+            let mut memory_cells = 0;
+            for (row, line) in styled.iter().take(TIMELINE_ROWS).enumerate() {
+                let prefix = line.text.find('│').unwrap() + '│'.len_utf8();
+                for (column, (offset, glyph)) in line.text[prefix..]
+                    .char_indices()
+                    .take(plot.columns)
+                    .enumerate()
+                {
+                    let cell = &plot.cells[row * plot.columns + column];
+                    if MEMORY_GLYPHS.contains(&glyph) {
+                        memory_cells += 1;
+                        assert_eq!(cell.count, 0, "memory covered a latency point");
+                        let span = line
+                            .faces
+                            .iter()
+                            .find(|span| span.start == prefix + offset)
+                            .unwrap();
+                        assert_eq!(span.face, faces::STATS_MEMORY);
+                        assert_eq!(span.background, band_face(cell.band));
+                    } else if cell.count != 0 {
+                        assert!(('⠁'..='⣿').contains(&glyph));
+                    }
+                }
+            }
+            assert!(memory_cells >= plot.columns / 2, "{memory_cells}");
+            assert!(styled[0]
+                .text
+                .ends_with(&format!(" {}", compact_kib(40_000 + 399 * 50))));
+            assert!(styled[TIMELINE_ROWS - 1]
+                .text
+                .ends_with(&format!(" {}", compact_kib(low))));
+            let snapshot = stats.snapshot(width);
+            let rendered = crate::render::render_view_with_layout(
+                &snapshot.projection,
+                width,
+                false,
+                &crate::folds::Folds::new(),
+                false,
+                crate::render::ParagraphLayout::for_mode(&crate::mode::INTERACTION_STATS_MODE),
+                snapshot.projection.literal_view(),
+            )
+            .text;
+            for line in ov_text::strip_ansi(&rendered).lines() {
+                assert!(
+                    unicode_width::UnicodeWidthStr::width(line) <= width,
+                    "{width}: {line:?}"
+                );
+            }
+            assert!(snapshot
+                .projection
+                .contains("current 29.3 MiB · min 29.3 MiB · max 58.5 MiB"));
         }
     }
 

@@ -87,6 +87,19 @@ statistics and timeline columns are identical to a run with it off (test).
 Sample per record on the collector, retain beside recent samples, draw the
 timeline line and summary values, and export them in the dump.
 
+Delivered. =ResidentMemory= in the collector opens =/proc/self/statm= once and
+reads it with one =pread= at offset 0 into a stack buffer for every completed
+interaction record; the KiB value sits in the retained sample (zero when
+unavailable). Cost: about 1 µs per sample in a debug build, with zero
+allocations across warm records (regression in the collector tests). The
+summary gives current, minimum and maximum; the timeline draws each column's
+latest drawn sample as a magenta scan-line glyph (four levels per row) with
+max and min labels on the right. The glyph fills only cells without a latency
+point and keeps the band background, so latency points and bands are never
+covered; the plot gives up six columns for the scale. Event details and the
+dump (=rss_kib=, =resident_memory.latest_kib=) carry the value. Checked in tmux
+at 100 and 54 columns.
+
 * TODO Idle memory sampling buttons
 :PROPERTIES:
 :ID: org:01a155db-edc8-71e7-82a4-5a50438713e7

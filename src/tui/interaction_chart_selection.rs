@@ -296,6 +296,7 @@ mod tests {
                 kind: Kind::Key,
                 outcome: Outcome::Presented,
                 elapsed_us: 100 + index,
+                rss_kib: 0,
             })
             .collect();
         let mut builder = Builder::new(Arc::new(FrozenDetails {
@@ -360,6 +361,7 @@ mod tests {
                     kind: Kind::Key,
                     outcome: Outcome::Presented,
                     elapsed_us: 100 + index as u64,
+                    rss_kib: 0,
                 })
                 .collect(),
         });
@@ -400,6 +402,7 @@ mod tests {
                 kind: Kind::Key,
                 outcome: Outcome::Presented,
                 elapsed_us,
+                rss_kib: 0,
             })
             .collect();
         let frozen = Arc::new(FrozenDetails {
@@ -499,6 +502,7 @@ mod tests {
                     kind: Kind::Key,
                     outcome: Outcome::Presented,
                     elapsed_us: id,
+                    rss_kib: 0,
                 })
                 .collect(),
         });
@@ -551,6 +555,7 @@ mod tests {
                     kind: Kind::Wheel,
                     outcome: Outcome::Presented,
                     elapsed_us: id,
+                    rss_kib: 0,
                 })
                 .collect(),
         });

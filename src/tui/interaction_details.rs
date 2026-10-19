@@ -763,6 +763,9 @@ pub(super) struct RecentEvent {
     pub(super) kind: Kind,
     pub(super) outcome: Outcome,
     pub(super) elapsed_us: u64,
+    /// Resident memory in KiB when the collector processed the record; zero
+    /// when no sample was taken.
+    pub(super) rss_kib: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -1200,7 +1203,15 @@ fn event_details(
             elapsed(Duration::from_micros(sample.elapsed_us))
         ),
     );
+    let memory = (sample.rss_kib != 0).then(|| {
+        OrgBlock::Paragraph(vec![format!(
+            "Resident memory {} when the collector processed this record.",
+            super::interaction_statistics::format_kib(sample.rss_kib)
+        )
+        .into()])
+    });
     let Some(id) = sample.event_id else {
+        node.body.extend(memory);
         node.body.push(OrgBlock::Paragraph(vec![
             "Event ID unavailable; phase and task correlation are unknown.".into(),
         ]));
@@ -1218,6 +1229,7 @@ fn event_details(
     node.body.push(OrgBlock::StyledLiteral(
         dispatch.summary(sample, command_name.as_deref()),
     ));
+    node.body.extend(memory);
     if let Some(target) = records.iter().find_map(|record| match record {
         Record::StartupRequest { target, .. } => Some(*target),
         _ => None,
@@ -1819,6 +1831,7 @@ mod tests {
             kind: Kind::Key,
             outcome: Outcome::Presented,
             elapsed_us,
+            rss_kib: 0,
         }
     }
 
@@ -1882,6 +1895,29 @@ mod tests {
         let index = TraceIndex::new(&trace, &permit).unwrap();
         let details = event_details(recent, &index, &permit).unwrap();
         write_document("", [details], 8192, Spacing::Blank).to_string()
+    }
+
+    #[test]
+    fn event_details_give_resident_memory_after_the_summary() {
+        let with_memory = RecentEvent {
+            rss_kib: 44_339,
+            ..sample(3, 7, 900)
+        };
+        let text = render_event(Vec::new(), with_memory);
+        let memory = text
+            .find("Resident memory 43.3 MiB when the collector processed this record.")
+            .expect(&text);
+        assert!(text.find("#7").unwrap() < memory, "{text}");
+        let without = render_event(Vec::new(), sample(3, 7, 900));
+        assert!(!without.contains("Resident memory"));
+        let unidentified = render_event(
+            Vec::new(),
+            RecentEvent {
+                event_id: None,
+                ..with_memory
+            },
+        );
+        assert!(unidentified.contains("Resident memory 43.3 MiB"));
     }
 
     #[test]

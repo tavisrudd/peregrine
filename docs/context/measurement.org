@@ -93,6 +93,19 @@ than treating automatic policy as universally unpaced.
 The explicit frozen snapshot and dump are background collector work; the hot
 path appends fixed records and flushes only at event/render boundaries.
 
+Resident memory is sampled on the collector thread, never the UI thread. The
+collector opens =/proc/self/statm= once (=ResidentMemory= in
+=src/tui/interaction_collector.rs=) and, for each completed interaction record,
+reads it with one =pread= at offset 0 into a fixed stack buffer: no allocation
+and no reopening. A debug-build regression measures about 1 µs per sample and
+asserts zero allocations across warm records. The resident-page count times
+the page size is kept as a =u32= KiB beside the retained recent sample (zero
+when unavailable) and exported as =rss_kib=. Two limits bound what it shows:
+the sample is taken when the collector processes the record, which can trail
+the frame by milliseconds, so it shows a trend rather than one event's exact
+cost; and resident memory includes freed heap that glibc keeps, so it is not
+live allocation (see [[file:../../notes/C111/index.org][C111]]).
+
 The =src/event_trace.rs= and =src/tui/interaction_*= regressions cover capture,
 replay provenance, lifetime outcomes, bounded retention and warm allocations.
 Export checks correlate trace/span IDs, parent spans, timestamped events, typed

@@ -1860,6 +1860,16 @@ worker publications without a proven initiating command use `Unattributed worker
 full names are listed under Details. The timeline reports how many retained
 presented results exceed its 50 ms ceiling. Customize the `stats-*` faces to change the palette.
 
+Resident memory appears beside latency. The summary gives the current,
+minimum and maximum resident memory of the retained records, and the timeline
+draws a magenta line of each column's latest sample against its own scale on
+the right. The line fills only cells without a latency point and keeps the
+percentile bands. Event details give the sample for that record, and the dump
+gives `rss_kib` per record. The collector reads `/proc/self/statm` when it
+processes each record, which can trail the frame by a few milliseconds, so the
+line shows a trend rather than one event's cost. Resident memory also counts
+freed heap the allocator keeps, so it is not live allocation.
+
 Command aggregates identify the command actually executed after menu acceptance.
 Details retain the triggering menu command separately. Shared menu handlers that
 execute directly are distinguished by their implementation mode.
@@ -3021,6 +3031,7 @@ TypeScript entries default to their own colours, away from the directory blue.
 | `stats-worker`                  | #e1757c                                  | Worker completion events.                                              |
 | `stats-mixed`                   | #dcdcdc                                  | Equal dominant event types in one aggregated chart cell.               |
 | `stats-guide`                   | #69919b                                  | Statistics labels and frame reference guides.                          |
+| `stats-memory`                  | #e84898                                  | Resident memory in the statistics timeline and its scale.              |
 | `stats-table-header`            | #f5f5f5                                  | The compact statistics table header.                                   |
 | `stats-table-aggregate`         | #eeeeee                                  | Aggregate labels and counts in the statistics table.                   |
 | `stats-table-event`             | #dddddd                                  | Event-type labels and counts in the statistics table.                  |

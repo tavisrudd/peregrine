@@ -117,8 +117,56 @@ impl Collector {
     }
 }
 
+/// This process's resident memory, read from `/proc/self/statm` through a
+/// descriptor opened once on the collector thread. Each sample is one
+/// `pread` at offset 0 into a fixed stack buffer: no allocation and no
+/// reopening, so it can run for every completed interaction record.
+pub(super) struct ResidentMemory {
+    file: std::fs::File,
+    page_kib: u64,
+}
+
+impl ResidentMemory {
+    pub(super) fn open() -> Option<Self> {
+        let file = std::fs::File::open("/proc/self/statm").ok()?;
+        // SAFETY: sysconf reads a process-constant configuration value and
+        // has no memory-safety preconditions.
+        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+        let page_kib = u64::try_from(page / 1024).ok().filter(|kib| *kib > 0)?;
+        Some(Self { file, page_kib })
+    }
+
+    /// Resident set size in KiB, or `None` when the read or parse fails.
+    pub(super) fn sample_kib(&self) -> Option<u32> {
+        // statm holds seven decimal page counts; 160 bytes covers 20 digits each.
+        let mut buffer = [0u8; 160];
+        let length = std::os::unix::fs::FileExt::read_at(&self.file, &mut buffer, 0).ok()?;
+        let pages = statm_resident_pages(&buffer[..length])?;
+        Some(u32::try_from(pages.saturating_mul(self.page_kib)).unwrap_or(u32::MAX))
+    }
+}
+
+/// The second field of `/proc/self/statm`: resident pages.
+fn statm_resident_pages(text: &[u8]) -> Option<u64> {
+    let mut fields = text.split(|byte| *byte == b' ');
+    fields.next()?;
+    let field = fields.next()?;
+    if field.is_empty() {
+        return None;
+    }
+    field.iter().try_fold(0u64, |value, byte| {
+        byte.is_ascii_digit().then(|| {
+            value
+                .saturating_mul(10)
+                .saturating_add(u64::from(byte - b'0'))
+        })
+    })
+}
+
 struct Aggregate {
     settings: super::config::Telemetry,
+    /// Per-record resident-memory source; `None` off Linux or in fixtures.
+    memory: Option<ResidentMemory>,
     statistics: Statistics,
     pending_contexts: super::interaction_event_context::PendingContexts,
     trace: VecDeque<Record>,
@@ -144,6 +192,7 @@ impl Aggregate {
         assert!(settings.span_capacity > 0, "trace retention is nonempty");
         Self {
             settings,
+            memory: None,
             statistics: Statistics::with_capacity(settings.recent_capacity),
             pending_contexts: super::interaction_event_context::PendingContexts::with_capacity(
                 MATCH_CAPACITY,
@@ -248,6 +297,9 @@ impl Aggregate {
                     first_response.map(|at| at.saturating_duration_since(start)),
                     context,
                 );
+                if let Some(kib) = self.memory.as_ref().and_then(ResidentMemory::sample_kib) {
+                    self.statistics.record_resident_memory(kib);
+                }
             } else {
                 self.pending_contexts.take(*id);
             }
@@ -541,6 +593,7 @@ fn collect(
     permit: &WorkerPermit,
 ) -> Result<(), String> {
     let mut aggregate = Aggregate::with_settings(settings);
+    aggregate.memory = ResidentMemory::open();
     reader.set_current_thread_waker();
     let epoch = reader.epoch();
     let unix_epoch = reader.unix_epoch();
@@ -1736,5 +1789,87 @@ mod tests {
             .as_array()
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn statm_parse_reads_the_resident_field_only() {
+        assert_eq!(
+            statm_resident_pages(b"5120 1234 300 10 0 900 0\n"),
+            Some(1234)
+        );
+        assert_eq!(statm_resident_pages(b"5120"), None);
+        assert_eq!(statm_resident_pages(b"5120  7"), None);
+        assert_eq!(statm_resident_pages(b"5120 12x 3"), None);
+    }
+
+    /// The per-record sample is one pread into a stack buffer: no allocation,
+    /// a few microseconds, and it follows real resident growth.
+    #[test]
+    fn resident_memory_samples_without_allocating_and_follows_growth() {
+        let memory = ResidentMemory::open().expect("procfs statm");
+        let before = memory.sample_kib().expect("resident sample");
+        assert!(before > 0);
+        let rounds = 2000;
+        let started = Instant::now();
+        let (total, allocations) = crate::alloc_count::count_allocations(|| {
+            (0..rounds)
+                .map(|_| u64::from(memory.sample_kib().unwrap()))
+                .sum::<u64>()
+        });
+        let per_sample = started.elapsed() / rounds;
+        assert_eq!(allocations, 0);
+        assert!(total > 0);
+        println!("Resident memory sample: {per_sample:?} per record");
+        // Generous bound for loaded debug runs; the gate is under 10 µs.
+        assert!(per_sample < Duration::from_micros(200), "{per_sample:?}");
+        let mut grown = vec![0u8; 64 << 20];
+        for page in grown.chunks_mut(4096) {
+            page[0] = 1;
+        }
+        let after = memory.sample_kib().unwrap();
+        assert!(
+            after >= before + (32 << 10),
+            "64 MiB of touched pages: {before} → {after} KiB"
+        );
+        drop(std::hint::black_box(grown));
+    }
+
+    #[test]
+    fn interaction_records_carry_resident_memory_into_details_and_dump() {
+        let mut aggregate = Aggregate {
+            memory: ResidentMemory::open(),
+            ..Aggregate::default()
+        };
+        let at = Instant::now();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for id in 1..=200 {
+                aggregate.record(Record::EventStarted {
+                    id: EventId(id),
+                    origin: Origin::Key,
+                    at,
+                });
+                aggregate.record(Record::EventEnded {
+                    class: event_trace::EventClass::Interaction,
+                    id: EventId(id),
+                    origin: Origin::Key,
+                    outcome: event_trace::Outcome::Presented,
+                    started: at,
+                    ended: at + Duration::from_micros(300),
+                    first_response: None,
+                });
+            }
+        });
+        assert_eq!(allocations, 0, "sampling stays allocation-free per record");
+        let events = aggregate.statistics.recent_events();
+        assert!(events.iter().all(|event| event.rss_kib > 0));
+        let permit = WorkerPermit::for_test();
+        let output: Value =
+            serde_json::from_str(&aggregate.dump(at, SystemTime::now(), 0, &permit).unwrap())
+                .unwrap();
+        assert!(output["recent_samples"][0]["rss_kib"].as_u64().unwrap() > 0);
+        assert!(output["resident_memory"]["latest_kib"].as_u64().unwrap() > 0);
+        let snapshot = aggregate.statistics.snapshot(100).projection;
+        assert!(snapshot.contains("Resident memory · current"));
+        assert!(snapshot.contains("● Resident memory"));
     }
 }
