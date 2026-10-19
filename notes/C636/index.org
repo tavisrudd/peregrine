@@ -34,6 +34,12 @@ User decisions (2026-10-18):
   single parse runs for sources up to 4 MiB, about 140 MB of tree held briefly
   on the worker. Larger files colour by window parses only.
 
+Colour with the generated highlight matcher, not =Query=: it matches =Query='s
+rows with no runtime compile, colouring a cold deep viewport in about 1.3 ms
+against about 25 ms ([[file:../C641/index.org][C641]],
+[[file:../C641/report--generated-matcher.org][matcher report]]). =Query=,
+compiled on a worker, stays only for a language whose query leaves the subset.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a151a2-2320-7325-8b73-027353111cd4
