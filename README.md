@@ -2902,6 +2902,14 @@ As with `syntax-theme`, the topmost theme that sets it decides. Shown or
 hidden changes the width of the text, so a change renders and wraps the
 buffer on screen again; `--print` follows it too.
 
+Latencies of 8 ms and more in the statistics tables blend smoothly between
+gradient points, each a face: `stats-table-over-budget` at 8 ms, the
+`stats-table-slow-NNms` faces at 12, 14, 16, 17 and 25 ms, and
+`stats-table-over-frame` at 33 ms and above. A latency between two points
+takes a colour on a smooth curve through the points, in steps of a quarter
+millisecond, so a theme that changes a point's colour changes the blend around
+it.
+
 | Face                            | Default                 | Used for                                                              |
 |---------------------------------|-------------------------|-----------------------------------------------------------------------|
 | `org-level-1`                   | #51afef bold            | Level 1 headings.                                                     |
@@ -2982,23 +2990,14 @@ buffer on screen again; `--print` follows it too.
 | `stats-table-fast-13`             | #559053                   | Green latency ramp, level 14 of 16 (fast to slow).                      |
 | `stats-table-fast-14`             | #4f8b4f                   | Green latency ramp, level 15 of 16 (fast to slow).                      |
 | `stats-table-fast-15`             | #4a864b                   | Green latency ramp, level 16 of 16 (fast to slow).                      |
-| `stats-table-slow-01`             | #286b61                   | Slow latency ramp, level 2 of 16 (from 9 ms).                           |
-| `stats-table-slow-02`             | #2e7488                   | Slow latency ramp, level 3 of 16 (from 10 ms).                          |
-| `stats-table-slow-03`             | #377aaf                   | Slow latency ramp, level 4 of 16 (from 11 ms).                          |
-| `stats-table-slow-04`             | #4280d6                   | Slow latency ramp, level 5 of 16 (from 12 ms).                          |
-| `stats-table-slow-05`             | #3e98bd                   | Slow latency ramp, level 6 of 16 (from 13 ms).                          |
-| `stats-table-slow-06`             | #3eaca0                   | Slow latency ramp, level 7 of 16 (from 14 ms).                          |
-| `stats-table-slow-07`             | #7cbd75                   | Slow latency ramp, level 8 of 16 (from 15 ms).                          |
-| `stats-table-slow-08`             | #b3c752                   | Slow latency ramp, level 9 of 16 (from 16 ms).                          |
-| `stats-table-slow-09`             | #e8cb48                   | Slow latency ramp, level 10 of 16 (from 17 ms).                         |
-| `stats-table-slow-10`             | #e7bd45                   | Slow latency ramp, level 11 of 16 (from 19 ms).                         |
-| `stats-table-slow-11`             | #e5ae42                   | Slow latency ramp, level 12 of 16 (from 21 ms).                         |
-| `stats-table-slow-12`             | #e3a03f                   | Slow latency ramp, level 13 of 16 (from 23 ms).                         |
-| `stats-table-slow-13`             | #e0913c                   | Slow latency ramp, level 14 of 16 (from 25 ms).                         |
-| `stats-table-slow-14`             | #c26135                   | Slow latency ramp, level 15 of 16 (from 29 ms).                         |
+| `stats-table-slow-12ms`           | #4280d6                   | Slow latency gradient point at 12 ms.                                   |
+| `stats-table-slow-14ms`           | #3eaca0                   | Slow latency gradient point at 14 ms.                                   |
+| `stats-table-slow-16ms`           | #b3c752                   | Slow latency gradient point at 16 ms.                                   |
+| `stats-table-slow-17ms`           | #e8cb48                   | Slow latency gradient point at 17 ms.                                   |
+| `stats-table-slow-25ms`           | #e0913c                   | Slow latency gradient point at 25 ms.                                   |
 | `stats-table-microseconds`        | #aaaaaa                   | Microsecond units in the compact statistics table.                      |
-| `stats-table-over-budget`         | #246238                   | Slow latency ramp, level 1 of 16 (from 8 ms).                           |
-| `stats-table-over-frame`          | #a32c2c                   | Slow latency ramp, level 16 of 16 (from 33 ms).                         |
+| `stats-table-over-budget`         | #246238                   | Slow latency gradient point at 8 ms, the frame budget.                  |
+| `stats-table-over-frame`          | #a32c2c                   | Slow latency gradient point at 33 ms (a 30fps frame) and above.         |
 | `stats-summary`                 | #808080                 | Compact distribution numerical summaries.               |
 | `stats-distribution`            | #8c8c8c                 | Aggregate and command distribution bars.                 |
 | `stats-distribution-selected`   | #ffd75f                 | Selected distribution bars sharing inspected events.    |

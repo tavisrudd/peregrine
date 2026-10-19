@@ -2087,10 +2087,7 @@ mod tests {
                         assert!(matches!(text, "ms" | "s"), "unexpected dim field {text:?}");
                     } else if span.face == faces::STATS_TABLE_MICROSECONDS {
                         assert_eq!(text, "µs");
-                    } else if faces::STATS_TABLE_LATENCY
-                        .iter()
-                        .any(|(_, face)| *face == span.face)
-                    {
+                    } else if faces::is_stats_table_duration(span.face) {
                         assert!(text.parse::<f64>().is_ok(), "non-numeric duration {text:?}");
                     } else {
                         assert_eq!(span.face, face);
@@ -2152,22 +2149,27 @@ mod tests {
             .collect();
         assert_eq!(
             distinct.len(),
-            32,
-            "latencies must use the complete gradient"
+            16 + 101,
+            "latencies must use the green ramp and every blended step"
         );
+        let between = |us: u64| {
+            let face = faces::stats_table_duration(us);
+            assert!(faces::STATS_TABLE_SLOW.contains(face), "{us} µs");
+            face
+        };
         for (us, expected) in [
             (0, faces::STATS_TABLE_FAST_00),
             (45, faces::STATS_TABLE_FAST_00),
             (7999, faces::STATS_TABLE_FAST_15),
             (8000, faces::STATS_TABLE_OVER_BUDGET),
             (8001, faces::STATS_TABLE_OVER_BUDGET),
-            (11_999, faces::STATS_TABLE_SLOW_03),
-            (12_000, faces::STATS_TABLE_SLOW_04),
-            (16_999, faces::STATS_TABLE_SLOW_08),
-            (17_000, faces::STATS_TABLE_SLOW_09),
-            (24_999, faces::STATS_TABLE_SLOW_12),
-            (25_000, faces::STATS_TABLE_SLOW_13),
-            (32_999, faces::STATS_TABLE_SLOW_14),
+            (8250, between(8250)),
+            (12_000, faces::STATS_TABLE_SLOW_12MS),
+            (16_999, between(16_750)),
+            (17_000, faces::STATS_TABLE_SLOW_17MS),
+            (21_000, between(21_000)),
+            (25_000, faces::STATS_TABLE_SLOW_25MS),
+            (32_999, between(32_750)),
             (33_000, faces::STATS_TABLE_OVER_FRAME),
             (1_000_000, faces::STATS_TABLE_OVER_FRAME),
         ] {

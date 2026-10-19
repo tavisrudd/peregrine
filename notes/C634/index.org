@@ -64,3 +64,28 @@ above 8 ms shown.
 
 Replace the banded 8–33 ms faces with themable anchors and generated
 interpolated styles, as in the design above.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a151b0-b664-74a8-b4c7-126498d2e6c7
+:ADDED: [2026-10-18 Sun 18:04]
+:END:
+
+- Points (named, themable faces): =stats-table-over-budget= 8 ms,
+  =stats-table-slow-12ms=, =-14ms=, =-16ms=, =-17ms=, =-25ms=, and
+  =stats-table-over-frame= at 33 ms and above. The 14 and 16 ms points
+  are C632's teal and yellow-green waypoints; without them the blue to
+  yellow blend turns grey around 14–15 ms. The 0–8 ms green ramp is
+  unchanged.
+- Generated faces: one per quarter millisecond from 8 to 33 ms, built with
+  each resolved theme. A position takes the step at or below it (floor,
+  not nearest), so red still means at least 33 ms.
+- Blending: a monotone cubic per Oklab channel through the points, not
+  linear segments. Linear Oklab blending showed creases at 12, 14 and
+  17 ms where the direction changes; the curve passes through every point
+  without overshooting between two.
+- The jump at 8 ms from the light green of the fast ramp to the dark
+  budget green is the specified boundary and stays.
+- Cost: lookup is arithmetic plus a scan of the points, with no
+  allocation (regression test); theme resolution builds the extra
+  styles and SGR strings once per distinct theme, off the frame path.

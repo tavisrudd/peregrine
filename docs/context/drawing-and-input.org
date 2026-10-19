@@ -1199,7 +1199,14 @@ wake. Tree-only views and viewport previews always answer with point.
   the renderer reads through =Markup= (a layout setting: the restyle renders
   and wraps again). =ThemeStack= names the stack (a base theme and overlays),
   =activate_stack= makes one active, and the chosen stack persists in a state
-  file beside the faces file.
+  file beside the faces file. A =Gradient= is a family of named faces at
+  points along a scale (the statistics table's latencies from 8 ms up,
+  =STATS_TABLE_SLOW=): building a =ResolvedTheme= also generates one unnamed
+  face per step between the first and last point, on a monotone cubic
+  curve through the points' colours in Oklab (=OklabCurve=), at =FaceId=
+  indices after the named faces. =Gradient::face= maps a position to its
+  face by arithmetic, so a blended colour is still a =FaceId= and a table
+  lookup; a theme that changes a point regenerates the blend around it.
 - [[file-rev:d102e9e8:src/tui/point_information.rs][src/tui/point_information.rs]]: one frame-owned idle request over the selected
   window's borrowed =PointInformation= capability. Stable point waits 500 ms;
   movement or owner replacement drops the cancellable job and its old value.

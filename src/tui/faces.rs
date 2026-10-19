@@ -12,6 +12,11 @@
 //! Everything on the render and draw paths reads that flat table through a
 //! [`FaceId`], an index: no name lookup, no merging and no allocation.
 //!
+//! A [`Gradient`] is a family of named faces at points along a scale (the
+//! statistics table's latencies). Resolving a theme also generates unnamed
+//! faces blended between its points from that theme's colours, with ids
+//! after the named faces, so a position on the scale is a face too.
+//!
 //! [`activate`] swaps the table. Each distinct table carries its own
 //! generation, and every cache holding styled output records the
 //! generation it was drawn with ([`generation`]), so a swap redraws the
@@ -398,37 +403,19 @@ faces! {
     STATS_TABLE_FAST_15 "stats-table-fast-15" = fg(74, 134, 75);
     /// Microsecond units in the compact statistics table.
     STATS_TABLE_MICROSECONDS "stats-table-microseconds" = fg(170, 170, 170);
-    /// Slow latency ramp, level 1 of 16 (from 8 ms).
+    /// Slow latency gradient point at 8 ms, the frame budget.
     STATS_TABLE_OVER_BUDGET "stats-table-over-budget" = fg(36, 98, 56);
-    /// Slow latency ramp, level 2 of 16 (from 9 ms).
-    STATS_TABLE_SLOW_01 "stats-table-slow-01" = fg(40, 107, 97);
-    /// Slow latency ramp, level 3 of 16 (from 10 ms).
-    STATS_TABLE_SLOW_02 "stats-table-slow-02" = fg(46, 116, 136);
-    /// Slow latency ramp, level 4 of 16 (from 11 ms).
-    STATS_TABLE_SLOW_03 "stats-table-slow-03" = fg(55, 122, 175);
-    /// Slow latency ramp, level 5 of 16 (from 12 ms).
-    STATS_TABLE_SLOW_04 "stats-table-slow-04" = fg(66, 128, 214);
-    /// Slow latency ramp, level 6 of 16 (from 13 ms).
-    STATS_TABLE_SLOW_05 "stats-table-slow-05" = fg(62, 152, 189);
-    /// Slow latency ramp, level 7 of 16 (from 14 ms).
-    STATS_TABLE_SLOW_06 "stats-table-slow-06" = fg(62, 172, 160);
-    /// Slow latency ramp, level 8 of 16 (from 15 ms).
-    STATS_TABLE_SLOW_07 "stats-table-slow-07" = fg(124, 189, 117);
-    /// Slow latency ramp, level 9 of 16 (from 16 ms).
-    STATS_TABLE_SLOW_08 "stats-table-slow-08" = fg(179, 199, 82);
-    /// Slow latency ramp, level 10 of 16 (from 17 ms).
-    STATS_TABLE_SLOW_09 "stats-table-slow-09" = fg(232, 203, 72);
-    /// Slow latency ramp, level 11 of 16 (from 19 ms).
-    STATS_TABLE_SLOW_10 "stats-table-slow-10" = fg(231, 189, 69);
-    /// Slow latency ramp, level 12 of 16 (from 21 ms).
-    STATS_TABLE_SLOW_11 "stats-table-slow-11" = fg(229, 174, 66);
-    /// Slow latency ramp, level 13 of 16 (from 23 ms).
-    STATS_TABLE_SLOW_12 "stats-table-slow-12" = fg(227, 160, 63);
-    /// Slow latency ramp, level 14 of 16 (from 25 ms).
-    STATS_TABLE_SLOW_13 "stats-table-slow-13" = fg(224, 145, 60);
-    /// Slow latency ramp, level 15 of 16 (from 29 ms).
-    STATS_TABLE_SLOW_14 "stats-table-slow-14" = fg(194, 97, 53);
-    /// Slow latency ramp, level 16 of 16 (from 33 ms).
+    /// Slow latency gradient point at 12 ms.
+    STATS_TABLE_SLOW_12MS "stats-table-slow-12ms" = fg(66, 128, 214);
+    /// Slow latency gradient point at 14 ms.
+    STATS_TABLE_SLOW_14MS "stats-table-slow-14ms" = fg(62, 172, 160);
+    /// Slow latency gradient point at 16 ms.
+    STATS_TABLE_SLOW_16MS "stats-table-slow-16ms" = fg(179, 199, 82);
+    /// Slow latency gradient point at 17 ms.
+    STATS_TABLE_SLOW_17MS "stats-table-slow-17ms" = fg(232, 203, 72);
+    /// Slow latency gradient point at 25 ms.
+    STATS_TABLE_SLOW_25MS "stats-table-slow-25ms" = fg(224, 145, 60);
+    /// Slow latency gradient point at 33 ms (a 30fps frame) and above.
     STATS_TABLE_OVER_FRAME "stats-table-over-frame" = fg(163, 44, 44);
     /// Compact distribution numerical summaries.
     STATS_SUMMARY "stats-summary" = fg(128, 128, 128);
@@ -619,8 +606,9 @@ faces! {
     /// The confirmation window's countdown to its automatic No.
     CONFIRM_COUNTDOWN "confirm-countdown" = fg(219, 181, 89);
 }
-/// Theme-backed duration ramp, indexed by exact microseconds on the statistics worker.
-pub(crate) const STATS_TABLE_LATENCY: [(u64, FaceId); 32] = [
+/// Theme-backed duration ramp below the frame budget, by floor in exact
+/// microseconds; from the budget up, [`STATS_TABLE_SLOW`] blends.
+const STATS_TABLE_FAST: [(u64, FaceId); 16] = [
     (0, STATS_TABLE_FAST_00),
     (63, STATS_TABLE_FAST_01),
     (87, STATS_TABLE_FAST_02),
@@ -637,27 +625,251 @@ pub(crate) const STATS_TABLE_LATENCY: [(u64, FaceId); 32] = [
     (3349, STATS_TABLE_FAST_13),
     (4666, STATS_TABLE_FAST_14),
     (6500, STATS_TABLE_FAST_15),
-    (8000, STATS_TABLE_OVER_BUDGET),
-    (9000, STATS_TABLE_SLOW_01),
-    (10000, STATS_TABLE_SLOW_02),
-    (11000, STATS_TABLE_SLOW_03),
-    (12000, STATS_TABLE_SLOW_04),
-    (13000, STATS_TABLE_SLOW_05),
-    (14000, STATS_TABLE_SLOW_06),
-    (15000, STATS_TABLE_SLOW_07),
-    (16000, STATS_TABLE_SLOW_08),
-    (17000, STATS_TABLE_SLOW_09),
-    (19000, STATS_TABLE_SLOW_10),
-    (21000, STATS_TABLE_SLOW_11),
-    (23000, STATS_TABLE_SLOW_12),
-    (25000, STATS_TABLE_SLOW_13),
-    (29000, STATS_TABLE_SLOW_14),
-    (33000, STATS_TABLE_OVER_FRAME),
 ];
 
+/// Latencies from the frame budget up: named points in microseconds,
+/// blended every quarter millisecond.
+pub(crate) const STATS_TABLE_SLOW: Gradient = Gradient {
+    points: &[
+        (8000, STATS_TABLE_OVER_BUDGET),
+        (12_000, STATS_TABLE_SLOW_12MS),
+        (14_000, STATS_TABLE_SLOW_14MS),
+        (16_000, STATS_TABLE_SLOW_16MS),
+        (17_000, STATS_TABLE_SLOW_17MS),
+        (25_000, STATS_TABLE_SLOW_25MS),
+        (33_000, STATS_TABLE_OVER_FRAME),
+    ],
+    step: 250,
+    first: DEFAULTS.len() as u16,
+};
+
+/// Every gradient, its generated faces laid out after the named ones in
+/// this order (each `first` follows the one before).
+const GRADIENTS: &[&Gradient] = &[&STATS_TABLE_SLOW];
+
+const _: () = assert!(STATS_TABLE_SLOW.is_valid());
+
+/// The face of a latency of `us` microseconds in the statistics table: the
+/// green ramp below the frame budget, the blended gradient from it up.
 pub(crate) fn stats_table_duration(us: u64) -> FaceId {
-    let index = STATS_TABLE_LATENCY.partition_point(|(floor, _)| *floor <= us);
-    STATS_TABLE_LATENCY[index.saturating_sub(1)].1
+    if let Some(face) = STATS_TABLE_SLOW.face(us) {
+        return face;
+    }
+    let index = STATS_TABLE_FAST.partition_point(|(floor, _)| *floor <= us);
+    STATS_TABLE_FAST[index.saturating_sub(1)].1
+}
+
+/// Whether `face` is one [`stats_table_duration`] gives.
+#[cfg(test)]
+pub(crate) fn is_stats_table_duration(face: FaceId) -> bool {
+    STATS_TABLE_FAST.iter().any(|(_, fast)| *fast == face) || STATS_TABLE_SLOW.contains(face)
+}
+
+/// A gradient face family: named faces at points along a scale, such as
+/// latencies in microseconds, and unnamed faces between them. When a theme
+/// resolves, it generates one face per `step` from the first point to the
+/// last, its colour on a smooth curve through the points' colours in Oklab
+/// ([`OklabCurve`]), so a theme that sets a point's colour moves the blend
+/// around it. The
+/// generated faces have [`FaceId`]s of their own after the named ones, so a
+/// position maps to a face by arithmetic and drawing stays a table lookup.
+pub(crate) struct Gradient {
+    /// Positions, ascending, each a multiple of `step` from the first.
+    points: &'static [(u32, FaceId)],
+    step: u32,
+    /// The [`FaceId`] index of the generated face at the first point.
+    first: u16,
+}
+
+impl Gradient {
+    /// Generated faces, one per step from the first point to the last.
+    const fn len(&self) -> usize {
+        ((self.points[self.points.len() - 1].0 - self.points[0].0) / self.step) as usize + 1
+    }
+
+    /// Whether the points ascend on the step grid.
+    const fn is_valid(&self) -> bool {
+        if self.points.len() < 2 || self.step == 0 {
+            return false;
+        }
+        let mut index = 1;
+        while index < self.points.len() {
+            let (before, after) = (self.points[index - 1].0, self.points[index].0);
+            if after <= before || !(after - self.points[0].0).is_multiple_of(self.step) {
+                return false;
+            }
+            index += 1;
+        }
+        true
+    }
+
+    /// The face at `position`: a named point's own face there, the
+    /// generated face of the step at or below it between points, the last
+    /// point's face beyond the last, and `None` before the first.
+    pub(crate) fn face(&self, position: u64) -> Option<FaceId> {
+        let start = u64::from(self.points[0].0);
+        if position < start {
+            return None;
+        }
+        let slot = ((position - start) / u64::from(self.step)).min(self.len() as u64 - 1);
+        let at = start + slot * u64::from(self.step);
+        Some(
+            self.points
+                .iter()
+                .find(|(point, _)| u64::from(*point) == at)
+                .map_or(FaceId(self.first + slot as u16), |(_, face)| *face),
+        )
+    }
+
+    /// Whether `face` is one of this gradient's, named or generated.
+    #[cfg(test)]
+    pub(crate) fn contains(&self, face: FaceId) -> bool {
+        self.points.iter().any(|(_, point)| *point == face)
+            || (self.first..self.first + self.len() as u16).contains(&face.0)
+    }
+
+    /// The generated styles from the named ones in `styles`, in slot order.
+    /// A colour every point sets follows a smooth curve through the points;
+    /// anything else is the nearer point's.
+    fn generate<'a>(&'a self, styles: &'a [FaceStyle]) -> impl Iterator<Item = FaceStyle> + 'a {
+        let positions: Vec<f32> = self.points.iter().map(|(at, _)| *at as f32).collect();
+        let curve = |channel: fn(&FaceStyle) -> Option<[u8; 3]>| {
+            let colours: Option<Vec<[u8; 3]>> = self
+                .points
+                .iter()
+                .map(|(_, face)| channel(&styles[face.0 as usize]))
+                .collect();
+            colours.map(|colours| OklabCurve::new(&positions, &colours))
+        };
+        let (fg, bg) = (curve(|style| style.fg), curve(|style| style.bg));
+        (0..self.len()).map(move |slot| {
+            let position = self.points[0].0 + slot as u32 * self.step;
+            let upper = self
+                .points
+                .partition_point(|(point, _)| *point <= position)
+                .clamp(1, self.points.len() - 1);
+            let (from, below) = self.points[upper - 1];
+            let (to, above) = self.points[upper];
+            let nearer = if (position - from) * 2 < to - from {
+                below
+            } else {
+                above
+            };
+            let nearer = styles[nearer.0 as usize];
+            FaceStyle {
+                fg: fg
+                    .as_ref()
+                    .map_or(nearer.fg, |curve| Some(curve.at(position as f32))),
+                bg: bg
+                    .as_ref()
+                    .map_or(nearer.bg, |curve| Some(curve.at(position as f32))),
+                attrs: nearer.attrs,
+            }
+        })
+    }
+}
+
+/// A smooth colour curve through points in Oklab: per channel a monotone
+/// cubic (Fritsch–Carlson), so it passes through every point, turns
+/// without a visible crease at one, and never overshoots between two.
+struct OklabCurve {
+    positions: Vec<f32>,
+    colours: Vec<[f32; 3]>,
+    /// Each point's slope per channel.
+    slopes: Vec<[f32; 3]>,
+}
+
+impl OklabCurve {
+    fn new(positions: &[f32], colours: &[[u8; 3]]) -> Self {
+        let colours: Vec<[f32; 3]> = colours.iter().map(|rgb| to_oklab(*rgb)).collect();
+        let last = positions.len() - 1;
+        let secant = |index: usize, channel: usize| {
+            (colours[index + 1][channel] - colours[index][channel])
+                / (positions[index + 1] - positions[index])
+        };
+        let slopes = (0..=last)
+            .map(|index| {
+                std::array::from_fn(|channel| {
+                    if index == 0 {
+                        return secant(0, channel);
+                    }
+                    if index == last {
+                        return secant(last - 1, channel);
+                    }
+                    let (before, after) = (secant(index - 1, channel), secant(index, channel));
+                    if before * after <= 0.0 {
+                        // A turn in this channel: flat, so it cannot overshoot.
+                        return 0.0;
+                    }
+                    let left = positions[index] - positions[index - 1];
+                    let right = positions[index + 1] - positions[index];
+                    let (w1, w2) = (2.0 * right + left, right + 2.0 * left);
+                    (w1 + w2) / (w1 / before + w2 / after)
+                })
+            })
+            .collect();
+        Self {
+            positions: positions.to_vec(),
+            colours,
+            slopes,
+        }
+    }
+
+    /// The colour at `position`, between the first and last points.
+    fn at(&self, position: f32) -> [u8; 3] {
+        let upper = self
+            .positions
+            .partition_point(|point| *point <= position)
+            .clamp(1, self.positions.len() - 1);
+        let (from, to) = (self.positions[upper - 1], self.positions[upper]);
+        let width = to - from;
+        let t = (position - from) / width;
+        let (t2, t3) = (t * t, t * t * t);
+        from_oklab(std::array::from_fn(|channel| {
+            (2.0 * t3 - 3.0 * t2 + 1.0) * self.colours[upper - 1][channel]
+                + (t3 - 2.0 * t2 + t) * width * self.slopes[upper - 1][channel]
+                + (3.0 * t2 - 2.0 * t3) * self.colours[upper][channel]
+                + (t3 - t2) * width * self.slopes[upper][channel]
+        }))
+    }
+}
+
+fn to_oklab(rgb: [u8; 3]) -> [f32; 3] {
+    let [r, g, b] = rgb.map(|channel| {
+        let c = f32::from(channel) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_99 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    [
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    ]
+}
+
+fn from_oklab([lightness, a, b]: [f32; 3]) -> [u8; 3] {
+    let l = (lightness + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
+    let m = (lightness - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
+    let s = (lightness - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+    [
+        4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s,
+        -1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s,
+        -0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s,
+    ]
+    .map(|linear| {
+        let c = if linear <= 0.003_130_8 {
+            12.92 * linear
+        } else {
+            1.055 * linear.powf(1.0 / 2.4) - 0.055
+        };
+        (c * 255.0).round().clamp(0.0, 255.0) as u8
+    })
 }
 
 /// Heading faces by level, deeper levels taking the last.
@@ -689,7 +901,13 @@ pub(crate) struct ResolvedTheme {
 impl ResolvedTheme {
     fn build(styles: Vec<FaceStyle>, settings: ThemeSettings, generation: u64) -> Self {
         let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
-        let mut specs: Vec<FaceSpec> = styles
+        // The named faces, then each gradient's generated ones at its ids.
+        let mut all = styles.clone();
+        for gradient in GRADIENTS {
+            assert_eq!(all.len(), gradient.first as usize, "gradient ids overlap");
+            all.extend(gradient.generate(&styles));
+        }
+        let mut specs: Vec<FaceSpec> = all
             .iter()
             .map(|style| FaceSpec {
                 fg: style.fg,
@@ -1891,6 +2109,104 @@ syntax-theme = 3
             "colours outside src/tui/faces.rs; add a face instead:\n{}",
             found.join("\n")
         );
+    }
+
+    /// Every quarter millisecond from the budget to a 30fps frame.
+    fn slow_slots() -> impl Iterator<Item = u64> {
+        (8000..=33_000).step_by(250)
+    }
+
+    #[test]
+    fn latency_gradient_blends_between_its_points() {
+        activate(&[]);
+        let theme = current();
+        let colour = |face: FaceId| theme.specs[face.0 as usize].fg.unwrap();
+        // The points keep their own named faces.
+        for (us, face) in STATS_TABLE_SLOW.points {
+            assert_eq!(stats_table_duration(u64::from(*us)), *face);
+        }
+        // Below the budget the green ramp is unchanged; at and above a
+        // frame, the last point.
+        assert_eq!(stats_table_duration(0), STATS_TABLE_FAST_00);
+        assert_eq!(stats_table_duration(7999), STATS_TABLE_FAST_15);
+        assert_eq!(stats_table_duration(1_000_000), STATS_TABLE_OVER_FRAME);
+        assert_ne!(stats_table_duration(32_999), STATS_TABLE_OVER_FRAME);
+        // A step's face holds until the next step.
+        assert_eq!(stats_table_duration(16_600), stats_table_duration(16_500));
+        let mut previous: Option<[u8; 3]> = None;
+        for pair in STATS_TABLE_SLOW.points.windows(2) {
+            let [(from, below), (to, above)] = [pair[0], pair[1]];
+            let (start, end) = (to_oklab(colour(below)), to_oklab(colour(above)));
+            let mut last = start;
+            for us in (from..=to).step_by(250) {
+                let face = stats_table_duration(u64::from(us));
+                assert!(STATS_TABLE_SLOW.contains(face) && is_stats_table_duration(face));
+                let rgb = colour(face);
+                if us != from {
+                    assert_ne!(Some(rgb), previous, "{us} µs repeats the colour before");
+                }
+                previous = Some(rgb);
+                // Each Oklab channel moves monotonically from the point
+                // below to the one above, never past either (rounding to
+                // sRGB allows a hair of slack).
+                let here = to_oklab(rgb);
+                for channel in 0..3 {
+                    let rising = end[channel] >= start[channel];
+                    let (low, high) = if rising {
+                        (start[channel], end[channel])
+                    } else {
+                        (end[channel], start[channel])
+                    };
+                    let value = here[channel];
+                    assert!(value > low - 2e-3 && value < high + 2e-3, "{us} µs");
+                    let moved = value - last[channel];
+                    assert!(if rising { moved > -2e-3 } else { moved < 2e-3 }, "{us} µs");
+                }
+                last = here;
+            }
+        }
+        let distinct: std::collections::HashSet<_> =
+            slow_slots().map(stats_table_duration).collect();
+        assert_eq!(distinct.len(), slow_slots().count());
+    }
+
+    #[test]
+    fn a_theme_moves_the_latency_blend_with_its_point() {
+        activate(&[]);
+        let fg = |us: u64| stats_table_duration(us).fg.unwrap();
+        let before: Vec<_> = slow_slots().map(fg).collect();
+        let (file, problems) =
+            parse_faces_file("[faces]\nstats-table-slow-17ms = { fg = \"#ff00ff\" }\n");
+        assert!(problems.is_empty(), "{problems:?}");
+        activate_stack(&file, &ThemeStack::default());
+        let after: Vec<_> = slow_slots().map(fg).collect();
+        assert_eq!(fg(17_000), [255, 0, 255]);
+        for ((us, before), after) in slow_slots().zip(before).zip(after) {
+            // The blend changes on both sides of the point; the curve's
+            // slopes reach one point further each way, and no further.
+            if us > 16_000 && us < 25_000 {
+                assert_ne!(before, after, "{us} µs");
+            } else if us <= 14_000 || us >= 33_000 {
+                assert_eq!(before, after, "{us} µs");
+            }
+        }
+        activate(&[]);
+    }
+
+    #[test]
+    fn latency_faces_resolve_without_allocating() {
+        activate(&[]);
+        let (sum, allocations) = crate::alloc_count::count_allocations(|| {
+            (0..40_000u64)
+                .step_by(7)
+                .map(|us| {
+                    let face = stats_table_duration(std::hint::black_box(us));
+                    u64::from(face.fg.map_or(0, |[r, g, b]| r ^ g ^ b)) + face.ansi.len() as u64
+                })
+                .sum::<u64>()
+        });
+        assert!(sum > 0);
+        assert_eq!(allocations, 0);
     }
 
     #[test]
