@@ -282,6 +282,7 @@ impl PathTree {
             });
         Ok(EntryProjection {
             keyboard_start_row: 0,
+            match_face: crate::tui::faces::SEARCH_MATCH,
             matched: targets.len(),
             overflow: rows.len() > budget,
             rows,

@@ -436,6 +436,9 @@ pub(in crate::tui) struct PickAuthority {
 pub(crate) struct EntryProjection {
     /// Rows before this boundary are available only through explicit pointer selection.
     pub keyboard_start_row: usize,
+    /// The face of match spans on rows other than the selected one, which
+    /// takes `isearch`: directory listings shade theirs.
+    pub match_face: crate::tui::faces::FaceId,
     pub rows: Vec<EntryRow>,
     pub matched: usize,
     pub partial: bool,
@@ -471,6 +474,9 @@ impl TreeEntries for EntryProjection {
     }
     fn prepared_matches(&self, entry: usize) -> Option<&[(usize, usize)]> {
         Some(&self.rows[entry].highlights)
+    }
+    fn match_face(&self) -> super::faces::FaceId {
+        self.match_face
     }
     fn gutter(&self, entry: usize) -> TreeGutter {
         self.rows[entry].gutter
@@ -717,6 +723,7 @@ fn project_occurrences(
         });
     Ok(EntryProjection {
         keyboard_start_row: 0,
+        match_face: crate::tui::faces::DIRECTORY_SEARCH_MATCH,
         overflow: rows.len() > budget,
         rows,
         matched,
@@ -799,6 +806,7 @@ fn project_directory(
     }
     Ok(EntryProjection {
         keyboard_start_row: 1,
+        match_face: crate::tui::faces::DIRECTORY_SEARCH_MATCH,
         selected: summary.selected.map(|id| facts.path(id)),
         matched: summary.matched,
         partial: summary.partial,
@@ -1236,6 +1244,7 @@ impl EntryWindow {
             input_cursor: 0,
             projection: EntryProjection {
                 keyboard_start_row: 1,
+                match_face: crate::tui::faces::SEARCH_MATCH,
                 rows: Vec::new(),
                 matched: 0,
                 partial: false,
@@ -2072,6 +2081,7 @@ impl EntryWindow {
         self.notice = error;
         self.projection = EntryProjection {
             keyboard_start_row: 0,
+            match_face: crate::tui::faces::SEARCH_MATCH,
             rows: Vec::new(),
             matched: 0,
             partial: false,
@@ -2175,6 +2185,7 @@ impl EntryWindow {
             &mut self.projection,
             EntryProjection {
                 keyboard_start_row: 1,
+                match_face: crate::tui::faces::SEARCH_MATCH,
                 rows: Vec::new(),
                 matched: 0,
                 partial: false,
@@ -3809,6 +3820,7 @@ mod tests {
                 });
             Ok(EntryProjection {
                 keyboard_start_row: 1,
+                match_face: crate::tui::faces::SEARCH_MATCH,
                 matched: rows
                     .iter()
                     .skip(1)
@@ -4040,13 +4052,124 @@ mod tests {
     }
 
     #[test]
+    fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
+        let fixture = FileFixture::new("spread-rows");
+        std::fs::create_dir_all(fixture.0.join("pair")).unwrap();
+        for name in ["pair/x.org", "pair/y.org"]
+            .into_iter()
+            .map(str::to_owned)
+            .chain((0..10).map(|file| format!("z{file}.org")))
+        {
+            std::fs::write(fixture.0.join(name), "* Heading\n").unwrap();
+        }
+        let mut entries = fixture.entries();
+        entries.previewing = false;
+        let layout = FrameLayout::single(
+            ScreenSize {
+                width: 100,
+                height: 8,
+            },
+            PanelRequest::default(),
+            1,
+        );
+        entries.fit(layout);
+        entries.query = "org".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        assert!(entries.projection.overflow);
+        let index = |entries: &EntryWindow, name: &str| {
+            entries
+                .selectable
+                .iter()
+                .position(|row| {
+                    entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.0.join(name)
+                })
+                .unwrap_or_else(|| panic!("{name} is not selectable"))
+        };
+        let (x, y) = (index(&entries, "pair/x.org"), index(&entries, "pair/y.org"));
+        for (selectable, name) in [(x, "x.org"), (y, "y.org")] {
+            let row = &entries.projection.rows[entries.selectable[selectable]];
+            assert!(ov_text::strip_ansi(&row.text).ends_with(&format!(" pair/{name}")));
+            assert!(row.matched);
+            assert!(entries.matches.contains(&selectable));
+        }
+        assert!(!entries.projection.rows.iter().any(|row| row
+            .target
+            .as_ref()
+            .is_some_and(|target| target.0 == fixture.0.join("pair"))));
+        // Match stepping, preview and opening act on each file.
+        entries.select_index(x);
+        assert!(entries.step_match(true));
+        assert_eq!(entries.selected, y);
+        assert_eq!(
+            entries.selected_target(),
+            Some(&(fixture.0.join("pair/y.org"), false))
+        );
+        assert_eq!(
+            entries.preview_target().unwrap().key.0,
+            fixture.0.join("pair/y.org")
+        );
+        assert!(matches!(
+            entries.command(Command::MenuAccept, key(KeyCode::Enter)),
+            Action::Handled
+        ));
+        assert!(entries.accepting);
+        assert_eq!(
+            entries.preview_target().unwrap().key.0,
+            fixture.0.join("pair/y.org")
+        );
+        // Drawn, the leading directory keeps the directory face, the file
+        // its own, and an unselected match only shades the name.
+        entries.accepting = false;
+        entries.previewing = false;
+        entries.select_index(y);
+        let mut canvas = Canvas::new(100, 8);
+        entries.draw(&mut canvas, layout).unwrap();
+        let cell = |canvas: &mut Canvas, text: &str, needle: &str| {
+            let row = (0..8)
+                .find(|row| canvas.row_text(*row).contains(text))
+                .unwrap_or_else(|| panic!("{text} is not drawn"));
+            let line = canvas.row_text(row);
+            let column = line[..line.find(text).unwrap() + text.find(needle).unwrap()]
+                .chars()
+                .count();
+            let cell = canvas.row(row)[column];
+            (
+                canvas.palette.rgb_of(cell.fg),
+                canvas.palette.rgb_of(cell.bg),
+                cell.attrs,
+            )
+        };
+        let directory = crate::tui::faces::DIRECTORY_ENTRY_DIRECTORY.get();
+        let org = crate::tui::faces::DIRECTORY_ENTRY_ORG.get();
+        let shade = crate::tui::faces::DIRECTORY_SEARCH_MATCH.get();
+        let (fg, bg, attrs) = cell(&mut canvas, "pair/x.org", "pair");
+        assert_eq!((fg, bg), (directory.fg, None));
+        assert_ne!(attrs & ov_render::Face::BOLD, 0);
+        let (fg, bg, attrs) = cell(&mut canvas, "pair/x.org", "x.");
+        assert_eq!((fg, bg, attrs & ov_render::Face::BOLD), (org.fg, None, 0));
+        let (fg, bg, attrs) = cell(&mut canvas, "pair/x.org", "org");
+        assert_eq!(
+            (fg, bg),
+            (org.fg, shade.bg),
+            "the match keeps the name's colour"
+        );
+        assert_eq!(attrs & ov_render::Face::BOLD, 0);
+        let (_, bg, _) = cell(&mut canvas, "pair/y.org", "org");
+        assert_eq!(
+            bg,
+            crate::tui::faces::SEARCH_CURRENT_MATCH.bg,
+            "the selected match"
+        );
+    }
+
+    #[test]
     fn match_movement_skips_context_but_includes_matching_directories() {
         let fixture = FileFixture::new("match-movement");
         std::fs::create_dir_all(fixture.0.join("a-context")).unwrap();
         std::fs::create_dir_all(fixture.0.join("b-needle-dir")).unwrap();
         std::fs::create_dir_all(fixture.0.join("c-context")).unwrap();
-        // c-context holds two matches, so it keeps a context row of its own
-        // rather than compacting onto its match's row as a-context does.
+        // The results fit the window, so every directory keeps its own row.
         for name in [
             "a-context/needle.org",
             "c-context/needle.org",
@@ -5465,6 +5588,7 @@ mod tests {
         );
         let partial = || EntryProjection {
             keyboard_start_row: 0,
+            match_face: crate::tui::faces::SEARCH_MATCH,
             rows: vec![EntryRow {
                 candidate: Some(crate::directory::candidate_for(
                     other.clone(),
@@ -6595,6 +6719,7 @@ mod tests {
         let initial = PathBuf::from("/initial");
         let mut projection = EntryProjection {
             keyboard_start_row: 1,
+            match_face: crate::tui::faces::SEARCH_MATCH,
             rows: (0..4096)
                 .map(|index| EntryRow {
                     candidate: None,

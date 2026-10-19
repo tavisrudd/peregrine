@@ -6,7 +6,7 @@ use super::motion::{
     MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
     WindowRows,
 };
-use super::search_ui::{match_patch, SearchSelection};
+use super::search_ui::{match_patch_with, SearchSelection};
 #[cfg(test)]
 use super::Canvas;
 use super::Orderless;
@@ -24,6 +24,10 @@ pub(super) trait TreeEntries: OutlineLevels {
     /// Prepared character spans, for projections whose search text differs from labels.
     fn prepared_matches(&self, _entry: usize) -> Option<&[(usize, usize)]> {
         None
+    }
+    /// The face of match spans on rows other than the selected one.
+    fn match_face(&self) -> faces::FaceId {
+        faces::SEARCH_MATCH
     }
     fn gutter(&self, _entry: usize) -> TreeGutter {
         TreeGutter::default()
@@ -495,20 +499,18 @@ impl OutlineTree {
         let line =
             CurrentLineFrame::always(CurrentLineOptions::TREE, search.is_some()).in_window(active);
         let end = self.range_end.min(entries.entry_count());
+        let other_match = entries.match_face().get();
         for row in self.top..(self.top + height).min(end) {
             let y = body_start + row - self.top;
             let text = entries.styled_row(row);
             let painted = canvas.text_mapped(y, 0, text, width);
             let selected = row == self.cursor;
             let gutter = entries.gutter(row);
+            let patch = match_patch_with(selected, other_match);
             if let Some(spans) = entries.prepared_matches(row) {
-                canvas.patch_chars(y, spans, match_patch(selected));
+                canvas.patch_chars(y, spans, patch);
             } else if let Some(matcher) = &matcher {
-                canvas.patch_chars(
-                    y,
-                    &matcher.ranges(&ov_text::strip_ansi(text)),
-                    match_patch(selected),
-                );
+                canvas.patch_chars(y, &matcher.ranges(&ov_text::strip_ansi(text)), patch);
             }
             if selected {
                 match selection {

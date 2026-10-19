@@ -559,24 +559,44 @@ fn single_match_directories_compact_onto_one_row_within_the_budget() {
         .any(|row| ov_text::strip_ansi(&row.text).ends_with("C1/ …")));
 }
 
+/// The plain text of each row.
+fn plain_rows(summary: &Summary) -> Vec<String> {
+    summary
+        .rows
+        .iter()
+        .map(|row| ov_text::strip_ansi(&row.text))
+        .collect()
+}
+
+/// The SGR sequence in force where `needle` starts in a row's styled text.
+fn face_before(text: &str, needle: &str) -> String {
+    let at = text
+        .find(needle)
+        .unwrap_or_else(|| panic!("{needle:?} in {text:?}"));
+    let before = &text[..at];
+    let start = before.rfind("\x1b[").unwrap();
+    before[start..].to_owned()
+}
+
 #[test]
 fn compacted_chains_end_at_the_deepest_entry_and_matching_directories_keep_rows() {
     let tree = Tree::new();
     tree.file("a/b/c.org");
     tree.file("a/b/skip.txt");
-    tree.file("p/q/one.org");
-    tree.file("p/q/two.org");
+    for file in ["one", "two", "three", "four"] {
+        tree.file(&format!("p/q/{file}.org"));
+    }
+    tree.file("m.org");
     tree.file("pair/x.org");
     tree.file("pair/y.org");
-    tree.file("z.org");
+    tree.file("trio/sub/deep.org");
+    tree.file("trio/x.org");
+    tree.file("trio/y.org");
     let facts = tree.facts();
     let permit = WorkerPermit::for_test();
-    let summary = facts.summary("org", 30, None, &permit).unwrap();
-    let rows: Vec<_> = summary
-        .rows
-        .iter()
-        .map(|row| ov_text::strip_ansi(&row.text))
-        .collect();
+    // The full tree takes nineteen rows; eighteen overflow.
+    let summary = facts.summary("org", 18, None, &permit).unwrap();
+    let rows = plain_rows(&summary);
     let at = |suffix: &str| {
         rows.iter()
             .position(|row| row.ends_with(suffix))
@@ -587,8 +607,8 @@ fn compacted_chains_end_at_the_deepest_entry_and_matching_directories_keep_rows(
     assert_eq!(facts.path(chain.entry.unwrap()), tree.0.join("a/b/c.org"));
     assert_eq!(chain.depth, 1);
     assert_eq!(highlighted(chain), ["org"]);
-    // A chain ending at a directory with several entries lists them under
-    // the compacted row, with connectors one column in.
+    // A chain ending at a directory with four entries lists them under the
+    // compacted row, with connectors one column in.
     let head = at(" p/q/");
     assert!(rows[head].starts_with(" ├─ "), "{rows:?}");
     assert_eq!(summary.rows[head].kind, RowKind::Context);
@@ -596,39 +616,204 @@ fn compacted_chains_end_at_the_deepest_entry_and_matching_directories_keep_rows(
         facts.path(summary.rows[head].entry.unwrap()),
         tree.0.join("p/q")
     );
-    assert!(rows[head + 1].starts_with(" │  ├─ ") && rows[head + 1].ends_with("one.org"));
-    assert!(rows[head + 2].starts_with(" │  └─ ") && rows[head + 2].ends_with("two.org"));
+    assert!(rows[head + 1].starts_with(" │  ├─ ") && rows[head + 1].ends_with("four.org"));
+    assert!(rows[head + 4].starts_with(" │  └─ ") && rows[head + 4].ends_with("two.org"));
     assert_eq!(summary.rows[head + 1].depth, 2);
-    // A directory with two matches keeps its own row and lists them.
-    let pair = at(" pair/");
-    assert!(rows[pair + 1].ends_with("x.org") && rows[pair + 2].ends_with("y.org"));
-    assert!(
-        !rows.iter().any(|row| row.contains("pair/x.org")),
-        "{rows:?}"
-    );
-    // Folded within a budget: the chain's tail carries the marker.
+    // Directories with two and three files spread: one row per file in the
+    // directory's place, a chain ending at a file counting as one.
+    for (path, connector) in [
+        ("pair/x.org", " ├─ "),
+        ("pair/y.org", " ├─ "),
+        ("trio/sub/deep.org", " ├─ "),
+        ("trio/x.org", " ├─ "),
+        ("trio/y.org", " └─ "),
+    ] {
+        let index = at(&format!(" {path}"));
+        assert!(rows[index].starts_with(connector), "{path} in {rows:?}");
+        let row = &summary.rows[index];
+        assert_eq!(facts.path(row.entry.unwrap()), tree.0.join(path));
+        assert_eq!((row.kind, row.depth), (RowKind::Match, 1));
+        assert_eq!(highlighted(row), ["org"], "{path}");
+    }
+    assert!(!rows.iter().any(|row| row.ends_with(" pair/")), "{rows:?}");
+    assert!(!rows.iter().any(|row| row.ends_with(" trio/")), "{rows:?}");
+    assert_eq!(rows.len(), 13, "{rows:?}");
+    // Folded within a budget: the chain's tail carries the marker, and the
+    // root's entries spread whatever the budget.
     let summary = facts.summary("org", 5, None, &permit).unwrap();
-    let rows: Vec<_> = summary
-        .rows
-        .iter()
-        .map(|row| ov_text::strip_ansi(&row.text))
-        .collect();
+    let rows = plain_rows(&summary);
     assert!(
         rows.iter().any(|row| row.ends_with(" a/b/c.org")),
         "{rows:?}"
     );
     assert!(rows.iter().any(|row| row.ends_with(" p/q/ …")), "{rows:?}");
-    assert!(rows.iter().any(|row| row.ends_with(" pair/ …")), "{rows:?}");
+    assert!(
+        rows.iter().any(|row| row.ends_with(" pair/y.org")),
+        "{rows:?}"
+    );
     // A matching directory is a result of its own: it is not compacted
     // away, so it stays selectable.
-    let summary = facts.summary("a", 30, None, &permit).unwrap();
-    let rows: Vec<_> = summary
+    let summary = facts.summary("a", 2, None, &permit).unwrap();
+    let rows = plain_rows(&summary);
+    assert!(summary.overflow);
+    assert!(rows.iter().any(|row| row.ends_with(" a/ …")), "{rows:?}");
+}
+
+#[test]
+fn joined_rows_draw_leading_directories_in_the_directory_face() {
+    use crate::tui::faces;
+    let tree = Tree::new();
+    tree.file("a/b/c.org");
+    tree.file("pair/x.org");
+    tree.file("pair/yo.md");
+    tree.file("z.org");
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let summary = facts.summary("o", 3, None, &permit).unwrap();
+    let row = |suffix: &str| {
+        summary
+            .rows
+            .iter()
+            .find(|row| ov_text::strip_ansi(&row.text).ends_with(suffix))
+            .unwrap_or_else(|| panic!("{suffix} in {:?}", plain_rows(&summary)))
+    };
+    let directory = faces::DIRECTORY_ENTRY_DIRECTORY.ansi;
+    assert!(!directory.is_empty());
+    for (suffix, lead, name, face) in [
+        (
+            " a/b/c.org",
+            "a/b/",
+            "c.org",
+            faces::DIRECTORY_ENTRY_ORG.ansi,
+        ),
+        (
+            " pair/x.org",
+            "pair/",
+            "x.org",
+            faces::DIRECTORY_ENTRY_ORG.ansi,
+        ),
+        (
+            " pair/yo.md",
+            "pair/",
+            "yo.md",
+            faces::DIRECTORY_ENTRY_MARKDOWN.ansi,
+        ),
+    ] {
+        let text = &row(suffix).text;
+        assert_eq!(face_before(text, lead), directory, "{text:?}");
+        assert_eq!(face_before(text, name), face, "{text:?}");
+        // The directory's attributes, such as bold, end before the name.
+        assert!(text.contains(&format!("/\x1b[0m{face}{name}")), "{text:?}");
+    }
+    // A row of its own keeps its single listing face.
+    let text = &row(" z.org").text;
+    assert!(face_before(text, "z.org").starts_with(faces::DIRECTORY_ENTRY_ORG.ansi));
+    assert!(!text.contains(directory), "{text:?}");
+}
+
+#[test]
+fn small_directories_spread_on_overflow_while_the_budget_allows() {
+    // Card directories one level below the root, as notes/C*/ from a
+    // project root: one, two, three and four matching files.
+    let tree = Tree::new();
+    tree.file("README.md");
+    tree.file("top.org");
+    for card in 1..=300 {
+        tree.file(&format!("notes/C{card:03}/index.org"));
+    }
+    tree.file("notes/C002/report.org");
+    for report in ["a", "b"] {
+        tree.file(&format!("notes/C003/report-{report}.org"));
+    }
+    for report in ["a", "b", "c"] {
+        tree.file(&format!("notes/C004/report-{report}.org"));
+    }
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let summary = facts.summary("org", 12, None, &permit).unwrap();
+    let rows = plain_rows(&summary);
+    assert_eq!(rows.len(), 12, "{rows:?}");
+    let spread = [
+        "C002/index.org",
+        "C002/report.org",
+        "C003/index.org",
+        "C003/report-a.org",
+        "C003/report-b.org",
+    ];
+    for path in spread {
+        let row = summary
+            .rows
+            .iter()
+            .find(|row| ov_text::strip_ansi(&row.text).ends_with(&format!(" {path}")))
+            .unwrap_or_else(|| panic!("{path} in {rows:?}"));
+        assert_eq!(
+            facts.path(row.entry.unwrap()),
+            tree.0.join("notes").join(path)
+        );
+        assert_eq!((row.kind, row.depth), (RowKind::Match, 2));
+        assert_eq!(highlighted(row), ["org"], "{path}");
+    }
+    // Four matches keep the directory's own row, folded here.
+    assert!(rows.iter().any(|row| row.ends_with(" C004/ …")), "{rows:?}");
+    assert!(
+        rows.iter().any(|row| row.ends_with(" C001/index.org")),
+        "{rows:?}"
+    );
+    // Spreading costs rows: with fewer, the three-file directory folds
+    // rather than pushing later directories out.
+    let summary = facts.summary("org", 9, None, &permit).unwrap();
+    let rows = plain_rows(&summary);
+    assert!(
+        rows.iter().any(|row| row.ends_with(" C002/report.org")),
+        "{rows:?}"
+    );
+    assert!(rows.iter().any(|row| row.ends_with(" C003/ …")), "{rows:?}");
+    assert!(rows.iter().any(|row| row.ends_with(" C004/ …")), "{rows:?}");
+    // A selected file inside a spread directory keeps its row.
+    let selected = tree.0.join("notes/C300/index.org");
+    let summary = facts.summary("org", 9, Some(&selected), &permit).unwrap();
+    let row = summary
         .rows
         .iter()
-        .map(|row| ov_text::strip_ansi(&row.text))
-        .collect();
-    assert!(rows.iter().any(|row| row.ends_with(" a/")), "{rows:?}");
-    assert!(rows.iter().any(|row| row.ends_with(" b/")), "{rows:?}");
+        .find(|row| row.entry == summary.selected)
+        .unwrap();
+    assert!(ov_text::strip_ansi(&row.text).ends_with(" C300/index.org"));
+}
+
+#[test]
+fn results_that_fit_keep_every_directory_on_its_own_row() {
+    let tree = Tree::new();
+    tree.file("pair/x.org");
+    tree.file("pair/y.org");
+    tree.file("solo/deep/one.org");
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    // Seven rows fit seven: the ordinary tree.
+    let summary = facts.summary("org", 7, None, &permit).unwrap();
+    let rows = plain_rows(&summary);
+    assert!(!summary.overflow);
+    assert_eq!(rows.len(), 7, "{rows:?}");
+    for name in [" pair/", " x.org", " y.org", " solo/", " deep/", " one.org"] {
+        assert!(
+            rows.iter().any(|row| row.ends_with(name)),
+            "{name} {rows:?}"
+        );
+    }
+    assert!(!rows.iter().any(|row| row.contains("/one.org")), "{rows:?}");
+    // Six overflow: directories join their entries' rows.
+    let summary = facts.summary("org", 6, None, &permit).unwrap();
+    let rows = plain_rows(&summary);
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    for (row, (connector, path)) in rows[1..].iter().zip([
+        (" ├─ ", " pair/x.org"),
+        (" ├─ ", " pair/y.org"),
+        (" └─ ", " solo/deep/one.org"),
+    ]) {
+        assert!(
+            row.starts_with(connector) && row.ends_with(path),
+            "{rows:?}"
+        );
+    }
 }
 
 #[test]
@@ -648,10 +833,10 @@ fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
         .unwrap();
     assert!(!initial.rows.iter().any(|row| row.entry == Some(needle)));
     let first = facts
-        .summary("needle alpha", 30, None, &WorkerPermit::for_test())
+        .summary("needle alpha", 3, None, &WorkerPermit::for_test())
         .unwrap();
     let second = facts
-        .summary("alpha needle", 30, None, &WorkerPermit::for_test())
+        .summary("alpha needle", 3, None, &WorkerPermit::for_test())
         .unwrap();
     assert_eq!(first.matched, 1);
     assert_eq!(
@@ -674,7 +859,8 @@ fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
                 .collect::<String>()
                 == expected));
     }
-    // alpha and deep hold only the match: one compacted row.
+    // alpha and deep hold only the match: one compacted row, since the
+    // four-row tree overflows three.
     assert!(first.rows.iter().any(|row| ov_text::strip_ansi(&row.text)
         .ends_with(" alpha/deep/needle.rs")
         && row.kind == RowKind::Match
@@ -1194,8 +1380,12 @@ fn content_eligibility_uses_one_line_and_retains_existing_tree_context() {
     assert_eq!(matched.len(), 1);
     assert!(matched[0].text.contains("good.rs"));
     assert!(ov_text::strip_ansi(&matched[0].text).contains("2 foo Bar"));
-    // Its directory holds only this match, so the row carries it as context.
-    assert!(ov_text::strip_ansi(&matched[0].text).contains(" src/good.rs"));
+    // The result fits, so its directory keeps a row of its own.
+    assert!(ov_text::strip_ansi(&matched[0].text).contains(" good.rs"));
+    assert!(summary
+        .rows
+        .iter()
+        .any(|row| ov_text::strip_ansi(&row.text).ends_with(" src/")));
     let hit = prepared.content(matched[0].entry.unwrap()).unwrap();
     assert_eq!((hit.byte, hit.line), (6, 2));
     assert_eq!(prepared.content_scope(), Some(ContentScope::Line));

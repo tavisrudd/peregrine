@@ -41,6 +41,12 @@ matching entry onto one row (=C10/index.org=). User requests, 2026-10-19:
    tree with each directory on its own row. The coordinator applies this to
    C670's single-match compaction too, so one rule decides when compaction
    happens.
+4. In =x d=, matches on rows other than the selected one use a new
+   =directory-search-match= face: a grey background that keeps each name's
+   own colour, instead of =lazy-highlight='s bright blue, which overwhelms a
+   listing with many matches (user, 2026-10-19 15:11, screenshot
+   2026-10-19-15-11-02). The selected row's match keeps =isearch=, and
+   =lazy-highlight= itself, shared by every other search, is unchanged.
 
 * Scope and gate
 :PROPERTIES:
@@ -66,3 +72,97 @@ from the project root (=x d=, =org=) and from =notes/= at 100 and 54 columns.
 :END:
 
 Implement the three rules in the shared summary layout and row writer.
+
+** When rows join
+:PROPERTIES:
+:ID: org:01a1566f-c709-7717-a9b3-f9a6bdbff705
+:ADDED: [2026-10-19 Mon 16:12]
+:END:
+Directories join rows with their entries only when the full result tree
+overflows the row budget: every retained entry on its own row, plus a row for
+each incomplete directory with retained entries. A result that fits is the
+ordinary tree, for C670's single-entry compaction as much as for spreading, so
+one rule decides (coordinator's extension of the user's "if we have space to
+fit the screen, don't do this collapsing"). The empty query never joins either
+way, since its directories all match.
+
+** Spread directories and the budget
+:PROPERTIES:
+:ID: org:01a1566f-c709-7717-a9b3-f9a5e8eaf796
+:ADDED: [2026-10-19 Mon 16:12]
+:END:
+On overflow, a context directory with complete contents whose retained entries
+are two or three files (or compacting chains ending at files, =trio/sub/deep.org=)
+spreads: it has no row, and each entry takes one in its place,
+=C307/index.org= and =C307/report--horizontal-motion-review.org=. Each row is
+the file for selection, preview, Enter, clicks and match stepping. Four or
+more entries, or any entry that is a directory, keep the directory's row.
+
+Spreading costs a row per entry beyond the first. The level-by-level budget
+loop shows a directory first (one row), then spreads it at once when the extra
+rows fit; otherwise it stays folded as =C307/ …= and the loop moves on, so a
+spread is preferred over folding while it fits and never pushes rows over the
+budget. Entries shown whatever the budget (the root's entries and the selected
+path) spread unconditionally: those rows already scroll, which is what the
+user wants from =ov notes/=, where every =C*= directory is a root entry. One
+consequence from the project root: spreads early in tree order spend rows that
+would otherwise list a few more =C*/index.org= directories further on.
+
+** Directory-coloured prefixes
+:PROPERTIES:
+:ID: org:01a1566f-c709-7717-a9b3-f9a45b060991
+:ADDED: [2026-10-19 Mon 16:12]
+:END:
+The row writer walks a joined row from its head (the first directory of a
+compacted chain, carried on the row stack to a spread directory's entries) to
+the entry it stands for. The leading names are written in
+=directory-entry-directory= (taken from the directory mode's listing icon, so
+the directory summary imports no TUI face) and end with a reset, so the
+directory face's bold ends there; the entry's own name takes its listing face.
+
+** Match face
+:PROPERTIES:
+:ID: org:01a1566f-c709-7717-a9b3-f9a35b0d6e51
+:ADDED: [2026-10-19 Mon 16:12]
+:END:
+=directory-search-match= inherits =lazy-highlight= with its own defaults: no
+foreground, no bold and background #3c3c3c. A =Patch= keeps every channel its
+face leaves unset, so the match shades the name and keeps its colour and
+weight; a theme's other attributes on =lazy-highlight= (underline, say) still
+reach it. The grey keeps a WCAG contrast ratio of at least 3 with every
+=directory-entry-*= colour: 3.0 for the Emacs Lisp purple (the limit), 3.7
+for TypeScript, 3.8 for Org and 4.6 for directory blue. A lighter grey would
+read as "light" more clearly but drops the Emacs Lisp purple below 3 at
+#404040 and every purple below 3 by #4a4a4a. Directory projections carry the
+face as =EntryProjection::match_face=, which the shared tree painter reads
+through =TreeEntries::match_face= (default =lazy-highlight=), so other entry
+views and trees are unchanged.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1566f-c708-7135-8adf-38d1e14b963f
+:ADDED: [2026-10-19 Mon 16:12]
+:END:
+- Tests that fail on the base revision: spread rows with their connectors,
+  identities and highlights at the root and one level down, budget-gated
+  folding of a three-file directory, four files keeping the directory row,
+  plain tree when the result fits, the prefix and entry face runs; in the entry
+  window, a spread directory's rows select, preview, open and step as their
+  files, and the drawn cells keep the listing colours under the grey match
+  while the selected match is =isearch=. A face test checks the inherited
+  defaults, a theme reaching the face through =lazy-highlight= and the
+  contrast. Existing tests whose results fit now expect the ordinary tree.
+- Projection cost, release, control and candidate interleaved with an A/A null
+  (null within 0.4 %), pinned to one core, 28-row budget, queries =org=, =rs=,
+  =md=, =index= and the empty query: on =~/src= (50,000 entries) 0.4 to 1.2 %
+  slower (13 to 36 µs on 3 ms); on this repository (2,200 entries) 1 to 2 %
+  (2 to 3 µs on 170 µs). The first version spent a second full pass counting
+  the full tree's rows (1 to 3 %); the count now rides the existing pass, and
+  the incomplete-directory term is computed only when the result could fit.
+- Terminal check at 100 and 54 columns and 30×10, from the project root
+  (=x d=, =org=) and =ov notes/=: =C307/index.org= and
+  =C307/report--horizontal-motion-review.org= rows with directory-blue
+  prefixes and purple names, matches shaded grey in the name's colour, the
+  selected match in =isearch=; Enter opened the report and =q= returned;
+  =org C307= (fits) showed the plain tree; clearing the query restored the
+  overview.

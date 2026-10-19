@@ -381,6 +381,7 @@ impl EntryQuery for ReviewQuery {
         }
         Ok(EntryProjection {
             keyboard_start_row: 0,
+            match_face: crate::tui::faces::SEARCH_MATCH,
             matched: rows.len(),
             overflow: rows.len() > budget,
             partial: false,

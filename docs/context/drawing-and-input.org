@@ -1219,6 +1219,10 @@ wake. Tree-only views and viewport previews always answer with point.
   default-theme result (a test keeps them equal). The =directory-entry-*=
   listing faces, returned by =mode::listing_icon= from each mode icon's
   =listing= face, inherit the mode-line icon faces and =link= this way.
+  =directory-search-match= inherits =lazy-highlight= but unsets its
+  foreground and bold; since a =Patch= keeps every channel its face leaves
+  unset, its matches shade a listing name without recolouring it
+  (=search_ui::match_patch_with=).
   =activate= swaps it; caches of
   styled output compare its generation (=App::restyle=,
   =SourceView::restyle=). Besides faces a theme carries =ThemeSettings=,

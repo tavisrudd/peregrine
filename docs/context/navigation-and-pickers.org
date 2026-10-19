@@ -1467,19 +1467,44 @@ preview and selection. Below a partly listed directory, known omitted children
 appear as =N unlisted=, and contents a scan limit or read error left incomplete
 as =? unlisted=. Layout charges a folded directory no extra row: listing its
 first child costs that child's row plus the =N unlisted= row when more remain.
-A shown directory that does not match the query, is not the root, has complete
-contents and retains a single entry is compacted with that entry onto one row,
-=C10/index.org=, recursively down a chain (=Layout::compact_below= in =src/directory/summary.rs=). The
-compacted entry costs no row, so a query whose matches lie one level below
-more directories than the budget holds, such as =org= over =notes/C*/index.org=,
-still shows them where each directory would otherwise fold to =C10/ …=. The
-row's identity, kind, icon and omission rows are the deepest entry's; the
-chain's labels are written as a relative path with each segment's highlight
-offsets shifted, and tree connectors and row levels skip the compacted entries.
-Matching directories keep their own rows so they stay selectable, which also
-leaves the empty-query overview, where every entry matches, uncompacted:
-compacting it would need each listed directory read before the first frame,
-which =FirstFramePlan= avoids, or would rewrite rows once discovery reads them.
+Directories join rows with their entries only when the full result tree
+(every retained entry on its own row, plus a row for each incomplete directory
+with retained entries) overflows the row budget; a result that fits is the
+ordinary tree (=Layout::joins= in =src/directory/summary.rs=). On overflow a
+shown directory that does not match the query, is not the root and has complete
+contents joins in one of two ways (=Join= and =Layout::compact_below=):
+
+- Compacted: it retains a single entry, which shares its row, =C10/index.org=,
+  recursively down a chain. The compacted entry costs no row, so a query whose
+  matches lie one level below more directories than the budget holds, such as
+  =org= over =notes/C*/index.org=, still shows them where each directory would
+  otherwise fold to =C10/ …=.
+- Spread: it retains two or three entries, each a file or a compacting chain
+  ending at one. The directory has no row; each entry takes one in its place,
+  =C307/index.org= and =C307/report.org=, at the directory's column and level.
+  That costs one row per entry beyond the first: a directory shown by the
+  level-by-level budget loop spreads only when the extra rows fit the budget,
+  otherwise it stays folded, while the root's entries and the selected path,
+  which are shown whatever the budget, spread unconditionally. Four or more
+  entries keep the directory's row.
+
+A joined row's identity, kind, icon and omission rows are its deepest entry's;
+the row writer walks from the head of the row (the first directory of the
+chain, carried on the row stack for a spread directory's entries) to that entry,
+writing the leading names in the directory listing face and the last in its own
+listing face, with each segment's highlight offsets shifted. Tree connectors
+skip compacted entries and give a spread directory's entries the replaced row's
+column; the last of them continues as that row would have. Matching directories
+keep their own rows so they stay selectable, which also leaves the empty-query
+overview, where every entry matches, unjoined: joining it would need each listed
+directory read before the first frame, which =FirstFramePlan= avoids, or would
+rewrite rows once discovery reads them.
+
+Directory projections set =EntryProjection::match_face= to
+=directory-search-match=, which =TreeEntries::match_face= hands the shared tree
+painter for matches off the selected row; that face sets only a grey
+background, so the patch keeps each name's listing colour and weight. Other
+entry views keep =lazy-highlight=.
 Elision rows are not
 selectable. Retained root children or selected ancestor chains can overflow the
 height budget; the shared tree viewport scrolls those rows.

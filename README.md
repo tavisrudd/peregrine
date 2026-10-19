@@ -1215,12 +1215,19 @@ depth limit or not scanned yet; Enter still opens it. Below a partly listed
 directory, `N unlisted` counts its known omitted children, and `? unlisted` marks
 contents that a scan limit or read error left incomplete. Partial scans are
 marked separately.
-In a search, a directory that does not match itself and holds a single
-match (or a single path to matches) shares that entry's row as a short path,
-`C10/index.org`, and longer chains compact the same way (`a/b/c.org`). The row
-is the deepest entry: preview, Enter and clicks act on it, and only the
-matching parts are highlighted. A matching directory keeps its own row, and
-the empty query lists every directory on its own row.
+When a search's results fit the window, they show as an ordinary tree with
+each directory on its own row. When they do not, a directory that does not
+match itself and holds a single match (or a single path to matches) shares
+that entry's row as a short path, `C10/index.org`, and longer chains compact
+the same way (`a/b/c.org`). A directory holding two or three matching files
+lists each on a row of its own in the directory's place, `C307/index.org` and
+`C307/report.org`, while the rows fit; otherwise, and with four or more
+matches, it keeps its own row with `…` or its children. Each such row is the
+file: preview, Enter, clicks and match stepping act on it, the leading
+directories keep the directory colour, and only the matching parts are
+highlighted. A matching directory keeps its own row, and the empty query lists
+every directory on its own row. Matches on rows other than the selected one
+are shaded grey (`directory-search-match`) and keep the name's colour.
 Directory-mode is a window whose persistent search uses the frame minibuffer.
 Its modeline shows the selected path, octal permissions and local modification
 time when space permits, without a major-mode name caption. Selection metadata
@@ -2988,6 +2995,9 @@ and icons in a directory-mode listing this way, so a theme that restyles the
 mode-line icons restyles the listing too, and a theme can restyle the listing
 alone by naming the `directory-entry-*` faces. The Markdown, Python and
 TypeScript entries default to their own colours, away from the directory blue.
+`directory-search-match` inherits `lazy-highlight` but sets no foreground and
+no bold, so a match in a listing only shades the name in grey and the name
+keeps its own colour and weight; the selected row's match stays `isearch`.
 
 | Face                            | Default                                  | Used for                                                               |
 |---------------------------------|------------------------------------------|------------------------------------------------------------------------|
@@ -3179,6 +3189,7 @@ TypeScript entries default to their own colours, away from the directory blue.
 | `directory-entry-toml`          | inherits `mode-line-icon-toml`           | TOML files in a directory-mode listing.                                |
 | `directory-entry-elisp`         | inherits `mode-line-icon-elisp`          | Emacs Lisp files in a directory-mode listing.                          |
 | `directory-entry-other`         | inherits `mode-line-icon-other`          | Other files in a directory-mode listing.                               |
+| `directory-search-match`        | on #3c3c3c over `lazy-highlight`         | Unselected search matches in a directory-mode listing.                 |
 | `cursor`                        | on #dc322f                               | The minibuffer's cursor.                                               |
 | `search-result`                 | terminal default                         | The minibuffer, echo area and picker result rows.                      |
 | `search-selected-result`        | on #181818                               | The selected picker result and the selected tree row while searching.  |

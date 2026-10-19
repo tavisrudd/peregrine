@@ -627,6 +627,8 @@ faces! {
     DIRECTORY_ENTRY_ELISP "directory-entry-elisp" = fg(157, 116, 198);
     /// Other files in a directory-mode listing.
     DIRECTORY_ENTRY_OTHER "directory-entry-other" = fg(164, 164, 164);
+    /// Unselected search matches in a directory-mode listing.
+    DIRECTORY_SEARCH_MATCH "directory-search-match" = bg(60, 60, 60);
     /// The minibuffer's cursor.
     MINIBUFFER_CURSOR "cursor" = bg(220, 50, 47);
     /// The minibuffer, echo area and picker result rows.
@@ -1433,6 +1435,20 @@ const INHERITS: &[(FaceId, FaceId, FaceAttributes)] = &[
     (DIRECTORY_ENTRY_TOML, MODELINE_ICON_TOML, SAME),
     (DIRECTORY_ENTRY_ELISP, MODELINE_ICON_ELISP, SAME),
     (DIRECTORY_ENTRY_OTHER, MODELINE_ICON_OTHER, SAME),
+    // A listing has a match on most rows, so its matches only shade the
+    // name: no foreground and no bold, which a match patch then leaves to
+    // the name's own face. The grey keeps a WCAG contrast of 3 or more with
+    // every `directory-entry-*` colour.
+    (
+        DIRECTORY_SEARCH_MATCH,
+        SEARCH_MATCH,
+        FaceAttributes {
+            fg: Some(None),
+            bg: Some(Some([60, 60, 60])),
+            attrs_mask: Face::BOLD,
+            attrs: 0,
+        },
+    ),
 ];
 
 /// The default theme with `overlays` applied in order, later ones winning;
@@ -2517,6 +2533,60 @@ syntax-theme = 3
             styles[MODELINE_ICON_RUST.0 as usize].fg,
             Some([200, 30, 30])
         );
+    }
+
+    #[test]
+    fn directory_matches_shade_names_and_follow_lazy_highlight() {
+        let underline = FaceAttributes {
+            attrs_mask: Face::UNDERLINE,
+            attrs: Face::UNDERLINE,
+            ..SAME
+        };
+        let theme = Theme {
+            name: "underlined matches".to_owned(),
+            faces: vec![(SEARCH_MATCH, underline)],
+            settings: ThemeSettings::default(),
+        };
+        for styles in [composite(&[]), composite(&[&theme])] {
+            let face = styles[DIRECTORY_SEARCH_MATCH.0 as usize];
+            assert_eq!((face.fg, face.bg), (None, Some([60, 60, 60])));
+            assert_eq!(face.attrs & Face::BOLD, 0);
+        }
+        // The parent's other attributes reach the directory face.
+        let styles = composite(&[&theme]);
+        assert_ne!(
+            styles[DIRECTORY_SEARCH_MATCH.0 as usize].attrs & Face::UNDERLINE,
+            0
+        );
+        // Contrast with every listing colour, as WCAG computes it.
+        let luminance = |[r, g, b]: [u8; 3]| {
+            let channel = |c: u8| {
+                let c = f64::from(c) / 255.0;
+                if c <= 0.03928 {
+                    c / 12.92
+                } else {
+                    ((c + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+        };
+        let shade = luminance([60, 60, 60]);
+        for face in [
+            DIRECTORY_ENTRY_DIRECTORY,
+            DIRECTORY_ENTRY_ORG,
+            DIRECTORY_ENTRY_MARKDOWN,
+            DIRECTORY_ENTRY_RUST,
+            DIRECTORY_ENTRY_PYTHON,
+            DIRECTORY_ENTRY_JAVASCRIPT,
+            DIRECTORY_ENTRY_TYPESCRIPT,
+            DIRECTORY_ENTRY_JSON,
+            DIRECTORY_ENTRY_TOML,
+            DIRECTORY_ENTRY_ELISP,
+            DIRECTORY_ENTRY_OTHER,
+        ] {
+            let ratio = (luminance(styles[face.0 as usize].fg.unwrap()) + 0.05) / (shade + 0.05);
+            assert!(ratio >= 3.0, "{} contrast {ratio:.2}", face.name());
+        }
     }
 
     #[test]

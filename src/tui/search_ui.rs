@@ -1510,10 +1510,16 @@ fn query_viewport(
 
 /// The search match face, for the selected result or line or another.
 pub(super) fn match_patch(selected: bool) -> Patch {
+    match_patch_with(selected, &faces::SEARCH_MATCH)
+}
+
+/// [`match_patch`] with `other` for matches off the selected result. A
+/// channel the face leaves unset keeps the matched text's own.
+pub(super) fn match_patch_with(selected: bool, other: &faces::FaceSpec) -> Patch {
     Patch::face(if selected {
         &faces::SEARCH_CURRENT_MATCH
     } else {
-        &faces::SEARCH_MATCH
+        other
     })
 }
 
