@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C663
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: Down/preview latency in *c list* is bimodal and both levels interleave in time; explain why (screenshots 2026-10-19-10-40-30, 10-42-20, 10-42-33)
 :CREATED_BY: opus-5.5-medium
@@ -19,6 +19,10 @@
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 - Card state WAITING → STARTED [2026-10-19 Mon 11:11]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → DONE [2026-10-19 Mon 11:42]
+  Note: Fix in 42c3fa1c
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -123,10 +127,15 @@ target once, and holds its event until that preview is published. Scrolling
 Downs then form one latency level, with no strict fast/slow alternation, and the
 preview pane shows every card a held Down passes.
 
-* TODO Observe link selection after cursor replay
+* DONE Observe link selection after cursor replay
 :PROPERTIES:
 :ID: org:01a15542-6aa7-714d-94d3-1ca28181e709
 :ADDED: [2026-10-19 Mon 10:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 11:42] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 In =frame_present::prepare=, once =pending_cursor= is empty, call
@@ -167,10 +176,15 @@ reports waiting, that the point stays in the window, and that the point
 survives the preview's later layout change. Without the fix it fails on the
 first scrolling Down.
 
-* TODO Measure and check the change in a terminal
+* DONE Measure and check the change in a terminal
 :PROPERTIES:
 :ID: org:01a1554e-19b5-738f-85c6-c65aee121d16
 :ADDED: [2026-10-19 Mon 10:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 11:42] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Do the control/candidate comparison in [[file-rev:549bbd2c:docs/context/measurement.org][measurement.org]]
