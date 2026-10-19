@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C669
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User question 2026-10-19: can we cheaply track resident mem over time in the interaction stats histogram/timeline
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 13:35]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → DONE [2026-10-19 Mon 15:02]
+  Note: 05a4e70b 4c8c3883
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -78,10 +82,15 @@ latency glyphs; the dump carries both sample kinds; with the idle tick off
 there is no new wakeup, and with it on the event ordinals, latency
 statistics and timeline columns are identical to a run with it off (test).
 
-* TODO Sample and show resident memory
+* DONE Sample and show resident memory
 :PROPERTIES:
 :ID: org:01a155d6-ed08-7085-99f1-5d413727b658
 :ADDED: [2026-10-19 Mon 13:25]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 15:02] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Sample per record on the collector, retain beside recent samples, draw the
@@ -100,10 +109,15 @@ covered; the plot gives up six columns for the scale. Event details and the
 dump (=rss_kib=, =resident_memory.latest_kib=) carry the value. Checked in tmux
 at 100 and 54 columns.
 
-* TODO Idle memory sampling buttons
+* DONE Idle memory sampling buttons
 :PROPERTIES:
 :ID: org:01a155db-edc8-71e7-82a4-5a50438713e7
 :ADDED: [2026-10-19 Mon 13:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 15:02] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 Add the start and stop commands with doc strings and buttons in
 =*interaction-stats*=, the idle ring and its time-axis strip; off by default

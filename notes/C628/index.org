@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C628
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-18 with screenshot: blank sections in the interaction-stats timeline, likely timer events
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 13:35]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → DONE [2026-10-19 Mon 15:02]
+  Note: 3da9a98e
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -44,10 +48,15 @@ does not draw take no x position, and the axis range label counts drawn events.
 A test feeds a mix of key, timer and non-presented samples and asserts no empty
 columns. Checked in a real terminal at desktop and phone widths.
 
-* TODO Interaction timeline leaves gaps for undrawn events
+* DONE Interaction timeline leaves gaps for undrawn events
 :PROPERTIES:
 :ID: org:01a150d3-8922-727f-90a6-9855faf5d72c
 :ADDED: [2026-10-18 Sun 14:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 15:02] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Find which samples take x positions without being drawn, and lay out the x

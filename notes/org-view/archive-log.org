@@ -505,6 +505,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 13:14] [[file:../C662/index.org][C662]] — fe305fa3 dbeb3b15
 - [2026-10-19 Mon 14:09] [[file:../C671/index.org][C671]] — Directory listing faces with inheritance
 - [2026-10-19 Mon 14:52] [[file:../C670/index.org][C670]] — 163024cc
+- [2026-10-19 Mon 15:02] [[file:../C628/index.org][C628]] — 3da9a98e
+- [2026-10-19 Mon 15:02] [[file:../C669/index.org][C669]] — 05a4e70b 4c8c3883
 * meta
 :PROPERTIES:
 :LANE:     org-view
