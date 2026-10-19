@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C672
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C665 discovery 2026-10-19: each preview rebuilds the capture colour table from the syntax theme (syntax theme stage ~0.06-0.1 ms) on the preview's critical path
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a15616-0a56-706b-aa8f-a39ed76a6e53
+:ADDED: [2026-10-19 Mon 14:34]
+:END:
+#+title: C672 — Share the syntax capture colour table across source views
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15616-0a56-706b-aa8f-a39d6046ddc6
+:ADDED: [2026-10-19 Mon 14:34]
+:END:
+
+Every source view builds the tree-sitter capture colour table from the
+active syntax theme on its highlight thread (the =syntax theme= stage, about
+0.06–0.1 ms). For a picker preview that is on the critical path of every
+selection step, now that [[file:../C665/index.org][C665]] cut the first parse
+to 0.2–0.4 ms. The table depends only on the theme generation and the
+grammar's capture names, so one shared table per (theme generation, grammar)
+serves every view.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15616-0a56-706b-aa8f-a39cf5ea7ebb
+:ADDED: [2026-10-19 Mon 14:34]
+:END:
+
+Allowed paths: =src/tui/source_view/highlight*=, its tests and
+=docs/context/source-view.org=. Gate: the =syntax theme= stage disappears from
+warm preview steps; a theme change still recolours every view; no lock on the
+UI thread.
+
+* TODO Cache the capture colour table per theme and grammar
+:PROPERTIES:
+:ID: org:01a15616-0a55-70a6-9ff5-a895e2e82bc5
+:ADDED: [2026-10-19 Mon 14:34]
+:END:
+
+Build the table once per theme generation and grammar, share it immutably,
+and measure the warm preview step before and after.

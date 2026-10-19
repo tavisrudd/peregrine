@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C665
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-19 during C664 remeasure: in ov src/ the selected file's preview costs 3-12 ms even for a 78-line file; other previews are much faster
 :CREATED_BY: opus-5.5-medium
@@ -19,6 +19,10 @@
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 - Card state WAITING → STARTED [2026-10-19 Mon 12:49]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → WAITING [2026-10-19 Mon 14:34]
+  Note: p50 at 100 cols 1.45-1.9 ms vs 1.5 gate; rest is dispatch and per-view colour table
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -186,10 +190,15 @@ before the view's projection and tables are built (about 0.2 ms).
 Occasional 4.5 ms stalls in the preview's file read were seen only while
 other builds loaded the host and disappeared on a quiet host.
 
-* TODO Parse only through the viewport
+* DONE Parse only through the viewport
 :PROPERTIES:
 :ID: org:01a155b5-d73f-7188-9efd-95451ba21874
 :ADDED: [2026-10-19 Mon 12:49]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 14:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 The first highlight request parses all of chunk 0 (128 lines plus the rest of
 its last item), 1.0–1.8 ms per Rust preview. Parse through the viewport's last
@@ -228,10 +237,15 @@ top through its new rows. Coloured captures of all 45 previews at 100 and 54 col
 identical to the control, and a test checks that every top-level repository
 source's first-viewport rows equal its chunk window's rows.
 
-* TODO One long-lived highlight thread
+* CANCELLED One long-lived highlight thread
 :PROPERTIES:
 :ID: org:01a155b5-d73f-7188-9efd-954452167905
 :ADDED: [2026-10-19 Mon 12:49]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-19 Mon 14:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 Each source view starts its own highlight thread, and tree-sitter runs about
 half speed on a fresh thread; a shared long-lived thread (or pool) serving all
@@ -253,10 +267,15 @@ syntax thread starts). The remaining per-view setup on that thread is the
 from the syntax theme for every view; a palette shared across views would
 remove it, independent of threads.
 
-* TODO Request syntax before layout
+* CANCELLED Request syntax before layout
 :PROPERTIES:
 :ID: org:01a155b5-d73f-7188-9efd-95434a21a10c
 :ADDED: [2026-10-19 Mon 12:49]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-19 Mon 14:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 Send the first viewport's syntax request when the preview's source is read,
 before its layout, so parsing overlaps construction (about 0.2 ms).

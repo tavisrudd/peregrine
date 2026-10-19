@@ -61,6 +61,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C644/index.org][C644]] — Break down pre-first-frame and main-thread directory setup.
 - [[file:../C667/index.org][C667]] — Share retained document rows with search, highlights and resize.
 - [[file:../C668/index.org][C668]] — Prepare the tree-width render after opening a file (after C662).
+- [[file:../C672/index.org][C672]] — Share the syntax capture colour table across source views.
 - [[file:../C651/index.org][C651]] — Directory mode check expects a slash the 54-column root row cuts off.
 
 ** 3. User requests and decided designs
