@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C654
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: replace cycle-frame-rate with a menu of the choices; option 1 (extract a generic choice list from the theme picker)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 07:57]
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+- Card state STARTED → DONE [2026-10-19 Mon 08:14]
+  Note: 4ff66f7b; set-frame-rate menu on shared choice list
   Agent: opus-5.5-medium
   Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
@@ -67,10 +71,15 @@ readiness, input orchestration), affected tests, scripts that call
 =core/cycle-frame-rate=, =README.md=, routed context docs, and the
 =decision-unrestricted-default= entry in the window plan.
 
-* TODO Shared choice list and frame-rate menu
+* DONE Shared choice list and frame-rate menu
 :PROPERTIES:
 :ID: org:01a154aa-d39a-752a-8bf2-92bfbdbd8f57
 :ADDED: [2026-10-19 Mon 07:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 08:14] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
 
 Extract the generic choice list from the theme picker, move the theme picker
@@ -81,6 +90,4 @@ Delivered: =src/tui/choice_list.rs= (=ChoiceList=, =ChoiceClient=,
 =ChoiceEffects=, minor mode =core/choice-list-mode=) replaces the theme
 picker's own list; the theme picker and =core/set-frame-rate= are its clients.
 The list's row drawing is the theme picker's former loop with the label width
-computed once at opening, so a frame allocates no more than before. The older
-=decision-fast-scroll-rate= entry in the window plan still names the removed
-cycle command as history of that decision.
+computed once at opening, so a frame allocates no more than before.

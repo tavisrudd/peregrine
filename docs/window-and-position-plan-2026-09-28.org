@@ -822,8 +822,8 @@ Zoom is per window, including when two windows display the same buffer.
   following terminal resize. User direction, 2026-10-15: =--fps auto|30|60|120=
   replaces the unpaced diagnostic flag. It overrides =[display] frame-rate=,
   which accepts ="auto"= or an explicit 30, 60 or 120. No terminal backpressure
-  heuristic is assumed. =core/cycle-frame-rate= selects explicit 30 FPS from
-  auto, then cycles 60, 120 and 30; explicit selections survive resize. The
+  heuristic is assumed. =core/set-frame-rate= chooses a policy from a menu
+  (=decision-unrestricted-default=); explicit selections survive resize. The
   first input after idle still responds immediately. Every selection requests
   its preview and cancels the previous one; publication uses the shared frame
   policy after eligible owner results are collected. These settings supersede
