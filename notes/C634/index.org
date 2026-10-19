@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C634
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User correction 2026-10-18 after C632: the 17, 25 and 33 ms colours are points in a gradient, not blocks covering 17-25 ms; values between anchors must blend
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-18 Sun 17:47]
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+- Card state STARTED → DONE [2026-10-18 Sun 18:12]
+  Note: b05cf739 cherry-picked
   Agent: opus-5.5-medium
   Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :END:
@@ -56,10 +60,15 @@ Allowed paths: =src/tui/faces.rs= and its theme resolution,
 view is checked in a terminal at desktop and phone widths with latencies
 above 8 ms shown.
 
-* TODO Interpolated gradient faces for latencies
+* DONE Interpolated gradient faces for latencies
 :PROPERTIES:
 :ID: org:01a151a0-ea4e-73d6-9230-e21cc6d8c980
 :ADDED: [2026-10-18 Sun 17:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 18:12] \\
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :END:
 
 Replace the banded 8–33 ms faces with themable anchors and generated
