@@ -164,6 +164,10 @@ pub(crate) enum Command {
     ClosePreview,
     /// Explicitly write a JSON interaction-statistics snapshot to the state directory.
     DumpInteractionStats,
+    /// Sample resident memory about every 500 ms while the collector is idle.
+    StartMemorySampling,
+    /// Stop idle resident-memory sampling.
+    StopMemorySampling,
     FileInfo,
     Execute,
     FindDefinition,
@@ -1552,7 +1556,9 @@ impl Command {
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::DumpInteractionStats => "Write the current process's interaction statistics as a new JSON file in the state directory. Statistics stay in memory until this explicit dump; existing files are never replaced.",
             Self::ClosePreview => "Close the explicit companion preview while keeping its host buffer and point.",
-            Self::InspectAction => "Inspect the exact prepared action at point in a lower preview pane; chart cells list their frozen contributors, slowest first.",
+            Self::InspectAction => "Activate the exact prepared action at point: a button runs its named command; a chart cell opens a lower preview pane listing its frozen contributors, slowest first.",
+            Self::StartMemorySampling => "Sample this process's resident memory about every 500 ms while the statistics collector is idle, for the idle memory strip in *interaction-stats*. Idle samples never become interaction records. Off by default.",
+            Self::StopMemorySampling => "Stop idle resident-memory sampling; retained idle samples stay in the strip and the dump.",
             Self::InteractionStats => "Select an existing statistics window or open one, and refresh its frozen snapshot.",
             Self::RefreshInteractionStats => "Refresh interaction statistics on the first invocation; consecutive invocations center the current line, then place it at the top and bottom.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
@@ -1746,6 +1752,8 @@ impl Command {
         Self::InspectAction,
         Self::ClosePreview,
         Self::DumpInteractionStats,
+        Self::StartMemorySampling,
+        Self::StopMemorySampling,
         Self::Help,
         Self::PreviousBuffer,
         Self::NextBuffer,
@@ -1940,6 +1948,8 @@ impl Command {
             Self::InteractionStats => Id::global("interaction-stats"),
             Self::RefreshInteractionStats => Id::global("interaction-stats-refresh-or-recenter"),
             Self::DumpInteractionStats => Id::global("interaction-stats-dump"),
+            Self::StartMemorySampling => Id::global("interaction-stats-memory-sampling-start"),
+            Self::StopMemorySampling => Id::global("interaction-stats-memory-sampling-stop"),
             Self::Help => Id::global("describe-bindings"),
             Self::PreviousBuffer => Id::global("previous-buffer"),
             Self::NextBuffer => Id::global("next-buffer"),
@@ -2344,6 +2354,8 @@ impl Command {
             | Self::ShowLog
             | Self::InteractionStats
             | Self::DumpInteractionStats
+            | Self::StartMemorySampling
+            | Self::StopMemorySampling
             | Self::Help
             | Self::Suspend
             | Self::LoadTheme
@@ -3192,6 +3204,37 @@ mod tests {
             &crate::mode::INTERACTION_STATS_MODE,
         ] {
             assert!(Command::InteractionStats.available(&CommandContext::for_mode(mode)));
+        }
+    }
+
+    /// The statistics buttons name these commands as data; the names must
+    /// resolve, and the mode's keys and `M-x` reach the same commands.
+    #[test]
+    fn memory_sampling_commands_are_named_bound_and_match_their_buttons() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&crate::mode::INTERACTION_STATS_MODE, &[], &[]);
+        for (command, name, key) in [
+            (
+                Command::StartMemorySampling,
+                super::super::interaction_statistics::START_MEMORY_SAMPLING,
+                'm',
+            ),
+            (
+                Command::StopMemorySampling,
+                super::super::interaction_statistics::STOP_MEMORY_SAMPLING,
+                'M',
+            ),
+        ] {
+            assert_eq!(command.identity().render(NameDisplay::Qualified), name);
+            assert!(Command::named().any(|named| named == command));
+            assert!(command.available(&CommandContext::for_mode(
+                &crate::mode::INTERACTION_STATS_MODE
+            )));
+            assert!(!command.doc().is_empty());
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE)),
+                Resolution::Command(command)
+            );
         }
     }
 

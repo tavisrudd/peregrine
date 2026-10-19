@@ -120,7 +120,13 @@ retaining its selectable point and startup-specific distributions. Raw samples
 and lifetime outcome counts continue to include startup.
 
 The named statistics command opens an ordinary generated Org buffer from a
-background-prepared frozen projection. Its =d= dump binding belongs to =core/interaction-stats-mode=. The global
+background-prepared frozen projection. Its =d= dump binding and the =m= and =M= idle memory sampling
+bindings belong to =core/interaction-stats-mode=. Generated buffers can carry
+buttons: an action whose provider answers =ActionProvider::button= with a
+qualified command name. Activating it (a click, which the keymap resolves to
+=core/inspect-action=, or =RET=) resolves that name among the =M-x= commands and
+runs the command as a key bound to it would; buttons open no inspection
+preview. The global
 =g i= command opens or refreshes it. =C-l= inherits the global recenter binding
 and leaves the frozen snapshot unchanged. The explicit named refresh/recenter
 command remains available through =M-x=; its first invocation captures a snapshot

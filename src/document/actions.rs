@@ -25,7 +25,17 @@ pub(crate) enum SelectionAppearance {
 
 /// Prepared content only. Activation always executes the registered generic
 /// inspection command; a producer cannot name an arbitrary callback to dispatch.
+/// A button action names a registered interactive command as data instead;
+/// activation resolves that name and runs the command as a key bound to it
+/// would, so it stays a named command with its own availability.
 pub(crate) trait ActionProvider: Send + Sync {
+    /// The fully qualified name of the command a button action runs, such as
+    /// `core/interaction-stats-memory-sampling-start`; `None` for actions
+    /// that open an inspection.
+    fn button(&self, _action: ActionId) -> Option<&str> {
+        None
+    }
+
     /// Small immutable selection policy; content preparation stays worker-only.
     /// The shared preview owner applies frame policy and exact point proof.
     fn preview_on_point(&self, _action: ActionId) -> bool {

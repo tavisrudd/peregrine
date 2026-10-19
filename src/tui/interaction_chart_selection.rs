@@ -17,6 +17,8 @@ pub(super) struct FrozenDetails {
 }
 struct Group {
     label: String,
+    /// A button's qualified command name; buttons have no members.
+    button: Option<&'static str>,
     members: Range<usize>,
     selection_appearance: crate::document::actions::SelectionAppearance,
 }
@@ -78,10 +80,25 @@ impl Builder {
             ActionId(u32::try_from(self.data.groups.len()).expect("bounded chart action count"));
         self.data.groups.push(Group {
             label,
+            button: None,
             selection_appearance,
             members: start..self.data.members.len(),
         });
         Some(id)
+    }
+    /// A button that runs the named command when activated. It opens no
+    /// inspection and selects no chart members.
+    pub(super) fn button(&mut self, label: String, command: &'static str) -> ActionId {
+        let id =
+            ActionId(u32::try_from(self.data.groups.len()).expect("bounded chart action count"));
+        let members = self.data.members.len()..self.data.members.len();
+        self.data.groups.push(Group {
+            label,
+            button: Some(command),
+            selection_appearance: crate::document::actions::SelectionAppearance::Background,
+            members,
+        });
+        id
     }
     pub(super) fn sample_us(&self, index: usize) -> Option<u64> {
         self.data
@@ -119,8 +136,16 @@ fn action_line(text: String, id: ActionId) -> StyledLine {
 }
 impl ActionProvider for Provider {
     fn preview_on_point(&self, action: ActionId) -> bool {
-        // Chart cells opt in; contributor links in the detail document do not.
-        (action.0 as usize) < self.data.groups.len()
+        // Chart cells opt in; buttons and contributor links in the detail
+        // document do not.
+        self.data
+            .groups
+            .get(action.0 as usize)
+            .is_some_and(|group| group.button.is_none())
+    }
+
+    fn button(&self, action: ActionId) -> Option<&str> {
+        self.data.groups.get(action.0 as usize)?.button
     }
 
     fn selection_appearance(
@@ -171,6 +196,9 @@ impl ActionProvider for Provider {
         let data = &*self.data;
         let index = action.0 as usize;
         if let Some(group) = data.groups.get(index) {
+            if group.button.is_some() {
+                return Err("A button runs its command rather than opening details".into());
+            }
             if group.members.len() == 1
                 && data.frozen.samples[data.members[group.members.start]]
                     .event_id

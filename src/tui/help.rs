@@ -180,6 +180,8 @@ const AREAS: &[Area] = &[
             Command::InteractionStats,
             Command::RefreshInteractionStats,
             Command::DumpInteractionStats,
+            Command::StartMemorySampling,
+            Command::StopMemorySampling,
             Command::Help,
         ],
         mode: None,

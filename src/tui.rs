@@ -7271,6 +7271,13 @@ fn run_core_loop(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::InspectAction) => {
+                        if let Some(command) = runtime.navigation.app.prepared_button_at_point() {
+                            runtime.frame.input.deferred_command = Some(command);
+                            runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
+                                Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+                            ));
+                            continue;
+                        }
                         runtime.frame.display.redraw |=
                             runtime.navigation.app.inspect_action_at_point();
                         continue;
@@ -7612,6 +7619,42 @@ fn run_core_loop(
                                 .settle(visit, Return::Reload, &mut pending_visit);
                         } else {
                             runtime.navigation.recenter_current();
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(
+                        command @ (ViewCommand::StartMemorySampling
+                        | ViewCommand::StopMemorySampling),
+                    ) => {
+                        let on = command == ViewCommand::StartMemorySampling;
+                        let message = match runtime
+                            .frame
+                            .input
+                            .interaction_timing
+                            .collector
+                            .set_memory_sampling(on)
+                        {
+                            None => "Interaction statistics are not collected",
+                            Some(true) if on => "Memory sampling is already on",
+                            Some(false) if !on => "Memory sampling is already off",
+                            Some(_) if on => {
+                                "Memory sampling started: about every 500 ms while idle"
+                            }
+                            Some(_) => "Memory sampling stopped",
+                        };
+                        runtime.navigation.echo(message.to_owned());
+                        // Refresh a selected statistics window so its button follows.
+                        if runtime.navigation.window_showing_resource(
+                            Path::new(crate::mode::INTERACTION_STATS_PATH),
+                            None,
+                        ) == Some(runtime.navigation.selected_window_ref())
+                        {
+                            runtime.frame.input.deferred_command =
+                                Some(ViewCommand::InteractionStats);
+                            runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
+                                Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+                            ));
                         }
                         runtime.frame.display.redraw = true;
                         continue;
@@ -8404,6 +8447,15 @@ fn run_core_loop(
                             .keymap
                             .mouse_command(keymap::PointerArea::PreparedAction, mouse)
                         {
+                            // A button runs its named command as a key bound
+                            // to that command would.
+                            if let Some(command) = runtime.navigation.app.prepared_button(byte) {
+                                runtime.frame.input.deferred_command = Some(command);
+                                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
+                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+                                ));
+                                continue;
+                            }
                             pointer_context::capture(
                                 runtime.frame.display.presented,
                                 runtime.frame.display.presenter.presented_serial(),

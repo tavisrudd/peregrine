@@ -108,3 +108,23 @@ at 100 and 54 columns.
 Add the start and stop commands with doc strings and buttons in
 =*interaction-stats*=, the idle ring and its time-axis strip; off by default
 (user decision 2026-10-19).
+
+Delivered. =core/interaction-stats-memory-sampling-start= and =-stop= are named
+global commands (so their =core/interaction-stats-*= names keep them out of the
+statistics), bound to =m= and =M= in the statistics mode and listed by =M-x= and
+=*help*=. The buttons use a new generic capability: =ActionProvider::button=
+returns a qualified command name as data, and activation (the existing
+=inspect-action= click and =RET= path) resolves it among the =M-x= commands and
+defers it as a key bound to it would run. The command flips an atomic flag
+shared with the collector and refreshes a selected statistics window, so the
+other button appears. The collector samples in its existing parked branch
+(100 ms park timeout), so sampling adds no wakeup; idle samples go to their own
+ring of up to 3600 pairs and an **Idle resident memory** strip on a wall-time
+axis. A regression checks that the same records with and without idle samples
+give identical ordinals, statistics, timeline and dump records. Checked in
+tmux at 100 and 54 columns: start and stop by click, =RET=, =m= and =M=; strip
+after a wait; timeline cells and histogram bars still inspect their events.
+
+The button activation shares the =inspect-action= command rather than a
+separate =push-button= command with its own pointer area; a dedicated command
+would need a new pointer area in the keymap.

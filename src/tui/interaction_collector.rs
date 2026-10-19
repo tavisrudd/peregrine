@@ -5,13 +5,18 @@ use crate::event_trace::{self, Context, Origin, Reader, Record};
 use crate::worker::{WorkerJob, WorkerPermit};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
 const TRACE_CAPACITY: usize = super::config::Telemetry::DEFAULT.span_capacity;
 const MATCH_CAPACITY: usize = 512;
 const CANCEL_POLL: Duration = Duration::from_millis(100);
+/// Idle resident-memory sampling interval. The collector already wakes every
+/// [`CANCEL_POLL`] while parked, so sampling adds no wakeup of its own.
+const IDLE_MEMORY_INTERVAL: Duration = Duration::from_millis(500);
 
 pub(super) enum Reply {
     Snapshot(Snapshot),
@@ -33,6 +38,9 @@ struct Service {
     request: SyncSender<Request>,
     reply: Receiver<Reply>,
     job: WorkerJob<()>,
+    /// Idle resident-memory sampling, switched by the UI's named commands
+    /// and read by the collector only while it is parked.
+    memory_sampling: Arc<AtomicBool>,
 }
 
 /// Disabled fixtures own no worker. Production installs exactly one trace reader.
@@ -49,15 +57,25 @@ impl Collector {
         // The collector must neither create its own worker event nor trace its
         // aggregation, which would recursively generate more collector work.
         let _suppressed = event_trace::suppress();
+        let memory_sampling = Arc::new(AtomicBool::new(false));
+        let sampling = Arc::clone(&memory_sampling);
         let job = WorkerJob::spawn_service("Interaction trace collector", move |permit| {
             let _suppressed = event_trace::suppress();
-            collect(reader, receive_request, send_reply, settings, permit)
+            collect(
+                reader,
+                receive_request,
+                send_reply,
+                settings,
+                &sampling,
+                permit,
+            )
         });
         Self {
             service: Some(Service {
                 request,
                 reply,
                 job,
+                memory_sampling,
             }),
             pending: false,
         }
@@ -87,6 +105,13 @@ impl Collector {
             event_trace::notify_collector();
         }
         self.pending
+    }
+
+    /// Switch idle resident-memory sampling. Returns the previous state, or
+    /// `None` when no collector runs.
+    pub(super) fn set_memory_sampling(&self, on: bool) -> Option<bool> {
+        let service = self.service.as_ref()?;
+        Some(service.memory_sampling.swap(on, Ordering::Relaxed))
     }
 
     pub(super) fn waiting(&self) -> bool {
@@ -305,6 +330,15 @@ impl Aggregate {
             }
         }
         self.push_trace(record);
+    }
+
+    /// An idle sample goes to its own ring on a wall-time axis. It is never an
+    /// interaction record: no ordinal, no trace record, no latency statistics.
+    fn idle_memory_sample(&mut self, since_epoch: Duration) {
+        if let Some(kib) = self.memory.as_ref().and_then(ResidentMemory::sample_kib) {
+            let at_ms = u32::try_from(since_epoch.as_millis()).unwrap_or(u32::MAX);
+            self.statistics.record_idle_memory(at_ms, kib);
+        }
     }
 
     fn push_trace(&mut self, record: Record) {
@@ -590,10 +624,12 @@ fn collect(
     requests: Receiver<Request>,
     replies: SyncSender<Reply>,
     settings: super::config::Telemetry,
+    memory_sampling: &AtomicBool,
     permit: &WorkerPermit,
 ) -> Result<(), String> {
     let mut aggregate = Aggregate::with_settings(settings);
     aggregate.memory = ResidentMemory::open();
+    let mut last_idle_sample: Option<Instant> = None;
     reader.set_current_thread_waker();
     let epoch = reader.epoch();
     let unix_epoch = reader.unix_epoch();
@@ -645,6 +681,7 @@ fn collect(
                             .into()]));
                         let mut snapshot = aggregate.statistics.snapshot_details(
                             width,
+                            memory_sampling.load(Ordering::Relaxed),
                             vec![transport, details],
                             &super::interaction_details::command_names(&report_trace, permit)?,
                             Some(std::sync::Arc::new(
@@ -677,7 +714,21 @@ fn collect(
                         aggregate.record(*record);
                     }
                 }
-                Err(TryRecvError::Empty) => std::thread::park_timeout(CANCEL_POLL),
+                Err(TryRecvError::Empty) => {
+                    // Off, this is one relaxed load per existing wakeup.
+                    if memory_sampling.load(Ordering::Relaxed) {
+                        let now = Instant::now();
+                        if last_idle_sample
+                            .is_none_or(|last| now.duration_since(last) >= IDLE_MEMORY_INTERVAL)
+                        {
+                            aggregate.idle_memory_sample(now.saturating_duration_since(epoch));
+                            last_idle_sample = Some(now);
+                        }
+                    } else {
+                        last_idle_sample = None;
+                    }
+                    std::thread::park_timeout(CANCEL_POLL)
+                }
                 Err(TryRecvError::Disconnected) => return Ok(()),
             },
         }
@@ -1643,6 +1694,7 @@ mod tests {
                 assert!(!collector.dump());
                 assert!(!collector.waiting());
                 assert!(collector.poll().is_none());
+                assert!(collector.set_memory_sampling(true).is_none());
             }
         });
         assert_eq!(allocations, 0);
@@ -1871,5 +1923,43 @@ mod tests {
         let snapshot = aggregate.statistics.snapshot(100).projection;
         assert!(snapshot.contains("Resident memory · current"));
         assert!(snapshot.contains("● Resident memory"));
+    }
+
+    #[test]
+    fn idle_memory_samples_take_no_record_or_trace_position() {
+        let mut aggregate = Aggregate {
+            memory: ResidentMemory::open(),
+            ..Aggregate::default()
+        };
+        retained_right(&mut aggregate, 1, Instant::now());
+        let (records, trace, version) = (
+            aggregate.records,
+            aggregate.trace.len(),
+            aggregate.statistics.recent_events().len(),
+        );
+        for tick in 0..10 {
+            aggregate.idle_memory_sample(Duration::from_millis(500 * tick));
+        }
+        assert_eq!(aggregate.records, records);
+        assert_eq!(aggregate.trace.len(), trace);
+        assert_eq!(aggregate.statistics.recent_events().len(), version);
+        let output: Value = serde_json::from_str(
+            &aggregate
+                .dump(
+                    Instant::now(),
+                    SystemTime::now(),
+                    0,
+                    &WorkerPermit::for_test(),
+                )
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            output["resident_memory"]["idle_samples"]
+                .as_array()
+                .unwrap()
+                .len(),
+            10
+        );
     }
 }

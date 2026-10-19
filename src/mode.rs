@@ -1735,6 +1735,8 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
     parent: Some(&ORG_MODE),
     keys: &[
         ("d", Command::DumpInteractionStats),
+        ("m", Command::StartMemorySampling),
+        ("M", Command::StopMemorySampling),
         ("RET", Command::InspectAction),
         ("ESC", Command::KillBuffer),
         ("C-g", Command::KillBuffer),

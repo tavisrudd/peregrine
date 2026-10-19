@@ -130,6 +130,23 @@ impl TargetPreparation for Preparation {
     }
 }
 impl App {
+    /// The named command a button action at `byte` runs, resolved from its
+    /// qualified name among the commands `M-x` can run.
+    pub(super) fn prepared_button(&self, byte: usize) -> Option<super::keymap::Command> {
+        let action = self.prepared_action(byte)?;
+        let name = action.provider.button(action.id)?;
+        super::keymap::Command::named().find(|command| {
+            command
+                .identity()
+                .render(crate::command_name::NameDisplay::Qualified)
+                == name
+        })
+    }
+
+    pub(super) fn prepared_button_at_point(&self) -> Option<super::keymap::Command> {
+        self.prepared_button(self.exact_point()?.byte())
+    }
+
     pub(super) fn prepared_action(&self, byte: usize) -> Option<Action> {
         let document = self.buffer.prepared_document();
         let id = document.mode().actions()?.action(document, byte)?;

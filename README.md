@@ -1870,6 +1870,22 @@ processes each record, which can trail the frame by a few milliseconds, so the
 line shows a trend rather than one event's cost. Resident memory also counts
 freed heap the allocator keeps, so it is not live allocation.
 
+Idle memory sampling catches growth between interactions, such as background
+parsing. It is off by default. The **[Start memory sampling]** button under
+Recent events, `m` in the statistics buffer or
+`M-x interaction-stats-memory-sampling-start` turns it on; the
+**[Stop memory sampling]** button, `M` or
+`M-x interaction-stats-memory-sampling-stop` turns it off. Only the button that
+applies is shown, and clicking it or pressing `RET` on it refreshes the
+statistics. While it is on, the collector samples about every 500 ms when it
+has no records to process; it already wakes at that rate to check for
+cancellation, so sampling adds no wakeups, and with it off nothing changes.
+Idle samples are never interaction records: they take no record number and do
+not change latency statistics, percentiles or timeline columns. The last 30
+minutes of them appear in an **Idle resident memory** strip below the timeline,
+on a wall-time axis with its own scale, and in the dump under
+`resident_memory.idle_samples`.
+
 Command aggregates identify the command actually executed after menu acceptance.
 Details retain the triggering menu command separately. Shared menu handlers that
 execute directly are distinguished by their implementation mode.

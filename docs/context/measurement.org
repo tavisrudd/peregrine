@@ -106,6 +106,15 @@ the frame by milliseconds, so it shows a trend rather than one event's exact
 cost; and resident memory includes freed heap that glibc keeps, so it is not
 live allocation (see [[file:../../notes/C111/index.org][C111]]).
 
+Idle sampling is switched by an atomic flag that the UI's named commands set
+and the collector reads only in its parked branch. The collector already parks
+with a 100 ms timeout, so idle sampling at about 500 ms adds no wakeups; with it
+off, the parked branch costs one relaxed load. Idle samples go to a separate
+bounded ring of =(milliseconds since main entry, KiB)= pairs, allocated on the
+first sample; they take no record ordinal or trace record. A regression feeds
+the same records with and without interleaved idle samples and checks
+identical ordinals, counts, histograms, timeline lines and dump records.
+
 The =src/event_trace.rs= and =src/tui/interaction_*= regressions cover capture,
 replay provenance, lifetime outcomes, bounded retention and warm allocations.
 Export checks correlate trace/span IDs, parent spans, timestamped events, typed
