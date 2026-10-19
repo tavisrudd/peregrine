@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C675
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-10-19 ~14:55, live in tmux window 4 (pid 2603523, deployed main): two side-by-side windows, Org file in the right one, t showed a tree in the left window and the right window became a zombie: blank, unreachable, still resizable; seen before
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a1562b-d140-706d-b6ff-b61a70b10f8e
+:ADDED: [2026-10-19 Mon 14:57]
+:END:
+#+title: C675 — Split window stops drawing after toggling the tree
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1562b-d140-706d-b6ff-b619aaee7206
+:ADDED: [2026-10-19 Mon 14:57]
+:END:
+
+The user hit this live with the deployed main (process 2603523, tmux pane at
+172x52; the user has seen it before). Two side-by-side windows; the right
+one showed an Org file; =t= there showed an outline tree in the LEFT window,
+and the right window became a zombie: never drawn, not reachable by keys,
+while dragging its divider still resizes the split.
+
+What the live screen shows (captured read-only, no keys sent):
+- Every row ends at column 101. Columns 102–172 hold no characters at all,
+  not even the right window's mode line or divider.
+- Columns 0–100 show one window: an =Outline= tree of =*interaction-stats*=
+  (its own headings) beside the =*interaction-stats*= body, with its mode
+  line. So the tree belongs to the left window's buffer, not to the Org file
+  the user pressed =t= in.
+- The retained interaction records end with =x f= pressed in
+  =*interaction-stats*= (core/directory-mode), a search and =RET= in
+  directory mode: the Org file was opened from directory mode just before.
+
+Not reproduced on a private server at 172x52 with: a split with the same Org
+file in both windows; =*interaction-stats*= on the right then =t=; Org file
+on the left, =*interaction-stats*= on the right, =x f= in the right window,
+open a file, then =t=; and the same with the divider moved to column 101.
+Each time the tree appeared in the window where =t= was pressed and both
+windows kept drawing.
+
+A likely class: a window left "parked" (the frame layout keeps a parked
+window's rows but does not present it) or keyboard selection and drawn
+selection disagreeing after the directory-mode open, since =t= acted on the
+other window's buffer.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1562b-d140-706d-b6ff-b618db179fd6
+:ADDED: [2026-10-19 Mon 14:57]
+:END:
+
+Allowed paths: frame/window selection and layout (=src/tui/window*=,
+=src/tui/frame_state.rs=, the directory-mode open path in
+=src/tui/entry_view*= and navigation), their tests, and
+=docs/context/drawing-and-input.org=. Gate: a reproduction recipe and a
+regression test that fails on today's code; after the fix both windows draw
+and accept focus through the same sequence, checked at 172 and 54 columns.
+
+* TODO Reproduce and fix the undrawn split window
+:PROPERTIES:
+:ID: org:01a1562b-d140-706d-b6ff-b617786522a9
+:ADDED: [2026-10-19 Mon 14:57]
+:END:
+
+Get the exact key sequence (the user can dump interaction statistics from the
+live process), reproduce it on a private server, then find why the selected
+window and the drawn window diverge.
