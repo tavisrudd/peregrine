@@ -42,6 +42,7 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 4. [[file:../C650/index.org][C650]] — Malformed gitignore glob marks directories below it unreadable.
 5. [[file:../C653/index.org][C653]] — Queued edge arrows test flakes under full-suite load.
 6. [[file:../C657/index.org][C657]] — Accepted source preview gains its header a frame late.
+7. [[file:../C658/index.org][C658]] — Core event check fails on Rust split markers and tree Ctrl-click.
 
 ** 2. Small fixes
 :PROPERTIES:

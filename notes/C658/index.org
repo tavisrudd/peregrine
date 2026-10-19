@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C658
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C616: scripts/core_event_check.py fails buffer_style_checks (Rust right-window marker after C-x 3, C-x o, Down) and tree_ctrl_click at 100 columns, on the build before C616 as well
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:ID: org:01a15512-60f4-700c-a18b-b02921d6dee8
+:ADDED: [2026-10-19 Mon 09:50]
+:END:
+#+title: C658 — Core event check fails on Rust split markers and tree Ctrl-click
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15512-60f4-700c-a18b-b028f097b1f1
+:ADDED: [2026-10-19 Mon 09:50]
+:END:
+
+=scripts/core_event_check.py= stops on two cases that fail on =f8f0430a=,
+before the C616 change, as well as after it:
+- =buffer_style_checks=, Rust file at 100 columns: after =C-x 3=, =C-x o= and
+  Down, the right window never shows its cursor-line marker. Both windows show
+  =fn marker_00= on the top row, so the three Page Down presses sent at
+  startup also seem not to have scrolled the left window. Fails in most runs.
+- =tree_ctrl_click= at 100 columns: times out waiting for "Ctrl-click landing
+  and hidden tree" after four frames. Passes at 54 columns.
+With both stubbed out, every other route in the checker passes at 100 and 54
+columns. Found while working [[file:../C616/index.org][C616]]. The Rust case may
+share a cause with [[file:../C657/index.org][C657]] (a header row added a frame
+late).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15512-60f4-700c-a18b-b027c3426550
+:ADDED: [2026-10-19 Mon 09:50]
+:END:
+
+Gate: decide for each case whether the viewer or the checker is wrong, fix
+it, and the whole core event check passes at 100 and 54 columns.
+
+* TODO Rust split markers and tree Ctrl-click
+:PROPERTIES:
+:ID: org:01a15512-60f4-700c-a18b-b02610251724
+:ADDED: [2026-10-19 Mon 09:50]
+:END:
+
+Reproduce each case, then fix the viewer or the checker.
