@@ -584,20 +584,7 @@ impl Statistics {
             self.plot_overflow()
         )
         .into()]));
-        let memory_scale = if self
-            .recent
-            .iter()
-            .any(|sample| sample.outcome == Outcome::Presented && sample.rss_kib != 0)
-        {
-            MEMORY_SCALE_WIDTH
-        } else {
-            0
-        };
-        let plot = TimelinePlot::new(
-            &self.recent,
-            self.version,
-            width.saturating_sub(16 + memory_scale).max(1),
-        );
+        let plot = TimelinePlot::new(&self.recent, self.version, width.saturating_sub(16).max(1));
         recent
             .body
             .push(OrgBlock::Paragraph(vec![if memory_sampling {
@@ -629,7 +616,7 @@ impl Statistics {
         if !self.idle_memory.is_empty() {
             recent.body.push(OrgBlock::StyledLiteral(idle_memory_strip(
                 &self.idle_memory,
-                width.saturating_sub(16 + MEMORY_SCALE_WIDTH).max(1),
+                width.saturating_sub(16 + IDLE_SCALE_WIDTH).max(1),
             )));
         }
         let mut caveats = OrgNode::new(None, "Details");
@@ -675,7 +662,7 @@ pub(super) fn format_kib(kib: u32) -> String {
     format!("{:.1} MiB", f64::from(kib) / 1024.0)
 }
 
-/// Resident memory for the timeline's right-hand scale, at most five columns.
+/// Resident memory for plot scale labels, at most five columns.
 fn compact_kib(kib: u32) -> String {
     let mib = f64::from(kib) / 1024.0;
     if mib < 99.95 {
@@ -1401,11 +1388,15 @@ const TIMELINE_ROWS: usize = 16;
 const TIMELINE_FLOOR_US: u64 = 45;
 const TIMELINE_CEILING_US: u64 = 50_000;
 const TIMELINE_FRAME_US: u64 = 16_667;
-/// Columns right of the latency plot for the resident-memory scale labels.
-const MEMORY_SCALE_WIDTH: usize = 6;
+/// Columns right of the idle memory strip for its scale labels.
+const IDLE_SCALE_WIDTH: usize = 6;
 /// Scan-line glyphs from the bottom to the top quarter of a cell, so the
-/// resident-memory line has four levels per row.
+/// idle memory strip has four levels per row.
 const MEMORY_GLYPHS: [char; 4] = ['⎽', '⎼', '⎻', '⎺'];
+/// Rows of the resident-memory plot under the latency timeline.
+const MEMORY_ROWS: usize = 4;
+/// Braille dot bits by dot column within a cell and dot row within it.
+const BRAILLE_BITS: [[u8; 4]; 2] = [[1, 2, 4, 64], [8, 16, 32, 128]];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TimelineBand {
@@ -1429,17 +1420,23 @@ pub(super) struct TimelineCell {
 pub(super) struct TimelinePlot {
     pub(super) columns: usize,
     pub(super) cells: Vec<TimelineCell>,
-    /// Presented events drawn on the axis, and the record ordinals of the
-    /// first and last of them.
-    drawn: usize,
+    /// Retained indices of the presented events drawn on the axis, in
+    /// record order, and the record ordinals of the first and last of them.
+    drawn: Vec<usize>,
     first: u64,
     last: u64,
     members: Vec<usize>,
     member_ranges: Vec<std::ops::Range<usize>>,
-    /// Resident memory per column in KiB: the latest drawn record's sample
-    /// in that column, zero when none was taken.
-    memory: Vec<u32>,
-    /// Lowest and highest plotted resident memory: the right-hand scale.
+    /// Where each column's drawn events start in `drawn`; one more entry
+    /// than columns. Ranks map to columns monotonically, so column `c`
+    /// holds `drawn[column_starts[c]..column_starts[c + 1]]`: the members
+    /// of every timeline cell in that column, and of the memory plot below.
+    column_starts: Vec<usize>,
+    /// Braille dots of the resident-memory plot, `MEMORY_ROWS` rows of
+    /// `columns` cells. Each drawn event with a sample has one dot at its
+    /// timeline dot column, so both plots share one x mapping.
+    memory_dots: Vec<u8>,
+    /// Lowest and highest plotted resident memory: the memory plot's scale.
     memory_range: Option<(u32, u32)>,
 }
 
@@ -1490,29 +1487,56 @@ impl TimelinePlot {
             cell.reference = true;
         }
         let mut column_samples = vec![Vec::new(); columns];
-        let mut memory = vec![0u32; columns];
-        const BITS: [[u8; 4]; 2] = [[1, 2, 4, 64], [8, 16, 32, 128]];
+        let mut column_starts = vec![0; columns + 1];
         for (rank, sample) in drawn.iter().map(|index| &samples[*index]).enumerate() {
             let x = dot_x(rank);
+            column_starts[x / 2 + 1] = rank + 1;
             let y = timeline_row(sample.elapsed_us);
             let cell = &mut cells[(y / 4) * columns + x / 2];
-            cell.dots |= BITS[x % 2][y % 4];
+            cell.dots |= BRAILLE_BITS[x % 2][y % 4];
             cell.count = cell.count.saturating_add(1);
             let origin = &mut cell.origins[sample.kind as usize];
             *origin = origin.saturating_add(1);
             if sample.kind != Kind::Startup {
                 column_samples[x / 2].push(sample.elapsed_us);
             }
-            if sample.rss_kib != 0 {
-                memory[x / 2] = sample.rss_kib;
+        }
+        // Every column holds a drawn event, so each start follows the last.
+        for column in 1..=columns {
+            column_starts[column] = column_starts[column].max(column_starts[column - 1]);
+        }
+        let memory_range = drawn
+            .iter()
+            .map(|index| samples[*index].rss_kib)
+            .filter(|kib| *kib != 0)
+            .fold(None, |range: Option<(u32, u32)>, kib| {
+                Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))))
+            });
+        let mut memory_dots = vec![
+            0u8;
+            if memory_range.is_some() {
+                MEMORY_ROWS * columns
+            } else {
+                0
+            }
+        ];
+        if let Some((low, high)) = memory_range {
+            let levels = MEMORY_ROWS * 4 - 1;
+            for (rank, sample) in drawn.iter().map(|index| &samples[*index]).enumerate() {
+                if sample.rss_kib == 0 {
+                    continue;
+                }
+                let level = if high == low {
+                    MEMORY_ROWS * 2
+                } else {
+                    (u64::from(sample.rss_kib - low) * levels as u64 / u64::from(high - low))
+                        as usize
+                };
+                let x = dot_x(rank);
+                let y = levels - level;
+                memory_dots[(y / 4) * columns + x / 2] |= BRAILLE_BITS[x % 2][y % 4];
             }
         }
-        let memory_range = memory.iter().copied().filter(|kib| *kib != 0).fold(
-            None,
-            |range: Option<(u32, u32)>, kib| {
-                Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))))
-            },
-        );
         let mut member_ranges = Vec::with_capacity(cells.len());
         let mut offset = 0;
         for cell in &cells {
@@ -1561,40 +1585,19 @@ impl TimelinePlot {
             cells,
             members,
             member_ranges,
-            memory,
+            column_starts,
+            memory_dots,
             memory_range,
-            drawn: drawn.len(),
             first: drawn.first().map_or(0, |index| ordinal(*index)),
             last: drawn.last().map_or(0, |index| ordinal(*index)),
+            drawn,
         }
     }
 
-    /// The resident-memory glyph for an empty cell. Cells with latency
-    /// points keep them; the line only fills cells nothing else draws in.
-    fn memory_glyph(&self, row: usize, column: usize) -> Option<char> {
-        let (low, high) = self.memory_range?;
-        let kib = self.memory[column];
-        if kib == 0 || self.cells[row * self.columns + column].count != 0 {
-            return None;
-        }
-        let levels = TIMELINE_ROWS * 4 - 1;
-        let level = if high == low {
-            TIMELINE_ROWS * 2
-        } else {
-            (u64::from(kib - low) * levels as u64 / u64::from(high - low)) as usize
-        };
-        (TIMELINE_ROWS - 1 - level / 4 == row).then_some(MEMORY_GLYPHS[level % 4])
-    }
-
-    fn memory_label(&self, row: usize) -> Option<String> {
-        let (low, high) = self.memory_range?;
-        if row == 0 {
-            Some(format!(" {}", compact_kib(high)))
-        } else if row == TIMELINE_ROWS - 1 {
-            Some(format!(" {}", compact_kib(low)))
-        } else {
-            None
-        }
+    /// Retained indices of the drawn events in one column: the members of
+    /// every timeline cell in it and of the memory plot cells below it.
+    fn column_members(&self, column: usize) -> &[usize] {
+        &self.drawn[self.column_starts[column]..self.column_starts[column + 1]]
     }
 
     pub(super) fn lines(&self) -> Vec<String> {
@@ -1610,16 +1613,13 @@ impl TimelinePlot {
         }
 
         labels[timeline_row(TIMELINE_FRAME_US) / 4] = "60fps".into();
-        let mut lines = Vec::with_capacity(TIMELINE_ROWS + 2);
+        let mut lines = Vec::with_capacity(TIMELINE_ROWS + MEMORY_ROWS + 3);
         for (row, cells) in self.cells.chunks(self.columns).enumerate() {
-            let mut glyphs: String = cells
+            let glyphs: String = cells
                 .iter()
-                .enumerate()
-                .map(|(column, cell)| {
+                .map(|cell| {
                     if cell.count != 0 {
                         char::from_u32(0x2800 + u32::from(cell.dots)).unwrap()
-                    } else if let Some(glyph) = self.memory_glyph(row, column) {
-                        glyph
                     } else if cell.reference {
                         '┄'
                     } else {
@@ -1627,15 +1627,34 @@ impl TimelinePlot {
                     }
                 })
                 .collect();
-            if let Some(label) = self.memory_label(row) {
-                glyphs.push_str(&label);
-            }
             lines.push(format!("{:>6} │{glyphs}", labels[row]));
+        }
+        // The memory plot shares the timeline's gutter and columns, so its
+        // scale labels sit left of the axis and never shift the x origin.
+        if let Some((low, high)) = self.memory_range {
+            lines.push(format!("       ├{}", "─".repeat(self.columns)));
+            for (row, dots) in self.memory_dots.chunks(self.columns).enumerate() {
+                let label = if row == 0 {
+                    compact_kib(high)
+                } else if row == MEMORY_ROWS - 1 {
+                    compact_kib(low)
+                } else {
+                    String::new()
+                };
+                let glyphs: String = dots
+                    .iter()
+                    .map(|dots| char::from_u32(0x2800 + u32::from(*dots)).unwrap())
+                    .map(|glyph| if glyph == '⠀' { ' ' } else { glyph })
+                    .collect();
+                lines.push(format!("{label:>6} │{glyphs}"));
+            }
         }
         lines.push(format!("       └{}", "─".repeat(self.columns)));
         lines.push(format!(
             "{} presented · #{} → #{}",
-            self.drawn, self.first, self.last
+            self.drawn.len(),
+            self.first,
+            self.last
         ));
         lines
     }
@@ -1669,14 +1688,50 @@ impl TimelinePlot {
             .map(|(row, text)| {
                 let mut spans = Vec::new();
                 let mut actions = Vec::new();
+                let memory_row = row
+                    .checked_sub(TIMELINE_ROWS + 1)
+                    .filter(|row| self.memory_range.is_some() && *row < MEMORY_ROWS);
+                if let Some(memory_row) = memory_row {
+                    let prefix = text.find('│').unwrap();
+                    if prefix > 0 {
+                        spans.push(SourceFace {
+                            start: 0,
+                            end: prefix,
+                            face: faces::STATS_MEMORY,
+                            background: None,
+                        });
+                    }
+                    let prefix = prefix + '│'.len_utf8();
+                    for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
+                        if self.memory_dots[memory_row * self.columns + column] == 0 {
+                            continue;
+                        }
+                        let (start, end) =
+                            (prefix + offset, prefix + offset + character.len_utf8());
+                        spans.push(SourceFace {
+                            start,
+                            end,
+                            face: faces::STATS_MEMORY,
+                            background: None,
+                        });
+                        if let Some(builder) = builder.as_mut() {
+                            if let Some(id) = builder.group(
+                                "Timeline column contributors".into(),
+                                self.column_members(column).iter().copied(),
+                            ) {
+                                actions.push(crate::document::actions::SourceAction {
+                                    hover: false,
+                                    start,
+                                    end,
+                                    id,
+                                });
+                            }
+                        }
+                    }
+                }
                 if row < TIMELINE_ROWS {
                     let prefix = text.find('│').unwrap() + '│'.len_utf8();
-                    let mut plot_end = text.len();
                     for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
-                        if column == self.columns {
-                            plot_end = prefix + offset;
-                            break;
-                        }
                         let cell_index = row * self.columns + column;
                         let cell = &self.cells[cell_index];
                         if cell.count != 0 {
@@ -1698,8 +1753,6 @@ impl TimelinePlot {
                         }
                         let face = if cell.count != 0 {
                             Some(cell.face())
-                        } else if MEMORY_GLYPHS.contains(&character) {
-                            Some(faces::STATS_MEMORY)
                         } else if character == '┄' || cell.band != TimelineBand::None {
                             Some(faces::STATS_GUIDE)
                         } else {
@@ -1713,14 +1766,6 @@ impl TimelinePlot {
                                 background: band_face(cell.band),
                             });
                         }
-                    }
-                    if plot_end < text.len() {
-                        spans.push(SourceFace {
-                            start: plot_end,
-                            end: text.len(),
-                            face: faces::STATS_MEMORY,
-                            background: None,
-                        });
                     }
                 }
                 StyledLine {
@@ -2908,10 +2953,9 @@ mod tests {
         }
     }
 
-    /// The memory line has its own right-hand scale, fills only cells with no
-    /// latency point, keeps band backgrounds and fits phone and desktop rows.
-    #[test]
-    fn resident_memory_line_never_covers_latency_points_or_bands() {
+    /// Resident memory from a mix of drawn and undrawn records, with some
+    /// drawn records unsampled.
+    fn memory_mix() -> Statistics {
         let mut stats = Statistics::default();
         for index in 0..400u32 {
             let us = [80, 400, 2_000, 9_000][index as usize % 4];
@@ -2919,49 +2963,95 @@ mod tests {
             stats.record_resident_memory(40_000 + index * 50);
             stats.record(Kind::Wheel, Outcome::Coalesced, Duration::from_micros(us));
             stats.record_resident_memory(30_000);
+            if index % 7 == 0 {
+                stats.record(Kind::Timer, Outcome::Presented, Duration::from_micros(700));
+            }
         }
+        stats
+    }
+
+    /// The column of a styled plot row's character at a byte offset.
+    fn plot_column(text: &str, start: usize) -> usize {
+        let prefix = text.find('│').unwrap() + '│'.len_utf8();
+        text[prefix..start].chars().count()
+    }
+
+    /// The timeline draws no memory marks and keeps its full width; the
+    /// memory plot below uses the same gutter and the same events per
+    /// column, with its own scale over drawn records only.
+    #[test]
+    fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
+        let stats = memory_mix();
         for width in [54usize, 100] {
-            let plot = TimelinePlot::new(
-                &stats.recent,
-                stats.version,
-                width - 16 - MEMORY_SCALE_WIDTH,
+            let plot = TimelinePlot::new(&stats.recent, stats.version, width - 16);
+            assert_eq!(
+                plot.columns,
+                width - 16,
+                "the timeline regains its scale columns"
             );
-            // Each column shows its latest record's sample.
             let (low, high) = plot.memory_range.unwrap();
-            assert!((40_000..41_000).contains(&low), "{low}");
+            assert!(
+                (40_000..41_000).contains(&low),
+                "undrawn samples set no scale: {low}"
+            );
             assert_eq!(high, 40_000 + 399 * 50);
             let styled = plot.styled_lines();
-            let mut memory_cells = 0;
-            for (row, line) in styled.iter().take(TIMELINE_ROWS).enumerate() {
+            assert_eq!(styled.len(), TIMELINE_ROWS + MEMORY_ROWS + 3);
+            let gutter = styled[0].text.find('│').unwrap();
+            for line in &styled[..TIMELINE_ROWS] {
                 let prefix = line.text.find('│').unwrap() + '│'.len_utf8();
-                for (column, (offset, glyph)) in line.text[prefix..]
-                    .char_indices()
-                    .take(plot.columns)
-                    .enumerate()
-                {
-                    let cell = &plot.cells[row * plot.columns + column];
-                    if MEMORY_GLYPHS.contains(&glyph) {
-                        memory_cells += 1;
-                        assert_eq!(cell.count, 0, "memory covered a latency point");
-                        let span = line
-                            .faces
-                            .iter()
-                            .find(|span| span.start == prefix + offset)
-                            .unwrap();
-                        assert_eq!(span.face, faces::STATS_MEMORY);
-                        assert_eq!(span.background, band_face(cell.band));
-                    } else if cell.count != 0 {
-                        assert!(('⠁'..='⣿').contains(&glyph));
-                    }
+                assert!(line.text[prefix..]
+                    .chars()
+                    .all(|c| c == ' ' || c == '┄' || ('⠁'..='⣿').contains(&c)));
+                assert_eq!(line.text[prefix..].chars().count(), plot.columns);
+                assert!(line
+                    .faces
+                    .iter()
+                    .all(|span| span.face != faces::STATS_MEMORY));
+            }
+            assert_eq!(
+                styled[TIMELINE_ROWS].text,
+                format!("       ├{}", "─".repeat(plot.columns))
+            );
+            let memory = &styled[TIMELINE_ROWS + 1..TIMELINE_ROWS + 1 + MEMORY_ROWS];
+            assert!(memory[0]
+                .text
+                .starts_with(&format!("{:>6} │", compact_kib(high))));
+            assert!(memory[MEMORY_ROWS - 1]
+                .text
+                .starts_with(&format!("{:>6} │", compact_kib(low))));
+            for line in memory {
+                // Same x origin: the gutter is the timeline's.
+                assert_eq!(line.text.find('│').unwrap(), gutter);
+                let prefix = gutter + '│'.len_utf8();
+                assert_eq!(line.text[prefix..].chars().count(), plot.columns);
+                for span in line.faces.iter().filter(|span| span.start >= prefix) {
+                    assert_eq!(span.face, faces::STATS_MEMORY);
+                    assert_eq!(span.background, None);
+                    assert!(('⠁'..='⣿').contains(&line.text[span.start..].chars().next().unwrap()));
                 }
             }
-            assert!(memory_cells >= plot.columns / 2, "{memory_cells}");
-            assert!(styled[0]
-                .text
-                .ends_with(&format!(" {}", compact_kib(40_000 + 399 * 50))));
-            assert!(styled[TIMELINE_ROWS - 1]
-                .text
-                .ends_with(&format!(" {}", compact_kib(low))));
+            for column in 0..plot.columns {
+                let mut timeline: Vec<_> = (0..TIMELINE_ROWS)
+                    .flat_map(|row| {
+                        plot.members[plot.member_ranges[row * plot.columns + column].clone()]
+                            .iter()
+                            .copied()
+                    })
+                    .collect();
+                timeline.sort_unstable();
+                assert!(!timeline.is_empty(), "column {column}");
+                assert_eq!(timeline, plot.column_members(column), "column {column}");
+                assert!(timeline
+                    .iter()
+                    .all(|index| stats.recent[*index].outcome == Outcome::Presented));
+                let sampled = timeline
+                    .iter()
+                    .any(|index| stats.recent[*index].rss_kib != 0);
+                let dotted =
+                    (0..MEMORY_ROWS).any(|row| plot.memory_dots[row * plot.columns + column] != 0);
+                assert_eq!(sampled, dotted, "column {column}");
+            }
             let snapshot = stats.snapshot(width);
             let rendered = crate::render::render_view_with_layout(
                 &snapshot.projection,
@@ -2973,16 +3063,96 @@ mod tests {
                 snapshot.projection.literal_view(),
             )
             .text;
-            for line in ov_text::strip_ansi(&rendered).lines() {
+            let rendered = ov_text::strip_ansi(&rendered);
+            for line in rendered.lines() {
                 assert!(
                     unicode_width::UnicodeWidthStr::width(line) <= width,
                     "{width}: {line:?}"
                 );
             }
+            // Both plots start at the same display column.
+            let axis = |prefix: &str| {
+                let line = rendered
+                    .lines()
+                    .find(|line| line.trim_start().starts_with(prefix))
+                    .unwrap();
+                unicode_width::UnicodeWidthStr::width(&line[..line.find('│').unwrap()])
+            };
+            assert_eq!(axis("50 ms"), axis(&compact_kib(high)));
             assert!(snapshot
                 .projection
                 .contains("current 29.3 MiB · min 29.3 MiB · max 58.5 MiB"));
         }
+        let mut unsampled = Statistics::default();
+        unsampled.record(Kind::Key, Outcome::Presented, Duration::from_micros(300));
+        let plot = TimelinePlot::new(&unsampled.recent, unsampled.version, 38);
+        assert!(plot.memory_range.is_none());
+        assert_eq!(plot.lines().len(), TIMELINE_ROWS + 2);
+        assert!(plot.lines()[TIMELINE_ROWS].starts_with("       └"));
+    }
+
+    /// A memory cell selects through the shared chart selection exactly the
+    /// events of the timeline column above it.
+    #[test]
+    fn memory_plot_cells_select_the_events_of_the_timeline_column_above() {
+        let stats = memory_mix();
+        let plot = TimelinePlot::new(&stats.recent, stats.version, 38);
+        let frozen =
+            std::sync::Arc::new(super::super::interaction_chart_selection::FrozenDetails {
+                trace: VecDeque::new(),
+                samples: stats.recent_events(),
+            });
+        let mut builder = super::super::interaction_chart_selection::Builder::new(frozen);
+        let rows = plot.styled_lines_with_actions(Some(&mut builder));
+        let mut timeline = Vec::new();
+        let mut memory = Vec::new();
+        for (row, line) in rows.iter().enumerate() {
+            crate::document::actions::validate_spans(&line.text, &line.actions).unwrap();
+            for action in &line.actions {
+                let entry = (plot_column(&line.text, action.start), action.id);
+                if row < TIMELINE_ROWS {
+                    timeline.push(entry);
+                } else {
+                    assert!((TIMELINE_ROWS + 1..=TIMELINE_ROWS + MEMORY_ROWS).contains(&row));
+                    assert!(!action.hover);
+                    memory.push(entry);
+                }
+            }
+        }
+        let dotted = plot.memory_dots.iter().filter(|dots| **dots != 0).count();
+        assert_eq!(memory.len(), dotted);
+        assert!(memory.len() >= plot.columns);
+        let counts: Vec<_> = (0..plot.columns)
+            .map(|column| plot.column_members(column).len())
+            .collect();
+        let provider = builder.finish();
+        crate::worker::WorkerJob::spawn("Memory column selection test", move |permit| {
+            for (column, id) in &memory {
+                let mut expected: Vec<_> = timeline
+                    .iter()
+                    .chain(memory.iter())
+                    .filter(|(other, _)| other == column)
+                    .map(|(_, id)| *id)
+                    .collect();
+                expected.sort_unstable_by_key(|id| id.0);
+                assert_eq!(provider.related_actions(*id, permit)?, expected);
+                let list = provider.prepare(*id, permit)?;
+                assert!(list
+                    .projection
+                    .text
+                    .contains(&format!("{} retained contributors", counts[*column])));
+            }
+            // A timeline cell links to the memory cells of its own column.
+            for (column, id) in &timeline {
+                let related = provider.related_actions(*id, permit)?;
+                for (other, memory_id) in &memory {
+                    assert_eq!(related.contains(memory_id), other == column);
+                }
+            }
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
     }
 
     /// Idle samples never become interaction records: the same input with
@@ -3057,7 +3227,7 @@ mod tests {
         assert_eq!(stats.idle_memory.len(), IDLE_MEMORY_CAPACITY);
         assert_eq!(stats.latest_rss_kib, IDLE_MEMORY_CAPACITY as u32 * 2);
         for width in [54usize, 100] {
-            let lines = idle_memory_strip(&stats.idle_memory, width - 16 - MEMORY_SCALE_WIDTH);
+            let lines = idle_memory_strip(&stats.idle_memory, width - 16 - IDLE_SCALE_WIDTH);
             for line in &lines {
                 assert!(
                     unicode_width::UnicodeWidthStr::width(line.text.as_str()) <= width - 2,
@@ -3075,7 +3245,7 @@ mod tests {
                 .sum();
             assert_eq!(
                 plotted,
-                width - 16 - MEMORY_SCALE_WIDTH,
+                width - 16 - IDLE_SCALE_WIDTH,
                 "one point per column"
             );
         }

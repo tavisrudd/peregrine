@@ -1861,13 +1861,15 @@ full names are listed under Details. The timeline reports how many retained
 presented results exceed its 50 ms ceiling. Customize the `stats-*` faces to change the palette.
 
 Resident memory appears beside latency. The summary gives the current,
-minimum and maximum resident memory of the retained records, and the timeline
-draws a magenta line of each column's latest sample against its own scale on
-the right. The line fills only cells without a latency point and keeps the
-percentile bands. Event details give the sample for that record, and the dump
-gives `rss_kib` per record. The collector reads `/proc/self/statm` when it
+minimum and maximum resident memory of the retained records. A magenta
+resident-memory plot sits directly below the timeline, on the same columns:
+each presented event with a sample has one dot below its latency dot, scaled
+between the lowest and highest plotted sample, which label the plot's left
+gutter. Clicking a memory dot, or resting point on it, inspects every event in
+that timeline column. Event details give the sample for that record, and the
+dump gives `rss_kib` per record. The collector reads `/proc/self/statm` when it
 processes each record, which can trail the frame by a few milliseconds, so the
-line shows a trend rather than one event's cost. Resident memory also counts
+plot shows a trend rather than one event's cost. Resident memory also counts
 freed heap the allocator keeps, so it is not live allocation.
 
 Idle memory sampling catches growth between interactions, such as background
@@ -1882,7 +1884,7 @@ has no records to process; it already wakes at that rate to check for
 cancellation, so sampling adds no wakeups, and with it off nothing changes.
 Idle samples are never interaction records: they take no record number and do
 not change latency statistics, percentiles or timeline columns. The last 30
-minutes of them appear in an **Idle resident memory** strip below the timeline,
+minutes of them appear in an **Idle resident memory** strip below the memory plot,
 on a wall-time axis with its own scale, and in the dump under
 `resident_memory.idle_samples`.
 

@@ -57,3 +57,32 @@ terminal check at 100 and 54 columns.
 :END:
 
 Move the line out of the timeline into a plot below it on the same columns.
+
+Delivered: the latency timeline draws no memory marks and takes its full
+width again (the six-column right-hand scale existed only for memory). A
+four-row Braille resident-memory plot in the =stats-memory= face sits directly
+under it, inside the same literal block: the timeline's axis becomes =├─=, the
+memory rows follow, then =└─= and the range caption.
+
+- Alignment decision: the memory scale labels (highest and lowest drawn
+  sample, =compact_kib=) sit in the timeline's six-column left gutter, so both
+  plots keep the same x origin and plot columns at every width.
+- Column mapping: =TimelinePlot= gives each drawn record with a sample one
+  memory dot at its latency dot's x, so the two plots share one rank-to-dot
+  mapping. Undrawn records (coalesced, cancelled, unchanged, failed) set no
+  scale and no dot.
+- Selection: =TimelinePlot= keeps where each column starts in its drawn
+  records; a memory cell's group is that whole column through the shared
+  =interaction_chart_selection= builder, so it lists the same events as the
+  timeline cells above it and linked highlighting joins them.
+- The idle memory strip is unchanged and now sits below the memory plot.
+
+Coverage: column N of both plots holds the same events among undrawn
+records; the timeline rows carry no memory glyph or face; the gutter offset and
+rendered display column match; memory-cell selection relates exactly the
+timeline cells of its column and lists that column's contributors. Checked in
+tmux at 100 and 54 columns: a memory dot and the timeline cell above it open
+the same events (a single event, and two wheel events in one column).
+
+Open: the =stats-memory= face doc in =src/tui/faces.rs= still says "statistics
+timeline and its scale"; it is outside this card's paths and still roughly true.
