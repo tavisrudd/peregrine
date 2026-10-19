@@ -1,0 +1,111 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C645
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   user request 2026-10-18 after C642: cached ignore matchers, early root read, cap huge dirs for first frame, cheaper entries, alloc audit
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+:ID: org:01a15243-1984-77b6-95a2-c6446d2a5804
+:ADDED: [2026-10-18 Sun 20:44]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-18 Sun 20:45]
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+:END:
+#+title: C645 — Faster directory partial scan and earlier start
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15243-1984-77b6-95a2-c643308501d0
+:ADDED: [2026-10-18 Sun 20:44]
+:END:
+
+C642 measured a release directory startup of about 9.6 ms on a tree whose
+first directory holds 5,000 files: 1.6 ms on the main thread before the
+opening worker starts, 1.0 ms for the root directory read and 5.3 ms for the
+initial partial scan (see [[file:../C642/index.org][C642]]). The scanner is
+=src/directory/scan.rs=.
+
+User decisions (2026-10-18):
+- A very large directory may show as =? unlisted= (or partly listed) on the
+  first frame, with the background scan completing it.
+- Work for entries the first frame elides is skipped, not done and discarded.
+- Directory-mode startup is audited for allocations, including how the
+  name and label arenas grow.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15243-1984-77b6-95a2-c6423f250c81
+:ADDED: [2026-10-18 Sun 20:44]
+:END:
+
+Allowed paths: =src/directory/=, =src/directory.rs=, =src/tui/bootstrap.rs=,
+=src/tui/entry_view.rs=, =src/cli.rs= (only to start the early read), their
+tests, and the docs that describe them.
+
+Gate: release startup on the C642 tree and on a large real tree (for example
+a repository checkout with many directories) is measured before and after
+each step with the interaction stats dump and =bench_ab.py=; listings after
+the background scan are identical to main's; each step that does not move
+the startup number says so here.
+
+* TODO Ignore matchers built once per scan
+:PROPERTIES:
+:ID: org:01a15243-4e77-702b-96ad-dbc364f2abed
+:ADDED: [2026-10-18 Sun 20:45]
+:END:
+
+=Scanner::visit= builds a new =ignore::WalkBuilder= per directory, which
+rereads the global gitignore, git config, =.git/info/exclude= and every
+parent's ignore files and recompiles them. First measure how much of the
+root read is that setup. Then load global and repository rules once and keep
+a stack of compiled per-directory matchers keyed by parent node, so a visit
+is one =read_dir= plus that directory's own ignore files.
+
+* TODO Root read started before terminal setup
+:PROPERTIES:
+:ID: org:01a15243-4e77-702b-96ad-dbc2f8f5070e
+:ADDED: [2026-10-18 Sun 20:45]
+:END:
+
+Once the target is known to be a directory, start root resolution and the
+root read on a worker before terminal setup and first-frame work, as
+=Assets::prefetch= does for syntax assets, and hand the result to the
+directory view.
+
+* TODO First-frame cap inside a large directory
+:PROPERTIES:
+:ID: org:01a15243-4e77-702b-96ad-dbc18c7ba30d
+:ADDED: [2026-10-18 Sun 20:45]
+:END:
+
+Stop the partial scan's enumeration of one directory after a bounded number
+of entries, so the first frame shows it partly listed or unlisted and the
+background scan completes it. Elided entries get no matching, packing or
+sorting work in the partial scan. Background scan output stays identical.
+
+* TODO Cheaper per-entry work
+:PROPERTIES:
+:ID: org:01a15243-4e77-702b-96ad-dbc08c660f1c
+:ADDED: [2026-10-18 Sun 20:45]
+:END:
+
+Borrow names that need no sanitizing instead of copying, and remove other
+per-entry costs the profile shows.
+
+* TODO Allocation audit of directory startup
+:PROPERTIES:
+:ID: org:01a15243-4e77-702b-96ad-dbbfe630935d
+:ADDED: [2026-10-18 Sun 20:45]
+:END:
+
+Count allocations from launch to the first listing frame (=count_allocations=)
+and review arena growth: names and labels arenas, node vectors, the
+partial-result copy and row building. Remove avoidable allocations, size
+arenas up front where the count is known, and add an allocation regression
+for the per-entry path.
