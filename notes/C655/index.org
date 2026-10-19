@@ -83,3 +83,40 @@ tests, and the source-view context doc.
 
 Implement the bounded resolution with the whole-parse fallback, add the
 equivalence test, and measure peek before and after.
+
+Delivered: a name target (=heading:NAME=, =symbol:=, =*=, =#=, plain or a
+=/= path) is resolved from only the items around its occurrences where the
+mode supplies a lexical nesting scan (Rust today). Rust's scan finds braces
+and item starts outside strings, characters and comments; one tree-sitter
+parse with included ranges reads each occurrence's run of items in its
+innermost block plus the enclosing items' headers and closing tails, so the
+symbols keep the whole file's lines, depth and path. Errors retry with whole
+top-level items, then fall back to the whole parse, as do unbalanced sources,
+non-plain names and plans over half the source. Headless =peek=/=--zoom=,
+startup heading jumps and the viewer's startup zoom use it; the viewer
+narrows by the symbol's lines before its outline lands and maps the zoom to
+the outline's index when it does. Design and limits are in the source-view
+context doc (=docs/context/source-view.org=).
+
+Equivalence: every symbol name, alias (both ASCII cases) and nested path in
+ten repository Rust sources (mode, outline, nesting, target selection,
+highlight, folds and others) resolves to the same symbol and subtree, or the
+same error, as over the whole outline; all of them resolved bounded. A
+fixture covers names in doc comments, a raw string holding fake items,
+duplicates, =mod tests= and =impl= nesting, =where= clauses and a block
+followed by a method chain.
+
+| Measure (release, control ef7c0e71)                    | Control      | Candidate     |
+|--------------------------------------------------------+--------------+---------------|
+| Non-TTY =ov peek function_lines src/mode.rs= (median)  | 16.0–22.0 ms | 2.6–3.7 ms    |
+| =deep_open_timing.py= peek-mode, styled (9 rounds)     | 27 ms        | 11 ms         |
+| =deep_open_timing.py= deep15k / deep61k                | 13 / 14 ms   | 13 / 14 ms    |
+
+Hyperfine ranges are three interleaved rounds of twenty runs on one core;
+printed output is byte-identical. In the viewer the bounded resolution takes
+under 1 ms; the remaining startup is projection and the first syntax chunk.
+
+Open: Python, JavaScript, TypeScript and Go have no nesting scan and still
+resolve over the whole outline. A source with a syntax error outside the
+parsed items but balanced braces could outline differently under a whole
+parse's error recovery.

@@ -698,6 +698,45 @@ pub(crate) fn select_symbol(
     Ok(selected)
 }
 
+/// [`select_symbol`] for a target in `source` whose outline is not parsed,
+/// from only the items around a heading target's name
+/// ([`source_outline::resolve_bounded`]): the symbols read and the selected
+/// index among them, with the selection and errors the whole outline gives.
+/// None when the target or the mode cannot be bounded.
+pub(crate) fn select_bounded_symbol(
+    mode: &'static MajorMode,
+    source: &[u8],
+    target: &crate::navigation_target::JumpTarget,
+) -> Option<Result<(Vec<Symbol>, usize), String>> {
+    let crate::navigation_target::JumpTarget::Heading(name) = target else {
+        return None;
+    };
+    let source_outline::BoundedTarget { symbols, resolved } =
+        source_outline::resolve_bounded(mode, source, &format!("heading:{name}"))?;
+    Some(
+        resolved
+            .and_then(|index| index.ok_or_else(|| format!("source symbol {name:?} not found")))
+            .map(|index| (symbols, index)),
+    )
+}
+
+/// [`select_symbol`] for a target in `source`, bounded where it can be
+/// ([`select_bounded_symbol`]) and otherwise over the whole outline: the
+/// symbols read and the selected index among them.
+pub(crate) fn select_source_symbol(
+    mode: &'static MajorMode,
+    source: &[u8],
+    target: &crate::navigation_target::JumpTarget,
+    total_lines: usize,
+) -> Result<(Vec<Symbol>, usize), String> {
+    if let Some(selected) = select_bounded_symbol(mode, source, target) {
+        return selected;
+    }
+    let symbols = source_outline::parse(mode, source);
+    let index = select_symbol(mode, &symbols, target, total_lines)?;
+    Ok((symbols, index))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

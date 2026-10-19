@@ -164,18 +164,16 @@ pub(crate) fn print_source_outline(
     tree: bool,
     zoom: bool,
 ) -> Result<Vec<u8>, String> {
-    let symbols = crate::source_outline::parse(mode, bytes);
     let lines: Vec<&[u8]> = bytes.split_inclusive(|byte| *byte == b'\n').collect();
-    let selected = if zoom {
+    let (symbols, selected) = if zoom {
         let target = target.ok_or("--zoom needs --jump")?;
-        Some(crate::target_selection::select_symbol(
-            mode,
-            &symbols,
-            target,
-            lines.len(),
-        )?)
+        // The selected symbol's subtree is all that is printed, so a name
+        // need not parse the whole source.
+        let (symbols, index) =
+            crate::target_selection::select_source_symbol(mode, bytes, target, lines.len())?;
+        (symbols, Some(index))
     } else {
-        None
+        (crate::source_outline::parse(mode, bytes), None)
     };
     let mut output = Vec::new();
     if tree {

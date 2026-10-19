@@ -293,9 +293,30 @@ separate allocation cost. Source-worker lifecycle regressions live in
   source narrowing is unavailable. Printed output (=tui::print_source_outline=,
   also =--tree --zoom=, which prints only the selected subtree) and the viewer
   (=run_source= passes the target to =prepare_initial_source=, whose worker
-  waits for the outline and narrows with =SourceView::zoom_to_target=) share
-  that selection. =run_source= still parses the file itself for a plain
-  heading jump without =--zoom=, a second parse beside the worker's.
+  narrows with =SourceView::zoom_to_target=) share that selection.
+- A name target resolves without the whole outline where the mode can bound it
+  (=source_outline::resolve_bounded=, =target_selection::select_bounded_symbol=):
+  every symbol a plain name (letters, digits, =_=, optionally a =/= path) can
+  match holds that name in its declaration, so a case-insensitive byte search
+  finds every candidate. The mode's lexical =Nesting= scan
+  (=Grammar::nesting=, Rust's in =source_outline/nesting.rs=) gives the braces
+  and the line starts where an item may begin: a line whose previous token is
+  =;=, =}= or ={=, directly inside a brace or at the top level, outside strings,
+  characters and comments. =source_outline/bounded.rs= parses, with
+  tree-sitter included ranges that keep the file's rows, the run of items
+  around each occurrence in its innermost block plus each enclosing item's
+  header and closing tail, so symbols keep their depth, extent and enclosing
+  path. A parse with errors retries with whole top-level items; an unbalanced
+  scan, a parse error there, a plan over half the source, a non-plain name or a
+  mode without a nesting scan resolves over the whole outline instead. An
+  equivalence test checks every name, alias and nested path of a set of
+  repository sources against the whole outline. Headless =--zoom= / =peek=,
+  startup heading jumps (=resolve_target_in=) and the viewer's startup zoom use
+  it. The viewer narrows by the resolved symbol's lines (=zoom_pending=) before
+  its outline lands; installing the outline maps it to that symbol's index, and
+  the header breadcrumb and tree arrive with the background outline as before.
+  Recorded limit: a source with a syntax error outside the parsed items, but
+  balanced braces, may outline differently in a whole parse's error recovery.
 - Source windows expose an explicit always-visible policy to the shared header.
   Synthetic preamble entries are excluded by the generic header collector using
   their preamble flag; tree and imenu navigation keep their labels and anchors.
@@ -604,8 +625,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
   the view parses it whole for its colours (a tree-sitter source up to 4 MiB),
   when the outline is walked from that tree (=Symbols::tree_symbols=,
   =source_outline::parse_tree=); the symbols themselves (owned strings per
-  entry) remain the outline's memory. Headless output, =--zoom= targets and
-  reload still parse with =source_outline::parse=.
+  entry) remain the outline's memory. Headless =--tree=, line =--zoom=
+  targets, unbounded name targets and reload still parse with
+  =source_outline::parse=.
 - The JSON outline walks containers with an explicit heap stack, so nesting costs
   no worker thread stack (a stack overflow aborts the process). It lists at most 256
   levels and ends the listing with one marker entry; the TOML and Elisp walkers still

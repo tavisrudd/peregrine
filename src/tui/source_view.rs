@@ -82,11 +82,20 @@ impl VisibleLines {
         folded: &HashSet<usize>,
         zoom: Option<usize>,
     ) -> Self {
-        let (start, end) = zoom
+        let zoom = zoom
             .and_then(|index| outline.get(index))
-            .map_or((1, total), |symbol| {
-                (symbol.line, symbol.end_line.min(total))
-            });
+            .map(|symbol| (symbol.line, symbol.end_line));
+        Self::rebuild_within(total, outline, folded, zoom)
+    }
+
+    /// [`Self::rebuild`] narrowed to the lines `zoom` spans, inclusive.
+    fn rebuild_within(
+        total: usize,
+        outline: &[Symbol],
+        folded: &HashSet<usize>,
+        zoom: Option<(usize, usize)>,
+    ) -> Self {
+        let (start, end) = zoom.map_or((1, total), |(start, end)| (start, end.min(total)));
         if start > end {
             return Self::default();
         }
@@ -1726,6 +1735,10 @@ pub(super) struct SourceView {
     outline_ready: bool,
     outline_generation: u64,
     zoom: Option<usize>,
+    /// A startup zoom resolved before the outline arrived
+    /// ([`Self::zoom_to_target`]): the symbol, which becomes `zoom` once
+    /// the outline holds it.
+    zoom_pending: Option<Symbol>,
     visible: VisibleLines,
     literal_lines: ProjectionLines,
     search_projection_cache: Option<(usize, usize, buffer::LiteralLine)>,
@@ -1825,7 +1838,7 @@ impl HeaderOutline for SourceView {
     }
 
     fn initial_preamble_end(&self) -> Option<usize> {
-        if self.zoom.is_some() || !self.buffer.outline.first()?.preamble {
+        if self.narrowed() || !self.buffer.outline.first()?.preamble {
             return None;
         }
         self.visible.row_of(self.buffer.outline.get(1)?.line)
@@ -2033,7 +2046,16 @@ impl SourceView {
 
     /// Whether this window has a symbol narrowing to widen.
     pub(super) fn narrowed(&self) -> bool {
-        self.zoom.is_some()
+        self.zoom.is_some() || self.zoom_pending.is_some()
+    }
+
+    /// The lines the zoom spans, inclusive: the zoomed symbol's, or the
+    /// pending startup zoom's.
+    fn zoom_extent(&self) -> Option<(usize, usize)> {
+        self.zoom
+            .and_then(|index| self.buffer.outline.get(index))
+            .or(self.zoom_pending.as_ref())
+            .map(|symbol| (symbol.line, symbol.end_line))
     }
 
     pub(super) fn input_mode(&self) -> Option<super::keymap::Mode> {
@@ -2505,6 +2527,7 @@ impl SourceView {
             outline_ready: false,
             outline_generation: 0,
             zoom: None,
+            zoom_pending: None,
             visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
             literal_lines: ProjectionLines::default(),
             search_projection_cache: None,
@@ -3194,11 +3217,11 @@ impl SourceView {
         self.literal_styled.resize(self.buffer.total, false);
         self.literal_versions.clear();
         self.literal_versions.resize(self.buffer.total, 0);
-        self.visible = VisibleLines::rebuild(
+        self.visible = VisibleLines::rebuild_within(
             self.buffer.total,
             self.buffer.outline.as_ref(),
             &self.folded,
-            self.zoom,
+            self.zoom_extent(),
         );
         if self.projection_wrapped {
             self.visible.project_counts(&self.projection_counts);
@@ -3318,11 +3341,11 @@ impl SourceView {
             .iter()
             .filter_map(|index| self.buffer.outline.get(*index).map(|symbol| symbol.line))
             .collect();
-        self.visible = VisibleLines::rebuild(
+        self.visible = VisibleLines::rebuild_within(
             self.buffer.total,
             self.buffer.outline.as_ref(),
             &self.folded,
-            self.zoom,
+            self.zoom_extent(),
         );
         if self.projection_wrapped && !self.literal_lines.is_empty() {
             self.visible.project_counts(&self.projection_counts);
@@ -3376,10 +3399,10 @@ impl SourceView {
         if self.visible.row_of(line).is_some() {
             return;
         }
-        if let Some(index) = self.zoom {
-            let symbol = &self.buffer.outline[index];
-            if line < symbol.line || line > symbol.end_line {
+        if let Some((start, end)) = self.zoom_extent() {
+            if line < start || line > end {
                 self.zoom = None;
+                self.zoom_pending = None;
             }
         }
         let before = self.folded.clone();
@@ -3515,6 +3538,7 @@ impl SourceView {
         let line = self.buffer.outline[index].line;
         self.point = line;
         self.zoom = Some(index);
+        self.zoom_pending = None;
         self.folded.retain(|folded| {
             self.buffer
                 .outline
@@ -3533,6 +3557,28 @@ impl SourceView {
         target: &crate::navigation_target::JumpTarget,
         permit: &WorkerPermit,
     ) -> Result<(), String> {
+        if !self.outline_ready {
+            // A name resolves from the items around it, so narrowing need
+            // not wait for the whole outline, which still arrives for the
+            // header and tree.
+            let stage = crate::event_trace::stage("bounded target");
+            let bounded = crate::target_selection::select_bounded_symbol(
+                self.buffer.major_mode,
+                &self.buffer.source,
+                target,
+            );
+            drop(stage);
+            if let Some(selected) = bounded {
+                let (mut symbols, index) = selected?;
+                let symbol = symbols.swap_remove(index);
+                self.point = symbol.line;
+                self.zoom = None;
+                self.zoom_pending = Some(symbol);
+                self.rebuild_visibility(0);
+                self.request_visible();
+                return Ok(());
+            }
+        }
         let stage = crate::event_trace::stage("outline wait");
         self.wait_in_worker(permit, "source outline", |view| view.outline_ready)?;
         drop(stage);
@@ -3548,7 +3594,7 @@ impl SourceView {
     }
 
     fn widen_zoom(&mut self) {
-        if self.zoom.take().is_some() {
+        if self.zoom.take().is_some() | self.zoom_pending.take().is_some() {
             let offset = self.visible_row().saturating_sub(self.top);
             self.rebuild_visibility(offset);
         }
@@ -4189,12 +4235,7 @@ impl SourceView {
     }
 
     fn search_row_range(&self) -> std::ops::Range<usize> {
-        let (from, to) = self
-            .zoom
-            .and_then(|index| self.buffer.outline.get(index))
-            .map_or((1, self.buffer.total), |symbol| {
-                (symbol.line, symbol.end_line)
-            });
+        let (from, to) = self.zoom_extent().unwrap_or((1, self.buffer.total));
         from..to.min(self.buffer.total).saturating_add(1)
     }
 
@@ -5244,6 +5285,22 @@ impl SourceView {
         self.buffer.outline_parents = outline.parents;
         self.buffer.outline_at_line = outline.at_line;
         self.outline_ready = true;
+        if let Some(pending) = self.zoom_pending.take() {
+            // The bounded resolution found this very symbol of the outline.
+            self.zoom = self.buffer.outline.iter().position(|symbol| {
+                (
+                    symbol.line,
+                    symbol.end_line,
+                    symbol.depth,
+                    &symbol.qualified,
+                ) == (
+                    pending.line,
+                    pending.end_line,
+                    pending.depth,
+                    &pending.qualified,
+                )
+            });
+        }
         self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
         if self.jump_awaiting_outline.take() == Some((self.point, self.top)) {
             self.place_jump();
@@ -7133,7 +7190,7 @@ impl OutlineMotion for SourceView {
 /// the symbol tree's selected entry while the tree shows.
 impl Narrowing for SourceView {
     fn narrowed(&self) -> bool {
-        self.zoom.is_some()
+        SourceView::narrowed(self)
     }
 
     fn narrow_to_subtree(&mut self) -> Result<(), String> {
@@ -12485,6 +12542,35 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.contains("source narrowing is unavailable"), "{error}");
+    }
+
+    #[test]
+    fn startup_heading_zoom_narrows_before_the_outline_and_keeps_it() {
+        use crate::navigation_target::JumpTarget;
+        let source = "//! inner is named here first.\nfn outer() {}\n#[cfg(test)]\nmod tests {\n    fn inner() {\n        let x = \"inner\";\n    }\n}\nfn tail() {}\n";
+        let mut view =
+            open_zoomed("pending", "rs", source, JumpTarget::Heading("inner".into())).unwrap();
+        // Narrowed from the items around the name, whether or not the
+        // whole outline has landed yet.
+        assert_eq!(view.view_state().0, 5);
+        assert_eq!(view.visible.len, 3);
+        assert!(view.narrowed());
+        view.wait_for_outline();
+        let zoom = view.zoom.expect("the outline's own symbol is zoomed");
+        assert!(view.zoom_pending.is_none());
+        assert_eq!(view.buffer.outline[zoom].qualified, "mod tests / fn inner");
+        assert_eq!(view.visible.len, 3);
+        view.widen_zoom();
+        assert_eq!(view.visible.len, 9);
+        let error = open_zoomed(
+            "dup",
+            "rs",
+            "mod a { fn run() {} }\nmod b { fn run() {} }\n",
+            JumpTarget::Heading("run".into()),
+        )
+        .err()
+        .unwrap();
+        assert!(error.contains("ambiguous"), "{error}");
     }
 
     fn open_ready(

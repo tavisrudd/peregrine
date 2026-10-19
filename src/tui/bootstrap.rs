@@ -264,10 +264,12 @@ pub(crate) fn run_source(
             source_location = Some((line, column));
         }
         Some(InitialTarget::Jump(JumpTarget::Heading(query))) => {
-            let symbols = crate::source_outline::parse(envelope.mode, &envelope.resource.bytes);
-            link.line =
-                crate::source_outline::resolve_target(&symbols, &format!("heading:{query}"))
-                    .map_err(io::Error::other)?;
+            link.line = crate::source_outline::resolve_target_in(
+                envelope.mode,
+                &envelope.resource.bytes,
+                &format!("heading:{query}"),
+            )
+            .map_err(io::Error::other)?;
         }
         Some(InitialTarget::Jump(_)) => {
             return Err(io::Error::new(

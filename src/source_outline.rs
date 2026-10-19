@@ -4,9 +4,12 @@
 use crate::mode::{MajorMode, Symbols};
 use tree_sitter::{Language, Node, Parser};
 
+mod bounded;
 mod data;
 mod elisp;
+mod nesting;
 mod tags;
+pub(crate) use nesting::{rust as rust_nesting, NestingScan};
 pub(crate) use tags::TagsOutline;
 
 /// Semantic label ranges supplied by the mode, independent of a tree or picker.
@@ -87,6 +90,11 @@ pub(crate) struct Grammar {
     /// thirty-five times the text it parses, so a large source is parsed a
     /// piece at a time and each piece's tree dropped.
     pub(crate) by_piece: bool,
+    /// The lexical nesting of the language's items, with which a target
+    /// is resolved from the items around its name ([`bounded`]); None
+    /// resolves every target over the whole outline. Only a `by_piece`
+    /// outline uses it.
+    pub(crate) nesting: Option<NestingScan>,
 }
 
 /// The size of one parse of a large source: a source longer than this is
@@ -187,6 +195,11 @@ impl Symbols for Grammar {
 
     fn tree_symbols(&self, root: Node<'_>, source: &[u8]) -> Option<Vec<Symbol>> {
         Some((self.outline)(root, source))
+    }
+
+    fn bounded_symbols(&self, source: &[u8], words: &[&str]) -> Option<Vec<Symbol>> {
+        let nesting = self.nesting.filter(|_| self.by_piece)?;
+        bounded::symbols(self, nesting, source, words)
     }
 
     fn symbols(&self, source: &[u8]) -> Vec<Symbol> {
@@ -666,15 +679,22 @@ pub(crate) fn structural_name(search: &str) -> &str {
         .unwrap_or(query)
 }
 
-pub(crate) fn resolve_symbol(symbols: &[Symbol], search: &str) -> Result<Option<usize>, String> {
+/// The name or path a structural target asks for, before trimming; None
+/// for a plain text search.
+fn target_query(search: &str) -> Option<&str> {
     let anchor = search.strip_prefix('#');
     let target = anchor.unwrap_or(search);
-    let query = target
+    target
         .strip_prefix("symbol:")
         .or_else(|| target.strip_prefix("heading:"))
         .or_else(|| target.strip_prefix('*'))
-        .or(anchor);
-    let Some(query) = query else { return Ok(None) };
+        .or(anchor)
+}
+
+pub(crate) fn resolve_symbol(symbols: &[Symbol], search: &str) -> Result<Option<usize>, String> {
+    let Some(query) = target_query(search) else {
+        return Ok(None);
+    };
     let whole = query.trim_start_matches('*').trim();
     if whole.is_empty() {
         return Err("source symbol target is empty".to_owned());
@@ -707,8 +727,59 @@ pub(crate) fn resolve_symbol(symbols: &[Symbol], search: &str) -> Result<Option<
     }
 }
 
+/// A target resolved from only the symbols around its name.
+pub(crate) struct BoundedTarget {
+    /// The symbols read, sanitized as [`parse`] makes them.
+    pub(crate) symbols: Vec<Symbol>,
+    /// [`resolve_symbol`] over them, which is its result over the whole
+    /// outline.
+    pub(crate) resolved: Result<Option<usize>, String>,
+}
+
+/// [`resolve_symbol`] over only the symbols around the target's name, where
+/// the mode can bound them ([`Symbols::bounded_symbols`]). None when the target or the mode
+/// cannot be bounded; the caller then resolves over [`parse`].
+pub(crate) fn resolve_bounded(
+    mode: &'static MajorMode,
+    source: &[u8],
+    search: &str,
+) -> Option<BoundedTarget> {
+    let whole = target_query(search)?.trim_start_matches('*').trim();
+    if !bounded::plain_word(whole) {
+        return None;
+    }
+    let outline = mode
+        .symbols()
+        .filter(|outline| !outline.requires_worker())?;
+    let last = whole.rsplit('/').next().unwrap_or(whole);
+    let words: &[&str] = if last == whole {
+        &[whole]
+    } else {
+        &[whole, last]
+    };
+    let mut symbols = outline.bounded_symbols(source, words)?;
+    sanitize_symbols(&mut symbols);
+    let resolved = resolve_symbol(&symbols, search);
+    Some(BoundedTarget { symbols, resolved })
+}
+
 pub(crate) fn resolve_target(symbols: &[Symbol], search: &str) -> Result<Option<usize>, String> {
     resolve_symbol(symbols, search).map(|index| index.map(|index| symbols[index].line))
+}
+
+/// [`resolve_target`] in `source`, bounded where it can be
+/// ([`resolve_bounded`]) and otherwise over the whole outline.
+pub(crate) fn resolve_target_in(
+    mode: &'static MajorMode,
+    source: &[u8],
+    search: &str,
+) -> Result<Option<usize>, String> {
+    match resolve_bounded(mode, source, search) {
+        Some(BoundedTarget { symbols, resolved }) => {
+            resolved.map(|index| index.map(|index| symbols[index].line))
+        }
+        None => resolve_target(&parse(mode, source), search),
+    }
 }
 
 #[cfg(test)]
@@ -1245,6 +1316,7 @@ mod tests {
             language,
             outline: declarations,
             by_piece: true,
+            nesting: None,
         }
     }
 
