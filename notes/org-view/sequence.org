@@ -64,6 +64,7 @@ One implementer for the group; each card is its own commit.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C641/index.org][C641]] — Generated highlight matcher spike.
 - [[file:../C635/index.org][C635]] — Colour deep jumps with a partial tree-sitter parse.
 - [[file:../C636/index.org][C636]] — Parse each source file once for outline and colours.
 - [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.

@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C641
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-18 after C633: replace tree-sitter's Query for colouring with generated matching code so no rule compile sits on the first-frame path
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a151ba-940e-7093-a5cb-3f9faa318929
+:ADDED: [2026-10-18 Sun 18:15]
+:END:
+#+title: C641 — Generated highlight matcher spike
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a151ba-940e-7093-a5cb-3f9e0b579d01
+:ADDED: [2026-10-18 Sun 18:15]
+:END:
+
+Compiling the Rust highlight query costs about 17 ms cold, almost all of it in
+tree-sitter's pattern analysis, and splitting or tabling the simple rules does
+not remove it: the contextual and predicate rules alone cost the full amount
+([[file:../C633/index.org][C633]] measurements). Every contextual rule in the
+Rust query is a chain of at most three nodes using field names, anonymous
+sibling tokens and =#match?= on the captured text.
+
+Idea: generate matching code from the highlight query (at build time or from a
+checked-in generator) that checks a node's kind, its parent's and
+grandparent's kinds and fields, sibling tokens and text predicates directly,
+covering all patterns with no runtime compile. Captures still map to named,
+themable faces (user decision on [[file:../C636/index.org][C636]]). Queries
+outside the supported subset fall back to =Query=, compiled on a worker.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a151ba-940e-7093-a5cb-3f9d196af651
+:ADDED: [2026-10-18 Sun 18:15]
+:END:
+
+A spike: prototype and measurements, no production switch.
+
+Gate: for Rust, the generated matcher produces rows identical to the full
+query's on the C631 and C633 sampled viewports (an automated oracle test), with
+no compile on the first-frame path; report cold time to the first coloured deep
+viewport against the background-compile plan, the generated code's size and
+build cost, which query features the subset covers, and whether each other
+grammar's highlight query fits it. Allowed paths: the spike module under
+=src/tui/source_view/highlight/=, a generator or build script, =Cargo.toml=,
+and =notes/C641/=.
+
+* TODO Prototype the generated matcher for Rust
+:PROPERTIES:
+:ID: org:01a151ba-940e-7093-a5cb-3f9c2542ad9b
+:ADDED: [2026-10-18 Sun 18:15]
+:END:
+
+Define the supported query subset, generate the matcher for the Rust query
+with the spike's refinement rules, prove it against the full query, measure,
+and survey the other grammars' queries. Record results and a recommendation
+here or in a report.
