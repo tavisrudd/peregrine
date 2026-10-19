@@ -491,6 +491,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-18 Sun 21:34] [[file:../C635/index.org][C635]] — bcd0a326..667ce88a; deep15k 37->21 ms, deep61k 35->22 ms
 - [2026-10-18 Sun 23:18] [[file:../C636/index.org][C636]] — C636 commits on main; one parse ≤4 MiB, syntax-* faces, theme-only assets
 - [2026-10-18 Sun 23:29] [[file:../C645/index.org][C645]] — 6 commits on main; directory startup 7-13.5 ms -> ~3 ms
+- [2026-10-19 Mon 00:06] [[file:../C646/index.org][C646]] — 4 commits on main; inline … and first-frame plan, startup -0.7 to -1 ms
 * meta
 :PROPERTIES:
 :LANE:     org-view

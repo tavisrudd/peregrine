@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C651
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C646 discovery: scripts/directory_mode_check.py initial root focus check fails on main at 54 columns
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+:ID: org:01a152fb-8c57-7250-a1d2-c193ce3868a4
+:ADDED: [2026-10-19 Mon 00:06]
+:END:
+#+title: C651 — Directory mode check expects a slash the 54-column root row cuts off
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a152fb-8c57-7250-a1d2-c19214b50cae
+:ADDED: [2026-10-19 Mon 00:06]
+:END:
+
+=scripts/directory_mode_check.py= fails on main: at 54 columns its "initial
+root focus" check looks for =dirname/= in the root row, but the root's
+absolute path is cut at the window edge before the slash. Found while
+checking [[file:../C646/index.org][C646]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a152fb-8c57-7250-a1d2-c1915f94c453
+:ADDED: [2026-10-19 Mon 00:06]
+:END:
+
+Allowed paths: =scripts/directory_mode_check.py=. Gate: the script passes on
+main at 100 and 54 columns and still fails when the root row loses focus.
+
+* TODO Root focus check at phone width
+:PROPERTIES:
+:ID: org:01a152fb-8c57-7250-a1d2-c1903554a77b
+:ADDED: [2026-10-19 Mon 00:06]
+:END:
+
+Match the root row by what survives the cut, not the trailing slash.
