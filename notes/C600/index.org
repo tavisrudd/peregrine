@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C600
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   User request: investigate cold splits and deep Rust function links, avoid whole-file painting, compare alternatives ADR style before implementation
 :CREATED_BY: gpt-6.1-sol-medium
@@ -19,6 +19,10 @@
   Note: Paused by user at the result-window contract gate; resume with sparse offscreen materialization.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state WAITING → CANCELLED [2026-10-18 Sun 21:10]
+  Note: Closed by user; goal carried by C618; branches c600-rabbits and c600-count-spike kept
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :END:
 #+title: C600 — Spike viewport-bounded preparation across modes
 #+date: 2026-10-15
