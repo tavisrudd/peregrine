@@ -26,9 +26,6 @@ pub(super) type Emit<'e, 't> = dyn FnMut(Node<'t>, u32, u32) + 'e;
 /// A generated check of one query step against one child.
 pub(super) type StepFn = for<'t> fn(&mut Walk<'t>, Frame<'t>) -> bool;
 
-/// A generated matcher's entry point, called once per visited node.
-pub(super) type Visit = for<'t, 'e> fn(&mut Walk<'t>, &mut Emit<'e, 't>);
-
 /// The walk's state as `visit` sees it.
 pub(super) struct Walk<'t> {
     text: &'t [u8],
@@ -98,15 +95,20 @@ impl<'t> Walk<'t> {
     }
 }
 
-/// Whether `steps` match `kids` in order, not necessarily adjacent, as
-/// tree-sitter matches a node's child patterns. Leftmost-first is enough:
-/// each step tests one child on its own.
-fn subsequence<'t>(walk: &mut Walk<'t>, kids: &[Frame<'t>], steps: &[StepFn]) -> bool {
+/// Whether the steps `steps` (indices, tested by `test`) match `kids` in
+/// order, not necessarily adjacent, as tree-sitter matches a node's child
+/// patterns. Leftmost-first is enough: each step tests one child on its own.
+fn subsequence<'t>(
+    walk: &mut Walk<'t>,
+    kids: &[Frame<'t>],
+    steps: Range<usize>,
+    test: &mut dyn FnMut(&mut Walk<'t>, usize, Frame<'t>) -> bool,
+) -> bool {
     let mut at = 0;
     'steps: for step in steps {
         while at < kids.len() {
             at += 1;
-            if step(walk, kids[at - 1]) {
+            if test(walk, step, kids[at - 1]) {
                 continue 'steps;
             }
         }
@@ -125,15 +127,29 @@ pub(super) fn children_match<'t>(
     steps: &[StepFn],
     fixed: Option<(usize, Node<'t>)>,
 ) -> bool {
+    children_match_by(walk, node, steps.len(), fixed, &mut |walk, step, kid| {
+        steps[step](walk, kid)
+    })
+}
+
+/// [`children_match`] for `count` steps tested by `test` (step index and
+/// child), as the generator's interpreting oracle calls it.
+pub(super) fn children_match_by<'t>(
+    walk: &mut Walk<'t>,
+    node: Node<'t>,
+    count: usize,
+    fixed: Option<(usize, Node<'t>)>,
+    test: &mut dyn FnMut(&mut Walk<'t>, usize, Frame<'t>) -> bool,
+) -> bool {
     let kids = walk.children(node);
     let found = match fixed {
-        None => subsequence(walk, &kids, steps),
+        None => subsequence(walk, &kids, 0..count, test),
         Some((index, child)) => kids
             .iter()
             .position(|kid| kid.node == child)
             .is_some_and(|at| {
-                subsequence(walk, &kids[..at], &steps[..index])
-                    && subsequence(walk, &kids[at + 1..], &steps[index + 1..])
+                subsequence(walk, &kids[..at], 0..index, test)
+                    && subsequence(walk, &kids[at + 1..], index + 1..count, test)
             }),
     };
     walk.pool.push(kids);
@@ -146,7 +162,7 @@ pub(super) fn run<'t>(
     root: Node<'t>,
     text: &'t [u8],
     range: Range<usize>,
-    visit: Visit,
+    mut visit: impl FnMut(&mut Walk<'t>, &mut Emit<'_, 't>),
     emit: &mut Emit<'_, 't>,
 ) {
     let mut walk = Walk {

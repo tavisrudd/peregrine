@@ -38,6 +38,9 @@ pub(crate) const TEST_ONLY_SOURCES: &[&str] = &[
     "src/tui/cursor_tests.rs",
     "src/tui/window_model_spike.rs",
     "src/tui/source_view/scroll_harness.rs",
+    "src/tui/source_view/highlight/ts_colour_spike/matcher_gen.rs",
+    "src/tui/source_view/highlight/ts_colour_spike/matcher_runtime.rs",
+    "src/tui/source_view/highlight/ts_colour_spike/matcher_rust.rs",
     "src/tui/source_view/wake_tests.rs",
 ];
 

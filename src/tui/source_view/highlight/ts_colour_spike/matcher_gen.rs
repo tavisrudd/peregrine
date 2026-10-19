@@ -1769,6 +1769,375 @@ fn c641_oracle_sweep() {
 }
 
 // ---------------------------------------------------------------------------
+// The other grammars: the same steps, interpreted, against their `Query`.
+//
+// The generated code is checked for Rust only. For the other grammars an
+// interpreter applies the same expanded steps and the same matching rules
+// (kinds, fields, ordered child steps, predicates) at run time, so a
+// difference from `Query` shows where the subset's semantics would be wrong
+// for that grammar before any code is generated for it.
+
+/// A resolved text predicate.
+type TextTest = Box<dyn Fn(&[u8]) -> bool>;
+
+/// A step with its kind, field and predicates resolved.
+struct Resolved {
+    kind: Option<u16>,
+    named_only: bool,
+    field: Option<u16>,
+    negated: Vec<u16>,
+    children: Vec<Resolved>,
+    /// Each text test and whether it must pass (or fail).
+    predicates: Vec<(TextTest, bool)>,
+}
+
+/// One way a pattern captures a node: the steps from the pattern's root to
+/// the captured step, and each step's index among its parent's children.
+struct InterpretedRule {
+    pattern: u32,
+    captures: Vec<u32>,
+    path: Vec<Resolved>,
+    indices: Vec<usize>,
+}
+
+fn resolve(language: &Language, step: &Step) -> Resolved {
+    let (kind, named_only) = match &step.kind {
+        StepKind::Named(name) => (Some(language.id_for_node_kind(name, true)), false),
+        StepKind::Anonymous(name) => (Some(language.id_for_node_kind(name, false)), false),
+        StepKind::AnyNamed => (None, true),
+        StepKind::Any => (None, false),
+    };
+    let field = |name: &String| {
+        language
+            .field_id_for_name(name)
+            .unwrap_or_else(|| panic!("field {name}"))
+            .get()
+    };
+    Resolved {
+        kind,
+        named_only,
+        field: step.field.as_ref().map(field),
+        negated: step.negated.iter().map(field).collect(),
+        children: step
+            .children
+            .iter()
+            .map(|child| resolve(language, child))
+            .collect(),
+        predicates: step
+            .predicates
+            .iter()
+            .map(|predicate| -> (TextTest, bool) {
+                match predicate.clone() {
+                    Predicate::Match { regex, positive } => {
+                        let regex = regex::bytes::Regex::new(&regex).expect("regex");
+                        (Box::new(move |text| regex.is_match(text)), positive)
+                    }
+                    Predicate::Eq { text, positive } => {
+                        (Box::new(move |node| node == text.as_bytes()), positive)
+                    }
+                    Predicate::AnyOf { texts, positive } => (
+                        Box::new(move |node| texts.iter().any(|text| node == text.as_bytes())),
+                        positive,
+                    ),
+                }
+            })
+            .collect(),
+    }
+}
+
+fn kind_matches(step: &Resolved, node: Option<tree_sitter::Node<'_>>) -> bool {
+    node.is_some_and(|node| match step.kind {
+        Some(kind) => node.kind_id() == kind,
+        None => !step.named_only || node.is_named(),
+    })
+}
+
+fn content_matches<'t>(
+    walk: &mut matcher_runtime::Walk<'t>,
+    step: &Resolved,
+    node: tree_sitter::Node<'t>,
+    fixed: Option<(usize, tree_sitter::Node<'t>)>,
+) -> bool {
+    step.negated
+        .iter()
+        .all(|field| node.child_by_field_id(*field).is_none())
+        && step
+            .predicates
+            .iter()
+            .all(|(test, positive)| test(walk.text(node)) == *positive)
+        && (step.children.len() == usize::from(fixed.is_some())
+            || matcher_runtime::children_match_by(
+                walk,
+                node,
+                step.children.len(),
+                fixed,
+                &mut |walk, index, kid| {
+                    let child = &step.children[index];
+                    kind_matches(child, Some(kid.node))
+                        && child.field.is_none_or(|field| field == kid.field)
+                        && content_matches(walk, child, kid.node, None)
+                },
+            ))
+}
+
+fn rule_matches(walk: &mut matcher_runtime::Walk<'_>, rule: &InterpretedRule) -> bool {
+    let depth = rule.path.len() - 1;
+    let structure = (1..=depth).all(|up| {
+        let child = &rule.path[depth - up + 1];
+        child.field.is_none_or(|field| walk.field(up - 1) == field)
+            && kind_matches(&rule.path[depth - up], walk.up(up))
+    });
+    structure
+        && content_matches(walk, &rule.path[depth], walk.node(), None)
+        && (1..=depth).all(|up| {
+            let node = walk.ancestor(up);
+            let below = walk.ancestor(up - 1);
+            content_matches(
+                walk,
+                &rule.path[depth - up],
+                node,
+                Some((rule.indices[depth - up], below)),
+            )
+        })
+}
+
+/// The capture set the interpreted steps of `query` make over `tree`.
+fn interpreted_captures(
+    language: &Language,
+    query: &str,
+    tree: &Tree,
+    source: &[u8],
+) -> CaptureSet {
+    let names = capture_names(query);
+    let mut rules: Vec<InterpretedRule> = Vec::new();
+    for (index, pattern) in parse_query(query).iter().enumerate() {
+        assert!(pattern.supported(), "outside the subset: {}", pattern.text);
+        for branch in &pattern.branches {
+            let mut paths = Vec::new();
+            capture_paths(branch, &mut Vec::new(), &mut paths);
+            for path in paths {
+                let chain: Vec<Resolved> =
+                    path.iter().map(|step| resolve(language, step)).collect();
+                let indices: Vec<usize> = path
+                    .windows(2)
+                    .map(|pair| {
+                        pair[0]
+                            .children
+                            .iter()
+                            .position(|child| std::ptr::eq(child, pair[1]))
+                            .expect("child of its parent")
+                    })
+                    .collect();
+                let step = path[path.len() - 1];
+                rules.push(InterpretedRule {
+                    pattern: index as u32,
+                    captures: step
+                        .captures
+                        .iter()
+                        .map(|capture| {
+                            names
+                                .iter()
+                                .position(|name| name == capture)
+                                .expect("named") as u32
+                        })
+                        .collect(),
+                    path: chain,
+                    indices,
+                });
+            }
+        }
+    }
+    let mut set = CaptureSet::new();
+    matcher_runtime::run(
+        tree.root_node(),
+        source,
+        0..usize::MAX,
+        |walk, emit| {
+            let node = walk.node();
+            for rule in &rules {
+                let step = &rule.path[rule.path.len() - 1];
+                if kind_matches(step, Some(node)) && rule_matches(walk, rule) {
+                    for capture in &rule.captures {
+                        emit(node, rule.pattern, *capture);
+                    }
+                }
+            }
+        },
+        &mut |node, pattern, capture| {
+            set.insert((node.start_byte(), node.end_byte(), pattern, capture));
+        },
+    );
+    set
+}
+
+/// Compares the interpreted steps with `Query` on `sources`; returns the
+/// number of captures compared and the patterns `Query` matched.
+fn interpret_oracle(
+    name: &str,
+    language: &Language,
+    query: &str,
+    sources: &[(String, Vec<u8>)],
+) -> (usize, BTreeSet<u32>) {
+    let compiled = Query::new(language, query).expect("query compiles");
+    let mut parser = Parser::new();
+    parser.set_language(language).expect("grammar loads");
+    let (mut count, mut hit) = (0, BTreeSet::new());
+    for (file, source) in sources {
+        let tree = parser.parse(source, None).expect("parse");
+        let expected = query_captures(&compiled, &tree, source);
+        let actual = interpreted_captures(language, query, &tree, source);
+        let show = |(start, end, pattern, capture): &(usize, usize, u32, u32)| {
+            format!(
+                "{start}..{end} {:?} pattern {pattern} @{}",
+                String::from_utf8_lossy(&source[*start..*end]),
+                compiled.capture_names()[*capture as usize]
+            )
+        };
+        let differences: Vec<String> = expected
+            .difference(&actual)
+            .map(|c| format!("missing {}", show(c)))
+            .chain(
+                actual
+                    .difference(&expected)
+                    .map(|c| format!("extra {}", show(c))),
+            )
+            .take(20)
+            .collect();
+        assert!(
+            differences.is_empty(),
+            "{name} {file}: captures differ:\n{}",
+            differences.join("\n")
+        );
+        count += expected.len();
+        hit.extend(expected.iter().map(|capture| capture.2));
+    }
+    (count, hit)
+}
+
+/// The steps the generator reads from the Rust query, interpreted, agree
+/// with `Query` on the fixture, and small sources in the grammars whose
+/// queries use wildcards and optional steps agree too.
+#[test]
+fn c641_interpreted_steps_match_query() {
+    let rust = rust_full_query();
+    interpret_oracle(
+        "rust",
+        &rust_language(),
+        &rust,
+        &[("fixture".to_owned(), FIXTURE.as_bytes().to_vec())],
+    );
+    let queries = super::grammar_queries();
+    let query = |wanted: &str| {
+        queries
+            .iter()
+            .find(|(name, _, _)| *name == wanted)
+            .map(|(_, language, query)| (language.clone(), query.clone()))
+            .expect("grammar listed")
+    };
+    let cases: [(&str, &str); 3] = [
+        (
+            "bash",
+            "ls -la --all file | grep -v x\necho \"$HOME\" 'a'\n",
+        ),
+        (
+            "json",
+            "{\"a\": 1, \"b\": [true, null, \"s\"], \"c\": {\"d\": 2.5}}\n",
+        ),
+        (
+            "sql",
+            "SELECT CAST(a AS INT), b FROM t WHERE c = -1.5 AND d = 'x';\n",
+        ),
+    ];
+    for (name, source) in cases {
+        let (language, text) = query(name);
+        let (count, _) = interpret_oracle(
+            name,
+            &language,
+            &text,
+            &[("inline".to_owned(), source.as_bytes().to_vec())],
+        );
+        assert!(count > 0, "{name}: no captures");
+    }
+}
+
+/// The interpreted steps against `Query` for every grammar on sample
+/// sources: bat's syntax-test sources (`OV_C641_SAMPLES`, default in the
+/// cargo registry) and this repository's Python, TOML and JSON files.
+#[test]
+#[ignore = "C641 survey oracle over sample sources"]
+fn c641_interpret_other_grammars() {
+    let samples = std::env::var("OV_C641_SAMPLES").map(PathBuf::from).unwrap_or_else(|_| {
+        PathBuf::from(std::env::var("HOME").expect("HOME")).join(
+            ".cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bat-0.26.1/tests/syntax-tests/source",
+        )
+    });
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let read = |paths: Vec<PathBuf>| -> Vec<(String, Vec<u8>)> {
+        paths
+            .into_iter()
+            .map(|path| {
+                let bytes = std::fs::read(&path)
+                    .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+                (path.display().to_string(), bytes)
+            })
+            .collect()
+    };
+    let listed = |dir: PathBuf, extension: &str| -> Vec<PathBuf> {
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|error| panic!("{}: {error}", dir.display()))
+            .map(|entry| entry.expect("entry").path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == extension))
+            .collect();
+        paths.sort();
+        paths
+    };
+    let sources: Vec<(&str, Vec<PathBuf>)> = vec![
+        ("c", vec![samples.join("C/test.c")]),
+        (
+            "bash",
+            vec![
+                samples.join("Bash/batgrep.sh"),
+                samples.join("Bash/simple.sh"),
+                repo.join("scripts/deploy.sh"),
+            ],
+        ),
+        ("sql", vec![samples.join("SQL/ims.sql")]),
+        ("elisp", vec![samples.join("Lisp/utils.lisp")]),
+        ("go", vec![samples.join("Go/main.go")]),
+        ("javascript", vec![samples.join("JavaScript/test.js")]),
+        ("typescript", vec![samples.join("TypeScript/example.ts")]),
+        (
+            "json",
+            vec![
+                samples.join("JSON/test.json"),
+                repo.join("notes/codex-task-id-allocations.json"),
+            ],
+        ),
+        ("python", listed(repo.join("scripts"), "py")),
+        (
+            "toml",
+            vec![
+                repo.join("Cargo.toml"),
+                repo.join("examples/faces/faces.toml"),
+            ],
+        ),
+    ];
+    let queries = super::grammar_queries();
+    for (name, paths) in sources {
+        let (_, language, query) = queries
+            .iter()
+            .find(|(listed, _, _)| *listed == name)
+            .expect("grammar listed");
+        let (count, hit) = interpret_oracle(name, language, query, &read(paths));
+        let patterns = parse_query(query).len();
+        println!(
+            "interpreted grammar={name} captures={count} patterns_hit={}/{patterns}",
+            hit.len()
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Measurements.
 
 /// Resolves every kind and field the generated module tests against the
