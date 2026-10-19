@@ -65,6 +65,118 @@ user approves (open question in the report).
 
 Build the worker pipeline and retire syntect for these languages.
 
+** Delivered
+:PROPERTIES:
+:ID: org:01a152b8-ed4b-7293-9a8f-2d2597d5dc1f
+:ADDED: [2026-10-18 Sun 22:53]
+:END:
+A mode with a tree-sitter colour capability (Rust) no longer uses syntect in
+the source view. Each source up to 4 MiB is parsed once, on the outline job,
+for both its outline and its colours; deep jumps and first frames are
+coloured from window parses until that parse lands, and the exact rows that
+replace them no longer change colour. Each highlight capture has a themable
+=syntax-*= face over the syntax theme's colour.
+
+#+begin_example
+  start_outline (normal open, preview acceptance)
+      └─ outline job: parse_whole ──► outline (walked from the tree) ──► outline channel
+                                  └─► ColourRuns (per chunk) ─────────► WorkerInput::Colours
+                                  └─ drop tree                              │
+  highlight worker: TreeHighlighter ◄─────────────────────────────────────┘
+      runs pending: window-parse rows, approximate (stay queued)
+      runs ready:   exact rows from runs; full pass from runs
+      > 4 MiB / failed parse: window-parse rows are the exact rows
+#+end_example
+
+- *Where the parse lives.* =SourceService='s =OutlineWork= owns the one
+  whole parse (=highlight::parse_whole=), because that job already starts
+  exactly when the full parse is wanted (normal opens and preview
+  acceptance) and is a cancellable =WorkerJob=. The highlight thread's input
+  channel carries demand and the runs (=WorkerInput=); it never parses whole.
+  Previews therefore parse whole only once accepted, as their outline does.
+  Cancellation: the parse polls the permit through tree-sitter's progress
+  callback, matcher work polls between chunks.
+- *Run format.* =CaptureRun= (8 bytes: source offset, length within one
+  line, capture index) in one arena with a first-run index per chunk
+  (=ColourRuns=). Captures, not styles, so a theme or face change restyles
+  without parsing. Window rows go through the same paint, runs and row
+  writer, so both paths write rows one way.
+- *Faces.* One face per capture name in the shared capture table
+  (=syntax-keyword=, =syntax-keyword-storage=, =syntax-function-method=,
+  =syntax-comment-documentation= …, see the README table). Their defaults are
+  empty: the syntax theme's scope colour stands, and a theme sets attributes
+  over it, family face first (=syntax-keyword= also reaches
+  =keyword.storage=). =ResolvedTheme= keeps the sparse syntax layers;
+  =SyntaxColours= (theme plus layers) replaces the bare syntax theme in the
+  source view's requests and results. Syntect sources ignore face-only
+  changes. Rows draw foreground, bold and underline.
+- *Service.* Approximate rows are kept apart from readiness and replayed to
+  a window that asks later, so a second window over a preview does not wait
+  for exact rows that may never come.
+
+** Measurements
+:PROPERTIES:
+:ID: org:01a152b8-ed4b-7293-9a8f-2d240e2af0e8
+:ADDED: [2026-10-18 Sun 22:53]
+:END:
+Release builds through =scripts/retain-bin.sh=: control 42cfa5c3, candidate
+the working tree on it. In-process (=c636_one_parse=, medians, one pinned
+core; heap from the C allocator):
+
+| Source        | Size     | Control outline | Control syntect pass | One parse (parse, outline, runs, drop) | Tree heap | Runs heap | Rows from runs |
+|---------------+----------+-----------------+----------------------+-----------------------------------------+-----------+-----------+----------------|
+| =mode.rs=     | 104 KiB  | 16 ms           | 135 ms               | 21 ms                                   | 3.3 MB    | 60 KB     | 4 ms           |
+| =src/tui.rs=  | 361 KiB  | 37 ms           | 271 ms               | 48 ms                                   | 8.9 MB    | 163 KB    | 8 ms           |
+| =big.rs=      | 584 KiB  | 234 ms          | 534 ms               | 106 ms                                  | 21 MB     | 309 KB    | 15 ms          |
+| =huge.rs=     | 2.3 MiB  | 1,583 ms        | 2,130 ms             | 426 ms                                  | 85 MB     | 1.2 MB    | 59 ms          |
+
+The control columns are what main does per open (outline parse, then
+syntect over every line above the viewport or the full pass); the candidate
+does one parse and keeps only the runs. Cold opens
+(=scripts/deep_open_timing.py --settle-ms 1500=, 5 interleaved rounds,
+medians):
+
+| Case            | Styled, control | Styled, candidate | Peak RSS settled, control | candidate | Recoloured lines, control | candidate |
+|-----------------+-----------------+-------------------+---------------------------+-----------+---------------------------+-----------|
+| deep15k         | 14.6 ms         | 13.6 ms           | 59.7 MB                   | 59.0 MB   | 11                        | 0         |
+| deep61k         | 15.7 ms         | 14.2 ms           | 167.9 MB                  | 184.1 MB  | 0                         | 0         |
+| deep15k-phone   | 22.9 ms         | 23.1 ms           | 61.4 MB                   | 60.6 MB   | 11                        | 0         |
+| mid15k          | 12.1 ms         | 11.8 ms           | 59.3 MB                   | 58.5 MB   | 11                        | 0         |
+| peek-mode       | 32.4 ms         | 26.8 ms           | 25.6 MB                   | 23.9 MB   | 6                         | 0         |
+
+The cold jumps do not regress. The 2.3 MiB file peaks 16 MB (10 per cent)
+higher: its whole tree (85 MB) lives briefly on the job, where main's
+piecewise outline held smaller trees. Recoloured lines count screen lines
+whose colours changed after the styled frame; main's syntect rows replacing
+C635's approximate rows recoloured 11 lines of each 15k viewport.
+
+=scripts/bench_ab.py= (with the scroll harness): =--print= output is
+identical on every corpus document and the per-copy instruction ratios are
+within the layout band (0.997 to 1.001). In the =src/tui.rs= scroll harness
+cold frames over 8 ms fall from about 9 to about 1 per sweep (the worker no
+longer competes with a syntect parse); p50 frame time rises by 1 to 2 µs
+(about 4 per cent, 37 to 38 µs at 100×30), within the harness's round spread
+but recorded here as a possible small cost of whole-chunk rows.
+
+#+begin_src sh
+scripts/retain-bin.sh 42cfa5c3 --tests          # control
+scripts/retain-bin.sh <candidate> --tests       # candidate
+B=~/.cache/org-view/bin
+nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+  --command choom -n 1000 -- python3 scripts/deep_open_timing.py \
+  --binary $B/org-view-<control> --binary $B/org-view-<candidate> --rounds 5 --settle-ms 1500
+choom -n 1000 -- taskset -c 7 $B/org-view-tests-<candidate> c636_one_parse --ignored --nocapture
+#+end_src
+
+** Open items
+:PROPERTIES:
+:ID: org:01a152b8-ed4b-7293-9a8f-2d233281feca
+:ADDED: [2026-10-18 Sun 22:53]
+:END:
+- =--print= of a source file still prints bat's colours, unlike the viewer.
+- Header jumps at startup (=run_source=), =--zoom= and reload still parse
+  the outline separately from the view's parse.
+
 * TODO Skip bat's assets for grammar languages
 :PROPERTIES:
 :ID: org:01a1521c-4894-75d4-b1cd-b266f6c7d618

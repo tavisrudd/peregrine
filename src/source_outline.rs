@@ -185,6 +185,10 @@ impl Symbols for Grammar {
         self.by_piece
     }
 
+    fn tree_symbols(&self, root: Node<'_>, source: &[u8]) -> Option<Vec<Symbol>> {
+        Some((self.outline)(root, source))
+    }
+
     fn symbols(&self, source: &[u8]) -> Vec<Symbol> {
         let Some(mut parser) = self.parser() else {
             return Vec::new();
@@ -411,7 +415,25 @@ pub(crate) fn parse(mode: &'static MajorMode, source: &[u8]) -> Vec<Symbol> {
     let mut symbols = mode
         .symbols()
         .map_or_else(Vec::new, |outline| outline.symbols(source));
-    for symbol in &mut symbols {
+    sanitize_symbols(&mut symbols);
+    symbols
+}
+
+/// The symbol outline of `source` walked from `root`, a parse of all of it
+/// with the outline's grammar, sanitized as [`parse`] does; None when the
+/// mode's outline does not come from such a tree.
+pub(crate) fn parse_tree(
+    mode: &'static MajorMode,
+    root: Node<'_>,
+    source: &[u8],
+) -> Option<Vec<Symbol>> {
+    let mut symbols = mode.symbols()?.tree_symbols(root, source)?;
+    sanitize_symbols(&mut symbols);
+    Some(symbols)
+}
+
+fn sanitize_symbols(symbols: &mut [Symbol]) {
+    for symbol in symbols {
         // Sanitization may change byte lengths. Such a label falls back to its
         // ordinary face rather than applying ranges from unsanitized text.
         if sanitize_symbol_text(&mut symbol.label) {
@@ -421,7 +443,6 @@ pub(crate) fn parse(mode: &'static MajorMode, source: &[u8]) -> Vec<Symbol> {
             symbol.qualified_spans.clear();
         }
     }
-    symbols
 }
 
 fn sanitize_symbol_text(text: &mut String) -> bool {

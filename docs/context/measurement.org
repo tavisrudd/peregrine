@@ -68,7 +68,11 @@ phone widths), line 60,892 of four copies of it, a mid-file line, and a TTY
 round, each launch with a fresh state directory. It prints per-run JSON and a
 median table. =--stages= asks each run for an interaction statistics dump after
 the styled frame and adds the startup's named stage spans and worker tasks, in
-milliseconds from launch, to its JSON.
+milliseconds from launch, to its JSON. =--settle-ms N= then reads frames for N
+milliseconds and adds the peak resident memory after them (=settled_rss_kb=,
+which includes background parsing) and the count of screen lines whose text
+stayed but whose colours changed (=recoloured_lines=: provisional rows that
+their exact rows recoloured).
 
 Interaction telemetry measures application-observed event ingress through the
 completed-result frame flush. Startup begins at main entry, before CLI processing,

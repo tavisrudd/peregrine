@@ -2,11 +2,22 @@
 use super::*;
 use std::sync::Mutex;
 
+/// The source's outline job. For a source its view parses whole
+/// (`whole_parse`) the same job makes the colour runs from that parse and
+/// sends them to the syntax worker, so outline and colours share one parse.
 pub(super) struct OutlineWork {
     results: mpsc::Receiver<PreparedOutline>,
     start: Option<mpsc::Sender<PreparedOutline>>,
     job: Option<WorkerJob<()>>,
     ready: Option<Arc<PreparedOutline>>,
+    whole: Option<WholeParse>,
+}
+
+/// What the outline job needs to colour from its parse.
+struct WholeParse {
+    colour: &'static crate::ts_highlight::TreeSitterColour,
+    line_starts: Option<Arc<Vec<usize>>>,
+    worker: mpsc::Sender<WorkerInput>,
 }
 impl OutlineWork {
     pub(super) fn new(
@@ -18,6 +29,7 @@ impl OutlineWork {
             start,
             job: None,
             ready: None,
+            whole: None,
         }
     }
 }
@@ -34,14 +46,19 @@ struct ServiceState {
     epoch: usize,
     subscribers: HashMap<u64, Subscriber>,
     ready: HashMap<usize, HighlightResult>,
+    /// Approximate rows of chunks with no exact rows yet, by chunk: never
+    /// readiness, but replayed to a window that asks for the chunk later, so
+    /// a second window need not wait for exact rows the first one drew
+    /// without.
+    provisional: HashMap<usize, HighlightResult>,
     complete: Option<HighlightResult>,
-    theme: Option<SyntaxTheme>,
+    theme: SyntaxColours,
     results: mpsc::Receiver<HighlightResult>,
     disconnected: bool,
     outline: OutlineWork,
 }
 pub(super) struct SourceService {
-    requests: mpsc::Sender<Request>,
+    requests: mpsc::Sender<WorkerInput>,
     state: Mutex<ServiceState>,
 }
 /// A window's demand membership; dropping it cannot cancel another window.
@@ -53,12 +70,17 @@ impl SourceService {
     pub(super) fn start(
         setup: WorkerSetup,
         token: Arc<()>,
-        outline: OutlineWork,
+        mut outline: OutlineWork,
     ) -> io::Result<(SourceDemand, mpsc::Receiver<HighlightResult>)> {
         let (requests, input) = mpsc::channel();
         let (output, results) = mpsc::channel();
-        let theme = setup.syntax_theme;
+        let theme = setup.syntax;
         let chunks = setup.total.div_ceil(CHUNK);
+        outline.whole = whole_parse(&setup).map(|colour| WholeParse {
+            colour,
+            line_starts: setup.line_starts.clone(),
+            worker: requests.clone(),
+        });
         spawn_highlight_worker(setup, input, output, token.clone())?;
         let service = Arc::new(Self {
             requests,
@@ -69,6 +91,7 @@ impl SourceService {
                 epoch: 0,
                 subscribers: HashMap::new(),
                 ready: HashMap::new(),
+                provisional: HashMap::new(),
                 complete: None,
                 theme,
                 results,
@@ -114,7 +137,7 @@ impl SourceService {
             let Some(demand) = subscriber
                 .demand
                 .as_ref()
-                .filter(|d| d.syntax_theme == state.theme)
+                .filter(|d| d.syntax == state.theme)
             else {
                 continue;
             };
@@ -150,7 +173,7 @@ impl SourceService {
             chunks,
             visible: (!all_rows).then_some(visible),
             full_pass,
-            syntax_theme: state.theme,
+            syntax: state.theme,
             context: crate::event_trace::current(),
         }
     }
@@ -190,8 +213,13 @@ impl SourceService {
             }
         );
         match &result {
-            HighlightResult::Chunk { .. } if approximate => {}
+            HighlightResult::Chunk { chunk, .. } if approximate => {
+                if !state.ready.contains_key(chunk) {
+                    state.provisional.insert(*chunk, result.clone());
+                }
+            }
             HighlightResult::Chunk { chunk, .. } => {
+                state.provisional.remove(chunk);
                 let ready = match (state.ready.get(chunk), &result) {
                     (
                         Some(HighlightResult::Chunk {
@@ -227,7 +255,7 @@ impl SourceService {
                                 epoch,
                                 chunk,
                                 typed,
-                                syntax_theme,
+                                syntax,
                                 ..
                             } => HighlightResult::Chunk {
                                 epoch: *epoch,
@@ -242,7 +270,7 @@ impl SourceService {
                                         rows.len(),
                                     ))
                                 }),
-                                syntax_theme: *syntax_theme,
+                                syntax: *syntax,
                                 approximate: false,
                             },
                             _ => unreachable!(),
@@ -262,7 +290,7 @@ impl SourceService {
             let Some(demand) = subscriber
                 .demand
                 .as_ref()
-                .filter(|d| d.syntax_theme == state.theme)
+                .filter(|d| d.syntax == state.theme)
             else {
                 continue;
             };
@@ -298,13 +326,16 @@ impl SourceService {
             .values()
             .any(|s| s.demand.as_ref().is_some_and(|d| d.full_pass))
         {
-            state.ready.retain(|chunk, _| {
-                state.subscribers.values().any(|s| {
+            let subscribers = &state.subscribers;
+            let near = |chunk: &usize, _: &mut HighlightResult| {
+                subscribers.values().any(|s| {
                     s.demand
                         .as_ref()
                         .is_some_and(|d| d.chunks.iter().any(|wanted| chunk.abs_diff(*wanted) < 8))
                 })
-            });
+            };
+            state.ready.retain(near);
+            state.provisional.retain(near);
             if !Self::full_ready(state) {
                 state.complete = None;
             }
@@ -322,10 +353,11 @@ impl SourceDemand {
             .state
             .lock()
             .expect("source service is not poisoned");
-        if state.theme != request.syntax_theme {
-            state.theme = request.syntax_theme;
+        if state.theme != request.syntax {
+            state.theme = request.syntax;
             state.epoch = state.epoch.wrapping_add(1);
             state.ready.clear();
+            state.provisional.clear();
             state.complete = None;
         }
         state.updates = state.updates.wrapping_add(1);
@@ -345,6 +377,21 @@ impl SourceDemand {
                 }
             }
         }
+        for (chunk, provisional) in &state.provisional {
+            let exact = request
+                .chunks
+                .iter()
+                .position(|wanted| wanted == chunk)
+                .map(|at| {
+                    state
+                        .ready
+                        .get(chunk)
+                        .is_some_and(|ready| SourceService::covers(ready, &request, at))
+                });
+            if exact == Some(false) {
+                let _ = subscriber.result.send(provisional.for_epoch(request.epoch));
+            }
+        }
         if request.full_pass && SourceService::full_ready(&state) {
             if let Some(complete) = &state.complete {
                 let _ = subscriber.result.send(complete.for_epoch(request.epoch));
@@ -359,7 +406,7 @@ impl SourceDemand {
         subscriber.demand = Some(request);
         self.service
             .requests
-            .send(self.service.request(&state))
+            .send(WorkerInput::Demand(self.service.request(&state)))
             .map_err(|_| mpsc::SendError(()))
     }
     pub(super) fn suspend(&self, epoch: usize) {
@@ -373,12 +420,16 @@ impl SourceDemand {
             subscriber.demand = None;
         }
         self.park_if_idle(&mut state);
-        let _ = self.service.requests.send(self.service.request(&state));
+        let _ = self
+            .service
+            .requests
+            .send(WorkerInput::Demand(self.service.request(&state)));
     }
     fn park_if_idle(&self, state: &mut ServiceState) {
         if state.subscribers.values().all(|s| s.demand.is_none()) {
             state.epoch = state.epoch.wrapping_add(1);
             state.ready.clear();
+            state.provisional.clear();
             state.complete = None;
         }
     }
@@ -410,17 +461,51 @@ impl SourceDemand {
             .state
             .lock()
             .expect("source service is not poisoned");
-        let Some(send) = state.outline.start.take() else {
+        let send = state.outline.start.take();
+        let whole = state.outline.whole.take();
+        if send.is_none() && whole.is_none() {
             return;
-        };
+        }
         state.outline.job = Some(WorkerJob::spawn("Source outline", move |permit| {
             permit.check()?;
-            let symbols = source_outline::parse(mode, &source);
-            permit.check()?;
-            let prepared = prepare_outline(symbols, total, mode);
-            permit.check()?;
-            let _ = send.send(prepared);
-            Ok(())
+            let Some(whole) = whole else {
+                let symbols = source_outline::parse(mode, &source);
+                permit.check()?;
+                let prepared = prepare_outline(symbols, total, mode);
+                permit.check()?;
+                if let Some(send) = send {
+                    let _ = send.send(prepared);
+                }
+                return Ok(());
+            };
+            // One parse: the outline from its tree, then the colour runs.
+            let starts = whole
+                .line_starts
+                .unwrap_or_else(|| Arc::new(crate::resource::line_starts(&source)));
+            let mut outline = |symbols| {
+                if let Some(send) = &send {
+                    let _ = send.send(prepare_outline(symbols, total, mode));
+                }
+            };
+            let mut sent = false;
+            let result = highlight::parse_whole(
+                whole.colour,
+                mode,
+                &source,
+                &starts,
+                send.is_some()
+                    .then_some(&mut outline as &mut dyn FnMut(Vec<Symbol>)),
+                &mut |runs| {
+                    sent = true;
+                    let _ = whole.worker.send(WorkerInput::Colours(runs.map(Arc::new)));
+                },
+                permit,
+            );
+            if !sent && !permit.cancelled() {
+                // Late: the worker colours from window parses instead.
+                let _ = whole.worker.send(WorkerInput::Colours(None));
+            }
+            result
         }));
     }
     pub(super) fn outline(&self) -> Option<Arc<PreparedOutline>> {
@@ -486,17 +571,16 @@ impl Drop for SourceDemand {
             .expect("source service is not poisoned");
         state.subscribers.remove(&self.id);
         self.park_if_idle(&mut state);
-        let _ = self.service.requests.send(self.service.request(&state));
+        let _ = self
+            .service
+            .requests
+            .send(WorkerInput::Demand(self.service.request(&state)));
     }
 }
 impl HighlightResult {
-    fn identity(&self) -> (usize, Option<SyntaxTheme>) {
+    fn identity(&self) -> (usize, SyntaxColours) {
         match self {
-            Self::Chunk {
-                epoch,
-                syntax_theme,
-                ..
-            } => (*epoch, *syntax_theme),
+            Self::Chunk { epoch, syntax, .. } => (*epoch, *syntax),
             Self::FullComplete(_, theme, epoch) => (*epoch, *theme),
         }
     }

@@ -12,7 +12,7 @@ use service::SourceDemand;
 mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
-use super::faces::{self, FaceId, SyntaxTheme};
+use super::faces::{self, FaceId, SyntaxColours};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
 use super::message_log::{Echo, EchoKind};
 use super::motion::{
@@ -781,7 +781,7 @@ struct Request {
     full_pass: bool,
     /// The syntax colours to highlight them in. A change restyles requested
     /// rows and restarts an enabled full pass in the new colours.
-    syntax_theme: Option<SyntaxTheme>,
+    syntax: SyntaxColours,
     /// The interaction that asked, so requested chunks are traced as its
     /// stages; background pass chunks are not.
     context: Option<crate::event_trace::Context>,
@@ -799,12 +799,12 @@ enum HighlightResult {
         visible: Option<Vec<usize>>,
         rows: Result<Arc<Vec<String>>, String>,
         typed: Option<Arc<SyntaxChunk>>,
-        syntax_theme: Option<SyntaxTheme>,
+        syntax: SyntaxColours,
         /// Rows parsed from a nearby line instead of from the top of the
         /// file. They stand in until exact rows for the chunk replace them.
         approximate: bool,
     },
-    FullComplete(Result<(), String>, Option<SyntaxTheme>, usize),
+    FullComplete(Result<(), String>, SyntaxColours, usize),
 }
 
 /// Whether a file gets the whole-file syntax pass: a file of at most 512
@@ -842,7 +842,7 @@ struct WorkerSetup {
     highlight: &'static dyn crate::mode::Highlight,
     /// The syntax colours the view shows: the active theme's when the view
     /// was made or last restyled.
-    syntax_theme: Option<SyntaxTheme>,
+    syntax: SyntaxColours,
 }
 
 /// The most source bytes a partial projection lays out on the UI thread.
@@ -859,15 +859,10 @@ struct HighlightWork {
     visible: Option<Vec<usize>>,
 }
 
-/// The background highlight loop. Assets load once; syntect state is kept
-/// at every chunk boundary the parse has passed, so a chunk costs its own
-/// lines plus any lines between the furthest parsed point and it. New
-/// requests are read between chunks. With `full_eligible`, idle time walks
-/// the rest of the file and reports completion.
 /// Start the highlight worker thread. It holds `token` until it exits.
 fn spawn_highlight_worker(
     setup: WorkerSetup,
-    requests: mpsc::Receiver<Request>,
+    requests: mpsc::Receiver<WorkerInput>,
     results: mpsc::Sender<HighlightResult>,
     token: Arc<()>,
 ) -> io::Result<()> {
@@ -885,7 +880,7 @@ fn spawn_highlight_worker(
 /// traced as its stages.
 fn highlight_worker(
     setup: WorkerSetup,
-    requests: mpsc::Receiver<Request>,
+    requests: mpsc::Receiver<WorkerInput>,
     results: mpsc::Sender<HighlightResult>,
     context: Option<crate::event_trace::Context>,
 ) {
@@ -907,13 +902,263 @@ fn publish_highlight_result<T>(
     })
 }
 
+/// What the highlight worker reads.
+enum WorkerInput {
+    /// The service's aggregate demand; a newer one replaces older ones.
+    Demand(Request),
+    /// The colour runs of the whole source from its one parse, or None when
+    /// that parse failed.
+    Colours(Option<Arc<highlight::ColourRuns>>),
+}
+
+/// The worker's input: the newest demand, and whole-source colours kept
+/// for the worker to install when they arrive between demands.
+struct Inbox {
+    input: mpsc::Receiver<WorkerInput>,
+    colours: Option<Option<Arc<highlight::ColourRuns>>>,
+}
+
+impl Inbox {
+    /// The newest demand waiting, after waiting for any input when `block`;
+    /// Err once the service has gone.
+    fn next(&mut self, block: bool) -> Result<Option<Request>, ()> {
+        let mut message = if block {
+            Some(self.input.recv().map_err(drop)?)
+        } else {
+            match self.input.try_recv() {
+                Ok(message) => Some(message),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => return Err(()),
+            }
+        };
+        let mut demand = None;
+        while let Some(input) = message {
+            match input {
+                WorkerInput::Demand(request) => demand = Some(request),
+                WorkerInput::Colours(runs) => self.colours = Some(runs),
+            }
+            message = self.input.try_recv().ok();
+        }
+        Ok(demand)
+    }
+}
+
+/// What colours one source on its worker: syntect's chunked parse, or a
+/// tree-sitter mode's rows ([`highlight::TreeHighlighter`]). Both answer
+/// the same queue of chunks; they differ in which chunk they can make next.
+// One colourer lives on each worker thread's stack for its lifetime, so
+// the variants' size difference costs nothing.
+#[allow(clippy::large_enum_variant)]
+enum Colourer<'a> {
+    Syntect(highlight::ChunkHighlighter<'a>),
+    Tree(highlight::TreeHighlighter<'a>),
+}
+
+/// The worker's next unit of work.
+enum Next {
+    /// `work` (removed from the queue when `from_queue` and not
+    /// `approximate`), publishing its rows when `emit`.
+    Work {
+        work: HighlightWork,
+        emit: bool,
+        from_queue: bool,
+        approximate: bool,
+    },
+    /// Nothing until new input arrives.
+    Idle,
+    /// Every queued chunk and the full pass are done.
+    Done,
+}
+
+/// Where the worker is in its queue and full pass, for choosing the next unit.
+struct Progress<'q> {
+    queue: &'q mut Vec<HighlightWork>,
+    approximated: &'q mut HashSet<usize>,
+    full_next: usize,
+    pass_enabled: bool,
+    chunk_count: usize,
+}
+
+impl Colourer<'_> {
+    fn retheme(&mut self, assets: &highlight::Assets, syntax: SyntaxColours) {
+        let theme = assets.theme(syntax.theme);
+        match self {
+            // New colours over the same parse: every checkpoint stays.
+            Self::Syntect(active) => active.retheme(theme),
+            Self::Tree(active) => active.retheme(theme, syntax.faces),
+        }
+    }
+
+    #[cfg(test)]
+    fn parsed_lines(&self) -> usize {
+        match self {
+            Self::Syntect(active) => active.parsed_lines(),
+            Self::Tree(_) => 0,
+        }
+    }
+
+    /// The next unit. Syntect: a queued chunk that starts at a checkpoint,
+    /// else approximate rows for a far queued chunk, which stays queued for
+    /// its exact rows, else one chunk of progress toward the nearest queued
+    /// chunk, else one chunk of the full pass. Tree-sitter: the most urgent
+    /// queued chunk and then the full pass once its exact rows can be made;
+    /// until then approximate rows for each queued chunk, then nothing.
+    fn next(&self, progress: Progress<'_>) -> Next {
+        let Progress {
+            queue,
+            approximated,
+            full_next,
+            pass_enabled,
+            chunk_count,
+        } = progress;
+        let full = || {
+            if full_next < chunk_count {
+                Next::Work {
+                    work: HighlightWork {
+                        chunk: full_next,
+                        visible: None,
+                    },
+                    emit: true,
+                    from_queue: false,
+                    approximate: false,
+                }
+            } else {
+                Next::Done
+            }
+        };
+        match self {
+            Self::Syntect(active) => {
+                let reachable = active.reachable();
+                let far = queue.iter().rposition(|work| {
+                    (work.chunk + 1).saturating_sub(reachable) * CHUNK >= APPROXIMATE_DISTANCE
+                        && !approximated.contains(&work.chunk)
+                });
+                if let Some(position) = queue.iter().rposition(|work| work.chunk < reachable) {
+                    Next::Work {
+                        work: queue.remove(position),
+                        emit: true,
+                        from_queue: true,
+                        approximate: false,
+                    }
+                } else if let Some(position) = far {
+                    approximated.insert(queue[position].chunk);
+                    Next::Work {
+                        work: queue[position].clone(),
+                        emit: true,
+                        from_queue: true,
+                        approximate: true,
+                    }
+                } else if !queue.is_empty() {
+                    Next::Work {
+                        work: HighlightWork {
+                            chunk: reachable - 1,
+                            visible: None,
+                        },
+                        emit: pass_enabled && full_next == reachable - 1,
+                        from_queue: false,
+                        approximate: false,
+                    }
+                } else if full_next < chunk_count {
+                    Next::Work {
+                        work: HighlightWork {
+                            chunk: full_next.min(reachable - 1),
+                            visible: None,
+                        },
+                        emit: true,
+                        from_queue: false,
+                        approximate: false,
+                    }
+                } else {
+                    Next::Done
+                }
+            }
+            Self::Tree(active) if active.exact() => match queue.pop() {
+                // Whole chunks: a run cache or window colours a chunk
+                // about as cheaply as some of its rows.
+                Some(work) => Next::Work {
+                    work: HighlightWork {
+                        chunk: work.chunk,
+                        visible: None,
+                    },
+                    emit: true,
+                    from_queue: true,
+                    approximate: false,
+                },
+                None => full(),
+            },
+            Self::Tree(_) => match queue
+                .iter()
+                .rposition(|work| !approximated.contains(&work.chunk))
+            {
+                Some(position) => {
+                    approximated.insert(queue[position].chunk);
+                    Next::Work {
+                        work: queue[position].clone(),
+                        emit: true,
+                        from_queue: true,
+                        approximate: true,
+                    }
+                }
+                None => Next::Idle,
+            },
+        }
+    }
+
+    fn run(
+        &mut self,
+        work: &HighlightWork,
+        emit: bool,
+        approximate: bool,
+        typed: bool,
+    ) -> Result<Option<highlight::HighlightedChunk>, String> {
+        match self {
+            Self::Syntect(active) => match &work.visible {
+                _ if approximate => active.highlight_approximate(work.chunk, typed).map(Some),
+                Some(offsets) => active
+                    .highlight_visible(work.chunk, offsets, typed)
+                    .map(Some),
+                None => active.highlight(work.chunk, emit, typed),
+            },
+            Self::Tree(active) => active.rows(work.chunk, typed).map(Some),
+        }
+    }
+}
+
+/// The tree-sitter colouring of a source the view parses whole, once, for
+/// its outline and colours: a mode with a tree-sitter colour capability,
+/// and a source of at most [`highlight::WHOLE_PARSE_BYTES`].
+fn whole_parse(setup: &WorkerSetup) -> Option<&'static crate::ts_highlight::TreeSitterColour> {
+    if setup.delta_rows.is_some() || setup.source.len() > highlight::WHOLE_PARSE_BYTES {
+        return None;
+    }
+    setup.highlight.tree_sitter()
+}
+
+/// The syntax colours a source in `highlight`'s mode shows: the active
+/// theme's, with its syntax faces only for a mode that colours by capture.
+fn syntax_colours(highlight: &dyn crate::mode::Highlight) -> SyntaxColours {
+    let colours = faces::syntax_colours();
+    if highlight.tree_sitter().is_some() {
+        colours
+    } else {
+        colours.without_faces()
+    }
+}
+
+/// The background highlight loop. Assets load once. Syntect state is kept
+/// at every chunk boundary the parse has passed, so a chunk costs its own
+/// lines plus any lines between the furthest parsed point and it; a
+/// tree-sitter mode's exact rows come from its whole parse's runs. New
+/// requests are read between chunks. With `full_eligible`, idle time walks
+/// the rest of the file and reports completion.
 fn highlight_worker_notifying(
     setup: WorkerSetup,
-    requests: mpsc::Receiver<Request>,
+    requests: mpsc::Receiver<WorkerInput>,
     results: mpsc::Sender<HighlightResult>,
     context: Option<crate::event_trace::Context>,
     mut notify: impl FnMut(),
 ) {
+    let whole = whole_parse(&setup).is_some();
     let WorkerSetup {
         #[cfg(test)]
         parsed_lines,
@@ -926,16 +1171,22 @@ fn highlight_worker_notifying(
         demand,
         typed_eligible,
         highlight,
-        mut syntax_theme,
+        mut syntax,
     } = setup;
+    let mut inbox = Inbox {
+        input: requests,
+        colours: None,
+    };
     let mut epoch = 0;
     let chunk_count = total.div_ceil(CHUNK);
     if let Some(rows) = delta_rows {
         // Delta's rows carry delta's colours whatever the syntax theme.
-        while let Ok(mut request) = requests.recv() {
-            while let Ok(newer) = requests.try_recv() {
-                request = newer;
-            }
+        loop {
+            let request = match inbox.next(true) {
+                Ok(Some(request)) => request,
+                Ok(None) => continue,
+                Err(()) => return,
+            };
             epoch = request.epoch;
             let mut visible = request.visible.map(Vec::into_iter);
             for chunk in request.chunks {
@@ -952,7 +1203,7 @@ fn highlight_worker_notifying(
                     visible,
                     rows: Ok(Arc::new(rows)),
                     typed: None,
-                    syntax_theme: request.syntax_theme,
+                    syntax: request.syntax,
                     approximate: false,
                 };
                 if !publish_highlight_result(&results, message, true, &mut notify) {
@@ -960,7 +1211,6 @@ fn highlight_worker_notifying(
                 }
             }
         }
-        return;
     }
     let setup_context = context.map(crate::event_trace::context_guard);
     let assets_stage = crate::event_trace::stage("syntax assets");
@@ -970,21 +1220,30 @@ fn highlight_worker_notifying(
     let highlighter_stage = crate::event_trace::stage("syntax detection");
     let mut highlighter = match &assets {
         Ok(assets) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            assets.highlighter_with_fallback(
-                &source,
-                line_starts.clone(),
-                &path,
-                highlight.syntax(),
-                highlight.fallback_syntax(),
-                syntax_theme,
-            )
+            match highlight.tree_sitter() {
+                Some(colour) => Ok(Colourer::Tree(highlight::TreeHighlighter::new(
+                    &source,
+                    line_starts.clone(),
+                    colour,
+                    assets.theme(syntax.theme),
+                    syntax.faces,
+                    whole,
+                ))),
+                None => assets
+                    .highlighter_with_fallback(
+                        &source,
+                        line_starts.clone(),
+                        &path,
+                        highlight.syntax(),
+                        highlight.fallback_syntax(),
+                        syntax.theme,
+                    )
+                    .map(Colourer::Syntect),
+            }
         }))
         .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned())),
         Err(error) => Err(error.clone()),
     };
-    if let Ok(active) = &mut highlighter {
-        active.set_tree_sitter(highlight.tree_sitter());
-    }
     drop(highlighter_stage);
     drop(setup_context);
     let mut broken = highlighter.as_ref().err().cloned();
@@ -994,44 +1253,44 @@ fn highlight_worker_notifying(
     let mut pass_enabled = full_eligible && demand == HighlightDemand::FullCache;
     let mut full_next = if pass_enabled { 0 } else { chunk_count };
     let mut full_reported = !pass_enabled;
-    let mut regions_prepared = false;
+    // Tree-sitter modes have no embedded regions to prepare.
+    let mut regions_prepared = matches!(highlighter, Ok(Colourer::Tree(_)));
     // Chunks already sent approximate rows for this epoch and theme.
     let mut approximated = HashSet::new();
     // Detector polling coalesces into the same request stream. It does not
     // consume a request without leaving it for ordinary epoch/theme admission.
     let mut pending = None;
+    // Nothing to do until new input arrives.
+    let mut idle = false;
     // The interaction behind the newest request, whose chunks it traces.
     let mut request_context = None;
     loop {
         let message = if pending.is_some() {
             pending.take()
-        } else if queue.is_empty() && full_reported {
-            match requests.recv() {
-                Ok(message) => Some(message),
-                Err(_) => return,
-            }
         } else {
-            match requests.try_recv() {
-                Ok(message) => Some(message),
-                Err(mpsc::TryRecvError::Empty) => None,
-                Err(mpsc::TryRecvError::Disconnected) => return,
+            match inbox.next(idle || queue.is_empty() && full_reported) {
+                Ok(message) => message,
+                Err(()) => return,
             }
         };
-        if let Some(mut request) = message {
-            while let Ok(newer) = requests.try_recv() {
-                request = newer;
+        if let Some(runs) = inbox.colours.take() {
+            if let Ok(Colourer::Tree(active)) = &mut highlighter {
+                active.install(runs);
             }
+            idle = false;
+        }
+        if let Some(request) = message {
+            idle = false;
             request_context = request.context;
             let epoch_changed = epoch != request.epoch;
             epoch = request.epoch;
-            if epoch_changed || request.syntax_theme != syntax_theme {
+            if epoch_changed || request.syntax != syntax {
                 approximated.clear();
             }
-            if request.syntax_theme != syntax_theme {
-                // New colours over the same parse: every checkpoint stays.
-                syntax_theme = request.syntax_theme;
+            if request.syntax != syntax {
+                syntax = request.syntax;
                 if let (Ok(assets), Ok(active)) = (&assets, &mut highlighter) {
-                    active.retheme(assets.theme(syntax_theme));
+                    active.retheme(assets, syntax);
                 }
                 full_next = if pass_enabled { 0 } else { chunk_count };
                 full_reported = !pass_enabled;
@@ -1069,7 +1328,7 @@ fn highlight_worker_notifying(
                     visible: work.visible,
                     rows: Err(error.clone()),
                     typed: None,
-                    syntax_theme,
+                    syntax,
                     approximate: false,
                 };
                 if !publish_highlight_result(&results, message, true, &mut notify) {
@@ -1080,7 +1339,7 @@ fn highlight_worker_notifying(
                 full_reported = true;
                 if !publish_highlight_result(
                     &results,
-                    HighlightResult::FullComplete(Err(error), syntax_theme, epoch),
+                    HighlightResult::FullComplete(Err(error), syntax, epoch),
                     true,
                     &mut notify,
                 ) {
@@ -1090,17 +1349,15 @@ fn highlight_worker_notifying(
             continue;
         };
         if !regions_prepared {
+            let Colourer::Syntect(syntect) = active else {
+                unreachable!("only syntect prepares embedded regions");
+            };
             let mut disconnected = false;
             let mut cancelled = || {
-                loop {
-                    match requests.try_recv() {
-                        Ok(request) => pending = Some(request),
-                        Err(mpsc::TryRecvError::Empty) => break,
-                        Err(mpsc::TryRecvError::Disconnected) => {
-                            disconnected = true;
-                            break;
-                        }
-                    }
+                match inbox.next(false) {
+                    Ok(Some(request)) => pending = Some(request),
+                    Ok(None) => {}
+                    Err(()) => disconnected = true,
                 }
                 disconnected
                     || pending
@@ -1119,7 +1376,7 @@ fn highlight_worker_notifying(
             match plan {
                 Ok(Some(regions)) => {
                     regions_prepared = true;
-                    if let Err(error) = active.set_embedded_regions(regions) {
+                    if let Err(error) = syntect.set_embedded_regions(regions) {
                         broken = Some(error);
                     }
                 }
@@ -1136,51 +1393,26 @@ fn highlight_worker_notifying(
                 continue;
             }
         }
-        // One unit of work: a queued chunk that starts at a checkpoint, else
-        // approximate rows for a far queued chunk, which stays queued for its
-        // exact rows, else one chunk of progress toward the nearest queued
-        // chunk, else one chunk of the full pass.
-        let reachable = active.reachable();
-        let far = queue.iter().rposition(|work| {
-            (work.chunk + 1).saturating_sub(reachable) * CHUNK >= APPROXIMATE_DISTANCE
-                && !approximated.contains(&work.chunk)
+        let queued = !queue.is_empty();
+        let next = active.next(Progress {
+            queue: &mut queue,
+            approximated: &mut approximated,
+            full_next,
+            pass_enabled,
+            chunk_count,
         });
-        let mut approximate = false;
-        let stage = if queue.is_empty() {
-            None
-        } else if queue.iter().any(|work| work.chunk < reachable) {
-            Some("syntax chunk")
-        } else if far.is_some() {
-            Some("approximate syntax chunk")
-        } else {
-            Some("syntax context")
-        };
-        let (work, emit, from_queue) =
-            if let Some(position) = queue.iter().rposition(|work| work.chunk < reachable) {
-                (queue.remove(position), true, true)
-            } else if let Some(position) = far {
-                approximate = true;
-                approximated.insert(queue[position].chunk);
-                (queue[position].clone(), true, true)
-            } else if !queue.is_empty() {
-                (
-                    HighlightWork {
-                        chunk: reachable - 1,
-                        visible: None,
-                    },
-                    pass_enabled && full_next == reachable - 1,
-                    false,
-                )
-            } else if full_next < chunk_count {
-                (
-                    HighlightWork {
-                        chunk: full_next.min(reachable - 1),
-                        visible: None,
-                    },
-                    true,
-                    false,
-                )
-            } else {
+        let (work, emit, from_queue, approximate) = match next {
+            Next::Work {
+                work,
+                emit,
+                from_queue,
+                approximate,
+            } => (work, emit, from_queue, approximate),
+            Next::Idle => {
+                idle = true;
+                continue;
+            }
+            Next::Done => {
                 if !full_reported {
                     full_reported = true;
                     let result = match &broken {
@@ -1189,7 +1421,7 @@ fn highlight_worker_notifying(
                     };
                     if !publish_highlight_result(
                         &results,
-                        HighlightResult::FullComplete(result, syntax_theme, epoch),
+                        HighlightResult::FullComplete(result, syntax, epoch),
                         true,
                         &mut notify,
                     ) {
@@ -1197,7 +1429,17 @@ fn highlight_worker_notifying(
                     }
                 }
                 continue;
-            };
+            }
+        };
+        let stage = if approximate {
+            Some("approximate syntax chunk")
+        } else if from_queue {
+            Some("syntax chunk")
+        } else if queued {
+            Some("syntax context")
+        } else {
+            None
+        };
         let chunk = work.chunk;
         // The span ends before publication, whose wake flushes it.
         let stage_context = stage
@@ -1213,14 +1455,8 @@ fn highlight_worker_notifying(
         let outcome = if let Some(error) = &broken {
             Err(error.clone())
         } else {
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &work.visible {
-                _ if approximate => active
-                    .highlight_approximate(chunk, typed_eligible)
-                    .map(Some),
-                Some(offsets) => active
-                    .highlight_visible(chunk, offsets, typed_eligible)
-                    .map(Some),
-                None => active.highlight(chunk, emit, typed_eligible),
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                active.run(&work, emit, approximate, typed_eligible)
             }))
             .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned()))
         };
@@ -1240,7 +1476,7 @@ fn highlight_worker_notifying(
                     visible: None,
                     rows: Ok(Arc::new(highlighted.rows)),
                     typed: highlighted.typed.map(Arc::new),
-                    syntax_theme,
+                    syntax,
                     approximate: true,
                 };
                 if !publish_highlight_result(&results, message, true, &mut notify) {
@@ -1259,7 +1495,7 @@ fn highlight_worker_notifying(
                 visible: work.visible,
                 rows: Ok(Arc::new(highlighted.rows)),
                 typed: highlighted.typed.map(Arc::new),
-                syntax_theme,
+                syntax,
                 approximate: false,
             },
             Ok(None) => continue,
@@ -1277,7 +1513,7 @@ fn highlight_worker_notifying(
                             visible: waiting.visible,
                             rows: Err(error.clone()),
                             typed: None,
-                            syntax_theme,
+                            syntax,
                             approximate: false,
                         };
                         if !publish_highlight_result(&results, message, true, &mut notify) {
@@ -1295,7 +1531,7 @@ fn highlight_worker_notifying(
                     visible: work.visible,
                     rows: Err(error),
                     typed: None,
-                    syntax_theme,
+                    syntax,
                     approximate: false,
                 }
             }
@@ -1751,11 +1987,11 @@ impl SourceView {
         self.theme_generation = generation;
         self.literal_style_job = None;
         self.literal_styled.fill(false);
-        let syntax_theme = faces::settings().syntax_theme;
-        if self.worker_setup.syntax_theme == syntax_theme {
+        let syntax = syntax_colours(self.worker_setup.highlight);
+        if self.worker_setup.syntax == syntax {
             return false;
         }
-        self.worker_setup.syntax_theme = syntax_theme;
+        self.worker_setup.syntax = syntax;
         if self.worker_setup.delta_rows.is_some() {
             return false;
         }
@@ -2099,7 +2335,7 @@ impl SourceView {
             },
             typed_eligible,
             highlight: major_mode.highlight(),
-            syntax_theme: faces::settings().syntax_theme,
+            syntax: syntax_colours(major_mode.highlight()),
         };
         let worker_setup = Box::new(setup.clone());
         let worker_token = Arc::new(());
@@ -4924,7 +5160,7 @@ impl SourceView {
             chunks: needed,
             visible,
             full_pass: self.full_pending,
-            syntax_theme: self.worker_setup.syntax_theme,
+            syntax: self.worker_setup.syntax,
             context: crate::event_trace::current(),
         });
     }
@@ -5136,11 +5372,11 @@ impl SourceView {
                 }
             };
             match result {
-                HighlightResult::FullComplete(result, syntax_theme, epoch) => {
+                HighlightResult::FullComplete(result, syntax, epoch) => {
                     if epoch != self.highlight_epoch {
                         continue;
                     }
-                    if !self.full_pending || syntax_theme != self.worker_setup.syntax_theme {
+                    if !self.full_pending || syntax != self.worker_setup.syntax {
                         continue;
                     }
                     self.full_pending = false;
@@ -5171,13 +5407,13 @@ impl SourceView {
                     visible,
                     rows,
                     typed,
-                    syntax_theme,
+                    syntax,
                     approximate,
                 } => {
                     if epoch != self.highlight_epoch {
                         continue;
                     }
-                    if syntax_theme != self.worker_setup.syntax_theme {
+                    if syntax != self.worker_setup.syntax {
                         // Highlighted in colours the view has left.
                         continue;
                     }
@@ -9564,18 +9800,18 @@ mod tests {
             demand: HighlightDemand::Visible,
             typed_eligible: true,
             highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
-            syntax_theme: None,
+            syntax: SyntaxColours::default(),
         };
         let offsets: Vec<_> = (0..12).collect();
         request_tx
-            .send(Request {
+            .send(WorkerInput::Demand(Request {
                 epoch: 0,
                 chunks: vec![0],
                 visible: Some(vec![offsets.clone()]),
                 full_pass: false,
-                syntax_theme: None,
+                syntax: SyntaxColours::default(),
                 context: None,
-            })
+            }))
             .unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
         match result_rx.recv_timeout(Duration::from_secs(10)).unwrap() {
@@ -9633,19 +9869,36 @@ mod tests {
             demand: HighlightDemand::Visible,
             typed_eligible: true,
             highlight: crate::mode::mode_for(Path::new(name)).highlight(),
-            syntax_theme: None,
+            syntax: SyntaxColours::default(),
         };
         let chunk = (line - 1) / CHUNK;
         let offset = (line - 1) % CHUNK;
+        // A tree-sitter mode's exact rows wait for its whole parse, which
+        // the outline job makes in a view.
+        let mut whole = whole_parse(&setup).map(|colour| {
+            let starts = crate::resource::line_starts(source.as_bytes());
+            let mut runs = None;
+            highlight::parse_whole(
+                colour,
+                crate::mode::mode_for(Path::new(name)),
+                source.as_bytes(),
+                &starts,
+                None,
+                &mut |built| runs = built,
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+            Arc::new(runs.unwrap())
+        });
         request_tx
-            .send(Request {
+            .send(WorkerInput::Demand(Request {
                 epoch: 0,
                 chunks: vec![chunk],
                 visible: Some(vec![vec![offset]]),
                 full_pass: false,
-                syntax_theme: None,
+                syntax: SyntaxColours::default(),
                 context: None,
-            })
+            }))
             .unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
         let mut received = Vec::new();
@@ -9661,6 +9914,9 @@ mod tests {
                     received.push((approximate, rows.unwrap()[offset].clone()));
                 }
                 HighlightResult::FullComplete(..) => panic!("viewport demand started a full pass"),
+            }
+            if let Some(runs) = whole.take() {
+                request_tx.send(WorkerInput::Colours(Some(runs))).unwrap();
             }
         }
         drop(request_tx);
@@ -9718,11 +9974,15 @@ mod tests {
     fn approximate_rows_draw_but_stay_requested_until_exact_rows() {
         let source: String = (0..600).map(|i| format!("fn item{i}() {{}}\n")).collect();
         let (mut view, path) = open_ready("approximate-rows", "rs", &source, None);
-        wait_until_styled(&mut view);
+        // The whole parse's exact rows replace approximate ones; chunk 2 is
+        // made uncached so the scripted results below are its first.
+        view.wait_until("exact rows", |view| view.row_exact(1));
+        view.cache.remove(&2);
+        view.partial.remove(&2);
         let (send, receive) = mpsc::channel();
         view.result = receive;
         let epoch = view.highlight_epoch;
-        let theme = view.worker_setup.syntax_theme;
+        let theme = view.worker_setup.syntax;
         let result =
             |chunk, text: &str, visible: Option<Vec<usize>>, approximate| HighlightResult::Chunk {
                 epoch,
@@ -9730,7 +9990,7 @@ mod tests {
                 visible,
                 rows: Ok(Arc::new(vec![text.to_owned(); CHUNK])),
                 typed: None,
-                syntax_theme: theme,
+                syntax: theme,
                 approximate,
             };
         let line = 2 * CHUNK + 1;
@@ -9793,9 +10053,12 @@ mod tests {
     #[test]
     fn preview_partial_cache_expands_and_acceptance_restores_full_highlighting() {
         use buffer::{PickerPanel, StyledRows};
-        let source: String = (0..400).map(|i| format!("fn item{i}() {{}}\n")).collect();
+        // Syntect's exact visible rows: Emacs Lisp has the full pass too.
+        let source: String = (0..400)
+            .map(|i| format!("(defun item{i} () nil)\n"))
+            .collect();
         let path =
-            std::env::temp_dir().join(format!("ov-preview-demand-{}.rs", std::process::id()));
+            std::env::temp_dir().join(format!("ov-preview-demand-{}.el", std::process::id()));
         fs::write(&path, &source).unwrap();
         let link = FileLink {
             path: path.clone(),
@@ -9902,6 +10165,48 @@ mod tests {
     }
 
     #[test]
+    fn a_tree_sitter_preview_parses_whole_only_once_accepted() {
+        use buffer::PickerPanel;
+        let source: String = (0..400).map(|i| format!("fn item{i}() {{}}\n")).collect();
+        let path = std::env::temp_dir().join(format!("ov-preview-whole-{}.rs", std::process::id()));
+        fs::write(&path, &source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let mut view = SourceView::open_in_window(
+            &link,
+            crate::mode::mode_for(&path),
+            100,
+            30,
+            Some(buffer::PickerRows {
+                contents_only: true,
+                rows: 15,
+                current_line: false,
+            }),
+        )
+        .unwrap();
+        assert!(!view.request.outline_started(), "a preview parsed whole");
+        view.wait_until("preview rows", |view| view.first_viewport_ready());
+        assert!(
+            view.approximate.contains(&0),
+            "preview rows were not provisional"
+        );
+        assert!(!view.row_exact(1));
+        view.set_picker(None);
+        assert!(view.request.outline_started());
+        view.wait_for_outline();
+        assert!(!view.outline.is_empty());
+        view.wait_until("accepted full cache", |view| view.fully_cached);
+        assert!(view.approximate.is_empty());
+        assert!(view.row_exact(1) && view.row_exact(400));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn ordinary_source_returns_keep_prefetch_without_restarting_the_full_pass() {
         use super::super::buffer::PickerPanel;
         use std::sync::atomic::Ordering;
@@ -9993,10 +10298,11 @@ mod tests {
     #[test]
     fn buried_distant_previews_reuse_checkpoints_on_the_same_parked_worker() {
         use std::sync::atomic::Ordering;
+        // Syntect's checkpoints: Emacs Lisp, as Rust has no syntect parse.
         let source = (0..6000)
-            .map(|i| format!("// row {i:0128}\n"))
+            .map(|i| format!(";; row {i:0128}\n"))
             .collect::<String>();
-        let (mut view, path) = open_ready("parked-checkpoints", "rs", &source, None);
+        let (mut view, path) = open_ready("parked-checkpoints", "el", &source, None);
         assert!(!view.worker_setup.full_eligible);
         view.jump_to(5000);
         // Approximate rows come first; the checkpoints belong to the exact pass.
@@ -10010,7 +10316,10 @@ mod tests {
         let themes = syntax_themes();
         for theme in [None, themes.themes["nord"].settings.syntax_theme] {
             view.suspend_highlighting();
-            view.worker_setup.syntax_theme = theme;
+            view.worker_setup.syntax = SyntaxColours {
+                theme,
+                ..SyntaxColours::default()
+            };
             assert!(view.cache.is_empty());
             assert!(view.typed_cache.is_empty());
             assert_eq!(worker.strong_count(), 2, "buffer retains its parked worker");
@@ -10055,13 +10364,13 @@ mod tests {
             visible: None,
             rows: Ok(Arc::new(vec!["old row".to_owned()])),
             typed: None,
-            syntax_theme: view.worker_setup.syntax_theme,
+            syntax: view.worker_setup.syntax,
             approximate: false,
         })
         .unwrap();
         send.send(HighlightResult::FullComplete(
             Ok(()),
-            view.worker_setup.syntax_theme,
+            view.worker_setup.syntax,
             view.highlight_epoch,
         ))
         .unwrap();
@@ -10094,17 +10403,17 @@ mod tests {
             demand: HighlightDemand::FullCache,
             typed_eligible: true,
             highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
-            syntax_theme: None,
+            syntax: SyntaxColours::default(),
         };
         request_tx
-            .send(Request {
+            .send(WorkerInput::Demand(Request {
                 epoch: 0,
                 chunks: vec![0],
                 visible: None,
                 full_pass: true,
-                syntax_theme: None,
+                syntax: SyntaxColours::default(),
                 context: None,
-            })
+            }))
             .unwrap();
         let worker = thread::spawn(move || {
             highlight::FAIL_AT_CHUNK.with(|chunk| chunk.set(Some(3)));
@@ -10123,14 +10432,14 @@ mod tests {
         // Nothing more arrives until the view asks again.
         assert!(result_rx.recv_timeout(Duration::from_millis(200)).is_err());
         request_tx
-            .send(Request {
+            .send(WorkerInput::Demand(Request {
                 epoch: 0,
                 chunks: vec![6, 1],
                 visible: None,
                 full_pass: true,
-                syntax_theme: None,
+                syntax: SyntaxColours::default(),
                 context: None,
-            })
+            }))
             .unwrap();
         let mut answered = Vec::new();
         while answered.len() < 2 {
@@ -10628,7 +10937,7 @@ mod tests {
                 visible: None,
                 rows: Ok(Arc::new(vec![String::new()])),
                 typed: None,
-                syntax_theme: None,
+                syntax: SyntaxColours::default(),
                 approximate: false,
             })
             .unwrap();
@@ -10664,17 +10973,17 @@ mod tests {
             demand: HighlightDemand::FullCache,
             typed_eligible: true,
             highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
-            syntax_theme: None,
+            syntax: SyntaxColours::default(),
         };
         request_tx
-            .send(Request {
+            .send(WorkerInput::Demand(Request {
                 epoch: 0,
                 chunks: vec![6],
                 visible: None,
                 full_pass: true,
-                syntax_theme: None,
+                syntax: SyntaxColours::default(),
                 context: None,
-            })
+            }))
             .unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
         let mut rows = HashMap::new();
@@ -10708,12 +11017,13 @@ mod tests {
         worker.join().unwrap();
     }
 
-    /// A theme file whose `nord` names bat's Nord and whose `plain` sets a
-    /// face only.
+    /// A theme file whose `nord` names bat's Nord, whose `plain` sets a
+    /// face only, and whose `storage` sets the storage keywords' face.
     fn syntax_themes() -> faces::FacesFile {
         let (file, problems) = faces::parse_faces_file(
             "[themes.nord]\nsyntax-theme = \"Nord\"\n\
-             [themes.plain]\norg-tag = { fg = \"#123456\" }\n",
+             [themes.plain]\norg-tag = { fg = \"#123456\" }\n\
+             [themes.storage]\nsyntax-keyword-storage = { fg = \"#ff0000\" }\n",
         );
         assert!(problems.is_empty(), "{problems:?}");
         file
@@ -10764,16 +11074,30 @@ mod tests {
         assert_ne!(nord_row, default_row);
         let nord = themes.themes["nord"].settings.syntax_theme;
         let assets = highlight::Assets::load();
-        let mut expected = assets
-            .highlighter(
-                b"fn main() { let answer = \"forty-two\"; }\n",
-                &path,
-                None,
-                nord,
-            )
-            .unwrap();
+        let source = b"fn main() { let answer = \"forty-two\"; }\n";
+        let mut expected = highlight::TreeHighlighter::new(
+            source,
+            None,
+            &crate::mode::RUST_COLOUR,
+            assets.theme(nord),
+            faces::SyntaxFaces::default(),
+            false,
+        );
+        assert_eq!(expected.rows(0, false).unwrap().rows[0], nord_row);
+
+        // A syntax face over the syntax theme: the rows go again, and only
+        // the storage keywords change colour.
+        faces::activate(&[&themes.themes["nord"], &themes.themes["storage"]]);
+        assert!(view.restyle());
+        wait_until_styled(&mut view);
+        let storage_row = view.cache[&0][0].clone();
+        assert!(
+            storage_row.starts_with("\x1b[38;2;255;0;0mfn"),
+            "{storage_row:?}"
+        );
+        assert!(storage_row.contains("\x1b[38;2;255;0;0mlet"));
         assert_eq!(
-            expected.highlight(0, true, false).unwrap().unwrap().rows[0],
+            storage_row.replace("38;2;255;0;0m", "38;2;129;161;193m"),
             nord_row
         );
 
@@ -10782,6 +11106,30 @@ mod tests {
         assert!(view.restyle());
         wait_until_styled(&mut view);
         assert_eq!(view.cache[&0][0], default_row);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn syntax_faces_leave_syntect_sources_alone() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-syntax-faces-{}", std::process::id()))
+            .with_extension("py");
+        std::fs::write(&path, "def main():\n    return 'forty-two'\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        faces::activate(&[]);
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        wait_until_styled(&mut view);
+        let row = view.cache[&0][0].clone();
+        faces::activate(&[&syntax_themes().themes["storage"]]);
+        assert!(!view.restyle(), "a syntax face restyled a syntect source");
+        assert_eq!(view.cache[&0][0], row);
+        faces::activate(&[]);
         std::fs::remove_file(path).unwrap();
     }
 
@@ -10808,20 +11156,27 @@ mod tests {
         assert!(view.restyle());
         assert!(view.full_pending);
         let nord = themes.themes["nord"].settings.syntax_theme;
-        for (rows, syntax_theme) in [("old colours", None), ("new colours", nord)] {
+        for (rows, syntax) in [("old colours", None), ("new colours", nord)] {
             tx.send(HighlightResult::Chunk {
                 epoch: 0,
                 chunk: 0,
                 visible: None,
                 rows: Ok(Arc::new(vec![rows.to_owned()])),
                 typed: None,
-                syntax_theme,
+                syntax: SyntaxColours {
+                    theme: syntax,
+                    ..SyntaxColours::default()
+                },
                 approximate: false,
             })
             .unwrap();
         }
-        tx.send(HighlightResult::FullComplete(Ok(()), None, 0))
-            .unwrap();
+        tx.send(HighlightResult::FullComplete(
+            Ok(()),
+            SyntaxColours::default(),
+            0,
+        ))
+        .unwrap();
         view.poll();
         assert_eq!(&**view.cache.get(&0).unwrap(), &["new colours"]);
         assert!(view.full_pending, "the old pass's end is not this one's");
@@ -10855,7 +11210,7 @@ mod tests {
                 "\x1b[38;2;1;2;3mx640 = 640\x1b[0m".to_owned()
             ])),
             typed: None,
-            syntax_theme: None,
+            syntax: SyntaxColours::default(),
             approximate: false,
         })
         .unwrap();
@@ -10887,7 +11242,7 @@ mod tests {
             visible: None,
             rows: Err("Syntax highlighting failed".to_owned()),
             typed: None,
-            syntax_theme: None,
+            syntax: SyntaxColours::default(),
             approximate: false,
         })
         .unwrap();
@@ -16022,7 +16377,7 @@ mod tests {
         let (mut view, path) = open_ready("native-no-present", "rs", &source, None);
         view.resize(100, 12);
         view.wait_until("warm source rows", |view| {
-            view.row_styled(1) && view.row_styled(12)
+            view.row_exact(1) && view.row_exact(12)
         });
         let wheel = Event::Mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,

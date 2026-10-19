@@ -7,7 +7,11 @@ target_ms, the first frame showing the target line's text, and styled_ms, the
 first frame where that line's keyword and name have different foreground
 colours. With --stages, each run then asks for an interaction statistics dump
 and reports the startup's named stage spans (=ov.stage.name=) and worker tasks
-(=ov.task.name=) as milliseconds from launch. A frame may show the target before it is styled; styled_ms is the
+(=ov.task.name=) as milliseconds from launch. With --settle-ms, each run then
+keeps reading frames for that long and reports the peak resident memory after
+it (settled_rss_kb, so background parsing is included) and how many screen
+lines with unchanged text changed colour (recoloured_lines), the sign of
+provisional colours being replaced. A frame may show the target before it is styled; styled_ms is the
 acceptance number. Arms are interleaved round by round and each round uses a
 fresh state directory, so every launch is cold.
 
@@ -89,6 +93,16 @@ def styled_row(view: TimingViewer, keyword: str, name: str) -> tuple[bool, bool]
     return visible, False
 
 
+def colours(view: TimingViewer) -> dict[str, tuple]:
+    """Each screen line's text and its foreground colours, by text."""
+    lines = {}
+    for row, text in enumerate(view.screen.display):
+        if text.strip():
+            cells = view.screen.buffer[row]
+            lines[text] = tuple(cells[column].fg for column in range(len(text)))
+    return lines
+
+
 def peak_rss_kb(pid: int) -> int | None:
     try:
         for line in Path(f"/proc/{pid}/status").read_text().splitlines():
@@ -118,7 +132,7 @@ def stage_spans(report: dict) -> list[list]:
 
 
 def run_case(binary: Path, root: Path, case: tuple, timeout: float,
-             stages: bool = False) -> dict:
+             stages: bool = False, settle_ms: float = 0) -> dict:
     name, width, arguments, keyword, target = case
     home = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=root))
     result = {"case": name, "target_ms": None, "styled_ms": None, "rss_kb": None}
@@ -138,6 +152,15 @@ def run_case(binary: Path, root: Path, case: tuple, timeout: float,
                 result["styled_ms"] = at
                 break
         result["rss_kb"] = peak_rss_kb(view.process.pid)
+        if settle_ms and result["styled_ms"] is not None:
+            styled = colours(view)
+            settle = time.monotonic() + settle_ms / 1000
+            while time.monotonic() < settle:
+                view._read_frame(settle)
+            settled = colours(view)
+            result["settled_rss_kb"] = peak_rss_kb(view.process.pid)
+            result["recoloured_lines"] = sum(
+                1 for text, fg in styled.items() if text in settled and settled[text] != fg)
         if stages and result["styled_ms"] is not None:
             view.execute("interaction-stats-dump")
             _, report = wait_dump(view, home / "state", set())
@@ -161,6 +184,9 @@ def main() -> None:
     parser.add_argument("--jsonl", type=Path, help="append every run as one JSON line")
     parser.add_argument("--stages", action="store_true",
                         help="dump the trace after each run and report its startup stages")
+    parser.add_argument("--settle-ms", type=float, default=0,
+                        help="after the styled frame, read frames this long, then report "
+                             "peak memory and recoloured lines")
     args = parser.parse_args()
     wanted = args.cases.split(",")
     cases = [c for c in CASES if c[0] in wanted]
@@ -170,7 +196,8 @@ def main() -> None:
     for round_ in range(1, args.rounds + 1):
         for case in cases:
             for binary in args.binary:
-                result = run_case(binary.resolve(), args.root, case, args.timeout, args.stages)
+                result = run_case(binary.resolve(), args.root, case, args.timeout, args.stages,
+                                  args.settle_ms)
                 result.update(round=round_, arm=binary.name)
                 if args.jsonl:
                     with args.jsonl.open("a") as out:

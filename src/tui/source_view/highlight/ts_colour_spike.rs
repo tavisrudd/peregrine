@@ -1231,9 +1231,18 @@ fn c635_approximate_chunks() {
         });
         let samples: Vec<Duration> = (0..reps())
             .map(|_| {
-                let mut highlighter = assets.highlighter(&source, &path, None, None).unwrap();
-                highlighter.set_tree_sitter(crate::mode::mode_for(&path).highlight().tree_sitter());
-                time(|| highlighter.highlight_approximate(index, true).unwrap()).1
+                let mut highlighter = super::TreeHighlighter::new(
+                    &source,
+                    None,
+                    crate::mode::mode_for(&path)
+                        .highlight()
+                        .tree_sitter()
+                        .unwrap(),
+                    assets.theme(None),
+                    Default::default(),
+                    true,
+                );
+                time(|| highlighter.rows(index, true).unwrap()).1
             })
             .collect();
         println!(
@@ -1245,6 +1254,121 @@ fn c635_approximate_chunks() {
             window.lines.len(),
             ms(parse),
             ms(median(samples))
+        );
+    }
+}
+
+/// C636: the one parse a tree-sitter view makes against the outline parse and
+/// syntect pass it replaces, for each file of `OV_C636_FILES` (separated by
+/// `:`; default the deep-open fixtures and `src/tui.rs`): times are medians
+/// of `OV_C631_REPS` runs, heap figures from the C allocator.
+#[test]
+#[ignore = "C636 measurement; run in release"]
+fn c636_one_parse() {
+    let files: Vec<PathBuf> = std::env::var("OV_C636_FILES").map_or_else(
+        |_| {
+            let dir = PathBuf::from(std::env::var("HOME").expect("HOME"))
+                .join(".cache/org-view/deep-open-timing");
+            let mut files: Vec<PathBuf> = ["mode.rs", "big.rs", "huge.rs"]
+                .iter()
+                .map(|name| dir.join(name))
+                .collect();
+            files.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/tui.rs"));
+            files
+        },
+        |list| list.split(':').map(PathBuf::from).collect(),
+    );
+    let assets = Assets::load();
+    let permit = crate::worker::WorkerPermit::for_test();
+    let chunk = super::super::CHUNK;
+    for path in files {
+        let source = std::fs::read(&path).expect("fixture reads");
+        let mode = crate::mode::mode_for(&path);
+        let colour = mode
+            .highlight()
+            .tree_sitter()
+            .expect("a tree-sitter source");
+        let starts = crate::resource::line_starts(&source);
+        let chunks = starts.len().div_ceil(chunk);
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        // Candidate: the parse, its outline walk and runs, and the drop.
+        let mut parser = rust_parser();
+        let base = c_heap();
+        let (tree, parse) = time(|| parser.parse(&source, None).expect("parse"));
+        let tree_bytes = c_heap().saturating_sub(base);
+        let (_, walk) = time(|| crate::source_outline::parse_tree(mode, tree.root_node(), &source));
+        let (runs, build) = time(|| {
+            super::ColourRuns::build(colour, &tree, &source, &starts, chunk, &mut || false)
+                .expect("runs")
+        });
+        let (_, dropped) = time(|| drop(tree));
+        let whole: Vec<Duration> = (0..reps())
+            .map(|_| {
+                time(|| {
+                    super::parse_whole(
+                        colour,
+                        mode,
+                        &source,
+                        &starts,
+                        Some(&mut |_| {}),
+                        &mut |_| {},
+                        &permit,
+                    )
+                    .unwrap()
+                })
+                .1
+            })
+            .collect();
+        let mut rows = super::TreeHighlighter::new(
+            &source,
+            None,
+            colour,
+            assets.theme(None),
+            Default::default(),
+            true,
+        );
+        rows.install(Some(std::sync::Arc::new(runs)));
+        let (_, all_rows) = time(|| {
+            for index in 0..chunks {
+                drop(rows.rows(index, true).unwrap());
+            }
+        });
+        let runs_bytes = match &rows.whole {
+            super::Whole::Ready(runs) => runs.heap_bytes(),
+            _ => 0,
+        };
+        println!(
+            "c636 file={name} bytes={} lines={} candidate.parse_ms={} candidate.tree_bytes={tree_bytes} \
+             candidate.outline_walk_ms={} candidate.runs_ms={} candidate.drop_ms={} \
+             candidate.parse_whole_ms={} candidate.runs_bytes={runs_bytes} candidate.all_rows_ms={}",
+            source.len(),
+            starts.len(),
+            ms(parse),
+            ms(walk),
+            ms(build),
+            ms(dropped),
+            ms(median(whole)),
+            ms(all_rows),
+        );
+        // Control: the outline parse and syntect's pass over every chunk.
+        let outline: Vec<Duration> = (0..reps().min(3))
+            .map(|_| time(|| crate::source_outline::parse(mode, &source)).1)
+            .collect();
+        let base = c_heap();
+        let mut highlighter = assets
+            .highlighter(&source, &path, None, None)
+            .expect("highlighter");
+        let (_, syntect) = time(|| {
+            for index in 0..highlighter.chunk_count() {
+                drop(highlighter.highlight(index, true, true).expect("chunk"));
+            }
+        });
+        let syntect_bytes = c_heap().saturating_sub(base);
+        println!(
+            "c636 file={name} control.outline_ms={} control.syntect_pass_ms={} \
+             control.syntect_state_bytes={syntect_bytes}",
+            ms(median(outline)),
+            ms(syntect),
         );
     }
 }

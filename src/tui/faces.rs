@@ -78,6 +78,11 @@ impl FaceId {
         DEFAULTS[self.0 as usize].0
     }
 
+    /// Whether this is a source syntax face (see [`SyntaxFaces`]).
+    fn is_syntax(self) -> bool {
+        DEFAULTS[self.0 as usize].0.starts_with("syntax-")
+    }
+
     /// The face called `name`.
     pub(crate) fn named(name: &str) -> Option<Self> {
         DEFAULTS
@@ -455,6 +460,59 @@ faces! {
     LOG_PERF "log-perf" = fg(188, 143, 203).bold();
     /// INFO entries in `*log*`.
     LOG_INFO "log-info" = fg(137, 140, 145);
+
+    // Source syntax captures (see `SyntaxFaces`): a face sets only what it
+    // names over the syntax theme's colour, so their defaults are empty.
+    /// Keywords in source coloured by tree-sitter.
+    SYNTAX_KEYWORD "syntax-keyword" = FaceStyle::plain();
+    /// Storage keywords such as `fn`, `let` and `struct`.
+    SYNTAX_KEYWORD_STORAGE "syntax-keyword-storage" = FaceStyle::plain();
+    /// Modifier keywords such as `pub` and `mut`.
+    SYNTAX_KEYWORD_MODIFIER "syntax-keyword-modifier" = FaceStyle::plain();
+    /// Function and method calls.
+    SYNTAX_FUNCTION "syntax-function" = FaceStyle::plain();
+    /// Function names where they are defined.
+    SYNTAX_FUNCTION_DEFINITION "syntax-function-definition" = FaceStyle::plain();
+    /// Method calls.
+    SYNTAX_FUNCTION_METHOD "syntax-function-method" = FaceStyle::plain();
+    /// Macro invocations.
+    SYNTAX_FUNCTION_MACRO "syntax-function-macro" = FaceStyle::plain();
+    /// Type names.
+    SYNTAX_TYPE "syntax-type" = FaceStyle::plain();
+    /// Type names where they are defined.
+    SYNTAX_TYPE_DEFINITION "syntax-type-definition" = FaceStyle::plain();
+    /// Built-in types such as `u32` and `str`.
+    SYNTAX_TYPE_BUILTIN "syntax-type-builtin" = FaceStyle::plain();
+    /// Constructors and capitalized names such as enum variants.
+    SYNTAX_CONSTRUCTOR "syntax-constructor" = FaceStyle::plain();
+    /// Fields and properties.
+    SYNTAX_PROPERTY "syntax-property" = FaceStyle::plain();
+    /// Function and closure parameters.
+    SYNTAX_VARIABLE_PARAMETER "syntax-variable-parameter" = FaceStyle::plain();
+    /// Built-in variables such as `self`.
+    SYNTAX_VARIABLE_BUILTIN "syntax-variable-builtin" = FaceStyle::plain();
+    /// Labels and lifetimes.
+    SYNTAX_LABEL "syntax-label" = FaceStyle::plain();
+    /// Comments.
+    SYNTAX_COMMENT "syntax-comment" = FaceStyle::plain();
+    /// Documentation comments.
+    SYNTAX_COMMENT_DOCUMENTATION "syntax-comment-documentation" = FaceStyle::plain();
+    /// Strings and characters.
+    SYNTAX_STRING "syntax-string" = FaceStyle::plain();
+    /// Escape sequences in strings.
+    SYNTAX_ESCAPE "syntax-escape" = FaceStyle::plain();
+    /// Constants.
+    SYNTAX_CONSTANT "syntax-constant" = FaceStyle::plain();
+    /// Built-in constants such as `true` and numbers.
+    SYNTAX_CONSTANT_BUILTIN "syntax-constant-builtin" = FaceStyle::plain();
+    /// Numbers, in grammars that capture them apart from constants.
+    SYNTAX_NUMBER "syntax-number" = FaceStyle::plain();
+    /// Attributes.
+    SYNTAX_ATTRIBUTE "syntax-attribute" = FaceStyle::plain();
+    /// Operators.
+    SYNTAX_OPERATOR "syntax-operator" = FaceStyle::plain();
+    /// Markup tags.
+    SYNTAX_TAG "syntax-tag" = FaceStyle::plain();
 
     // Interface.
     /// The mode line band; segments set their own foreground.
@@ -896,6 +954,9 @@ pub(crate) struct ResolvedTheme {
     settings: ThemeSettings,
     specs: Box<[FaceSpec]>,
     link_continuation: &'static str,
+    /// The composited sparse attributes of each syntax face a theme sets,
+    /// by face (see [`SyntaxFaces`]).
+    syntax: Box<[(FaceId, FaceAttributes)]>,
 }
 
 impl ResolvedTheme {
@@ -930,7 +991,13 @@ impl ResolvedTheme {
             settings,
             specs: specs.into_boxed_slice(),
             link_continuation,
+            syntax: Box::default(),
         }
+    }
+
+    fn with_syntax(mut self, syntax: Vec<(FaceId, FaceAttributes)>) -> Self {
+        self.syntax = syntax.into_boxed_slice();
+        self
     }
 }
 
@@ -1009,20 +1076,35 @@ pub(crate) fn settings() -> ThemeSettings {
     current().settings
 }
 
-/// The table for `styles` and `settings`: an earlier one with the same
-/// content, or a new one with the next generation.
-fn intern(styles: Vec<FaceStyle>, settings: ThemeSettings) -> &'static ResolvedTheme {
+/// The active theme's syntax colours: its syntax theme and the syntax faces
+/// it sets.
+pub(crate) fn syntax_colours() -> SyntaxColours {
+    let table = current();
+    SyntaxColours {
+        theme: table.settings.syntax_theme,
+        faces: SyntaxFaces(&table.syntax),
+    }
+}
+
+/// The table for `styles`, `settings` and the syntax faces' layers
+/// `syntax`: an earlier one with the same content, or a new one with the
+/// next generation.
+fn intern(
+    styles: Vec<FaceStyle>,
+    settings: ThemeSettings,
+    syntax: Vec<(FaceId, FaceAttributes)>,
+) -> &'static ResolvedTheme {
     default_theme();
     let mut tables = TABLES.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(table) = tables
-        .iter()
-        .find(|table| *table.styles == *styles && table.settings == settings)
-    {
+    if let Some(table) = tables.iter().find(|table| {
+        *table.styles == *styles && table.settings == settings && *table.syntax == *syntax
+    }) {
         return table;
     }
     let generation = tables.len() as u64;
-    let table: &'static ResolvedTheme =
-        Box::leak(Box::new(ResolvedTheme::build(styles, settings, generation)));
+    let table: &'static ResolvedTheme = Box::leak(Box::new(
+        ResolvedTheme::build(styles, settings, generation).with_syntax(syntax),
+    ));
     tables.push(table);
     table
 }
@@ -1040,6 +1122,16 @@ pub(crate) struct FaceAttributes {
 }
 
 impl FaceAttributes {
+    /// These attributes over `below`: each one set here wins.
+    fn over(self, below: Self) -> Self {
+        Self {
+            fg: self.fg.or(below.fg),
+            bg: self.bg.or(below.bg),
+            attrs_mask: self.attrs_mask | below.attrs_mask,
+            attrs: (below.attrs & !self.attrs_mask) | (self.attrs & self.attrs_mask),
+        }
+    }
+
     fn apply(self, style: &mut FaceStyle) {
         if let Some(fg) = self.fg {
             style.fg = fg;
@@ -1173,6 +1265,45 @@ impl std::fmt::Debug for SyntaxTheme {
     }
 }
 
+/// The syntax faces a theme sets (`syntax-keyword`, `syntax-string` and the
+/// rest), each a source syntax capture's face. Unlike other faces they have
+/// no complete default: a capture takes its colour from the syntax theme,
+/// and its face's attributes, where a theme sets them, go over that. Only
+/// the sparse attributes themes set are kept, so the colourer can tell a
+/// face no theme sets. Points into an interned table, so it is `'static`
+/// and `Copy`; equal when the attributes are.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct SyntaxFaces(&'static [(FaceId, FaceAttributes)]);
+
+impl SyntaxFaces {
+    /// What the active themes set of syntax face `face`, if anything.
+    pub(crate) fn get(self, face: FaceId) -> Option<FaceAttributes> {
+        self.0
+            .binary_search_by_key(&face.0, |(set, _)| set.0)
+            .ok()
+            .map(|at| self.0[at].1)
+    }
+}
+
+/// What colours source syntax: the syntax theme (`None` is the
+/// highlighter's built-in one) and the syntax faces over it. A change of
+/// either restyles a source's rows.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct SyntaxColours {
+    pub theme: Option<SyntaxTheme>,
+    pub faces: SyntaxFaces,
+}
+
+impl SyntaxColours {
+    /// Only the syntax theme, for a colourer that has no syntax faces.
+    pub(crate) fn without_faces(self) -> Self {
+        Self {
+            theme: self.theme,
+            faces: SyntaxFaces::default(),
+        }
+    }
+}
+
 /// Every syntax theme named so far, by name, so each loads once.
 static SYNTAX_THEMES: Mutex<Vec<&'static LoadedSyntaxTheme>> = Mutex::new(Vec::new());
 
@@ -1228,6 +1359,25 @@ pub(crate) fn composite(overlays: &[&Theme]) -> Vec<FaceStyle> {
     styles
 }
 
+/// The sparse attributes of every syntax face `overlays` set, composited in
+/// order, later ones winning, by face.
+fn composite_syntax(overlays: &[&Theme]) -> Vec<(FaceId, FaceAttributes)> {
+    let mut layers: Vec<(FaceId, FaceAttributes)> = Vec::new();
+    for theme in overlays {
+        for (face, attributes) in &theme.faces {
+            if !face.is_syntax() {
+                continue;
+            }
+            match layers.iter_mut().find(|(set, _)| set == face) {
+                Some((_, below)) => *below = attributes.over(*below),
+                None => layers.push((*face, *attributes)),
+            }
+        }
+    }
+    layers.sort_unstable_by_key(|(face, _)| face.0);
+    layers
+}
+
 /// The settings of `overlays` composited in order, later ones winning;
 /// one no overlay sets keeps its default.
 fn composite_settings(overlays: &[&Theme]) -> ThemeSettings {
@@ -1246,7 +1396,7 @@ pub(crate) fn activate(overlays: &[&Theme]) -> u64 {
     if let Some(syntax_theme) = settings.syntax_theme {
         syntax_theme.theme();
     }
-    let table = intern(composite(overlays), settings);
+    let table = intern(composite(overlays), settings, composite_syntax(overlays));
     #[cfg(not(test))]
     CURRENT.store(std::ptr::from_ref(table).cast_mut(), Ordering::Release);
     #[cfg(test)]
@@ -1852,13 +2002,18 @@ mod tests {
                 },
             )],
         );
-        let first = intern(composite(&[&a]), ThemeSettings::default());
-        let again = intern(composite(&[&a]), ThemeSettings::default());
+        let first = intern(composite(&[&a]), ThemeSettings::default(), Vec::new());
+        let again = intern(composite(&[&a]), ThemeSettings::default(), Vec::new());
         assert!(std::ptr::eq(first, again));
         assert_ne!(first.generation, 0);
         // An empty overlay is the default theme itself.
         assert_eq!(
-            intern(composite(&[&Theme::default()]), ThemeSettings::default()).generation,
+            intern(
+                composite(&[&Theme::default()]),
+                ThemeSettings::default(),
+                Vec::new()
+            )
+            .generation,
             0
         );
         // The overlay's colour over the face's own weight.

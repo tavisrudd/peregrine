@@ -3,7 +3,7 @@
 `org-view` (`ov`) is a read-only terminal viewer for Org, Markdown, and source
 files. Survey mode writes answers back to its file; `fix-org-links` repairs Org links.
 Org and Markdown share folding, an outline tree, incremental text search, and
-heading search. Source files use bat colors and a tree-sitter imenu outline.
+heading search. Source files use tree-sitter or bat colors and a tree-sitter imenu outline.
 
 ## Install
 
@@ -2288,6 +2288,13 @@ LaTeX outlines include sections, labels, macros and environments. The new query-
 outlines support files up to 2 MiB. Other source files still open with bat highlighting.
 On a file without an outline, `t` and `M-t` say "No outline for this file" and open nothing.
 
+Rust is coloured by tree-sitter rather than bat: a file of up to 4 MiB is
+parsed once, in the background, for both its outline and its colours, and the
+colours are kept without the parse. Until that parse lands, and for larger
+files, rows on screen are coloured from a parse of the lines around them, so a
+deep jump is coloured at once. The capture faces under [Faces and
+colours](#faces-and-colours) set these colours.
+
 #### Type information at point
 
 In a live Rust source file, pausing on a symbol for half a second shows its
@@ -2867,10 +2874,9 @@ valid TOML is reported once in `*log*` (and briefly in the echo area); the
 rest of the file still applies. Output without the viewer (`--print`,
 `--tree`) prints the problems on stderr.
 
-Syntax colours in source files and source blocks come from a syntax theme,
-not from faces; the frames, links and targets drawn around them are faces. A
-theme chooses one of bat's themes with the setting `syntax-theme` beside its
-faces:
+Syntax colours in source files and source blocks come from a syntax theme;
+the frames, links and targets drawn around them are faces. A theme chooses
+one of bat's themes with the setting `syntax-theme` beside its faces:
 
 ```toml
 [themes.nord-frost]
@@ -2887,6 +2893,25 @@ palette (`ansi`, `base16`, `base16-256`), which the viewer cannot draw; the
 theme's faces still apply. `bat --list-themes` lists bat's themes, though the
 bat installed on your system may be another version than the one built into
 `ov`.
+
+In a source file coloured by tree-sitter (Rust today), each highlight capture
+also has a face over the syntax theme: `syntax-keyword`, `syntax-string`,
+`syntax-function` and the rest in the table below. These faces are empty by
+default, so a capture keeps the syntax theme's colour for it; a theme or your
+`[faces]` sets only what it names over that colour. A narrower face such as
+`syntax-keyword-storage` (`fn`, `let`) inherits what its family face
+`syntax-keyword` sets, attribute by attribute, unless it sets the attribute
+itself. Source rows draw the foreground, `bold` and `underline` of these faces:
+
+```toml
+[faces]
+syntax-keyword = { fg = "#c678dd" }
+syntax-keyword-storage = { bold = true }
+syntax-comment = { fg = "#7f848e" }
+```
+
+Other source files and source blocks are coloured by syntect's grammars and
+use the syntax theme alone.
 
 Emphasis and code markers (`*bold*`, `~code~`, a Markdown code span's
 backticks) are hidden by default, as with Emacs's `org-hide-emphasis-markers`.
@@ -3017,6 +3042,31 @@ it.
 | `log-warn`                      | #ffa500 bold            | WARN entries in `*log*`.                                              |
 | `log-perf`                      | #bc8fcb bold            | PERF entries in `*log*`.                                              |
 | `log-info`                      | #898c91                 | INFO entries in `*log*`.                                              |
+| `syntax-keyword`                | syntax theme            | Keywords in source coloured by tree-sitter.                           |
+| `syntax-keyword-storage`        | syntax theme            | Storage keywords such as `fn`, `let` and `struct`.                    |
+| `syntax-keyword-modifier`       | syntax theme            | Modifier keywords such as `pub` and `mut`.                            |
+| `syntax-function`               | syntax theme            | Function and method calls.                                            |
+| `syntax-function-definition`    | syntax theme            | Function names where they are defined.                                |
+| `syntax-function-method`        | syntax theme            | Method calls.                                                         |
+| `syntax-function-macro`         | syntax theme            | Macro invocations.                                                    |
+| `syntax-type`                   | syntax theme            | Type names.                                                           |
+| `syntax-type-definition`        | syntax theme            | Type names where they are defined.                                    |
+| `syntax-type-builtin`           | syntax theme            | Built-in types such as `u32` and `str`.                               |
+| `syntax-constructor`            | syntax theme            | Constructors and capitalized names such as enum variants.             |
+| `syntax-property`               | syntax theme            | Fields and properties.                                                |
+| `syntax-variable-parameter`     | syntax theme            | Function and closure parameters.                                      |
+| `syntax-variable-builtin`       | syntax theme            | Built-in variables such as `self`.                                    |
+| `syntax-label`                  | syntax theme            | Labels and lifetimes.                                                 |
+| `syntax-comment`                | syntax theme            | Comments.                                                             |
+| `syntax-comment-documentation`  | syntax theme            | Documentation comments.                                               |
+| `syntax-string`                 | syntax theme            | Strings and characters.                                               |
+| `syntax-escape`                 | syntax theme            | Escape sequences in strings.                                          |
+| `syntax-constant`               | syntax theme            | Constants.                                                            |
+| `syntax-constant-builtin`       | syntax theme            | Built-in constants such as `true` and numbers.                        |
+| `syntax-number`                 | syntax theme            | Numbers, in grammars that capture them apart from constants.          |
+| `syntax-attribute`              | syntax theme            | Attributes.                                                           |
+| `syntax-operator`               | syntax theme            | Operators.                                                            |
+| `syntax-tag`                    | syntax theme            | Markup tags.                                                          |
 | `mode-line`                     | on #222222              | The mode line band; segments set their own foreground.                |
 | `mode-line-inactive`            | #767676 on #161616      | Laid over the mode line of every window but the selected one.         |
 | `auto-dim-other-buffers`        | terminal default        | The body background of the other windows; off by default.             |

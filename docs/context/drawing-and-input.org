@@ -1207,6 +1207,13 @@ wake. Tree-only views and viewport previews always answer with point.
   indices after the named faces. =Gradient::face= maps a position to its
   face by arithmetic, so a blended colour is still a =FaceId= and a table
   lookup; a theme that changes a point regenerates the blend around it.
+  The =syntax-*= faces are the faces of tree-sitter highlight captures. They
+  have no complete default: a capture's colour is the syntax theme's for its
+  scope, and a face's attributes go over it only where a theme sets them, so
+  =ResolvedTheme= also keeps the sparse composite of each syntax face the
+  stack sets (=composite_syntax=). =syntax_colours= hands the syntax theme
+  and those layers (=SyntaxFaces=) to source colourers as one =Copy= value
+  that compares by content; tables intern by it too.
 - [[file-rev:d102e9e8:src/tui/point_information.rs][src/tui/point_information.rs]]: one frame-owned idle request over the selected
   window's borrowed =PointInformation= capability. Stable point waits 500 ms;
   movement or owner replacement drops the cancellable job and its old value.

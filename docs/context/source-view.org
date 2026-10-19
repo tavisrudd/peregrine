@@ -185,12 +185,16 @@ document facade. Resize continues to retain source caches and native owners.
   returns an empty outline on parse/query failure or an oversized tags source.
   Static-query fixtures gate every registered grammar; runtime diagnostic
   propagation remains an existing limitation of the vector-returning interface.
-  =src/tui/source_view/highlight.rs=: syntax operations used by the interpretation worker.
-  =src/tui/source_view/highlight/ts_colour.rs=: tree-sitter approximate rows:
-  the capture-to-scope map, the per-theme style table, the window rule and
-  the row writer; its test-only =oracle= compares each generated matcher's
-  rows with tree-sitter's compiled =Query=. =ts_colour_spike.rs= keeps the
-  C631, C633 and C641 measurements as ignored tests over the same code.
+  =src/tui/source_view/highlight.rs=: syntax operations used by the interpretation
+  worker: syntect's =ChunkHighlighter=, a tree-sitter mode's =TreeHighlighter=,
+  and =parse_whole=, the one whole parse of a tree-sitter source.
+  =src/tui/source_view/highlight/ts_colour.rs=: tree-sitter rows: the capture
+  table (each capture's face and TextMate scope), the per-colours style table,
+  byte painting, =CaptureRun= and =ColourRuns= (the whole parse's runs), the
+  window rule and the row writer; its test-only =oracle= compares each
+  generated matcher's rows, and the rows from its runs, with tree-sitter's
+  compiled =Query=. =ts_colour_spike.rs= keeps the C631, C633, C641 and C636
+  measurements as ignored tests over the same code.
   =src/ts_highlight.rs=: the generic =TreeSitterColour= capability data
   (grammar, generated =visit=, capture names) and the grammar-agnostic
   matcher runtime; =src/ts_highlight/rust.rs= is generated from
@@ -198,6 +202,8 @@ document facade. Resize continues to retain source caches and native owners.
   query by the test-only =src/ts_highlight/generator.rs=.
   =src/tui/source_view/service.rs=: one worker, central result ingestion, shared
   immutable chunk/outline readiness and independent window demand membership.
+  Approximate rows are kept apart from readiness and replayed to a window that
+  asks for their chunk later, until its exact rows arrive.
   Partial chunk merging preserves both ANSI coverage and typed row palettes, so
   another window's demand cannot discard previously prepared typed rows.
   Replay satisfies the subscriber's requested rows; full-pass replay delivers all
@@ -453,9 +459,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
   A queued chunk at least four context windows beyond the exact frontier first
   gets approximate rows for the whole chunk, without touching the exact
   frontier or checkpoints. A mode whose =Highlight::tree_sitter= capability
-  names a grammar and generated matcher (Rust today) colours them from a
-  tree-sitter window parse; see "Tree-sitter approximate rows" below.
-  Otherwise, or for a source with embedded regions, a fresh syntect parser
+  names a grammar and generated matcher (Rust today) has no syntect parse at
+  all; see "Tree-sitter rows" below. In a syntect mode, including one with
+  embedded regions, a fresh syntect parser
   starts at the nearest least indented line of the preceding 256 and parses
   only through the chunk, and an approximate chunk right below the previous
   one continues from that one's end state instead of starting afresh. Building a source view starts loading the
@@ -484,13 +490,15 @@ separate allocation cost. Source-worker lifecycle regressions live in
   before its burial epoch. Parking one window leaves another's demand active;
   parking the final demand advances the service epoch and releases readiness.
   Within an epoch immutable source rows remain valid
-  across requests; a new file or revision opens a new view with a new worker. Rows are written the way bat's
-  printer writes them (a parity test compares whole files against bat). For
+  across requests; a new file or revision opens a new view with a new worker. Syntect rows are written the way bat's
+  printer writes them (a parity test compares whole files of syntect modes
+  against bat). For
   =.rs= and =.el= files up to 512 KiB with more than one syntax chunk,
   the worker's idle time walks the rest
   of the file to fill the full cache in a normal window. While a picker
   previews it, requests name exact visible row offsets: no lookahead, mark
-  lookahead or idle full pass runs. Partial chunks track ready offsets;
+  lookahead or idle full pass runs (a tree-sitter mode answers with whole
+  chunks, which cost about as much as their visible rows). Partial chunks track ready offsets;
   only those rows receive ANSI text and typed runs. The worker stops parsing
   at the last requested row and retains its exact line state for expansion.
   A distant or folded viewport still parses earlier syntax context as
@@ -582,22 +590,54 @@ separate allocation cost. Source-worker lifecycle regressions live in
 - Fresh picker previews defer the outline worker until acceptance. The
   retained start channel records this pending work; readiness waits only for
   visible syntax rows. Normal opens and acceptance start a cancellable
-  =WorkerJob= that parses and prepares outline data. Existing source buffers
+  =WorkerJob= that parses and prepares outline data. For a tree-sitter source
+  its view parses whole, the same job also makes the colour runs from that
+  parse (see "Tree-sitter rows"), so a preview parses whole only once
+  accepted. Existing source buffers
   retain their outline and companion state while the picker suppresses tree
   layout, row preparation and selection synchronization.
 - A declaration outline of a source over 256 KiB is parsed a piece at a time
-  (=Grammar::by_piece=), so no tree of the whole file lives at once; the
-  symbols themselves (owned strings per entry) remain the outline's memory.
+  (=Grammar::by_piece=), so no tree of the whole file lives at once, unless
+  the view parses it whole for its colours (a tree-sitter source up to 4 MiB),
+  when the outline is walked from that tree (=Symbols::tree_symbols=,
+  =source_outline::parse_tree=); the symbols themselves (owned strings per
+  entry) remain the outline's memory. Headless output, =--zoom= targets and
+  reload still parse with =source_outline::parse=.
 - The JSON outline walks containers with an explicit heap stack, so nesting costs
   no worker thread stack (a stack overflow aborts the process). It lists at most 256
   levels and ends the listing with one marker entry; the TOML and Elisp walkers still
   recurse.
 
-* Tree-sitter approximate rows
-A deep chunk of a mode with a tree-sitter colour capability is coloured
-from a parse of a window of lines around it, so a construct opened above
-the syntect lookback (a block comment or string opened hundreds of lines
-up) is coloured right before the exact rows land. The window:
+* Tree-sitter rows
+A mode with a tree-sitter colour capability (=Highlight::tree_sitter=, Rust
+today) is coloured by its generated matcher, with no syntect parse; its
+worker holds a =TreeHighlighter= instead of a =ChunkHighlighter=.
+
+One parse serves outline and colours. For a source up to 4 MiB
+(=WHOLE_PARSE_BYTES=, user decision 2026-10-18: a tree costs about 35 bytes
+per source byte, about 140 MB at the limit, held only on the job), the
+service's outline job (=OutlineWork=, started by =start_outline= on a normal
+open or on preview acceptance) runs =highlight::parse_whole=: it parses the
+whole source once (the parse polls the job's permit through tree-sitter's
+progress callback), walks the outline from that tree, runs the matcher over
+it a chunk at a time into =ColourRuns= (polling between chunks), sends the
+runs to the syntax worker as =WorkerInput::Colours=, and drops the tree. A
+=CaptureRun= is eight bytes: a source offset, a length within one line and
+a capture index, so runs hold no colour, and a theme or face change restyles
+them without parsing again. Exact rows come from the runs through the same
+=HighlightedChunk=, chunk cache and service protocol as syntect's rows.
+
+Until the runs land, every requested chunk gets window-parse rows (below)
+marked approximate, so the first frame and a deep jump never wait for the
+whole parse; the runs' exact rows replace them, in the same colours wherever
+the window parsed the chunk's context right. A source over the limit, or one
+whose whole parse failed or ran past its deadline, takes window rows as its
+exact rows, and its outline keeps the piecewise parse. Rows are whole
+chunks, also for a preview's visible-row requests.
+
+A deep chunk's window parse covers a window of lines around it, so a
+construct opened far above (a block comment or string opened hundreds of
+lines up) is coloured right. The window:
 
 - starts at the nearest line within 256 above the chunk that starts an item
   (=source_outline::starts_item=, the outline's piece rule), else at the
@@ -612,15 +652,21 @@ up) is coloured right before the exact rows land. The window:
   made only of closers does not count: it is the end of a block the window
   opened inside, and growing to that block's start would parse all of it.
 
-The generated matcher reports every (node, pattern, capture); the row writer
-paints each byte with the innermost capture, the earliest pattern for one
-node, maps captures to TextMate scopes and styles them from the active
-syntax theme through syntect's theme matcher. Rows go through the same
+The generated matcher reports every (node, pattern, capture); painting gives
+each byte the innermost capture, the earliest pattern for one node, and a
+painted line becomes capture runs. Each capture with an entry in
+=ts_colour::CAPTURES= (by its name or its longest dotted prefix) has a face,
+=syntax-keyword=, =syntax-keyword-storage= and the rest, and a TextMate
+scope: its style is the scope's in the active syntax theme (through syntect's
+theme matcher), then the attributes the active themes set of each face from
+its family's down to its own (foreground, bold and underline are drawn). A
+capture with no entry (variables, punctuation) paints nothing, so an
+enclosing capture shows through. Rows go through the same
 =bat_row= and =TypedChunkBuilder= as syntect's, with syntect's line rules: a
 byte order mark is dropped from line 0, a line over 16 KiB or one that is
 not UTF-8 is one plain region. A retheme rebuilds the style table only; the
-last window's tree serves the next chunk it covers and is dropped once
-exact rows are made. No highlight query is compiled at run time: a language
+last window's tree serves the next chunk it covers and is dropped once the
+runs land. No highlight query is compiled at run time: a language
 whose query left the generator's subset would need a compiled =Query= on a
 worker, which nothing needs yet.
 
@@ -634,11 +680,12 @@ sources for each grammar:
 scripts/generate-highlight-matchers.sh   # rewrites src/ts_highlight/<grammar>.rs
 #+end_src
 
-Recorded debt: exact rows are still syntect's
-([[file:../../notes/C636/index.org][one parse for outline and colours]]), so
-tree-sitter's colours and syntect's differ where they replace each other:
-tree-sitter colours user types and path-qualified calls that bat leaves
-plain. Macro arguments stay plain without the injection query.
+Recorded debt: tree-sitter's colours differ from bat's (user decision
+2026-10-18 accepts this): it colours user types and path-qualified calls that
+bat leaves plain, and macro arguments stay plain without the injection query.
+=--print= of a source file still prints bat's colours. The whole parse's
+transient tree is held once per open on the job thread; the window parses
+before it land repeat a little of its work.
 
 * Invariants this area leans on
 :PROPERTIES:

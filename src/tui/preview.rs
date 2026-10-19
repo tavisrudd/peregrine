@@ -2835,9 +2835,11 @@ mod auxiliary_tests {
             }
         }
         let file = Fixture(
-            std::env::temp_dir().join(format!("ov-aux-source-resize-{}.rs", std::process::id())),
+            std::env::temp_dir().join(format!("ov-aux-source-resize-{}.py", std::process::id())),
         );
-        let text: String = (0..400).map(|i| format!("fn item{i}() {{}}\n")).collect();
+        // Syntect previews colour exact visible rows; a tree-sitter mode's
+        // preview colours whole chunks, so the larger viewport is ready.
+        let text: String = (0..400).map(|i| format!("def item{i}(): pass\n")).collect();
         std::fs::write(&file.0, text).unwrap();
         let selected = Target {
             key: (file.0.clone(), None),

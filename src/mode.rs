@@ -677,6 +677,14 @@ pub(crate) trait Symbols: Sync {
     fn pieces(&self) -> bool {
         false
     }
+
+    /// The symbols of `source` walked from `root`, a parse of all of it with
+    /// [`Self::language`]'s grammar that its owner made anyway (the source
+    /// view parses once for outline and colours); None when the outline
+    /// does not come from such a tree.
+    fn tree_symbols(&self, _root: tree_sitter::Node<'_>, _source: &[u8]) -> Option<Vec<Symbol>> {
+        None
+    }
 }
 
 /// The text boundary after which source links may be interpreted. Absence of

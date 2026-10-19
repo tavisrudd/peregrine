@@ -28,7 +28,7 @@ use syntect::{
 
 use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
 use crate::ts_highlight::TreeSitterColour;
-use crate::tui::faces::SyntaxTheme;
+use crate::tui::faces::{SyntaxFaces, SyntaxTheme};
 
 /// Colour one bounded excerpt on its worker using the source view's grammars.
 /// A snippet starts a fresh parser: multiline context before it is unavailable.
@@ -125,7 +125,7 @@ impl Assets {
     }
 
     /// The colours of `syntax`, else bat's default theme.
-    pub(super) fn theme(&self, syntax: Option<SyntaxTheme>) -> &Theme {
+    pub(super) fn theme(&self, syntax: Option<SyntaxTheme>) -> &'static Theme {
         syntax.map_or(&self.shared.default_theme, SyntaxTheme::theme)
     }
 
@@ -211,8 +211,6 @@ pub(super) struct ChunkHighlighter<'a> {
     theme: &'a Theme,
     plain_style: Style,
     embedded_regions: Vec<EmbeddedPlan<'a>>,
-    /// The mode's tree-sitter colouring of approximate rows, when it has one.
-    tree_sitter: Option<ts_colour::TreeColourer>,
     /// `checkpoints[k]` is the state at the first line of chunk
     /// `k * stride`. The stride grows with the file so their count stays
     /// at most [`MAX_CHECKPOINTS`]: memory is bounded, and a chunk costs at
@@ -304,7 +302,6 @@ impl<'a> ChunkHighlighter<'a> {
             theme,
             plain_style,
             embedded_regions: Vec::new(),
-            tree_sitter: None,
             checkpoints: vec![start],
             stride,
             parsed: 0,
@@ -350,23 +347,13 @@ impl<'a> ChunkHighlighter<'a> {
         Ok(())
     }
 
-    /// Colour approximate rows from window parses with `colour`, the mode's
-    /// capability, instead of syntect's lookback, unless the source has
-    /// embedded regions. Exact rows stay syntect's.
-    pub(super) fn set_tree_sitter(&mut self, colour: Option<&'static TreeSitterColour>) {
-        self.tree_sitter = colour.map(|colour| ts_colour::TreeColourer::new(colour, self.theme));
-    }
-
     /// Highlights with `theme` from now on. The parse so far stands: each
     /// checkpoint keeps its parse state and scope stack, and only its
     /// highlight state is rebuilt for the new colours, so no line is parsed
-    /// again; a tree-sitter window keeps its tree and restyles its captures.
+    /// again.
     pub(super) fn retheme(&mut self, theme: &'a Theme) {
         self.highlighter = Highlighter::new(theme);
         self.theme = theme;
-        if let Some(colourer) = &mut self.tree_sitter {
-            colourer.retheme(theme);
-        }
         self.plain_style = Style {
             foreground: theme.settings.foreground.unwrap_or(Color::BLACK),
             background: theme.settings.background.unwrap_or(Color::WHITE),
@@ -586,7 +573,6 @@ impl<'a> ChunkHighlighter<'a> {
             });
         };
         let end = offsets.last().copied().unwrap() + 1;
-        self.release_window();
         let mut state = self.state_at(first + start)?;
         if let Some(typed) = &mut typed {
             for _ in 0..start {
@@ -620,11 +606,8 @@ impl<'a> ChunkHighlighter<'a> {
         })
     }
 
-    /// Every row of chunk `chunk`, without parsing the file above it. With
-    /// a tree-sitter capability (and no embedded regions) the rows come from
-    /// a window parse ([`ts_colour::partial`]), reusing the last window when
-    /// it covers the chunk. Otherwise a fresh syntect parser starts at most
-    /// [`APPROXIMATE_CONTEXT`] lines earlier, at the nearest least indented
+    /// Every row of chunk `chunk`, without parsing the file above it. A
+    /// fresh parser starts at most [`APPROXIMATE_CONTEXT`] lines earlier, at the nearest least indented
     /// line there, the place most likely to be outside any multiline
     /// construct, and a chunk right below the previous approximate one
     /// continues from where that one ended, with no fresh start. The rows
@@ -638,27 +621,6 @@ impl<'a> ChunkHighlighter<'a> {
     ) -> Result<HighlightedChunk, String> {
         let first = chunk * self.chunk;
         let last = (first + self.chunk).min(self.line_starts.len());
-        if let (Some(colourer), true) = (&mut self.tree_sitter, self.embedded_regions.is_empty()) {
-            let mut rows = Vec::with_capacity(last - first);
-            let mut builder = typed.then(|| TypedChunkBuilder::new(last - first));
-            let coloured = colourer.rows(
-                self.source,
-                &self.line_starts,
-                first..last,
-                |line, regions, too_long| {
-                    rows.push(bat_row(regions));
-                    if let Some(builder) = &mut builder {
-                        builder.push_line(line, regions, too_long);
-                    }
-                },
-            );
-            if coloured {
-                return Ok(HighlightedChunk {
-                    rows,
-                    typed: builder.map(TypedChunkBuilder::finish),
-                });
-            }
-        }
         let mut state = match self.approximate.take() {
             Some((at, state)) if at == first => state,
             _ => self.approximate_start(first)?,
@@ -722,7 +684,6 @@ impl<'a> ChunkHighlighter<'a> {
         }
         let first = chunk * self.chunk;
         let last = (first + self.chunk).min(self.line_starts.len());
-        self.release_window();
         // Context-only progress continues a partially parsed chunk rather
         // than reparsing the viewport prefix it already consumed.
         let start = self
@@ -740,14 +701,6 @@ impl<'a> ChunkHighlighter<'a> {
         };
         self.cursor = Some((last, state));
         Ok(highlighted)
-    }
-
-    /// Exact rows are being made: a tree-sitter window's tree is not needed
-    /// any more.
-    fn release_window(&mut self) {
-        if let Some(colourer) = &mut self.tree_sitter {
-            colourer.release_window();
-        }
     }
 
     /// Every row of `lines`, parsed from `state`.
@@ -770,6 +723,205 @@ impl<'a> ChunkHighlighter<'a> {
             rows: output,
             typed: typed.map(TypedChunkBuilder::finish),
         })
+    }
+}
+
+/// The largest source a tree-sitter view parses whole, once, for its outline
+/// and colours (user decision 2026-10-18): a tree costs about 35 bytes per
+/// source byte, so a 4 MiB source holds about 140 MB on the parse job until
+/// its runs are made. A larger source colours from window parses only.
+pub(super) const WHOLE_PARSE_BYTES: usize = 4 << 20;
+
+pub(in crate::tui::source_view) use ts_colour::ColourRuns;
+
+/// The one parse of a whole source in a mode that colours with tree-sitter:
+/// parses `source` with `colour`'s grammar, calls `outline` (when given)
+/// with the mode's symbols walked from that tree, then `runs` with the
+/// colour runs of every chunk, and drops the tree. `runs` gets None when
+/// the parser gives up. Polls `permit` during the parse and between chunks
+/// of matcher work, and returns its error once it is cancelled or late; the
+/// callbacks it has not reached are not called.
+pub(super) fn parse_whole(
+    colour: &'static TreeSitterColour,
+    mode: &'static crate::mode::MajorMode,
+    source: &[u8],
+    starts: &[usize],
+    outline: Option<&mut dyn FnMut(Vec<crate::source_outline::Symbol>)>,
+    runs: &mut dyn FnMut(Option<ColourRuns>),
+    permit: &crate::worker::WorkerPermit,
+) -> Result<(), String> {
+    permit.check()?;
+    let language = (colour.language)();
+    let mut parser = tree_sitter::Parser::new();
+    let tree = if parser.set_language(&language).is_ok() {
+        let mut progress = |_: &tree_sitter::ParseState| {
+            if permit.cancelled() {
+                std::ops::ControlFlow::Break(())
+            } else {
+                std::ops::ControlFlow::Continue(())
+            }
+        };
+        let len = source.len();
+        parser.parse_with_options(
+            &mut |at, _| source.get(at.min(len)..).unwrap_or_default(),
+            None,
+            Some(tree_sitter::ParseOptions::new().progress_callback(&mut progress)),
+        )
+    } else {
+        None
+    };
+    permit.check()?;
+    let Some(tree) = tree else {
+        if let Some(outline) = outline {
+            outline(crate::source_outline::parse(mode, source));
+        }
+        runs(None);
+        return Ok(());
+    };
+    if let Some(outline) = outline {
+        // The outline's own grammar must be the one parsed; otherwise it
+        // parses for itself.
+        let shared = mode
+            .symbols()
+            .and_then(|symbols| symbols.language())
+            .is_some_and(|outline| outline == language);
+        let symbols = shared
+            .then(|| crate::source_outline::parse_tree(mode, tree.root_node(), source))
+            .flatten()
+            .unwrap_or_else(|| crate::source_outline::parse(mode, source));
+        permit.check()?;
+        outline(symbols);
+    }
+    let built = ColourRuns::build(colour, &tree, source, starts, super::CHUNK, &mut || {
+        permit.cancelled()
+    });
+    permit.check()?;
+    runs(built);
+    drop(tree);
+    Ok(())
+}
+
+/// Where a tree-sitter source's exact rows come from.
+enum Whole {
+    /// The whole parse's runs have not landed yet: window rows stand in.
+    Pending,
+    Ready(Arc<ColourRuns>),
+    /// No whole parse: window rows are the rows.
+    Windows,
+}
+
+/// The rows of a mode that colours with tree-sitter (`Highlight::tree_sitter`),
+/// with no syntect parse. Exact rows come from the colour runs of the
+/// source's one whole parse ([`parse_whole`], made on the outline job and
+/// handed over with [`Self::install`]); until they land, rows from a window
+/// parse stand in as approximate. A source too large to parse whole, or
+/// whose parse failed, takes window rows as its exact rows.
+pub(super) struct TreeHighlighter<'a> {
+    source: &'a [u8],
+    line_starts: Arc<Vec<usize>>,
+    chunk: usize,
+    colourer: ts_colour::TreeColourer,
+    whole: Whole,
+}
+
+impl<'a> TreeHighlighter<'a> {
+    /// `whole` says whether the source's whole parse is coming.
+    pub(super) fn new(
+        source: &'a [u8],
+        line_starts: Option<Arc<Vec<usize>>>,
+        colour: &'static TreeSitterColour,
+        theme: &Theme,
+        faces: SyntaxFaces,
+        whole: bool,
+    ) -> Self {
+        Self {
+            source,
+            line_starts: line_starts
+                .unwrap_or_else(|| Arc::new(crate::resource::line_starts(source))),
+            chunk: super::CHUNK,
+            colourer: ts_colour::TreeColourer::new(colour, theme, faces),
+            whole: if whole {
+                Whole::Pending
+            } else {
+                Whole::Windows
+            },
+        }
+    }
+
+    /// The whole parse's runs, or None when it failed: window rows become
+    /// the exact rows.
+    pub(super) fn install(&mut self, runs: Option<Arc<ColourRuns>>) {
+        self.whole = runs.map_or(Whole::Windows, Whole::Ready);
+        self.colourer.release_window();
+    }
+
+    /// Whether [`Self::rows`] makes exact rows.
+    pub(super) fn exact(&self) -> bool {
+        !matches!(self.whole, Whole::Pending)
+    }
+
+    /// Colours from `theme` and `faces` from now on; nothing is parsed again.
+    pub(super) fn retheme(&mut self, theme: &Theme, faces: SyntaxFaces) {
+        self.colourer.retheme(theme, faces);
+    }
+
+    /// Every row of chunk `chunk`: exact once [`Self::exact`], else
+    /// approximate from a window parse, or an error when none parses (the
+    /// view waits for the exact rows). An exact chunk whose window does not
+    /// parse is plain.
+    pub(super) fn rows(&mut self, chunk: usize, typed: bool) -> Result<HighlightedChunk, String> {
+        let first = chunk * self.chunk;
+        let last = (first + self.chunk).min(self.line_starts.len());
+        let mut rows = Vec::with_capacity(last.saturating_sub(first));
+        let mut builder = typed.then(|| TypedChunkBuilder::new(last.saturating_sub(first)));
+        let mut each = |line: &str, regions: &[(Style, &str)], too_long: bool| {
+            rows.push(bat_row(regions));
+            if let Some(builder) = &mut builder {
+                builder.push_line(line, regions, too_long);
+            }
+        };
+        match &self.whole {
+            Whole::Ready(runs) => {
+                self.colourer.whole_rows(
+                    self.source,
+                    &self.line_starts,
+                    runs,
+                    chunk,
+                    first..last,
+                    &mut each,
+                );
+            }
+            Whole::Pending => {
+                if !self
+                    .colourer
+                    .rows(self.source, &self.line_starts, first..last, &mut each)
+                {
+                    return Err("no window of these rows parses".to_owned());
+                }
+            }
+            Whole::Windows => {
+                if !self
+                    .colourer
+                    .rows(self.source, &self.line_starts, first..last, &mut each)
+                {
+                    self.colourer.plain_rows(
+                        self.source,
+                        &self.line_starts,
+                        first..last,
+                        &mut each,
+                    );
+                }
+            }
+        }
+        Ok(HighlightedChunk {
+            rows,
+            typed: builder.map(TypedChunkBuilder::finish),
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn window_parses(&self) -> usize {
+        self.colourer.parses
     }
 }
 
@@ -1716,15 +1868,38 @@ mod tests {
         assert!(ov_text::strip_ansi(&rows[1]).contains("hello"));
     }
 
-    /// A highlighter for `path` with its mode's tree-sitter colouring.
-    fn mode_highlighter<'a>(
-        assets: &'a Assets,
-        source: &'a [u8],
-        path: &Path,
-    ) -> ChunkHighlighter<'a> {
-        let mut highlighter = assets.highlighter(source, path, None, None).unwrap();
-        highlighter.set_tree_sitter(crate::mode::mode_for(path).highlight().tree_sitter());
-        highlighter
+    /// Tree-sitter rows for `source` in `path`'s mode, in the default
+    /// colours; `whole` says whether a whole parse's runs are coming.
+    fn tree_highlighter<'a>(source: &'a [u8], path: &Path, whole: bool) -> TreeHighlighter<'a> {
+        TreeHighlighter::new(
+            source,
+            None,
+            crate::mode::mode_for(path)
+                .highlight()
+                .tree_sitter()
+                .unwrap(),
+            Assets::load().theme(None),
+            SyntaxFaces::default(),
+            whole,
+        )
+    }
+
+    /// The colour runs of `source`'s whole parse in `path`'s mode.
+    fn whole_runs(source: &[u8], path: &Path) -> Arc<ColourRuns> {
+        let mode = crate::mode::mode_for(path);
+        let starts = crate::resource::line_starts(source);
+        let mut runs = None;
+        parse_whole(
+            mode.highlight().tree_sitter().unwrap(),
+            mode,
+            source,
+            &starts,
+            None,
+            &mut |built| runs = built,
+            &crate::worker::WorkerPermit::for_test(),
+        )
+        .unwrap();
+        Arc::new(runs.expect("the source parses"))
     }
 
     fn exact_chunk(assets: &Assets, source: &[u8], path: &Path, chunk: usize) -> Vec<String> {
@@ -1745,13 +1920,10 @@ mod tests {
         let source = comment_closing_in_chunk();
         let path = Path::new("deep.rs");
         let assets = Assets::load();
-        let mut highlighter = mode_highlighter(&assets, source.as_bytes(), path);
-        let approximate = highlighter.highlight_approximate(22, true).unwrap();
-        assert_eq!(
-            highlighter.parsed_lines, 0,
-            "the rows came from syntect, not the window parse"
-        );
-        assert_eq!(highlighter.tree_sitter.as_ref().unwrap().parses, 1);
+        let mut highlighter = tree_highlighter(source.as_bytes(), path, true);
+        assert!(!highlighter.exact(), "rows wait for the whole parse");
+        let approximate = highlighter.rows(22, true).unwrap();
+        assert_eq!(highlighter.window_parses(), 1);
         let lookback = assets
             .highlighter(source.as_bytes(), path, None, None)
             .unwrap()
@@ -1776,7 +1948,39 @@ mod tests {
         }
         let typed = approximate.typed.unwrap();
         assert!((0..super::super::CHUNK).all(|offset| typed.row(offset).is_some()));
-        assert!(highlighter.cursor.is_none() && highlighter.reachable() == 1);
+    }
+
+    #[test]
+    fn whole_parse_runs_make_the_exact_rows_without_a_window() {
+        let source = comment_closing_in_chunk();
+        let path = Path::new("deep.rs");
+        let mut window = tree_highlighter(source.as_bytes(), path, true);
+        let approximate = window.rows(22, true).unwrap();
+        let mut whole = tree_highlighter(source.as_bytes(), path, true);
+        whole.install(Some(whole_runs(source.as_bytes(), path)));
+        assert!(whole.exact());
+        let exact = whole.rows(22, true).unwrap();
+        assert_eq!(whole.window_parses(), 0, "exact rows parsed a window");
+        // The window grew past the comment's opening: no colour changes
+        // when the exact rows replace the approximate ones.
+        assert_eq!(approximate.rows, exact.rows);
+        assert!(exact.typed.unwrap().row(20).unwrap().runs.len() > 1);
+    }
+
+    #[test]
+    fn a_failed_or_skipped_whole_parse_colours_from_window_parses() {
+        let source = comment_closing_in_chunk();
+        let path = Path::new("deep.rs");
+        let mut failed = tree_highlighter(source.as_bytes(), path, true);
+        failed.install(None);
+        let mut large = tree_highlighter(source.as_bytes(), path, false);
+        assert!(failed.exact() && large.exact());
+        let rows = large.rows(22, true).unwrap();
+        assert_eq!(failed.rows(22, true).unwrap().rows, rows.rows);
+        assert_eq!(large.window_parses(), 1);
+        let mut whole = tree_highlighter(source.as_bytes(), path, true);
+        whole.install(Some(whole_runs(source.as_bytes(), path)));
+        assert_eq!(whole.rows(22, false).unwrap().rows, rows.rows);
     }
 
     #[test]
@@ -1788,46 +1992,95 @@ mod tests {
             .tree_sitter()
             .is_none());
         let assets = Assets::load();
-        let mut highlighter = mode_highlighter(&assets, source.as_bytes(), path);
-        let rows = highlighter.highlight_approximate(22, false).unwrap().rows;
-        assert!(highlighter.parsed_lines > 0, "syntect's lookback ran");
-        let plain = assets
+        let mut highlighter = assets
             .highlighter(source.as_bytes(), path, None, None)
-            .unwrap()
-            .highlight_approximate(22, false)
-            .unwrap()
-            .rows;
-        assert_eq!(rows, plain);
+            .unwrap();
+        highlighter.highlight_approximate(22, false).unwrap();
+        assert!(highlighter.parsed_lines > 0, "syntect's lookback ran");
     }
 
-    #[test]
-    fn tree_sitter_retheme_restyles_approximate_rows_without_reparsing() {
-        let source = comment_closing_in_chunk();
-        let path = Path::new("deep.rs");
-        let assets = Assets::load();
-        let mut highlighter = mode_highlighter(&assets, source.as_bytes(), path);
-        let before = highlighter.highlight_approximate(22, true).unwrap();
+    fn nord() -> &'static Theme {
         let (themes, problems) =
             crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
         assert!(problems.is_empty());
-        let theme_assets = Assets::load();
-        highlighter.retheme(theme_assets.theme(themes.themes["nord"].settings.syntax_theme));
-        let after = highlighter.highlight_approximate(22, true).unwrap();
-        assert_eq!(
-            highlighter.tree_sitter.as_ref().unwrap().parses,
-            1,
-            "the covering window was parsed again"
-        );
-        assert_eq!(highlighter.parsed_lines, 0);
-        for (old, new) in before.rows.iter().zip(&after.rows) {
-            assert_eq!(ov_text::strip_ansi(old), ov_text::strip_ansi(new));
+        Assets::load().theme(themes.themes["nord"].settings.syntax_theme)
+    }
+
+    #[test]
+    fn tree_sitter_retheme_restyles_rows_without_reparsing() {
+        let source = comment_closing_in_chunk();
+        let path = Path::new("deep.rs");
+        for whole in [false, true] {
+            let mut highlighter = tree_highlighter(source.as_bytes(), path, true);
+            if whole {
+                highlighter.install(Some(whole_runs(source.as_bytes(), path)));
+            }
+            let before = highlighter.rows(22, true).unwrap();
+            highlighter.retheme(nord(), SyntaxFaces::default());
+            let after = highlighter.rows(22, true).unwrap();
+            assert_eq!(
+                highlighter.window_parses(),
+                usize::from(!whole),
+                "the covering window was parsed again"
+            );
+            for (old, new) in before.rows.iter().zip(&after.rows) {
+                assert_eq!(ov_text::strip_ansi(old), ov_text::strip_ansi(new));
+            }
+            assert_ne!(before.rows, after.rows, "the new theme changed no colour");
         }
-        assert_ne!(before.rows, after.rows, "the new theme changed no colour");
-        let exact = exact_chunk(&assets, source.as_bytes(), path, 22);
-        assert_ne!(
-            after.rows[0], exact[0],
-            "Nord comment rows differ from the default"
-        );
+    }
+
+    /// The syntax faces `faces` (a `[faces]` table body) set.
+    fn syntax_faces(faces: &str) -> SyntaxFaces {
+        let (file, problems) = crate::tui::faces::parse_faces_file(&format!("[faces]\n{faces}"));
+        assert!(problems.is_empty(), "{problems:?}");
+        crate::tui::faces::activate(&[&file.faces]);
+        let faces = crate::tui::faces::syntax_colours().faces;
+        crate::tui::faces::activate(&[]);
+        faces
+    }
+
+    #[test]
+    fn a_syntax_face_colours_its_captures_over_the_syntax_theme() {
+        let source = b"fn first() {\n    let s = \"text\";\n    if s.is_empty() { return; }\n}\n";
+        let path = Path::new("faces.rs");
+        let runs = whole_runs(source, path);
+        let rows = |faces: SyntaxFaces| {
+            let mut highlighter = tree_highlighter(source, path, true);
+            highlighter.retheme(Assets::load().theme(None), faces);
+            highlighter.install(Some(runs.clone()));
+            highlighter.rows(0, false).unwrap().rows
+        };
+        let red = "\x1b[38;2;255;0;0m";
+        let blue = "\x1b[38;2;0;0;255m";
+        let plain = rows(SyntaxFaces::default());
+        assert!(!plain.concat().contains(red));
+        // `fn` and `let` are storage keywords; `if` and `return` keywords.
+        let storage = rows(syntax_faces(
+            "syntax-keyword-storage = { fg = \"#ff0000\", bold = true }",
+        ));
+        assert!(storage[0].starts_with("\x1b[1;38;2;255;0;0mfn"));
+        assert!(storage[1].contains("1;38;2;255;0;0mlet"));
+        assert!(!storage[2].contains(red), "{:?}", storage[2]);
+        assert_eq!(storage[2], plain[2]);
+        // The family face reaches every keyword; the narrower one wins.
+        let family = rows(syntax_faces(
+            "syntax-keyword = { fg = \"#ff0000\" }\nsyntax-keyword-storage = { fg = \"#0000ff\" }",
+        ));
+        assert!(family[0].starts_with(&format!("{blue}fn")));
+        assert!(family[2].contains(&format!("{red}if")));
+        assert!(family[2].contains(&format!("{red}return")));
+        for (row, plain) in family.iter().zip(&plain) {
+            assert_eq!(ov_text::strip_ansi(row), ov_text::strip_ansi(plain));
+        }
+        // A face that sets only an attribute keeps the theme's colour.
+        let bold = rows(syntax_faces("syntax-string = { bold = true }"));
+        let string_colour = plain[1]
+            .split("\x1b[")
+            .find(|part| part.ends_with("m\"text\""))
+            .unwrap()
+            .to_owned();
+        assert!(bold[1].contains(&format!("\x1b[1;{string_colour}")));
     }
 
     #[test]
@@ -1837,58 +2090,158 @@ mod tests {
         source.extend_from_slice(b"\";\nlet bad = \"\xff\xfe\";\nfn after() -> u8 { 1 }\n");
         let path = Path::new("rules.rs");
         let assets = Assets::load();
-        let mut highlighter = mode_highlighter(&assets, &source, path);
-        let approximate = highlighter.highlight_approximate(0, true).unwrap();
-        assert_eq!(
-            highlighter.parsed_lines, 0,
-            "the window parse coloured the rows"
-        );
         let exact = exact_chunk(&assets, &source, path, 0);
         let strip = |rows: &[String]| {
             rows.iter()
                 .map(|row| ov_text::strip_ansi(row))
                 .collect::<Vec<_>>()
         };
-        assert_eq!(strip(&approximate.rows), strip(&exact));
-        assert_eq!(ov_text::strip_ansi(&approximate.rows[0]), "fn first() {}");
-        assert!(
-            approximate.rows[0].contains("\x1b["),
-            "the first row is coloured"
-        );
-        assert!(
-            !approximate.rows[1].contains("\x1b[0m\x1b["),
-            "a long row is one region"
-        );
-        assert!(ov_text::strip_ansi(&approximate.rows[2]).contains('\u{fffd}'));
-        assert!(approximate.typed.unwrap().row(3).unwrap().runs.len() > 1);
+        let mut window = tree_highlighter(&source, path, true);
+        let mut whole = tree_highlighter(&source, path, true);
+        whole.install(Some(whole_runs(&source, path)));
+        for rows in [window.rows(0, true).unwrap(), whole.rows(0, true).unwrap()] {
+            assert_eq!(strip(&rows.rows), strip(&exact));
+            assert_eq!(ov_text::strip_ansi(&rows.rows[0]), "fn first() {}");
+            assert!(rows.rows[0].contains("\x1b["), "the first row is coloured");
+            assert!(
+                !rows.rows[1].contains("\x1b[0m\x1b["),
+                "a long row is one region"
+            );
+            assert!(ov_text::strip_ansi(&rows.rows[2]).contains('\u{fffd}'));
+            assert!(rows.typed.unwrap().row(3).unwrap().runs.len() > 1);
+        }
     }
 
     #[test]
-    fn tree_sitter_approximate_rows_allocate_no_more_than_syntect() {
+    fn tree_sitter_rows_allocate_no_more_than_syntect() {
         let source = comment_closing_in_chunk();
         let path = Path::new("deep.rs");
         let assets = Assets::load();
-        let mut tree = mode_highlighter(&assets, source.as_bytes(), path);
+        let mut window = tree_highlighter(source.as_bytes(), path, true);
+        let mut whole = tree_highlighter(source.as_bytes(), path, true);
+        whole.install(Some(whole_runs(source.as_bytes(), path)));
         let mut syntect = assets
             .highlighter(source.as_bytes(), path, None, None)
             .unwrap();
         // Warm: the window is parsed and the paint buffer sized.
-        tree.highlight_approximate(22, true).unwrap();
+        window.rows(22, true).unwrap();
+        whole.rows(22, true).unwrap();
         syntect.highlight_approximate(22, true).unwrap();
-        let (_, tree_allocations) = crate::alloc_count::count_allocations(|| {
-            tree.highlight_approximate(22, true).unwrap();
-        });
-        let (_, again) = crate::alloc_count::count_allocations(|| {
-            tree.highlight_approximate(22, true).unwrap();
-        });
-        let (_, syntect_allocations) = crate::alloc_count::count_allocations(|| {
-            syntect.highlight_approximate(22, true).unwrap();
-        });
-        assert_eq!(tree.tree_sitter.as_ref().unwrap().parses, 1);
-        assert_eq!(tree_allocations, again, "reused storage grew");
+        let count = |rows: &mut dyn FnMut()| crate::alloc_count::count_allocations(rows).1;
+        let window_allocations = count(&mut || drop(window.rows(22, true).unwrap()));
+        let again = count(&mut || drop(window.rows(22, true).unwrap()));
+        let whole_allocations = count(&mut || drop(whole.rows(22, true).unwrap()));
+        let whole_again = count(&mut || drop(whole.rows(22, true).unwrap()));
+        let syntect_allocations = count(&mut || drop(syntect.highlight_approximate(22, true)));
+        assert_eq!(window.window_parses(), 1);
+        assert_eq!(window_allocations, again, "reused storage grew");
+        assert_eq!(whole_allocations, whole_again, "reused storage grew");
+        // The run → row path allocates the rows, their strings and the
+        // typed chunk only: no more than the window path, which also paints.
         assert!(
-            tree_allocations < syntect_allocations,
-            "tree-sitter rows {tree_allocations}, syntect rows {syntect_allocations}"
+            whole_allocations <= window_allocations,
+            "whole rows {whole_allocations}, window rows {window_allocations}"
         );
+        assert!(
+            window_allocations < syntect_allocations,
+            "tree-sitter rows {window_allocations}, syntect rows {syntect_allocations}"
+        );
+    }
+
+    #[test]
+    fn a_cancelled_whole_parse_stops_without_colours_or_outline() {
+        // About 3 MiB of Rust: long enough that the cancel lands mid-parse.
+        let source: String = (0..120_000)
+            .map(|i| format!("fn f{i}(value: u32) -> u32 {{ value + {i} }}\n"))
+            .collect();
+        let (started, wait) = std::sync::mpsc::channel();
+        let (done, finished) = std::sync::mpsc::channel();
+        let job = crate::worker::WorkerJob::spawn("Whole parse test", move |permit| {
+            let mode = &crate::mode::RUST_MODE;
+            let starts = crate::resource::line_starts(source.as_bytes());
+            started.send(()).unwrap();
+            let mut outlined = false;
+            let mut coloured = false;
+            let result = parse_whole(
+                mode.highlight().tree_sitter().unwrap(),
+                mode,
+                source.as_bytes(),
+                &starts,
+                Some(&mut |_| outlined = true),
+                &mut |_| coloured = true,
+                permit,
+            );
+            done.send((result, outlined, coloured)).unwrap();
+            Ok(())
+        });
+        wait.recv().unwrap();
+        drop(job);
+        let (result, outlined, coloured) = finished
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .unwrap();
+        assert_eq!(result, Err("cancelled".to_owned()));
+        assert!(!outlined && !coloured);
+    }
+
+    /// The outline `parse_whole` walks from its tree, and the one
+    /// `source_outline::parse` makes (by pieces above 256 KiB).
+    fn outlines(
+        source: &[u8],
+    ) -> (
+        Vec<crate::source_outline::Symbol>,
+        Vec<crate::source_outline::Symbol>,
+    ) {
+        let mode = &crate::mode::RUST_MODE;
+        let starts = crate::resource::line_starts(source);
+        let mut shared = None;
+        parse_whole(
+            mode.highlight().tree_sitter().unwrap(),
+            mode,
+            source,
+            &starts,
+            Some(&mut |symbols| shared = Some(symbols)),
+            &mut |_| {},
+            &crate::worker::WorkerPermit::for_test(),
+        )
+        .unwrap();
+        (shared.unwrap(), crate::source_outline::parse(mode, source))
+    }
+
+    #[test]
+    fn the_shared_parse_outline_equals_the_outline_parse() {
+        for file in [
+            "src/tui/source_view.rs",
+            "src/tui.rs",
+            "src/tui/faces.rs",
+            "src/source_outline.rs",
+            "src/mode.rs",
+        ] {
+            let (_, text) = crate::test_fixtures::SOURCES
+                .iter()
+                .find(|(path, _)| *path == file)
+                .expect("source is embedded");
+            let (shared, parsed) = outlines(text.as_bytes());
+            assert!(!shared.is_empty());
+            assert_eq!(shared, parsed, "{file}");
+        }
+    }
+
+    /// The same over the deep-open fixtures (`OV_ORACLE_DIR`, default
+    /// `~/.cache/org-view/deep-open-timing`).
+    #[test]
+    #[ignore = "large fixtures; run in release"]
+    fn the_shared_parse_outline_equals_the_outline_parse_on_fixtures() {
+        let dir = std::env::var("OV_ORACLE_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| {
+                std::path::PathBuf::from(std::env::var("HOME").expect("HOME"))
+                    .join(".cache/org-view/deep-open-timing")
+            });
+        for name in ["mode.rs", "big.rs", "huge.rs"] {
+            let source = std::fs::read(dir.join(name)).unwrap();
+            let (shared, parsed) = outlines(&source);
+            assert_eq!(shared, parsed, "{name}");
+            println!("outline file={name} symbols={}", shared.len());
+        }
     }
 }

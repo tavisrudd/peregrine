@@ -11,12 +11,13 @@ use std::{collections::BTreeSet, ops::Range, path::PathBuf};
 use syntect::highlighting::Theme;
 use tree_sitter::{Parser, Query, QueryCursor, StreamingIterator, Tree};
 
-use super::{partial, Palette, WindowRule, LOOKBACK};
+use super::{partial, ColourRuns, Palette, WindowRule, LOOKBACK};
 use crate::ts_highlight::generator::{
     capture_diff, generated_captures, query_captures, split_patterns, Generated, GENERATED,
     RUST_FIXTURE,
 };
 use crate::ts_highlight::TreeSitterColour;
+use crate::tui::faces::SyntaxFaces;
 
 /// Rows in a sampled viewport.
 pub(crate) const VIEW_ROWS: usize = 30;
@@ -35,7 +36,7 @@ impl Colouring {
 
     pub(crate) fn with_query(language: &tree_sitter::Language, query: &str, theme: &Theme) -> Self {
         let query = Query::new(language, query).expect("query compiles");
-        let palette = Palette::new(query.capture_names(), theme);
+        let palette = Palette::new(query.capture_names(), theme, SyntaxFaces::default());
         Self { query, palette }
     }
 
@@ -76,7 +77,7 @@ impl GeneratedRows {
     pub(crate) fn new(colour: &'static TreeSitterColour, theme: &Theme) -> Self {
         Self {
             colour,
-            palette: Palette::new(colour.capture_names, theme),
+            palette: Palette::new(colour.capture_names, theme, SyntaxFaces::default()),
         }
     }
 
@@ -98,6 +99,35 @@ impl GeneratedRows {
                     &mut |node, pattern, capture| emit(node.byte_range(), pattern, capture),
                 )
             })
+    }
+}
+
+impl GeneratedRows {
+    /// Every row of `source`, a chunk at a time from the runs
+    /// [`ColourRuns::build`] makes of `tree`, its whole parse, as the
+    /// source view makes its exact rows.
+    pub(crate) fn rows_from_runs(
+        &self,
+        tree: &Tree,
+        source: &[u8],
+        starts: &[usize],
+    ) -> Vec<String> {
+        let chunk = crate::tui::source_view::CHUNK;
+        let runs = ColourRuns::build(self.colour, tree, source, starts, chunk, &mut || false)
+            .expect("not cancelled");
+        let mut rows = Vec::with_capacity(starts.len());
+        for index in 0..starts.len().div_ceil(chunk) {
+            let lines = index * chunk..((index + 1) * chunk).min(starts.len());
+            self.palette.write_runs(
+                source,
+                starts,
+                lines,
+                runs.chunk(index),
+                &mut Vec::new(),
+                |_, regions, _| rows.push(super::super::bat_row(regions)),
+            );
+        }
+        rows
     }
 }
 
@@ -187,6 +217,11 @@ fn oracle(
             whole,
             rows.rows(&tree, source, 0, &starts, 0..lines),
             "{name}: whole-file rows"
+        );
+        assert_eq!(
+            whole,
+            rows.rows_from_runs(&tree, source, &starts),
+            "{name}: rows from the whole parse's runs"
         );
         let targets: Vec<usize> = (0..lines.saturating_sub(VIEW_ROWS)).step_by(step).collect();
         let (mut viewports, mut differing) = (0, 0);

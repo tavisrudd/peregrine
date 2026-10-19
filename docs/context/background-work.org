@@ -30,6 +30,10 @@ outline WorkerJob and central result ingestion. Attached windows retain independ
 demand membership and epochs; suspending or dropping one cannot cancel another's
 requests or steal its results. Immutable Arc chunks and outline readiness are
 shared, while width-dependent projection and rendered caches remain window-local.
+For a tree-sitter source the outline job is the one whole parse: it also makes
+the colour runs and sends them on the syntax thread's input channel, which
+carries demand and those runs (=WorkerInput=); dropping the service cancels the
+job, whose parse polls its permit.
 Borrowed source resize
 and mark preparation retain a local fold delta against their captured baseline.
 They cannot publish that delta before validated physical placement and lease

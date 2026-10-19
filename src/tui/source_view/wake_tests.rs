@@ -16,7 +16,7 @@ fn setup(total: usize) -> WorkerSetup {
         demand: HighlightDemand::FullCache,
         typed_eligible: true,
         highlight: crate::mode::FUNDAMENTAL_MODE.highlight(),
-        syntax_theme: None,
+        syntax: SyntaxColours::default(),
     }
 }
 
@@ -27,14 +27,14 @@ fn requested_rows_and_completion_wake_but_background_chunks_stay_quiet() {
     let notifications = Arc::new(AtomicUsize::new(0));
     let notified = notifications.clone();
     requests
-        .send(Request {
+        .send(WorkerInput::Demand(Request {
             epoch: 0,
             chunks: vec![0],
             visible: None,
             full_pass: true,
-            syntax_theme: None,
+            syntax: SyntaxColours::default(),
             context: None,
-        })
+        }))
         .unwrap();
     let worker = thread::spawn(move || {
         highlight_worker_notifying(setup(CHUNK * 3), input, output, None, || {

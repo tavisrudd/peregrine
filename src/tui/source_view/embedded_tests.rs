@@ -1,6 +1,7 @@
 //! Demand and publication gates for worker-owned embedded syntax preparation.
 
 use super::*;
+use crate::tui::faces::SyntaxTheme;
 use std::sync::{Condvar, Mutex, Weak};
 
 #[derive(Default)]
@@ -88,7 +89,7 @@ impl ControlledHighlight {
 }
 
 struct Worker {
-    requests: Option<mpsc::Sender<Request>>,
+    requests: Option<mpsc::Sender<WorkerInput>>,
     results: mpsc::Receiver<HighlightResult>,
     token: Weak<()>,
 }
@@ -107,7 +108,7 @@ impl Worker {
             demand: HighlightDemand::Visible,
             typed_eligible: true,
             highlight: &DETECTOR,
-            syntax_theme: None,
+            syntax: SyntaxColours::default(),
         };
         let (requests, input) = mpsc::channel();
         let (output, results) = mpsc::channel();
@@ -125,14 +126,17 @@ impl Worker {
         self.requests
             .as_ref()
             .unwrap()
-            .send(Request {
+            .send(WorkerInput::Demand(Request {
                 epoch,
                 chunks: if active { vec![0] } else { Vec::new() },
                 visible: Some(if active { vec![vec![0]] } else { Vec::new() }),
                 full_pass: false,
-                syntax_theme: theme,
+                syntax: SyntaxColours {
+                    theme,
+                    ..SyntaxColours::default()
+                },
                 context: None,
-            })
+            }))
             .unwrap();
     }
 
@@ -144,11 +148,11 @@ impl Worker {
                 visible,
                 rows,
                 typed,
-                syntax_theme,
+                syntax,
                 approximate: false,
             } => {
                 assert_eq!(epoch, wanted_epoch, "superseded demand published a chunk");
-                assert_eq!(syntax_theme, wanted_theme);
+                assert_eq!(syntax.theme, wanted_theme);
                 assert_eq!(chunk, 0);
                 assert_eq!(visible, Some(vec![0]));
                 assert_eq!(ov_text::strip_ansi(&rows.unwrap()[0]), "print(1)");
