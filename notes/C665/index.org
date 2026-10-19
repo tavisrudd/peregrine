@@ -238,6 +238,21 @@ half speed on a fresh thread; a shared long-lived thread (or pool) serving all
 source views saves about 0.4 ms per preview. Keep per-view cancellation and
 epochs, and the existing whole-file pass for opened files.
 
+Dropped: it does not move the number once the first parse reads only the
+viewport. A pool of long-lived syntax threads (each source's loop on a
+waiting thread, a busy thread never shared, at most four waiting) was built
+and measured against the viewport parse alone over four interleaved rounds
+at 100 and 54 columns: =approximate syntax chunk= p50 0.28–0.31 ms against
+0.28–0.37 ms at 100 columns and 0.13–0.16 ms against 0.15–0.16 ms at 54, and
+step p50 1.45–1.82 ms against 1.27–1.71 ms, within the noise between rounds.
+The fresh-thread slowdown seen on the whole-chunk parse does not show on a
+parse of a few hundred microseconds, and the thread spawn is not on the
+critical path (the preview worker is still building the view when the
+syntax thread starts). The remaining per-view setup on that thread is the
+=syntax theme= stage (0.06–0.10 ms p50), which builds the capture palette
+from the syntax theme for every view; a palette shared across views would
+remove it, independent of threads.
+
 * TODO Request syntax before layout
 :PROPERTIES:
 :ID: org:01a155b5-d73f-7188-9efd-95434a21a10c
