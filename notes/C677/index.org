@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C677
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19 15:15 after C669: move the resident memory line from an overlay on the interaction timeline to a separate plot below it, with the x axis aligned
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 15:15]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → DONE [2026-10-19 Mon 15:33]
+  Note: f0561342
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -50,10 +54,15 @@ covers the same events), with its own y scale and labels; clicking a memory
 plot cell inspects the same events as the timeline column above it;
 terminal check at 100 and 54 columns.
 
-* TODO Separate resident memory plot
+* DONE Separate resident memory plot
 :PROPERTIES:
 :ID: org:01a1563b-96e3-7544-8175-6c6d95ed9e5d
 :ADDED: [2026-10-19 Mon 15:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 15:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Move the line out of the timeline into a plot below it on the same columns.

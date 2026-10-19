@@ -3049,7 +3049,7 @@ TypeScript entries default to their own colours, away from the directory blue.
 | `stats-worker`                  | #e1757c                                  | Worker completion events.                                              |
 | `stats-mixed`                   | #dcdcdc                                  | Equal dominant event types in one aggregated chart cell.               |
 | `stats-guide`                   | #69919b                                  | Statistics labels and frame reference guides.                          |
-| `stats-memory`                  | #e84898                                  | Resident memory in the statistics timeline and its scale.              |
+| `stats-memory`                  | #e84898                                  | The resident memory plot under the statistics timeline.                |
 | `stats-table-header`            | #f5f5f5                                  | The compact statistics table header.                                   |
 | `stats-table-aggregate`         | #eeeeee                                  | Aggregate labels and counts in the statistics table.                   |
 | `stats-table-event`             | #dddddd                                  | Event-type labels and counts in the statistics table.                  |

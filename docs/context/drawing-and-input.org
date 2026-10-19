@@ -203,7 +203,9 @@ undrawn outcomes (coalesced key and wheel bursts, cancelled, unchanged, failed)
 leave no blank columns, and selection members use the same mapping. With no
 more drawn samples than allotted columns the plot narrows to one column per
 sample; otherwise ranks spread over every column. The range label counts drawn
-samples and shows their first and last record ordinals.
+samples and shows their first and last record ordinals. The resident memory
+plot under the timeline uses the same column mapping and the same left gutter,
+so a column in either plot covers the same samples and selects the same events.
 
 The timeline uses a logarithmic 45 µs–50 ms viewport. Values outside that
 range remain on its edge; retained samples, quantiles and exported timings keep

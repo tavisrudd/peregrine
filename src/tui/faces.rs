@@ -366,7 +366,7 @@ faces! {
     STATS_MIXED "stats-mixed" = fg(220, 220, 220);
     /// Statistics labels and frame reference guides.
     STATS_GUIDE "stats-guide" = fg(105, 145, 155);
-    /// Resident memory in the statistics timeline and its scale.
+    /// The resident memory plot under the statistics timeline.
     STATS_MEMORY "stats-memory" = fg(232, 72, 152);
     /// The compact statistics table header.
     STATS_TABLE_HEADER "stats-table-header" = fg(245, 245, 245).bold();
