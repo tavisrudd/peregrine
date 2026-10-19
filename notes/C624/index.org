@@ -46,3 +46,15 @@ and phone widths.
 
 Decide between a correct provisional frame and no provisional frame, with the
 user if the choice changes visible behaviour.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a15495-8a72-76e6-949b-cd41724cc173
+:ADDED: [2026-10-19 Mon 07:34]
+:END:
+
+2026-10-19, from the C618 re-measure: at phone width the placeholder flush also
+delays the first usable frame. Phone width paces at 60 fps, so a deep open whose
+content is ready at about 9 ms waits until about 20 ms for the frame slot after
+the placeholder (24 ms launch to styled target, against 12 ms at desktop width,
+which is unpaced). Not flushing a placeholder removes that wait.

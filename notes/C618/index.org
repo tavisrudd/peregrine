@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C618
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User goal from C600, restated after the C613 review: fast cold open, jump, zoom and peek into the tail of large source files
 :CREATED_BY: opus-5.5-medium
@@ -14,6 +14,10 @@
 - Card state TODO → STARTED [2026-10-18 Sun 12:57]
   Agent: opus-5.5-medium
   Session-ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
+- Card state STARTED → DONE [2026-10-19 Mon 07:34]
+  Note: Re-measured at f7d8f6cb: 12 ms (15k) and 16 ms (61k)
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
 #+title: C618 — Cold deep source opens proportional to the viewport
 #+date: 2026-10-18
@@ -269,10 +273,15 @@ Later commits on this task:
   19–22 ms, 15k open 20–22 ms, =peek-mode= 28–29 ms (target under 30 ms,
   still marginal; the outline parse dominates it).
 
-* TODO Re-measure after tree-sitter deep colouring
+* DONE Re-measure after tree-sitter deep colouring
 :PROPERTIES:
 :ID: org:01a1521c-4881-717a-a18c-5e8cca292359
 :ADDED: [2026-10-18 Sun 20:02]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 07:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
 
 When [[file:../C635/index.org][C635]] lands, rerun
@@ -282,3 +291,43 @@ costs then: view construction (about 2.4 ms at 61k lines), the partial layout
 [[file:../C636/index.org][C636]] and [[file:../C638/index.org][C638]] change.
 Close the card when the acceptance cases are stable, or record what still
 grows with file length.
+
+Result at =f7d8f6cb=, medians of 9 cold launches with
+=scripts/deep_open_timing.py --stages --settle-ms 1500=:
+
+| Case                                      | Before C635 | Now   | Range         |
+|-------------------------------------------+-------------+-------+---------------|
+| Line 15,103 of 15k, 120 columns           | 21 ms       | 12 ms | 11.4–13.7 ms  |
+| Line 60,892 of 61k, 120 columns           | 22 ms       | 16 ms | 12.9–18.4 ms  |
+| Line 15,103 of 15k, 50 columns            | 22 ms       | 24 ms | 23.1–24.9 ms  |
+| Line 7,354 of 15k (mid-file)              | 16 ms       | 10 ms | 9.0–10.7 ms   |
+| TTY peek of =function_lines= in =mode.rs= | 29 ms       | 28 ms | 23.0–29.9 ms  |
+
+Both acceptance cases are stable and the first frame no longer waits for any
+whole-file parse. No run recoloured a line after the first styled frame.
+
+What still grows with file length, going from the 15k to the 61k fixture
+(about 4 ms of the 12 to 16 ms):
+- Before the open worker starts (1.6 to 3.8 ms): the file read, UTF-8 check
+  and line index of the startup envelope.
+- View construction (1.3 to 2.9 ms): display-text sanitation of the whole file
+  (0.3 to 1.0 ms) and the partial layout's whole-file row counts (0.8 to
+  1.6 ms).
+All three are single linear passes at memory speed. Removing them would need
+lazy line indexing and sanitation, which no current card proposes.
+
+The phone-width case is held by frame pacing, not by preparation. Its content
+is ready at about 9 ms, as at desktop width, but phone width paces at 60 fps,
+so the frame after the blank startup placeholder (flushed at about 3 ms) waits
+for the next 16.7 ms slot. Not flushing the placeholder, one of the options on
+[[file:../C624/index.org][C624]], would bring this case to about 10 ms.
+
+The peek remains bound by the outline: about 19 ms of its 28 ms is the wait
+for the whole-file outline parse of =mode.rs= that narrowing needs. It meets
+the 30 ms target at the median but not in every run.
+[[file:../C649/index.org][C649]] routes zoom through the shared parse.
+
+Off the first-frame path, the 61k file's background outline takes about
+510 ms ([[file:../C638/index.org][C638]]) and the complete layout about 200 ms;
+peak resident memory after both settle is about 186 MB, against 61 MB for the
+15k file.
