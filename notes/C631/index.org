@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C631
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-18 during C618: syntect colours every language while tree-sitter already parses the same files for outlines; parsing twice is wasteful
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-18 Sun 16:11]
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+- Card state STARTED → DONE [2026-10-18 Sun 17:39]
+  Note: report merged; follow-up cards await the user's answers in the report
   Agent: opus-5.5-medium
   Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :END:
@@ -74,10 +78,15 @@ Allowed paths: a spike module and ignored bench test under
 used, and =notes/C631/=. Gate: the report answers all five with measurements
 and a recommendation the user can decide on.
 
-* TODO Measure and prototype tree-sitter colouring
+* DONE Measure and prototype tree-sitter colouring
 :PROPERTIES:
 :ID: org:01a15148-b498-746d-be89-c9cc790e219e
 :ADDED: [2026-10-18 Sun 16:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 17:39] \\
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :END:
 
 Write =notes/C631/report--tree-sitter-colouring.org= with the answers, the
