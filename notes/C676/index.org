@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C676
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19 15:03 refining C670 (screenshot 2026-10-19-15-03-23): colour the directory prefix of compacted rows in the directory face; when matches overflow the screen, show directories with up to 3 matching files as compacted rows per file; no collapsing when everything fits
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a15634-748c-75de-8bf5-57101032bec6
+:ADDED: [2026-10-19 Mon 15:07]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 15:07]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:END:
+#+title: C676 — Compacted search rows: directory-coloured prefixes and small directories
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15634-748c-75de-8bf5-570fe8781ee0
+:ADDED: [2026-10-19 Mon 15:07]
+:END:
+
+Refines [[file:../C670/index.org][C670]], which compacts a directory holding one
+matching entry onto one row (=C10/index.org=). User requests, 2026-10-19:
+
+1. On a compacted row, draw the directory prefix (=C307/=) in the directory
+   face =directory-entry-directory= ([[file:../C671/index.org][C671]]) and
+   only the final entry in its own file face. Today the whole row takes the
+   file's colour.
+2. When the results do not fit the screen, a directory with two or three
+   matching files (such as =notes/C307/= with =index.org= and a report)
+   shows each match as its own compacted row (=C307/index.org=,
+   =C307/report--horizontal-motion-review.org=) instead of =C307/ …=. Four or
+   more matches keep today's directory row with its children or =…=.
+3. When the whole result fits the screen, no collapsing at all: the ordinary
+   tree with each directory on its own row. The coordinator applies this to
+   C670's single-match compaction too, so one rule decides when compaction
+   happens.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15634-748c-75de-8bf5-570eb3fa5ff6
+:ADDED: [2026-10-19 Mon 15:07]
+:END:
+
+Allowed paths: =src/directory/summary.rs=, =src/directory/tests.rs=, the
+=entry_view= row handling only where row identity needs it, =README.md=
+(directory search) and =docs/context/navigation-and-pickers.org=.
+
+Gate: tests that fail on today's code for each of the three rules (prefix
+face runs, two- and three-match directories expanded only on overflow, no
+compaction when everything fits); each compacted row's identity, preview,
+open and match stepping act on its own file; the empty-query overview
+unchanged; layout stage time not measurably worse at =~/src=; terminal check
+from the project root (=x d=, =org=) and from =notes/= at 100 and 54 columns.
+
+* TODO Prefix colour and small-directory compaction on overflow
+:PROPERTIES:
+:ID: org:01a15634-748c-75de-8bf5-570d61245af3
+:ADDED: [2026-10-19 Mon 15:07]
+:END:
+
+Implement the three rules in the shared summary layout and row writer.
