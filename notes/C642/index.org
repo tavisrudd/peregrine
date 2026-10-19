@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C642
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   user request 2026-10-18: check dir-mode startup latency excludes '? unlisted' updates; richer startup spans
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+:ID: org:01a1521f-af33-73ab-83d1-f5b8190e208e
+:ADDED: [2026-10-18 Sun 20:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-18 Sun 20:06]
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+:END:
+#+title: C642 — Directory startup latency stops at the first partial listing
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1521f-af33-73ab-83d1-f5b7336a6c40
+:ADDED: [2026-10-18 Sun 20:06]
+:END:
+
+The user wants directory mode's startup latency to measure launch (the =ov=
+command) to the first paint of the partial directory listing, the frame that
+may still show =? unlisted= rows. Later frames that fill those rows in are
+asynchronous follow-up work and must not count as startup (the C618 user
+decision: startup is launch to a usable, styled screen; follow-up work shows
+on the interaction timeline as asynchronous). Launch-to-first-paint timing
+lives in =src/tui/frame_timing.rs=; directory listing code is under
+=src/directory/=.
+
+The user also wants richer spans for directory startup, so the timeline shows
+where its cost goes (for example: argument and path resolution, the first
+directory read, row building, layout and the first draw, and when the
+follow-up listing work starts and ends).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1521f-af33-73ab-83d1-f5b62561ce56
+:ADDED: [2026-10-18 Sun 20:06]
+:END:
+
+Allowed paths: =src/directory/=, =src/tui/frame_timing.rs= and the interaction
+timeline and stats code it feeds, their tests, and the docs and context docs
+that describe them.
+
+Gate:
+- A finding on this card says what directory startup latency measures today,
+  with evidence from a real run (timeline or stats dump), and whether frames
+  that update =? unlisted= rows are included.
+- If they are, the startup measurement stops at the first partial listing
+  paint, with a regression test.
+- Directory startup has named spans for its phases, visible in the
+  interaction timeline, with one real run's breakdown recorded here.
+
+* TODO Directory startup measurement and spans
+:PROPERTIES:
+:ID: org:01a1521f-af33-73ab-83d1-f5b596c24944
+:ADDED: [2026-10-18 Sun 20:06]
+:END:
+
+Trace how directory startup is recorded, from the command to the first
+partial listing paint. Fix the end point if it counts later fill-in frames.
+Then add phase spans and record a breakdown from a large directory.
