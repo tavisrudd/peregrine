@@ -809,6 +809,9 @@ pub(super) fn highlight_lines(
 }
 
 #[cfg(test)]
+mod ts_colour_spike;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
