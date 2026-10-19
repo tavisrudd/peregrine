@@ -41,7 +41,51 @@ Allowed paths and gate are set when the card is refined.
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
 
-Refine before dispatch.
+Delivered: =x b=, =C-x b= and =<f7> m= list the session's buffers from any
+window. Two side-by-side windows on different files now each list both files;
+before, each listed only its own window's buffers.
+
+- Snapshot :: =Navigation::buffer_list= in =src/tui/navigation/buffer_list.rs=
+  reads the frame's windows in tree order (narrow-suspended leaves included),
+  each window's own buffer order and =BufferStore::live_buffers= (canonical
+  identities with a live, resource-applicable interpretation, read without
+  reconciling). Entries carry the key, the live =BufferId= (none for a buffer
+  unloaded to bound memory), an explicit =BufferOrigin= taken from the
+  registered interpretation (file, generated, special, resource, stdin) and
+  the window showing it. Generated buffers such as =*log*= and
+  =*interaction-stats*= are listed by that metadata, not by stat'ing a path.
+  Project association is not advertised by any buffer yet, so the snapshot
+  has no such field; C551 adds it where it needs it.
+- Exclusions :: temporary interpretations (transient, or closing on
+  departure) and non-canonical registrations such as a provisional preview.
+  A killed buffer is forgotten from every window's order, so neither window
+  lists it and its old =BufferId= never reappears.
+- Ordering :: one function, =buffer_list_order=: the invoking window's own
+  recency, then each other window's shown buffer and recency in frame tree
+  order, then the remaining registry buffers in slot order. The coordinator
+  chose this order on the user's go ("c next on 387"); it can be changed in
+  that one place. The recorded alternative is Emacs's =buffer-list= /
+  =other-buffer= order: one session-wide most-recently-used list, current
+  buffer last, buffers no window shows before ones shown elsewhere.
+- Selection :: the picker preview now takes a buffer through
+  =Navigation::reuse= (buried list, then guarded attached-window reuse)
+  instead of the buried list alone, so choosing a buffer another window shows
+  shares its folds instead of reading the file again. Point is per window, as
+  Emacs's =switch-to-buffer-preserve-window-point=: a window that left the
+  buffer finds it where it left it; a window that never showed it starts at the
+  beginning. Landing the reused copy at the other window's point was tried and
+  dropped: mark restoration reveals a folded target heading in the shared fold
+  state and pushes onto the shared mark ring.
+- Validation :: unit tests cover the order from each window, generated
+  buffers, exclusions, kill and recycled IDs, window close, unloaded files, a
+  narrow-suspended window, picker selection and cancel with shared folds and
+  per-window point, and a warm-allocation bound on the snapshot. Private tmux
+  checks at 172x52 and 54 columns: before, the left window listed only
+  =architecture-review= while the right listed two; after, both list both, plus
+  =*log*= and =*interaction-stats*= once opened, and a killed buffer leaves both
+  lists. Both windows kept drawing through split, select, kill and resize.
+  The retained picker comparison (=bench_ab.py --picker-only=, six rounds at
+  100x30 and 54x30) was a wash within the A/A null under high host load.
 
 * COMMENT grooming
 :PROPERTIES:

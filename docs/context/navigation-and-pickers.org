@@ -445,6 +445,29 @@ window owners.
   Generic visibility planning refreshes shared folds before depth/cycle/viewport
   queries. =fold_state.rs= merges real edits and undoes only preview-touched folds;
   cancellation preserves unrelated peer edits, including pending search stages.
+  The buffer list (C387): =navigation/buffer_list.rs= builds the read-only
+  snapshot =x b= lists, =Navigation::buffer_list=, from the frame's windows
+  in tree order (=FrameRuntime::window_order=, including narrow-suspended
+  leaves), each window's =WindowBuffers= and =BufferStore::live_buffers=:
+  canonical identities with a live, resource-applicable interpretation, read
+  without reconciling. Each entry carries its key, its live =BufferId= (none
+  for a buffer unloaded to bound memory), an explicit =BufferOrigin= (file,
+  generated, special, controller resource, standard input) from its
+  registered interpretation, and the window showing it. Temporary
+  interpretations (transient or closing on departure) are excluded, and a
+  provisional preview registration is never canonical, so it is not listed.
+  An unloaded file is listed only while it exists; an unloaded special
+  buffer that is not generated is not. =buffer_list_order= alone decides the
+  order: the invoking window's recency, then each peer's shown buffer and
+  recency in tree order, then the registry remainder in slot order. The
+  coordinator chose it on the user's go; Emacs's =buffer-list= /
+  =other-buffer= order is the recorded alternative. Killing a buffer forgets
+  it from every window's =WindowBuffers=. The picker still matches paths and
+  no longer stats them. Its preview takes a =Landing::Start= buffer through
+  =Navigation::reuse=, so a buffer another window shows comes back through
+  the guarded attached-window reuse with the buffer's shared folds; the reused
+  facade starts at the buffer's beginning, and a buffer this window left
+  comes back from the buried list as it was left. C551 consumes this snapshot.
   =visit_ring.rs= owns =VisitRing=, the one visit order with a step cursor:
   a window's buffer order for =[= and =]= (=WindowBuffers=, keyed by
   =FileMark=) and the file picker's root history for =C-<up>= and =C-<down>=

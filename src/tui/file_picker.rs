@@ -1167,18 +1167,15 @@ impl FilePicker {
     }
 }
 
+/// The listed buffers, once each. Navigation's buffer list already decided
+/// which buffers can be switched to, from their registered identities, so
+/// nothing here stats a path: generated buffers and frontend resources have
+/// no local file.
 fn buffer_candidates(paths: &[PathBuf]) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     paths
         .iter()
-        .filter(|path| {
-            // Navigation supplies registered open buffers. Frontend resources
-            // use virtual paths and have no local file to stat or read here.
-            (crate::frontend::is_virtual(path)
-                || path.is_file()
-                || crate::paths::is_stdin_buffer(path))
-                && seen.insert((*path).clone())
-        })
+        .filter(|path| seen.insert(*path))
         .cloned()
         .collect()
 }
@@ -2396,7 +2393,6 @@ mod tests {
     fn marked_buffers_keep_virtual_resources_and_refresh_their_selection() {
         let root = crate::test_fixtures::FixtureDir::new(&[("open.org", b"* Open\n")]);
         let file = root.path().join("open.org");
-        let missing = root.path().join("missing.org");
         let first = crate::frontend::virtual_path("cards:C354").unwrap();
         let second = crate::frontend::virtual_path("cards:C353").unwrap();
         assert!(!first.exists());
@@ -2404,13 +2400,7 @@ mod tests {
 
         let mut picker = FilePicker::marked_buffers(
             &first,
-            &[
-                first.clone(),
-                file.clone(),
-                first.clone(),
-                second.clone(),
-                missing,
-            ],
+            &[first.clone(), file.clone(), first.clone(), second.clone()],
             test_origin(),
         );
         assert_eq!(
@@ -2715,6 +2705,109 @@ mod tests {
         picker.preview.settle(&mut nav);
         assert!(picker.preview.ready_for(&(second, None)));
         assert_eq!(nav.app.outline[0].path, "Second");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// `x b` in one window lists a buffer another window shows; choosing it
+    /// reuses that buffer, folds included, through the guarded reuse, while
+    /// each window keeps its own point, and cancelling leaves the other
+    /// window as it was.
+    #[test]
+    fn switching_to_another_window_buffer_shares_folds_and_keeps_each_window_point() {
+        use crate::tui::navigation::{DocumentBuffer, Leave};
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-peer-buffer-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        let (a, c) = (root.join("a.org"), root.join("c.org"));
+        let mut text = String::new();
+        for line in 0..40 {
+            text.push_str(&format!("* Gamma {line}\nGamma body {line}\n\n"));
+        }
+        fs::write(&a, "* Alpha\nAlpha body\n").unwrap();
+        fs::write(&c, &text).unwrap();
+        let right = WindowRef {
+            frame: FrameId(0),
+            window: WindowId::at(2),
+        };
+        let mut nav = Navigation::new(
+            App::new("* Alpha\nAlpha body\n", &a, 80, 24),
+            None,
+            false,
+            a.clone(),
+        );
+        assert!(nav.split_window(right, 40, 24));
+        assert!(nav.select_parked(right));
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, &c);
+        let app = App::from_document(&document, &c, 80, 24);
+        assert!(nav.switch_buffer(
+            (c.clone(), None),
+            Buffer::Document(Box::new(DocumentBuffer::new(app, document))),
+            Leave::FORWARD,
+        ));
+        // Fold the first heading, then put point in a later body.
+        nav.app.set_point_row(0);
+        nav.app
+            .key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+        nav.app.set_point_row(8);
+        let (right_point, folded) = (nav.app.cursor, nav.app.folded.clone());
+        assert!(!folded.is_empty());
+        assert!(nav.select_parked(WindowRef::PRIMARY));
+        let messages = MessageLog::default();
+        let session = SessionData::with_log(&messages);
+        // Folds belong to the buffer; point is this window's own, at the
+        // buffer's start until this window has shown it.
+        let open = |nav: &mut Navigation, point: usize| {
+            let list = nav.buffer_list([WindowRef::PRIMARY, right]).paths();
+            assert_eq!(list[0], nav.current_path);
+            assert!(list.contains(&c));
+            let mut picker = FilePicker::marked_buffers(&nav.current_path, &list, nav.key());
+            picker.query = "c.org".to_owned();
+            picker.refresh();
+            picker.show_selection(nav, &session, 24);
+            picker.preview.settle(nav);
+            assert_eq!(nav.app.buffer.path(), c);
+            assert_eq!((nav.app.cursor, &nav.app.folded), (point, &folded));
+            picker
+        };
+        let accept = |nav: &mut Navigation, picker: &mut FilePicker| {
+            let layout = nav.app.frame_layout();
+            let screen = ScreenSize {
+                width: 80,
+                height: 24,
+            };
+            let enter = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            let action = picker.handle(enter, None, nav, &session, screen, layout);
+            assert!(matches!(action, Action::Accepted { .. }));
+        };
+        let start = nav.app.cursor;
+        let mut picker = open(&mut nav, start);
+        picker.preview.restore(&mut nav);
+        assert_eq!(nav.app.buffer.path(), a);
+        assert!(nav.select_parked(right));
+        assert_eq!(nav.current_path, c);
+        assert_eq!((nav.app.cursor, &nav.app.folded), (right_point, &folded));
+        assert!(nav.select_parked(WindowRef::PRIMARY));
+
+        let mut picker = open(&mut nav, start);
+        accept(&mut nav, &mut picker);
+        assert_eq!(nav.current_path, c);
+        assert!(nav.parked_view(right).is_some());
+        nav.app.set_point_row(14);
+        let left_point = nav.app.cursor;
+        let buffer = nav.reuse(&(a.clone(), None)).unwrap();
+        assert!(nav.switch_buffer((a.clone(), None), buffer, Leave::FORWARD));
+        // Coming back, this window finds the buffer where it left it.
+        let mut picker = open(&mut nav, left_point);
+        accept(&mut nav, &mut picker);
+        assert_eq!((nav.app.cursor, &nav.app.folded), (left_point, &folded));
+        assert!(nav.select_parked(right));
+        assert_eq!(nav.current_path, c);
+        assert_eq!((nav.app.cursor, &nav.app.folded), (right_point, &folded));
         fs::remove_dir_all(root).unwrap();
     }
 

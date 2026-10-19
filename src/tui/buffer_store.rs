@@ -297,6 +297,25 @@ struct Membership {
     cell: Arc<RuntimeCell>,
     resource_epoch: Option<u64>,
 }
+impl Membership {
+    /// Owned by the UI or a worker, or disposed while a window still shows it.
+    fn live(&self) -> bool {
+        let phase = self.cell.phase.load(Ordering::Acquire);
+        phase == Phase::Ui as u8
+            || phase == Phase::Worker as u8
+            || (phase == Phase::Disposed as u8 && self.cell.windows.load(Ordering::Acquire) > 0)
+    }
+}
+
+/// One live canonical buffer, read from the registry without reconciling it.
+#[derive(Clone, Copy)]
+pub(super) struct LiveBuffer<'a> {
+    pub id: BufferId,
+    pub key: &'a ResourceKey,
+    /// The buffer's active interpretation, or its newest live one.
+    pub interpretation: &'static crate::mode::MajorMode,
+}
+
 struct BufferRecord {
     key: ResourceKey,
     runtimes: Vec<Membership>,
@@ -359,13 +378,7 @@ impl BufferStore {
     fn reconcile(&mut self, id: BufferId) -> Result<(), IdentityError> {
         self.record(id)?;
         let record = self.slots[id.slot as usize].record.as_mut().unwrap();
-        record.runtimes.retain(|runtime| {
-            let phase = runtime.cell.phase.load(Ordering::Acquire);
-            phase == Phase::Ui as u8
-                || phase == Phase::Worker as u8
-                || (phase == Phase::Disposed as u8
-                    && runtime.cell.windows.load(Ordering::Acquire) > 0)
-        });
+        record.runtimes.retain(Membership::live);
         if record.runtimes.is_empty() {
             self.retire(id)?;
             return Err(IdentityError::InvalidBuffer);
@@ -575,6 +588,40 @@ impl BufferStore {
                 },
                 &record.key,
             ))
+        })
+    }
+
+    /// The canonical buffers that still have a live interpretation applicable
+    /// to their resource, in stable slot order. A killed or retired identity is
+    /// absent, and a disposed provider no window shows does not count, so the
+    /// read never needs the reconciliation a mutation would run.
+    pub(super) fn live_buffers(&self) -> impl Iterator<Item = LiveBuffer<'_>> {
+        self.slots.iter().enumerate().filter_map(|(slot, entry)| {
+            let record = entry.record.as_ref()?;
+            let id = BufferId {
+                slot: slot as u32,
+                generation: entry.generation,
+            };
+            if self.canonical.get(&record.key) != Some(&id) {
+                return None;
+            }
+            let applicable = |member: &&Membership| {
+                member.live()
+                    && member
+                        .resource_epoch
+                        .is_none_or(|epoch| epoch == record.resource_epoch)
+            };
+            let member = record
+                .runtimes
+                .iter()
+                .filter(applicable)
+                .find(|member| Some(member.nonce) == record.active_nonce)
+                .or_else(|| record.runtimes.iter().rev().find(applicable))?;
+            Some(LiveBuffer {
+                id,
+                key: &record.key,
+                interpretation: member.interpretation,
+            })
         })
     }
 

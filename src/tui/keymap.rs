@@ -1539,7 +1539,7 @@ impl Command {
             Self::ZoxideProjects => "Toggle Git project roots only, preserving the directory query and narrowed scope.",
             Self::ZoxideJump => "Choose a directory from zoxide in an ov menu with right-pane previews. Change the current directory or file listing to that directory; from another buffer, open a directory listing there.",
             Self::OpenProjectFile => "Find a project file, with a live preview of the selection.",
-            Self::OpenMarkedBuffer => "Switch among the files in the global mark ring.",
+            Self::OpenMarkedBuffer => "Switch among the session's open buffers, from any window.",
             Self::SplitWindowBelow => "Split the window into top and bottom windows, showing the same buffer at the same point; the top one stays selected.",
             Self::SplitWindowRight => "Split the window into two side by side, showing the same buffer at the same point; the left one stays selected.",
             Self::OtherWindow => "Select the next window; on a frame too narrow or short for the full layout, it fills the frame.",

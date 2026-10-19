@@ -34,6 +34,7 @@ use super::{
 };
 use crate::command_name::NameDisplay;
 use crate::navigation_target::{InitialTarget, JumpTarget};
+pub(in crate::tui) mod buffer_list;
 mod readiness;
 mod windows;
 pub(super) use readiness::VisitUpdate;
@@ -2661,8 +2662,9 @@ impl Navigation {
         None
     }
 
-    /// The buffer names available to switching, independent of file marks
-    /// that may outlive a killed buffer and reopen its file lazily.
+    /// The selected window's own buffer order as paths, most recent first.
+    /// `x b` lists the session-wide [`Self::buffer_list`] instead.
+    #[cfg(test)]
     pub(super) fn buffer_paths(&self) -> Vec<PathBuf> {
         self.window_buffers
             .iter()
@@ -2685,7 +2687,7 @@ impl Navigation {
         self.buffers.buried.retain(|entry| &entry.key != key);
         self.mode_views.buried.retain(|entry| &entry.key != key);
         self.file_history.retain(|entry| !marks_key(entry, key));
-        self.window_buffers.forget(key);
+        self.forget_in_every_window(key);
         self.generated_at.remove(&key.0);
     }
 

@@ -1478,7 +1478,9 @@ impl Preview {
             if target.text.is_some() || target.preparation.is_some() {
                 nav.buffers.take(&target.key);
             } else if target.landing == Landing::Start {
-                if let Some(buffer) = nav.buffers.take(&target.key) {
+                // A buried buffer, or one another window shows, comes back
+                // as it was left, through the guarded reuse every switch uses.
+                if let Some(buffer) = nav.reuse(&target.key) {
                     self.cancel_worker();
                     self.set_pending(target, buffer, Kept::Buried);
                     return;

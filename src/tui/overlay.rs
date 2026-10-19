@@ -18,7 +18,7 @@ use super::{
     preview::Preview,
     text_prompt::TextPrompt,
     theme_picker::{self, Purpose as ThemePurpose},
-    window::FrameLayout,
+    window::{FrameLayout, WindowRef},
     xref::XrefPicker,
     ScreenSize,
 };
@@ -252,8 +252,12 @@ fn project_file_picker(
     picker
 }
 
-fn marked_buffer_picker(nav: &mut Navigation, height: usize) -> FilePicker {
-    let paths = nav.buffer_paths();
+fn marked_buffer_picker(
+    nav: &mut Navigation,
+    window_order: &[WindowRef],
+    height: usize,
+) -> FilePicker {
+    let paths = nav.buffer_list(window_order.iter().copied()).paths();
     let context = nav.filesystem_navigation_context();
     let mut picker = FilePicker::marked_buffers_with_navigation(
         &nav.current_path,
@@ -269,12 +273,14 @@ fn marked_buffer_picker(nav: &mut Navigation, height: usize) -> FilePicker {
 /// theme picker or the frame-rate menu of a frame publishing at
 /// `frame_rate`. Key bindings, the modeline click and `M-x` all open them
 /// through here. A theme command with nothing to choose echoes why and
-/// opens nothing (`Overlay::None`).
+/// opens nothing (`Overlay::None`). `window_order` is the frame's live
+/// windows in tree order, whose buffers the buffer list includes.
 pub(super) fn command_overlay(
     command: ViewCommand,
     nav: &mut Navigation,
     root_path: &Path,
     recent_files: &[PathBuf],
+    window_order: &[WindowRef],
     height: usize,
     frame_rate: FrameRate,
 ) -> Option<Overlay> {
@@ -294,7 +300,9 @@ pub(super) fn command_overlay(
             ))))
         }
         ViewCommand::OpenMarkedBuffer => Some(Overlay::FilePicker(Box::new(marked_buffer_picker(
-            nav, height,
+            nav,
+            window_order,
+            height,
         )))),
         ViewCommand::FileInfo => {
             let selected_id = if nav.source_view.is_none() {

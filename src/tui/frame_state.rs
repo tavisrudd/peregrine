@@ -755,6 +755,13 @@ impl SessionRuntime {
 }
 
 impl SessionRuntime {
+    /// The session's buffer list as the selected window sees it, over every
+    /// live window of the frame in tree order, shown or not.
+    #[cfg(test)]
+    pub(super) fn buffer_list(&self) -> navigation::buffer_list::SessionBuffers {
+        self.navigation.buffer_list(self.frame.window_order())
+    }
+
     /// A replacement entry opening revokes both its window's pending acceptance
     /// and the frame command that could commit that old selection.
     pub(super) fn cancel_entry_acceptance(&mut self) {
@@ -2160,6 +2167,15 @@ impl SessionRuntime {
 
 /// Complete-frame operations borrow only their navigation producers.
 impl FrameRuntime {
+    /// Every live window of the frame in tree order, including windows a
+    /// narrow terminal suspends.
+    pub(super) fn window_order(&self) -> impl Iterator<Item = window::WindowRef> + '_ {
+        self.selection
+            .windows()
+            .windows()
+            .map(|window| self.reference(window))
+    }
+
     /// Compose existing owner clocks without changing their polling phase.
     pub(super) fn readiness_deadline(
         &self,
@@ -3827,6 +3843,32 @@ mod tests {
                 None
             );
         }
+    }
+
+    /// `x b` lists the buffers of every live window in frame tree order,
+    /// including a window a phone-width terminal suspends.
+    #[test]
+    fn buffer_list_includes_a_window_a_narrow_frame_suspends() {
+        let fixture = Fixture::new("suspended-buffer-list");
+        let mut runtime = session(&fixture, 100);
+        let left = runtime.frame.selection.selected();
+        assert!(runtime.split_window(window::Axis::Columns));
+        let right = runtime.frame.selection.windows().next(left).unwrap();
+        assert!(runtime.select_window(right));
+        show(&mut runtime, &fixture, "b.org");
+        assert!(runtime.select_window(left));
+        if runtime.navigation.staging() {
+            land_stage(&mut runtime);
+        }
+        let (a, b) = (fixture.path("a.org"), fixture.path("b.org"));
+        assert_eq!(runtime.buffer_list().paths(), [a.clone(), b.clone()]);
+        runtime.lay_out_windows(ScreenSize {
+            width: 54,
+            height: 30,
+        });
+        assert_eq!(runtime.frame.display.leaves.len(), 1);
+        assert_eq!(runtime.frame.selection.windows().len(), 2);
+        assert_eq!(runtime.buffer_list().paths(), [a, b]);
     }
 
     /// What the event loop's resize path does for the selected view.

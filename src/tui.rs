@@ -4792,9 +4792,13 @@ fn run_core_loop(
                     }
                 }
             }
-            if list_changed {
+            if list_changed && matches!(runtime.frame.input.overlay, Overlay::FilePicker(_)) {
+                let buffers = runtime
+                    .navigation
+                    .buffer_list(runtime.frame.window_order())
+                    .paths();
                 if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
-                    if picker.refresh_buffers(&runtime.navigation.buffer_paths()) {
+                    if picker.refresh_buffers(&buffers) {
                         let session = session_data(
                             &runtime.messages,
                             &runtime.frame.input.keymap,
@@ -7191,11 +7195,13 @@ fn run_core_loop(
                         | ViewCommand::DisableTheme
                         | ViewCommand::SetFrameRate),
                     ) => {
+                        let window_order: Vec<_> = runtime.frame.window_order().collect();
                         if let Some(opened) = command_overlay(
                             command,
                             &mut runtime.navigation,
                             &root_path,
                             &recent_files,
+                            &window_order,
                             runtime.frame.display.requested.height,
                             runtime.frame.display.frame_rate,
                         ) {

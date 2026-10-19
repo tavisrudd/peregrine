@@ -2210,10 +2210,19 @@ nothing.
 #### Switching files
 
 Opening a file saves the previous location in the global mark ring, so `b`
-returns to it. `x b`, `C-x b`, and `<f7> m` switch among open buffers, including
-buried ones and controller resources. Controller buffers appear and match by
-their resource URI, such as `cards:C354`, without needing a local disk file.
-Killing a buffer removes it from this list; file marks can still reopen its file.
+returns to it. `x b`, `C-x b`, and `<f7> m` switch among the session's open
+buffers, whichever window asks: buffers other windows show or have shown,
+buried ones, generated buffers such as `*log*` and `*interaction-stats*`, and
+controller resources. The list starts with the selected window's own buffers,
+most recent first, then each other window's buffers in window order (left to
+right, top to bottom, including windows a narrow terminal hides), then the
+remaining open buffers. Controller buffers appear and match by their resource
+URI, such as `cards:C354`, without needing a local disk file.
+
+Choosing a buffer another window shows reuses that buffer, so its folds are
+the same in both windows; each window keeps its own point, and a window that
+has not shown the buffer before starts at its beginning. Killing a buffer
+removes it from every window's list; file marks can still reopen its file.
 
 #### Commands and modes
 
