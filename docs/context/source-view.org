@@ -684,9 +684,9 @@ rows; the rest of the chunk is never parsed for a preview that is not
 scrolled (approximating it after the viewport doubled a stepping preview's
 syntax CPU for rows nobody saw). SourceService merges partial approximate
 rows as it merges partial exact rows. Deeper rows keep chunk windows: a
-window below the top
-must read to the chunk's end to see the error that shows it opened inside a
-construct (=tree_sitter_far_rows_arrive_from_the_window_parse_then_exact=).
+window below the top must read to the chunk's end to see the error that
+shows it opened inside a construct
+(=tree_sitter_far_rows_arrive_from_the_window_parse_then_exact=).
 
 A deep chunk's window parse covers a window of lines around it, so a
 construct opened far above (a block comment or string opened hundreds of
