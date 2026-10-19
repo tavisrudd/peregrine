@@ -32,11 +32,21 @@ Proposed design:
   system call and no allocation per sample. Resident pages times the page size
   is stored as a =u32= KiB beside each retained recent sample (16 KiB at the
   4096-sample capacity). Never on the UI thread.
-- An optional slow idle tick (about 500 ms while the collector is parked)
-  catches growth from background work between interactions; it is a new
-  periodic wakeup, so it stays opt-in and the default idle viewer makes none.
-- Display: a resident-memory line over the recent-events timeline with its
-  own scale, min/max/current in the summary header, resident memory in event
+- An idle tick (about 500 ms while the collector is parked) catches growth
+  from background work between interactions. It is off by default and is
+  switched by two named commands in the interaction-statistics mode's keymap,
+  shown as clickable buttons in =*interaction-stats*= ("Start memory
+  sampling" and "Stop memory sampling", one visible at a time), so =M-x= and
+  =*help*= list them too. With it off the viewer makes no new wakeups.
+- Idle samples never become interaction records: they take no event ordinal,
+  produce no trace event and do not enter latency statistics, percentiles or
+  the ordinal-indexed timeline (see [[file:../C628/index.org][C628]], whose
+  gaps come from samples that take x positions without being drawn). They go
+  in their own bounded ring of =(time, KiB)= pairs and are drawn in their own
+  memory strip on a wall-time axis below the latency timeline; the
+  per-record samples stay on the ordinal axis.
+- Display: a resident-memory line over the recent-events timeline from the
+  per-record samples, with its own scale, min/max/current in the summary header, resident memory in event
   details, and =rss_kib= per sample in =interaction-stats-dump=.
 
 Limits to document: the sample is taken when the collector processes the
@@ -59,8 +69,9 @@ Allowed paths: =src/tui/interaction_collector.rs=,
 Gate: sampling allocates nothing and costs under 10 µs per record on the
 collector thread (allocation regression and a timing note); the timeline
 shows the memory line at desktop and phone width without disturbing the
-latency glyphs; the dump carries the samples; no new wakeup unless the idle
-tick is enabled.
+latency glyphs; the dump carries both sample kinds; with the idle tick off
+there is no new wakeup, and with it on the event ordinals, latency
+statistics and timeline columns are identical to a run with it off (test).
 
 * TODO Sample and show resident memory
 :PROPERTIES:
@@ -69,5 +80,13 @@ tick is enabled.
 :END:
 
 Sample per record on the collector, retain beside recent samples, draw the
-timeline line and summary values, export in the dump; decide the idle tick
-with the user.
+timeline line and summary values, and export them in the dump.
+
+* TODO Idle memory sampling buttons
+:PROPERTIES:
+:ID: org:01a155db-edc8-71e7-82a4-5a50438713e7
+:ADDED: [2026-10-19 Mon 13:30]
+:END:
+Add the start and stop commands with doc strings and buttons in
+=*interaction-stats*=, the idle ring and its time-axis strip; off by default
+(user decision 2026-10-19).
