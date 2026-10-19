@@ -43,6 +43,7 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 5. [[file:../C628/index.org][C628]] — Interaction timeline leaves gaps for undrawn events.
 6. [[file:../C643/index.org][C643]] — Directory readiness ignores a discovery rerun before the first flush.
 7. [[file:../C650/index.org][C650]] — Malformed gitignore glob marks directories below it unreadable.
+8. [[file:../C653/index.org][C653]] — Queued edge arrows test flakes under full-suite load.
 
 ** 2. Small fixes
 :PROPERTIES:

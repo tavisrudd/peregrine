@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C653
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C652: tui::frame_state::tests::queued_edge_arrows_match_ordered_steps_after_real_presentations failed once in the full workspace run (source, width 100, forward: batched point one row ahead), passed alone three times
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:ID: org:01a154a0-48b4-77a9-b48d-542b3091031d
+:ADDED: [2026-10-19 Mon 07:45]
+:END:
+#+title: C653 — Queued edge arrows test flakes under full-suite load
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a154a0-48b4-77a9-b48d-542a5d9a5939
+:ADDED: [2026-10-19 Mon 07:45]
+:END:
+
+=tui::frame_state::tests::queued_edge_arrows_match_ordered_steps_after_real_presentations=
+failed once during a full =scripts/guarded-cargo test --workspace= run on
+2026-10-19 (C652 work, which does not touch its fixture): for a source view at
+width 100 moving forward, the batched run ended one row further down than the
+ordered run (point 47 against 46). The test passed alone three times and in the
+next full run. The fixture pins 60 FPS, so the difference likely depends on
+timing under load.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a154a0-48b4-77a9-b48d-5429179fc897
+:ADDED: [2026-10-19 Mon 07:45]
+:END:
+
+Gate: find the timing the test depends on and make the comparison
+deterministic, or show a real ordering bug in batched edge motion and fix it.
+
+* TODO Batched edge motion flake
+:PROPERTIES:
+:ID: org:01a154a0-48b4-77a9-b48d-542849c6acae
+:ADDED: [2026-10-19 Mon 07:45]
+:END:
+
+Reproduce under load (for example, the full suite in a loop), then decide
+between a test fix and a motion fix.
