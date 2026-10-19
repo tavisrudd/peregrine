@@ -1053,8 +1053,8 @@ impl Colourer<'_> {
     /// chunk, else one chunk of the full pass. Tree-sitter: the most urgent
     /// queued chunk and then the full pass once its exact rows can be made;
     /// until then approximate rows for the rows each queued chunk asks for
-    /// (all of them for a whole-chunk request), then for the rest of each
-    /// queued chunk, then nothing.
+    /// ([`highlight::TreeHighlighter::viewport_window`]; else the whole
+    /// chunk), then nothing.
     fn next(&self, progress: Progress<'_>) -> Next {
         let Progress {
             queue,
@@ -1139,46 +1139,35 @@ impl Colourer<'_> {
                 None => full(),
             },
             Self::Tree(active) => {
-                let unsent = |visible: bool| {
-                    queue.iter().rposition(|work| {
-                        !approximated.covers(
-                            work.chunk,
-                            work.visible
-                                .as_deref()
-                                .filter(|_| visible && active.viewport_window(work.chunk)),
-                        )
-                    })
-                };
-                if let Some(position) = unsent(true) {
-                    // The rows asked for, parsed only through the last, or
-                    // the whole chunk below the first.
-                    let mut work = queue[position].clone();
-                    if !active.viewport_window(work.chunk) {
-                        work.visible = None;
+                // The rows asked for, parsed only through the last, or the
+                // whole chunk below the first.
+                fn rows<'w>(
+                    active: &highlight::TreeHighlighter<'_>,
+                    work: &'w HighlightWork,
+                ) -> Option<&'w [usize]> {
+                    work.visible
+                        .as_deref()
+                        .filter(|_| active.viewport_window(work.chunk))
+                }
+                let viewport = |work| rows(active, work);
+                match queue
+                    .iter()
+                    .rposition(|work| !approximated.covers(work.chunk, viewport(work)))
+                {
+                    Some(position) => {
+                        let work = HighlightWork {
+                            chunk: queue[position].chunk,
+                            visible: viewport(&queue[position]).map(<[usize]>::to_vec),
+                        };
+                        approximated.record(work.chunk, work.visible.as_deref());
+                        Next::Work {
+                            work,
+                            emit: true,
+                            from_queue: true,
+                            approximate: true,
+                        }
                     }
-                    approximated.record(work.chunk, work.visible.as_deref());
-                    Next::Work {
-                        work,
-                        emit: true,
-                        from_queue: true,
-                        approximate: true,
-                    }
-                } else if let Some(position) = unsent(false) {
-                    // Then the rest of each chunk, so moving within it
-                    // parses nothing more; nobody waits for these rows.
-                    let chunk = queue[position].chunk;
-                    approximated.record(chunk, None);
-                    Next::Work {
-                        work: HighlightWork {
-                            chunk,
-                            visible: None,
-                        },
-                        emit: true,
-                        from_queue: false,
-                        approximate: true,
-                    }
-                } else {
-                    Next::Idle
+                    None => Next::Idle,
                 }
             }
         }
@@ -1521,7 +1510,7 @@ fn highlight_worker_notifying(
             }
         };
         let stage = if approximate {
-            from_queue.then_some("approximate syntax chunk")
+            Some("approximate syntax chunk")
         } else if from_queue {
             Some("syntax chunk")
         } else if queued {
@@ -10089,21 +10078,15 @@ mod tests {
             .unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
         let mut received = Vec::new();
-        // The requested row's approximate rows, then the exact ones; the
-        // rest of the chunk's approximate rows may come between.
-        while received.last().is_none_or(|(approximate, _)| *approximate) {
+        for _ in 0..2 {
             match result_rx.recv_timeout(Duration::from_secs(30)).unwrap() {
                 HighlightResult::Chunk {
                     chunk: got,
                     rows,
                     approximate,
-                    visible,
                     ..
                 } => {
                     assert_eq!(got, chunk);
-                    if !received.is_empty() && approximate && visible.is_none() {
-                        continue;
-                    }
                     received.push((approximate, rows.unwrap()[offset].clone()));
                 }
                 HighlightResult::FullComplete(..) => panic!("viewport demand started a full pass"),
@@ -10112,7 +10095,6 @@ mod tests {
                 request_tx.send(WorkerInput::Colours(Some(runs))).unwrap();
             }
         }
-        assert_eq!(received.len(), 2, "more than one approximation of the row");
         drop(request_tx);
         worker.join().unwrap();
         assert!(
@@ -10165,24 +10147,25 @@ mod tests {
     }
 
     #[test]
-    fn a_tree_sitter_viewport_gets_its_rows_first_then_the_rest_of_its_chunk() {
+    fn a_tree_sitter_viewport_gets_only_its_rows_until_it_asks_for_more() {
         // A preview's demand (visible rows, no whole parse coming): the
-        // worker answers only the rows asked for, then fills the chunk.
+        // worker answers only the rows asked for, parsing nothing for the
+        // rest of the chunk, and a scrolled viewport's new rows later.
         let source: String = (0..600).map(|i| format!("fn item{i}() {{}}\n")).collect();
         let (request_tx, request_rx) = mpsc::channel();
         let (result_tx, result_rx) = mpsc::channel();
         let setup = worker_setup(&source, "viewport.rs");
-        let wanted: Vec<usize> = (0..20).collect();
-        request_tx
-            .send(WorkerInput::Demand(Request {
+        let demand = |rows: std::ops::Range<usize>| {
+            WorkerInput::Demand(Request {
                 epoch: 0,
                 chunks: vec![0],
-                visible: Some(vec![wanted.clone()]),
+                visible: Some(vec![rows.collect()]),
                 full_pass: false,
                 syntax: SyntaxColours::default(),
                 context: None,
-            }))
-            .unwrap();
+            })
+        };
+        request_tx.send(demand(0..20)).unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
         let next = || match result_rx.recv_timeout(Duration::from_secs(30)).unwrap() {
             HighlightResult::Chunk {
@@ -10196,13 +10179,20 @@ mod tests {
         };
         let (chunk, visible, rows, approximate) = next();
         assert_eq!((chunk, approximate), (0, true));
-        assert_eq!(visible.as_deref(), Some(&wanted[..]));
+        assert_eq!(visible, Some((0..20).collect()));
         assert!(rows[..20].iter().all(|row| row.contains("\x1b[")));
         assert!(rows[20..].iter().all(String::is_empty));
-        let (chunk, visible, rest, approximate) = next();
-        assert_eq!((chunk, visible, approximate), (0, None, true));
-        assert_eq!(rest[..20], rows[..20], "the chunk's rows differ");
-        assert!(rest.iter().all(|row| row.contains("\x1b[")));
+        assert!(
+            result_rx.recv_timeout(Duration::from_millis(200)).is_err(),
+            "rows nobody asked for"
+        );
+        // The same rows again cost nothing; scrolled rows come alone.
+        request_tx.send(demand(0..20)).unwrap();
+        request_tx.send(demand(10..30)).unwrap();
+        let (_, visible, scrolled, _) = next();
+        assert_eq!(visible, Some((10..30).collect()));
+        assert_eq!(scrolled[10..20], rows[10..20]);
+        assert!(scrolled[20..30].iter().all(|row| row.contains("\x1b[")));
         drop(request_tx);
         worker.join().unwrap();
     }

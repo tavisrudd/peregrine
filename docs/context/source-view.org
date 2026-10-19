@@ -678,10 +678,13 @@ window starts at the top of the source, where nothing can be open above it,
 and reads only through the viewport's last row and the item that row ends
 in, so the preview waits for its visible rows alone (a few hundred
 microseconds instead of the chunk's 1.0–1.8 ms for Rust). The worker records
-which rows it has approximated (=Approximated=) and, once no visible request
-waits, approximates the rest of each queued chunk, so moving within it parses
-nothing more; SourceService merges partial approximate rows as it merges
-partial exact rows. Deeper rows keep chunk windows: a window below the top
+which rows it has approximated (=Approximated=), so a repeated request parses
+nothing and a scrolled preview parses again from the top through its new
+rows; the rest of the chunk is never parsed for a preview that is not
+scrolled (approximating it after the viewport doubled a stepping preview's
+syntax CPU for rows nobody saw). SourceService merges partial approximate
+rows as it merges partial exact rows. Deeper rows keep chunk windows: a
+window below the top
 must read to the chunk's end to see the error that shows it opened inside a
 construct (=tree_sitter_far_rows_arrive_from_the_window_parse_then_exact=).
 

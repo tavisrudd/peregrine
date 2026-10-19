@@ -200,9 +200,9 @@ without holding the preview.
 Delivered: a visible-row request in the first chunk of a tree-sitter source
 whose whole parse has not landed (a picker preview) gets approximate rows for
 those rows only, from a window that starts at the top of the source and ends
-where the viewport's last item closes. The worker then approximates the rest
-of the chunk untraced, so scrolling within it parses nothing more, and the
-service merges partial approximate rows like partial exact ones. Deeper rows
+where the viewport's last item closes. The worker records which rows it has
+approximated, and the service merges partial approximate rows like partial
+exact ones. Deeper rows
 keep chunk windows: a narrower window below the top missed a block comment
 opened above it, because the error that makes the window grow lies past the
 viewport.
@@ -217,7 +217,14 @@ Down steps, three interleaved rounds per width):
 | =approximate syntax chunk= p50    | 1.26–1.45 ms    | 0.19–0.40 ms    |
 
 One control round at 100 columns ran under a load spike (p50 6.6 ms) and is
-left out. Coloured captures of all 45 previews at 100 and 54 columns are
+left out.
+
+The rest of the chunk is not approximated after the viewport, contrary to
+this task's first plan: doing so made the highlight thread about half of all
+CPU while stepping, for rows no stepping preview shows. Without it a
+45-step session costs about a quarter less process CPU (120–180 ms against
+190–220 ms) at the same latency; a scrolled preview parses again from the
+top through its new rows. Coloured captures of all 45 previews at 100 and 54 columns are
 identical to the control, and a test checks that every top-level repository
 source's first-viewport rows equal its chunk window's rows.
 
