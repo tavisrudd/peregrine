@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C636
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C631 spike follow-up; user decision 2026-10-18: colour with tree-sitter whenever a grammar exists
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-18 Sun 21:51]
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+- Card state STARTED → DONE [2026-10-18 Sun 23:18]
+  Note: C636 commits on main; one parse ≤4 MiB, syntax-* faces, theme-only assets
   Agent: opus-5.5-medium
   Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :END:
@@ -57,10 +61,15 @@ Gate: one parse per open for grammar languages, outline and colours from
 it, measured memory and time on the C618 fixtures, and a file-size limit the
 user approves (open question in the report).
 
-* TODO One parse for outline and colours
+* DONE One parse for outline and colours
 :PROPERTIES:
 :ID: org:01a151a2-231f-70ab-bc82-ca442840d006
 :ADDED: [2026-10-18 Sun 17:49]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 23:18] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :END:
 
 Build the worker pipeline and retire syntect for these languages.
@@ -177,10 +186,15 @@ choom -n 1000 -- taskset -c 7 $B/org-view-tests-<candidate> c636_one_parse --ign
 - Header jumps at startup (=run_source=), =--zoom= and reload still parse
   the outline separately from the view's parse.
 
-* TODO Skip bat's assets for grammar languages
+* DONE Skip bat's assets for grammar languages
 :PROPERTIES:
 :ID: org:01a1521c-4894-75d4-b1cd-b266f6c7d618
 :ADDED: [2026-10-18 Sun 20:02]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 23:18] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :END:
 
 Loading bat's assets costs about 3 ms on a cold open, mostly unpacking

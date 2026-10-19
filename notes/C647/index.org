@@ -1,0 +1,42 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C647
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C636 open item: --print of a source file still uses bat colours
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
+:ID: org:01a152cf-c0d8-70a5-82d4-85398fd6fa31
+:ADDED: [2026-10-18 Sun 23:18]
+:END:
+#+title: C647 — Source --print colours with tree-sitter like the viewer
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a152cf-c0d8-70a5-82d4-8538c1856f05
+:ADDED: [2026-10-18 Sun 23:18]
+:END:
+
+Since [[file:../C636/index.org][C636]], the viewer colours Rust with tree-sitter and the =syntax-*=
+faces, but a non-TTY =--print= of a source file still colours with bat, so
+the two outputs disagree.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a152cf-c0d8-70a5-82d4-8537bcb63855
+:ADDED: [2026-10-18 Sun 23:18]
+:END:
+
+Gate: =--print= of a tree-sitter source uses the same rows as the viewer
+(one row writer), with output parity tests for syntect modes unchanged.
+
+* TODO Tree-sitter rows in source --print
+:PROPERTIES:
+:ID: org:01a152cf-c0d8-70a5-82d4-8536b8af375b
+:ADDED: [2026-10-18 Sun 23:18]
+:END:
+
+Route =--print= for tree-sitter modes through the viewer's colouring.

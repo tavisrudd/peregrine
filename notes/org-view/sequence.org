@@ -69,6 +69,9 @@ One implementer for the group; each card is its own commit.
 - [[file:../C646/index.org][C646]] — Folded directories show an inline ellipsis (after C645 merges).
 - [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.
 - [[file:../C638/index.org][C638]] — Outline parse of large files without piecewise retries.
+- [[file:../C649/index.org][C649]] — Startup heading jumps, zoom and reload reuse the one source parse.
+- [[file:../C647/index.org][C647]] — Source --print colours with tree-sitter like the viewer.
+- [[file:../C648/index.org][C648]] — Type-at-point highlighter uses the buffer's tree-sitter colours.
 - [[file:../C630/index.org][C630]] — Org tree and =M-t= segments use the part before =::=.
 - [[file:../C623/index.org][C623]] — Startup record matches the usable-frame definition.
 - [[file:../C622/index.org][C622]] — Interaction statistics at phone width (layout decision first).

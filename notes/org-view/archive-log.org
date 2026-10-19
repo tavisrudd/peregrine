@@ -489,6 +489,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-18 Sun 20:37] [[file:../C642/index.org][C642]] — 1b8a00eb; measurement already correct; race to C643, setup spans to C644
 - [2026-10-18 Sun 21:10] [[file:../C600/index.org][C600]] — CANCELLED: Closed by user; goal carried by C618; branches c600-rabbits and c600-count-spike kept
 - [2026-10-18 Sun 21:34] [[file:../C635/index.org][C635]] — bcd0a326..667ce88a; deep15k 37->21 ms, deep61k 35->22 ms
+- [2026-10-18 Sun 23:18] [[file:../C636/index.org][C636]] — C636 commits on main; one parse ≤4 MiB, syntax-* faces, theme-only assets
 * meta
 :PROPERTIES:
 :LANE:     org-view
