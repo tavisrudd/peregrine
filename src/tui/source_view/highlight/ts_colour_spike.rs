@@ -1202,3 +1202,49 @@ fn c641_warm() {
         median(generated_times)
     );
 }
+
+/// C635: the cost of each approximate chunk the viewer colours from a
+/// window parse, for the chunks of `OV_C631_LINE`'s viewport (`VIEW_ROWS`
+/// rows) of `OV_C631_FILE`: window lines, parse and rows, medians of
+/// `OV_C631_REPS` fresh highlighters.
+#[test]
+#[ignore = "C635 measurement; run in release"]
+fn c635_approximate_chunks() {
+    let (path, source, starts, target) = fixture();
+    let assets = Assets::load();
+    let chunk = super::super::CHUNK;
+    let first = target / chunk;
+    let last = (target + VIEW_ROWS - 1).min(starts.len() - 1) / chunk;
+    for index in first..=last {
+        let lines = index * chunk..((index + 1) * chunk).min(starts.len());
+        let mut parser = rust_parser();
+        let (window, parse) = time(|| {
+            partial(
+                &mut parser,
+                &source,
+                &starts,
+                lines.start,
+                lines.end,
+                WindowRule::GROW,
+            )
+            .expect("window parses")
+        });
+        let samples: Vec<Duration> = (0..reps())
+            .map(|_| {
+                let mut highlighter = assets.highlighter(&source, &path, None, None).unwrap();
+                highlighter.set_tree_sitter(crate::mode::mode_for(&path).highlight().tree_sitter());
+                time(|| highlighter.highlight_approximate(index, true).unwrap()).1
+            })
+            .collect();
+        println!(
+            "c635 chunk={index} lines={}..{} window={}..{} window_lines={} parse_ms={} chunk_ms={}",
+            lines.start + 1,
+            lines.end,
+            window.lines.start + 1,
+            window.lines.end,
+            window.lines.len(),
+            ms(parse),
+            ms(median(samples))
+        );
+    }
+}
