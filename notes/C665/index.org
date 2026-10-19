@@ -25,7 +25,39 @@
 :ADDED: [2026-10-19 Mon 11:13]
 :END:
 
-Directory-mode file preview costs a full source view
+In directory mode (=ov src/= from the repository root), each selection change
+builds a preview of the selected file, and that preview costs about as much
+as opening the file. Typing =p= in the search selects the 78-line
+=src/producer.rs=; that key costs 4.5–11.7 ms, of which the search itself is
+under 1 ms. The user notes that a cold open of a whole file takes about 8 ms
+and that other previews are much faster; a preview should cost what its
+visible top costs, not a full source view.
+
+Measured on the profiling build (=main= at 959104c2), moving the selection
+down through =src/= with Down (=core/menu-next=): p50 3.3 ms, p90 5.1 ms,
+max 15 ms per step. =perf= samples by thread:
+
+| Thread                     | Share |
+|----------------------------+-------|
+| =ov-source-reflow=         | 28%   |
+| =ov-preview=               | 23%   |
+| =ov-highlight-source=      | 18%   |
+| UI thread                  | 18%   |
+| =ov-entry-retire= (frees)  | 12%   |
+
+- Both =ov-preview= and =ov-source-reflow= spend their time in
+  =LiteralLine::project_with_scratch= under =LiteralProjection::prepare_lines=:
+  a projection of every line of the file, apparently built twice, once when
+  the preview is prepared and again by [[file-rev:959104c2:src/tui/source_view.rs::fn project_rows(&mut self, width: usize) {][SourceView::project_rows]],
+  which reflows files over 64 KiB on a worker when the preview's width differs
+  from the prepared one.
+- =ov-highlight-source= runs a tree-sitter parse of the whole file
+  (=ts_parser_parse=).
+- =ov-entry-retire= spends its time in =free=: the discarded previous
+  preview's full-file structures.
+- Trace stages for the =p= key: source view construction 0.4–1.3 ms, source
+  layout 0.3–1 ms, syntax theme 1.4 ms cold then about 0.08 ms, approximate
+  syntax chunk 1.1–4.4 ms.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +65,24 @@ Directory-mode file preview costs a full source view
 :ADDED: [2026-10-19 Mon 11:13]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: the source preview preparation in =src/tui/preview.rs= and
+=src/tui/source_view*=, the shared preview code it uses, their tests, and
+=docs/context/source-view.org=, =docs/context/navigation-and-pickers.org=.
+Avoid =src/tui/preparation*= (C662) and =src/tui/frame_present.rs=,
+=src/tui/link_preview.rs= (C663) unless unavoidable.
 
-* TODO Directory-mode file preview costs a full source view
+Gate: a source-file preview in directory mode costs in proportion to its
+visible rows, not the file: moving through =src/= at p50 under 1.5 ms and
+p95 under 4 ms per step, with no second projection at another width and the
+same rendered preview text as today.
+
+* TODO Preview cost proportional to visible rows
 :PROPERTIES:
 :ID: org:01a1555e-70a9-725d-84c2-58ce4ce2814f
 :ADDED: [2026-10-19 Mon 11:13]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
-
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Find why the preview prepares (and re-prepares) a full-file projection and
+parse, compare with the Org/Markdown preview path the user calls much faster,
+and make source previews viewport-bounded through the shared source view
+preparation, not a directory-only path.
