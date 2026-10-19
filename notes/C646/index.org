@@ -147,3 +147,39 @@ Known approximations: the plan assumes the launcher's empty query and uses the
 screen height, a few rows more than the list allocation, so it can read the
 directories that would fill those rows. An unread directory shows =…= even
 when it turns out empty, until discovery reaches it.
+
+** Startup
+:PROPERTIES:
+:ID: org:01a152f6-b0fe-771e-8d0c-a86e5c47dc81
+:ADDED: [2026-10-19 Mon 00:01]
+:END:
+
+Release startup from launch to the first listing frame at 100×30, eight
+interleaved rounds per arm on four pinned cores, load average below 3, medians
+from the interaction stats dump (C645's method: retained binaries launched in
+a pseudo-terminal from the tree's root, stages read from the startup sample).
+Control is =3ee5da72= (this card's base), the inline marker arm is =fe110cf9=,
+the plan arm is =d129a5bd=, and the null is a second control arm.
+
+| Tree                                 | Control | Marker  | Plan    | Null    | Prefix scan, control → plan | Prefix reads, control → plan |
+|--------------------------------------+---------+---------+---------+---------+-----------------------------+------------------------------|
+| C642 fixture (35,000 files)          | 2.69 ms | 2.70 ms | 1.97 ms | 2.87 ms | 1.21 → 0.01 ms              | 2 → 1                        |
+| This repository                      | 3.15 ms | 3.26 ms | 2.21 ms | 3.27 ms | 1.18 → 0.11 ms              | 30 → 3                       |
+| =~/src/othello= (10,700 files)       | 3.39 ms | 3.97 ms | 3.40 ms | 3.37 ms | 1.30 → 1.20 ms              | 4 → 4                        |
+
+- The marker alone does not move startup: it changes only the layout, whose
+  cost is a few microseconds on a prefix.
+- The plan removes almost all of the prefix scan where the first frame folds
+  what was read. On the C642 fixture the root's 33 entries already fill the
+  screen, so the plan reads nothing beyond the root, where the control read
+  the first 1,024 entries of the 5,000-file directory before suspending it.
+  On this repository it reads 3 directories instead of 30. Startup drops by
+  about 0.7 to 1 ms on both, outside the null's spread.
+- On =~/src/othello= the plan does not move startup: its 16 root entries
+  leave room to list the first directories, which the control also read, and
+  the fourth is large enough to end the prefix at the per-directory cap in
+  both arms. The marker arm's 3.97 ms there is a noisy round (its own prefix
+  scan reads the same four directories); the plan arm matches the control.
+- Follow-up discovery is unchanged within noise (9 ms, 20 ms and 14 ms).
+
+No =--print= path changed, so =bench_ab.py= was not run.
