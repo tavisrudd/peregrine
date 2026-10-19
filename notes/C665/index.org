@@ -260,3 +260,17 @@ remove it, independent of threads.
 :END:
 Send the first viewport's syntax request when the preview's source is read,
 before its layout, so parsing overlaps construction (about 0.2 ms).
+
+Dropped: it does not move the number. The syntax thread's own setup (the
+=syntax theme= stage) already runs during the layout, so an earlier request
+can only save the layout time beyond it. Requesting from the unprojected
+view before layout (its rows map one to one to the first lines, an upper
+bound on what the layout shows) was measured over four interleaved rounds
+at 100 and 54 columns: step p50 1.47–1.89 ms against 1.70–1.76 ms at 100
+columns and 1.10–1.54 ms against 1.26–1.59 ms at 54, within the noise, while
+=approximate syntax chunk= grew (0.39–0.47 ms against 0.34–0.40 ms at 100,
+0.18–0.24 ms against 0.16–0.20 ms at 54): before layout the request cannot
+know how many lines wrap, so it parses more lines than a narrow preview
+shows, and the parse competes with the layout for the same moment. An
+earlier request, before the view is built, has no window geometry and would
+parse every row of the window's whole height, not the preview's.
