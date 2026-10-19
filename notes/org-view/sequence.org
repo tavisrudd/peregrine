@@ -88,7 +88,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C548/index.org][C548]] — Completion source narrowing and help.
 - [[file:../C549/index.org][C549]] — Vertical and reverse completion displays.
 - [[file:../C550/index.org][C550]] — Completion quick jump and exit.
-- [[file:../C387/index.org][C387]] — Global buffer list (ordering decision first).
 - [[file:../C539/index.org][C539]] — Worker-prepared project roots.
 - [[file:../C551/index.org][C551]] — General and project selection multitools.
 - [[file:../C552/index.org][C552]] — Completion buffer and temporary window lifecycle.
