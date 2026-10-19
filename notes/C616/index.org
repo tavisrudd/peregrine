@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C616
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C613 review of c600-rabbits: pre-existing defect recorded only in the C600 card; committed main fails too
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 09:35]
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+- Card state STARTED → DONE [2026-10-19 Mon 09:50]
+  Note: Terminal keys queue behind older typeahead
   Agent: opus-5.5-medium
   Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
@@ -44,13 +48,54 @@ First identify which completed-frame observer exercises parked-window bursts
 main, then fix the lost input. Gate: no characters are lost in the burst case
 at desktop and phone widths, with a regression test.
 
-* TODO Identify and reproduce the burst case
+* DONE Identify and reproduce the burst case
 :PROPERTIES:
 :ID: org:01a15013-e856-72ee-be93-48ec416070ed
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
-* TODO Fix lost burst input
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 09:50] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:END:
+
+The case is =check_click_parked= in =scripts/link_preview_check.py=. It types
+=M-x split-window-right=, =M-x other-window= and =M-x org-link-preview-mode=
+as one burst. On =f8f0430a= the release build failed every run: the minibuffer
+ended with text such as =org-link-previewe= or =org-lnk-preview-mode=, so the
+preview never opened.
+* DONE Fix lost burst input
 :PROPERTIES:
 :ID: org:01a15013-e856-72ee-be93-48ebe4b3decf
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 09:50] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
+:END:
+
+Cause: keys typed while a window switch was settling went into the typeahead
+queue, which releases one event per loop turn. A key read from the terminal
+between two releases was handled at once, ahead of the older queued keys,
+because the barrier that sends input to the queue checked only the waits
+(window, stage, startup, cursor), not whether the queue still held anything.
+That key then reached the window instead of the not-yet-open =M-x= minibuffer,
+so it was lost from the command and the rest arrived out of order.
+
+Fix: a key read from the terminal while the queue still holds older events
+joins the back of the queue (=FrameInput::behind_typeahead=). A unit test covers
+the rule, and =scripts/core_event_check.py= gains a burst case that types the
+three commands in one write at both widths.
+
+Results with release builds, control at =f8f0430a=:
+
+| Check                                  | Control     | Fixed       |
+|----------------------------------------+-------------+-------------|
+| Parked link-preview click, 160 columns | 0 of 3 pass | 8 of 8 pass |
+| Burst command text intact, 54 columns  | 3 of 10     | 10 of 10    |
+| Burst command text intact, 100 columns | not counted | 10 of 10    |
+
+Two other core event check cases fail on the control and the fix alike; they
+are filed as [[file:../C658/index.org][C658]]. Every other route in that
+checker passes at both widths.

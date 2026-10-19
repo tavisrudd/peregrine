@@ -370,6 +370,14 @@ impl FrameInput {
         super::input_orchestration::InputChoice::ReadTerminal
     }
 
+    /// Whether an event must wait behind earlier queued input: one read
+    /// from the terminal while typeahead still holds older events. Queued
+    /// events are released one per turn, so a fresh read can arrive between
+    /// two releases; handling it then would run it ahead of the older keys.
+    pub(super) fn behind_typeahead(&self, from_deferred: bool) -> bool {
+        !from_deferred && !self.typeahead.is_empty()
+    }
+
     /// Release one queued event only after the caller's readiness barriers
     /// have cleared and no earlier deferred intent still owns the turn.
     pub(super) fn release_typeahead_if(&mut self, ready: bool) -> bool {

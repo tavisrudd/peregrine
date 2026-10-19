@@ -6213,6 +6213,7 @@ fn run_core_loop(
                         .cancel_typeahead(InteractionOutcome::Cancelled);
                 }
                 if selection_pending && !cancel_selection
+                    || runtime.frame.input.behind_typeahead(from_deferred)
                     || runtime.frame.display.initial_resource.pending()
                     || runtime.navigation.pending_initial_source.is_some()
                     || runtime.navigation.stage_wait.is_some()

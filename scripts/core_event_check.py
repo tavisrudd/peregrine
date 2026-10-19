@@ -494,8 +494,25 @@ def buffer_style_checks(binary: Path, width: int) -> None:
                                for x in range(column + 1, end)), view.text()
 
 
+def burst_commands(binary: Path, width: int) -> None:
+    """M-x commands typed in one burst keep every key and its order, while the
+    earlier commands split and switch windows (keys read while older keys
+    still wait must queue behind them)."""
+    with tempfile.TemporaryDirectory(prefix="ov-burst-") as tmp:
+        root = Path(tmp)
+        origin = root / "burst.org"
+        origin.write_text("#+STARTUP: showall\n* Origin\n[[file:other.org][burst link]]\n")
+        for _ in range(5):
+            with Viewer(binary, [origin], width, root) as view:
+                view.wait_text("burst link")
+                view.send(b"\x1bxsplit-window-right\r\x1bxother-window\r"
+                          b"\x1bxorg-link-preview-mode")
+                view.wait_text("M-x: org-link-preview-mode")
+
+
 def run_checks(binary: Path, width: int) -> None:
     buffer_style_checks(binary, width)
+    burst_commands(binary, width)
     file_location_startup(binary, width)
     other_window_links(binary, width)
     tree_ctrl_click(binary, width)

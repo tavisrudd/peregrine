@@ -1058,7 +1058,9 @@ wake. Tree-only views and viewport previews always answer with point.
   terminal read and resize admission, typeahead classification and cap,
   input/echo/repaint predicates, scroll burst collection, page/wheel ramps and
   active minor-mode and focus-transition adapters. FrameInput owns all live
-  deferred slots and the held FIFO. Waits borrow frame notices and window pace;
+  deferred slots and the held FIFO. The FIFO releases one event per turn, so
+  a key read from the terminal while it still holds older events joins its
+  back (=FrameInput::behind_typeahead=) instead of running ahead of them. Waits borrow frame notices and window pace;
   owner facts retain the existing preview, startup and entry poll intervals.
   Controller backlog is queried after those waits so newly queued requests are
   observed at the same site. A ready terminal event keeps its ordinary turn.

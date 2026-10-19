@@ -403,3 +403,28 @@ fn idle_wait_with_no_owners_or_echo_allocates_nothing() {
     assert_eq!(result, 0);
     assert_eq!(allocations, 0);
 }
+
+#[test]
+fn terminal_input_waits_behind_older_typeahead() {
+    let mut runtime = frame(0, 100);
+    // Nothing queued: a fresh terminal key runs at once.
+    assert!(!runtime.input.behind_typeahead(false));
+    let older = Event::Key(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE));
+    runtime
+        .input
+        .typeahead
+        .push_back(InputEvent::synthetic(older.clone()));
+    // A key read between two releases of older keys must queue behind them;
+    // the released keys themselves run.
+    assert!(runtime.input.behind_typeahead(false));
+    assert!(!runtime.input.behind_typeahead(true));
+    assert!(runtime.input.release_typeahead_if(true));
+    assert_eq!(
+        runtime.input.take_input(None, None),
+        super::super::input_orchestration::InputChoice::Event {
+            event: InputEvent::synthetic(older),
+            from_deferred: true,
+        }
+    );
+    assert!(!runtime.input.behind_typeahead(false));
+}
