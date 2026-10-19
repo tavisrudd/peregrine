@@ -1,0 +1,304 @@
+#+title: C641 — Generated highlight matcher
+#+date: 2026-10-18
+
+* Summary and recommendation
+:PROPERTIES:
+:ID: org:01a151e4-be38-7101-87f3-73fc0dbbbb4d
+:ADDED: [2026-10-18 Sun 19:01]
+:END:
+A matcher generated from the Rust highlight query colours every sampled row
+exactly as tree-sitter's =Query= does, with no compile at run time. A cold
+deep jump is coloured in about 1.3 ms after the bat assets load, against about
+25 ms (18 ms at best) with =Query::new= on the path, and warm colouring takes
+about half the time of =QueryCursor=. Every grammar crate's highlight query
+fits the supported subset.
+
+- *Exact rows:* the oracle compares the generated matcher with the full query
+  (the spike's refinement rules and the crate query) on every sampled viewport
+  of the C631 and C633 files, over whole trees and over window parses with all
+  three window rules (so also trees with errors), plus whole-file capture sets.
+  No row or capture differs.
+- *Cold deep viewport:* 1.29 ms median from a fresh process to the coloured
+  viewport at line 60,892 of =huge.rs= and line 15,103 of =big.rs= (window
+  parse 0.95 ms, rows 0.22 ms, capture styles 0.05 ms). With =Query::new= on
+  the path the same viewport takes 24.9 ms median and 18.2 ms at best.
+- *Warm:* 0.08 ms for a 30-row viewport over a whole tree (=QueryCursor=:
+  0.16 ms); finding the captures alone is 2.7 times faster.
+- *Cost:* about 15 KB of machine code and about 0.3 s of optimised compile
+  time for the generated module and its runtime; no build script, no build
+  dependency.
+
+Recommendation:
+1. Adopt the generated matcher for [[file:../C635/index.org][C635]] (deep
+   jumps from a window parse) and [[file:../C636/index.org][C636]] (one parse
+   for outline and colours), Rust first. It removes the compile that C635's
+   background-worker plan only hides: nothing is left for a deep jump to wait
+   for, and the launch path does not need 17–25 ms of lead time.
+2. Generate matchers for every grammar crate with a highlight query (C, Bash,
+   SQL, Elisp, Go, JavaScript, TypeScript, JSON, Python, TOML): all fit the
+   subset, and an interpreter of the same steps agrees with =Query= on sample
+   sources for each. Each grammar's generated code still needs its own row
+   oracle before it ships, as Rust has.
+3. Keep =Query= as the fallback for a whole language whose query leaves the
+   subset, compiled on a worker as C635 planned; see [[fallback][fallback rules]].
+4. Keep the generator checked in (an ignored test writes the module, a normal
+   test fails when it is stale); see [[generator][the generator]].
+
+* Supported subset
+:PROPERTIES:
+:ID: org:01a151e4-be38-7101-87f3-73fb38be2476
+:ADDED: [2026-10-18 Sun 19:01]
+:END:
+The generator reads each top-level pattern into steps: a node kind or
+anonymous token, its field in its parent, its ordered child steps, its
+captures and the text predicates on them. Alternations and quantified steps
+are expanded into branches that keep the pattern's index. A pattern outside
+the subset makes the generator refuse the whole query.
+
+| Feature                                         | Semantics reproduced                                                                | Status                   |
+|-------------------------------------------------+-------------------------------------------------------------------------------------+--------------------------|
+| =(kind)=, ="token"=                             | Kind ID (named and anonymous are distinct IDs)                                      | Checked by the Rust rows |
+| =field: (kind)=                                 | Field ID of the node in its parent, inherited through hidden nodes                  | Checked by the Rust rows |
+| Nesting                                         | Ancestor kinds and fields, any depth (Rust and the other queries use at most three) | Checked by the Rust rows |
+| Several child steps                             | In order, not necessarily adjacent, anonymous tokens included                       | Checked by the Rust rows |
+| =[a b]=                                         | One branch per alternative, same pattern index                                      | Checked by the Rust rows |
+| =((a) @c (#pred ...))=                          | A group of one item is that item                                                    | Checked by the Rust rows |
+| Several captures in one pattern                 | Each captured node is emitted with the pattern's index                              | Checked by the Rust rows |
+| =#match?=, =#not-match?=                        | On the captured node's text; every step bearing the capture must pass               | Checked by the Rust rows |
+| =#eq?=, =#not-eq?= with a literal               | Byte comparison                                                                     | Interpreter only         |
+| =#any-of?=, =#not-any-of?=                      | Byte comparison with each literal                                                   | Not used by any query    |
+| =#set!=, =#is?=, =#is-not?=, unknown predicates | Ignored, as =QueryCursor= ignores them                                              | Interpreter only         |
+| =(_)=, =_=                                      | Any named node, any node                                                            | Interpreter only         |
+| =?=, =*=                                        | Branches with and without the step                                                  | Interpreter only         |
+| =+=, =*=                                        | One occurrence suffices; each captured node is emitted                              | Not used by any query    |
+| =!field=                                        | No child in that field                                                              | Not used by any query    |
+
+Outside the subset: =.= anchors, top-level sibling sequences, supertypes
+(=(expression/identifier)=), =(ERROR)= and =(MISSING)=, =#eq?= between two
+captures, the =#any-match?= family, predicates on a repeated capture, and a
+capture or field on an alternation or group of several steps. No shipped
+highlight query uses any of them.
+
+Capture precedence is not generated: the matcher emits every (node, pattern,
+capture) the query would, and the spike's shared row writer applies
+tree-sitter-highlight's rule, innermost node first and then the earliest
+pattern, for both the query and the generated matcher. Capture indices follow
+=Query='s numbering (first appearance in the query text) and pattern indices
+its pattern order; a normal test compares both with =Query=.
+
+** Predicates without a regex compile
+:PROPERTIES:
+:ID: org:01a151e4-be38-7101-87f3-73fa0c17a17b
+:ADDED: [2026-10-18 Sun 19:01]
+:END:
+- A regex of the form =^(word|word|...)$= becomes a byte comparison with each
+  word (Go's and Python's built-in names, JavaScript's globals).
+- Any other regex made of ASCII literals, classes, =^=, =$= and repetitions of
+  one class is translated at generation time into byte-set steps, decided by a
+  small backtracking matcher. That covers every other regex in every query.
+- When a class can match non-ASCII characters (=\d= is Unicode, =[^.]=,
+  case folding), the steps decide only ASCII text; for non-ASCII text the
+  regex itself is compiled on first use. Source text in practice is ASCII
+  identifiers, so the compile normally never happens; the three Rust regexes
+  compile in 0.45 ms when it does.
+- A regex outside both forms would be compiled on first use; none exists.
+
+A normal test checks each translation against the =regex= crate on ASCII and
+non-ASCII inputs, including the Kelvin sign and long s that case folding adds.
+
+* Generator
+:PROPERTIES:
+:ID: org:01a151e4-be38-7101-87f3-73f9ddd1f6a1
+:ADDED: [2026-10-18 Sun 19:01]
+:END:
+<<generator>>
+The generator is test-only code in
+[[file-rev:fb21dc48:src/tui/source_view/highlight/ts_colour_spike/matcher_gen.rs][matcher_gen]].
+It reads the query with the C633 pattern splitter and its own reader (the
+tree-sitter API exposes no pattern structure, only offsets and predicates),
+resolves kind and field names to IDs with the linked grammar's =Language=,
+and writes
+[[file-rev:fb21dc48:src/tui/source_view/highlight/ts_colour_spike/matcher_rust.rs][matcher_rust]].
+Its =visit= is one =match= on the node's kind ID; each arm checks, cheapest
+first, the ancestors' fields and kinds, then the node's predicates, then the
+ancestors' other child steps. The hand-written runtime
+[[file-rev:fb21dc48:src/tui/source_view/highlight/ts_colour_spike/matcher_runtime.rs][matcher_runtime]]
+walks the nodes that intersect the requested byte range with a tree cursor,
+keeps the ancestor chain with each node's field, and lists a parent's
+children for the few rules with sibling steps. Nothing in it knows a grammar.
+
+Checked-in generator, not =build.rs=:
+- *Build time:* none. A build script would need tree-sitter and every grammar
+  as build dependencies, compiled again for the host, on every clean build.
+- *Reproducibility:* the module is generated from the locked grammar
+  versions; =c641_generated_is_fresh= regenerates it in the normal suite and
+  fails when the checked-in file differs, so a grammar upgrade that moves an
+  ID, or a query change, cannot go unnoticed. The fix is one command.
+- *Reviewability:* a grammar or query upgrade shows as a readable diff of
+  rules, each under its pattern's text.
+
+Kind and field IDs are fixed at generation time, which the grammar allows:
+its =Language= exposes them, and they change only with the grammar version.
+Checking them at first use instead (the module also carries its name-to-ID
+tables) costs 0.12 ms cold, so it is a cheap belt and braces if a grammar is
+ever loaded dynamically.
+
+* Measurements
+:PROPERTIES:
+:ID: org:01a151e4-be38-7101-87f3-73f83e3758f1
+:ADDED: [2026-10-18 Sun 19:01]
+:END:
+Release build, pinned to one core, load average 1.2–2.3. Cold numbers are
+medians (with minimum) of eleven fresh processes per case, interleaved, the
+case order reversed every other round; "coloured" starts after the bat assets
+load (about 3 ms in every case). The viewport is 30 rows coloured from the
+growing window parse of C631.
+
+| Case (milliseconds)                             | =huge.rs= line 60,892 | =big.rs= line 15,103 | Of which                                            |
+|-------------------------------------------------+-----------------------+----------------------+-----------------------------------------------------|
+| Generated matcher                               | 1.29 (0.96)           | 1.29 (0.97)          | parse 0.95, rows 0.22, styles 0.05                  |
+| Generated matcher, IDs checked at first use     | 1.39 (1.06)           | 1.40 (1.04)          | ID check 0.12                                       |
+| =Query::new= on the path                        | 24.85 (18.24)         | 25.13 (18.09)        | compile 23.6–23.8 (17.2–17.3), parse 0.75, rows 0.4 |
+| The three Rust =#match?= regexes, compiled only | 0.46                  | 0.44                 |                                                     |
+
+The query compile was bimodal in this run, about 17 ms or about 24 ms per
+process; the minimum matches the 17 ms C631 and C633 measured. The window
+parse looks slower on the generated path only because it is the first
+tree-sitter work in the process there; on the query path the compile has
+already touched the library.
+
+Warm, in one process, medians of nine, the two arms alternating:
+
+| Work (milliseconds, query / generated) | =mode.rs=     | =big.rs=      | =huge.rs=     |
+|----------------------------------------+---------------+---------------+---------------|
+| 30-row viewport over the whole tree    | 0.108 / 0.059 | 0.157 / 0.075 | 0.157 / 0.076 |
+| 128-line chunk over the whole tree     | 0.412 / 0.221 | 0.484 / 0.234 | 0.482 / 0.232 |
+| Whole file's rows                      | 10.3 / 5.4    | 66.9 / 35.0   | 264.9 / 137.2 |
+| Whole file's captures alone (no rows)  | 7.6 / 2.5     | 52.2 / 18.8   | 209.7 / 77.3  |
+| Window parse and viewport              | 0.220 / 0.165 | 0.618 / 0.531 | 0.613 / 0.532 |
+
+The whole-file pass that C636 would run on the worker drops from 265 ms to
+137 ms on =huge.rs=, most of the remainder being the row writer, not the
+matcher.
+
+Size and build cost at the measured revision: the generated Rust module is
+about 800 lines, of which about 170 are its ID tables; the runtime is about
+270 hand-written lines. In the release binary the generated =visit= is
+10.7 KB of machine code and every matcher symbol together 15.5 KB. Compiling
+the runtime and the generated module alone at =opt-level=3= with one codegen
+unit takes 0.31–0.40 s, against 0.04–0.06 s for the runtime alone.
+
+* Oracle
+:PROPERTIES:
+:ID: org:01a151e4-be38-7101-87f3-73f727164fdc
+:ADDED: [2026-10-18 Sun 19:01]
+:END:
+- =c641_generated_matches_query= (normal suite, under 3 s in a debug build):
+  a fixture written to exercise every Rust pattern, two repository sources and
+  two sources whose windows open inside a block comment and a raw string.
+  Whole-file capture sets, whole-file rows, whole-tree viewports every 41
+  lines, and window-parse viewports under the three window rules. It also
+  fails if any pattern is never matched, except the crate's all-caps constant
+  pattern, whose regex ends in a stray quote and cannot match.
+- =c641_oracle_sweep= (ignored, release): the same over the three deep-open
+  fixtures and five repository sources, about 8,000 window viewports and
+  800,000 captures. No difference.
+- =c641_generated_numbering_matches_query= and =c641_generated_is_fresh=
+  (normal suite): capture and pattern numbering, and the checked-in module.
+- =c641_interpreted_steps_match_query= (normal suite) and
+  =c641_interpret_other_grammars= (ignored): an interpreter of the same
+  expanded steps and matching rules, compared with each grammar's =Query= on
+  sample sources. It checks the reader's semantics for grammars that have no
+  generated code yet, including the wildcard and optional steps that Rust
+  does not use.
+
+* Survey of the grammar crates
+:PROPERTIES:
+:ID: org:01a151e4-be38-7101-87f3-73f6b279983c
+:ADDED: [2026-10-18 Sun 19:01]
+:END:
+Every query reads into the subset. "Beyond Rust" lists features the Rust query
+does not use. The interpreted oracle ran on bat's syntax-test sources and
+this repository's Python, TOML and JSON files; patterns that no sample
+exercised are untested, not known to differ.
+
+| Grammar    | Patterns | Beyond Rust                                   | Regexes                         | Interpreted oracle        |
+|------------+----------+-----------------------------------------------+---------------------------------+---------------------------|
+| Rust       |       94 | none                                          | 2, steps                        | generated code, every row |
+| C          |       65 | none                                          | 1, steps (non-ASCII falls back) | agrees, 33 of 65 patterns |
+| Bash       |       10 | alternation, =(_)=                            | 1, steps                        | agrees, 10 of 10          |
+| SQL        |       24 | alternation, optional step                    | 2, steps                        | agrees, 16 of 24          |
+| Elisp      |       19 | alternation                                   | 1, steps                        | agrees, 17 of 19          |
+| Go         |       15 | alternation                                   | 1, word list                    | agrees, 13 of 15          |
+| JavaScript |       34 | alternation, =#eq?=, =#is-not? local= (no-op) | 4: 1 word list, 3 steps         | agrees, 18 of 34          |
+| TypeScript |       34 | alternation, =#eq?=, =#is-not? local= (no-op) | 3: 1 word list, 2 steps         | agrees, 24 of 34          |
+| JSON       |        6 | alternation, =(_)=                            | none                            | agrees, 4 of 6            |
+| Python     |       19 | alternation                                   | 3: 1 word list, 2 steps         | agrees, 19 of 19          |
+| TOML       |       12 | alternation                                   | none                            | agrees, 10 of 12          |
+
+The JavaScript and TypeScript rows are the queries as C631 composed them (the
+JSX query or the TypeScript query, then the JavaScript query). The Elisp
+sample is Common Lisp, the closest bat ships. LaTeX, Lean and Nushell ship no
+highlight query. The injection queries were not surveyed: the spike colours
+without injections.
+
+* Fallback rules
+:PROPERTIES:
+:ID: org:01a151e4-be38-7101-87f3-73f576a6cea6
+:ADDED: [2026-10-18 Sun 19:01]
+:END:
+<<fallback>>
+- A language whose query has a pattern outside the subset keeps =Query=,
+  compiled on a worker at launch as C635 planned. The generator refuses the
+  whole query rather than mixing generated and compiled patterns; mixing is
+  possible (pattern indices are global, and the row writer only needs every
+  capture) but nothing needs it today.
+- A regex that is neither a word list nor translatable is compiled on first
+  use, per regex, never on the generated path's first frame unless a node
+  needs it; a translated regex with Unicode classes compiles only for
+  non-ASCII text.
+- =#set!=, =#is?= and =#is-not?= are ignored, as the query path ignores them;
+  JavaScript's =#is-not? local= would need tree-sitter-highlight's local
+  variable tracking in either path.
+- A grammar upgrade fails =c641_generated_is_fresh= until the module is
+  regenerated; regenerating needs no other change unless the query left the
+  subset.
+
+* Open questions
+:PROPERTIES:
+:ID: org:01a151e4-be38-7101-87f3-73f476cbc56b
+:ADDED: [2026-10-18 Sun 19:01]
+:END:
+1. Where the production generator lives: today it is an ignored test that
+   writes the module. Kept that way, adoption moves the runtime and the
+   generated modules out of the spike, and keeps the generator, its freshness
+   test and the oracle as tests.
+2. With the compile gone, the cold deep viewport is mostly the window parse
+   (about 1 ms) and the bat asset load (about 3 ms). Capture faces from
+   org-view's face definitions (the C636 decision) would also remove the
+   syntect theme matcher from that path.
+3. Rust macro arguments stay plain without the injection query, as in C631.
+   The injection query would need =#set!= handled by the caller and was not
+   surveyed.
+
+* Reproduction
+:PROPERTIES:
+:ID: org:01a151e4-be38-7101-87f3-73f36453b3c5
+:ADDED: [2026-10-18 Sun 19:01]
+:END:
+#+begin_src sh
+# release test binary
+scripts/guarded-cargo test --release -p org-view --bin org-view --no-run
+B=$(ls -t target/release/deps/org_view-* | grep -v '\.d$' | head -1)
+F=~/.cache/org-view/deep-open-timing   # scripts/deep_open_timing.py writes the fixtures
+# one cold sample per process: gen-deep-partial, gen-deep-partial-verify, query-deep-partial, regex
+OV_C631_FILE=$F/huge.rs OV_C631_LINE=60892 OV_C641_COLD=gen-deep-partial taskset -c 9 $B c641_cold --ignored --nocapture
+# warm comparison with QueryCursor
+OV_C631_REPS=9 OV_C631_FILE=$F/big.rs OV_C631_LINE=15103 taskset -c 9 $B c641_warm --ignored --nocapture
+# the oracle over every sampled viewport of the C631 and C633 files
+$B c641_oracle_sweep --ignored --nocapture
+# the subset over every grammar's query, and the interpreted oracle
+$B c641_survey c641_interpret_other_grammars --ignored --nocapture
+# regenerate the Rust matcher after a grammar or query change
+OV_C641_WRITE=1 scripts/guarded-cargo test c641_generate -- --ignored
+#+end_src
