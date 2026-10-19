@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C632
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-18: keep 0-8 ms colours; 8-16 ms runs dark green to blue, reaching yellow at 17 ms, orange at 25 ms and red at 33 ms. Today faces::STATS_TABLE_LATENCY (src/tui/faces.rs) jumps to stats-table-over-budget orange at 8 ms and stats-table-over-frame red at 33 ms; used by interaction_statistics.rs summary tables
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a1517e-0851-73eb-80c3-5f58d1822eeb
+:ADDED: [2026-10-18 Sun 17:09]
+:END:
+#+title: C632 — Interaction statistics latency gradient above the 8 ms budget
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1517e-0851-73eb-80c3-5f5702c0f1de
+:ADDED: [2026-10-18 Sun 17:09]
+:END:
+
+The summary tables in =*interaction-stats*= colour each latency with
+=faces::stats_table_duration=, which looks up =STATS_TABLE_LATENCY= in
+[[file-rev:3668269b:src/tui/faces.rs][faces.rs]]. Below 8 ms a green gradient
+runs through the fast faces; at 8 ms it jumps to the over-budget orange and at
+33 ms to the over-frame red.
+
+The user wants (2026-10-18):
+
+| Latency  | Colour                                    |
+|----------+-------------------------------------------|
+| 0–8 ms   | unchanged                                 |
+| 8–16 ms  | dark green shading through blue           |
+| 17 ms    | yellow                                    |
+| 25 ms    | orange                                    |
+| 33 ms    | red                                       |
+
+Colours between the named points blend smoothly.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1517e-0851-73eb-80c3-5f56a1a2b929
+:ADDED: [2026-10-18 Sun 17:09]
+:END:
+
+Allowed paths: =src/tui/faces.rs=, =src/tui/interaction_statistics.rs= tests,
+theme files that define these faces, and the faces documentation. Gate: the
+boundary test covers each named point, and the stats view is checked in a
+terminal at desktop and phone widths.
+
+* TODO Recolour latencies above 8 ms
+:PROPERTIES:
+:ID: org:01a1517e-0851-73eb-80c3-5f55696c17dc
+:ADDED: [2026-10-18 Sun 17:09]
+:END:
+
+Replace the over-budget entries of =STATS_TABLE_LATENCY= with the gradient
+in the table above, keeping the faces themable.
