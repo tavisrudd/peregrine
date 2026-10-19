@@ -1,0 +1,42 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C640
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User decision 2026-10-18 on the C631 report: yes, but deferred
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a151a4-44c7-7577-8c95-ff88f65e6a9c
+:ADDED: [2026-10-18 Sun 17:51]
+:END:
+#+title: C640 — Tree-sitter highlight queries for LaTeX, Lean and Nushell
+#+filetags: :parked:
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a151a4-44c7-7577-8c95-ff87d1dc0cdd
+:ADDED: [2026-10-18 Sun 17:51]
+:END:
+
+LaTeX, Lean and Nushell grammars ship no highlight query, so they would keep
+syntect colours. The user wants queries written for them, deferred until
+[[file:../C637/index.org][C637]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a151a4-44c7-7577-8c95-ff8673295dc5
+:ADDED: [2026-10-18 Sun 17:51]
+:END:
+
+Parked until C637 lands. Gate: each language coloured by tree-sitter, checked against bat in screenshots.
+
+* TODO Write the three highlight queries
+:PROPERTIES:
+:ID: org:01a151a4-44c7-7577-8c95-ff8549990bc9
+:ADDED: [2026-10-18 Sun 17:51]
+:END:
+
+Deferred by the user.

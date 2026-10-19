@@ -27,6 +27,9 @@ rows; the window rule and restart-on-error design are in the [[file-rev:67b21353
 The cold query compile (about 17 ms for Rust) is the open cost; the build-time
 table card [[file:../C633/index.org][C633]] measures whether it can be removed.
 
+User decision (2026-10-18): compile each grammar's highlight query on a
+background worker at startup, so a deep jump finds it ready.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a151a2-22ac-775b-80d8-40ca3aaba230

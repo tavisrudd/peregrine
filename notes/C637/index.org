@@ -25,6 +25,11 @@ every grammar with a highlight query, checking each against bat in
 screenshots. LaTeX, Lean and Nushell ship no highlight query; the user decides
 whether to write them or keep syntect. See the [[file-rev:67b21353:notes/C631/report--tree-sitter-colouring.org][tree-sitter colouring report]].
 
+User decisions (2026-10-18): colours follow named, themable faces per capture
+(see [[file:../C636/index.org][C636]]). Highlight queries for LaTeX, Lean and
+Nushell are wanted later: [[file:../C640/index.org][C640]]. Rust macro
+injections are deferred to [[file:../C639/index.org][C639]].
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a151a2-2375-7121-ac92-47e5ece55f85

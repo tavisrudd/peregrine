@@ -26,6 +26,14 @@ from the same tree, store compact colour runs per chunk keyed by capture (a
 theme change needs no reparse), then drop the tree. The spike measured trees
 at about 35 bytes per source byte; see the [[file-rev:67b21353:notes/C631/report--tree-sitter-colouring.org][tree-sitter colouring report]].
 
+User decisions (2026-10-18):
+- Colour differences from bat are accepted, but colours must stay configurable
+  through org-view's face definitions and colour themes: each highlight
+  capture maps to a named, themable face, not only to a bat theme scope.
+- File-size limit (coordinator's call, delegated by the user): the whole-file
+  single parse runs for sources up to 4 MiB, about 140 MB of tree held briefly
+  on the worker. Larger files colour by window parses only.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a151a2-2320-7325-8b73-027353111cd4

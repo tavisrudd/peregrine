@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C639
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User decision 2026-10-18 on the C631 report: yes, but deferred
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a151a4-448a-7083-b776-94e688198fa4
+:ADDED: [2026-10-18 Sun 17:51]
+:END:
+#+title: C639 — Colour method calls inside Rust macros with the injection query
+#+filetags: :parked:
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a151a4-448a-7083-b776-94e5504401bf
+:ADDED: [2026-10-18 Sun 17:51]
+:END:
+
+The Rust highlight query leaves method calls inside macro arguments plain. The
+grammar's injection query re-parses macro token trees, which costs one extra
+small parse per macro invocation. The user wants it, deferred until
+tree-sitter colouring lands ([[file:../C636/index.org][C636]]).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a151a4-448a-7083-b776-94e49e304778
+:ADDED: [2026-10-18 Sun 17:51]
+:END:
+
+Parked until C636 lands. Gate: method calls in macro arguments coloured, with the extra parse cost measured on the C618 fixtures.
+
+* TODO Colour macro arguments through the injection query
+:PROPERTIES:
+:ID: org:01a151a4-448a-7083-b776-94e3f004c83e
+:ADDED: [2026-10-18 Sun 17:51]
+:END:
+
+Deferred by the user.
