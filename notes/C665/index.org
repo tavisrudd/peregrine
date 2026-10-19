@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C665
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-19 during C664 remeasure: in ov src/ the selected file's preview costs 3-12 ms even for a 78-line file; other previews are much faster
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,9 @@
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 - Card state STARTED → WAITING [2026-10-19 Mon 12:42]
   Note: Viewport preview landed in 2d1171f2; gate needs viewport-bounded syntax parse, awaiting user go
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state WAITING → STARTED [2026-10-19 Mon 12:49]
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -182,3 +185,32 @@ about 0.4 ms per preview), and (3) sending the first viewport's demand
 before the view's projection and tables are built (about 0.2 ms).
 Occasional 4.5 ms stalls in the preview's file read were seen only while
 other builds loaded the host and disappeared on a quiet host.
+
+* TODO Parse only through the viewport
+:PROPERTIES:
+:ID: org:01a155b5-d73f-7188-9efd-95451ba21874
+:ADDED: [2026-10-19 Mon 12:49]
+:END:
+The first highlight request parses all of chunk 0 (128 lines plus the rest of
+its last item), 1.0–1.8 ms per Rust preview. Parse through the viewport's last
+line instead, with per-row readiness for a partly parsed chunk, as the
+syntect path already has for visible rows; the rest of the chunk follows
+without holding the preview.
+
+* TODO One long-lived highlight thread
+:PROPERTIES:
+:ID: org:01a155b5-d73f-7188-9efd-954452167905
+:ADDED: [2026-10-19 Mon 12:49]
+:END:
+Each source view starts its own highlight thread, and tree-sitter runs about
+half speed on a fresh thread; a shared long-lived thread (or pool) serving all
+source views saves about 0.4 ms per preview. Keep per-view cancellation and
+epochs, and the existing whole-file pass for opened files.
+
+* TODO Request syntax before layout
+:PROPERTIES:
+:ID: org:01a155b5-d73f-7188-9efd-95434a21a10c
+:ADDED: [2026-10-19 Mon 12:49]
+:END:
+Send the first viewport's syntax request when the preview's source is read,
+before its layout, so parsing overlaps construction (about 0.2 ms).
