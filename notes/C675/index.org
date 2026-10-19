@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C675
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-19 ~14:55, live in tmux window 4 (pid 2603523, deployed main): two side-by-side windows, Org file in the right one, t showed a tree in the left window and the right window became a zombie: blank, unreachable, still resizable; seen before
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :ID: org:01a1562b-d140-706d-b6ff-b61a70b10f8e
 :ADDED: [2026-10-19 Mon 14:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 15:29]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 #+title: C675 — Split window stops drawing after toggling the tree
 #+date: 2026-10-19
@@ -69,6 +74,31 @@ the contents area, and with "reuse the window that already shows it"
 display logic; either could place it in, or size it from, the wrong window.
 Not reproduced with wheel scrolling over the statistics as the selected or
 the unselected bottom window.
+
+** Reproduced: wheel bursts cross windows
+:PROPERTIES:
+:ID: org:01a15648-b211-70d2-8d4b-f8964de4ff38
+:ADDED: [2026-10-19 Mon 15:29]
+:END:
+The user suspected wheel events bleeding when a wheel scroll crosses the
+border between windows. Reproduced on deployed main at 170x87 with =C-x 2=,
+=*interaction-stats*= in the bottom window, top window selected, SGR wheel
+events at column 40:
+
+| Input                                              | Top window          | Bottom window   |
+|----------------------------------------------------+---------------------+-----------------|
+| 5 events at row 60, then 5 at row 30, 0.3 s apart  | scrolled 5 steps    | scrolled 5 steps |
+| The same 10 events sent as one burst               | scrolled far beyond | did not move    |
+| 5 events at row 60 as one burst                    | did not move        | scrolled        |
+
+A coalesced wheel burst is applied to one window (the target of its last
+event or the selected window), not split per target window, so the events
+over the bottom window scroll the top one. Burst coalescing is in
+=src/tui/motion.rs= (coalesced runs of arrow, page or wheel input),
+=src/tui/input_pace.rs= (wheel ramps) and =src/tui/frame_state.rs= (wheel
+direction of a burst). The zombie state follows such a crossing in both user
+reports; whether the misrouted burst also leaves a window unpresented is the
+next thing to establish.
 
 A likely class: a window left "parked" (the frame layout keeps a parked
 window's rows but does not present it) or keyboard selection and drawn
