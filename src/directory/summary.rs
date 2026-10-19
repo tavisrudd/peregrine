@@ -57,6 +57,9 @@ pub(super) fn project(
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
     permit.check()?;
+    // Choosing visible rows and writing their text are the projection's two
+    // costs; each stage covers one whole pass, never one row.
+    let layout_stage = crate::event_trace::stage("directory summary layout");
     let count = facts.len();
     if query.matches.len() != count {
         return Err("Directory query belongs to another discovery snapshot".to_owned());
@@ -172,6 +175,8 @@ pub(super) fn project(
             sibling_after[last] = indicators(parent, &omitted) != 0;
         }
     }
+    drop(layout_stage);
+    let _rows_stage = crate::event_trace::stage("directory summary rows");
     let mut rows = Vec::with_capacity(used);
     let mut stack = vec![(0, false)];
     let mut prefix_chain = Vec::with_capacity(128);

@@ -744,6 +744,7 @@ fn resource_context(records: &[&Record], permit: &WorkerPermit) -> Result<OrgNod
 const MAX_EVENTS: usize = 8;
 const MAX_LINKS: usize = 8;
 const MAX_TASKS: usize = 4;
+const MAX_STAGES: usize = 16;
 const PHASES: [(Phase, &str); 8] = [
     (Phase::Queue, "Queue"),
     (Phase::Dispatch, "Dispatch"),
@@ -986,6 +987,95 @@ fn command(records: &[&Record], permit: &WorkerPermit) -> Result<Option<String>,
     Ok(Some(command_label(namespace, mode, name)))
 }
 
+/// A span's time within its event, and any follow-up after the event
+/// completed: work such as progressive discovery can outlive the result that
+/// started it, and that remainder never counts toward the event's latency.
+fn retained_duration(
+    within: Option<Duration>,
+    (start, end): Interval,
+    bounds: Option<Interval>,
+) -> String {
+    let Some((started, completed)) = bounds else {
+        return within.map_or_else(|| "interval unknown".to_owned(), elapsed);
+    };
+    let offset = |at: Instant| elapsed(at.saturating_duration_since(started));
+    match within {
+        _ if start >= completed && end > completed => format!(
+            "follow-up after completion, {} from +{}",
+            elapsed(end.saturating_duration_since(start)),
+            offset(start)
+        ),
+        None => "no overlap with event lifetime".to_owned(),
+        Some(within) if end > completed => format!(
+            "{} before completion, follow-up until +{} ({} in all)",
+            elapsed(within),
+            offset(end),
+            elapsed(end.saturating_duration_since(start))
+        ),
+        Some(within) => elapsed(within),
+    }
+}
+
+/// The event's named stage spans in start order, so a startup shows where
+/// its time went step by step. Stages overlap the tasks that contain them.
+fn stages(
+    records: &[&Record],
+    bounds: Option<Interval>,
+    permit: &WorkerPermit,
+) -> Result<Vec<String>, String> {
+    let mut labels = HashMap::new();
+    let mut spans = Vec::new();
+    for (position, record) in records.iter().enumerate() {
+        if position % 256 == 0 {
+            permit.check()?;
+        }
+        match **record {
+            Record::Attribute {
+                context,
+                key: "ov.stage.name",
+                value: AttributeValue::Text(label),
+            } => {
+                labels.insert(context.span_id, label);
+            }
+            Record::Span {
+                span,
+                phase: Phase::Stage,
+                start,
+                end,
+                ..
+            } if start <= end => spans.push((start, end, span)),
+            _ => {}
+        }
+    }
+    spans.sort_unstable_by_key(|(start, _, span)| (*start, span.0));
+    let omitted = spans.len().saturating_sub(MAX_STAGES);
+    let mut lines: Vec<String> = spans
+        .into_iter()
+        .take(MAX_STAGES)
+        .map(|(start, end, span)| {
+            let label = labels
+                .get(&span)
+                .copied()
+                .unwrap_or("stage name not retained");
+            let within = bounds
+                .and_then(|bounds| clipped((start, end), bounds))
+                .map(|(start, end)| end.saturating_duration_since(start));
+            // A follow-up stage already names its offset.
+            let at = bounds
+                .filter(|(started, completed)| start >= *started && start < *completed)
+                .map_or_else(String::new, |(started, _)| {
+                    format!(" at +{}", elapsed(start.saturating_duration_since(started)))
+                });
+            let duration = retained_duration(within, (start, end), bounds);
+            format!("Stage: {label}; {duration}{at}.")
+        })
+        .collect();
+    if omitted != 0 {
+        lines.push(format!("{omitted} additional stage spans omitted."));
+    }
+    Ok(lines)
+}
+
 fn tasks(
     records: &[&Record],
     bounds: Option<Interval>,
@@ -1026,8 +1116,7 @@ fn tasks(
             }
             let interval = bounds.and_then(|bounds| clipped((start, end), bounds));
             let duration = interval.map(|(start, end)| end.saturating_duration_since(start));
-            let no_overlap = bounds.is_some() && interval.is_none();
-            spans.push((duration, no_overlap, id, span));
+            spans.push((duration, (start, end), id, span));
         }
     }
     spans.sort_unstable_by(|left, right| {
@@ -1040,16 +1129,12 @@ fn tasks(
     let mut lines: Vec<String> = spans
         .into_iter()
         .take(MAX_TASKS)
-        .map(|(duration, no_overlap, id, span)| {
+        .map(|(duration, interval, id, span)| {
             let label = labels
                 .get(&span)
                 .copied()
                 .unwrap_or("task name not retained");
-            let duration = if no_overlap {
-                "no overlap with event lifetime".to_owned()
-            } else {
-                duration.map_or_else(|| "interval unknown".to_owned(), elapsed)
-            };
+            let duration = retained_duration(duration, interval, bounds);
             if include_identity {
                 format!(
                     "{relationship} task: {label}; {duration}; event {}, span {}.",
@@ -1356,6 +1441,15 @@ fn event_details(
         ));
         node.body.push(OrgBlock::Paragraph(vec![
             "Worker intervals can overlap UI phases and each other.".into(),
+        ]));
+    }
+    let stage_summary = stages(records, bounds, permit)?;
+    if !stage_summary.is_empty() {
+        node.body.push(OrgBlock::List(
+            stage_summary.into_iter().map(OrgText::from).collect(),
+        ));
+        node.body.push(OrgBlock::Paragraph(vec![
+            "Stages are named steps inside the tasks above, in start order.".into(),
         ]));
     }
     node.body.push(OrgBlock::Table(table));
@@ -1840,7 +1934,9 @@ mod tests {
         assert!(text.contains("80.00 ms / 100.00 ms"));
         assert!(text.contains("Largest retained UI phase: Write / flush (60.00 ms)"));
         assert!(text.contains("100.00 ms; event 1, span 200"));
-        assert!(text.contains("50.00 ms; event 1, span 201"));
+        assert!(text.contains(
+            "50.00 ms before completion, follow-up until +120.00 ms (70.00 ms in all); event 1, span 201"
+        ));
         assert!(!text.contains("150.00 ms"));
     }
 
@@ -2041,9 +2137,64 @@ mod tests {
             sample(1, 1, 100_000),
         );
         assert!(text.contains("No intervals retained / 100.00 ms"));
-        assert!(text.contains("no overlap with event lifetime"));
+        assert!(text.contains(
+            "task name not retained; follow-up after completion, 100.00 ms from +200.00 ms."
+        ));
         assert!(!text.contains("0 µs"));
         assert!(!text.contains("task name not retained; 0.00 ms"));
+    }
+
+    #[test]
+    fn follow_up_work_after_completion_is_named_and_stages_read_in_start_order() {
+        let epoch = Instant::now();
+        let root = Context::root(EventId(1));
+        let named = |number, key, name| {
+            attribute(
+                Context {
+                    span_id: SpanId(number),
+                    ..root
+                },
+                key,
+                AttributeValue::Text(name),
+            )
+        };
+        let text = render_event(
+            vec![
+                end(1, epoch),
+                span(1, 101, Phase::Task, epoch, 0, 100),
+                span(1, 200, Phase::WorkerTask, epoch, 40, 300),
+                named(200, "ov.task.name", "entry-discovery"),
+                span(1, 201, Phase::WorkerTask, epoch, 310, 320),
+                named(201, "ov.task.name", "entry-query"),
+                // Records arrive in completion order, not start order.
+                span(1, 301, Phase::Stage, epoch, 20, 40),
+                named(301, "ov.stage.name", "directory prefix scan"),
+                span(1, 300, Phase::Stage, epoch, 10, 20),
+                named(300, "ov.stage.name", "directory root read"),
+                span(1, 302, Phase::Stage, epoch, 315, 318),
+                named(302, "ov.stage.name", "directory summary rows"),
+            ],
+            sample(1, 1, 100_000),
+        );
+        assert!(text.contains(
+            "Worker task: entry-discovery; 60.00 ms before completion, follow-up until +300.00 ms (260.00 ms in all)."
+        ));
+        assert!(text.contains(
+            "Worker task: entry-query; follow-up after completion, 10.00 ms from +310.00 ms."
+        ));
+        let root_read = text
+            .find("Stage: directory root read; 10.00 ms at +10.00 ms.")
+            .unwrap();
+        let prefix = text
+            .find("Stage: directory prefix scan; 20.00 ms at +20.00 ms.")
+            .unwrap();
+        let rows = text
+            .find("Stage: directory summary rows; follow-up after completion, 3.00 ms from +315.00 ms.")
+            .unwrap();
+        assert!(root_read < prefix && prefix < rows);
+        // The event's own latency stays its completed bounds.
+        assert!(text.contains("UI phase coverage"));
+        assert!(text.contains("100.00 ms / 100.00 ms"));
     }
 
     #[test]

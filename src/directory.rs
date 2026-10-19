@@ -46,6 +46,7 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
         navigation: Option<&crate::resource::NavigationContext>,
         permit: &WorkerPermit,
     ) -> Result<Option<crate::tui::root_policy::RootPolicy>, String> {
+        let _stage = crate::event_trace::stage("directory root resolution");
         crate::tui::root_policy::RootPolicy::resolve(file_location, navigation, |path| {
             crate::document::project_root_with_permit(path, permit)
         })

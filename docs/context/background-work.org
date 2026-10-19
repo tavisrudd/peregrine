@@ -690,5 +690,16 @@ attribute under the current context and records nothing when tracing is off
 or no context is current, so steps stay marked in every build. Source opens
 mark view construction, display text, the layout window, the outline and
 first-viewport waits, and the syntax worker's asset load and syntax
-detection. Stage spans appear by name among the longest retained phases and
-are never added to phase totals.
+detection. Directory listings mark project root resolution, the root
+directory read, the budgeted prefix scan (with =ov.directory.enumerations=
+and =ov.directory.nodes=), the prefix copy, and each summary projection's
+row layout and row text; the remaining discovery task records its final
+node count. Stage spans appear by name among the longest retained phases and
+in each detailed event, in start order, and are never added to phase totals.
+
+Work an interaction started can outlive it: directory discovery and the
+query rerun it triggers carry the startup context but run after the first
+partial listing completes startup. Detailed events show such task and stage
+spans as follow-up after completion, with their full interval; only the
+part before completion is clipped into the event, and none of it changes the
+event's latency sample.

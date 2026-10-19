@@ -67,3 +67,82 @@ Gate:
 Trace how directory startup is recorded, from the command to the first
 partial listing paint. Fix the end point if it counts later fill-in frames.
 Then add phase spans and record a breakdown from a large directory.
+
+** Finding: what directory startup measures
+:PROPERTIES:
+:ID: org:01a1522f-97c0-77aa-806b-b2c87241614d
+:ADDED: [2026-10-18 Sun 20:23]
+:END:
+
+Directory startup already ends at the first paint of the partial listing.
+The startup interaction starts at main entry and is completed only at the
+successful flush of a frame whose foreground work is settled
+(=Tracker::complete_startup= at the publication site in
+[[file-rev:13456889:src/tui.rs][src/tui.rs]]). For a
+directory window that work is the opening job and the first projected rows;
+=EntryWindow::interaction_pending= deliberately excludes progressive
+discovery and idle metadata, and the existing test
+=interaction_readiness_tracks_query_but_excludes_discovery_and_metadata= pins
+that. The rows that replace =? unlisted= come from the discovery job's
+completion, which reruns the query after startup has already been recorded.
+
+Evidence: a fixture with a 5,000-file directory first (it trips the
+4,096-node soft stop of the navigation prefix), thirty sibling directories
+whose children are not yet enumerated, and a 30,000-file subtree, launched
+with no argument at 100×30 under a release build, observed by a PTY frame
+reader and an =interaction-stats-dump=.
+
+| Run | Startup sample | First listing frame | =? unlisted= rows | Fill-in frame | Discovery ends |
+|-----+----------------+---------------------+-------------------+---------------+----------------|
+|   1 | 11.95 ms       | first write flushed | 12                | +150 ms       | +147 ms        |
+|   2 | 9.16 ms        | first write flushed | 12                | +80 ms        | +71 ms         |
+|   3 | 9.60 ms        | first write flushed | 12                | +53 ms        | +44 ms         |
+
+The startup sample (=completed_result_us=) equals the end of the write span
+of the first frame showing the =? unlisted= rows; the fill-in frame and the
+discovery-triggered =entry-query= task come later and only appear as an
+"Updated content … after command completion; reason discovery" publication
+on the same event. Histograms and statistics hold only the startup sample.
+
+Verdict: no fix to the end point was needed. Two gaps remain:
+
+- The detailed event listed =entry-discovery= as a startup worker task with
+  only its clipped duration, which read as if discovery belonged to
+  startup. Detailed events now name such spans as follow-up after
+  completion, with their full interval (generic, every event).
+- A narrow race remains in principle: if discovery finishes after the
+  opening job installs its rows but before the first partial frame is
+  flushed, its query rerun becomes a foreground task and startup would wait
+  for the filled-in frame. In release runs discovery took at least 4 ms after
+  installation while the first flush followed installation within 0.4 ms, so
+  it was not observed. Closing it needs the readiness rule in
+  =src/tui/entry_view.rs= (outside this card's paths) to treat a
+  discovery-reason rerun as follow-up once the current request's rows are
+  accepted.
+
+** Startup stage breakdown
+:PROPERTIES:
+:ID: org:01a1522f-97bf-74f9-915d-6bc53a298d77
+:ADDED: [2026-10-18 Sun 20:23]
+:END:
+
+Named stages now mark directory startup (root resolution, root read, prefix
+scan with enumeration and node counts, prefix copy, summary layout and summary
+rows); detailed events list each event's stages in start order. One release
+run on the fixture above (startup 9.60 ms, from main entry):
+
+| Step                                         | From      | Time    |
+|----------------------------------------------+-----------+---------|
+| Main thread to opening worker start          | 0         | 1.58 ms |
+| Directory root resolution                    | +1.59 ms  | 10 µs   |
+| Directory root read                          | +1.60 ms  | 0.96 ms |
+| Directory prefix scan (5,000-file directory) | +2.56 ms  | 5.26 ms |
+| Directory prefix copy                        | +7.82 ms  | 0.12 ms |
+| Assemble, query facts                        | +8.01 ms  | 0.39 ms |
+| Directory summary layout                     | +8.40 ms  | 0.65 ms |
+| Directory summary rows                       | +9.05 ms  | 0.04 ms |
+| Install, hand-off, draw and write            | +9.10 ms  | 0.50 ms |
+
+The prefix scan dominates whenever a large directory sorts early. Follow-up
+work on the same run: discovery 36 ms, then a 5.2 ms query rerun whose
+summary layout alone took 3.3 ms over all 35,514 nodes.
