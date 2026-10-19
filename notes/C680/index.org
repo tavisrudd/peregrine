@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C680
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C675 discovery 2026-10-19: refresh_generated_view and the two link rebuild paths drop per-window display settings (lower preview pane placement and enablement); may lose or mis-size the stats inspection pane after g i
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a1568d-a722-718d-b72c-0d492b91ce0a
+:ADDED: [2026-10-19 Mon 16:44]
+:END:
+#+title: C680 — Generated-buffer refresh drops per-window display settings
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1568d-a722-718d-b72c-0d4802afbc1c
+:ADDED: [2026-10-19 Mon 16:44]
+:END:
+
+[[file:../C675/index.org][C675]] made in-place view rebuilds keep their window
+identity (=App::carry_window_identity=). The same rebuild paths,
+=refresh_generated_view= and the two link-following rebuilds, still drop
+other per-window display settings, such as where the lower preview pane goes
+and whether it is enabled. This may be why the =*interaction-stats*=
+inspection pane is lost or sized wrongly after =g i= refreshes it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1568d-a722-718d-b72c-0d47854abec9
+:ADDED: [2026-10-19 Mon 16:44]
+:END:
+
+Allowed paths: the rebuild paths and =carry_window_identity= or its
+neighbour in =src/tui/document_view*= and =src/tui/navigation*=, tests,
+=docs/context/drawing-and-input.org=. Gate: a refresh keeps every per-window
+display setting (test listing them), checked with the statistics inspection
+pane open before =g i=.
+
+* TODO Carry per-window display settings through in-place rebuilds
+:PROPERTIES:
+:ID: org:01a1568d-a722-718d-b72c-0d4655d4fa23
+:ADDED: [2026-10-19 Mon 16:44]
+:END:
+
+List the window-owned display state on =App=, carry it with the window
+identity through every in-place rebuild, and test each field.
+

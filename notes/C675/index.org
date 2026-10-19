@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C675
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-19 ~14:55, live in tmux window 4 (pid 2603523, deployed main): two side-by-side windows, Org file in the right one, t showed a tree in the left window and the right window became a zombie: blank, unreachable, still resizable; seen before
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 15:29]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → DONE [2026-10-19 Mon 16:44]
+  Note: ebf46b08 d91b7335
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -118,10 +122,15 @@ Allowed paths: frame/window selection and layout (=src/tui/window*=,
 regression test that fails on today's code; after the fix both windows draw
 and accept focus through the same sequence, checked at 172 and 54 columns.
 
-* TODO Reproduce and fix the undrawn split window
+* DONE Reproduce and fix the undrawn split window
 :PROPERTIES:
 :ID: org:01a1562b-d140-706d-b6ff-b617786522a9
 :ADDED: [2026-10-19 Mon 14:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 16:44] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Get the exact key sequence (the user can dump interaction statistics from the

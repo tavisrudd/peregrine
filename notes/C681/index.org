@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C681
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C677/C675 discovery 2026-10-19: tui::external::editor::tests::waiting_provider_preserves_exact_location_without_blocking_owner_poll fails in full runs under host load (5 s child wait), passes alone
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a1568d-a76f-773c-8cf7-7ff1568ecb84
+:ADDED: [2026-10-19 Mon 16:44]
+:END:
+#+title: C681 — Editor waiting-provider test flakes under load
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1568d-a76f-773c-8cf7-7ff0851bb66f
+:ADDED: [2026-10-19 Mon 16:44]
+:END:
+
+=tui::external::editor::tests::waiting_provider_preserves_exact_location_without_blocking_owner_poll=
+failed in full workspace runs under host load during C677 and C675 (two
+agents building), and passed alone and on rerun. It waits at most 5 s for a
+child process. Related timing flakes: [[file:../C653/index.org][C653]] and
+[[file:../C629/index.org][C629]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1568d-a76f-773c-8cf7-7fefd63e7ce5
+:ADDED: [2026-10-19 Mon 16:44]
+:END:
+
+Allowed paths: =src/tui/external/editor.rs= tests. Gate: the test passes
+reliably in full runs under load without weakening what it checks.
+
+* TODO Make the waiting-provider test independent of load
+:PROPERTIES:
+:ID: org:01a1568d-a76f-773c-8cf7-7fee5b58650c
+:ADDED: [2026-10-19 Mon 16:44]
+:END:
+
+Replace the fixed wait with a condition the test can observe, or a
+deadline derived from the operation, keeping the location assertion.
+
