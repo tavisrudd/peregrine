@@ -189,10 +189,16 @@ Known limits:
 - Each re-window does work proportional to the file, and search results wait
   for the complete layout; both are recorded as debt in the source-view
   context doc.
-* TODO Outline off the first-frame path
+* DONE Outline off the first-frame path
 :PROPERTIES:
 :ID: org:01a15013-e86f-70a9-959e-67b95437c146
 :ADDED: [2026-10-18 Sun 10:34]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-18 Sun 20:02] \\
+  outline already off the path for line targets; peek needs it
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :END:
 Finding: for line targets the outline was already off the first-frame path
 after the two steps above; in the 61k open it lands after the first frame. A
