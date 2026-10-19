@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C662
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19: core/tree-select-and-hide is much slower than the sum of the underlying actions; profile and speed up
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a1553e-8ee9-73ad-8e0d-4443a36c1df7
+:ADDED: [2026-10-19 Mon 10:38]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 10:38]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:END:
+#+title: C662 — Tree select-and-hide slower than its parts
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1553e-8ee9-73ad-8e0d-4442e1f61ddf
+:ADDED: [2026-10-19 Mon 10:38]
+:END:
+
+Tree select-and-hide slower than its parts
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1553e-8ee9-73ad-8e0d-4441ae127e53
+:ADDED: [2026-10-19 Mon 10:38]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Tree select-and-hide slower than its parts
+:PROPERTIES:
+:ID: org:01a1553e-8ee9-73ad-8e0d-4440193d7e3d
+:ADDED: [2026-10-19 Mon 10:38]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
