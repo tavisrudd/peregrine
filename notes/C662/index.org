@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C662
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: core/tree-select-and-hide is much slower than the sum of the underlying actions; profile and speed up
 :CREATED_BY: opus-5.5-medium
@@ -19,6 +19,10 @@
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 - Card state WAITING → STARTED [2026-10-19 Mon 11:11]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → DONE [2026-10-19 Mon 13:14]
+  Note: fe305fa3 dbeb3b15
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -86,10 +90,15 @@ Gate:
 - Retained memory is bounded and stated; control/candidate comparison per
   =performance.org=; tmux check at desktop and phone width.
 
-* TODO Shared width-keyed render retention
+* DONE Shared width-keyed render retention
 :PROPERTIES:
 :ID: org:01a15554-9e28-764e-8ba7-0dfc4d4845c2
 :ADDED: [2026-10-19 Mon 11:02]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 13:14] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Generalize the slot and wait machinery of the source =ProjectionCache= into
@@ -146,10 +155,15 @@ buffers). Delivered as follows.
   =src/tui/source_view.rs= (two call sites of the generic cache) and two
   expectation updates in =src/tui/tests/= where a fit now adopts retained rows.
 
-* TODO Evidence and comparison
+* DONE Evidence and comparison
 :PROPERTIES:
 :ID: org:01a15554-9e28-764e-8ba7-0dfbd23a9d96
 :ADDED: [2026-10-19 Mon 11:02]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 13:14] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Repeat the cohorts above against a retained control, record first-use and

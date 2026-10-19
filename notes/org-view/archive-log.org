@@ -502,6 +502,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 10:33] [[file:../C661/index.org][C661]] — CANCELLED: Duplicate of the C629 PID-file race; recorded there
 - [2026-10-19 Mon 10:34] [[file:../C659/index.org][C659]] — Replies no longer count as Socket events; absolute file links resolve locally
 - [2026-10-19 Mon 11:42] [[file:../C663/index.org][C663]] — Fix in 42c3fa1c
+- [2026-10-19 Mon 13:14] [[file:../C662/index.org][C662]] — fe305fa3 dbeb3b15
 * meta
 :PROPERTIES:
 :LANE:     org-view
