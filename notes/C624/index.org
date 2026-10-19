@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C624
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered in the C618 startup deep-dive: the first flush of a source startup is an empty placeholder labelled (Fundamental)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 84ed8bb3-fde2-457f-b5c8-559652fcccd7
 :ID: org:01a150af-d6ef-72b0-87c4-e9560a603ad2
 :ADDED: [2026-10-18 Sun 13:24]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 08:53]
+  Agent: opus-5.5-medium
+  Session-ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :END:
 #+title: C624 — Startup placeholder frame shows a blank Fundamental body
 #+date: 2026-10-18
