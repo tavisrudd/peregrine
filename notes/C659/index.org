@@ -1,0 +1,132 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C659
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19: link preview in *c list* adds one Unknown Socket record per preview
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a1552d-ca40-706b-9f0f-840ab94e20d8
+:ADDED: [2026-10-19 Mon 10:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 10:21]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:END:
+#+title: C659 — Controller RPC replies counted as Socket interactions
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1552d-ca40-706b-9f0f-8409e4aabb7c
+:ADDED: [2026-10-19 Mon 10:20]
+:END:
+
+With =ov= launched by =c list= and link preview on, scrolling through the card
+links records one "Socket" interaction per preview. In the reported session the
+latency table showed 1061 Socket records, all under the "Unknown" UI command,
+and every record's details page reads "Command: unknown", "Resource context
+unavailable" and "unknown" for every phase.
+
+** Why a preview talks to the socket
+:PROPERTIES:
+:ID: org:01a1552e-677a-702b-b398-1c361a960d96
+:ADDED: [2026-10-19 Mon 10:21]
+:END:
+The =*c list*= buffer is a controller resource, so its links resolve in the
+provider's namespace. [[file-rev:623257e1:src/tui/link_preview/target.rs::if let Some(uri) = crate::frontend::link_resolution_uri(][LinkPreparation::prepare]]
+finds a provider URI and calls =navigation::resolve_resource_link=, which sends
+an =fs.resolve= request (and an =fs.read= when the target is a provider resource
+not yet cached) from the preview worker. That round trip is correct and
+expected; only its accounting is wrong.
+
+** Why each reply becomes a new interaction
+:PROPERTIES:
+:ID: org:01a1552e-677a-702b-b398-1c35abf92c29
+:ADDED: [2026-10-19 Mon 10:21]
+:END:
+The worker blocks in [[file-rev:623257e1:src/frontend/transport.rs::fn request_operation(][Client::request_operation]]
+polling its reply channel. The socket reader thread hands over the reply in
+[[file-rev:623257e1:src/frontend/transport.rs::fn publish(self, reply: Reply) {][PendingReply::publish]],
+which calls =wake::record_origin(Origin::Socket)=. That mints a fresh root
+event with a link to the preview's context, and the UI collects it from the
+pending-origin slots on its next wake as an independent Socket interaction.
+The root owns no spans, no command and no resource attributes, so the details
+view can only say "unknown"; its duration is just the gap until the frame it
+rode on flushed. [[file-rev:623257e1:src/wake.rs::pub(crate) fn result_ready() {][wake::result_ready]]
+already states the rule this breaks: a result delivery is transport for an
+existing causal event, never fresh interaction ingress. The reply needs no UI
+wake at all, because the waiter is the worker, not the UI.
+
+Real controller ingress is different and should stay a Socket interaction:
+=fs.changed= notifications, disconnects, and controller requests carried by
+=QueuedControl=. Those records are also "unknown" today because they carry no
+method or resource attribute.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1552d-ca40-706b-9f0f-84088c2f621f
+:ADDED: [2026-10-19 Mon 10:20]
+:END:
+
+Allowed paths: =src/frontend/transport.rs=, =src/wake.rs=, =src/event_trace.rs=,
+=src/tui/interaction_details.rs=, =src/tui/interaction_collector.rs=, their
+tests, and the docs that describe them
+([[file-rev:623257e1:docs/context/resource-providers.org][resource-providers]],
+[[file-rev:623257e1:docs/context/measurement.org][measurement]]).
+
+Gate:
+- Previewing links in =*c list*= adds no Socket interaction records; the
+  preview's own record shows the controller round trip as a named stage.
+- A genuine Socket record (=fs.changed=, controller request, disconnect)
+  names its method and resource in the details view instead of "unknown".
+- Transport unit tests cover both; tmux check of =c list= with =x p= at desktop
+  and phone width per [[file-rev:623257e1:docs/context/ui-testing.org][ui-testing]].
+- Tracing stays off the hot path when disabled: no allocation or attribute
+  formatting unless =event_trace::enabled()=.
+
+* TODO Stop minting a root event per RPC reply
+:PROPERTIES:
+:ID: org:01a1552d-ca40-706b-9f0f-8407d4cc801b
+:ADDED: [2026-10-19 Mon 10:20]
+:END:
+
+Remove the =record_origin(Origin::Socket)= call from =PendingReply::publish=;
+keep the context guard and flush so anything the reader thread emits for the
+reply stays under the initiating event. Check whether =PendingReply= still
+needs its retained context once the next task records the reply on the
+waiter's side. Regression test: a reply to an =ov:= request emits no
+=EventStarted= record, while =fs.changed= still does.
+
+* TODO Controller round trip as a stage of the initiating event
+:PROPERTIES:
+:ID: org:01a1552e-677a-702b-b398-1c34a95b77b6
+:ADDED: [2026-10-19 Mon 10:21]
+:END:
+
+Wrap =request_operation= in an =event_trace::stage= span (one fixed name such
+as "controller rpc") and attach attributes when tracing is enabled: the
+method (=fs.resolve=, =fs.read=, =fs.list=), the request's outcome (reply,
+error, cancelled, deadline), reply size in bytes, and the outgoing queue depth
+at send. Time on the reader thread between frame receipt and hand-off is worth
+a second attribute only if it is cheap to carry in =Reply=. The existing
+details view already names =Stage= spans by =ov.stage.name=; add attribute
+rows if they do not show. The =*c list*= initial-resource fast paths in
+=resolve= and =read_with_context= skip the request, so they record no stage.
+
+* TODO Name the method and resource on real Socket events
+:PROPERTIES:
+:ID: org:01a1552e-677a-702b-b398-1c335e74086e
+:ADDED: [2026-10-19 Mon 10:21]
+:END:
+
+For =fs.changed=, attach the method and URI to the root that
+=request_origin= mints; for a disconnect, the reason; for =QueuedControl=,
+the request method at =EventStarted=. Then teach the details view to show
+these in place of "Command: unknown" and "Resource context unavailable", and
+give the latency table's command grouping the method instead of "Unknown".
+Note that =fs.changed= roots coalesce per origin slot, so the attribute must
+belong to the surviving root, not the coalesced one.
