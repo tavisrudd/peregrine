@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C387
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered during C380 (two live windows), 2026-10-06
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 15:06]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state STARTED → DONE [2026-10-19 Mon 16:21]
+  Note: aef2c4be
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
@@ -33,12 +37,20 @@
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
 
-Allowed paths and gate are set when the card is refined.
+Allowed paths and gate as groomed (see the grooming notes): one read-only
+registry snapshot ordered by =buffer_list_order=, generated and buried buffers
+included, temporary and preview identities excluded, killed IDs rejected,
+selection through guarded reuse with per-window point.
 
-* TODO Global buffer list for buffer switching across windows
+* DONE Global buffer list for buffer switching across windows
 :PROPERTIES:
 :ID: org:01a11262-963d-74e6-8767-b111b83ddad8
 :ADDED: [2026-10-06 Tue 11:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 16:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
 
 Delivered: =x b=, =C-x b= and =<f7> m= list the session's buffers from any

@@ -64,6 +64,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C672/index.org][C672]] — Share the syntax capture colour table across source views.
 - [[file:../C673/index.org][C673]] — Directory content check times out at 54 columns.
 - [[file:../C674/index.org][C674]] — Compacted directory chains lose the file name at narrow widths.
+- [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
 - [[file:../C651/index.org][C651]] — Directory mode check expects a slash the 54-column root row cuts off.
 
 ** 3. User requests and decided designs
