@@ -335,3 +335,12 @@ task 4 commit, this commit, and a second control arm as null):
 
 This step does not move startup beyond noise: after the first-frame cap the
 prefix copy it removes was already a few microseconds.
+
+=bench_ab.py= on the default =--print= corpus (control =ba08b1e1= against the
+code of this commit, six rounds, core 14) kept output parity on every
+document and width, with every instruction ratio inside the control's own
+layout band: the card changes no print path. Startup was measured by
+launching the retained release binary in a 100×30 pseudo-terminal from the
+tree's root with no argument, waiting for quiet output, running
+=core/interaction-stats-dump= and reading the startup sample and its stages
+from the dump; arms alternate order every round on four pinned cores.
