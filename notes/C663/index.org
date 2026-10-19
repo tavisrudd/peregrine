@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C663
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: Down/preview latency in *c list* is bimodal and both levels interleave in time; explain why (screenshots 2026-10-19-10-40-30, 10-42-20, 10-42-33)
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,9 @@
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 - Card state STARTED → WAITING [2026-10-19 Mon 11:02]
   Note: Fix proposed: poll link preview after replayed motion settles; awaiting go
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state WAITING → STARTED [2026-10-19 Mon 11:11]
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:

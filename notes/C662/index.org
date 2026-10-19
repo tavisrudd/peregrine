@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C662
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: core/tree-select-and-hide is much slower than the sum of the underlying actions; profile and speed up
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,9 @@
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 - Card state STARTED → WAITING [2026-10-19 Mon 11:02]
   Note: OK to share source width cache with documents and retain a second render?
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state WAITING → STARTED [2026-10-19 Mon 11:11]
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :END:
