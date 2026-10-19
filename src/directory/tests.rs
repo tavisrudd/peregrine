@@ -466,6 +466,171 @@ fn folded_directories_carry_an_inline_marker_instead_of_an_omission_row() {
         == "alp"));
 }
 
+/// The text a highlight span covers in a row's ANSI-stripped text.
+fn highlighted(row: &super::summary::Row) -> Vec<String> {
+    let plain = ov_text::strip_ansi(&row.text);
+    row.highlights
+        .iter()
+        .map(|&(start, end)| plain.chars().skip(start).take(end - start).collect())
+        .collect()
+}
+
+#[test]
+fn single_match_directories_compact_onto_one_row_within_the_budget() {
+    // Like notes/C*/index.org seen from a project root: more single-file
+    // directories one level down than the budget has rows.
+    let tree = Tree::new();
+    tree.file("README.md");
+    tree.file("src/main.rs");
+    tree.file("top.org");
+    for card in 1..=300 {
+        tree.file(&format!("notes/C{card}/index.org"));
+    }
+    tree.file("notes/C1/scratch.txt");
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let summary = facts.summary("org", 12, None, &permit).unwrap();
+    let rows: Vec<_> = summary
+        .rows
+        .iter()
+        .map(|row| ov_text::strip_ansi(&row.text))
+        .collect();
+    assert_eq!(summary.matched, 301);
+    assert_eq!(rows.len(), 12, "{rows:?}");
+    assert!(rows[1].ends_with("notes/"), "{rows:?}");
+    // Every listed card directory shows its file on the directory's row;
+    // the directory's other, non-matching file does not stop that.
+    let compacted: Vec<_> = summary
+        .rows
+        .iter()
+        .filter(|row| ov_text::strip_ansi(&row.text).ends_with("/index.org"))
+        .collect();
+    // The root, notes/, top.org and the count row leave eight rows.
+    assert_eq!(compacted.len(), 8, "{rows:?}");
+    assert!(
+        rows.iter().any(|row| row.ends_with(" C1/index.org")),
+        "{rows:?}"
+    );
+    assert!(rows.iter().any(|row| row.ends_with(" top.org")), "{rows:?}");
+    assert!(!rows.iter().any(|row| row.contains('…')), "{rows:?}");
+    for row in &compacted {
+        let plain = ov_text::strip_ansi(&row.text);
+        assert!(
+            plain.contains(" ├─ ") || plain.contains(" └─ "),
+            "{plain:?}"
+        );
+        assert_eq!(row.kind, RowKind::Match);
+        assert_eq!(row.depth, 2);
+        // The row is the file: its identity, and highlights on the match.
+        let entry = row.entry.unwrap();
+        let card = plain.trim_end_matches("/index.org");
+        let card = &card[card.rfind(' ').unwrap() + 1..];
+        assert_eq!(
+            facts.path(entry),
+            tree.0.join("notes").join(card).join("index.org")
+        );
+        assert_eq!(highlighted(row), ["org"], "{plain:?}");
+    }
+    assert!(summary
+        .rows
+        .iter()
+        .any(|row| row.kind == RowKind::Unlisted(292)));
+    // A previously selected card file keeps its compacted row.
+    assert!(summary.rows.iter().any(|row| row.entry == summary.selected));
+    let last = tree.0.join("notes/C300/index.org");
+    let summary = facts.summary("org", 12, Some(&last), &permit).unwrap();
+    assert_eq!(summary.selected.map(|entry| facts.path(entry)), Some(last));
+    let row = summary
+        .rows
+        .iter()
+        .find(|row| row.entry == summary.selected)
+        .unwrap();
+    assert!(ov_text::strip_ansi(&row.text).ends_with("C300/index.org"));
+    // The unfiltered overview, where every entry matches, keeps each
+    // directory on its own row.
+    let overview = facts.summary("", 12, None, &permit).unwrap();
+    assert!(overview
+        .rows
+        .iter()
+        .all(|row| !ov_text::strip_ansi(&row.text).contains("/index.org")));
+    assert!(overview
+        .rows
+        .iter()
+        .any(|row| ov_text::strip_ansi(&row.text).ends_with("C1/ …")));
+}
+
+#[test]
+fn compacted_chains_end_at_the_deepest_entry_and_matching_directories_keep_rows() {
+    let tree = Tree::new();
+    tree.file("a/b/c.org");
+    tree.file("a/b/skip.txt");
+    tree.file("p/q/one.org");
+    tree.file("p/q/two.org");
+    tree.file("pair/x.org");
+    tree.file("pair/y.org");
+    tree.file("z.org");
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let summary = facts.summary("org", 30, None, &permit).unwrap();
+    let rows: Vec<_> = summary
+        .rows
+        .iter()
+        .map(|row| ov_text::strip_ansi(&row.text))
+        .collect();
+    let at = |suffix: &str| {
+        rows.iter()
+            .position(|row| row.ends_with(suffix))
+            .unwrap_or_else(|| panic!("{suffix} in {rows:?}"))
+    };
+    // A chain of context directories ends at its file.
+    let chain = &summary.rows[at(" a/b/c.org")];
+    assert_eq!(facts.path(chain.entry.unwrap()), tree.0.join("a/b/c.org"));
+    assert_eq!(chain.depth, 1);
+    assert_eq!(highlighted(chain), ["org"]);
+    // A chain ending at a directory with several entries lists them under
+    // the compacted row, with connectors one column in.
+    let head = at(" p/q/");
+    assert!(rows[head].starts_with(" ├─ "), "{rows:?}");
+    assert_eq!(summary.rows[head].kind, RowKind::Context);
+    assert_eq!(
+        facts.path(summary.rows[head].entry.unwrap()),
+        tree.0.join("p/q")
+    );
+    assert!(rows[head + 1].starts_with(" │  ├─ ") && rows[head + 1].ends_with("one.org"));
+    assert!(rows[head + 2].starts_with(" │  └─ ") && rows[head + 2].ends_with("two.org"));
+    assert_eq!(summary.rows[head + 1].depth, 2);
+    // A directory with two matches keeps its own row and lists them.
+    let pair = at(" pair/");
+    assert!(rows[pair + 1].ends_with("x.org") && rows[pair + 2].ends_with("y.org"));
+    assert!(
+        !rows.iter().any(|row| row.contains("pair/x.org")),
+        "{rows:?}"
+    );
+    // Folded within a budget: the chain's tail carries the marker.
+    let summary = facts.summary("org", 5, None, &permit).unwrap();
+    let rows: Vec<_> = summary
+        .rows
+        .iter()
+        .map(|row| ov_text::strip_ansi(&row.text))
+        .collect();
+    assert!(
+        rows.iter().any(|row| row.ends_with(" a/b/c.org")),
+        "{rows:?}"
+    );
+    assert!(rows.iter().any(|row| row.ends_with(" p/q/ …")), "{rows:?}");
+    assert!(rows.iter().any(|row| row.ends_with(" pair/ …")), "{rows:?}");
+    // A matching directory is a result of its own: it is not compacted
+    // away, so it stays selectable.
+    let summary = facts.summary("a", 30, None, &permit).unwrap();
+    let rows: Vec<_> = summary
+        .rows
+        .iter()
+        .map(|row| ov_text::strip_ansi(&row.text))
+        .collect();
+    assert!(rows.iter().any(|row| row.ends_with(" a/")), "{rows:?}");
+    assert!(rows.iter().any(|row| row.ends_with(" b/")), "{rows:?}");
+}
+
 #[test]
 fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
     let tree = Tree::new();
@@ -509,9 +674,11 @@ fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
                 .collect::<String>()
                 == expected));
     }
-    assert!(first.rows.iter().any(
-        |row| ov_text::strip_ansi(&row.text).ends_with("deep/") && row.kind == RowKind::Context
-    ));
+    // alpha and deep hold only the match: one compacted row.
+    assert!(first.rows.iter().any(|row| ov_text::strip_ansi(&row.text)
+        .ends_with(" alpha/deep/needle.rs")
+        && row.kind == RowKind::Match
+        && row.entry == Some(needle)));
 }
 
 #[test]
@@ -1027,10 +1194,8 @@ fn content_eligibility_uses_one_line_and_retains_existing_tree_context() {
     assert_eq!(matched.len(), 1);
     assert!(matched[0].text.contains("good.rs"));
     assert!(ov_text::strip_ansi(&matched[0].text).contains("2 foo Bar"));
-    assert!(summary
-        .rows
-        .iter()
-        .any(|row| row.kind == RowKind::Context && row.text.contains("src")));
+    // Its directory holds only this match, so the row carries it as context.
+    assert!(ov_text::strip_ansi(&matched[0].text).contains(" src/good.rs"));
     let hit = prepared.content(matched[0].entry.unwrap()).unwrap();
     assert_eq!((hit.byte, hit.line), (6, 2));
     assert_eq!(prepared.content_scope(), Some(ContentScope::Line));

@@ -4045,7 +4045,13 @@ mod tests {
         std::fs::create_dir_all(fixture.0.join("a-context")).unwrap();
         std::fs::create_dir_all(fixture.0.join("b-needle-dir")).unwrap();
         std::fs::create_dir_all(fixture.0.join("c-context")).unwrap();
-        for name in ["a-context/needle.org", "c-context/needle.org"] {
+        // c-context holds two matches, so it keeps a context row of its own
+        // rather than compacting onto its match's row as a-context does.
+        for name in [
+            "a-context/needle.org",
+            "c-context/needle.org",
+            "c-context/other-needle.org",
+        ] {
             std::fs::write(fixture.0.join(name), "* Needle\n").unwrap();
         }
         let mut entries = fixture.entries();
@@ -4074,16 +4080,20 @@ mod tests {
         let first = index(&entries, "a-context/needle.org");
         let directory = index(&entries, "b-needle-dir");
         let context = index(&entries, "c-context");
-        let last = index(&entries, "c-context/needle.org");
-        assert_eq!(entries.matches, vec![first, directory, last]);
+        let third = index(&entries, "c-context/needle.org");
+        let last = index(&entries, "c-context/other-needle.org");
+        assert_eq!(entries.matches, vec![first, directory, third, last]);
         entries.select_index(first);
         let query = entries.query.clone();
         entries.command(Command::EntryNextMatch, key(KeyCode::Null));
         assert_eq!(entries.selected, directory);
         assert!(entries.selected_target().unwrap().1);
         entries.command(Command::EntryNextMatch, key(KeyCode::Null));
+        assert_eq!(entries.selected, third);
+        assert!(entries.step_match(true));
         assert_eq!(entries.selected, last);
         assert!(!entries.step_match(true), "the last match does not wrap");
+        entries.select_index(third);
         entries.command(Command::EntryPreviousMatch, key(KeyCode::Null));
         assert_eq!(entries.selected, directory);
         entries.command(Command::MenuNext, key(KeyCode::Down));
@@ -4102,7 +4112,7 @@ mod tests {
         ));
         assert_eq!(entries.selected, context, "mouse retains context rows");
         assert!(entries.step_match(true));
-        assert_eq!(entries.selected, last);
+        assert_eq!(entries.selected, third);
         entries.select_index(first);
         assert!(!entries.step_match(false), "the first match does not wrap");
         assert_eq!(entries.query, query);

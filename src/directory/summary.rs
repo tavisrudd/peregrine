@@ -91,7 +91,8 @@ pub(super) fn project(
         omitted,
         shown,
         used,
-    } = layout(facts, &retained, selected, budget, permit)?;
+        compacted,
+    } = layout(facts, &retained, matches, selected, budget, permit)?;
     let mut sibling_after = vec![false; count];
     for (parent, node) in facts.nodes.iter().enumerate() {
         permit.check()?;
@@ -108,10 +109,12 @@ pub(super) fn project(
     drop(layout_stage);
     let _rows_stage = crate::event_trace::stage("directory summary rows");
     let mut rows = Vec::with_capacity(used);
-    let mut stack = vec![(0, false)];
+    // Each item carries the displayed level of its row: a compacted chain
+    // shares one row, so its entries below the first take no level.
+    let mut stack = vec![(0, false, 0)];
     let mut prefix_chain = Vec::with_capacity(128);
     let mut prefix_text = String::with_capacity(128 * 5 + 4);
-    while let Some((entry, after_children)) = stack.pop() {
+    while let Some((entry, after_children, level)) = stack.pop() {
         permit.check()?;
         let node = &facts.nodes[entry];
         if after_children {
@@ -125,13 +128,14 @@ pub(super) fn project(
                     facts,
                     entry,
                     &sibling_after,
+                    &compacted,
                     Some(unexplored),
                     &mut prefix_chain,
                     &mut prefix_text,
                 );
                 rows.push(Row {
                     entry: None,
-                    depth: node.depth + 1,
+                    depth: level + 1,
                     kind: RowKind::Unlisted(omitted[entry]),
                     text: format!(
                         "{}{prefix}{}{} unlisted\x1b[0m",
@@ -147,6 +151,7 @@ pub(super) fn project(
                     facts,
                     entry,
                     &sibling_after,
+                    &compacted,
                     Some(false),
                     &mut prefix_chain,
                     &mut prefix_text,
@@ -155,7 +160,7 @@ pub(super) fn project(
                 // error stopped the directory, never the depth limit.
                 rows.push(Row {
                     entry: None,
-                    depth: node.depth + 1,
+                    depth: level + 1,
                     kind: RowKind::Unexplored,
                     text: format!(
                         "{}{prefix}{}? unlisted\x1b[0m",
@@ -171,32 +176,58 @@ pub(super) fn project(
             facts,
             entry,
             &sibling_after,
+            &compacted,
             None,
             &mut prefix_chain,
             &mut prefix_text,
         );
-        use std::os::unix::ffi::OsStrExt;
-        let basename = std::ffi::OsStr::from_bytes(&facts.names[node.name.clone()]);
-        let icon = crate::mode::listing_icon(Path::new(basename), facts.is_dir(entry));
-        let indent = prefix.chars().count() + icon.glyph.chars().count() + 1;
-        let mut spans = query.highlights[entry].clone();
-        spans.sort_unstable();
-        spans.dedup();
-        for span in &mut spans {
-            span.0 += indent;
-            span.1 += indent;
+        // The row ends at the deepest entry of a compacted chain, which is
+        // its identity; the chain's names lead to it like a relative path.
+        let mut tail = entry;
+        let mut label_bytes = facts.label(entry).len();
+        while compacted[tail] {
+            tail = compacted_child(facts, &visible, tail);
+            label_bytes += 1 + facts.label(tail).len();
         }
-        let mut text = format!(
-            "{}{prefix}{}{} {}{}\x1b[0m",
+        use std::os::unix::ffi::OsStrExt;
+        let basename = std::ffi::OsStr::from_bytes(&facts.names[facts.nodes[tail].name.clone()]);
+        let icon = crate::mode::listing_icon(Path::new(basename), facts.is_dir(tail));
+        // Faces, the icon, separators and the folded marker fit the slack.
+        let mut text = String::with_capacity(prefix.len() + label_bytes + 96);
+        use std::fmt::Write;
+        let _ = write!(
+            text,
+            "{}{prefix}{}{} ",
             crate::tui::faces::OUTLINE_PATH,
             icon.face,
-            icon.glyph,
-            facts.label(entry),
-            if facts.is_dir(entry) { "/" } else { "" }
+            icon.glyph
         );
-        if is_folded(facts, entry, shown[entry], omitted[entry]) {
+        let mut offset = prefix.chars().count() + icon.glyph.chars().count() + 1;
+        let mut spans = Vec::new();
+        let mut segment = entry;
+        loop {
+            let label = facts.label(segment);
+            text.push_str(label);
+            spans.extend(
+                query.highlights[segment]
+                    .iter()
+                    .map(|&(start, end)| (start + offset, end + offset)),
+            );
+            if segment == tail {
+                break;
+            }
+            text.push('/');
+            offset += label.chars().count() + 1;
+            segment = compacted_child(facts, &visible, segment);
+        }
+        if facts.is_dir(tail) {
+            text.push('/');
+        }
+        text.push_str("\x1b[0m");
+        spans.sort_unstable();
+        spans.dedup();
+        if is_folded(facts, tail, shown[tail], omitted[tail]) {
             // After the name, so match highlights keep their offsets.
-            use std::fmt::Write;
             let _ = write!(
                 text,
                 "{}{FOLDED_MARKER}\x1b[0m",
@@ -204,11 +235,11 @@ pub(super) fn project(
             );
         }
         rows.push(Row {
-            entry: Some(entry),
-            depth: node.depth,
+            entry: Some(tail),
+            depth: level,
             kind: if entry == 0 {
                 RowKind::Root
-            } else if matches[entry] {
+            } else if matches[tail] {
                 RowKind::Match
             } else {
                 RowKind::Context
@@ -216,10 +247,10 @@ pub(super) fn project(
             text,
             highlights: spans,
         });
-        stack.push((entry, true));
-        for child in node.children.clone().rev() {
+        stack.push((tail, true, level));
+        for child in facts.nodes[tail].children.clone().rev() {
             if visible[child] {
-                stack.push((child, false));
+                stack.push((child, false, level + 1));
             }
         }
     }
@@ -269,14 +300,47 @@ pub(super) struct Layout {
     omitted: Vec<usize>,
     shown: Vec<usize>,
     pub(super) used: usize,
+    /// Directories compacted with their only shown entry, which shares the
+    /// directory's row.
+    compacted: Vec<bool>,
+}
+
+impl Layout {
+    /// Compact the chain below a shown `entry`, as [`layout`] describes,
+    /// showing each compacted directory's entry on its row. Costs no row.
+    fn compact_below(&mut self, facts: &Facts, retained: &[bool], matches: &[bool], entry: usize) {
+        let mut link = entry;
+        while compacts(facts, matches, link, self.shown[link] + self.omitted[link]) {
+            let child = facts.nodes[link]
+                .children
+                .clone()
+                .find(|&child| retained[child])
+                .unwrap();
+            if !self.visible[child] {
+                self.visible[child] = true;
+                self.omitted[link] -= 1;
+                self.shown[link] += 1;
+            }
+            self.compacted[link] = true;
+            link = child;
+        }
+    }
 }
 
 /// Show the root's retained entries and the selected path, then give each
 /// level's shown directories one more retained child in turn while the rows
 /// fit `budget`.
+///
+/// A shown directory that is retained only as context for matches below
+/// it, and whose complete contents retain a single entry, shows that entry
+/// on its own row, `dir/entry`, at no extra row; a chain of such
+/// directories compacts the same way. A matching directory keeps its own
+/// row so it stays selectable, and so the unfiltered overview, where every
+/// entry matches, never compacts.
 pub(super) fn layout(
     facts: &Facts,
     retained: &[bool],
+    matches: &[bool],
     selected: Option<usize>,
     budget: usize,
     permit: &WorkerPermit,
@@ -317,9 +381,32 @@ pub(super) fn layout(
         omitted[parent] -= 1;
         shown[parent] += 1;
     }
-    let mut used = (0..count)
-        .filter(|entry| visible[*entry])
-        .map(|entry| 1 + omission_rows(facts, entry, shown[entry], omitted[entry]))
+    let mut out = Layout {
+        visible,
+        omitted,
+        shown,
+        used: 0,
+        compacted: vec![false; count],
+    };
+    // Entries shown so far are the root's and the selected path's.
+    for child in facts.nodes[0].children.clone() {
+        if out.visible[child] {
+            out.compact_below(facts, retained, matches, child);
+        }
+    }
+    let mut path = selected;
+    while let Some(entry) = path {
+        out.compact_below(facts, retained, matches, entry);
+        path = facts.nodes[entry].parent;
+    }
+    out.used = (0..count)
+        .filter(|entry| out.visible[*entry])
+        .map(|entry| {
+            let own = facts.nodes[entry]
+                .parent
+                .is_none_or(|parent| !out.compacted[parent]);
+            usize::from(own) + omission_rows(facts, entry, out.shown[entry], out.omitted[entry])
+        })
         .sum::<usize>();
     // Each level gives the shown directories of the level above one child
     // in turn, in tree order: the order breadth-first discovery visits them.
@@ -340,34 +427,41 @@ pub(super) fn layout(
             }
             let entry = cursor;
             level.push_back((parent, cursor + 1));
-            if !visible[entry] {
+            if !out.visible[entry] {
                 // A newly shown entry has no shown children, so its own
                 // omission is the inline marker and costs no row; its parent
-                // may gain or lose an omission row.
-                let before = omission_rows(facts, parent, shown[parent], omitted[parent]);
-                let after = omission_rows(facts, parent, shown[parent] + 1, omitted[parent] - 1);
+                // may gain or lose an omission row. A compacted chain below
+                // it shares its row and ends folded, so it costs nothing.
+                let (shown, omitted) = (out.shown[parent], out.omitted[parent]);
+                let before = omission_rows(facts, parent, shown, omitted);
+                let after = omission_rows(facts, parent, shown + 1, omitted - 1);
                 let additional = 1 + after - before;
-                if used.saturating_add(additional) > budget {
+                if out.used.saturating_add(additional) > budget {
                     continue;
                 }
-                visible[entry] = true;
-                omitted[parent] -= 1;
-                shown[parent] += 1;
-                used += additional;
+                out.visible[entry] = true;
+                out.omitted[parent] -= 1;
+                out.shown[parent] += 1;
+                out.used += additional;
+                out.compact_below(facts, retained, matches, entry);
             }
         }
         parents = parents
             .iter()
             .flat_map(|&parent| facts.nodes[parent].children.clone())
-            .filter(|&child| visible[child] && facts.is_dir(child))
+            .filter(|&child| out.visible[child] && facts.is_dir(child))
             .collect();
     }
-    Ok(Layout {
-        visible,
-        omitted,
-        shown,
-        used,
-    })
+    Ok(out)
+}
+
+/// The entry sharing a compacted directory's row: its only shown child.
+fn compacted_child(facts: &Facts, visible: &[bool], directory: usize) -> usize {
+    facts.nodes[directory]
+        .children
+        .clone()
+        .find(|&child| visible[child])
+        .unwrap()
 }
 
 /// Which directories the first frame's empty-query summary lists children
@@ -405,8 +499,9 @@ impl FirstFramePlan {
     ) -> Result<bool, String> {
         let depth = facts.nodes[directory].depth;
         if self.depth != Some(depth) {
+            // The empty query: every entry is retained and matches.
             let retained = vec![true; facts.len()];
-            let layout = layout(facts, &retained, None, self.budget, permit)?;
+            let layout = layout(facts, &retained, &retained, None, self.budget, permit)?;
             self.depth = Some(depth);
             self.visible = layout.visible;
             self.used = layout.used;
@@ -431,6 +526,18 @@ impl FirstFramePlan {
         self.used += cost;
         true
     }
+}
+
+/// Whether a shown entry shares its row with its only retained child, as
+/// [`layout`] compacts: a context directory other than the root, with
+/// complete contents, so that a partly read directory never hides that it
+/// is partial.
+fn compacts(facts: &Facts, matches: &[bool], entry: usize, retained_children: usize) -> bool {
+    !matches[entry]
+        && entry != 0
+        && retained_children == 1
+        && facts.is_dir(entry)
+        && facts.nodes[entry].state == Children::Complete
 }
 
 /// Written after a directory's name when none of its children are shown,
@@ -505,10 +612,12 @@ pub(crate) fn directory_prefix(
 
 /// Connectors are prepared with the visible sibling and omission rows, so a
 /// summarized branch remains continuous without walking facts while drawing.
+/// An entry compacted onto its parent's row takes no column of its own.
 fn tree_prefix<'a>(
     facts: &Facts,
     entry: usize,
     sibling_after: &[bool],
+    compacted: &[bool],
     child: Option<bool>,
     chain: &mut Vec<usize>,
     prefix: &'a mut String,
@@ -516,7 +625,9 @@ fn tree_prefix<'a>(
     chain.clear();
     let mut current = entry;
     while let Some(parent) = facts.nodes[current].parent {
-        chain.push(current);
+        if !compacted[parent] {
+            chain.push(current);
+        }
         current = parent;
     }
     chain.reverse();

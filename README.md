@@ -1215,6 +1215,12 @@ depth limit or not scanned yet; Enter still opens it. Below a partly listed
 directory, `N unlisted` counts its known omitted children, and `? unlisted` marks
 contents that a scan limit or read error left incomplete. Partial scans are
 marked separately.
+In a search, a directory that does not match itself and holds a single
+match (or a single path to matches) shares that entry's row as a short path,
+`C10/index.org`, and longer chains compact the same way (`a/b/c.org`). The row
+is the deepest entry: preview, Enter and clicks act on it, and only the
+matching parts are highlighted. A matching directory keeps its own row, and
+the empty query lists every directory on its own row.
 Directory-mode is a window whose persistent search uses the frame minibuffer.
 Its modeline shows the selected path, octal permissions and local modification
 time when space permits, without a major-mode name caption. Selection metadata

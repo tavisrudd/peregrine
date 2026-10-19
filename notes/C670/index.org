@@ -108,3 +108,58 @@ entry; its ancestors count as shown. Decide with evidence whether the
 empty-query overview should compact too (likely yes for a single child, but
 check it against the C646 first-frame rules), and keep the root-level
 preservation rule unchanged.
+
+** Compacted rows
+A shown directory that does not match the query itself, is not the root, has
+complete contents and retains a single entry shares that entry's row:
+=C10/index.org=, and chains compact the same way (=a/b/c.org=). The rule lives
+in the shared summary layout (=Layout::compact_below= in
+=src/directory/summary.rs=), so every directory view gets it. The compacted entry
+costs no row, which is what restores the regressed search: from the project
+root, =org= now lists =C10/index.org=, =C100/index.org= and so on where each
+directory had folded to =C10/ …=.
+
+- The row is the deepest entry: its =entry=, kind, icon, folded marker and
+  omission rows are the tail's, so preview, Enter, clicks, match stepping and
+  history act on the file. Ancestors count as shown in their parent's
+  =N unlisted=.
+- The text writes each segment's label with its highlight offsets shifted, so
+  only matching parts are highlighted. Tree connectors and row levels skip the
+  compacted entries; a chain ending at a directory with several entries lists
+  them one column in under the compacted row.
+- Partly read directories never compact, so a compacted row never hides that
+  its contents are incomplete.
+
+** Matching directories and the empty query
+Compaction stops at a directory that matches the query: it is a result of its
+own and must stay selectable (=src/= queries exist to find directories). The
+empty query keeps today's overview as a consequence, since every entry matches
+it. That is also the outcome the first-frame rules call for: compacting the
+overview needs each listed directory read, but the first-frame plan
+deliberately leaves folded directories unread (from =notes/= it reads none of
+the =C*= directories). Compacting there would either bring back about one read
+per screen row before the first frame, the cost C646 removed, or rewrite every
+=C*/ …= row to =C*/index.org= when discovery reads them a moment later. The plan
+itself is unchanged.
+
+** Validation
+- Regression tests in =src/directory/tests.rs= fail on the base revision: three
+  hundred single-file card directories under =notes/= with a budget of twelve
+  rows (base shows only =C*/ …= rows), compacted chains, a chain ending at a
+  directory, a two-match directory and matching directories. The match-stepping
+  test in =src/tui/entry_view.rs= gained a second file in its context directory
+  so that directory keeps its context row.
+- Projection cost, release, interleaved control and candidate with an A/A
+  null, 28-row budget: on this repository (2,200 entries) a wash; on =~/src=
+  (50,000 entries, the scan limit) 0.4 to 1.4 % slower (about 15 to 40 µs on
+  3 ms), from one extra per-entry flag vector. A first version that kept a
+  per-entry index vector and an extra full pass cost 2 to 8 % and was replaced.
+- Terminal check at 100 and 54 columns, and 30×10, from the project root and
+  from =notes/=: compacted rows with only =org= highlighted, selection by arrow
+  and click previews the file, Enter opens it and =q= returns to the invoking
+  file, =C252/ …= stays folded for =report org=, and clearing the query restores
+  the overview.
+
+Open: a long chain is clipped at the window edge like any long name, so its
+file name can be cut off; shortening the middle of the path would need
+highlight remapping.

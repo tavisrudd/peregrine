@@ -1467,6 +1467,19 @@ preview and selection. Below a partly listed directory, known omitted children
 appear as =N unlisted=, and contents a scan limit or read error left incomplete
 as =? unlisted=. Layout charges a folded directory no extra row: listing its
 first child costs that child's row plus the =N unlisted= row when more remain.
+A shown directory that does not match the query, is not the root, has complete
+contents and retains a single entry is compacted with that entry onto one row,
+=C10/index.org=, recursively down a chain (=Layout::compact_below= in =src/directory/summary.rs=). The
+compacted entry costs no row, so a query whose matches lie one level below
+more directories than the budget holds, such as =org= over =notes/C*/index.org=,
+still shows them where each directory would otherwise fold to =C10/ …=. The
+row's identity, kind, icon and omission rows are the deepest entry's; the
+chain's labels are written as a relative path with each segment's highlight
+offsets shifted, and tree connectors and row levels skip the compacted entries.
+Matching directories keep their own rows so they stay selectable, which also
+leaves the empty-query overview, where every entry matches, uncompacted:
+compacting it would need each listed directory read before the first frame,
+which =FirstFramePlan= avoids, or would rewrite rows once discovery reads them.
 Elision rows are not
 selectable. Retained root children or selected ancestor chains can overflow the
 height budget; the shared tree viewport scrolls those rows.
