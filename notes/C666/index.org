@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C666
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C662 discovery 2026-10-19: directory::query::tests::nonempty_path_queries_allocate_only_retained_match_output_per_entry fails alone (subtract overflow src/directory/query.rs:352) on base 00bf0bc6 too; passes in full run
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a155ad-0d64-7079-85a5-e64508309f2a
+:ADDED: [2026-10-19 Mon 12:39]
+:END:
+#+title: C666 — Directory query allocation test overflows when run alone
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a155ad-0d64-7079-85a5-e6447197f852
+:ADDED: [2026-10-19 Mon 12:39]
+:END:
+
+=directory::query::tests::nonempty_path_queries_allocate_only_retained_match_output_per_entry=
+fails when run on its own with a subtraction overflow at
+[[file-rev:00bf0bc6:src/directory/query.rs][src/directory/query.rs]] line 352, and passes in
+the full workspace run. Found during C662 on its base 00bf0bc6, so it predates
+that change. The test probably depends on state another test leaves behind
+(an allocation counter or a warmed cache).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a155ad-0d64-7079-85a5-e643758891bd
+:ADDED: [2026-10-19 Mon 12:39]
+:END:
+
+Allowed paths: =src/directory/query.rs= and its tests. Gate: the test passes
+alone and in the full run, and the overflow cannot occur in product code.
+
+* TODO Make the allocation test independent of test order
+:PROPERTIES:
+:ID: org:01a155ad-0d64-7079-85a5-e64242bf42c2
+:ADDED: [2026-10-19 Mon 12:39]
+:END:
+
+Find which earlier state the test relies on, make it set that up itself,
+and check whether the subtraction at line 352 can underflow outside tests.
+

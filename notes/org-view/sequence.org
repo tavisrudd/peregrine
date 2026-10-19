@@ -44,6 +44,7 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 6. [[file:../C657/index.org][C657]] — Accepted source preview gains its header a frame late.
 7. [[file:../C658/index.org][C658]] — Core event check fails on Rust split markers and tree Ctrl-click.
 8. [[file:../C660/index.org][C660]] — Link preview loads carry no trace context.
+9. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
 
 ** 2. Small fixes
 :PROPERTIES:
@@ -59,6 +60,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
 - [[file:../C629/index.org][C629]] — Link handoff and editor reap tests read the PID file before it is written.
 - [[file:../C644/index.org][C644]] — Break down pre-first-frame and main-thread directory setup.
+- [[file:../C667/index.org][C667]] — Share retained document rows with search, highlights and resize.
 - [[file:../C651/index.org][C651]] — Directory mode check expects a slash the 54-column root row cuts off.
 
 ** 3. User requests and decided designs

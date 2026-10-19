@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C667
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C662 follow-ups 2026-10-19: search worker still copies rows (copy_prepared); code-block highlights not retained with rows (README 1.5 ms residual); terminal resize at tui.rs:8659 skips the UI-side cache probe
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a155ad-0da5-747c-b90a-130772536bb3
+:ADDED: [2026-10-19 Mon 12:39]
+:END:
+#+title: C667 — Share retained document rows with search and resize paths
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a155ad-0da5-747c-b90a-1306f06c58d9
+:ADDED: [2026-10-19 Mon 12:39]
+:END:
+
+[[file:../C662/index.org][C662]] retains finished document renders per width in
+the buffer's interpretation. Three paths do not use them yet:
+- the search worker still copies prepared rows (=copy_prepared=) where it
+  could share the retained render;
+- code-block highlights stay per window and are rebuilt after adoption, which
+  is the likely cause of the README's remaining 1.5 ms tree toggle (the window
+  plan, with fewer code blocks, takes 0.4 ms);
+- a plain terminal resize at =tui.rs= (the resize handler that calls
+  =spawn_view_update=) skips the UI-side cache probe, though its worker still
+  adopts a cached render.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a155ad-0da5-747c-b90a-1305c92b9a64
+:ADDED: [2026-10-19 Mon 12:39]
+:END:
+
+Allowed paths: =src/tui/document_view*=, =src/tui/preparation*=, the resize
+handler in =src/tui.rs=, their tests and =docs/context/render.org=. Keep the
+C662 ownership rule: retained renders hold no window state.
+
+* TODO Use retained renders in search, highlights and resize
+:PROPERTIES:
+:ID: org:01a155ad-0da5-747c-b90a-1304906b4e94
+:ADDED: [2026-10-19 Mon 12:39]
+:END:
+
+Measure each path first; take only those whose cost shows in interaction
+statistics. For highlights, decide whether code-block highlighting is a
+width-independent buffer resource that can be retained with the rows.
+
