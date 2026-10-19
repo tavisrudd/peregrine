@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C634
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User correction 2026-10-18 after C632: the 17, 25 and 33 ms colours are points in a gradient, not blocks covering 17-25 ms; values between anchors must blend
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a151a0-ea4e-73d6-9230-e21f1cb9cf2d
+:ADDED: [2026-10-18 Sun 17:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-18 Sun 17:47]
+  Agent: opus-5.5-medium
+  Session-ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:END:
+#+title: C634 — Latency colours blend between anchor points
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a151a0-ea4e-73d6-9230-e21e8bdc927a
+:ADDED: [2026-10-18 Sun 17:47]
+:END:
+
+[[file:../C632/index.org][C632]] gave latencies above 8 ms a ramp of 16 named
+faces with floors (8, 9, … 17, 19, 21, 23, 25, 29, 33 ms). Each face covers a
+whole range, so values between anchors show in bands. The user wants the named
+colours as points of a gradient: dark green at 8 ms, blue around 12 ms, yellow
+at 17 ms, orange at 25 ms, red at 33 ms, with every value in between blended
+from its neighbours. The 0–8 ms greens stay as they are.
+
+Text spans carry a =FaceId= only ([[file-rev:67b21353:src/mode.rs][SourceFace in mode.rs]]),
+so a computed colour per value needs a generic mechanism in the face system,
+not a per-view hack.
+
+Design: a gradient face family. Its anchors are ordinary named, themable faces.
+When a theme resolves, it generates a fixed number of unnamed interpolated
+styles between consecutive anchors (fine enough to look continuous, such as one
+per 0.25 ms) and gives them =FaceId= values, so spans keep carrying a =FaceId=
+and drawing stays a table lookup. =stats_table_duration= maps a latency to the
+nearest interpolated face.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a151a0-ea4e-73d6-9230-e21decdf42fb
+:ADDED: [2026-10-18 Sun 17:47]
+:END:
+
+Allowed paths: =src/tui/faces.rs= and its theme resolution,
+=src/tui/interaction_statistics.rs=, README face documentation, and
+=notes/C634/=. Gate: values between anchors get distinct blended colours
+(test), anchors stay themable, no per-frame allocation, and the statistics
+view is checked in a terminal at desktop and phone widths with latencies
+above 8 ms shown.
+
+* TODO Interpolated gradient faces for latencies
+:PROPERTIES:
+:ID: org:01a151a0-ea4e-73d6-9230-e21cc6d8c980
+:ADDED: [2026-10-18 Sun 17:47]
+:END:
+
+Replace the banded 8–33 ms faces with themable anchors and generated
+interpolated styles, as in the design above.
