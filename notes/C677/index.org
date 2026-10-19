@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C677
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19 15:15 after C669: move the resident memory line from an overlay on the interaction timeline to a separate plot below it, with the x axis aligned
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:ID: org:01a1563b-96e3-7544-8175-6c7090981a66
+:ADDED: [2026-10-19 Mon 15:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 15:15]
+  Agent: opus-5.5-medium
+  Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+:END:
+#+title: C677 — Resident memory in its own plot under the timeline
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1563b-96e3-7544-8175-6c6ff9d7fc8f
+:ADDED: [2026-10-19 Mon 15:15]
+:END:
+
+[[file:../C669/index.org][C669]] draws per-record resident memory as a magenta
+line over the recent-events timeline in =*interaction-stats*=, filling cells
+with no latency point and taking 6 columns for its right-hand scale. The user
+wants it moved to its own plot directly below the timeline, with columns
+aligned so a column in both plots is the same set of presented events (the
+C628 layout: one column per presented result). The idle memory strip on its
+wall-time axis stays where it is.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1563b-96e3-7544-8175-6c6e5dc20b6b
+:ADDED: [2026-10-19 Mon 15:15]
+:END:
+
+Allowed paths: =src/tui/interaction_statistics.rs=,
+=src/tui/interaction_chart_selection.rs=, their tests, =README.md=
+(interaction statistics) and =docs/context/measurement.org=.
+
+Gate: the latency timeline draws no memory marks and regains its scale
+columns if nothing else needs them; the memory plot below shares the
+timeline's x range and column mapping exactly (test: column N of both plots
+covers the same events), with its own y scale and labels; clicking a memory
+plot cell inspects the same events as the timeline column above it;
+terminal check at 100 and 54 columns.
+
+* TODO Separate resident memory plot
+:PROPERTIES:
+:ID: org:01a1563b-96e3-7544-8175-6c6d95ed9e5d
+:ADDED: [2026-10-19 Mon 15:15]
+:END:
+
+Move the line out of the timeline into a plot below it on the same columns.
