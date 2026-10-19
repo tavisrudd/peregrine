@@ -277,7 +277,8 @@ window owners.
   supplies immutable choices; the shared entry controller owns filtering,
   movement, preview and drawing. A guarded worker validates destination roots.
 - [[file-rev:42da4454:src/directory.rs][src/directory.rs]] and its scan and summary modules: the directory entry capability,
-  immutable raw-name facts, bounded breadth-first discovery and worker-prepared
+  immutable raw-name facts, bounded breadth-first discovery with ignore rules
+  compiled once per scan (=src/directory/ignore_rules.rs=) and worker-prepared
   Orderless summaries. Policy excludes hidden, ignored and known junk entries;
   summaries retain ancestor context and distinguish omission from incomplete
   discovery.
@@ -1558,10 +1559,23 @@ Discovery is breadth first, preserves raw filename bytes independently of safe
 labels, includes empty directories and does not recursively follow symlinks.
 Hidden files, inherited ignore rules, known generated directories and binary
 extensions use the listing policy. The default bounds are 50,000 accepted nodes,
-8 MiB of logical facts storage and depth 128. Capacity overhead and ignore-engine
-transient memory are outside the byte bound. A stopped scan is visibly partial.
-Per-directory ignore walkers reparse inherited ignore inputs; deep-tree discovery
-cost remains a spike limitation rather than a claimed latency bound.
+8 MiB of logical facts storage and depth 128. Capacity overhead and compiled
+ignore-rule memory are outside the byte bound. A stopped scan is visibly partial.
+
+A scan compiles its ignore rules once (=src/directory/ignore_rules.rs=): the
+global Git excludes file and every directory above the scan root when the
+scanner is created, then each visited directory's own =.ignore=, =.gitignore=
+and =.git/info/exclude= as one frame linked to the nearest ancestor frame;
+directories without ignore files or a repository add no frame. A visit is one
+=read_dir= plus those files. Precedence is the =ignore= crate walker's, which
+the scanner used to build per directory: =.ignore= files up to the filesystem
+root, then =.gitignore= and the exclude file up to the nearest repository root,
+then the global file, with Git rules only inside a repository; the nearest
+match wins within each kind, and a whitelist rule admits a hidden name. An
+ignore-file error in an ancestor still counts each directory below it as
+unreadable, as the walker reported it. A test keeps that walker as the parity
+reference over nested ignore files, negations, hidden names, a nested repository
+and rules above the scan root; an ignored test runs it on a real checkout.
 
 The test-only directory profiling module samples those existing discovery,
 query and summary methods; the entry-provider profiling module uses the shared

@@ -1,0 +1,357 @@
+//! Ignore rules compiled once per directory scan.
+//!
+//! The rules follow the precedence of the `ignore` crate's walker, which this
+//! scanner used to build once per directory: `.ignore` files from every
+//! directory up to the filesystem root, then `.gitignore` and
+//! `.git/info/exclude` up to and including the nearest repository root, then
+//! the global Git excludes file, and only inside a repository for the Git
+//! rules. A nearer directory's match wins within each kind, and the first kind
+//! that matches decides. The global file and the directories above the scan
+//! root are read once when the scan starts; each visited directory adds only
+//! its own ignore files, as one frame linked to the nearest ancestor frame.
+//! Directories without ignore files or a repository add no frame.
+use ignore::{
+    gitignore::{Gitignore, GitignoreBuilder},
+    Match,
+};
+use std::{
+    ffi::OsStr,
+    fs::FileType,
+    io::BufRead,
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
+
+/// One directory's compiled ignore files.
+struct Frame {
+    parent: Option<u32>,
+    ignore: Gitignore,
+    git_ignore: Gitignore,
+    git_exclude: Gitignore,
+    /// The directory holds `.git` or `.jj`: Git rules stop here going up.
+    has_git: bool,
+    /// Above the scan root, rules match the canonical spelling of a path,
+    /// as the walker matched its canonicalized parents.
+    above_root: bool,
+    /// This frame or an ancestor has a repository, so Git rules apply.
+    any_git: bool,
+    /// Building this frame or an ancestor reported an ignore-file error. The
+    /// walker reported such parent errors on every visit below them, and the
+    /// scanner counts them as an unreadable directory, as it always has.
+    error_below: bool,
+}
+
+/// The nearest ancestor frame of a directory, or none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct FrameRef(Option<u32>);
+
+pub(super) struct Rules {
+    enabled: bool,
+    frames: Vec<Frame>,
+    global: Gitignore,
+    /// The canonical scan root, kept only when its spelling differs from the
+    /// facts root and some rules above the root need it.
+    canonical_root: Option<PathBuf>,
+    root_frame: FrameRef,
+}
+
+impl Rules {
+    /// Load the global excludes file and every directory above `root` once.
+    pub(super) fn load(root: &Path, no_ignore: bool) -> Self {
+        let mut rules = Self {
+            enabled: !no_ignore,
+            frames: Vec::new(),
+            global: Gitignore::empty(),
+            canonical_root: None,
+            root_frame: FrameRef(None),
+        };
+        if no_ignore {
+            return rules;
+        }
+        // The walker matched the global file relative to the process working
+        // directory and ignored it when that is unknown.
+        if let Ok(cwd) = std::env::current_dir() {
+            rules.global = GitignoreBuilder::new(cwd).build_global().0;
+        }
+        // Without a canonical root the walker added no parent rules at all.
+        let Ok(canonical) = root.canonicalize() else {
+            return rules;
+        };
+        let ancestors: Vec<&Path> = canonical.ancestors().skip(1).collect();
+        let mut parent = FrameRef(None);
+        for ancestor in ancestors.into_iter().rev() {
+            parent = rules.push_frame(ancestor, parent, true);
+        }
+        rules.root_frame = parent;
+        let above_root_rules = rules.frames.iter().any(|frame| {
+            !frame.ignore.is_empty()
+                || !frame.git_ignore.is_empty()
+                || !frame.git_exclude.is_empty()
+        });
+        if above_root_rules && canonical != root {
+            rules.canonical_root = Some(canonical);
+        }
+        rules
+    }
+
+    /// The frame inherited by the scan root.
+    pub(super) fn root_frame(&self) -> FrameRef {
+        self.root_frame
+    }
+
+    /// Whether an ancestor's ignore files reported an error.
+    pub(super) fn inherited_error(&self, frame: FrameRef) -> bool {
+        frame
+            .0
+            .is_some_and(|index| self.frames[index as usize].error_below)
+    }
+
+    /// Read `directory`'s own ignore files below the frame it inherits; the
+    /// returned frame is what its children inherit.
+    pub(super) fn enter(&mut self, directory: &Path, inherited: FrameRef) -> FrameRef {
+        if !self.enabled {
+            return inherited;
+        }
+        self.push_frame(directory, inherited, false)
+    }
+
+    fn push_frame(&mut self, directory: &Path, parent: FrameRef, above_root: bool) -> FrameRef {
+        let mut path = directory.to_path_buf();
+        path.push(".git");
+        let git_type = path.metadata().ok().map(|metadata| metadata.file_type());
+        path.set_file_name(".jj");
+        let has_git = git_type.is_some() || path.exists();
+        let mut error = false;
+        let ignore = load_file(directory, directory, ".ignore", &mut error);
+        let git_ignore = load_file(directory, directory, ".gitignore", &mut error);
+        // Without `.git` there is no exclude file to stat; a `.git` file names
+        // the real directory through its common directory.
+        let git_exclude = match git_type {
+            None => Gitignore::empty(),
+            Some(file_type) => match git_common_directory(directory, file_type) {
+                Ok(git_directory) => {
+                    load_file(directory, &git_directory, "info/exclude", &mut error)
+                }
+                Err(failed) => {
+                    error |= failed;
+                    Gitignore::empty()
+                }
+            },
+        };
+        if !has_git
+            && !error
+            && ignore.is_empty()
+            && git_ignore.is_empty()
+            && git_exclude.is_empty()
+        {
+            return parent;
+        }
+        let inherited = parent.0.map(|index| &self.frames[index as usize]);
+        let frame = Frame {
+            parent: parent.0,
+            ignore,
+            git_ignore,
+            git_exclude,
+            has_git,
+            above_root,
+            any_git: has_git || inherited.is_some_and(|frame| frame.any_git),
+            error_below: error || inherited.is_some_and(|frame| frame.error_below),
+        };
+        let index = u32::try_from(self.frames.len()).expect("ignore frames fit u32");
+        self.frames.push(frame);
+        FrameRef(Some(index))
+    }
+}
+
+/// `root/name` compiled relative to `root`; a missing file is no rules.
+fn load_file(root: &Path, directory: &Path, name: &str, error: &mut bool) -> Gitignore {
+    let path = directory.join(name);
+    if !path.exists() {
+        return Gitignore::empty();
+    }
+    let mut builder = GitignoreBuilder::new(root);
+    if let Some(failure) = builder.add(&path) {
+        *error |= !failure.is_io();
+    }
+    match builder.build() {
+        Ok(rules) => rules,
+        Err(_) => {
+            *error = true;
+            Gitignore::empty()
+        }
+    }
+}
+
+/// The repository directory holding `info/exclude`, as the walker resolved it:
+/// `Err(true)` is a reported error and `Err(false)` a silently skipped file.
+fn git_common_directory(directory: &Path, git_type: FileType) -> Result<PathBuf, bool> {
+    let git = directory.join(".git");
+    if !git_type.is_file() {
+        return Ok(git);
+    }
+    let first_line = |file: std::fs::File| -> Result<String, bool> {
+        match std::io::BufReader::new(file).lines().next() {
+            Some(Ok(line)) => Ok(line),
+            Some(Err(_)) => Err(true),
+            None => Err(false),
+        }
+    };
+    let line = first_line(std::fs::File::open(&git).map_err(|_| true)?)?;
+    let Some(real) = line.strip_prefix("gitdir: ") else {
+        return Err(false);
+    };
+    let real = PathBuf::from(real);
+    let Ok(file) = std::fs::File::open(real.join("commondir")) else {
+        return Err(false);
+    };
+    let common = first_line(file)?;
+    Ok(if common.starts_with('.') {
+        real.join(common)
+    } else {
+        PathBuf::from(common)
+    })
+}
+
+/// The rules that apply to one directory's entries, with reusable path buffers.
+#[derive(Default)]
+pub(super) struct DirectoryMatcher {
+    ignore: Vec<u32>,
+    git_ignore: Vec<u32>,
+    git_exclude: Vec<u32>,
+    global: bool,
+    uses_canonical: bool,
+    local: Vec<u8>,
+    canonical: Vec<u8>,
+}
+
+/// What the rules say about one entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Verdict {
+    None,
+    Ignore,
+    Whitelist,
+}
+
+impl DirectoryMatcher {
+    /// Collect the frames that can match entries of `directory`, nearest first.
+    /// `root` is the facts root that `directory` lies below.
+    pub(super) fn prepare(
+        &mut self,
+        rules: &Rules,
+        frame: FrameRef,
+        directory: &Path,
+        root: &Path,
+    ) {
+        self.ignore.clear();
+        self.git_ignore.clear();
+        self.git_exclude.clear();
+        self.global = false;
+        self.uses_canonical = false;
+        let any_git = frame
+            .0
+            .is_some_and(|index| rules.frames[index as usize].any_git);
+        let mut saw_git = false;
+        let mut next = frame.0;
+        while let Some(index) = next {
+            let current = &rules.frames[index as usize];
+            let mut used = false;
+            if !current.ignore.is_empty() {
+                self.ignore.push(index);
+                used = true;
+            }
+            if any_git && !saw_git {
+                if !current.git_ignore.is_empty() {
+                    self.git_ignore.push(index);
+                    used = true;
+                }
+                if !current.git_exclude.is_empty() {
+                    self.git_exclude.push(index);
+                    used = true;
+                }
+            }
+            saw_git |= current.has_git;
+            self.uses_canonical |= used && current.above_root && rules.canonical_root.is_some();
+            next = current.parent;
+        }
+        self.global = any_git && !rules.global.is_empty();
+        if self.is_trivial() {
+            return;
+        }
+        set_directory(&mut self.local, directory.as_os_str().as_bytes());
+        if self.uses_canonical {
+            let mut canonical = rules
+                .canonical_root
+                .clone()
+                .expect("canonical rules have a canonical root");
+            let relative = directory.strip_prefix(root).unwrap_or(Path::new(""));
+            if !relative.as_os_str().is_empty() {
+                canonical.push(relative);
+            }
+            set_directory(&mut self.canonical, canonical.as_os_str().as_bytes());
+        }
+    }
+
+    /// No rule can match: the caller may skip building entry paths.
+    pub(super) fn is_trivial(&self) -> bool {
+        self.ignore.is_empty()
+            && self.git_ignore.is_empty()
+            && self.git_exclude.is_empty()
+            && !self.global
+    }
+
+    pub(super) fn matched(&mut self, rules: &Rules, name: &OsStr, is_dir: bool) -> Verdict {
+        if self.is_trivial() {
+            return Verdict::None;
+        }
+        let local_len = self.local.len();
+        let canonical_len = self.canonical.len();
+        self.local.extend_from_slice(name.as_bytes());
+        if self.uses_canonical {
+            self.canonical.extend_from_slice(name.as_bytes());
+        }
+        let local = Path::new(OsStr::from_bytes(&self.local));
+        let canonical = Path::new(OsStr::from_bytes(&self.canonical));
+        let first = |frames: &[u32], pick: fn(&Frame) -> &Gitignore| -> Verdict {
+            for &index in frames {
+                let frame = &rules.frames[index as usize];
+                let path = if frame.above_root && self.uses_canonical {
+                    canonical
+                } else {
+                    local
+                };
+                match pick(frame).matched(path, is_dir) {
+                    Match::None => {}
+                    Match::Ignore(_) => return Verdict::Ignore,
+                    Match::Whitelist(_) => return Verdict::Whitelist,
+                }
+            }
+            Verdict::None
+        };
+        let mut verdict = first(&self.ignore, |frame| &frame.ignore);
+        if verdict == Verdict::None {
+            verdict = first(&self.git_ignore, |frame| &frame.git_ignore);
+        }
+        if verdict == Verdict::None {
+            verdict = first(&self.git_exclude, |frame| &frame.git_exclude);
+        }
+        if verdict == Verdict::None && self.global {
+            verdict = match rules.global.matched(local, is_dir) {
+                Match::None => Verdict::None,
+                Match::Ignore(_) => Verdict::Ignore,
+                Match::Whitelist(_) => Verdict::Whitelist,
+            };
+        }
+        self.local.truncate(local_len);
+        self.canonical.truncate(canonical_len);
+        verdict
+    }
+}
+
+/// `directory` followed by one separator, the spelling `Path::join` gives.
+fn set_directory(buffer: &mut Vec<u8>, directory: &[u8]) {
+    buffer.clear();
+    buffer.extend_from_slice(directory);
+    if !buffer.is_empty() && !buffer.ends_with(b"/") {
+        buffer.push(b'/');
+    }
+}

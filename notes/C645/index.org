@@ -67,6 +67,50 @@ root read is that setup. Then load global and repository rules once and keep
 a stack of compiled per-directory matchers keyed by parent node, so a visit
 is one =read_dir= plus that directory's own ignore files.
 
+** Result
+:PROPERTIES:
+:ID: org:01a15276-1cec-70b5-beca-f3cf63bbe6d5
+:ADDED: [2026-10-18 Sun 21:40]
+:END:
+
+The scanner no longer builds an =ignore= walker per directory. A scan loads
+the global Git excludes file and the ignore files of every directory above
+the root once, and each visit adds only the directory's own =.ignore=,
+=.gitignore= and exclude file as a frame linked to the nearest ancestor
+frame (=src/directory/ignore_rules.rs=). Precedence, hidden-name whitelisting,
+the nested-repository boundary, canonical matching above a symlinked root and
+the walker's habit of counting directories below a malformed ignore file as
+unreadable are all kept. A test keeps the old walker as the reference and
+compares whole facts over a fixture with all of those cases and every policy;
+an ignored test does the same on a real checkout, and it matched on this
+repository, a 10,000-file repository, the C642 fixture and =~/src= (50,000
+nodes, the node limit).
+
+Where the root read went: the old root read of the fixture (33 entries) was
+0.54 ms; the new one is 0.44 ms. Almost all of what remains is one-time rule
+compilation in a fresh process (regex and Aho-Corasick construction for the
+global and root ignore files, about 0.6 ms on first use and 0.08 ms when
+repeated), so the walker's setup was a smaller share of the root read than of
+later visits, where it was repeated per directory. A profile of the
+5,000-entry visit shows glob-set hash lookups for the global and root ignore
+files, the child sort, the per-entry deadline check and two allocations per
+entry (the standard library's directory entry and its owned name) as the
+remaining per-entry costs.
+
+Release startup from launch to the first listing frame, 100×30, eight
+interleaved rounds per arm on four pinned cores, medians (control =ba08b1e1=,
+candidate this commit, null a second control arm):
+
+| Tree                      | Control  | Candidate | Null     | Prefix scan, control → candidate | Follow-up discovery |
+|---------------------------+----------+-----------+----------+----------------------------------+---------------------|
+| C642 fixture (35,559)     | 6.64 ms  | 5.64 ms   | 7.30 ms  | 3.56 → 3.02 ms                   | 40 → 16 ms          |
+| 10,000-file repository    | 10.20 ms | 7.64 ms   | 10.11 ms | 7.13 → 4.84 ms                   | 110 → 7.7 ms        |
+| This repository           | 10.55 ms | 3.60 ms   | 10.05 ms | 7.50 → 0.95 ms                   | 92 → 9.1 ms         |
+
+The fixture rounds ran under another agent's build (load 3.7) and are the
+noisiest; its null differs from the control by 10 per cent. Trees with many
+small directories gain most, because the walker's setup was paid per visit.
+
 * TODO Root read started before terminal setup
 :PROPERTIES:
 :ID: org:01a15243-4e77-702b-96ad-dbc2f8f5070e
