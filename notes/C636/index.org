@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C636
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C631 spike follow-up; user decision 2026-10-18: colour with tree-sitter whenever a grammar exists
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a151a2-2320-7325-8b73-02755c148d13
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+#+title: C636 — Parse each source file once for outline and colours
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a151a2-2320-7325-8b73-0274ab6c0c2a
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+
+Today a source file is parsed by tree-sitter for the outline and by syntect
+for colours. Parse once on the worker: build the outline and the colour runs
+from the same tree, store compact colour runs per chunk keyed by capture (a
+theme change needs no reparse), then drop the tree. The spike measured trees
+at about 35 bytes per source byte; see the [[file-rev:67b21353:notes/C631/report--tree-sitter-colouring.org][tree-sitter colouring report]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a151a2-2320-7325-8b73-027353111cd4
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+
+Gate: one parse per open for grammar languages, outline and colours from
+it, measured memory and time on the C618 fixtures, and a file-size limit the
+user approves (open question in the report).
+
+* TODO One parse for outline and colours
+:PROPERTIES:
+:ID: org:01a151a2-231f-70ab-bc82-ca442840d006
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+
+Build the worker pipeline and retire syntect for these languages.

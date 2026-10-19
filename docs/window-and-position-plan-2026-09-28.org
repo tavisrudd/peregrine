@@ -1079,6 +1079,15 @@ Zoom is per window, including when two windows display the same buffer.
   [[file:../notes/C507/index.org][The first text boundary]] is a standard-library-only
   workspace crate; shared source guards and context routes cover workspace sources.
 
+- <<decision-tree-sitter-colours>> User direction, 2026-10-18: colour source
+  with tree-sitter whenever the mode has a grammar, instead of parsing twice
+  (tree-sitter for the outline, syntect for colours). Deep jumps colour from a
+  partial tree-sitter parse. Syntect stays only for languages without a
+  grammar. Evidence: [[file:../notes/C631/report--tree-sitter-colouring.org][the tree-sitter colouring report]];
+  work: [[file:../notes/C635/index.org][deep jumps]],
+  [[file:../notes/C636/index.org][one parse]],
+  [[file:../notes/C637/index.org][remaining languages]].
+
 
 ** Compiled startup image
 :PROPERTIES:

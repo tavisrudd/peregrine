@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C635
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C631 spike follow-up; user decision 2026-10-18: colour with tree-sitter whenever a grammar exists
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a151a2-22ac-775b-80d8-40cc94ed4168
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+#+title: C635 — Colour deep jumps with a partial tree-sitter parse
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a151a2-22ac-775b-80d8-40cb505d6f59
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+
+Colour a deep jump's viewport from a partial tree-sitter parse instead of
+syntect's approximate rows, for languages with a grammar (Rust first). The
+spike measured 0.6 ms warm and far fewer wrong rows than syntect's approximate
+rows; the window rule and restart-on-error design are in the [[file-rev:67b21353:notes/C631/report--tree-sitter-colouring.org][tree-sitter colouring report]].
+The cold query compile (about 17 ms for Rust) is the open cost; the build-time
+table card [[file:../C633/index.org][C633]] measures whether it can be removed.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a151a2-22ac-775b-80d8-40ca3aaba230
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+
+Gate: the C618 acceptance cases (=scripts/deep_open_timing.py=) colour the
+target from a partial parse, cold time no worse than today, and a test shows
+partial rows are replaced by whole-parse rows when they land. Generic: the mode
+supplies its grammar and query only.
+
+* TODO Partial-parse colouring for deep viewports
+:PROPERTIES:
+:ID: org:01a151a2-22ac-775b-80d8-40c937f0ca46
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+
+Implement the window parse with restart on error, behind the existing
+approximate-row protocol, compiling the query off the first-frame path.

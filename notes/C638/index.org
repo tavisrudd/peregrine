@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C638
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C631 spike follow-up; user decision 2026-10-18: colour with tree-sitter whenever a grammar exists
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
+:ID: org:01a151a2-23d2-7215-bf1c-662ad9b6ce67
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+#+title: C638 — Outline parse of large files without piecewise retries
+#+date: 2026-10-18
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a151a2-23d2-7215-bf1c-66299a8ffd66
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+
+The outline parses large files in pieces and retries failing pieces at larger
+sizes. On the 61k-line fixture that takes 1.6 s against 340 ms for one whole
+parse plus the outline walk (spike measurement in the [[file-rev:67b21353:notes/C631/report--tree-sitter-colouring.org][tree-sitter colouring report]]).
+[[file:../C636/index.org][C636]] may replace this path; do this first only if
+C636 is far off.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a151a2-23d2-7215-bf1c-66281f6ddc87
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+
+Gate: outline time on the 61k-line fixture near the whole-parse figure, with
+memory bounded, and outlines identical on the existing tests.
+
+* TODO Whole-file outline parse with a memory bound
+:PROPERTIES:
+:ID: org:01a151a2-23d2-7215-bf1c-662792f9896a
+:ADDED: [2026-10-18 Sun 17:49]
+:END:
+
+Replace the piecewise retry loop.
