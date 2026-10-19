@@ -52,6 +52,14 @@ frame that already shows =*interaction-stats*=, so the session still recorded
 the buffer as displayed in a window that no longer draws: the zombie window
 outlived =C-x 1= in the window registry, or its display record did.
 
+Second occurrence, 2026-10-19 ~15:20, top/bottom split (=C-x 2=), 170x87
+pane: scrolling in the bottom window also scrolled the top window a little,
+then the bottom window went blank. The live screen showed the top window's
+mode line on row 43 and rows 44–87 empty, with no bottom mode line. The
+retained statistics include =core/split-window-below=. Not reproduced with
+the same buffer in both windows by gentle or burst wheel scrolling over the
+unselected bottom window (C616 parked-window burst input).
+
 A likely class: a window left "parked" (the frame layout keeps a parked
 window's rows but does not present it) or keyboard selection and drawn
 selection disagreeing after the directory-mode open, since =t= acted on the
