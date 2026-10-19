@@ -25,7 +25,233 @@
 :ADDED: [2026-10-19 Mon 10:48]
 :END:
 
-Directory search narrows previous results per typed char
+Each typed character in directory search re-runs the whole query from scratch
+over the retained discovery snapshot. It does not re-walk the tree for the file
+query, but it re-tests every entry, re-lays out the whole tree, and in two
+places it does walk the filesystem again: the preview of a newly selected
+directory, and every content (=#=) query. Phase 1 of this card measured and
+explained those costs and proposes the implementation below; no product code
+has changed yet.
+
+** User decision: one listing per search
+:PROPERTIES:
+:ID: org:01a15550-8ee3-774a-956e-fbb40c2ba517
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+Typing a new search character must not pay ignore-file lookup or file-listing
+costs again. The listing, with its ignore evaluation, is done once when the
+search starts, and the search trusts that the filesystem has not changed since
+it began. Per-character work is only narrowing and scoring over that retained
+listing. A fresh walk is allowed only to expand subdirectories the initial
+listing skipped (depth or laziness limits), and those expansions start
+asynchronously as soon as searching begins, so they are ready or arriving
+before the user needs them. (User, 2026-10-19, relayed by the coordinator.)
+
+** What one keystroke does
+:PROPERTIES:
+:ID: org:01a15550-8ee3-774a-956e-fbb3b715bf43
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+#+begin_example
+key → keymap self-insert fallback (core/directory-search-mode)
+    → EntryView::command_text: edit query at the input cursor, schedule()
+    → schedule_for: query key changed → drop previous query job (cancel)
+      worker "entry-query":
+        Facts::prepare_query_view   every entry: rebuild relative path text,
+                                    Orderless match, highlight ranges
+                                    (content query: rg --files walk + rg search)
+        summary::project            layout over every fact, then visible rows
+    → UI installs projection; selection may change
+      worker "Preview"     file: read + highlight/render
+                           directory: fresh Facts::scan of that subtree
+      worker "entry-metadata"  stat of the selected path
+    → composite, encode, write
+#+end_example
+
+Code, pinned to 56e72ad4:
+- [[file-rev:56e72ad4:src/tui/entry_view.rs][EntryView::command_text]] inserts the
+  text and calls =schedule=; =EntryView::schedule_for= in the same file spawns
+  the =entry-query= job whenever the query key (revision, query string,
+  options, scope) differs, replacing and so cancelling the previous job.
+  Only the last completed result is retained (=query_facts=); nothing keys a
+  result by query, so Backspace also searches afresh.
+- [[file-rev:56e72ad4:src/directory/query.rs][Facts::prepare_query_view]] compiles
+  =Orderless= from the parsed query and loops over every fact:
+  =write_relative_label=, =matcher.matches=, =ranges_into=. It allocates
+  =matches= and =highlights= arrays sized to all facts.
+- [[file-rev:56e72ad4:src/directory/summary.rs][summary::project]] allocates three
+  arrays sized to all facts and walks every node for sibling flags and layout,
+  even when only a handful of entries match.
+- [[file-rev:56e72ad4:src/directory.rs][DirectorySource::load_preview]] runs a new
+  =Facts::scan= (ignore rules, depth 3, 5,000 nodes) for each directory the
+  selection lands on, although the search snapshot already holds that subtree.
+- [[file-rev:56e72ad4:src/directory/content.rs][content::search]] runs
+  =paths::file_listing_command= (=rg --files=, a full walk with ignore
+  evaluation) and then batched =rg= searches on every keystroke of a =#= query.
+- [[file-rev:56e72ad4:src/directory/scan.rs][Scanner and StartedScan::finish]]: the
+  initial listing is a first-frame breadth-first prefix plus one background
+  =entry-discovery= job, bounded at 50,000 nodes, 8 MiB and depth 128. At the
+  node limit it clears its queue, drops the scanner (and its compiled ignore
+  frames) and leaves the remaining directories =Pending=; the directory being
+  read when the limit hit keeps a partial child list.
+
+** Measured cost per keystroke
+:PROPERTIES:
+:ID: org:01a15550-8ee3-774a-956e-fbb228d7eeed
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+Release binary at 56e72ad4, private tmux at 200x50, typing =produ= about one
+key per 0.7 s after discovery finished, read from =core/interaction-stats-dump=
+spans. Times are milliseconds; "match" is the =entry-query= worker time before
+its layout stage, "reproject" a second full layout, "walk" the
+=entry-load= time inside a directory preview.
+Middle values of three runs at =~/src=.
+
+| Tree              | Key    |  Matches |  Total |   Query |   Match |  Layout | Reproject | Preview | Walk |
+|-------------------+--------+----------+--------+---------+---------+---------+-----------+---------+------|
+| ~/src (50k facts) | p      |    37181 |   29.9 |    24.7 |    18.0 |     6.6 |       4.7 |     0.6 |  0.4 |
+|                   | r      |    17023 |   34.3 |    20.7 |    13.9 |     6.7 |         – |    12.2 | 11.4 |
+|                   | o      |     4326 |   19.8 |    17.9 |    11.4 |     6.5 |         – |     0.5 |  0.3 |
+|                   | d      |      168 |   33.5 |    16.8 |    10.5 |     6.2 |         – |    15.5 |    – |
+|                   | u      |      140 |   14.0 |    13.6 |     9.3 |     4.2 |         – |       – |    – |
+| repo root (2.2k)  | p to u | 346 to 2 |   1–16 | 0.5–0.8 | 0.2–0.4 | 0.2–0.3 |       0.3 | 0.7–1.1 |  0.6 |
+| src/ (318)        | p to u |        – |  0.6–9 | 0.1–0.3 |       – |     0.1 |         – | 0.5–1.9 |    – |
+| repo root, #permi | each   |      230 | 90–150 |  88–144 |      rg |     0.2 |         – |     0.1 |    – |
+
+The first =~/src= key also runs a second full layout (4.7 ms) because the
+projection generation moved while the query ran; the cause is not yet
+identified. In the user's =ov src/= trace the search itself is about 1 ms:
+the 15 ms first key is the file preview (syntax theme load and highlighting),
+and later keys cost under 1 ms. Narrowing matters for large trees and for
+content queries, not for =src/=.
+
+What the numbers say:
+- The file query never re-walks or re-evaluates ignore rules; the retained
+  snapshot is reused until discovery completes or the user refreshes.
+- Matching costs about 0.12 µs per entry to scan plus about 0.3 µs per match
+  for highlight ranges, over all facts on every key. Narrowing would test
+  only the previous survivors: =r= tests 37k instead of 50k, =o= 17k, =d= 4.3k,
+  =u= 168.
+- Layout costs 4–7 ms at 50k facts regardless of match count, so it must
+  become proportional to the retained rows too, or narrowing saves only part.
+- A directory preview re-walks its subtree with ignore rules (0.3–19 ms).
+- A content query lists the whole tree with =rg --files= and searches it on
+  every key: 90–150 ms per key at only 2.2k files. This is the largest
+  per-key cost found and the clearest breach of the user decision above.
+- The 50k-node bound covers about a fifth of =~/src= (about 251k files under
+  ignore rules, by =rg --files=); discovery of the 50k took 150 ms in the
+  background. Results beyond depth 5 or so are silently missing there, shown
+  only as "limited scan".
+
+** Matcher refinement property
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-94837e9c3bb2
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+A new query may reuse a previous result only when every candidate matching
+the new query also matched the old one. Read from
+[[file-rev:56e72ad4:src/search_pattern/syntax.rs][Query::parse and parse_term]]
+and [[file-rev:56e72ad4:src/search_pattern.rs][Component::compile]]:
+
+- Holds: appending to a plain bare term (literal, word-prefix regex, smart
+  case: an uppercase letter switches to exact case, which only narrows);
+  appending to =~fuzzy=, =,initialism= and ~=literal~ terms; adding a new
+  AND group of any kind, including a negation; an =Ignore= term (a lone
+  =!=, =&=, ='= …) becoming any term.
+- Breaks: extending a negation (=!foo= → =!food= widens); adding an =|=
+  alternative; bare simple-regex syntax (=a.= → =a.*= widens, =a[b= → =a[bc]=
+  changes meaning); closing or continuing anchors and quotes (=foo$= → =foo$x=,
+  ='ab'= → ='ab'c=); =/regex/= terms and their flags; trailing backslash
+  escapes; any edit that is not an extension (Backspace, mid-term edits,
+  deleting a group).
+- The proof must work on parsed terms, not string prefixes: the input cursor
+  can insert mid-query, and a mid-query insertion can still be a valid
+  refinement (a new leading group).
+- Directory match text includes the trailing =/= of directories; it does not
+  change with the query, so refinement is unaffected. Highlight ranges do
+  change and are recomputed for survivors only. Directory results have no
+  ranking beyond tree order, and the project-file picker's ranked order is
+  preserved by filtering an ordered list.
+
+** Design
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-9482e6e4f774
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+- One refinement proof in the shared query grammar
+  (=search_pattern=), conservative by construction: =Query::refines(old)=
+  is true only for the cases above, and a property test checks
+  =refines ⇒ matches(new) ⊆ matches(old)= over generated queries and texts.
+- One narrowing cache, generic over candidate identities: a bounded stack of
+  completed results keyed by parsed query, snapshot revision, scope and
+  options. A new query picks an exact hit (Backspace back to a seen query
+  costs only projection) or the most recent completed entry it refines;
+  otherwise it runs a full search. The base is the last /completed/ result,
+  so cancelled intermediate jobs during fast typing are harmless. Bound by
+  entry count and survivor bytes (about 4 bytes per survivor plus
+  highlights); the whole stack drops on revision, policy, scope or root
+  change.
+- =EntryView= owns the cache and passes the chosen base to the provider's
+  query preparation; providers only enumerate their survivors. The
+  directory provider stores survivors as sorted entry indices with
+  highlights for those entries only, instead of arrays over all facts.
+- A match-text arena, built once per snapshot on the first non-empty query,
+  holds each entry's relative path text and component offsets, so no key
+  rebuilds labels. Memory is about the summed relative path lengths (a few
+  MiB at 50k facts) and is released with the snapshot.
+- Summary layout walks only matched entries and their ancestors, so a narrow
+  result costs in proportion to its rows.
+- A directory preview is cut from the retained snapshot's subtree when that
+  subtree is complete to the preview's depth, with the same 5,000-node and
+  depth-3 bounds; it falls back to the existing scan only for =Pending= or
+  partial subtrees.
+- Content queries take their file list from the retained snapshot (filtered
+  by the file predicate), never =rg --files=; a refined content query
+  searches only files that matched before.
+- Search-time expansion: when the snapshot stopped at a limit, the first
+  non-empty query starts one background job that resumes the retained
+  scanner (queue and compiled ignore frames kept, rather than dropped at the
+  limit) under a larger search bound, publishing append-only snapshots in
+  batches. Node indices below the old length never change, so a query
+  extends its result by matching only the new index range. The job is owned
+  by the shared buffer state like discovery, cancelled by refresh, policy
+  change, root change and buffer close, and counted against the search bound.
+  The directory that was being read when the limit hit is rolled back to
+  =Pending= so its children stay one contiguous range when resumed.
+
+Fallbacks to a full search: no refining base, revision change other than an
+append-only expansion, policy toggle (hidden, ignore), refresh, root or scope
+change, options change (occurrences, scope), a content separator change, or
+a matcher error. Filesystem changes during a search are not detected, per
+the user decision; explicit refresh remains the way to rescan.
+
+Expected effect at =~/src= (50k facts): match work for keys after the first
+falls from 10–14 ms to about 9, 3, 0.6 and under 0.1 ms for =r o d u=; with
+proportional layout and preview from the retained subtree, keys =o d u= drop
+from 14–35 ms to about 1–3 ms plus any file preview, and =r= from 34 ms to
+about 10 ms. The first key keeps a full scan (empty query has no narrowing
+base) but loses label rebuilding and the duplicate layout. Content queries
+lose the per-key walk and listing outright; a refined content key searches
+only previously matching files. Without expansion these figures hold; with
+expansion the snapshot may grow several-fold (=~/src= is about 251k files),
+and narrowing is what keeps later keys bounded.
+
+Out of scope: file preview cost on selection change (15–25 ms for a Markdown
+file at =~/src=, highlighting cold start in =src/=), which affects any
+selection move rather than search; see the preview latency work on
+[[file:../C663/index.org][C663]] and [[file:../C582/index.org][C582]].
+Related: [[file:../C418/index.org][C418]] (directory content search),
+[[file:../C428/index.org][C428]] (file and content queries in find-file),
+[[file:../C407/index.org][C407]] (shared directory and picker preview),
+[[file:../C339/index.org][C339]] (shared Orderless syntax),
+[[file:../C547/index.org][C547]] and [[file:../C548/index.org][C548]]
+(shared candidate adapters and source narrowing, which should intersect with
+the same narrowing cache).
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +259,139 @@ Directory search narrows previous results per typed char
 :ADDED: [2026-10-19 Mon 10:48]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: =src/search_pattern.rs=, =src/search_pattern/*=,
+=src/directory.rs=, =src/directory/*=, =src/tui/entry_view.rs=,
+=src/tui/entry_view/*=, the directory preview preparation in
+=src/tui/preview.rs=, the Orderless filters in =src/tui/file_picker.rs=,
+=src/tui/command_palette.rs=, =src/tui/mark_picker.rs= and
+=src/tui/zoxide.rs=, focused tests and scripts, =README.md= (search bounds),
+=docs/context/navigation-and-pickers.org=, =docs/context/measurement.org=,
+and the "User decisions" section of
+=docs/window-and-position-plan-2026-09-28.org= for the decision above.
 
-* TODO Directory search narrows previous results per typed char
+Gate:
+- Parity: for each key of scripted sessions (append, Backspace, mid-query
+  insertion, negation, alternatives, simple regex, content queries, root
+  toggle, discovery and expansion publication), the narrowed result's
+  matches, highlights, rows and selection equal a fresh full search's.
+- No filesystem walk per keystroke: after the search starts, no
+  =entry-load= scan, =rg --files= process or ignore-rule load runs on a
+  self-insert, other than the background expansion job.
+- Latency at =~/src= (control 56e72ad4, interleaved A/B with an A/A null per
+  =performance.org=): =entry-query= for keys 2–5 of =produ= p50 ≤ 3 ms and
+  p95 ≤ 10 ms; Backspace to a seen query ≤ 1 ms; repo root unchanged or
+  better; content keys in the repo root after the first p50 ≤ 20 ms.
+- Allocation regressions for the narrowed match loop and the proportional
+  layout; memory of the narrowing cache and expansion within their bounds.
+
+* TODO Refinement proof for parsed queries
 :PROPERTIES:
 :ID: org:01a15547-8f6a-71c6-8fe9-47c3f3e5fcdc
 :ADDED: [2026-10-19 Mon 10:48]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Add =Query::refines= (and its directory-query form, requiring equal content
+parts) in the shared search grammar, covering exactly the "holds" cases in
+[[id:org:01a15550-8ee2-75aa-81b4-94837e9c3bb2][Matcher refinement property]].
+Property test: generated base queries and single-character insertions at any
+cursor position, over generated path texts; whenever =refines= is true, the
+new match set is a subset of the old. Include the known counterexamples as
+fixed cases that must return false.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Shared narrowing cache
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-94814edd3ed0
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+A generic cache of completed query results keyed by parsed query and the
+facts identity (revision, policy, scope, options): exact lookup, best
+refining base, bounded entries and bytes, cleared on any identity change.
+=EntryView::schedule_for= consults it, passes the base into the provider's
+query preparation, and pushes completed results. Backspace and C-k use exact
+hits. Unit tests cover fast typing with cancelled jobs (base stays the last
+completed result) and invalidation.
+
+* TODO Directory provider narrows survivors
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-9480b68e455c
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+=Facts::prepare_query_view= tests only the base's survivors, storing sparse
+sorted indices and per-survivor highlights. Build the match-text arena once
+per snapshot on the first non-empty query and use it in place of
+=write_relative_label=. Keep the empty-query path's constant allocation
+count. Parity and allocation regressions per the gate.
+
+* TODO Layout proportional to retained rows
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-947f286f1e09
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+Rewrite the retained-ancestor marking, sibling flags and layout in
+=summary::project= to walk matched entries and their ancestors instead of
+every fact, and find why the first key re-projects with a moved generation
+(4.7 ms duplicate layout at 50k facts) and remove the duplicate if it is not
+needed.
+
+* TODO Directory preview from the retained snapshot
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-947eb877cda4
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+Serve a selected directory's preview from the search snapshot's subtree when
+it is complete to depth 3, through the shared preview preparation rather
+than a directory-only path; scan only for =Pending= or partial subtrees.
+Parity test against =load_preview= on a fixture with nested ignore files.
+
+* TODO Content queries without per-key listing
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-947d1e6e68d1
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+Feed =content::search= its file list from the retained snapshot filtered by
+the file predicate, dropping the per-key =rg --files=. When the content
+query refines the previous one, search only the files (and for line scope,
+the lines) that matched before. Keep the existing listing, file and match
+bounds and the partial marker.
+
+* TODO Background expansion of skipped subtrees
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-947cfaf9ecfd
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+Needs the user's choice of search-time bounds first (nodes, bytes; =~/src=
+holds about 251k files under ignore rules against today's 50k bound). Retain
+the scanner at the discovery limit instead of dropping it, roll back the
+partly read directory, and on the first non-empty query start one buffer-owned
+expansion job under the search bound. Publish append-only snapshots in
+batches; queries extend over the new index range only. Cancel on refresh,
+policy, root change and buffer close. Show progress in the existing
+"limited scan" notice until expansion ends.
+
+* TODO Adopt narrowing in the other Orderless filters
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-947b4f7ad138
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+Use the same cache and refinement proof in =FilePicker::refilter=, the
+command palette, the mark picker, zoxide and review queries, so there is one
+narrowing implementation. These lists are small, so the gate is parity and
+no regression, not latency.
+
+* TODO Measurement and closeout
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-947a22357894
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+Retain the control with =scripts/retain-bin.sh --tests=, run the
+interleaved comparison at =~/src=, the repo root and =src/= for =produ=,
+Backspace and a =#= content query, check the screen at 100 and 54 columns,
+and record the result against the gate here.
