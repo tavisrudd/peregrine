@@ -1,0 +1,238 @@
+#+title: Memory leaks in long viewer sessions
+#+date: 2026-10-19
+
+* Current state
+:PROPERTIES:
+:ID: org:01a156e7-7674-73f9-ae21-9b16203be719
+:ADDED: [2026-10-19 Mon 18:22]
+:END:
+Measured at commit =6bf52a47= with a release build carrying line tables. Two
+retention defects and one allocator problem account for the growth seen in a
+long session; nothing is lost in the memcheck sense.
+
+- *Window file history is unbounded and pins evicted buffers.* Opening more
+  files than the retained-buffer limit grows live heap by about 1.1 MB per
+  round of 24 files, linearly, with no plateau in 100 rounds. This is the one
+  true unbounded leak found.
+- *Marks pin whole prepared snapshots of killed buffers.* A mark keeps the
+  buffer's prepared document and source text alive. The global mark ring holds
+  64 marks, so up to 64 killed or evicted documents stay resident. Killing the
+  Markdown README after each visit settled at 22 retained copies, about 50 MB
+  of live heap.
+- *glibc arenas multiply resident memory.* Each background job runs on a new
+  thread, and bulk values are dropped on yet another job thread. With the
+  default allocator settings the resident set reached 435 MB in a 40-cycle mixed
+  soak; capping glibc to one arena held the same run at 135 MB.
+- The interaction-statistics dump is bounded but builds its whole JSON tree in
+  memory, peaking near 68 MB above a 10 MB heap for a 3.7 MB file.
+- Telemetry, =*log*=, threads, file descriptors, syntax caches and the
+  large-source projection all reached a steady state.
+
+* Findings
+:PROPERTIES:
+:ID: org:01a156e7-7674-73f9-ae21-9b1508878498
+:ADDED: [2026-10-19 Mon 18:22]
+:END:
+** Window file history grows without bound
+:PROPERTIES:
+:ID: org:01a156e7-7674-73f9-ae21-9b142647ca13
+:ADDED: [2026-10-19 Mon 18:22]
+:END:
+Every buffer switch that records history pushes the departing location onto
+the window's =file_history=
+([[file-rev:6bf52a47:src/tui/navigation.rs][Navigation::switch_buffer]], the
+=self.file_history.push= after =leave.history=). Nothing caps the vector or
+removes duplicates, and each split copies it whole into the new window
+([[file-rev:6bf52a47:src/tui/navigation/windows.rs][split_window]]). Killing a
+buffer removes its entries, but eviction from the retained-buffer list does
+not: when more than sixteen buffers are buried,
+[[file-rev:6bf52a47:src/tui/navigation.rs][BufferList::bury]] drops the oldest
+with =self.buried.remove(0)= and leaves its history entries in place. Each entry
+is a =FileMark= whose =Mark.exact= holds a snapshot position (next finding), so
+an evicted buffer's prepared document stays alive for as long as the session.
+
+The =many= soak phase opens 24 small Org, Markdown and Rust files in turn
+through the directory picker and returns to the hub through =x b=.
+
+| Run (=many= phase)     | Cycle 1 | Cycle 20 | Cycle 40 | Cycle 80 | Cycle 100 | Late slope    |
+|------------------------+---------+----------+----------+----------+-----------+---------------|
+| RSS, one glibc arena   | 25.7 MB | 50.1 MB  | 73.2 MB  | 118.3 MB | 140.8 MB  | 1.13 MB/cycle |
+| Live heap under massif | 14.1 MB | 34.3 MB  | n/a      | n/a      | n/a       | 1.06 MB/cycle |
+
+The massif difference between cycles 10 and 30 is all prepared-document
+structure: =Conversion::shifted= clones under =Facts::intern=,
+=SourceFacts::build_context_checked=, =Origins::identity= and the file text read
+by =read_text_checked=. These are buffers the user no longer has open. The
+window rings that also hold =FileMark= values are capped (=window_buffers= at
+100, the global mark ring at 64), so only the uncapped history fits a slope that
+stays constant past several hundred entries.
+
+Proposed card: /Bound window file history and drop evicted buffers from it/.
+
+** Marks pin prepared snapshots of killed buffers
+:PROPERTIES:
+:ID: org:01a156e7-7673-7342-91c7-b0851dd16fdd
+:ADDED: [2026-10-19 Mon 18:22]
+:END:
+A document =Mark= carries =exact: Option<SnapshotPosition>=
+([[file-rev:6bf52a47:src/tui.rs][Mark]]). =SnapshotPosition::Prepared= holds a
+=PreparedRevision=, which is =Arc<PreparedDocument>=
+([[file-rev:6bf52a47:src/document.rs][PreparedRevision]]), and
+=SnapshotPosition::Literal= holds =Arc<ResourceData>=
+([[file-rev:6bf52a47:src/position.rs][LiteralPosition]]). Any mark therefore
+keeps its document's source text, outline, origins and conversions alive. The
+global mark ring keeps up to 64 marks across buffers
+([[file-rev:6bf52a47:src/tui/mark_ring.rs][GlobalMarkRing::push]]), and the
+kill path ([[file-rev:6bf52a47:src/tui/navigation.rs][forget_killed_buffer]])
+does not touch it, so a killed buffer's marks, and through them its whole
+prepared document, survive until 64 newer marks push them out. The =r= picker
+still lists marks of killed buffers, which is intended; what it costs is the
+problem.
+
+The =md= phase follows a link to a copy of the README (224 KB of Markdown),
+scrolls, searches, cycles folds, toggles the tree and kills the buffer with =q=.
+
+| Run (=md= phase)       | Cycle 1 | Cycle 10 | Cycle 20 | Cycle 40 | Cycle 80 | After plateau    |
+|------------------------+---------+----------+----------+----------+----------+------------------|
+| Live heap under massif | 13.8 MB | 35.4 MB  | 59.5 MB  | 64.3 MB  | n/a      | about 3 KB/cycle |
+| RSS, one glibc arena   | 26.7 MB | n/a      | 76.2 MB  | 82.2 MB  | 90.8 MB  | 0.17 MB/cycle    |
+
+At the plateau massif shows 22 copies of the README text from
+=read_text_checked=, each with its Markdown projection, origins and render
+conversions: about 2.4 MB of live heap per killed copy. The =org= phase, which
+kills a 190 KB Org report each cycle, settles the same way near 52 MB. The
+bound is the ring length, not the document size, so a session that visits and
+kills a few large files can hold 64 of them.
+
+Proposed card: /Release killed and evicted documents from mark and history positions/.
+A weak or demoted position (line, column and byte without the snapshot) for
+marks whose buffer is gone would keep the =r= picker working without the pin.
+
+** Allocator arenas multiply resident memory
+:PROPERTIES:
+:ID: org:01a156e7-7673-7342-91c7-b0847b4ee17b
+:ADDED: [2026-10-19 Mon 18:22]
+:END:
+[[file-rev:6bf52a47:src/worker.rs][WorkerJob::spawn_notifying]] starts a new
+named OS thread for every job, and
+[[file-rev:6bf52a47:src/tui/entry_view.rs][retire]] drops retired bulk values on
+another new job thread. glibc gives busy threads their own arenas (up to eight
+per core) and rarely returns their freed pages, so memory a buffer released is
+still counted against the process. The thread count itself stays between 4 and
+21, so threads are not leaking; their arenas are.
+
+| 40-cycle mixed soak  | Cycle 1 | Cycle 10 | Cycle 20 | Cycle 40 | Late slope    |
+|----------------------+---------+----------+----------+----------+---------------|
+| RSS, default glibc   | 67.0 MB | 221.2 MB | 348.2 MB | 434.6 MB | 4.00 MB/cycle |
+| RSS, one glibc arena | 42.2 MB | 85.8 MB  | 101.4 MB | 134.9 MB | 1.74 MB/cycle |
+
+Per phase with default settings, every phase showed a positive late slope
+(=md= 2.27 MB, =many= 1.21 MB, =org= 0.78 MB, =split= 0.39 MB per cycle over
+30 cycles). With one arena all but =many= flatten to under 0.2 MB per cycle,
+and the live heap under massif is flat for those phases after their mark
+rings fill. Paging through a 370 KB Rust file each cycle settles at 46 MB with
+one arena and 88 MB without. The one-arena slope that remains in the mixed run
+is the file-history leak.
+
+Proposed card: /Bound allocator retention from per-job worker threads/. Options
+include capping arenas at startup (=mallopt(M_ARENA_MAX)=), a bounded worker
+pool, dropping retired values on one long-lived thread, or a different global
+allocator; each needs the comparison recipe in
+[[file-rev:6bf52a47:docs/context/measurement.org][measurement.org]].
+
+** Statistics dump builds its whole document in memory
+:PROPERTIES:
+:ID: org:01a156e7-7673-7342-91c7-b08392463b9e
+:ADDED: [2026-10-19 Mon 18:22]
+:END:
+=core/interaction-stats-dump= serializes in the collector worker through
+=serde_json= values ([[file-rev:6bf52a47:src/tui/interaction_collector.rs][Aggregate::dump]],
+=otel_spans= and =record_json=). Live heap returns to its pre-dump level after
+each dump (10.28 MB to 10.29 MB over 16 dumps under massif), so nothing is
+retained, but each dump peaks near 78 MB of heap for a 3.7 MB file. The
+resident set keeps that peak: 20 dumps left the viewer at 68 MB, with and
+without the one-arena cap. Dump files grow while the span and sample rings
+fill and level off near 3.7 MB, as their configured capacities say.
+
+Proposed card: /Stream the interaction statistics dump instead of building a JSON tree/.
+
+** Code-audit suspects not confirmed in a soak
+:PROPERTIES:
+:ID: org:01a156e7-7673-7342-91c7-b082e3834dd1
+:ADDED: [2026-10-19 Mon 18:22]
+:END:
+These were found by reading the code and could not be driven by the soak's
+ordinary file workload. Each is small or needs a special setup; they are listed
+for triage rather than as measured leaks.
+
+| Structure                      | Growth                                                        | Where                                                                      |
+|--------------------------------+---------------------------------------------------------------+----------------------------------------------------------------------------|
+| Frontend virtual resources     | Keys never removed; at 128 opens fail with an error           | [[file-rev:6bf52a47:src/frontend/transport.rs][Client::read_with_context]] |
+| Language server open documents | One entry per file, no =didClose=; the server keeps them all  | [[file-rev:6bf52a47:src/xref/lsp.rs][Session::sync]]                       |
+| Survey mode toggles            | Keyed by buffer ID, not removed when the buffer is killed     | [[file-rev:6bf52a47:src/tui/survey.rs][toggle]]                            |
+| Render fallback notices        | One entry per distinct path and construct, scanned linearly   | [[file-rev:6bf52a47:src/tui/message_log.rs][MessageLog]]                   |
+| Background panic reports       | Appended, never trimmed                                       | [[file-rev:6bf52a47:src/panic_report.rs][Inbox]]                           |
+| Theme tables                   | Leaked by design, one per distinct theme stack, linear lookup | [[file-rev:6bf52a47:src/tui/faces.rs][intern]]                             |
+
+The frontend resource cap is the only one with a functional failure. The theme
+tables are deduplicated by content, so they are bounded by the number of
+distinct theme stacks a session previews.
+
+* Checked and bounded
+:PROPERTIES:
+:ID: org:01a156e7-7673-7342-91c7-b081d382d3a7
+:ADDED: [2026-10-19 Mon 18:22]
+:END:
+- Interaction statistics: the recent-sample, span and idle-memory rings have
+  fixed capacities, and preallocated storage is touched as the rings fill. Dump
+  sizes level off; the collector's sample ring is a fixed 4.9 MB allocation at
+  start-up.
+- =*log*= holds at most 1000 entries; the disk log rotates at 4 MiB.
+- Buffer store, buried buffers (sixteen), =generated_at=, attached windows and
+  tree shares are cleaned on kill or window deletion. =split=, =generated=,
+  =pickers=, =far= and =resize= phases are flat with one arena after 80 cycles.
+- Source views: the syntax service, chunk caches and the per-window styled
+  overlay (=ProjectionLines=) are released when the buffer goes; paging a
+  whole large Rust file each cycle settles.
+- Threads stay between 4 and 21 and file descriptors at 9 for every run.
+- memcheck over two full cycles reports 22 bytes definitely lost, the
+  intentionally leaked default theme, and no indirect losses; the possibly-lost
+  blocks are interior pointers of live state at exit. Its only uninitialised-value
+  reports are in =bat='s =clircle= drop glue under the mark picker's preview.
+
+* Method
+:PROPERTIES:
+:ID: org:01a156e7-7673-7342-91c7-b08037e91438
+:ADDED: [2026-10-19 Mon 18:22]
+:END:
+The soak drives a retained release executable in a private tmux server through
+[[file-rev:75581e7e:scripts/memory_soak.py][scripts/memory_soak.py]]. Each
+cycle ends on the hub file in one window, so a cycle's net change is what the
+session keeps. After each cycle it polls until resident memory is stable and
+records =VmRSS=, =VmHWM=, =RssAnon=, =smaps_rollup=, threads and descriptors;
+=--phases= isolates one behaviour and =--env MALLOC_ARENA_MAX=1= separates
+allocator retention from live growth. Under massif, =--massif-snapshots= takes a
+detailed snapshot per cycle through =vgdb=, and
+[[file-rev:75581e7e:scripts/massif_diff.py][scripts/massif_diff.py]] groups the
+live-heap change between two snapshots by the org-view frame that allocated.
+
+#+begin_src sh
+# Release code with line tables, retained under ~/.cache/org-view/bin
+scripts/retain-bin.sh 6bf52a47 --profile profiling
+B=~/.cache/org-view/bin/org-view-6bf52a47e3d2-profiling
+# Mixed soak, then the same run with one glibc arena
+choom -n 1000 -- python3 scripts/memory_soak.py --binary $B --cycles 40 --out default.json
+choom -n 1000 -- python3 scripts/memory_soak.py --binary $B --cycles 40 --env MALLOC_ARENA_MAX=1 --out arena1.json
+# Live heap of the file-history leak, compared by allocating site
+choom -n 1000 -- python3 scripts/memory_soak.py --binary $B --phases many --cycles 30 \
+  --timeout-scale 20 --massif-snapshots ~/.cache/org-view/massif-many \
+  --wrap 'valgrind --tool=massif --massif-out-file=/dev/null'
+python3 scripts/massif_diff.py ~/.cache/org-view/massif-many/cycle-010.massif \
+  ~/.cache/org-view/massif-many/cycle-030.massif
+#+end_src
+
+Limits: resident memory is an allocator observation, and a plateau in one
+phase can hide behind a ring that has not yet filled, which is why the ring
+caps are named above. heaptrack was not usable: its interpreter stalled the
+viewer for minutes per command. The soak covers local files only; controller,
+frontend and language-server workloads are not exercised.
