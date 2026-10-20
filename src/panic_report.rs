@@ -40,6 +40,19 @@ pub(crate) struct Captured<T> {
     pub(crate) background: Vec<PanicReport>,
 }
 
+/// Background panic reports kept, in each of the lists below: a report
+/// beyond this many drops the oldest, so a worker that keeps panicking
+/// cannot grow the inbox for the rest of the session.
+const MAX_BACKGROUND_REPORTS: usize = 32;
+
+/// Appends `report`, dropping the oldest when the list is full.
+fn push_bounded(reports: &mut Vec<PanicReport>, report: PanicReport) {
+    if reports.len() >= MAX_BACKGROUND_REPORTS {
+        reports.remove(0);
+    }
+    reports.push(report);
+}
+
 struct Inbox {
     owner: ThreadId,
     owner_report: Option<PanicReport>,
@@ -250,8 +263,8 @@ fn record_panic(info: &PanicHookInfo<'_>) {
     } else {
         let notice = background_notice(&report);
         THREAD_NOTICE.with(|slot| *slot.borrow_mut() = Some(notice));
-        inbox.background.push(report.clone());
-        inbox.unread.push(report);
+        push_bounded(&mut inbox.background, report.clone());
+        push_bounded(&mut inbox.unread, report);
         BACKGROUND_PENDING.store(true, Ordering::Release);
         // Show the notice now, not when the next key arrives.
         crate::wake::signal_only();
@@ -405,6 +418,33 @@ mod tests {
             .collect();
         assert_eq!(background.len(), 1);
         assert_eq!(background[0].message, "stage failed");
+    }
+
+    #[test]
+    fn background_reports_keep_only_the_most_recent() {
+        let _guard = hook_guard();
+        let captured = capture_panics(|| {
+            for index in 0..MAX_BACKGROUND_REPORTS + 5 {
+                let worker = thread::Builder::new()
+                    .name("ov-test-flood".to_owned())
+                    .spawn(move || panic!("flood {index}"))
+                    .unwrap();
+                assert!(worker.join().is_err());
+            }
+            take_background_notices()
+        });
+        let messages: Vec<_> = captured
+            .background
+            .iter()
+            .filter(|report| report.thread.as_deref() == Some("ov-test-flood"))
+            .map(|report| report.message.clone())
+            .collect();
+        let last = MAX_BACKGROUND_REPORTS + 4;
+        assert_eq!(messages.len(), MAX_BACKGROUND_REPORTS, "{messages:?}");
+        assert_eq!(messages.last().unwrap(), &format!("flood {last}"));
+        assert_eq!(messages[0], "flood 5");
+        let notices = captured.outcome.expect("body returns");
+        assert!(notices.len() <= MAX_BACKGROUND_REPORTS);
     }
 
     #[test]

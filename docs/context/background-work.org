@@ -333,7 +333,9 @@ projection receiver -> provenance check -> compact window capture
   ends it with the session, and dropping it kills and reaps it.
 - =src/panic_report.rs= and =src/wake.rs=: shared panic notices and input wake
   requests. Providers and workers can report completion without depending on
-  the terminal viewer's state.
+  the terminal viewer's state. Background panic reports are kept for the
+  session's final stderr output and the echo queue, each limited to the most
+  recent =MAX_BACKGROUND_REPORTS=.
 - =src/tui/async_open.rs=: viewer-specific open, source readiness and resize
   adapters. Its imports expose the same worker primitives to existing callers.
   Shared =OpenJob= resolution and opening workers publish their completion
