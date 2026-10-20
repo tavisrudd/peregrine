@@ -94,10 +94,13 @@ The explicit frozen snapshot and dump are background collector work; the hot
 path appends fixed records and flushes only at event/render boundaries.
 
 Resident memory is sampled on the collector thread, never the UI thread. The
-collector opens =/proc/self/statm= once (=ResidentMemory= in
-=src/tui/interaction_collector.rs=) and, for each completed interaction record,
-reads it with one =pread= at offset 0 into a fixed stack buffer: no allocation
-and no reopening. A debug-build regression measures about 1 µs per sample and
+source is per platform (=ResidentMemory= and =RESIDENT_MEMORY_SOURCE= in
+=src/tui/interaction_collector.rs=). On Linux the collector opens
+=/proc/self/statm= once and, for each completed interaction record, reads it
+with one =pread= at offset 0 into a fixed stack buffer: no allocation and no
+reopening. On macOS each sample is one =proc_pidinfo= =PROC_PIDTASKINFO= call
+into a stack struct. Elsewhere there is no source, and the statistics summary
+says resident memory is unavailable. A debug-build regression measures about 1 µs per sample and
 asserts zero allocations across warm records. The resident-page count times
 the page size is kept as a =u32= KiB beside the retained recent sample (zero
 when unavailable) and exported as =rss_kib=. Two limits bound what it shows:

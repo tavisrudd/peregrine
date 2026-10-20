@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C691
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-10-19: memory tracking does not work or get reported on darwin
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a15713-b7d4-7147-a418-53d7b9cd8f77
+:ADDED: [2026-10-19 Mon 19:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 19:11]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 19:22]
+  Note: not yet run on a Mac
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:END:
+#+title: C691 — Resident memory sampling on Darwin
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15713-b7d4-7147-a418-53d6a5cd0142
+:ADDED: [2026-10-19 Mon 19:11]
+:END:
+
+The interaction statistics sample resident memory through =ResidentMemory= in
+=src/tui/interaction_collector.rs=, which opens =/proc/self/statm=. That file
+exists only on Linux, so on Darwin =ResidentMemory::open= returns =None=, no
+per-record or idle samples are taken, and =*interaction-stats*= and the dump
+silently omit memory. The memory tests also assume procfs and fail there.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15713-b7d4-7147-a418-53d5cb4f6dfe
+:ADDED: [2026-10-19 Mon 19:11]
+:END:
+
+Allowed paths: =src/tui/interaction_collector.rs=, =src/tui/interaction_statistics.rs=,
+=src/source_outline.rs= (its peak-memory test), =docs/context/drawing-and-input.org=,
+README.md where it describes the memory strip. Gate: =cargo check= and clippy
+pass for =aarch64-apple-darwin=; Darwin samples through =proc_pidinfo=
+(=PROC_PIDTASKINFO=, resident size) with no allocation per sample; the
+statistics buffer says when resident memory is unavailable on a platform
+instead of omitting it.
+
+* DONE Sample resident memory on Darwin
+:PROPERTIES:
+:ID: org:01a15713-b7d3-7545-994b-8654529d52f0
+:ADDED: [2026-10-19 Mon 19:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 19:22] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:END:
+
+Add a Darwin source for =ResidentMemory=, name the source per platform in the
+dump, report unavailability in the buffer, and make the memory tests portable.
+
+Delivered: =ResidentMemory= samples through =proc_pidinfo= (=PROC_PIDTASKINFO=
+resident size) on macOS, keeps the =/proc/self/statm= read on Linux, and has no
+source elsewhere; =RESIDENT_MEMORY_SOURCE= names the source in the dump, and the
+statistics overview says "unavailable on this platform" or "no samples yet"
+instead of omitting the line. The peak-memory outline test reads =VmHWM= on
+Linux (its =ru_maxrss= keeps the forked parent's peak across =exec=) and
+=ru_maxrss= elsewhere. The new macOS code passes clippy for both Apple targets
+in a =libc=-only crate; the full crate cannot be cross-checked from Linux
+because its C dependencies (oniguruma) need an Apple C toolchain. Not yet run on
+a Mac.

@@ -142,16 +142,75 @@ impl Collector {
     }
 }
 
-/// This process's resident memory, read from `/proc/self/statm` through a
-/// descriptor opened once on the collector thread. Each sample is one
-/// `pread` at offset 0 into a fixed stack buffer: no allocation and no
-/// reopening, so it can run for every completed interaction record.
+/// This process's resident memory, sampled on the collector thread with no
+/// allocation, so it can run for every completed interaction record. On
+/// Linux each sample is one `pread` at offset 0 of `/proc/self/statm`,
+/// opened once, into a fixed stack buffer; on Darwin it is one
+/// `proc_pidinfo` task-info call. Other platforms have no source.
 pub(super) struct ResidentMemory {
+    #[cfg(target_os = "linux")]
     file: std::fs::File,
+    #[cfg(target_os = "linux")]
     page_kib: u64,
+    #[cfg(target_os = "macos")]
+    pid: libc::c_int,
 }
 
+/// Where [`ResidentMemory`] reads from on this platform, for the dump and
+/// the statistics buffer; `None` where no source exists.
+pub(super) const RESIDENT_MEMORY_SOURCE: Option<&str> = if cfg!(target_os = "linux") {
+    Some("/proc/self/statm resident pages")
+} else if cfg!(target_os = "macos") {
+    Some("proc_pidinfo PROC_PIDTASKINFO resident size")
+} else {
+    None
+};
+
 impl ResidentMemory {
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    pub(super) fn open() -> Option<Self> {
+        None
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    pub(super) fn sample_kib(&self) -> Option<u32> {
+        None
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn open() -> Option<Self> {
+        let memory = Self {
+            // SAFETY: getpid has no preconditions.
+            pid: unsafe { libc::getpid() },
+        };
+        memory.sample_kib().map(|_| memory)
+    }
+
+    /// Resident set size in KiB, or `None` when the call fails.
+    #[cfg(target_os = "macos")]
+    pub(super) fn sample_kib(&self) -> Option<u32> {
+        let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::zeroed();
+        let size = std::mem::size_of::<libc::proc_taskinfo>() as libc::c_int;
+        // SAFETY: the buffer is a proc_taskinfo of exactly `size` bytes, and
+        // the call writes at most that many.
+        let written = unsafe {
+            libc::proc_pidinfo(
+                self.pid,
+                libc::PROC_PIDTASKINFO,
+                0,
+                info.as_mut_ptr().cast(),
+                size,
+            )
+        };
+        if written != size {
+            return None;
+        }
+        // SAFETY: the call filled the whole struct, which was zeroed first.
+        let bytes = unsafe { info.assume_init() }.pti_resident_size;
+        Some(u32::try_from(bytes / 1024).unwrap_or(u32::MAX))
+    }
+
+    #[cfg(target_os = "linux")]
     pub(super) fn open() -> Option<Self> {
         let file = std::fs::File::open("/proc/self/statm").ok()?;
         // SAFETY: sysconf reads a process-constant configuration value and
@@ -162,6 +221,7 @@ impl ResidentMemory {
     }
 
     /// Resident set size in KiB, or `None` when the read or parse fails.
+    #[cfg(target_os = "linux")]
     pub(super) fn sample_kib(&self) -> Option<u32> {
         // statm holds seven decimal page counts; 160 bytes covers 20 digits each.
         let mut buffer = [0u8; 160];
@@ -172,6 +232,7 @@ impl ResidentMemory {
 }
 
 /// The second field of `/proc/self/statm`: resident pages.
+#[cfg(any(target_os = "linux", test))]
 fn statm_resident_pages(text: &[u8]) -> Option<u64> {
     let mut fields = text.split(|byte| *byte == b' ');
     fields.next()?;
@@ -1854,11 +1915,12 @@ mod tests {
         assert_eq!(statm_resident_pages(b"5120 12x 3"), None);
     }
 
-    /// The per-record sample is one pread into a stack buffer: no allocation,
-    /// a few microseconds, and it follows real resident growth.
+    /// The per-record sample makes no allocation, takes a few microseconds,
+    /// and follows real resident growth.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn resident_memory_samples_without_allocating_and_follows_growth() {
-        let memory = ResidentMemory::open().expect("procfs statm");
+        let memory = ResidentMemory::open().expect("resident memory source");
         let before = memory.sample_kib().expect("resident sample");
         assert!(before > 0);
         let rounds = 2000;

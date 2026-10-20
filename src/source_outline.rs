@@ -1377,6 +1377,36 @@ mod tests {
         }
     }
 
+    /// This process's peak resident size. Linux reads `VmHWM`, which `exec`
+    /// resets; its `ru_maxrss` keeps the forked parent's peak.
+    #[cfg(target_os = "linux")]
+    fn peak_resident_kib() -> usize {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmHWM:"))
+            .and_then(|rest| rest.trim().trim_end_matches("kB").trim().parse().ok())
+            .unwrap()
+    }
+
+    /// This process's peak resident size; `ru_maxrss` is in bytes on macOS.
+    #[cfg(not(target_os = "linux"))]
+    fn peak_resident_kib() -> usize {
+        let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+        // SAFETY: getrusage fills the rusage it is given.
+        assert_eq!(
+            unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) },
+            0
+        );
+        // SAFETY: the call succeeded and filled the zeroed struct.
+        let peak = unsafe { usage.assume_init() }.ru_maxrss as usize;
+        if cfg!(target_os = "macos") {
+            peak / 1024
+        } else {
+            peak
+        }
+    }
+
     /// Peak resident size of parsing a large source, read in a child process
     /// that holds nothing else (the test executable run again on this test).
     #[test]
@@ -1388,12 +1418,7 @@ mod tests {
             let source = item.repeat(source_len / item.len() + 1);
             let symbols = parse(Path::new("big.rs"), source.as_bytes());
             assert!(symbols.len() > 1000);
-            let status = std::fs::read_to_string("/proc/self/status").unwrap();
-            let peak_kib: usize = status
-                .lines()
-                .find_map(|line| line.strip_prefix("VmHWM:"))
-                .and_then(|rest| rest.trim().trim_end_matches("kB").trim().parse().ok())
-                .unwrap();
+            let peak_kib = peak_resident_kib();
             println!("PEAK_KIB={peak_kib}");
             return;
         }

@@ -452,7 +452,8 @@ impl Statistics {
                     "rss_kib": sample.rss_kib,
                 })).collect::<Vec<_>>(),
                 "idle_scope": "sampled about every 500 ms while the collector is parked and sampling is on; never interaction records",
-                "source": "/proc/self/statm resident pages; per-record samples are taken when the collector processes the record and include freed heap the allocator retains",
+                "source": super::interaction_collector::RESIDENT_MEMORY_SOURCE,
+                "source_scope": "per-record samples are taken when the collector processes the record and include freed heap the allocator retains",
                 "latest_kib": (self.latest_rss_kib != 0).then_some(self.latest_rss_kib),
             },
         }).to_string()
@@ -517,6 +518,15 @@ impl Statistics {
                 format_kib(maximum)
             )
             .into()]));
+        } else {
+            overview.body.push(OrgBlock::Paragraph(vec![
+                if super::interaction_collector::RESIDENT_MEMORY_SOURCE.is_some() {
+                    "Resident memory · no samples yet."
+                } else {
+                    "Resident memory · unavailable on this platform."
+                }
+                .into(),
+            ]));
         }
         overview.body.push(OrgBlock::StyledLiteral(summary_rows(
             &groups,
