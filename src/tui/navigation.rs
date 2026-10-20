@@ -2712,11 +2712,12 @@ impl Navigation {
     /// A saved location keeps its document's snapshot only while a buffer
     /// for it is loaded: shown in a window, buried, or held by a live
     /// registry entry. Once the buffer is killed or evicted, every saved
-    /// location naming it drops its exact position and keeps the physical
-    /// line and column, heading anchor and screen offset it was saved with,
-    /// so the snapshot is freed and a later return reopens the file at those
-    /// coordinates. Runs after every buffer switch, which is where buffers
-    /// are buried, evicted and killed.
+    /// location naming it (window history, window buffer order and the
+    /// global mark ring, which `r` still lists) drops its exact position
+    /// and keeps the physical line and column, heading anchor and screen
+    /// offset it was saved with, so the snapshot is freed and a later return
+    /// reopens the file at those coordinates. Runs after every buffer
+    /// switch, which is where buffers are buried, evicted and killed.
     pub(super) fn release_unloaded_marks(&mut self) {
         let mut loaded: Vec<BufferKey> = vec![self.key()];
         loaded.extend(
@@ -2750,6 +2751,10 @@ impl Navigation {
             state.file_history.iter_mut().for_each(&release);
             state.window_buffers.iter_mut().for_each(&release);
         }
+        self.global_marks
+            .earlier_files
+            .iter_mut()
+            .for_each(&release);
     }
 
     /// Kill the current buffer after a previous buffer is ready to replace
@@ -6201,6 +6206,47 @@ mod tests {
         assert!(nav.kill_buffer(WIDTH, HEIGHT).is_none());
         assert!(nav.buffer_paths().is_empty());
         assert!(nav.buffers.buried.is_empty());
+    }
+
+    #[test]
+    fn marks_of_a_killed_buffer_release_its_document_and_still_reopen_it() {
+        let files = Files::new("kill-marks");
+        let mut nav = navigation_at(&files.a);
+        let row = nav.app.view.row_for_line(69).unwrap();
+        nav.app.set_point_row(row);
+        let document = Arc::downgrade(nav.app.buffer.prepared_document().resource());
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&files.link(&files.a, None)).unwrap();
+        let on_a = |nav: &Navigation| {
+            nav.global_marks
+                .earlier_files
+                .iter()
+                .filter(|saved| saved.path == files.a)
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert!(on_a(&nav).iter().any(|saved| saved.mark.exact.is_some()));
+        assert!(matches!(nav.kill_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.b);
+        // The ring still lists a's marks, as coordinates that hold no snapshot.
+        let marks = on_a(&nav);
+        assert!(marks.iter().any(|saved| saved.mark.source_line == 69));
+        assert!(marks.iter().all(|saved| saved.mark.exact.is_none()));
+        // Background work started for the buffer may still be finishing.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while document.upgrade().is_some() {
+            assert!(Instant::now() < deadline, "the killed document is freed");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        // Jumping to the mark reads a again and lands on its line.
+        let saved = marks
+            .into_iter()
+            .find(|saved| saved.mark.source_line == 69)
+            .unwrap();
+        let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(nav.app.current_mark().unwrap().source_line, 69);
     }
 
     #[test]

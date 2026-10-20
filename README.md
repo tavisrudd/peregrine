@@ -1608,9 +1608,10 @@ files.
 Each window's return history, which `q` and `M-x bury-buffer` go back
 through, holds one entry per buffer: the place it was last left. Going back
 therefore visits each buffer once, newest first, and the oldest entries drop
-out after a hundred buffers. A buffer that is no longer loaded keeps its places
-in the return history and the window's buffer order as a line and column, so
-going back reopens the file at that line even after its memory was released.
+out after a hundred buffers. A buffer that is no longer loaded, killed or
+dropped from memory, keeps its places in the return history, the window's
+buffer order and the mark ring as a line and column, so going back or choosing
+its mark in `r` reopens the file at that line after its memory was released.
 
 If a file is deleted while its complete buffer is retained, returning restores
 that in-memory copy with its saved state. An evicted buffer or incomplete copy

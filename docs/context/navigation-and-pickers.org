@@ -953,7 +953,8 @@ buffer's entry to the end and drops the oldest past =MAX_FILE_HISTORY= (the wind
 buffer order's cap), so splits copy a bounded list. Saved locations hold their
 snapshot only while a buffer for their key is loaded.
 =Navigation::release_unloaded_marks= runs after every =switch_buffer= and parked-window
-deletion: an entry whose key is not shown, buried or live in the registry drops
+deletion over each window's history and buffer order and the global mark ring: an
+entry whose key is not shown, buried or live in the registry drops
 =Mark::exact= and keeps its line, column, heading anchor and screen offset, so a
 killed or evicted buffer's prepared document is freed, and returning reopens the file
 at those coordinates without content rebasing. Buffers buried by a preview or the

@@ -54,3 +54,57 @@ picker still lists and jumps to marks of killed buffers.
 When a buffer is killed or evicted, downgrade its marks to a detached position
 (path, revision, line, column, byte) that holds no document, re-resolving on
 jump.
+
+Delivered. The global mark ring joins the sweep C685 added,
+=Navigation::release_unloaded_marks= in
+[[file-rev:bfaf2e90:src/tui/navigation.rs][src/tui/navigation.rs]]: after every
+buffer switch and parked-window deletion, each saved location (window history,
+window buffer order, global ring) whose buffer key is no longer shown, buried
+or live in the registry drops =Mark::exact= and keeps its line, column, heading
+anchor and screen offset. The =r= picker still lists a killed buffer's marks,
+and choosing one reopens the file at that line.
+
+Design choice: an explicit release over a weak position. =SnapshotPosition=
+holds its snapshot on purpose: window point, search, reload's =Map= and
+=rebase_saved_mark= resolve a position through its own retained preparation, so
+a mark in a live buffer survives an edit on disk by content rebasing. A =Weak=
+inside =Mark= would lose that on every reload of a live buffer, and would need
+a second stored-position type converted at every holder. Releasing by buffer
+liveness instead keeps exact positions for loaded buffers and frees the rest.
+One sweep over every holder, at the point where buffers are buried, evicted and
+killed, keeps this to one implementation, and it also covers buffers dropped by
+paths that do not report eviction (a preview or the file picker burying a
+buffer is released at the next switch).
+
+Tradeoffs and limits:
+- A mark of a killed or evicted buffer lands on its saved line and column; if
+  the file changed on disk after the buffer was released, it no longer rebases
+  through the old text.
+- A stale snapshot of a key that is loaded again (evicted by a preview, then
+  reopened before any switch ran the sweep, or an older revision after reload)
+  stays held by the global ring until that entry ages out of its 64 slots.
+
+Soak, 40 cycles, =MALLOC_ARENA_MAX=1=, profiling builds (control 14edc4c, candidate
+this change). The =md= phase kills a 224 KB Markdown copy each cycle and the =org=
+phase a 190 KB Org report; =many= is C685's phase with this change on top.
+
+| Phase  | Build     | Cycle 1 | Cycle 10 | Cycle 20 | Cycle 40 |
+|--------+-----------+---------+----------+----------+----------|
+| =md=   | Control   | 28.3 MB | 50.2 MB  | 76.3 MB  | 80.6 MB  |
+| =md=   | Candidate | 29.1 MB | 24.6 MB  | 29.8 MB  | 30.3 MB  |
+| =org=  | Control   | 21.4 MB | 33.6 MB  | 45.8 MB  | 49.1 MB  |
+| =org=  | Candidate | 21.2 MB | 23.2 MB  | 22.9 MB  | 24.9 MB  |
+| =many= | Candidate | 23.2 MB | 26.4 MB  | 28.2 MB  | 28.2 MB  |
+
+The control plateaus once its 64-entry ring is full of killed documents; the
+candidate stays at its warm-up level. Under massif the =org= phase's live heap
+went from 11865 KiB at cycle 3 to 11834 KiB at cycle 9, with no prepared-document
+frames in the difference, where the control grows by a killed copy per cycle. The
+massif run stopped at cycle 10 on a soak timeout under host load, so the massif
+evidence covers that window only.
+
+A =bench_ab.py= print comparison over the default corpus at 100 and 54 columns
+is a wash with output parity on every case, as expected for a change off the
+draw path. A test kills a buffer with ring marks, checks the marks keep their
+line without a snapshot and the document is freed, and jumps back to the line;
+the =r= picker was checked in a terminal at 100 and 54 columns.
