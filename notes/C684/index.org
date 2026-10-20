@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C684
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C668 follow-up: a tree summoned before the background tree-width render finishes renders the same width again in its stage
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a156c3-e2ac-718d-b102-7f519a57b749
+:ADDED: [2026-10-19 Mon 17:44]
+:END:
+#+title: C684 — Tree show waits for an in-flight tree-width render
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a156c3-e2ac-718d-b102-7f50ebc27af9
+:ADDED: [2026-10-19 Mon 17:44]
+:END:
+
+C668 renders a settled window's rows at the tree width in a background job
+(=App::prepare_tree_width=) so the first tree show adopts them. When the tree is
+summoned while that job is still running, the geometry stage renders the same
+width a second time instead of waiting for or adopting the job's result, so
+that show costs what it did before C668 and the work is done twice.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a156c3-e2ac-718d-b102-7f4f13bf3ce6
+:ADDED: [2026-10-19 Mon 17:44]
+:END:
+
+Allowed paths: =src/tui/preparation*=, =src/tui/document_view*=, tests,
+=docs/context/render.org=. Gate: a show summoned while the job runs renders
+once (test counts reflows), and its rows equal a fresh render.
+
+* TODO Hand the in-flight render to the tree show
+:PROPERTIES:
+:ID: org:01a156c3-e2ac-718d-b102-7f4e0e1b3148
+:ADDED: [2026-10-19 Mon 17:44]
+:END:
+
+Let the show's stage take over or await the running tree-width job rather than
+starting a second render of the same key.

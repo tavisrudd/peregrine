@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C668
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19 (C662 follow-up): once a file is opened (not previewed), prepare the outline tree and its contents layout async so the first show-tree is ready; reuse the post-load parse rather than parsing again
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 17:04]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 17:43]
+  Note: ae9e9dd9
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -69,10 +73,15 @@ Gate:
   on buffer close or replacement, and never delays the open's own first frame
   or the post-load syntax pass; no second parse of the file.
 
-* TODO Prepare the tree-width render after open
+* DONE Prepare the tree-width render after open
 :PROPERTIES:
 :ID: org:01a155b4-2b70-77fa-9694-38fabccdf44c
 :ADDED: [2026-10-19 Mon 12:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 17:43] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 After the opened buffer settles, compute the body width the window would have
