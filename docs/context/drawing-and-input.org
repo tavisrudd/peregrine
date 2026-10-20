@@ -768,6 +768,10 @@ wake. Tree-only views and viewport previews always answer with point.
   and external file, mark, theme and command-palette menus draw through
   these regions. =RowCanvas= lets the shared tree, current-line,
   syntax and search painters use a full frame or a clipped region.
+  =CanvasRegion::fill_glyph= writes one one-column glyph across a run of
+  cells in a style resolved once by =patched_style=, leaving what per-cell
+  text writes and a patch would; box borders, dividers, bottom rules and
+  vertical lines draw with it rather than parsing one cell of text at a time.
 - =src/tui/window/responsive.rs=: the pure frame-owned =ResponsivePolicy=.
   Typed =LayoutRequest=, =PanelSpace=, =CandidateCapacity= and =BodyMinimum=
   express surface, prompt/capacity, companion/focus and minimum-body intent;

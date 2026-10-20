@@ -415,6 +415,26 @@ impl CanvasRegion<'_> {
         self.write_text(y, x, text, max, false).0
     }
 
+    /// The style `patch` gives a freshly written cell; resolve it once
+    /// outside a loop of [`CanvasRegion::fill_glyph`] calls.
+    pub(super) fn patched_style(&mut self, patch: Patch) -> Style {
+        self.canvas.patched_style(patch)
+    }
+
+    /// Fill `n` cells from column `x` of row `y` with the one-column glyph
+    /// `ch` in `style`, clipped to the region.
+    pub(super) fn fill_glyph(&mut self, y: usize, x: usize, n: usize, ch: char, style: Style) {
+        if y >= self.height() || x >= self.width() || n == 0 {
+            self.canvas.plain.clear();
+            self.canvas.columns.clear();
+            return;
+        }
+        let origin = self.rect.x;
+        let right = origin + self.width();
+        self.canvas
+            .fill_glyph_in(self.rect.y + y, origin + x, n, ch, style, origin..right);
+    }
+
     pub(super) fn text_mapped(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize {
         self.write_text(y, x, text, max, true).0
     }
@@ -1138,6 +1158,51 @@ impl Canvas {
             fg: face.fg.map_or(DEFAULT_COLOR, |rgb| self.palette.rgb(rgb)),
             bg: face.bg.map_or(DEFAULT_COLOR, |rgb| self.palette.rgb(rgb)),
             attrs: face.attrs,
+        }
+    }
+
+    /// The style of a plain cell with `patch` laid over it, as `patch`
+    /// would leave a cell just written by `text`.
+    pub(super) fn patched_style(&mut self, patch: Patch) -> Style {
+        Style {
+            fg: patch.fg.map_or(DEFAULT_COLOR, |rgb| self.palette.rgb(rgb)),
+            bg: patch.bg.map_or(DEFAULT_COLOR, |rgb| self.palette.rgb(rgb)),
+            attrs: patch.attrs & !self.suppressed_attrs,
+        }
+    }
+
+    /// Write the one-column glyph `ch` into `n` cells from column `x` of row
+    /// `y` in `style`, never past `bounds`: what `n` one-cell `text` writes
+    /// followed by a patch leave, without parsing text or resolving colours
+    /// per cell. Borders use it on every frame.
+    fn fill_glyph_in(
+        &mut self,
+        y: usize,
+        x: usize,
+        n: usize,
+        ch: char,
+        style: Style,
+        bounds: std::ops::Range<usize>,
+    ) {
+        debug_assert_eq!(ch.width(), Some(1), "{ch:?} is one column wide");
+        self.plain.clear();
+        self.columns.clear();
+        let limit = x.saturating_add(n).min(bounds.end).max(x);
+        self.positions.erase(y, x..limit);
+        self.erase_cursor(y, x..limit);
+        let width = self.width();
+        if y >= self.height() || x >= width || x >= bounds.end || n == 0 {
+            return;
+        }
+        if x > bounds.start {
+            self.erase_cut_lead(y, x);
+        }
+        let limit = limit.min(width);
+        for cell in &mut self.row_mut(y)[x..limit] {
+            *cell = styled_cell(ch as u32, style, 0);
+        }
+        if limit < bounds.end {
+            self.erase_cut_continuation(y, limit);
         }
     }
 
@@ -2256,6 +2321,50 @@ mod tests {
         }
         assert_eq!(outside, [canvas.row(0)[0], canvas.row(0)[7]]);
         assert_eq!(canvas.row_text(1), " ax         ");
+    }
+
+    /// A glyph fill leaves the cells, wide-glyph cleanup and cursor that
+    /// one-cell text writes and a patch leave, and allocates nothing.
+    #[test]
+    fn glyph_fill_matches_cell_writes_and_patches() {
+        let patch = Patch {
+            fg: Some([200, 10, 10]),
+            bg: None,
+            attrs: Face::BOLD,
+        };
+        let seed = |canvas: &mut Canvas| {
+            canvas.text(0, 0, "\x1b[33m漢a漢b漢c漢d漢", 14);
+            canvas.text(1, 0, "ab漢cd漢ef漢gh", 14);
+            canvas.set_cursor(Some((5, 0)));
+        };
+        for (region_x, region_width) in [(0, 14), (1, 9), (3, 6), (2, 1)] {
+            for x in 0..region_width + 1 {
+                for n in [0, 1, 2, 3, 7, usize::MAX] {
+                    let bounds = rect(region_x, 0, region_width, 2);
+                    let mut expected = Canvas::new(14, 2);
+                    seed(&mut expected);
+                    {
+                        let mut region = expected.region(bounds);
+                        for column in x..x.saturating_add(n).min(region_width) {
+                            region.text(0, column, "─", 1);
+                            region.patch(0, column, column + 1, patch);
+                        }
+                    }
+                    let mut filled = Canvas::new(14, 2);
+                    seed(&mut filled);
+                    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                        let mut region = filled.region(bounds);
+                        let style = region.patched_style(patch);
+                        region.fill_glyph(0, x, n, '─', style);
+                    });
+                    assert_eq!(allocations, 0);
+                    let case = format!("region {region_x}+{region_width}, x {x}, n {n}");
+                    assert_eq!(filled.row(0), expected.row(0), "{case}");
+                    assert_eq!(filled.row(1), expected.row(1), "{case}");
+                    assert_eq!(filled.cursor(), expected.cursor(), "{case}");
+                }
+            }
+        }
     }
 
     #[test]

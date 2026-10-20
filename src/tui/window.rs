@@ -1367,10 +1367,8 @@ impl AuxiliaryAllocation {
             AuxiliaryBorder::Box => draw_box_border(canvas, rect, &faces::PREVIEW_BORDER),
             AuxiliaryBorder::BottomRule if rect.height > 0 => {
                 let mut region = canvas.region(rect);
-                for column in 0..rect.width {
-                    region.text(rect.height - 1, column, "─", 1);
-                }
-                region.patch(rect.height - 1, 0, rect.width, style);
+                let style = region.patched_style(style);
+                region.fill_glyph(rect.height - 1, 0, rect.width, '─', style);
             }
             AuxiliaryBorder::Divider if rect.x > 0 => {
                 let mut region = canvas.region(Rect {
@@ -1378,9 +1376,9 @@ impl AuxiliaryAllocation {
                     width: 1,
                     ..rect
                 });
+                let style = region.patched_style(style);
                 for row in 0..rect.height {
-                    region.text(row, 0, "│", 1);
-                    region.patch(row, 0, 1, style);
+                    region.fill_glyph(row, 0, 1, '│', style);
                 }
             }
             _ => {}
@@ -1396,22 +1394,15 @@ pub(super) fn draw_box_border(canvas: &mut Canvas, rect: Rect, face: &faces::Fac
     let mut region = canvas.region(rect);
     let right = rect.width - 1;
     let bottom = rect.height - 1;
-    region.text(0, 0, "┌", 1);
-    region.text(0, right, "┐", 1);
-    region.text(bottom, 0, "└", 1);
-    region.text(bottom, right, "┘", 1);
-    for column in 1..right {
-        region.text(0, column, "─", 1);
-        region.text(bottom, column, "─", 1);
+    let style = region.patched_style(super::canvas::Patch::face(face));
+    for (row, left, rule, end) in [(0, '┌', '─', '┐'), (bottom, '└', '─', '┘')] {
+        region.fill_glyph(row, 0, 1, left, style);
+        region.fill_glyph(row, 1, right - 1, rule, style);
+        region.fill_glyph(row, right, 1, end, style);
     }
-    let style = super::canvas::Patch::face(face);
-    region.patch(0, 0, rect.width, style);
-    region.patch(bottom, 0, rect.width, style);
     for row in 1..bottom {
-        region.text(row, 0, "│", 1);
-        region.text(row, right, "│", 1);
-        region.patch(row, 0, 1, style);
-        region.patch(row, right, right + 1, style);
+        region.fill_glyph(row, 0, 1, '│', style);
+        region.fill_glyph(row, right, 1, '│', style);
     }
 }
 
@@ -1421,14 +1412,22 @@ pub(super) fn draw_box_border(canvas: &mut Canvas, rect: Rect, face: &faces::Fac
 /// then runs from the window on its left to the next one without a seam.
 pub(super) fn draw_vertical_line(canvas: &mut Canvas, rect: Rect, face: &faces::FaceSpec) {
     let mut region = canvas.region(rect);
-    let style = super::canvas::Patch::face(face);
+    let line = super::canvas::Patch::face(face);
+    let style = region.patched_style(line);
+    // On the header rows the line's face lies over the header band's.
     let header = super::canvas::Patch::face(&faces::HEADER);
+    let header_style = region.patched_style(super::canvas::Patch {
+        fg: line.fg.or(header.fg),
+        bg: line.bg.or(header.bg),
+        attrs: line.attrs | header.attrs,
+    });
     for row in 0..rect.height {
-        region.text(row, 0, "│", 1);
-        if row < HEADER_ROWS {
-            region.patch(row, 0, 1, header);
-        }
-        region.patch(row, 0, 1, style);
+        let style = if row < HEADER_ROWS {
+            header_style
+        } else {
+            style
+        };
+        region.fill_glyph(row, 0, 1, '│', style);
     }
 }
 
