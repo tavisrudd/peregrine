@@ -2037,7 +2037,10 @@ impl SessionRuntime {
 
     /// Resize the selected window against its nearest containing split.
     /// Tree geometry owns ratios and clamps; the ordinary fit path preserves views.
+    /// The leaves are laid out again first: a command run from `M-x` arrives
+    /// after its panel closed, while the leaves still reserve the panel's rows.
     fn resize_window(&mut self, axis: window::Axis, delta: isize) -> bool {
+        self.lay_out_windows(self.frame.display.surface);
         let root = self.window_root();
         if !self.frame.selection.resize_selected(root, axis, delta) {
             self.navigation
@@ -8119,6 +8122,54 @@ mod tests {
             refit(&mut runtime);
             assert_eq!(runtime.frame.display.leaves, plain);
         }
+    }
+
+    #[test]
+    fn resizing_after_a_closed_panel_uses_the_panel_free_layout() {
+        let fixture = Fixture::new("resize-after-panel");
+        let mut runtime = session(&fixture, 100);
+        for _ in 0..3 {
+            runtime.run_window_command(ViewCommand::SplitWindowBelow);
+            refit(&mut runtime);
+        }
+        assert_eq!(runtime.frame.selection.windows().len(), 4);
+        let selected = runtime.frame.selection.selected();
+        let height = |runtime: &SessionRuntime| {
+            runtime
+                .frame
+                .display
+                .leaves
+                .iter()
+                .find(|(id, _)| *id == selected)
+                .unwrap()
+                .1
+                .height
+        };
+        let plain = runtime.frame.display.leaves.clone();
+        let original = height(&runtime);
+        for (command, expected) in [
+            (ViewCommand::EnlargeWindow, original + 1),
+            (ViewCommand::ShrinkWindow, original),
+        ] {
+            // A command run from M-x executes after its panel closed but
+            // before the frame lays the windows out without that panel.
+            runtime
+                .navigation
+                .window_mut()
+                .set_picker(Some(buffer::PickerRows {
+                    rows: 3,
+                    contents_only: false,
+                    current_line: true,
+                }));
+            runtime.reconcile_window_panels();
+            refit(&mut runtime);
+            assert_ne!(runtime.frame.display.leaves, plain);
+            runtime.navigation.window_mut().set_picker(None);
+            runtime.run_window_command(command);
+            refit(&mut runtime);
+            assert_eq!(height(&runtime), expected, "{command:?} after a panel");
+        }
+        assert_eq!(runtime.frame.display.leaves, plain);
     }
 
     #[test]

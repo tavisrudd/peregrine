@@ -79,3 +79,11 @@ twelve queued wheel ticks over several paced frames; the checker found
 =node_30= mid-burst and sent the click, and by the time the click was handled
 the tree had scrolled on, so it landed on a later node. The check now waits
 for the frames to settle before it clicks.
+
+With both cases fixed, the check stopped at "restore nested row sizes", on
+=d54d8aa7= as well. =M-x shrink-window= (and =M-x enlarge-window=) refused
+with "Window cannot resize further in that direction": the command runs after
+the minibuffer panel closed, but the window leaves it measured were still laid
+out with the panel's rows reserved, so the split sizes it computed did not
+match the layout it then applied. Resize commands now lay the leaves out
+again first.

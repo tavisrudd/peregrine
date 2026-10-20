@@ -817,6 +817,9 @@ wake. Tree-only views and viewport previews always answer with point.
   tree and shared placement path. =Frame::resize_selected= changes the nearest
   containing split on the requested axis, clamping to cached subtree minima;
   the tree owns exact ratios for keyboard resizing and pointer dragging.
+  A resize command lays the leaves out again before it measures them, because
+  one run from =M-x= arrives after the panel closed while the leaves still
+  reserve the panel's rows.
   =core/shrink-window-if-larger-than-buffer= reads the shared =WindowRows=
   capability and gives up excess displayed body rows without enlarging a window.
   Warm nested layout and resize use retained storage without allocations.
