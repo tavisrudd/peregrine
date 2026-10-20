@@ -7,41 +7,60 @@ mod geometry;
 pub(in crate::tui) mod retained;
 pub(super) use geometry::{StagePoll, StageSlot};
 
+/// What a worker needs to lay out a window's buffer as another window of it:
+/// the window's section of the load's prepared document, its folds and
+/// drawers, and the buffer's render settings and retained renders.
+struct ShellInputs {
+    document: OutlineDocument,
+    runtime: crate::mode::runtime::Runtime,
+    path: PathBuf,
+    height: usize,
+    show_drawers: bool,
+    folded: Folds,
+    fit: document_view::RetainedFit,
+}
+impl ShellInputs {
+    fn capture(app: &App) -> Self {
+        Self {
+            document: app
+                .buffer
+                .prepared_document()
+                .section(app.source_byte_base..app.source_byte_base + app.source.len()),
+            runtime: app.buffer.runtime().clone(),
+            path: app.buffer.path().to_path_buf(),
+            height: app.height,
+            show_drawers: app.show_drawers,
+            folded: app.folded.clone(),
+            // The worker renders with the buffer's fill column and title, into
+            // and from the buffer's retained renders.
+            fit: document_view::RetainedFit {
+                renders: app.buffer.renders.clone(),
+                fill_column: app.buffer.shared_state().fill_column(),
+                title: app.buffer.title().map(str::to_owned),
+            },
+        }
+    }
+}
+
 pub(super) fn spawn_view_update(app: &App) -> StageSlot {
-    let document = app
-        .buffer
-        .prepared_document()
-        .section(app.source_byte_base..app.source_byte_base + app.source.len());
-    let runtime = app.buffer.runtime().clone();
-    let path = app.buffer.path().to_path_buf();
+    let inputs = ShellInputs::capture(app);
     let width = app.width;
-    let height = app.height;
     let render_width = app.frame_layout().rects.body.width;
-    let show_drawers = app.show_drawers;
     let tree_shown = app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown);
     let companion_preview = app.companion_preview;
-    let folded = app.folded.clone();
     let source_byte_base = app.source_byte_base;
     let source_line_base = app.source_line_base;
     let total_source_lines = app.total_source_lines;
-    let title = app.buffer.title().map(str::to_owned);
     let path_label = app.buffer.path_label().to_owned();
-    // The worker renders with the buffer's fill column and title, into and
-    // from the buffer's retained renders.
-    let fit = document_view::RetainedFit {
-        renders: app.buffer.renders.clone(),
-        fill_column: app.buffer.shared_state().fill_column(),
-        title,
-    };
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
         let mut prepared = App::with_retained_literals(
-            document,
-            runtime,
-            &path,
-            (render_width, height),
-            (show_drawers, folded),
-            fit,
+            inputs.document,
+            inputs.runtime,
+            &inputs.path,
+            (render_width, inputs.height),
+            (inputs.show_drawers, inputs.folded),
+            inputs.fit,
         );
         prepared.width = width;
         prepared.companion_preview = companion_preview || tree_shown;
@@ -53,6 +72,59 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
         crate::worker::publish_result(&tx, prepared, crate::wake::result_ready);
     });
     rx.into()
+}
+
+/// Render `app`'s rows at `body_width`, the contents width beside its
+/// summoned tree, into the buffer's retained renders, where the geometry fit
+/// that shows the tree adopts them ([`App::adopt_retained_render`]). One
+/// quiet worker job at a lowered CPU priority; it renders from the load's
+/// prepared document, never parsing the file again, and retains nothing once
+/// cancelled.
+pub(super) fn spawn_tree_width_render(
+    app: &App,
+    body_width: usize,
+) -> crate::worker::WorkerJob<()> {
+    let inputs = ShellInputs::capture(app);
+    crate::worker::WorkerJob::spawn("Tree width render", move |permit| {
+        lower_thread_priority();
+        permit.check()?;
+        let mut shell = App::retained_shell(
+            inputs.document,
+            inputs.runtime,
+            &inputs.path,
+            (body_width, inputs.height),
+            (inputs.show_drawers, inputs.folded),
+            inputs.fit,
+        );
+        shell.reflow(body_width, inputs.height);
+        permit.check()?;
+        shell.retain_render();
+        // The shell, and the rows the cache now shares, drop here.
+        Ok(())
+    })
+}
+
+/// Lower the calling worker thread's CPU priority, so its work yields to the
+/// input loop and to the jobs a frame waits for. On Linux the nice value
+/// belongs to the thread, and each job has a thread of its own.
+fn lower_thread_priority() {
+    #[cfg(target_os = "linux")]
+    // SAFETY: setpriority reads only its scalar arguments; `0` names the
+    // calling thread on Linux.
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+    }
+}
+
+/// After a frame of the selected window was presented: let a settled
+/// document window prepare its tree-width rows ([`App::prepare_tree_width`]).
+/// A picker or other overlay over the window (and any preview it shows)
+/// starts nothing, nor does a window whose stage is still in flight.
+pub(super) fn prepare_tree_width(nav: &mut Navigation, overlay: bool) {
+    if overlay || nav.source_view.is_some() || nav.stage_rx.is_some() {
+        return;
+    }
+    nav.app.prepare_tree_width();
 }
 
 /// Render the document on screen again when it was prepared at another
@@ -224,4 +296,34 @@ pub(super) fn fit_active_view(
         *stage_rx = Some(spawn_view_update(app));
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_overlay_or_a_stage_in_flight_starts_no_tree_width_render() {
+        let path = Path::new("overlay-tree.org");
+        let app = App::new("* Heading\nbody\n", path, 160, 40);
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        // A picker over the window, and the previews it shows, start nothing.
+        prepare_tree_width(&mut nav, true);
+        assert!(matches!(
+            nav.app.tree_width,
+            document_view::TreeWidthRender::Waiting
+        ));
+        nav.stage_rx = Some(spawn_view_update(&nav.app));
+        prepare_tree_width(&mut nav, false);
+        assert!(matches!(
+            nav.app.tree_width,
+            document_view::TreeWidthRender::Waiting
+        ));
+        nav.stage_rx = None;
+        prepare_tree_width(&mut nav, false);
+        assert!(matches!(
+            nav.app.tree_width,
+            document_view::TreeWidthRender::Settled { _job: Some(_) }
+        ));
+    }
 }

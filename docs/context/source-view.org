@@ -632,7 +632,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
   =WorkerJob= that parses and prepares outline data. For a tree-sitter source
   its view parses whole, the same job also makes the colour runs from that
   parse (see "Tree-sitter rows"), so a preview parses whole only once
-  accepted. Existing source buffers
+  accepted. A normal open therefore has the tree's outline from that one
+  pass before the tree is first shown; the background tree-width render of
+  documents (=App::prepare_tree_width=) has no source counterpart. Existing source buffers
   retain their outline and companion state while the picker suppresses tree
   layout, row preparation and selection synchronization.
 - A declaration outline of a source over 256 KiB is parsed a piece at a time

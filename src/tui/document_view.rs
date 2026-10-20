@@ -39,6 +39,20 @@ pub(in crate::tui) struct RetainedFit {
 /// Renders retained per interpretation: current and previous.
 const RETAINED_RENDERS: usize = 2;
 
+/// A window's background render of its rows at the width its contents take
+/// beside a summoned tree. The job is the window's: dropping it, when the
+/// window closes or its view is replaced, cancels it.
+pub(in crate::tui) enum TreeWidthRender {
+    /// The window has not settled since it opened or was resized.
+    Waiting,
+    /// Decided: the job that renders the tree width, or none when nothing
+    /// was needed (the tree is shown, does not fit, or is already rendered).
+    Settled {
+        /// Held for its drop, which cancels the job.
+        _job: Option<crate::worker::WorkerJob<()>>,
+    },
+}
+
 /// An empty render for a window that has not laid out yet.
 pub(in crate::tui) fn empty_render() -> SharedRender {
     Arc::new(super::entry_view::Retired::new(RenderOutput::default()))
@@ -130,6 +144,9 @@ pub(super) struct App {
     /// The inputs `view` was rendered from, when this window rendered it or
     /// adopted it from the buffer's retained renders.
     pub(super) view_key: Option<RenderKey>,
+    /// The background render of the rows this window shows once its tree is
+    /// summoned beside it ([`App::prepare_tree_width`]).
+    pub(super) tree_width: TreeWidthRender,
     /// Whether the last relayout fell back at a construct and `*log*` has
     /// not been told (see `take_render_fallback`).
     pub(super) fallback_unreported: bool,
@@ -354,6 +371,31 @@ impl App {
         (show_drawers, folded): (bool, Folds),
         buffer: RetainedFit,
     ) -> Self {
+        let mut app = Self::retained_shell(
+            document,
+            runtime,
+            path,
+            (width, height),
+            (show_drawers, folded),
+            buffer,
+        );
+        if !app.adopt_retained_render() {
+            app.reflow(width, height);
+            app.retain_render();
+        }
+        app.start_below_leading_rows();
+        app
+    }
+
+    /// The unrendered window [`Self::with_retained_literals`] lays out.
+    pub(super) fn retained_shell(
+        document: OutlineDocument,
+        runtime: crate::mode::runtime::Runtime,
+        path: &Path,
+        (width, height): (usize, usize),
+        (show_drawers, folded): (bool, Folds),
+        buffer: RetainedFit,
+    ) -> Self {
         let mut app = Self::literal_shell(
             document,
             runtime,
@@ -369,11 +411,6 @@ impl App {
         app.fold_generation = u64::MAX;
         app.buffer.set_title(buffer.title);
         app.buffer.renders = buffer.renders;
-        if !app.adopt_retained_render() {
-            app.reflow(width, height);
-            app.retain_render();
-        }
-        app.start_below_leading_rows();
         app
     }
 
@@ -464,6 +501,7 @@ impl App {
             renderer: crate::render::PositionRenderer::default(),
             view: empty_render(),
             view_key: None,
+            tree_width: TreeWidthRender::Waiting,
             fallback_unreported: false,
             theme_generation: faces::generation(),
             highlighted_code: Vec::new(),

@@ -259,7 +259,13 @@ projection receiver -> provenance check -> compact window capture
   a prepared App from the =ov-view-update= thread, which adopts the buffer's
   retained render of the same key or renders and retains one. =fit_shown_document=
   and =fit_active_view= first try =adopt_retained_render= on the UI thread and
-  start no stage when it hits; =stage_view_change= and
+  start no stage when it hits. =spawn_tree_width_render= is one quiet
+  =WorkerJob= that renders a settled window's rows at its tree-shown body width
+  into the same retained renders; it lowers its own thread's nice value to 10
+  (each job has its own thread), starts only after a frame of the loaded window
+  was presented, and is owned by the window, so dropping the view cancels it
+  (the renderer pass itself still runs to its end, then retains nothing).
+  =stage_view_change= and
   =run_search_stage= retain pending/fold/landing and supersession/input-priority
   order. =fit_shown_document= and =fit_active_view= preserve restyle, companion
   synchronization and resize/stage guards. After replacing a provisional document

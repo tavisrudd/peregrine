@@ -452,7 +452,17 @@ inputs count toward the query byte budget.
   uses, so point keeps its screen row and a wheel-scrolled viewport its top line.
   The =ov-view-update= producer adopts or retains the same way, rendering with
   the buffer's fill column and title so its rows match their key; a geometry
-  stage also renders again when the fill column differs. Ordinary
+  stage also renders again when the fill column differs. A window that has
+  settled (loaded, no stage, search or picker in flight) renders, once per
+  window size, the rows it shows once its tree is summoned beside it:
+  =App::prepare_tree_width=, called after each presented frame of the selected
+  window when no overlay covers it, takes the body width from the frame layout
+  with the tree summoned and starts =spawn_tree_width_render= unless the tree is
+  shown, does not fit beside the contents (phone width), or the buffer already
+  retains that key. The job renders from the load's prepared document into the
+  buffer's =RenderCache=, so the first tree show adopts it as a later show
+  does; it is the window's (=TreeWidthRender=), so closing or replacing the
+  view cancels it, and a cancelled job retains nothing. Ordinary
   relayouts (folds, drawers, restyle) never read the cache, so their warm render
   still allocates nothing. One README render holds about 6 MB and the window
   plan about 2.7 MB at desktop width; the cache adds at most one such render per

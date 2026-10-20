@@ -539,6 +539,7 @@ pub(super) fn publish(
         .set_pointer_shape(output, hand_pointer)?;
     frame.display.last_frame = Some(frame_started);
     let startup_buffers = startup.and_then(|startup| startup.extras.after_present(startup.path));
+    super::preparation::prepare_tree_width(navigation, !frame.input.overlay.is_none());
     frame.display.redraw = false;
     let link = frame.take_presented_link(navigation, layout);
     Ok(PresentedOutcome {

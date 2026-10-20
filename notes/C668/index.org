@@ -78,3 +78,54 @@ Gate:
 After the opened buffer settles, compute the body width the window would have
 with the tree shown and render it into the retained cache on a worker; for
 source views, make sure the outline comes from the post-load whole-file pass.
+
+Delivered: after each presented frame of the selected window, with no
+overlay over it, =App::prepare_tree_width= decides once per window size
+whether to render the rows that window shows beside a summoned tree. It
+waits until the window is loaded and has no stage, viewport preview,
+search or picker in flight; it starts nothing when the tree is shown, when
+the frame layout with the tree summoned has no room for it beside the
+contents (phone width), or when the buffer already retains that render key.
+Otherwise it starts one quiet =WorkerJob= (=spawn_tree_width_render=) at
+nice 10 that lays out the load's prepared document at the tree-shown body
+width into the buffer's C662 =RenderCache=, so the first show adopts it
+through =adopt_retained_render= exactly as a later show does.
+
+| Design point             | How                                                                                                           |
+|--------------------------+---------------------------------------------------------------------------------------------------------------|
+| Width                    | =layout_with_tree= runs the existing frame layout with the tree flag set                                      |
+| No second parse          | The job reuses the window's section of the prepared document (=ShellInputs=, shared with =spawn_view_update=) |
+| Ownership and retirement | The job lives in the window (=TreeWidthRender=); closing or replacing the view drops it, a resize re-arms it  |
+| Cancellation             | The permit is checked before and after the render; a cancelled job retains nothing                            |
+| Open versus preview      | Picker previews never reach the hook (the overlay is up); an accepted file is an open                         |
+| First frame and syntax   | It starts only after a frame of the loaded window was presented, at a lowered priority                        |
+
+Source views need nothing new: =start_outline= already runs at a normal
+open (it is deferred only for picker previews), and for a tree-sitter source
+that job is the one whole-file parse that makes both outline and colour
+runs, so the outline is ready before the first tree show.
+
+Gate evidence (release builds, control =8ee9d80e=, candidate its working
+tree; README at 160 by 45; completed-result time of =core/toggle-tree= from
+=core/interaction-stats-dump=; arms alternated, one first show per launch,
+one second after the open settled):
+
+| Measure                            | Control p50 | Candidate p50 | Candidate range |
+|------------------------------------+-------------+---------------+-----------------|
+| First tree show (12 launches each) | 24.8 ms     | 1.88 ms       | 1.56 to 3.30 ms |
+| First tree show (8 launches each)  | 20.9 ms     | 1.77 ms       | 1.73 to 2.80 ms |
+| Startup to first frame (12 each)   | 47.5 ms     | 46.0 ms       | within noise    |
+
+- Output: the screen after the first show and three page-downs, with
+  colours, hashes identical on both arms. A test asserts that the adopted
+  rows and the point placement equal a show rendered by the stage.
+- =scripts/bench_ab.py= (six rotated rounds with an A/A null, =--print
+  --pretty= at 100 and 54 columns, and the scroll harness at 100x30 and
+  54x30): output parity held, every instruction ratio is within the
+  control's own layout spread, and scroll-harness percentiles match the
+  null. The print path does not run the hook; the comparison shows the
+  =spawn_view_update= refactor changed nothing.
+- Limits: load average 4 to 8 from other agents during the runs. If the
+  tree is summoned before the job finishes, the stage renders the same width
+  again (no wait on the in-flight key), costing what a first show did
+  before.

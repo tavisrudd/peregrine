@@ -551,6 +551,16 @@ impl App {
     }
 
     pub(in crate::tui) fn layout_for_size(&self, size: ScreenSize) -> window::FrameLayout {
+        self.layout_with_tree(
+            size,
+            self.tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.state.shown),
+        )
+    }
+
+    /// [`Self::layout_for_size`] with the tree summoned (`tree_shown`) or not.
+    fn layout_with_tree(&self, size: ScreenSize, tree_shown: bool) -> window::FrameLayout {
         let external_menu = self.picker_rows.is_some();
         let mut request = window::LayoutRequest::for_screen(
             size,
@@ -561,12 +571,7 @@ impl App {
                     .map_or_else(|| self.search_capacity(), window::CandidateCapacity::Exact),
             },
             window::BodyMinimum(1),
-            !(external_menu && self.picker_contents_only)
-                && (self.companion_preview
-                    || self
-                        .tree_cache
-                        .as_ref()
-                        .is_some_and(|tree| tree.state.shown)),
+            !(external_menu && self.picker_contents_only) && (self.companion_preview || tree_shown),
         )
         .focused(self.tree_only());
         request.window = self.window_id;
@@ -909,6 +914,58 @@ impl App {
         true
     }
 
+    /// Start rendering, in the background, the rows this window shows once
+    /// its tree is summoned beside it, so the first show adopts them as a
+    /// later one does. Called after each presented frame of the selected
+    /// window; it decides once per settled geometry: when the window is
+    /// loaded and has no stage, search or picker in flight. Nothing starts
+    /// when the tree is shown, when the window cannot fit it beside the
+    /// contents (the tree then takes the whole window), or when the buffer
+    /// already retains that render.
+    pub(in crate::tui) fn prepare_tree_width(&mut self) {
+        if !matches!(self.tree_width, super::TreeWidthRender::Waiting)
+            || self.loading.is_some()
+            || self.pending_view.is_some()
+            || self.viewport_preview.is_some()
+            || self.stage_start.is_some()
+            || self.search().is_some()
+            || self.picker_rows.is_some()
+        {
+            return;
+        }
+        self.tree_width = super::TreeWidthRender::Settled { _job: None };
+        if self.companion_preview
+            || self
+                .tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.state.shown)
+        {
+            return;
+        }
+        let size = ScreenSize {
+            width: self.width,
+            height: self.height,
+        };
+        let layout = self.layout_with_tree(size, true);
+        if layout.companion.is_none() {
+            return;
+        }
+        let body = layout.rects.body.width;
+        if self
+            .buffer
+            .renders
+            .get(&self.render_key(window::render_width(body)))
+            .is_some()
+        {
+            return;
+        }
+        self.tree_width = super::TreeWidthRender::Settled {
+            _job: Some(super::super::preparation::spawn_tree_width_render(
+                self, body,
+            )),
+        };
+    }
+
     /// Whether the rows on hand were laid out for another body size, so the
     /// view waits for the background stage that [`Self::record_resize`] began.
     pub(in crate::tui) fn reflow_pending(&self) -> bool {
@@ -919,6 +976,11 @@ impl App {
     pub(in crate::tui) fn record_resize(&mut self, width: usize, height: usize) {
         // Keep the last complete view until the background stage for this
         // geometry arrives. The old rows are clipped during presentation.
+        // A new window size decides the tree width again once it settles,
+        // dropping a render for the old size.
+        if (width, height) != (self.width, self.height) {
+            self.tree_width = super::TreeWidthRender::Waiting;
+        }
         self.width = width;
         self.height = height;
         self.prefetch_top = usize::MAX;
@@ -1184,6 +1246,123 @@ mod tests {
             }
             assert!(!fit_active_view(screen, &mut app, None, &mut stage));
         }
+    }
+
+    /// Show the tree at `screen` as the event loop does; whether the fit
+    /// adopted retained rows rather than waiting for a worker stage.
+    fn show_tree(app: &mut App, screen: ScreenSize) -> bool {
+        use crate::tui::window;
+        let mut stage = None;
+        assert!(window::companion_command(app, Command::ToggleTree));
+        assert!(crate::tui::fit_active_view(screen, app, None, &mut stage));
+        let adopted = stage.is_none();
+        while stage.is_some() {
+            crate::tui::preparation::advance_stage(&mut stage, app);
+            std::thread::yield_now();
+        }
+        adopted
+    }
+
+    /// Wait for the window's tree-width render; false when none started.
+    fn wait_tree_width(app: &mut App) -> bool {
+        match &mut app.tree_width {
+            super::super::TreeWidthRender::Settled { _job: Some(job) } => {
+                job.wait_ready();
+                job.poll().unwrap().unwrap();
+                true
+            }
+            super::super::TreeWidthRender::Settled { _job: None } => false,
+            super::super::TreeWidthRender::Waiting => panic!("the window did not decide"),
+        }
+    }
+
+    #[test]
+    fn a_settled_window_prepares_its_tree_width_and_the_first_show_adopts_it() {
+        let screen = ScreenSize {
+            width: 160,
+            height: 40,
+        };
+        for name in ["prepared-tree.org", "prepared-tree.md"] {
+            let path = Path::new(name);
+            let source = retained_text(name.ends_with(".md"));
+            let open = || {
+                let mut app = App::new(&source, path, screen.width, screen.height);
+                crate::tui::motion::CursorWindow::put_character_point(
+                    &mut app,
+                    source.find("needle 7").unwrap(),
+                );
+                app
+            };
+            let mut app = open();
+            let full = app.view.clone();
+            app.prepare_tree_width();
+            assert!(wait_tree_width(&mut app), "{name}: no tree-width render");
+            assert!(
+                Arc::ptr_eq(&app.view, &full),
+                "{name}: the window kept its rows"
+            );
+            assert!(show_tree(&mut app, screen), "{name}: the first show waited");
+            // The adopted rows and placement equal a show rendered on demand.
+            let mut fresh = open();
+            assert!(!show_tree(&mut fresh, screen));
+            assert_eq!(plain(&app), plain(&fresh), "{name}");
+            assert_eq!(placement(&app), placement(&fresh), "{name}");
+            assert!(app.view.plain_rows().any(|row| row.contains("needle 7")));
+            // A shown tree prepares nothing, nor does a width already retained.
+            app.record_resize(160, 41);
+            app.prepare_tree_width();
+            assert!(!wait_tree_width(&mut app), "{name}: shown tree");
+            let mut peer = app.attached_view(160, 40, None);
+            peer.prepare_tree_width();
+            assert!(!wait_tree_width(&mut peer), "{name}: retained width");
+        }
+    }
+
+    #[test]
+    fn tree_width_waits_for_a_settled_window_and_skips_phone_width() {
+        let source = retained_source();
+        let path = Path::new("unsettled-tree.org");
+        // Phone width: the summoned tree takes the whole window.
+        let mut phone = App::new(&source, path, 54, 30);
+        phone.prepare_tree_width();
+        assert!(!wait_tree_width(&mut phone));
+        assert_eq!(phone.buffer.renders.len(), 0);
+        // A partial load, a pending stage, a search or a picker waits.
+        let mut app = App::new(&source, path, 160, 40);
+        app.loading = Some((0, source.len()));
+        app.prepare_tree_width();
+        assert!(matches!(
+            app.tree_width,
+            super::super::TreeWidthRender::Waiting
+        ));
+        app.loading = None;
+        app.start_search(1);
+        app.prepare_tree_width();
+        assert!(matches!(
+            app.tree_width,
+            super::super::TreeWidthRender::Waiting
+        ));
+        app.cancel_search();
+        app.picker_rows = Some(4);
+        app.prepare_tree_width();
+        assert!(matches!(
+            app.tree_width,
+            super::super::TreeWidthRender::Waiting
+        ));
+        app.picker_rows = None;
+        app.prepare_tree_width();
+        assert!(wait_tree_width(&mut app));
+        // A resize decides again for the new width.
+        app.record_resize(200, 40);
+        assert!(matches!(
+            app.tree_width,
+            super::super::TreeWidthRender::Waiting
+        ));
+        // A window opened at phone width prepares once it is wide enough.
+        phone.record_resize(160, 40);
+        phone.reflow(160, 40);
+        phone.prepare_tree_width();
+        assert!(wait_tree_width(&mut phone));
     }
 
     /// Point and the viewport where a geometry fit leaves them: the screen
