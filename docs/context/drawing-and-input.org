@@ -991,7 +991,7 @@ wake. Tree-only views and viewport previews always answer with point.
   viewport untouched; tree focus accepts the selected preview through the
   existing stage barrier. Named companion commands dispatch through the shared
   interface from keys and M-x, including =core/tree-hide=. Tree heading rows and
-  uncached search labels inherit the contents layout's keyword-marker setting;
+  search labels inherit the contents layout's keyword-marker setting;
   the shared renderer applies it, and the heading-display cache key invalidates
   rows when it changes. Focus entry records the
   selected tree row without moving contents; only subsequent tree selection
@@ -1002,7 +1002,7 @@ wake. Tree-only views and viewport previews always answer with point.
   input; cancel drops its landing and restores the
   origin even while the fold render is running. The tree minor map owns =t=,
   =/=, =C-s= and =C-r= independently of contents-mode bindings. Tree search
-  asks row providers for the tree text; uncached document labels use the
+  asks row providers whether each entry matches; document labels use the
   companion width, while source rows use the same row formatter as drawing.
   Document width changes prepare a
   background view and hold the completed frame until its geometry lands.
@@ -1233,9 +1233,21 @@ wake. Tree-only views and viewport previews always answer with point.
   and caches them by outline generation, window width, theme generation and
   optional heading-display settings. Contents folds and reflow leave these
   rows intact. Source entries cache both fold-marker forms together, so a
-  fold change selects a cached form. Document search asks the renderer for
-  an uncached heading's temporary display label without filling its
-  offscreen styled-row slot.
+  fold change selects a cached form. Document rows missing from the viewport
+  after a fold change or scroll render together in one renderer pass
+  (=HeadingLabels::render=, filled through =TreeRows::missing= and
+  =TreeRows::fill=). Document tree search keeps a second =TreeRows= of plain
+  labels indexed by outline node rather than projected row, with the same
+  key and no fold marker: the first search keystroke renders every projected
+  heading's label in passes of up to =LABEL_BATCH= headings (a worker checks
+  its permit between passes), and later keystrokes, fold changes (which carry
+  the labels into the rebuilt tree) and repeated searches render nothing.
+  =DocumentTreeLabels= appends the entry's fold marker at match time in a
+  scratch buffer that =TreeSearch::refresh_checked= reuses across entries
+  (=TreeEntries::search_matches=), so a warm keystroke's allocations do
+  not grow with the heading count. Offscreen styled-row slots stay
+  empty. A background reflow does not yet carry the plain labels to the
+  adopted view, so the first search after it renders them again.
 - =src/tui/narrowing.rs=: the narrowing commands (=z= toggle, =w= widen,
   =M-x outline-narrow-to-subtree=) and their one rule (=narrowing::run=): a
   window answers whether it is narrowed, how to narrow to the subtree at point

@@ -1350,6 +1350,7 @@ fn drawing_after_a_fold_builds_the_visible_tree_rows_once() {
         let tree = app.tree_cache.as_ref().unwrap();
         assert!(tree.range_end > height);
         assert_eq!(tree.lines.builds, height);
+        assert_eq!(tree.lines.batches, 1, "one renderer pass for the rows");
         assert!(tree.lines[height].is_empty(), "offscreen rows stay empty");
         let mark = tree
             .lines
@@ -1357,6 +1358,7 @@ fn drawing_after_a_fold_builds_the_visible_tree_rows_once() {
             .position(|line| ov_text::strip_ansi(line).ends_with(" ⤷"));
         assert!(mark.is_some(), "the folded heading shows its marker");
         app.draw(&mut canvas).unwrap();
-        assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, height);
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!((tree.lines.builds, tree.lines.batches), (height, 1));
     }
 }

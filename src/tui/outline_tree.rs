@@ -38,6 +38,12 @@ pub(super) trait TreeEntries: OutlineLevels {
     fn search_text(&self, entry: usize) -> Cow<'_, str> {
         ov_text::strip_ansi(self.styled_row(entry)).into()
     }
+    /// Whether `matcher` matches the entry's search text. A provider that
+    /// composes that text may build it in `scratch`, which the caller reuses
+    /// across entries, instead of allocating it for each.
+    fn search_matches(&self, entry: usize, matcher: &Orderless, _scratch: &mut String) -> bool {
+        matcher.matches(&*self.search_text(entry))
+    }
 }
 
 /// Optional decoration painted in the existing first tree cell.
@@ -330,15 +336,24 @@ impl std::ops::DerefMut for Companion {
     }
 }
 
+/// What tree rows are rendered for: outline generation, tree width, theme
+/// generation and heading-display settings.
+pub(super) type TreeRowsKey = (u64, usize, u64, Option<crate::render::HeadingDisplay>);
+
 /// One cache configuration; empty slots are rendered only as they enter the viewport.
 #[derive(Default, Debug)]
 pub(super) struct TreeRows {
     pub lines: Vec<String>,
-    key: Option<(u64, usize, u64, Option<crate::render::HeadingDisplay>)>,
+    key: Option<TreeRowsKey>,
+    /// Rows rendered since this cache was created.
     #[cfg(test)]
     pub builds: usize,
+    /// Batched [`TreeRows::fill`] calls since this cache was created.
+    #[cfg(test)]
+    pub batches: usize,
 }
 impl TreeRows {
+    #[cfg(test)]
     pub fn from_lines(lines: Vec<String>) -> Self {
         Self {
             lines,
@@ -363,6 +378,27 @@ impl TreeRows {
             line.clear();
         }
         self.key = Some(key);
+    }
+    /// The rows of `rows` whose slots are still empty, in the given order.
+    /// Nothing is allocated when every slot is filled.
+    pub fn missing(&self, rows: impl IntoIterator<Item = usize>) -> Vec<usize> {
+        rows.into_iter()
+            .filter(|row| self.lines[*row].is_empty())
+            .collect()
+    }
+    /// Store the texts of `rows`, rendered together in one batch.
+    pub fn fill(&mut self, rows: &[usize], texts: impl IntoIterator<Item = String>) {
+        let mut filled = 0;
+        for (row, text) in rows.iter().zip(texts) {
+            self.lines[*row] = text;
+            filled += 1;
+        }
+        debug_assert_eq!(filled, rows.len(), "one text per row");
+        #[cfg(test)]
+        {
+            self.builds += filled;
+            self.batches += 1;
+        }
     }
     pub fn prepare(&mut self, range: Range<usize>, mut render: impl FnMut(usize, &mut String)) {
         for row in range {
@@ -594,10 +630,11 @@ impl TreeSearch {
     ) -> Result<(), String> {
         let matcher = Orderless::new(&self.query);
         self.matches.clear();
+        let mut scratch = String::new();
         if !clamp || !self.query.is_empty() {
             for row in range {
                 check()?;
-                if matcher.matches(&*entries.search_text(row)) {
+                if entries.search_matches(row, &matcher, &mut scratch) {
                     self.matches.push(row);
                 }
             }

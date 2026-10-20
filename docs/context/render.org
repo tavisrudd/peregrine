@@ -673,8 +673,9 @@ bases or absolute/home-relative links retain their existing target behavior.
   (=visible_source_with_rules=); =None= means text without a document, which
   scans its own lines with the same grammar and borrows the built-in table
   when it declares none. =org_scan::lines= and structural preparation use the
-  same scanner. Tree rows (=build_tree_outline=) render with the document's
-  table instead of synthetic declaration lines.
+  same scanner. Tree rows (=HeadingLabels= in =src/tui/document_outline.rs=,
+  through =outline_rows=) render with the document's table instead of
+  synthetic declaration lines.
 - =src/tui/document_outline.rs= constructs document outline data and its tree
   label adapters. Document buffers add a preamble entry to their outline data before headings
   through the shared =PreambleEntry= interface. The entry has a source offset

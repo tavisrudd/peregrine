@@ -92,26 +92,18 @@ fn companion_keyword_markers_follow_contents_and_uncached_search_labels() {
             if prefix == "☐" {
                 assert!(!text.contains("TODO"));
             }
+            nav.app.prepare_tree_labels(None).unwrap();
+            let tree = nav.app.tree_cache.as_ref().unwrap();
             let entries = DocumentTreeLabels {
                 tree,
-                source: &nav.app.source,
-                literals: nav.app.literals.view(0..nav.app.source.len()),
-                todo: nav.app.buffer.prepared_document().todo_keywords(),
                 outline: &nav.app.outline,
-                width: nav
-                    .app
-                    .frame_layout()
-                    .companion
-                    .map_or(width, |rect| rect.body.width),
-                show_ids: false,
-                keyword_markers: nav.app.paragraph_layout.headings().keyword_markers,
             };
             assert!(entries
                 .search_text(59)
                 .contains(&format!("{prefix} Item 59")));
             assert!(
                 tree.lines[59].is_empty(),
-                "search leaves offscreen rows uncached"
+                "search labels leave offscreen styled rows uncached"
             );
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..10 {

@@ -18,6 +18,9 @@ pub(super) struct OutlineItem {
 pub(super) struct TreeOutline {
     pub(super) projection: outline_tree::TreeProjection,
     pub(super) lines: TreeRows,
+    /// Plain search labels by outline node, without fold markers, so they
+    /// survive fold changes; filled for every projected heading at once.
+    pub(super) labels: TreeRows,
     pub(super) offsets: Vec<usize>,
     pub(super) levels: Vec<usize>,
     pub(super) state: Companion,
@@ -72,15 +75,26 @@ impl TreeEntries for TreeOutline {
         ov_text::strip_ansi(&self.lines[entry]).into()
     }
 }
+/// A document tree's search labels: the cached plain heading labels with
+/// each entry's fold marker appended, as the styled rows show them.
 pub(super) struct DocumentTreeLabels<'a> {
     pub(super) tree: &'a TreeOutline,
-    pub(super) source: &'a str,
-    pub(super) literals: crate::document::LiteralView<'a>,
-    pub(super) todo: &'a crate::render::TodoKeywords,
     pub(super) outline: &'a [OutlineItem],
-    pub(super) width: usize,
-    pub(super) show_ids: bool,
-    pub(super) keyword_markers: crate::render::KeywordMarkers,
+}
+impl DocumentTreeLabels<'_> {
+    /// The entry's label without its fold marker, and the marker.
+    fn label(&self, entry: usize) -> (&str, Option<&'static str>) {
+        let node = self.tree.projection.node(entry).unwrap();
+        let item = &self.outline[node];
+        if item.preamble {
+            return (&item.path, None);
+        }
+        let label = self.tree.labels.get(node).map_or("", String::as_str);
+        (
+            label,
+            self.tree.folded.get(item.offset).map(|fold| fold.mark()),
+        )
+    }
 }
 impl OutlineLevels for DocumentTreeLabels<'_> {
     fn entry_count(&self) -> usize {
@@ -98,32 +112,78 @@ impl TreeEntries for DocumentTreeLabels<'_> {
         self.tree.source_anchor(entry)
     }
     fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
-        let node = self.tree.projection.node(entry).unwrap();
-        if self.outline[node].preamble {
-            return self.outline[node].path.as_str().into();
+        match self.label(entry) {
+            (label, None) => label.into(),
+            (label, Some(mark)) => format!("{label}{mark}").into(),
         }
-        if let Some(text) = self.tree.lines.get(entry).filter(|text| !text.is_empty()) {
-            return ov_text::strip_ansi(text).into();
+    }
+    fn search_matches(&self, entry: usize, matcher: &Orderless, scratch: &mut String) -> bool {
+        match self.label(entry) {
+            (label, None) => matcher.matches(label),
+            (label, Some(mark)) => {
+                scratch.clear();
+                scratch.push_str(label);
+                scratch.push_str(mark);
+                matcher.matches(scratch.as_str())
+            }
         }
-        // Search needs the same display label even for an uncached heading.
-        // Its temporary label does not populate the offscreen styled-row cache.
-        let rendered = build_tree_outline(
+    }
+}
+
+/// The inputs that render a document's tree heading labels: each heading
+/// line with its literal spans and the document's TODO keywords, at the
+/// tree width, so a title shows as it does in the view.
+pub(super) struct HeadingLabels<'a> {
+    pub(super) source: &'a str,
+    pub(super) literals: crate::document::LiteralView<'a>,
+    pub(super) todo: &'a crate::render::TodoKeywords,
+    pub(super) width: usize,
+    pub(super) show_ids: bool,
+    pub(super) keyword_markers: crate::render::KeywordMarkers,
+}
+impl HeadingLabels<'_> {
+    fn rows<'b>(
+        &self,
+        items: impl Iterator<Item = &'b OutlineItem> + Clone,
+    ) -> crate::render::OutlineRows {
+        crate::render::outline_rows(
             self.source,
             self.literals,
             self.todo,
-            &self.outline[node..node + 1],
-            self.width,
+            items.map(|item| crate::render::OutlineRow {
+                offset: item.offset,
+                level: item.level,
+                id: item.id.as_deref(),
+            }),
+            window::render_width(self.width),
             self.show_ids,
             crate::render::Decorations::Terminal,
             self.keyword_markers,
-        );
-        let mut text = ov_text::strip_ansi(rendered.lines.first().map_or("", String::as_str));
-        if let Some(fold) = self.tree.folded.get(self.outline[node].offset) {
-            text.push_str(fold.mark());
+            Some(faces::OUTLINE_ID.ansi),
+        )
+    }
+    /// The styled labels of `items`, one per item in order, rendered together
+    /// in one renderer pass.
+    pub(super) fn render<'b>(
+        &self,
+        items: impl Iterator<Item = &'b OutlineItem> + Clone,
+    ) -> Vec<String> {
+        let count = items.clone().count();
+        let rows = self.rows(items.clone());
+        if rows.lines.len() == count {
+            return rows.lines;
         }
-        text.into()
+        // A heading that renders no row would shift every later label onto
+        // the wrong heading; render each alone, as a lone render leaves it.
+        items
+            .map(|item| {
+                let mut rows = self.rows(std::iter::once(item));
+                rows.lines.pop().unwrap_or_default()
+            })
+            .collect()
     }
 }
+
 impl window::CompanionView for App {
     fn tree_motion(&mut self) -> Option<TreeWindow<'_>> {
         self.tree_window()
@@ -528,9 +588,11 @@ pub(super) fn buffer_outline_items(
     items
 }
 
-/// The tree of `source`'s `outline`. Each heading line renders with its
-/// literal spans from `literals` and the document's TODO keywords `todo`,
-/// so a title shows as it does in the view.
+/// The tree of `source`'s `outline`, rendered whole: the reference that
+/// tests compare lazily prepared and batched rows with. Each heading line
+/// renders with its literal spans from `literals` and the document's TODO
+/// keywords `todo`, so a title shows as it does in the view.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)] // Each is one input of the rendered rows.
 pub(super) fn build_tree_outline(
     source: &str,
@@ -566,6 +628,7 @@ pub(super) fn build_tree_outline(
     TreeOutline {
         projection: outline_tree::TreeProjection::default(),
         lines: TreeRows::from_lines(lines),
+        labels: TreeRows::default(),
         offsets,
         levels,
         state: Companion::new(range_end),
@@ -645,6 +708,7 @@ impl App {
         TreeOutline {
             projection,
             lines: TreeRows::default(),
+            labels: TreeRows::default(),
             offsets,
             levels,
             state: Companion::new(count),
@@ -654,12 +718,41 @@ impl App {
     }
 }
 
+/// The tree label inputs of a document `App` at `width`, borrowing only the
+/// fields they read, so the tree cache stays mutable beside them.
+macro_rules! heading_labels {
+    ($app:expr, $width:expr) => {
+        HeadingLabels {
+            source: &$app.source,
+            literals: $app.literals.view(0..$app.source.len()),
+            todo: $app.buffer.prepared_document().todo_keywords(),
+            width: $width,
+            show_ids: $app.paragraph_layout.headings().tree_ids,
+            keyword_markers: $app.paragraph_layout.headings().keyword_markers,
+        }
+    };
+}
+
+/// Headings rendered per renderer pass when search fills its labels, so a
+/// cancelled worker stops between passes.
+const LABEL_BATCH: usize = 1024;
+
 impl App {
+    /// The width of this window's tree rows.
+    fn tree_width(&self) -> usize {
+        let layout = self.frame_layout();
+        layout
+            .companion
+            .map_or(layout.rects.body, |tree| tree.body)
+            .width
+    }
+
     pub(super) fn prepare_tree_rows(&mut self) {
         let layout = self.frame_layout();
         let rect = layout.companion.map_or(layout.rects.body, |tree| tree.body);
         let height = rect.height;
         let width = rect.width;
+        let labels = heading_labels!(self, width);
         let Some(tree) = &mut self.tree_cache else {
             return;
         };
@@ -671,32 +764,70 @@ impl App {
             Some(self.paragraph_layout.headings()),
         );
         let range = tree.top..(tree.top + height).min(tree.range_end);
+        let missing = tree.lines.missing(range);
+        if missing.is_empty() {
+            return;
+        }
         let projection = &tree.projection;
-        tree.lines.prepare(range, |row, text| {
-            let node = projection.node(row).unwrap();
-            if self.outline[node].preamble {
-                outline_tree::write_preamble(&self.outline[node].path, text);
-                return;
+        let item = |row: &usize| &self.outline[projection.node(*row).unwrap()];
+        let mut rendered = labels
+            .render(missing.iter().map(item).filter(|item| !item.preamble))
+            .into_iter();
+        let texts = missing.iter().map(|row| {
+            let item = item(row);
+            if item.preamble {
+                let mut text = String::new();
+                outline_tree::write_preamble(&item.path, &mut text);
+                return text;
             }
-            let rendered = build_tree_outline(
-                &self.source,
-                self.literals.view(0..self.source.len()),
-                self.buffer.prepared_document().todo_keywords(),
-                &self.outline[node..node + 1],
-                width,
-                self.paragraph_layout.headings().tree_ids,
-                crate::render::Decorations::Terminal,
-                self.paragraph_layout.headings().keyword_markers,
-            );
-            if let Some(line) = rendered.lines.first() {
-                text.push_str(line);
-                if let Some(fold) = tree.folded.get(self.outline[node].offset) {
+            let mut text = rendered.next().unwrap_or_default();
+            if !text.is_empty() {
+                if let Some(fold) = tree.folded.get(item.offset) {
                     text.push_str(faces::FOLD_MARKER.ansi);
                     text.push_str(fold.mark());
                     text.push_str("\x1b[0m");
                 }
             }
+            text
         });
+        let texts: Vec<String> = texts.collect();
+        tree.lines.fill(&missing, texts);
+    }
+
+    /// Fill the plain search label of every heading in the tree's range that
+    /// has none: one renderer pass per [`LABEL_BATCH`] headings, keyed like
+    /// the styled rows. Fold markers are appended at lookup.
+    pub(in crate::tui) fn prepare_tree_labels(
+        &mut self,
+        permit: Option<&super::async_open::WorkerPermit>,
+    ) -> Result<(), String> {
+        let width = self.tree_width();
+        let labels = heading_labels!(self, width);
+        let Some(tree) = &mut self.tree_cache else {
+            return Ok(());
+        };
+        tree.labels.configure(
+            self.outline.len(),
+            self.outline_generation,
+            labels.width,
+            faces::generation(),
+            Some(self.paragraph_layout.headings()),
+        );
+        let projection = &tree.projection;
+        let missing = tree.labels.missing(
+            (tree.range_start..tree.range_end)
+                .filter_map(|entry| projection.node(entry))
+                .filter(|node| !self.outline[*node].preamble),
+        );
+        for nodes in missing.chunks(LABEL_BATCH) {
+            if let Some(permit) = permit {
+                permit.check()?;
+            }
+            let rendered = labels.render(nodes.iter().map(|node| &self.outline[*node]));
+            tree.labels
+                .fill(nodes, rendered.iter().map(|line| ov_text::strip_ansi(line)));
+        }
+        Ok(())
     }
 }
 
@@ -733,9 +864,12 @@ impl App {
         } else {
             return;
         }
-        let previous = self.tree_cache.take().unwrap();
+        let mut previous = self.tree_cache.take().unwrap();
         let selected = previous.source_anchor(previous.cursor);
         let mut tree = self.build_tree();
+        // Plain labels belong to outline nodes, not projected rows, and
+        // carry no fold marker, so they stay valid across fold changes.
+        tree.labels = std::mem::take(&mut previous.labels);
         tree.state.shown = previous.state.shown;
         tree.state.origin = previous.state.origin.clone();
         tree.state.accepting = previous.state.accepting;
@@ -807,11 +941,10 @@ impl App {
         preview: bool,
         permit: Option<&super::async_open::WorkerPermit>,
     ) -> Result<(), String> {
-        let layout = self.frame_layout();
-        let width = layout
-            .companion
-            .map_or(layout.rects.body, |tree| tree.body)
-            .width;
+        if self.tree_search().is_none() {
+            return Ok(());
+        }
+        self.prepare_tree_labels(permit)?;
         // Take the search while the companion supplies its entry labels.
         let Some(search) = self
             .tree_cache
@@ -826,13 +959,7 @@ impl App {
         let mut search = search;
         let entries = DocumentTreeLabels {
             tree,
-            source: &self.source,
-            literals: self.literals.view(0..self.source.len()),
-            todo: self.buffer.prepared_document().todo_keywords(),
-            width,
             outline: &self.outline,
-            show_ids: self.paragraph_layout.headings().tree_ids,
-            keyword_markers: self.paragraph_layout.headings().keyword_markers,
         };
         let range = tree.range_start..tree.range_end;
         if let Some(permit) = permit {

@@ -341,6 +341,42 @@ fn tree_search_matches_equal_the_per_heading_labels() {
     }
 }
 
+#[test]
+fn later_tree_search_keystrokes_allocate_nothing_per_heading() {
+    for width in [100, 54] {
+        let mut second = Vec::new();
+        for headings in [1000, 2000] {
+            let mut app = large_tree_app(headings, width, "keystrokes.org");
+            app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+            app.key(KeyEvent::new(KeyCode::Char('H'), KeyModifiers::NONE));
+            let tree = app.tree_cache.as_ref().unwrap();
+            let labelled = tree.range_end - tree.range_start - 1;
+            assert_eq!(tree.labels.builds, labelled, "one label per heading");
+            assert_eq!(tree.labels.batches, labelled.div_ceil(1024));
+            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                app.key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE));
+            });
+            assert!(!app.tree_search().unwrap().matches.is_empty());
+            second.push(allocations);
+            let tree = app.tree_cache.as_ref().unwrap();
+            assert_eq!(tree.labels.builds, labelled, "labels are rendered once");
+            // A fold change rebuilds the projection but keeps node labels.
+            let folded = app.outline.iter().find(|item| item.level == 1).unwrap();
+            app.folded
+                .set(folded.offset, Some(crate::folds::Fold::Subtree));
+            app.reflow(width, 30);
+            app.refresh_tree_cache();
+            app.refresh_tree_search();
+            let tree = app.tree_cache.as_ref().unwrap();
+            assert_eq!(tree.labels.builds, labelled);
+        }
+        assert!(
+            second[1] <= second[0] + 4 && second[1] < 64,
+            "second keystroke allocations at 1000 and 2000 headings: {second:?}"
+        );
+    }
+}
+
 /// Prints the allocations and CPU time of each tree-search keystroke over a
 /// large outline. `OV_TREE_HEADINGS` sets the heading count (default 2000).
 #[test]
