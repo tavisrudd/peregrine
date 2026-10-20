@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C705
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Hot-loop performance review 2026-10-19
 :CREATED_BY: sonnet-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 09:32]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 11:49]
+  Note: e8ac252a
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -37,10 +41,15 @@ For 20,000 files that is about 320 KB per ancestor and about 1 ms of sorting per
 
 Allowed paths: =src/directory/= and its tests. Gate: =nonempty_path_queries_allocate_only_retained_match_output_per_entry= is extended with a nested fixture and asserts a per-entry allocation delta that no longer grows with nesting; query results (highlights as displayed) are unchanged.
 
-* TODO Push each ancestor span once
+* DONE Push each ancestor span once
 :PROPERTIES:
 :ID: org:01a157ee-3e3f-758f-b6d1-3d37ee7bc6d3
 :ADDED: [2026-10-19 Mon 23:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 11:49] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 For =node != entry=, push only when the span is not already in =prepared.highlights[node]=; consumers already sort and deduplicate. Keep a per-node character count instead of recounting the label per ancestor.

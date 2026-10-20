@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C715
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Memory locality review 2026-10-20
 :CREATED_BY: sonnet-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 09:32]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 11:49]
+  Note: 490b9b7f..20ce8b05
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -40,10 +44,15 @@ Estimate: 40,000 matching entries times malloc, realloc growth and free is about
 Allowed paths: =src/directory/= and its tests. Depends on [[file:../C713/index.org][C713]] for measurement. Gate: the allocation test above is lowered to zero allocations per painted entry (never raised) and extended with a nested fixture; a scaling test at N and 2N matches shows allocations constant in the number of matches; highlights as displayed are unchanged. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Run the directory phase profile with a broad query, and use =scripts/directory_mode_check.py= for tmux parity.
 
 
-* TODO Compressed row layout for highlights
+* DONE Compressed row layout for highlights
 :PROPERTIES:
 :ID: org:01a15a1a-4278-77bb-9a37-753831bb917f
 :ADDED: [2026-10-20 Tue 09:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 11:49] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 During the match loop collect =(node: u32, start: u32, end: u32)= triples into one reused =Vec=, then counting-sort by node into a CSR layout: =spans: Vec<(u32, u32)>= and =offsets: Vec<u32>= of length N+1. Sorting per node lets the ancestor deduplication of [[file:../C705/index.org][C705]] be one =dedup= pass. Switch =summary.rs= and =relative_highlights= to read the slice for a node. Keep the buffers on the worker so a repeat keystroke reuses their capacity.
