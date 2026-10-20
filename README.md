@@ -1877,6 +1877,9 @@ worker publications without a proven initiating command use `Unattributed worker
 full names are listed under Details. The timeline reports how many retained
 presented results exceed its 50 ms ceiling. Customize the `stats-*` faces to change the palette.
 
+The summary names the viewer's process ID, for looking the process up with
+`ps`, `top -H -p` or Activity Monitor; the dump carries it as `process_id`.
+
 Resident memory appears beside latency. The summary gives the current,
 minimum and maximum resident memory of the retained records. A magenta
 resident-memory plot sits directly below the timeline, on the same columns:

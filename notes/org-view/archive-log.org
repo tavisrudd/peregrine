@@ -521,6 +521,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 19:41] [[file:../C685/index.org][C685]] — history capped and deduped; soak flat
 - [2026-10-19 Mon 19:41] [[file:../C686/index.org][C686]] — global ring joins the release; snapshots kept for loaded buffers
 - [2026-10-19 Mon 19:43] [[file:../C689/index.org][C689]] — LRU eviction of unreferenced slots at the cap
+- [2026-10-19 Mon 19:51] [[file:../C693/index.org][C693]] — overview line; dump already had process_id
 * meta
 :PROPERTIES:
 :LANE:     org-view

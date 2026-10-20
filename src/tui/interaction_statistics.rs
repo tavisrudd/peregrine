@@ -510,6 +510,11 @@ impl Statistics {
             self.version
         )
         .into()]));
+        overview.body.push(OrgBlock::Paragraph(vec![format!(
+            "Process ID {}.",
+            std::process::id()
+        )
+        .into()]));
         if let Some((current, minimum, maximum)) = self.resident_memory_range() {
             overview.body.push(OrgBlock::Paragraph(vec![format!(
                 "Resident memory · current {} · min {} · max {}.",

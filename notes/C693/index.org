@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C693
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: add our PID to the interaction-stats view to look up process details
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 19:17]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 19:51]
+  Note: overview line; dump already had process_id
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -39,10 +43,15 @@ Allowed paths: =src/tui/interaction_statistics.rs=, =src/tui/interaction_collect
 (dump), tests, README.md. Gate: the overview names the PID beside resident
 memory, and the dump carries it.
 
-* TODO Show the PID in the overview and the dump
+* DONE Show the PID in the overview and the dump
 :PROPERTIES:
 :ID: org:01a15719-7343-7762-8303-78fe5a40ca31
 :ADDED: [2026-10-19 Mon 19:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 19:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 Add the PID to the overview line that holds resident memory and a =pid= field

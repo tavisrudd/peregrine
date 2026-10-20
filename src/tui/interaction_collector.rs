@@ -2240,6 +2240,7 @@ mod tests {
         assert!(output["resident_memory"]["latest_kib"].as_u64().unwrap() > 0);
         let snapshot = aggregate.statistics.snapshot(100).projection;
         assert!(snapshot.contains("Resident memory · current"));
+        assert!(snapshot.contains(&format!("Process ID {}.", std::process::id())));
         assert!(snapshot.contains("● Resident memory"));
     }
 
