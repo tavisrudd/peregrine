@@ -64,9 +64,18 @@ entry, N and 2N matching entries and requires the same count at all three
 sizes, so a painted entry costs no allocation. A reference test rebuilds the
 former per-node vectors for a mixed tree (nested, Unicode and sanitized labels,
 broad, narrow, negated, literal and pending-content queries) and compares every
-node's row and every entry's relative highlights. The worker keeps scratch
-capacity of its largest query: about twenty bytes per collected span and four
-per node.
+node's row and every entry's relative highlights.
+
+Scratch retention: finite jobs run on reused pool threads
+([[file:../C687/index.org][C687]]), so the scratch would otherwise keep the
+capacity of the largest query a thread ever ran. After each query,
+=Scratch::trim= shrinks any buffer past =SCRATCH_RETAINED= (32,768 elements)
+back to that bound, which keeps at most about 0.8 MB per pool thread. The
+node-sized label character counts take the same bound: on trees beyond it
+they cost one allocation per keystroke, still independent of the number of
+matches. A broad query over 10,000 entries fits, so its keystrokes stay
+allocation-flat; a regression checks both the bound after a larger query and
+that reuse.
 
 Measurement (directory phase profile of
 [[file:../C713/index.org][C713]], retained release test executables of

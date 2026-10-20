@@ -146,8 +146,8 @@ impl QueryFacts {
 }
 
 /// Working storage of path matching, kept by the query worker thread so a
-/// repeated keystroke reuses its capacity. It holds about twenty bytes per
-/// collected span and four per node of the largest query the thread ran.
+/// repeated keystroke reuses its capacity. Worker threads are pooled and
+/// outlive the directory, so [`Scratch::trim`] bounds what survives a query.
 #[derive(Default)]
 struct Scratch {
     text: String,
@@ -162,6 +162,38 @@ struct Scratch {
     current: Vec<(u32, u32, u32)>,
     /// Spans grouped by node, before deduplication.
     placed: Vec<(u32, u32)>,
+}
+
+/// Elements each scratch buffer keeps between queries. A broad query on a
+/// 10,000-entry tree collects about one span per entry plus a few per
+/// directory, and counts 10,000 labels, so it stays within this and repeats
+/// without allocating. Larger trees shrink back after each query. The bound
+/// keeps at most about 0.8 MB per pool thread: 12 bytes per triple, 8 per
+/// placed span, 4 per label count, and smaller per-entry buffers.
+const SCRATCH_RETAINED: usize = 1 << 15;
+
+impl Scratch {
+    /// Shrink any buffer that grew past [`SCRATCH_RETAINED`] elements, keeping
+    /// that much capacity for the next keystroke.
+    fn trim(&mut self) {
+        fn bound<T>(buffer: &mut Vec<T>) {
+            if buffer.capacity() > SCRATCH_RETAINED {
+                buffer.clear();
+                buffer.shrink_to(SCRATCH_RETAINED);
+            }
+        }
+        if self.text.capacity() > SCRATCH_RETAINED {
+            self.text.clear();
+            self.text.shrink_to(SCRATCH_RETAINED);
+        }
+        bound(&mut self.chain);
+        bound(&mut self.ranges);
+        bound(&mut self.label_chars);
+        bound(&mut self.triples);
+        bound(&mut self.previous);
+        bound(&mut self.current);
+        bound(&mut self.placed);
+    }
 }
 
 thread_local! {
@@ -298,6 +330,7 @@ impl Facts {
                 (prepared.spans, prepared.offsets) =
                     compress_rows(self.len(), &scratch.triples, &mut scratch.placed);
             }
+            scratch.trim();
             cell.replace(scratch);
             result
         })?;
@@ -542,6 +575,61 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn worker_scratch_is_bounded_after_a_large_query_and_reused_on_ordinary_trees() {
+        let permit = WorkerPermit::for_test();
+        let query = DirectoryQuery::parse("entry");
+        let run = |facts: &Facts| {
+            crate::alloc_count::count_allocations(|| {
+                facts
+                    .prepare_query_view(&query, ContentScope::Line, false, &permit)
+                    .unwrap()
+            })
+        };
+        let retained = || {
+            SCRATCH.with(|cell| {
+                let scratch = cell.borrow();
+                [
+                    scratch.text.capacity(),
+                    scratch.chain.capacity(),
+                    scratch.ranges.capacity(),
+                    scratch.label_chars.capacity(),
+                    scratch.triples.capacity(),
+                    scratch.previous.capacity(),
+                    scratch.current.capacity(),
+                    scratch.placed.capacity(),
+                ]
+            })
+        };
+        let large = flat_facts(3 * SCRATCH_RETAINED / 2);
+        let (prepared, _) = run(&large);
+        assert_eq!(painted(&prepared, &large), large.len() - 1);
+        let capacities = retained();
+        assert!(
+            capacities
+                .iter()
+                .all(|&capacity| capacity <= SCRATCH_RETAINED),
+            "scratch kept {capacities:?} after a query over {} entries",
+            large.len()
+        );
+        // An ordinary tree's broad keystrokes keep reusing the same scratch.
+        let ordinary = flat_facts(10_000);
+        run(&ordinary);
+        let (first, before) = run(&ordinary);
+        let (_, after) = run(&ordinary);
+        assert_eq!(painted(&first, &ordinary), 10_000);
+        assert_eq!(before, after);
+        assert!(
+            retained()[4] >= 10_000,
+            "the ordinary tree's spans stay in retained capacity"
+        );
+        let (_, flat) = run(&flat_facts(5_000));
+        assert_eq!(
+            flat, after,
+            "allocations do not follow the number of matches"
+        );
     }
 
     #[test]
