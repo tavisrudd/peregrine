@@ -1126,6 +1126,8 @@ pub(crate) struct LatestWorker<R, T> {
     /// on.
     #[cfg(test)]
     finished: Arc<AtomicU64>,
+    #[cfg(test)]
+    requested_context: Option<crate::event_trace::Context>,
     current: Option<Arc<JobControl>>,
     /// The newest generation delivered, so an older result never replaces
     /// a newer one.
@@ -1210,10 +1212,18 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
             started,
             #[cfg(test)]
             finished,
+            #[cfg(test)]
+            requested_context: None,
             current: None,
             delivered: 0,
             label,
         }
+    }
+
+    /// The context the latest request captured, even once its result is taken.
+    #[cfg(test)]
+    pub(crate) fn requested_context(&self) -> Option<crate::event_trace::Context> {
+        self.requested_context
     }
 
     /// Makes `request` the latest one and returns its generation. The one
@@ -1224,6 +1234,10 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         }
         let control = JobControl::new(OPEN_DEADLINE);
         let generation = control.generation;
+        #[cfg(test)]
+        {
+            self.requested_context = control.initiating_context;
+        }
         let _ = self
             .requests
             .send((Arc::clone(&control), request, TraceCapture::capture()));

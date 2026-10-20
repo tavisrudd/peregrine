@@ -483,6 +483,15 @@ impl AuxiliaryPreview {
         }
     }
 
+    /// The event the latest load request was made under.
+    #[cfg(test)]
+    pub(super) fn requested_context(&self) -> Option<crate::event_trace::Context> {
+        self.engine
+            .worker
+            .as_ref()
+            .and_then(LatestWorker::requested_context)
+    }
+
     #[cfg(test)]
     pub(super) fn displayed_target(&self) -> Option<&Target> {
         self.engine.auxiliary_shown().map(|shown| &shown.target)

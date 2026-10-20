@@ -444,7 +444,8 @@ and pending-event coalescing never establish a command cause. Explicit external
 notification ingress retains its own event, independently of worker scheduling.
 Deferred entry query/projection and preview workers install the exact retained
 request context and static command at launch; ambient UI polling does not replace
-that ownership.
+that ownership. =event_trace::DeferredOwner= is that retained pair and its guard;
+directory publication and link preview loads share it.
 No global identity lookup, allocation or additional shared lock is involved. Named
 worker subtasks use =WorkerPermit::trace_task= to retain nested causal spans
 without scheduling another job or allocating after capture is warm. The helper

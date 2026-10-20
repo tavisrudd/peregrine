@@ -664,6 +664,10 @@ pub(crate) struct DeferredOwner {
     command: Option<CommandIdentity>,
 }
 impl DeferredOwner {
+    /// The ambient event and its admitted command.
+    pub(crate) fn current() -> Self {
+        Self::of(current())
+    }
     /// `context` as owner, with the ambient command only when it is that event's.
     pub(crate) fn of(context: Option<Context>) -> Self {
         Self::default().retarget(context)

@@ -76,6 +76,10 @@ struct Captured<I> {
 pub(super) struct VisibilityState<I> {
     epoch: u64,
     cell_motion_epoch: u64,
+    /// The event whose deliberate movement advanced `epoch` last. Deferred
+    /// work that point movement releases, such as a link preview load,
+    /// records under it.
+    motion_owner: crate::event_trace::DeferredOwner,
     parked: Option<Parked<I>>,
     captured: Option<Captured<I>>,
     observed_owner: Option<I>,
@@ -88,6 +92,7 @@ impl<I> Default for VisibilityState<I> {
         Self {
             epoch: 0,
             cell_motion_epoch: 0,
+            motion_owner: Default::default(),
             parked: None,
             captured: None,
             observed_owner: None,
@@ -100,6 +105,7 @@ impl<I: Clone + Eq> VisibilityState<I> {
     /// wide glyph or tab. Visibility reconciliation must not call this method.
     pub fn explicit_motion(&mut self) {
         self.epoch = self.epoch.wrapping_add(1);
+        self.motion_owner = crate::event_trace::DeferredOwner::current();
         self.parked = None;
         self.captured = None;
     }
@@ -108,6 +114,11 @@ impl<I: Clone + Eq> VisibilityState<I> {
     /// Projection reconciliation advances neither epoch.
     pub(super) fn motion_epochs(&self) -> (u64, u64) {
         (self.epoch, self.cell_motion_epoch)
+    }
+
+    /// The event that moved point last; a Copy read for deferred producers.
+    pub(super) fn motion_owner(&self) -> crate::event_trace::DeferredOwner {
+        self.motion_owner
     }
 
     /// The cursor dispatcher calls this only after comparing proved cells.

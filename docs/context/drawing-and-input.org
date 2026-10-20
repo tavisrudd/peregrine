@@ -481,7 +481,9 @@ wake. Tree-only views and viewport previews always answer with point.
   A producer-proved visible proxy temporarily replaces hidden point. The original
   content anchor restores only while the movement epoch and snapshot owner survive;
   same-source-byte movement to another cell advances that epoch. This state has no
-  mark-ring interface and neither hiding nor restoration creates a mark.
+  mark-ring interface and neither hiding nor restoration creates a mark. Each
+  deliberate movement also records its event as a Copy =DeferredOwner=, which
+  deferred producers such as the link companion install around the work it releases.
   The reducer exposes scalar deliberate-intent and proved-cell-movement epochs.
   The shared dispatcher compares the prior accepted cell with pointer targets;
   keyboard outcomes already prove a changed cell. No-op point-command intent still

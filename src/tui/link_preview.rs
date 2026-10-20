@@ -33,6 +33,10 @@ pub(super) struct Companion {
     hover_retention_armed: bool,
     point_row: usize,
     motion_epochs: (u64, u64),
+    /// The event that released the next load: the last point movement before
+    /// it, or the command that opened the companion. One load can follow many
+    /// coalesced moves; the latest owns it, as its frame does.
+    owner: Option<crate::event_trace::DeferredOwner>,
 }
 /// A link fact backed by the companion's prepared revision. It carries no
 /// viewport coordinates, so rewrapping cannot turn it into another link.
@@ -110,6 +114,7 @@ impl Companion {
             hover_retention_armed: false,
             point_row: 0,
             motion_epochs: (0, 0),
+            owner: None,
         }
     }
     fn update(
@@ -215,6 +220,12 @@ impl Companion {
             let allocation = Self::allocation(rect, self.above, self.explicit);
             self.preview.set_frame_interval(interval);
             if changed || visibility_changed {
+                // The poll turn has no event of its own; the load and its
+                // worker task belong to the event that released it.
+                let _owner = self
+                    .owner
+                    .take()
+                    .map(crate::event_trace::DeferredOwner::enter);
                 self.preview.select_in(target.clone(), allocation);
             } else {
                 self.preview.resize_in(allocation);
@@ -396,6 +407,9 @@ impl App {
         } else {
             let mut companion = Companion::new();
             companion.set_source_layout(self.source_layout);
+            // The enabling command owns the first load; earlier movement does not.
+            companion.motion_epochs = self.cursor_visibility.motion_epochs();
+            companion.owner = Some(crate::event_trace::DeferredOwner::current());
             self.link_preview = Some(Box::new(companion));
         }
     }
@@ -435,6 +449,7 @@ impl App {
         companion.revision = Some(self.buffer.prepared_document().revision());
         companion.selected = Some(action.target());
         companion.visible = false;
+        companion.owner = Some(crate::event_trace::DeferredOwner::current());
         self.link_preview_space = LinkPreviewSpace::Below;
         self.link_preview_covered = false;
         companion.set_source_layout(self.source_layout);
@@ -476,6 +491,12 @@ impl App {
             return false;
         }
         self.show_prepared_action(action);
+        // Frame preparation has no event; the movement that reached this
+        // action owns its details load.
+        let owner = self.cursor_visibility.motion_owner();
+        if let Some(companion) = self.link_preview.as_mut() {
+            companion.owner = Some(owner);
+        }
         true
     }
 
@@ -579,6 +600,9 @@ impl App {
         } else if cursor_fact.is_some() {
             companion.cursor_selected = true;
         }
+        if self.cursor_visibility.motion_epochs() != companion.motion_epochs {
+            companion.owner = Some(self.cursor_visibility.motion_owner());
+        }
         companion.point_row = self.cursor;
         companion.motion_epochs = self.cursor_visibility.motion_epochs();
         companion.hover = self.hovered_link;
@@ -613,6 +637,9 @@ impl App {
             layout.link_preview,
             interval,
         );
+        // An owner whose movement selected nothing new must not claim a later
+        // load released by reflow or a revision change.
+        companion.owner = None;
         self.link_preview = Some(companion);
         changed_intent | changed
     }
@@ -650,6 +677,99 @@ mod tests {
             OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
         App::from_document(&document, path, 100, 30)
     }
+    fn plain_row(app: &App) -> usize {
+        app.view
+            .plain_rows()
+            .position(|row| row.contains("plain row"))
+            .unwrap()
+    }
+    fn requested_context(app: &App) -> Option<crate::event_trace::Context> {
+        app.link_preview
+            .as_ref()
+            .unwrap()
+            .preview
+            .requested_context()
+    }
+    /// Movement under `context`, as a dispatched key moves point.
+    fn move_under(app: &mut App, context: crate::event_trace::Context, row: usize) {
+        use crate::event_trace;
+        let _context = event_trace::context_guard(context);
+        let _command = event_trace::command_guard(Some(event_trace::CommandIdentity {
+            namespace: &["core"],
+            mode: None,
+            name: "previous-line",
+        }));
+        app.point_motion_started();
+        app.set_point_row(row);
+    }
+
+    #[test]
+    fn preview_load_records_under_the_last_movement_before_it() {
+        use crate::event_trace::{self, Context};
+        let mut app = linked();
+        app.reflow(100, 30);
+        let link_row = app.link_hits()[0].row;
+        app.set_point_row(link_row);
+        // The enabling command owns the first load, not earlier movement.
+        move_under(
+            &mut app,
+            Context::root(event_trace::new_event_id()),
+            link_row,
+        );
+        let toggle = Context::root(event_trace::new_event_id());
+        {
+            let _context = event_trace::context_guard(toggle);
+            app.toggle_link_preview();
+        }
+        // The poll turn runs under no event or an unrelated one; neither
+        // claims the load.
+        let poll_turn = Context::root(event_trace::new_event_id());
+        let _ambient = event_trace::context_guard(poll_turn);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert_eq!(requested_context(&app), Some(toggle));
+        assert!(app.link_preview.as_ref().unwrap().owner.is_none());
+
+        // Coalesced movement: the latest key before the poll owns the load,
+        // and an owner whose poll selected nothing does not linger.
+        let mut app = linked();
+        app.reflow(100, 30);
+        let plain = plain_row(&app);
+        app.set_point_row(plain);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        // The companion's pane narrows the host; lay it out again.
+        app.reflow(100, 30);
+        move_under(&mut app, Context::root(event_trace::new_event_id()), plain);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.link_preview.as_ref().unwrap().owner.is_none());
+        assert_eq!(requested_context(&app), None);
+        let first = Context::root(event_trace::new_event_id());
+        let last = Context::root(event_trace::new_event_id());
+        move_under(&mut app, first, link_row);
+        move_under(&mut app, last, link_row);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert_eq!(requested_context(&app), Some(last));
+        assert!(app.link_preview.as_ref().unwrap().owner.is_none());
+    }
+
+    #[test]
+    fn movement_owner_capture_and_install_allocate_nothing() {
+        use crate::event_trace::{self, Context};
+        let mut app = linked();
+        let key = Context::root(event_trace::new_event_id());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for context in [None, Some(key)] {
+                {
+                    let _context = context.map(event_trace::context_guard);
+                    app.point_motion_started();
+                }
+                let _installed = app.cursor_visibility.motion_owner().enter();
+                assert_eq!(event_trace::current(), context);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
     #[test]
     fn closing_explicit_companion_preserves_the_host_snapshot_and_point() {
         let mut app = linked();

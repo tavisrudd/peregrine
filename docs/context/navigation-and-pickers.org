@@ -2106,6 +2106,18 @@ source. Browser/editor, unregistered controller URI and directory targets report
 bounded explanation; relative targets without source correspondence are refused.
 Previewing performs no browser/editor handoff or web fetch.
 
+A companion load is submitted while the frame loop polls, after the moving
+key's dispatch has ended, so it carries its owner explicitly. Deliberate point
+movement records its event in the window's cursor visibility state; the
+companion adopts that owner when it observes the movement and enters it around
+the load request, so the preview worker task, any controller round trip and its
+reads appear under the moving key in event details. Movement coalesced before
+one poll attributes the load to the latest key, which is also the event whose
+frame publishes it. Enabling the mode owns its first load, a details action
+reached by movement belongs to that movement, and an owner whose poll selected
+nothing is dropped so a later reflow or revision load stays unattributed.
+Hover-selected loads have no owner yet.
+
 Link previews prepare an independent interpretation, preserving the source
 snapshot and explicit mode. They do not change canonical origin or peer folds.
 Prepared producers report their resolved physical provider key separately from
