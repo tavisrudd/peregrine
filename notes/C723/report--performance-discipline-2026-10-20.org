@@ -1,0 +1,166 @@
+#+title: Zoxide performance discipline review
+#+date: 2026-10-20
+
+* Assessment
+:PROPERTIES:
+:ID: org:01a15a3d-9667-7231-96c0-7c732e1875e1
+:ADDED: [2026-10-20 Tue 09:55]
+:END:
+
+The current command has zero-allocation coverage for warmed tree painting and
+idle menu polling. Its preparation layout falls short of the dense storage and
+workspace reuse required by [[id:org:8af93afd-5c10-424e-a997-85348445eac7][data layout and cache ownership]]. Opening the
+menu also performs filesystem work and resolves environment state on the UI
+thread. Replacing the subprocess alone would leave these defects intact.
+
+This review covers committed source at =6e02d817=. No runtime implementation has
+changed. The relevant zoxide, shared entry controller, path-tree and worker
+sources also match the retained executable at =83835e8bfa3b= used for exploratory
+checks. Findings belong to [[file:notes/C723/index.org][the investigation card]].
+
+* Input and settings
+:PROPERTIES:
+:ID: org:01a15a3d-9667-7231-96c0-7c7210e36f53
+:ADDED: [2026-10-20 Tue 09:55]
+:END:
+
+[[file-rev:6e02d817:src/tui/zoxide.rs][Menu construction]] calls
+[[file-rev:6e02d817:src/tui/entry_view.rs][EntryWindow::from_snapshot]], which calls
+[[file-rev:6e02d817:src/paths.rs][display_path]]. That helper canonicalizes the root and probes project markers
+along its ancestors before refresh work starts. This violates the filesystem
+exclusion in [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][the frame and input invariants]]. The prepared label should arrive
+with immutable worker facts through the shared entry interface.
+
+The same construction calls =DirectoryPathLabel::new=, which reads =HOME=.
+Loading the generated tree calls =display_home_path= for every new node, which
+also reads =HOME=. The standing rules require startup-resolved settings and no
+per-row or per-line environment lookup. Capture the home-directory display
+policy once and pass it explicitly to shared label preparation. Moving these
+lookups to a worker alone does not satisfy that rule.
+
+* Layout and preparation
+:PROPERTIES:
+:ID: org:01a15a3d-9667-7231-96c0-7c7125158699
+:ADDED: [2026-10-20 Tue 09:55]
+:END:
+
+[[file-rev:6e02d817:src/tui/entry_view/path_tree.rs][PathTree]] stores nodes in a contiguous vector, which is useful, but each node
+owns a =PathBuf=, a =String= and a child vector. Parent and project references use
+=Option<usize>=, children and ranks use =usize=, and no fixed-record stride or
+alignment assertions establish the intended layout. Dense outer storage does
+not remove the inner heap allocations or their indirection.
+
+Tree construction duplicates path bytes in the node, lookup keys and temporary
+missing-ancestor paths. Projection then copies destination paths into
+[[file-rev:6e02d817:src/tui/entry_view.rs][EntryRow]], alongside independently owned row text and match vectors.
+Each projection creates fresh match and retention arrays, target and row
+vectors, and a traversal stack. Each visited node collects a child vector;
+each child clones its ancestor connector chain. There is no retained projection
+workspace for these buffers.
+
+The per-node projection loop also performs =format!= and branches on the same
+viewport-width and projects-only policy repeatedly. These are worker-side
+preparation loops, but the standing prohibition on new or changed per-row loops
+still applies when replacing this implementation. The current projection
+allocation ceiling is documented debt rather than a zero-allocation guarantee.
+
+The row budget sets an overflow flag after every retained node has been
+formatted; it does not limit row preparation. Choice count and input byte caps
+bound loading, but shared ancestors can expand the node count beyond the number
+of ranked choices. Profile expanded nodes and bytes as well as input choices.
+
+The intended candidate representation is compact node records with checked
+narrow indices, packed path/label storage and contiguous child-edge ranges.
+Separate frequently traversed topology and flags from cold display data. Use
+worker-owned reusable traversal and matching scratch with explicit revision and
+cancellation ownership. Shared prepared row text and match spans should use
+arenas and offsets where their interfaces support it. A native database reader
+should decode into these shared facts instead of adding another forest of
+owned row strings.
+
+Deliberate alignment means choosing and asserting useful record stride and
+alignment. The rules do not prescribe =repr(align(64))= on every struct. Cache-line
+padding can enlarge a sequential working set; any such choice needs measured
+benefit. A specific byte layout remains a candidate to measure, not an approved
+size or an asserted result of this review.
+
+* Cache and lifetime ownership
+:PROPERTIES:
+:ID: org:01a15a3d-9667-7231-96c0-7c70ba4bf14e
+:ADDED: [2026-10-20 Tue 09:55]
+:END:
+
+Loaded path-tree facts are immutable and reused for query and geometry
+projection. Projection performs no Git-marker or filesystem discovery. Shared
+entry state carries revision, refresh, query and projection generations; stale
+results are checked before installation. These are useful existing boundaries
+to preserve through [[file-rev:6e02d817:src/tui/entry_view.rs][the shared entry controller]].
+
+Every menu open constructs a fresh snapshot and refreshes candidates, rebuilding
+ancestor facts and Git markers. Any proposed reuse must identify its owner,
+source identity, freshness policy and explicit invalidation. Database changes,
+project-marker changes, ranking time boundaries and changes to display policy
+are distinct inputs. Window geometry and theme changes should reuse fetched
+facts while invalidating only dependent presentation.
+
+Workers own load, query, preview and destination validation. The subprocess has
+a deadline and bounded output, and decoding and tree loops check their permit.
+Blocking metadata calls can still delay cooperative cancellation. Destination
+acceptance validates the initiating window and buffer. Compact storage and
+workspace reuse must preserve those ownership and publication checks.
+
+* Allocation evidence
+:PROPERTIES:
+:ID: org:01a15a3d-9667-7231-96c0-7c6fe74366f1
+:ADDED: [2026-10-20 Tue 09:55]
+:END:
+
+The retained release tests passed for zoxide and the generated path tree. They
+verify zero counted allocations during repeated warmed tree drawing at widths
+54 and 100 and during repeated idle polling of an empty menu. The idle fixture
+does not establish the allocation behavior of a populated preview, query edits,
+opening, acceptance or final disposal.
+
+The existing flat projection regression allows =16n + 128= allocation events.
+It counts =Snapshot::prepare= after =Snapshot::from_output= has already completed;
+loading, deduplication, ancestor construction and Git-marker discovery are
+outside that counter. It also does not cap allocated bytes or peak live storage.
+The zero-allocation and linear-ceiling results therefore cover different paths.
+
+The candidate needs separate allocation evidence for database decode and tree
+construction, repeated query preparation with retained scratch, geometry/theme
+reprojection, populated idle polling, warmed full-menu painting and retirement.
+Measure allocation events, bytes and peak retained capacity at the appropriate
+owner. Preserve existing zero ceilings; document any measured remaining debt
+in the owning context document.
+
+* Telemetry and acceptance
+:PROPERTIES:
+:ID: org:01a15a3d-9667-7231-96c0-7c6ed0f3155e
+:ADDED: [2026-10-20 Tue 09:55]
+:END:
+
+Generic UI phase tracing exists. Fresh exploratory dumps retained those phases
+without reported loss. Raw span retention is independent of recent samples and
+semantic context, so the supplied historical screenshot cannot establish whether
+its intervals were evicted or lost. Missing provider-specific stage spans do
+not explain absence of every generic UI phase.
+
+The =entry-refresh= span combines subprocess execution, parsing, deduplication,
+ancestor construction and Git-marker discovery. Native reading needs separate
+read, decode, rank, existence, topology and project-marker spans with bounded
+counts for bytes, candidates, nodes and probes. Keep query projection, worker
+adoption and selected-preview preparation independently observable. The selected
+preview remains part of foreground completion, so total command latency cannot
+be interpreted as database lookup time.
+
+The exploratory wall samples on the card are diagnostic observations only.
+They are unpinned and have no interleaved A/A null, hardware counters, allocation
+bytes or retained candidate comparison. They do not demonstrate an optimization.
+Apply [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][measurement and acceptance]] before accepting a native reader or storage
+refactor: retain the control before edits, use interleaved control/candidate/null
+arms on a reserved core, verify counter enabled fractions, compare output and
+ordering, and report narrow/wide completed-result and preview latency. Include
+the shared picker comparison and draw harness when the changed boundary needs
+them. Test corrupt and unsupported database formats, cancellation, stale results
+and ranking ties; the prototype has not yet established exact ordering parity.

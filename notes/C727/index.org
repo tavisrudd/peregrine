@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C727
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C723 record 4829; distinguish fresh instrumentation from retained sample phase loss
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
+:ID: org:01a15a90-d3f2-7202-8d2a-334229ca4f34
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+#+title: C727 — Diagnose missing retained interaction phases after trace eviction
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a90-d3f2-7202-8d2a-334164115a3a
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+The user's retained record 4829 on [[file:../C723/index.org][C723]] showed 79.93 ms
+entirely unattributed, with every UI phase unknown. Fresh exploratory dumps
+retained generic phases without loss, so missing zoxide stages alone cannot
+explain that screenshot. This is narrower than the original
+[[file:../C581/index.org][interaction explanation work]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a90-d3f2-7202-8d2a-33407e85419d
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+Allowed paths: generic trace capture/transport/retention, sample-owned phase
+aggregation and detail reporting, focused retention observers and context docs.
+Do not infer time from command names or change zoxide acquisition/preview logic.
+
+Gate: reproduce fresh and aged samples with controlled raw-ring eviction,
+transport loss and capture-disabled cases. Explain which evidence survived at
+each boundary. If sample-owned intervals are required, define bounded ownership
+and overlap semantics and implement through the generic collector. Unknown stays
+unknown without a retained witness. Preserve zero-allocation warm capture/draw
+and measure retained comparison overhead.
+
+* TODO Retained phase diagnosis
+:PROPERTIES:
+:ID: org:01a15a90-d3f2-7202-8d2a-333fd680b598
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+Compare immediate dumps with the same event after deliberate trace pressure.
+Separate absent instrumentation, record eviction and transport loss. Retain
+causal EventIds and report coverage without summing overlapping task/stage spans.
+Record the precise cause before proposing broader retention storage.

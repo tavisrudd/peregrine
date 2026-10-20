@@ -1,0 +1,635 @@
+#+title: Native zoxide and shared entry preparation design
+#+date: 2026-10-20
+
+* Design contract
+:PROPERTIES:
+:ID: org:01a15a42-0aff-706d-82ed-edbe8048e92f
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+=core/zoxide-jump= reads both supported zoxide database formats directly on a
+worker and publishes facts through the existing shared entry controller. A format
+our decoders do not support falls back to the installed zoxide process. Settings resolve once at startup;
+input performs no filesystem discovery. Warmed painting and idle polling retain
+their zero-allocation requirements. Preparation stays bounded and cancellable.
+
+This specification incorporates [[id:org:01a15a4a-2f0d-77ec-9195-6fb8b3eca6c9][the native design review]]. It replaces the
+previous combined rollout with independently measurable boundaries. The first
+native-reader change keeps today's shared =PathTree= and =EntryProjection=.
+Packed tree internals follow separately. Packed rows across all entry sources,
+visible-row materialization, general request-slot allocation work and generic
+phase-retention changes require their own cards and evidence. They are not
+prerequisites for avoiding the zoxide subprocess on supported formats.
+
+The [[id:org:90ac4b60-1eec-48d0-9d31-92820d9bb1c9][performance mandate]], [[id:org:8af93afd-5c10-424e-a997-85348445eac7][layout and cache rules]] and
+[[file-rev:6e02d817:docs/adr-0001-render-system.org][retained-render ADR]] govern every boundary. Existing allocation debt remains
+explicit until its owning shared change removes it; running on a worker is not
+an exemption from measuring and reducing it.
+
+The named command, keymaps, first-ranked sibling order, shared-stem narrowing,
+raw destinations, project-root filter, cancellation and picker collection remain
+the acceptance reference. Choices and selected preview must be usable and
+successfully presented before completion. First feedback remains separate.
+No runtime behavior or performance improvement is claimed by this document.
+
+* Shared boundaries
+:PROPERTIES:
+:ID: org:01a15a42-0aff-706d-82ed-edbd7e90b5d2
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+The native provider supplies binary/text database records, rank order and source
+facts. Its process fallback supplies already ranked paths. Both normalize to one
+ranked-path fact interface before shared tree, query, preview and publication;
+there is no parallel implementation of those behaviors.
+The shared path tree supplies topology and project identity. The shared entry
+controller owns query, scope, focus, movement, acceptance and publication; the
+existing auxiliary engine owns previews. File-format dispatch stays entirely
+inside the source loader. There is one behavior implementation per capability.
+
+The first reader keeps =EntrySource::load=, =EntrySnapshot=, =EntryQuery= and the
+existing =EntryProjection= representation. Prepared root chrome is supplied via
+one shared immutable preparation value or capability, with a cheap seed from
+captured invocation facts. The UI constructor does not call filesystem-aware
+=display_path= or reread =HOME=. All callers use the same constructor contract;
+there is no zoxide-only constructor behavior. Record geometry without launching
+an empty query immediately cancelled by refresh.
+
+The later path-tree change introduces compact internal facts and an exclusively
+leased worker workspace while returning today's shared projection. It removes
+per-node ownership and connector-chain copies; it does not claim to remove the
+owned strings and targets required by today's row interface. Any workspace
+capability extension is shared and has a default for sources that do not need it.
+
+A separate packed-row change updates all entry sources and the shared consumers
+together. It may introduce packed row access, bounded visible materialization
+and shared request-slot machinery. Never maintain a second per-mode painter or
+controller alongside the shared one.
+
+#+begin_example
+startup configuration
+         |
+M-z -> shared request -> bounded native read/decode/rank/existence
+                                      |
+                        existing PathTree and query facts
+                                      |
+                     shared focus proof -> shared preview
+                                      |             |
+                         shared projection/adoption +
+                                      |
+                              complete frame flush
+#+end_example
+
+* Native database policy
+:PROPERTIES:
+:ID: org:01a15a42-0aff-706d-82ed-edbcec766af7
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+Resolve database directory, symlink policy and home-display policy once with
+session settings. =_ZO_DATA_DIR= takes precedence over the platform local-data
+directory. Workers receive explicit values. Startup does not open or scan the
+database before the first frame.
+Capture exclusion configuration with the same settings. The pinned text query
+compiles =_ZO_EXCLUDE_DIRS= with zoxide's =glob::Pattern= semantics; when absent,
+it excludes the exact escaped home path. Explicit patterns replace that default.
+Compilation happens once at startup; invalid patterns become a text-query error.
+The legacy binary query does not apply this filter. The pinned text configuration
+requires an absolute data directory; legacy binary configuration retains relative
+=_ZO_DATA_DIR= resolution against the invocation cwd.
+
+Probe exactly =db.txt= and =db.zo= on the worker before decoding either file.
+Do not enumerate the data directory or consider temporary/backup names.
+Use the following authority rule on each open and explicit refresh:
+
+| Known paths present | Acquisition                                                |
+|---------------------+------------------------------------------------------------|
+| Only db.zo          | Decode binary directly, or process fallback if unsupported |
+| Only db.txt         | Decode text directly, or process fallback if unsupported   |
+| Both                | Process fallback with AmbiguousDatabases reason            |
+| Neither             | Ordinary empty-menu notice                                 |
+
+When both names exist, the installed zoxide determines which database is active.
+Migration can leave a stale binary file, while an older installed version after
+rollback can leave a stale textual file. Never select either by pathname,
+mtime, rank or format recency in this case. Do not launch a version-probe process
+or cache inferred authority: invoke the one ordinary query described below.
+Permission or other presence-probe failure is an error, not absence.
+
+The dual-file process path is a source-boundary compatibility policy under the
+user-authorized fallback. It deliberately applies even when both individual
+formats are supported. If it fails or zoxide is unavailable, report that error;
+do not silently choose either file. With exactly one path present, preserve
+its direct decoder's access/integrity behavior. Fallback does not inspect a
+third name or adopt partial native facts. Temporary files such as =tmp_*=,
+including zero-byte files from interrupted writes, are never candidates and
+must not cause ambiguity or a process launch by themselves.
+
+Support the version-3 binary format used by zoxide 0.9.4: a little-endian version
+word and fixed-width bincode sequence of UTF-8 path, rank and last-accessed epoch.
+Decode bounded ranges without allocating a String for each record. Check lengths
+and arithmetic before slicing or reserving. Classify truncated version-3 records,
+invalid path encoding and invalid lengths as corruption. Nonfinite or negative
+binary ranks are deliberately classified as corruption, stricter than upstream's
+permissive binary f64 decode. An unrecognized binary version is UnsupportedFormat.
+
+Also support the textual format introduced by
+[[https://github.com/ajeetdsouza/zoxide/pull/1288][upstream PR 1288]], with a fixture pinned to merge revision
+=c479cc829442f9487170c19ef8b8a73c9a781b0c=. Its writer emits one UTF-8 record
+per line: timestamp, tab, rank, tab, path. Decode the parser's actual accepted
+syntax rather than requiring the writer's fixed column widths. Strip one final
+carriage return, skip whitespace-only lines, consume timestamp and rank as the
+first two whitespace-separated fields, then preserve the remainder after the
+parser's leading-whitespace trim as the path. Do not split the whole line into
+words: paths can contain spaces and tabs, and trailing path bytes are significant.
+Accept a final record without a newline.
+
+Parse timestamp as u64. Match that textual decoder's rank normalization: parse
+f64, clamp to 0.01 through 9,999,999.99 and reject NaN after clamping. This policy
+also clamps infinities and negative values; do not apply the binary corruption
+rule to a valid textual record. Record index supplies ordinal for both decoders.
+Decoded records share the same compact representation and ranking pipeline.
+Reject NUL, relative or empty destination paths and sanitize only display text;
+symlinks, dot components and other raw spelling remain navigation identity.
+
+There is no text version marker. A structural/numeric parse incompatibility may
+be a new schema or bad data: classify it as DecodeIncompatible and give the
+installed process one chance to interpret its own database. Discard all partial
+native facts before fallback. Never guess an alternate field order or silently
+skip rejected nonempty records. Explicit resource/integrity failures such as
+oversize files, nonregular files, permissions or a short/overlong descriptor read
+do not become a format retry. A present dangling database symlink is an access
+failure, never permission to read legacy choices.
+
+Open the selected database once, fstat the descriptor, require a regular
+file within the byte limit, and read through the shared bounded worker reader to
+EOF. Require the read length to match the descriptor's initial size and validate
+the complete encoding. A short or overlong read is corruption. zoxide writes a
+temporary file and renames it over the database; an opened old inode remains a
+valid snapshot. There is no pathname-replacement retry loop or changed-during-read
+error for an ordinary zoxide rename. The direct readers never create a database file or directory, acquire a writer
+lock, repair, migrate, rewrite or prune records. The process fallback retains
+zoxide's own database side effects as explicitly authorized by the user.
+
+Capture one now for the request. Precompute one score per stored record using
+zoxide's frecency bands. Keep decoded records in stored order, rank a reusable
+u32 ID array by descending score then descending stored index, and deduplicate
+raw destinations in that rank order before existence probes. The index is the
+ordinal; do not store an additional ordinal field. Use one in-place
+sort_unstable_by over the bounded ID vector and cancellation checks immediately
+before and after it. There is no chunked merge-sort implementation. Measure the
+maximum supported sort rather than declaring its latency negligible.
+
+The reverse-index tie rule matches reverse iteration of an already query-sorted
+file. Test full output order against the pinned CLI on a query-written fixture,
+including large equal-score runs and frecency-band transitions. Also test files
+last changed by add. Rust's unstable-sort tie permutations are not a portable
+contract for arbitrary unsorted files: if that cohort differs, record the exact
+cohort and the native deterministic tie rule rather than promising universal
+byte parity.
+
+With =_ZO_RESOLVE_SYMLINKS= unset or not 1, existence uses metadata and retains
+a symlink to a directory. With its value 1, it uses symlink_metadata and excludes
+that symlink because its own file type is not a directory. This surprising
+upstream rule is preserved explicitly. Both policies run on the worker and have
+fixtures for a directory symlink and a dangling link.
+
+The user explicitly requires process fallback for a format that ov does not yet
+support. On UnsupportedFormat, DecodeIncompatible or AmbiguousDatabases, run
+the installed =zoxide query --list= once, with no shell, on the same worker and initiating
+request. Use the captured invocation directory and explicitly supplied startup
+source settings. Capture any query-relevant environment policy once with those
+settings; a key or per-record loop never rereads the environment.
+
+Use WorkerPermit::run_bounded with at most five seconds and no more than the
+original request's remaining deadline, 8 MiB stdout, 16 KiB stderr and the same
+4,096-choice cap. Cancellation kills and reaps the child through the shared
+runner. A cancelled/timed-out request cannot spawn fallback or publish late
+results. Do not retry the process or recurse into a second decoder/process cycle.
+Parse its ordered path output through the existing bounded adapter, deduplicate
+exact raw paths while preserving CLI order, then enter the same shared path-tree
+pipeline. Do not rerank CLI output, apply a second native symlink filter, or load
+either native file after a failed unsupported-format or dual-file fallback.
+
+A missing executable, failed query, timeout, unsafe output or output-limit
+failure is a typed command error retaining the original fallback reason.
+Corruption, access and resource errors remain distinct diagnostics. This
+source-boundary fallback is the user's explicit exception to avoiding a second
+acquisition backend; tree, matching, navigation, preview and paint stay shared.
+It is required behavior, not a proposal awaiting approval. The decision is
+recorded under [[id:org:01a0ebaf-e0a2-794a-a40d-544bba2f314f][the window plan's user decisions]].
+
+Initial rejection bounds are 32 MiB of database bytes, 65,536 decoded records,
+4,096 eligible unique choices, 65,536 expanded nodes, depth 4,096 and 64 MiB of
+combined path/label arena bytes. Grow only on the worker with checked accounting;
+the initial per-request budget is 128 MiB including decoded facts, current tree,
+output and scratch. This is a rejection cap, not a preallocation target or a
+performance floor. Follow existing shared worker concurrency and retirement
+limits; measure retained and peak bytes for the first reader.
+
+The native-reader implementation must update the zoxide paragraph in
+[[file-rev:6e02d817:README.md][README.md]] with binary and textual support, the single-file direct-read policy, dual-file
+process selection and automatic unsupported-format fallback. Direct reads do not write or expire
+records. The fallback executes zoxide normally and can rewrite, prune or migrate
+its database according to that installed version. README continues to describe
+current behavior until the runtime change lands.
+
+Upstream contracts:
+- [[https://github.com/ajeetdsouza/zoxide/issues/916][Text database motivation and maintainer confirmation]].
+- [[https://github.com/ajeetdsouza/zoxide/pull/1288][Text database change]].
+- [[https://github.com/ajeetdsouza/zoxide/blob/c479cc829442f9487170c19ef8b8a73c9a781b0c/src/db/mod.rs][Pinned text encoding, parsing, precedence and legacy migration]].
+- [[https://github.com/ajeetdsouza/zoxide/blob/v0.9.4/src/util.rs][Atomic database replacement]].
+- [[https://github.com/ajeetdsouza/zoxide/blob/v0.9.4/src/db/stream.rs][Reverse score iteration, symlink checks and expiry]].
+
+* Packed records
+:PROPERTIES:
+:ID: org:01a15a42-0aff-706d-82ed-edbb5bd03432
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+Use safe contiguous vectors and byte arenas. =Range32= is two checked =u32=
+values for offset and length; =NodeId= and =TargetId= are checked =u32= indices.
+=u32::MAX= means absent where a sentinel is appropriate. Never cast a byte slice
+into a struct or use a pointer to save bounds checking.
+
+Decoded records can use a 24-byte stride and 8-byte alignment: Range32 path,
+f64 rank and u64 epoch. Stored index supplies ordinal; scores live in a parallel
+f64 array and ranked IDs in a u32 array. A score is never recomputed inside the
+comparator. The first reader uses these facts behind today's shared projection.
+
+The packed-tree boundary measures PathNode and contiguous edge storage. LogicalRow,
+PreparedRow and PreparedStyle belong to the separate shared packed-row change;
+they are target layouts rather than prerequisites for the native reader.
+Proposed records have explicit size and alignment assertions:
+
+| Record         | Stride | Alignment | Fields                                                  |
+|----------------+--------+-----------+---------------------------------------------------------|
+| DatabaseRecord | 24     | 8         | path range, rank f64, epoch u64                         |
+| PathNode       | 32     | 4         | path/label ranges, parent, project ancestor, edge range |
+| LogicalRow     | 8      | 4         | target/node ID and packed depth/flags                   |
+| PreparedRow    | 32     | 4         | text/style/match ranges, target ID, packed depth/flags  |
+| PreparedStyle  | 16     | 4         | byte start/end, compact face reference, flags           |
+
+=PathNode= uses exactly eight =u32= fields: path offset/length, label
+offset/length, parent, project ancestor, first child edge and child count.
+Depth lives in a parallel =u32= array needed for ancestor queries. A project's
+ancestor ID equals its own ID; an absent project ancestor uses the sentinel.
+Edges and ranked IDs are contiguous =u32= arrays. Raw ancestor prefixes may reference checked slices of an existing raw path;
+project probing uses one reusable path buffer. A temporary flat lookup table
+references arena bytes by offset and compares exact bytes on hash collisions;
+keys do not own duplicate paths. Canonicalizing path spelling is forbidden.
+
+In the shared packed-row change, the shared target table owns cold destination and optional source-location facts.
+Rows retain numeric IDs, so geometry changes do not clone paths or source hints.
+=PreparedRow= references packed sanitized text, typed face spans and match spans;
+there are no independently allocated row strings or match vectors. The painter
+resolves its prepared row slice once before its inner loop and consumes compact
+face references without ANSI parsing or trait calls per cell.
+
+These are concrete candidate layouts, not permission to force padding. Use
+=repr(C)= where required to make assertions explicit. Do not align every record
+to 64 bytes. Measure array stride and cache traffic; aligning arena starts to a
+cache line requires evidence and safe allocation support. Change a proposed
+layout only with updated byte accounting and measured comparison evidence.
+
+* Query and row preparation
+:PROPERTIES:
+:ID: org:01a15a42-0aff-706d-82ed-edba0cc60f4c
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+The packed-tree boundary retains existing query behavior and projection output,
+while reusing traversal and membership scratch internally. It explicitly retains
+today's row-owned allocations and their measured ceiling until the shared-row
+change lands. Formatting-loop cleanup belongs to this boundary where possible.
+
+The remaining materialization contract in this section belongs to the separate
+shared packed-row change. One immutable query result owns membership bitsets and a complete packed logical
+row order. Count matches over the full eligible source, retain shared ancestor
+context and preserve first-ranked sibling appearance. Scope membership uses
+raw node identity. Initial focus and projects-only behavior follow the existing
+shared entry semantics.
+
+Topology discovery and query membership are independent of width and theme.
+Width changes rebuild text only for the visible logical-row range plus one
+viewport above and below. The controller retains the complete logical row order
+for movement, counts, narrowing and scrollbar geometry. Viewport changes prepare
+the newly needed range; they never format the entire matching tree as an
+accidental interpretation of the row budget.
+
+Choose width policy, projects-only policy, named faces and match policy once
+before row loops. Use shared append writers into presized text/style arenas.
+Traverse contiguous child edges directly. Reuse a depth stack for connector
+state; do not collect child vectors or clone a connector chain per node.
+Sanitize paths and labels at ingestion; clipping preserves raw destination IDs
+and producer-proved display match ranges.
+
+A geometry or capacity miss returns typed =NeedPreparation= or =NeedCapacity=.
+Retain the last complete frame, queue the existing command continuation and let
+the worker prepare or grow capacity. Painting cannot reserve, format fallback
+rows or truncate content silently. Pointer authority remains tied to the last
+successfully presented packed projection and its generation.
+
+* Ownership and capacity ledger
+:PROPERTIES:
+:ID: org:01a15a42-0aff-706d-82ed-edb9c2af2f32
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+| State                      | Owner                     | Identity and replacement rule                                         |
+|----------------------------+---------------------------+-----------------------------------------------------------------------|
+| Source configuration       | Session                   | immutable startup configuration revision                              |
+| Database bytes/records     | Entry buffer preparation  | file identity plus validated snapshot revision                        |
+| Topology and project facts | Entry buffer              | snapshot revision plus fresh filesystem probe epoch                   |
+| Query membership           | Entry window              | buffer revision, query/options and scope generation                   |
+| Query/projection scratch   | Shared preparation worker | exclusive workspace lease; never published mutably                    |
+| Prepared row arenas        | Entry window publication  | snapshot/query revision, row range, width and styling inputs          |
+| Selected preview           | Existing preview owner    | target identity, origin owner and preview request generation          |
+| Pending acceptance         | Invoking window           | WindowRef, buffer identity/revision, selection and request generation |
+| Phase summary              | Interaction sample        | exact EventId and completion sequence                                 |
+
+For the first native reader, retain the existing buffer/window/worker ownership
+and result generations. Grow bounded source preparation on the worker and retire
+through the existing mechanism. Packed-tree scratch is exclusively leased to its
+worker and returned on cancellation; it is never mutable published state.
+
+The slot ledger and session-wide capacity policy below belong to the separately
+reviewed shared packed-row/service change. They require multi-source memory
+measurements before their numerical defaults or machinery are admitted.
+
+A shared preparation workspace owns reusable database, lookup, bitset, traversal
+and output capacities. It is exclusively leased to one request. Other windows
+use distinct request tickets and cannot mutate that workspace or each other's
+query/focus state. Buffer facts may be shared immutably; window rows remain
+local. Reuse capacity after cancellation instead of dropping a large scratch
+arena on every key.
+
+Keep one accepted projection, one active preparation and one retired/recyclable
+output slot per live entry window. Recycle a slot only after its publication,
+pointer and worker leases have ended. A full slot set yields to input and waits
+for retirement; it does not allocate an unbounded extra output. Only a worker
+may grow a slot. A session-wide 256 MiB entry-preparation ceiling covers allocated
+capacities of all live facts, scratch and output slots, including retired leases;
+the per-request budget cannot bypass it. Release reusable unleased capacity
+before growth. If live leases still exhaust the budget, return a typed resource
+limit and retain the last complete frame rather than retrying indefinitely. Final disposal and capacity trimming use existing worker
+retirement and session pressure policy, not synchronous bulk free on the UI.
+No speculative closed-menu cache is introduced.
+
+* Requests and invalidation
+:PROPERTIES:
+:ID: org:01a15a42-0aff-706d-82ed-edb84dbd40a1
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+Every open and explicit refresh selects the authoritative format, reads or
+falls back once, and refreshes
+existence/Git markers on the worker. This deliberately avoids treating unchanged
+database metadata as proof of unchanged filesystem facts. Within one open menu,
+query, movement, resize and theme changes reuse those loaded facts. Refresh and
+acceptance are the explicit filesystem revalidation boundaries; acceptance still
+validates the destination and resolves fresh root policy.
+
+The prepared-row key includes snapshot revision, query/options/scope generation,
+logical row range, width, display-policy revision and any face-dependent style
+inputs. Selection remains a compositor input when it only changes highlight;
+selection-dependent preview/layout geometry invalidates the affected geometry
+key. A theme that changes only face values repaints through resolved face tables;
+it does not refetch directories or rebuild topology.
+
+Requests capture exact WindowRef, buffer identity/revision, overlay generation,
+query/projection generation, preview target and initiating telemetry context.
+Admission rechecks the relevant owner and revisions before a success or failure
+can change UI state. Replacing/closing the menu revokes requests and acceptance,
+restores its parked caller once and prevents stale work stealing focus.
+
+The first reader uses the current shared WorkerJob submission and cancellation
+contract. Thread creation and request-envelope allocations are measured as cold
+opening cost; this change does not claim allocation-free per-key job submission.
+The later packed-row/service boundary may introduce the following mechanics:
+use shared WorkerJob service machinery with one running request and one
+replaceable pending request. Reuse its worker-owned workspace and bounded
+preallocated request/result slots. Do not assume current LatestWorker is
+allocation-free: it creates job controls and uses unbounded channels. Any
+required bounded-slot service extension belongs in the shared worker layer and
+gets its own allocation, cancellation and wake-order tests. Worker creation is
+cold preparation; warmed movement and polling do not spawn threads.
+
+Capture buffer and resource identities as generational IDs or immutable
+snapshot leases, never by cloning the resource path on each input. A request
+slot holds an owned immutable query buffer or generation-checked arena
+lease, never a reference to mutable UI text. Presize typical UI query/request
+capacity during cold preparation. Overflow uses the existing bounded typeahead
+and a worker capacity request; input does not call reserve on the warm path.
+Use the single bounded in-place rank sort specified in native database policy.
+Check cancellation before and after it and between decode records, existence
+probes and topology/projection chunks. Retain this rule when scratch is reused.
+
+The shared =OPEN_DEADLINE= of 15 seconds starts when the UI submits the request,
+before service queueing. Queue wait, bounded read, decode, any process fallback,
+rank, existence and project probes, membership and projection all consume that
+one deadline.
+Child preparation requests carry the remaining deadline rather than restarting
+it. The selected preview retains its shared service contract and is timed as a
+separate foreground dependency; do not describe the database deadline as an
+end-to-end M-z bound. The shared one-second publication grace permits delivery
+of an on-time worker result; after deadline plus grace the UI stops waiting and
+rejects late effects. Neither value is a latency acceptance target.
+One blocking metadata syscall remains an explicit cooperative-cancellation
+limitation; no per-path thread fan-out is introduced.
+
+* Preview and completion
+:PROPERTIES:
+:ID: org:01a15a42-0aff-706d-82ed-edb739491f61
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+The first native-reader change preserves current shared preview behavior and
+measures its stage latency independently. Preview optimization is a separate
+runtime change, because it was the larger exploratory component. Its gate is a
+retained comparison of completed-result and preview latency, cancellation and
+first useful feedback, not only database decode time.
+
+Current [[file-rev:6e02d817:src/tui/entry_view.rs][show_root_preview]] sets a policy flag; it does not launch a cwd load.
+preview_selection still requires a selected target in a projection. The empty
+seed has no selected row. Do not describe construction-time cwd work as measured
+waste or remove this flag without preserving the valid listed-root preview case.
+The fit-then-refresh empty query is separate avoidable work to trace explicitly.
+
+A useful overlap candidate emits a small prepared-focus result from the shared
+query stage as soon as full eligible membership, scope, projects-only policy,
+preferred selection and common-ancestor focus have been resolved, before row
+styling and projection finish. First-ranked path alone cannot prove initial
+focus. Use the same shared focus computation as final projection, not a second
+zoxide-specific prediction algorithm. If those facts cannot be ready earlier,
+report no overlap opportunity rather than moving unproved work onto the UI.
+
+The early focus result carries origin, snapshot/query/scope generation and exact
+raw target identity through existing shared preparation/publication contracts.
+Only the UI owner can start the shared preview after validating that result.
+The final projection confirms that identity before preview admission or command
+completion. A mismatch, superseding query, new scope/filter or closed origin
+cancels the early request and reselects through the ordinary preview engine.
+Stale failure cannot replace newer echo. Count cancelled speculative loads and
+extra filesystem work so an apparent latency gain cannot hide wasted work.
+
+Start an eligible target once with its actual responsive preview dimensions.
+Reuse already fetched preview facts across geometry and theme changes. Generic
+readiness includes choices, guarded adoption, confirmed selected preview and the
+final successful frame flush. Keep first feedback separate and retain the last
+complete frame during preparation. Whole-frame consistency, pointer witnesses,
+standalone picking and cancellation retain their existing shared contracts.
+
+* Telemetry retention
+:PROPERTIES:
+:ID: org:01a15a42-0afe-77f2-985d-58bb8becc62b
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+Nested worker spans use shared static task labels for database read, decode,
+rank/existence, topology, project probes, membership and visible-row preparation.
+Record the acquisition backend as a compact binary/text/process value and the
+fallback reason as a bounded enum distinguishing unsupported format, decode
+incompatibility and dual-file ambiguity. A nested zoxide-process-fallback span retains
+actual subprocess duration and outcome under the same initiating EventId.
+Capture bounded numeric counts for file bytes, decoded/eligible candidates,
+expanded nodes, existence/project probes, prepared rows, allocated bytes and
+retained capacity. Record actual work once at stage completion; no formatted
+path or per-node telemetry record is emitted in the hot loop. Preserve initiating
+EventId and command ownership across deferred launch, worker delivery, adoption
+and preview; worker notifications do not create replacement command roots.
+
+The following phase-retention proposal is outside the native-reader and
+packed-tree changes. A separate telemetry investigation first reproduces detailed
+phase expiry versus capture/transport loss, using exact EventId and loss/eviction
+counters. No screenshot alone establishes a transport defect. Choose a remedy
+from that evidence; the summary design below is a candidate, not a prerequisite
+or an accepted generic transport rewrite.
+
+The candidate generic UI timing retains a compact phase summary with the recent
+sample. It contains eight phase totals, observed-phase and completeness masks,
+covered UI wall time and an exact completion sequence. Aggregate phase durations
+and coverage with an ordered boundary sweep at the existing UI timing owner;
+track active phases with fixed per-phase depth counters and a bitset so nested
+or overlapping intervals of the same phase count once toward coverage. Account
+the elapsed interval before each begin/end boundary changes the counters;
+underflow, overflow or missing boundaries mark the affected summary incomplete.
+Do not sum worker spans into UI coverage or infer CPU time from wall intervals.
+
+Publish the fixed summary in bounded typed transport chunks without increasing
+every raw trace record's stride. Each chunk carries EventId, completion sequence
+and phase subset. The collector installs valid subsets into preallocated
+sample-owned storage before raw-span FIFO eviction. Missing chunks retain an
+explicit incomplete mask. Coalesced/cancelled events retain their own boundaries.
+Tests compare summary totals and union coverage with the detailed-span oracle
+for overlapping phases, repeated feedback, interleaved events and clipping.
+
+The details view shows retained summary totals even after detailed spans expire.
+It distinguishes expired detail, transport loss, incomplete summary and phases
+never observed; it does not label all missing evidence as unattributed CPU work.
+Detailed nested spans remain bounded and may expire independently. Summary
+storage counts toward the configured telemetry memory budget and shares the
+sample ring's eviction lifetime. Dump and frozen-provider paths consume the same
+summary; no second formatter or zoxide-only statistics panel is added.
+
+* Verification contract
+:PROPERTIES:
+:ID: org:01a15a42-0afe-77f2-985d-58ba8e60a619
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+Before runtime edits, retain the current control and test executable through the
+shared build guard. The earlier retained exploratory executable is historical
+evidence, not a substitute control after main advances. Reserve one measurement
+slot and core, and keep all heavy work under the host resource rules.
+
+The Fermi model separates one removed subprocess launch, per-record decode and
+rank work, per-path existence probes, per-node project probes, visible-row
+preparation and the selected-preview dependency. Record event counts, allocation
+bytes and cache capacities. Direct binary/text reading predicts removal of launch/pipes and
+CLI rewrite work on supported inputs; fallback retains those costs. It predicts
+no automatic removal of metadata or preview cost.
+
+Fixtures cover 16, 256 and 4,096 choices; shallow, deeply shared and disjoint
+ancestors; path lengths and Unicode; empty/missing/corrupt/unsupported databases;
+score-band boundaries and ties, query-written and add-written order. Text ties
+must include large equal-score runs created by two-decimal rank storage,
+including runs across frecency bands;
+both binary and textual fixtures; both files present with text newer and with
+binary newer, plus equal mtimes; stale legacy data after migration and stale
+text after a rollback; CRLF, blank lines, whitespace separators, spaces/tabs in paths,
+trailing path whitespace and no final newline; text rank clamps and NaN;
+blocked or dangling newer-format entries;
+symlink policies; vanished and inaccessible
+paths; atomic replacement while an old descriptor remains open, short/overlong files;
+cancellation; repeated opens; scope/filter edits;
+resize/theme changes; and standalone picker collection retention.
+
+Apply tests to the boundary that owns the behavior. The native reader preserves
+zero-allocation tree paint and idle polling, measures decode/build and submission
+allocations, and records today's projection ceiling without claiming it is zero.
+The packed-tree boundary removes per-node scratch ownership behind that interface.
+The separate packed-row/service boundary supplies the broader tests below.
+
+Fallback fixtures prove supported single-file binary and text inputs launch
+no process. Dual-file cases, unknown binary versions and incompatible text each
+invoke exactly one stubbed process;
+that process receives the captured settings/cwd and its order is preserved.
+Cover unavailable/failing process, exhausted deadline before launch, cancellation
+and reaping, bounded stderr/stdout, no native decoder admission in the dual-file
+case, and no partial-native result admission. Include an unavailable executable
+with both files present: it must fail without choosing either file. Exercise
+one supported file plus empty/malformed tmp_* files, and tmp_* files alone;
+these do not trigger fallback or directory enumeration. Use a pinned plaintext-capable upstream CLI for
+text parity, not the installed older binary. Include fallback side effects in
+README and compatibility tests without touching the user's database.
+
+Allocation tests assert zero UI allocations for warmed populated polling,
+movement/hover, accepted-result adoption, prepared tree/chrome/preview drawing
+and retirement handoff. Measure cold decode/build separately. Repeated worker
+preparation within reserved capacity must not allocate per node or row; any
+fixed shared matcher/job-envelope allocation that remains is measured, capped
+and recorded as debt. Scratch high-water reuse and NeedCapacity behavior have
+separate regressions. Assert proposed record size/alignment and checked index
+conversion; include aggregate byte-budget and slot-retention tests.
+
+Run the repository correctness and documentation checks, shared directory and
+picker regressions, and real-terminal screen/screenshot checks at widths 100
+and 54. Exercise first feedback, completed menu/preview, query, movement, scope,
+filter, acceptance, cancellation, resize and stale input authority. Use private
+opener stubs and a private tmux server, and stop every observer process.
+
+Accept a runtime candidate only with interleaved retained control/candidate/A/A
+null rounds, pinned-core instruction/cycle/branch/fault counters and enabled
+fractions, output parity with verified query-written ordering and declared add-written tie limits, allocation
+counts/bytes, retained/peak memory and completed-result/preview latency. Include
+shared picker A/B and draw-path source-scroll coverage when those shared paths
+change. Report kernel/filesystem work through faults and wall time with its
+limits. A degraded or inconclusive result is recorded and fixed or reverted;
+no claimed performance floor substitutes for evidence.
+
+* Implementation boundaries
+:PROPERTIES:
+:ID: org:01a15a42-0afe-77f2-985d-58b9fe0bb5a6
+:ADDED: [2026-10-20 Tue 10:00]
+:END:
+
+Live execution order and acceptance remain on the card, not in a second queue.
+The profiling harness and nested stage spans precede runtime optimization. Native
+binary/text loading, conditional process fallback, prepared root labels and
+corrected database policy form one bounded
+change using today's shared tree and projection. The shared preview overlap
+candidate and packed path-tree internals are independent measurable boundaries.
+
+Packed EntryRow across all entry sources, general bounded-slot services and
+sample-owned phase retention require separate cards with their own ownership,
+allocation and measurement gates. No global rewrite is admitted as incidental
+work on the native reader. All boundaries preserve shared behavior and generic
+capability dispatch; no custom per-view implementation is authorized.
+
+Each boundary records retained control/candidate evidence, inherited allocation
+debt and its own acceptance results. The exploratory Python existence timing is
+not a stat cost estimate. The harness must separate observer/language/startup
+work from Rust-stage syscalls and counted events before that observation informs
+an optimization. Performance floors, cache-line padding and new memory/service
+policy require evidence rather than intuition.

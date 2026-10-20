@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C725
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C723 design; separate shared packed-row and service ownership boundary
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
+:ID: org:01a15a90-d32b-754e-b338-0dcd9a1e058a
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+#+title: C725 — Pack shared entry rows and bound preparation service capacity
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a90-d32b-754e-b338-0dcc86248a78
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+[[file:../C723/index.org][C723]] identifies per-row EntryRow/Row/Cell ownership and
+per-request preparation storage as inherited allocation debt. Its approved
+[[id:org:01a15a42-0aff-706d-82ed-edbe8048e92f][design]] keeps this rewrite separate from native source acquisition.
+Coordinate the shared tree adapter with [[file:../C724/index.org][packed tree facts]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a90-d32b-754e-b338-0dcbca181be7
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+Allowed paths: shared entry preparation/service interfaces, all implementing
+entry sources and consumers, focused allocation/ownership tests and context docs.
+No zoxide-specific row painter, alternate controller or custom service.
+
+Gate: shared immutable packed row/style/text output; retained reusable workspace
+with bounded session-wide slot and byte ownership; generation-safe cancellation,
+retirement and multiwindow behavior. Add zero-allocation warm preparation and
+painting regressions across supported entry sources. Validate desktop/phone
+screens and retained interleaved counters, N/2N costs, picker latency and parity.
+
+* TODO Shared packed preparation
+:PROPERTIES:
+:ID: org:01a15a90-d32b-754e-b338-0dca359f6ed5
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+Implement the packed-row and capacity ledger in the linked design. Every entry
+source must supply the same shared representation, with capabilities for actual
+behavior differences. Account for concurrent workers and retired immutable
+products before admitting replacement capacity.

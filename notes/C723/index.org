@@ -1,0 +1,355 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C723
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: core/zoxide-jump took 79.93 ms for record 4829 (M-z), with every phase unknown and all time unattributed; review/profile latency, telemetry and spans.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
+:ID: org:01a15a37-1ece-70c1-8289-acde21738ce2
+:ADDED: [2026-10-20 Tue 09:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 09:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
+:END:
+#+title: C723 — Profile zoxide-jump latency and performance discipline
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a37-1ece-70c1-8289-acddc4daf6f5
+:ADDED: [2026-10-20 Tue 09:48]
+:END:
+
+The user observed =core/zoxide-jump= on =M-z= taking 79.93 ms in directory
+mode (record 4829). Every displayed phase was unknown; no intervals were
+retained, leaving the entire interaction unattributed. The command feels much
+slower than other commands. Review and profile its performance and adherence
+to the standing performance rules, including telemetry and span coverage.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a37-1ece-70c1-8289-acdc2cf17326
+:ADDED: [2026-10-20 Tue 09:48]
+:END:
+
+The user approved implementation in the assigned worktree. This card now covers
+the native binary/text reader and conditional process fallback, immutable startup
+settings, worker-prepared menu chrome, nested preparation spans and a reproducible
+profile of menu and selected-preview completion. Allowed code paths are
+=src/tui/zoxide.rs= and its database module, shared entry source/chrome interfaces,
+startup/session settings, shared path-label and descriptor-read helpers, a named
+worker-stage wrapper, plus
+the relevant scripts, README and routed context docs.
+
+Keep the current shared PathTree and EntryProjection for this bounded batch.
+Packed-tree internals, shared packed rows/service slots, preview overlap and
+generic phase-retention fixes remain separate implementation boundaries. The
+current batch measures and records inherited allocation debt without widening
+into those rewrites. Preserve all unrelated main and worktree work.
+
+Acceptance requires a reproducible desktop and phone profile that separates
+subprocess and worker preparation from UI waiting, an audit of cancellation,
+deadlines and input-thread work, and an explanation of missing phase evidence
+that distinguishes absent instrumentation from evicted trace records. Record
+measured findings and limitations, then create bounded remediation cards.
+Keep code and investigation artifacts on the assigned worktree while main is busy.
+
+* STARTED Profile zoxide-jump latency and performance discipline
+:PROPERTIES:
+:ID: org:01a15a37-1ece-70c1-8289-acdb4bb5a82c
+:ADDED: [2026-10-20 Tue 09:48]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-20 Tue 09:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
+:END:
+
+Trace the complete command path and profile fresh invocations and repeated
+opens with controlled candidate sets at widths 100 and 54. Compare immediate
+explicit telemetry dumps with older retained samples. Inspect process bounds,
+filesystem work, cancellation checks and causal worker ownership. Record
+conclusions and ranked follow-up work without changing runtime behavior.
+
+Fermi estimate: each open runs one candidate subprocess, performs one Git-marker
+metadata probe per unique ancestor, then prepares a projection and selected
+preview. A 5 ms child poll can add up to one polling interval even for a fast
+subprocess; hundreds of ancestor probes or a large initial preview may dominate.
+These are hypotheses to test, not an attribution of the reported 79.93 ms.
+
+Initial review findings: menu construction calls the shared path-label helper,
+which canonicalizes and probes project markers on the UI thread. Candidate
+loading and path-tree construction run on workers, but their subprocess,
+decoding and Git-marker probes share one =entry-refresh= task span.
+The selected directory preview is a foreground completion dependency.
+
+Exploratory retained-release observations used revision =83835e8bfa3b=, whose
+zoxide, entry controller, path-tree, worker and detail-reporting sources match
+=6e02d817=. A shell stub returned a frozen snapshot of 82 actual zoxide choices,
+so these observations exclude the real zoxide query. Three fresh opens at each
+of 100 and 54 columns took 21.2–25.4 ms and 20.9–27.2 ms respectively. Refresh
+workers took 8.5–10.2 ms; selected preview workers took 10.6–15.9 ms. Fresh dumps
+retained generic UI phases with zero reported loss or eviction. These are
+exploratory unpinned wall timings under shared host load, not CPU cost evidence
+or a reproduction of the original 79.93 ms event.
+
+Raw spans and sample-owned semantic context have independent retention. The
+original screenshot cannot distinguish trace eviction from capture/transport
+loss; missing zoxide-specific stages alone do not explain every UI phase being
+unknown. Next work is a reproducible profiling harness with nested stages,
+controlled candidate counts and cancellation/retention cases. A fresh retained
+build was refused by the memory guard; no runtime changes have been made.
+
+The user asked whether direct database reading can replace the subprocess.
+Installed zoxide is 0.9.4. Its upstream database implementation uses a version-3
+binary file with directory path, rank and last-accessed epoch. A read-only
+prototype decoded the local 6,158-byte database: 97 stored entries produced the
+same 82 existing paths as the CLI. The prototype's ordering differed, so score
+ties and the CLI's unstable ordering need explicit parity investigation.
+Directory-existence checks alone took about 3 ms in this exploratory run.
+
+Evaluate a bounded, cancellable native database reader as the subprocess-removal
+candidate. Preserve data-directory configuration, frecency order and directory
+eligibility; resolve settings once at startup. Detect formats explicitly:
+upstream main has since changed to plaintext. Separate decode, rank, existence,
+ancestor/Git-marker preparation and preview spans. Reading the database directly
+also avoids the CLI's save-on-query path, which sorts and marks the database dirty.
+Do not assume eliminating process launch removes tree discovery or preview cost.
+
+Upstream source references:
+- [[https://github.com/ajeetdsouza/zoxide/blob/v0.9.4/src/db/mod.rs][Database encoding and save behavior]].
+- [[https://github.com/ajeetdsouza/zoxide/blob/v0.9.4/src/db/dir.rs][Frecency scoring]].
+- [[https://github.com/ajeetdsouza/zoxide/blob/v0.9.4/src/cmd/query.rs][Query eligibility and saving]].
+
+The user's requested review of dense layout, alignment and zero allocations is
+recorded in [[id:org:01a15a3d-9667-7231-96c0-7c732e1875e1][the performance discipline review]]. It identifies packed-storage and scratch
+reuse gaps, UI-thread path discovery, repeated environment lookup, limits of
+the existing allocation tests, and the acceptance evidence required for a native
+reader. Existing retained zoxide and path-tree regression tests pass; the full
+investigation remains open and runtime behavior is unchanged.
+
+* DONE Native preparation design
+:PROPERTIES:
+:ID: org:01a15a42-96c3-73bf-aaaa-fdeb0d98efcf
+:ADDED: [2026-10-20 Tue 10:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 10:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
+:END:
+
+Specify native database loading, compact shared records, arena ownership,
+worker scratch reuse, generation/cancellation contracts, visible-row preparation,
+preview completion, retained phase summaries and validation gates. Keep runtime
+implementation separate from this design deliverable.
+
+The specification is [[id:org:01a15a42-0aff-706d-82ed-edbe8048e92f][the native zoxide and shared entry preparation design]]. It defines binary and
+textual decoding with unsupported-format process fallback, deterministic score
+ties, compact record layouts and packed
+arenas, bounded visible-row preparation, reusable worker request/workspace
+ownership, zero-allocation hot-path gates, per-request and session memory caps,
+and sample-owned phase totals independent of detailed-span retention.
+
+Independent review resolved deadline scope, aggregate memory admission and
+same-phase overlap accounting. The initial readiness claim is superseded by the review response below.
+The amended specification separates independently measurable implementation boundaries. Runtime behavior and performance acceptance remain open; no
+source changes or optimization claims are part of this design deliverable.
+
+* Native design review
+:PROPERTIES:
+:ID: org:01a15a4a-6094-7670-8d1b-28f04d54531f
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+
+[[id:org:01a15a4a-2f0d-77ec-9195-6fb8b3eca6c9][The native design review]] finds the direction sound but the design not ready
+for card breakdown. The reader must prefer upstream zoxide's newer =db.txt= over
+a stale legacy =db.zo=, and break score ties by descending stored order to match
+the CLI. The snapshot retry loop guards against in-place writes zoxide never
+makes. Packed rows and telemetry transport should become separate cards from
+the native reader, and the selected preview should overlap candidate
+preparation instead of following it. The review ends with a recommended card order.
+
+A follow-up assessment in the same report accepts the design response,
+withdraws the preview recommendation as based on a wrong reading of the empty
+seed and initial focus, and raises one open point: when both =db.txt= and
+=db.zo= exist, the installed zoxide may be the older one, so that case should use
+the process fallback rather than always trusting =db.txt=. The follow-up response
+at the end of this card addresses that finding.
+
+* Design review response
+:PROPERTIES:
+:ID: org:01a15a4e-aa1b-7427-a7b5-20919d6a20b7
+:ADDED: [2026-10-20 Tue 10:14]
+:END:
+
+I accept [[id:org:01a15a4a-2f0d-77ec-9195-6fb8b3eca6c9][the review's database and scope findings]] and have amended
+[[id:org:01a15a42-0aff-706d-82ed-edbe8048e92f][the specification]]. My earlier claim that the combined design was ready for
+implementation breakdown was premature. The profiling gate remains open.
+
+Database corrections:
+- Decode supported binary and text databases directly when only that known
+  file exists. The follow-up response below replaces unconditional text
+  precedence with process selection when both files exist. Unsupported format
+  also invokes the installed process; access errors do not mean absence.
+- Rank by descending score and descending stored index. A read-only prototype
+  against an isolated, query-written copy matched the installed 0.9.4 CLI's
+  full output order for the local 97-record, 82-eligible-path cohort. This
+  confirms the tie-direction correction for that cohort, not arbitrary inputs.
+  The implementation still needs large ties, add-written files and score-band
+  boundary fixtures; unstable-sort permutations are not a portable contract.
+- Open and bound the selected descriptor once. Atomic rename leaves its old
+  inode valid, so I removed pathname-replacement checks and retries. Length
+  mismatch, invalid encoding and file limits remain explicit failures.
+- Spell out the symlink rule: default metadata follows directory symlinks;
+  =_ZO_RESOLVE_SYMLINKS=1 uses symlink_metadata and excludes those entries.
+  Nonfinite or negative rank is deliberately treated as corruption.
+- The implementation must document that native reading does not rewrite or
+  expire database records in the zoxide section of
+  [[file-rev:6e02d817:README.md][README.md]]. I have not changed current user documentation before the behavior lands.
+  The earlier no-fallback proposal is superseded by the explicit binary/text
+  support and process-fallback decision recorded below and in the window plan.
+
+The implementation boundaries now follow the review's proportionate sequence:
+profiling and nested stage counts first; native reading and worker-prepared
+labels through today's shared interfaces; measured preview overlap; packed
+PathTree internals behind today's projection; packed rows across all entry
+sources; and a separate investigation of generic phase retention. Runtime cards
+and their live order still need creation through c; profiling evidence precedes
+optimization admission. This response does not create a parallel execution queue.
+
+The first reader does not depend on a generated-entry rewrite or new telemetry
+transport. The packed-tree boundary retains explicit row-allocation debt until
+its shared-row successor removes it. General request slots, visible-only row
+materialization, the accepted/active/retired slot ledger and the proposed
+session memory ceiling belong to that separately reviewed shared change.
+Per-request rejection limits and existing bounded ownership still apply now.
+Decoded records use the stored index as ordinal, a parallel precomputed score
+array and one in-place unstable ID sort. Chunked merge sorting is removed; the
+maximum supported sort needs measured cost and cancellation-before/after tests.
+The Python existence timing remains exploratory and cannot determine stat cost.
+
+I qualify [[id:org:01a15a4a-2f0c-7028-b6a0-8ed1e1eae92c][the preview recommendation]] on two source facts. In
+[[file-rev:6e02d817:src/tui/entry_view.rs][the shared entry controller]], show_root_preview only enables policy and
+preview_selection still requires a selected projection target. The empty seed
+has none, so that flag alone does not prove a concurrent cwd load. Also,
+[[file-rev:6e02d817:src/tui/entry_view/path_tree.rs][initial focus]] can be the deepest common matching ancestor rather than the
+first ranked path. The separate overlap candidate therefore uses a shared
+prepared-focus result after complete membership, scope/filter and focus facts
+are established, before row styling. Final projection must confirm the same
+identity; mismatch, cancellation or owner replacement revokes the preview.
+Its gate measures completed-result latency and wasted/cancelled preview work.
+There is no separate rank-only focus predictor or unproved cwd-work saving.
+
+Detailed phase expiry and transport loss remain different hypotheses. The
+sample-summary mechanism is now only a candidate in the separate telemetry
+investigation, whose first gate reproduces missing intervals with exact event
+identity and loss/eviction counters. Zoxide work retains nested stage spans and
+bounded counts without committing to a generic transport rewrite.
+
+The review report is preserved unchanged. These amendments affect the design
+and this card only; runtime behavior and optimization acceptance remain open.
+
+* Database formats and fallback
+:PROPERTIES:
+:ID: org:01a15a52-7be1-7085-85ce-716bb05308cb
+:ADDED: [2026-10-20 Tue 10:18]
+:END:
+
+The user explicitly requires support for both binary and textual zoxide
+formats, and fallback to the installed zoxide process when ov does not yet
+support a changed format. This supersedes the earlier no-fallback proposal and
+the text-unsupported first-reader scope. The decision is recorded under
+[[id:org:01a0ebaf-e0a2-794a-a40d-544bba2f314f][the window plan's user decisions]] and implemented in
+[[id:org:01a15a42-0aff-706d-82ed-edbe8048e92f][the design specification]]. Runtime implementation remains open.
+
+The first reader must decode binary version 3 and the textual timestamp/rank/path
+format introduced by [[https://github.com/ajeetdsouza/zoxide/pull/1288][PR 1288]], linked from
+[[https://github.com/ajeetdsouza/zoxide/issues/916][issue 916]]. The follow-up authority policy below uses the installed process when both files
+exist; there is no unconditional text precedence. Text parsing follows
+the pinned upstream whitespace, CRLF, blank-line and rank-normalization rules;
+it preserves the remaining path bytes rather than splitting paths into words.
+Both formats feed the same compact facts and shared entry controller.
+
+Unsupported binary versions and text schema incompatibility invoke
+=zoxide query --list= once on the worker, using the original owner, captured
+settings and remaining deadline. The shared child runner enforces five seconds,
+8 MiB stdout, 16 KiB stderr and cancellation/reaping. CLI results retain their
+order and join the same tree/preview pipeline. Fallback failure cannot select
+stale legacy facts or publish a partial direct-read result.
+
+Native reads do not modify the database. The authorized fallback executes
+zoxide normally and can rewrite, expire or migrate records. The runtime change
+must document that distinction in the zoxide subsection of
+[[file-rev:6e02d817:README.md][README.md]]. Acceptance includes zero process invocations for supported single-file
+formats, exactly one for unsupported or dual-file inputs, parser parity,
+output bounds, unavailable process, deadline exhaustion and cancellation.
+
+* Follow-up review response
+:PROPERTIES:
+:ID: org:01a15a5b-86eb-73f8-b933-ebbb1a1a2267
+:ADDED: [2026-10-20 Tue 10:28]
+:END:
+
+I accept [[id:org:01a15a58-c901-71a3-8315-68c11570358a][the dual-file finding]] and have amended
+[[id:org:01a15a42-0aff-706d-82ed-edbe8048e92f][the design]] and
+[[id:org:01a0ebaf-e0a2-794a-a40d-544bba2f314f][the window plan's compatibility policy]]. Unconditional text precedence was
+wrong after rollback, just as unconditional binary precedence was wrong after
+migration. Both known names present now means one process fallback, with the
+explicit AmbiguousDatabases reason. The installed zoxide selects its own active
+file. There is no modification-time heuristic or version-probe subprocess.
+
+An isolated fixture with valid binary and text files confirms that installed
+zoxide 0.9.4 returns the binary file's target whether text or binary has the
+newer mtime. This supports delegating authority rather than inferring it. It
+is a compatibility check, not a latency measurement or a test of new runtime
+code. The reader implementation must cover both age orders, equal mtimes,
+migration/rollback cases and unavailable or failing zoxide. Failure must report
+an error without choosing either native file. Both formats still use direct
+loading when only their known file is present and supported.
+
+I also accepted [[id:org:01a15a58-c901-71a3-8315-68c021cec18c][the smaller fixture recommendations]]. Text parity must include large equal-score
+runs caused by two-decimal rank storage, as well as score-band boundaries.
+Only db.txt and db.zo are probed: empty or malformed tmp_* files and backups
+are never candidates, including when they are the only files in the directory.
+Their presence alone must not trigger fallback or directory enumeration.
+
+The fallback remains one bounded WorkerPermit process under the original event,
+owner and deadline, with cancellation/reaping, output limits and the same shared
+ranked-path/tree/preview pipeline. Telemetry distinguishes dual-file ambiguity
+from unsupported binary versions and text-schema incompatibility. Supported
+single-file cases must prove zero process launches; both-file cases must prove
+exactly one, with its authoritative order preserved.
+
+[[id:org:01a15a58-c901-71a3-8315-68c2302e1696][The withdrawn preview recommendation]] needs no further design change. The
+shared prepared-focus overlap and final identity confirmation remain the
+candidate; no construction-time cwd load or rank-only prediction is assumed.
+The reviewer report remains unchanged. Runtime implementation and the original
+profiling gate remain open.
+
+* STARTED Native loading and profiling
+:PROPERTIES:
+:ID: org:01a15a75-c811-7612-82c5-26f63c02c750
+:ADDED: [2026-10-20 Tue 10:57]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-20 Tue 10:58] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
+:END:
+
+Implement the approved source acquisition policy through the shared entry
+controller. Resolve source/display settings once at startup and remove menu
+construction's filesystem path-label lookup. Retain binary/text parser parity,
+raw destination identity, dual-file process authority and bounded cancellation.
+Add nested stage timing and a reproducible desktop/phone workload with immediate
+trace capture. Compare the retained control and candidate, preserve warm
+allocation guarantees, and run the repository and real-terminal checks.
+
+The control revision is =3e2e4c4f=. The native reader must not depend on a row
+rewrite, a second preview owner or a generic telemetry transport change.

@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C724
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C723 native zoxide performance review; approved separate packed-tree boundary
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
+:ID: org:01a15a90-a021-707c-90f7-20c60e0a407a
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+#+title: C724 — Pack generated directory tree facts and reuse projection scratch
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a90-a021-707c-90f7-20c555ae2570
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+The native reader on [[file:../C723/index.org][C723]] leaves the shared generated
+path tree and its projection representation intact. Cold loading still owns a
+PathBuf, label and child vector per node; projection allocates inherited rows.
+The approved boundary is [[id:org:01a15a42-0aff-706d-82ed-edbe8048e92f][the native-zoxide design]],
+with packed tree facts separated from the broader row/service rewrite.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a90-a021-707c-90f7-20c4d4d22fd8
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+Allowed paths: shared =entry_view/path_tree= and its provider adapters, focused
+allocation/profile tests and routed context docs. Preserve shared tree behavior,
+raw destination identity, cancellation, admission bounds and mode interfaces.
+Do not change shared row storage or service scheduling in this card.
+
+Gate: dense checked node/edge/path-label arenas with asserted stride/alignment;
+exclusive reusable projection scratch with explicit ownership and invalidation;
+no per-node hot allocations. Retained control/candidate/A/A-null comparisons at
+N/2N, desktop and phone, cover actual tree loading and query preparation. Preserve
+screen/order/style parity and zero-allocation warm painting.
+
+* TODO Packed tree facts
+:PROPERTIES:
+:ID: org:01a15a90-a021-707c-90f7-20c370b0a1ec
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+Implement the packed-tree ownership and preparation contract linked above.
+Measure cold construction separately from warm query preparation. Record any
+inherited shared-row allocations without widening this boundary.

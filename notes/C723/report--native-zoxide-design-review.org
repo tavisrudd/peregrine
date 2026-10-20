@@ -1,0 +1,309 @@
+#+title: Native zoxide design review
+#+date: 2026-10-20
+
+* Verdict
+:PROPERTIES:
+:ID: org:01a15a4a-2f0d-77ec-9195-6fb8b3eca6c9
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+The [[id:org:01a15a42-0aff-706d-82ed-edbe8048e92f][native zoxide and shared entry preparation design]] is sound in direction:
+reading the database on a worker, resolving settings once, ranking against one
+captured time, separating stage spans, and keeping UI input free of filesystem
+and environment work all follow the performance rules. It is not ready to be cut
+into implementation cards as written. Two database-policy defects would ship
+wrong results, one hardening rule rests on a false premise about how zoxide
+writes, and the design couples a small subprocess removal to a rewrite of every
+generated-entry source and of generic telemetry transport.
+
+Recommended next step: amend the native database policy with the corrections
+below, then split runtime work into independent cards in the order given in
+[[id:org:01a15a4a-2f0c-7028-b6a0-8ecd483919c8][Recommended card order]]. The cheap native reader with its stage spans should
+land first, because the card's own acceptance gate (a reproducible profile that
+explains the 79.93 ms event) needs those spans anyway.
+
+Reviewed against committed source at =6e02d817=, the zoxide v0.9.4 sources the
+design cites, and current upstream zoxide main. Reviewer: opus-5.5.
+
+* Database policy corrections
+:PROPERTIES:
+:ID: org:01a15a4a-2f0d-77ec-9195-6fb756c7e1a5
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+** Stale legacy database after a zoxide upgrade
+:PROPERTIES:
+:ID: org:01a15a4a-2f0d-77ec-9195-6fb6df347523
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+Upstream zoxide main stores its database in =db.txt=. On first open it migrates
+=db.zo= into =db.txt= and never deletes =db.zo=
+([[https://github.com/ajeetdsouza/zoxide/blob/main/src/db/mod.rs][upstream main database open]]). A native reader that only opens =db.zo= will,
+after the user upgrades zoxide, keep decoding a perfectly valid version-3 file
+that is frozen at the moment of migration. Nothing in the design catches this:
+the file is not missing, not corrupt and not an unknown format, so the menu
+silently shows stale choices forever.
+
+Amend the policy: probe =db.txt= first. If it exists, either decode it with a
+specified decoder or return the typed unsupported-format error; never fall
+through to =db.zo= while =db.txt= exists. Read =db.zo= only when =db.txt= is
+absent. Add a fixture with both files present.
+
+** Tie order runs the wrong way
+:PROPERTIES:
+:ID: org:01a15a4a-2f0d-77ec-9195-6fb533883598
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+The design breaks equal scores by "original stored record order". The CLI does
+something different. Every =zoxide query= sorts the records by ascending score
+and rewrites the file (the sort marks the database dirty), then emits them by
+iterating the sorted array in reverse
+([[https://github.com/ajeetdsouza/zoxide/blob/v0.9.4/src/db/stream.rs][v0.9.4 stream]]). The file on disk is therefore usually already in the order
+the last query left it, and within a run of equal scores the CLI prints the
+higher stored index first.
+
+Break ties by descending stored ordinal. On a file last written by a query this
+reproduces the CLI's output exactly, which very likely explains why the
+prototype's ordering differed while its path set matched. The parity test can
+then assert full ordering against the CLI on a query-written fixture, and keep
+the "unstable CLI ordering" caveat only for files last written by =zoxide add=.
+
+** Snapshot coherence retries are unnecessary
+:PROPERTIES:
+:ID: org:01a15a4a-2f0d-77ec-9195-6fb4dffe9c86
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+zoxide never writes in place: it writes a temporary file in the data directory
+and renames it over the database ([[https://github.com/ajeetdsouza/zoxide/blob/v0.9.4/src/util.rs][v0.9.4 util write]]). An opened file
+descriptor keeps reading the old inode after a rename, so a reader cannot see a
+torn file from zoxide. The identity validation before and after reading, the
+retry loop and the changed-during-read error defend against a writer that does
+not exist.
+
+Replace them with: open once, =fstat= the descriptor, reject a non-regular file
+or a size over the byte limit, read to end of file with the bounded reader, and
+treat a short or overlong read as corruption. This removes a retry path that
+would need its own tests and deadline accounting.
+
+** Symlink policy needs its exact meaning
+:PROPERTIES:
+:ID: org:01a15a4a-2f0d-77ec-9195-6fb3e6da8540
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+"Filter existing directories with the configured symlink policy" understates a
+surprising rule. With =_ZO_RESOLVE_SYMLINKS=1= the CLI checks existence with
+=symlink_metadata=, so an entry that is a symlink to a directory is excluded;
+without it, =metadata= follows the link and the entry is kept. State this rule
+in the design and cover both values with a symlinked-directory fixture.
+
+** Behaviour that changes on purpose
+:PROPERTIES:
+:ID: org:01a15a4a-2f0d-77ec-9195-6fb25cf96b77
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+The CLI query has side effects the native reader drops: it rewrites the database
+on every query and deletes entries whose directory no longer exists and that
+were last used more than three months ago. Not writing is the right choice for a
+viewer, but the change is user-visible (expired entries stay in the file until
+the shell's own =z= or =zi= runs a query). Record it in =README.md= where the
+zoxide jump is described.
+
+** Smaller policy points
+:PROPERTIES:
+:ID: org:01a15a4a-2f0d-77ec-9195-6fb179acb176
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+- Rejecting the whole database for one non-finite or negative rank is stricter
+  than zoxide, which accepts any =f64=. zoxide clamps ranks at zero when adding,
+  so such a value can only come from corruption; calling it corruption is
+  acceptable, but say that this is the intent.
+- The design has no CLI fallback. That makes the menu fail outright when a
+  future zoxide changes format again. The alternative keeps the existing
+  subprocess source as a fallback on the typed unsupported-format error, at the
+  cost of two implementations of one behaviour, which the architecture rules
+  discourage. This is a user decision; record the answer under "User decisions"
+  in the window plan.
+- The card reports about 3 ms for 82 directory-existence checks. Cached =stat=
+  calls normally cost on the order of a microsecond each, so this figure needs
+  confirming in the profiling harness before it shapes any design choice.
+
+* Scope and sequencing
+:PROPERTIES:
+:ID: org:01a15a4a-2f0d-77ec-9195-6fb0e4a7174b
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+** Packed rows reach every entry source
+:PROPERTIES:
+:ID: org:01a15a4a-2f0d-77ec-9195-6faf7f933c58
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+The shared-boundaries section extends =EntrySource=, =EntrySnapshot= and
+=EntryQuery= with packed row access and forbids a packed zoxide path beside the
+legacy one. =EntryRow= (owned text, highlight vector, cloned target path) is the
+row type of the whole shared controller in [[file-rev:6e02d817:src/tui/entry_view.rs][entry_view.rs]]: the directory
+facts, the selection review query, the legacy query and the test sources all
+implement these traits. Read literally, the zoxide card becomes a rewrite of
+every generated-entry menu.
+
+Split it. First pack =PathTree= internally (node records, path and label arena,
+contiguous child edges, reusable projection scratch) behind today's
+=EntryProjection= interface; that removes the per-node =PathBuf=, =String=, child
+vector and connector-chain clones the [[id:org:01a15a3d-9667-7231-96c0-7c732e1875e1][performance discipline review]] found.
+Then give the packed =EntryRow= representation its own card covering all sources
+together, which keeps the one-implementation rule without blocking the zoxide fix.
+
+** Cost proportion
+:PROPERTIES:
+:ID: org:01a15a4a-2f0c-7028-b6a0-8ed1e1eae92c
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+The local database is 6 KB with 97 records. The exploratory runs measured the
+refresh worker at 8.5–10.2 ms and the selected preview at 10.6–15.9 ms. The
+design spends most of its detail on decode and storage for up to 4,096 records,
+yet the preview, the largest measured component, gets only reuse rules.
+
+Worse, "do not issue the initial cwd preview before the real choice projection"
+makes the critical path refresh plus preview in series. Today the menu calls
+=show_root_preview= at construction in [[file-rev:6e02d817:src/tui/zoxide.rs][Menu::new]], so a cwd preview runs
+while the refresh runs. Dropping that wasted preview is right, but the design
+should then overlap the real one: ranking finishes before topology and
+projection, and if the initial focus is determined by rank order alone (the
+implementer must confirm this against the shared initial-focus rules), the
+worker can report the predicted first target so the shared preview service
+starts early. The predicted preview is admitted only when the projection
+confirms the same target identity.
+
+** Over-specified mechanics
+:PROPERTIES:
+:ID: org:01a15a4a-2f0c-7028-b6a0-8ed018a749ac
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+Several mechanisms are sized for workloads the command does not have:
+- Chunked unstable sort with a preallocated merge workspace and cancellation
+  checks every 256 records. =slice::sort_unstable_by= sorts in place without
+  allocating; with a tie-break on ordinal the result is deterministic. Sorting
+  4,096 =u32= IDs by a precomputed score takes microseconds, so the chunking
+  only exists to place cancellation checks the operation does not need. Sort a
+  reused ID vector once.
+- =DatabaseRecord= carries an =ordinal= field, but records stay in stored order
+  and ranking produces a separate ID array, so the ordinal is the index.
+  Compute the score once per record into a parallel =f64= array and drop the
+  field.
+- The slot-recycling ledger (accepted, active and retired output slots per
+  window) and the session-wide 256 MiB ceiling describe a general preparation
+  service. At 4,096 choices the decoded records occupy 128 KiB. Keep the
+  per-request rejection limits; defer the slot ledger and session ceiling to
+  the shared packed-row card, where several sources would actually share them.
+
+These do not violate the rules; they make the first implementation larger,
+slower to review and harder to measure against a control.
+
+** Telemetry transport is a separate change
+:PROPERTIES:
+:ID: org:01a15a4a-2f0c-7028-b6a0-8ecf6987d00a
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+Sample-owned phase summaries, chunked typed transport and the details-view
+distinctions change generic event tracing for every command. They also commit
+to a fix before the card has diagnosed why record 4829 retained no phases; the
+card itself says the screenshot cannot distinguish eviction from transport loss.
+Move this section to its own card that starts with reproducing the loss, and
+keep only the nested worker stage spans and counts in the zoxide work.
+
+* What holds up
+:PROPERTIES:
+:ID: org:01a15a4a-2f0c-7028-b6a0-8ece5d21cf70
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+- Settings resolved once at startup and passed explicitly; no =HOME= lookups per
+  node; no =display_path= canonicalization on the UI thread.
+- One captured =now= per request, with frecency computed once per record instead
+  of inside the comparator as the CLI does.
+- Typed errors for missing, corrupt, unsupported and over-limit databases, with
+  limits that reject rather than truncate.
+- Raw path bytes kept as identity; sanitation only for display.
+- Stage spans for read, decode, rank and existence, topology and project probes,
+  with bounded counts recorded once per stage.
+- One deadline from submission covering queue wait and all stages, with the
+  preview timed as its own foreground dependency.
+- The proposed =PathNode= layout (eight =u32= fields, 32-byte stride, sentinel
+  for absent links) is a reasonable starting point to measure.
+
+* Recommended card order
+:PROPERTIES:
+:ID: org:01a15a4a-2f0c-7028-b6a0-8ecd483919c8
+:ADDED: [2026-10-20 Tue 10:09]
+:END:
+1. Profiling harness with nested worker stage spans and counts. This is the
+   card's open acceptance gate and every later card measures against it.
+2. Native database reader with the corrected policy: =db.txt= precedence,
+   descending-ordinal ties, single bounded read, explicit symlink rule, startup
+   settings, worker-prepared root label. It keeps today's =PathTree= and
+   interfaces, so it is a small, comparable change.
+3. Preview overlap: drop the construction-time cwd preview and start the
+   predicted first-target preview from the ranked result.
+4. Packed =PathTree= internals with reusable projection scratch, behind the
+   current projection interface.
+5. Packed shared =EntryRow= across all entry sources, with the slot ledger and
+   session memory ceiling if measurement shows they are needed.
+6. Event-trace phase retention, starting from a reproduction of the missing
+   phases in record 4829.
+
+* Assessment of the response
+:PROPERTIES:
+:ID: org:01a15a58-c901-71a3-8315-68c39492b246
+:ADDED: [2026-10-20 Tue 10:25]
+:END:
+The [[id:org:01a15a4e-aa1b-7427-a7b5-20919d6a20b7][design review response]] and the amended
+[[id:org:01a15a42-0aff-706d-82ed-edbcec766af7][native database policy]] resolve the database and scope findings above. The
+textual-format rules match the pinned upstream parser: one trailing carriage
+return stripped, whitespace-only lines skipped, the path kept as the remainder
+after a leading-whitespace trim, and ranks clamped to 0.01 through 9,999,999.99
+with NaN rejected. The tie direction is now confirmed against the installed CLI
+for the local database, and the retry loop, chunked sort and ordinal field are gone.
+
+** Preview recommendation withdrawn
+:PROPERTIES:
+:ID: org:01a15a58-c901-71a3-8315-68c2302e1696
+:ADDED: [2026-10-20 Tue 10:25]
+:END:
+The response is right on both preview points, and the [[id:org:01a15a4a-2f0c-7028-b6a0-8ecd483919c8][recommended card order]]
+above should be read with this correction. The empty seed tree projects no rows,
+so =show_root_preview= does not start a cwd preview while candidates load; there
+is no wasted concurrent preview to remove. Initial focus in the shared path tree
+is the common ancestor of the matching targets, not the first-ranked path, so a
+rank-only prediction would preview the wrong directory. Starting the preview
+from a prepared focus after membership and before row styling, confirmed by
+target identity at adoption, is the correct form of the overlap.
+
+** Dual-file precedence remains open
+:PROPERTIES:
+:ID: org:01a15a58-c901-71a3-8315-68c11570358a
+:ADDED: [2026-10-20 Tue 10:25]
+:END:
+"=db.txt= wins whenever it exists" is correct only while the installed zoxide is
+at least as new as the one that wrote =db.txt=. The installed zoxide here is 0.9.4,
+which reads and writes only =db.zo=. If a newer zoxide ever runs once against the
+same data directory (a trial =nix shell=, a profile rollback, or another host
+sharing the directory), it leaves a =db.txt= behind; after that the shell hook
+keeps updating =db.zo= while the native reader shows the frozen =db.txt= forever.
+This is the stale-file defect from the first review with the roles swapped.
+
+When both files exist, the native reader cannot know which one the installed
+zoxide uses. Treat the dual-file case as ambiguous and use the process fallback
+the user already authorized: the installed binary reads its own file, and the
+case is rare, so the extra launch costs little. Choosing the more recently
+modified file would also work, because each add or query rewrites the active
+file, but it is a heuristic. Add a fixture with both files present where the
+binary file is newer.
+
+** Smaller points
+:PROPERTIES:
+:ID: org:01a15a58-c901-71a3-8315-68c021cec18c
+:ADDED: [2026-10-20 Tue 10:25]
+:END:
+- Text files store ranks with two decimal places, so equal scores are more
+  common there than in binary files. The tie-order fixtures should include a
+  text database with equal-score runs, not only a query-written binary one.
+- The local data directory holds a zero-byte =tmp_*= file left by an interrupted
+  zoxide write. The reader opens only the two known names, so this is harmless,
+  but it confirms that temporary files in the directory are normal and must
+  never be probed as candidates.

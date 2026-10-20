@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C726
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C723 performance review; preview remains a separate foreground dependency
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
+:ID: org:01a15a90-d37c-7196-b12a-a0f9fa376b39
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+#+title: C726 — Profile and reduce zoxide selected-preview completion wait
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a90-d37c-7196-b12a-a0f80584f96d
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+The selected directory preview remains a foreground completion dependency for
+=core/zoxide-jump=. Removing process startup does not remove preview loading or
+presentation. [[file:../C723/index.org][C723]] retains first feedback separately from
+completed menu-plus-preview latency; its [[id:org:01a15a42-0aff-706d-82ed-edbe8048e92f][design]] sets this ownership boundary.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a90-d37c-7196-b12a-a0f70ecc672c
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+Allowed paths: shared entry preview scheduling/readiness and explicit provider
+options, zoxide adapter inputs, focused measurements/tests and context docs.
+Preserve the one shared preview implementation and exact selected-path authority.
+
+Gate: profile the selected preview with causal stage/owner evidence and actual
+flushed content at widths 100/54. Optimize only measured critical-path work;
+prove cancellation, replacement, rapid query/selection and stale completion
+rejection. Keep current completed-result semantics and first feedback distinct.
+Compare retained control/candidate/null, output parity and warm allocations.
+
+* TODO Selected preview dependency
+:PROPERTIES:
+:ID: org:01a15a90-d37c-7196-b12a-a0f663b3034d
+:ADDED: [2026-10-20 Tue 11:26]
+:END:
+
+Use the C723 route profiler to distinguish native source/tree preparation from
+selected-preview loading, result adoption and frame pacing. Evaluate overlap only
+when a measured dependency permits it; never predict focus from rank alone or
+show a provisional candidate as the completed result.

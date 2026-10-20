@@ -1050,6 +1050,18 @@ Zoom is per window, including when two windows display the same buffer.
   directory changes preserve its collection and result policy.
   [[file:../notes/C486/index.org][Standalone zoxide navigation]] owns this extension.
 
+- <<decision-zoxide-database-formats>> User decision, 2026-10-20: read both the
+  binary and the new textual zoxide database formats directly. When the database
+  format has changed beyond ov's supported decoders, fall back to the installed
+  zoxide process. Keep fallback bounded and cancellable on a worker; both
+  readers and the process feed the same shared entry behavior. The compatibility
+  policy uses the installed process when both known database files exist,
+  because migration or rollback can leave either file stale. A single known
+  file uses its supported direct decoder; temporary files are not candidates.
+  [[file:../notes/C723/index.org][The zoxide performance investigation]] owns the design and acceptance evidence.
+  Upstream format references are [[https://github.com/ajeetdsouza/zoxide/issues/916][issue 916]] and
+  [[https://github.com/ajeetdsouza/zoxide/pull/1288][PR 1288]].
+
 - <<decision-zoxide-path-tree>> User direction, 2026-10-15: zoxide paths share
   one directory tree, with siblings ordered by first ranked appearance. This
   grouping can change the global row order. Git roots are amber, project
