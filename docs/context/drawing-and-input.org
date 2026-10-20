@@ -1536,7 +1536,10 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   Producer-proven zero-output source ranges can select their exact decoded
   boundary without granting mouse-hit authority. Inserted decoration and
   unproved text have no source cursor. Overlay writes
-  erase covered cursor authority. The presenter hides a visible cursor before
+  erase covered cursor authority. A text write erases cell proofs and cursor
+  authority only inside its region's columns, so a side-by-side window drawn
+  later, whose row span reaches past its own columns (as a projection width
+  from before a split does), leaves the selected window's proofs intact. The presenter hides a visible cursor before
   painting moves it, then restores point inside the same synchronized update.
   It encodes the complete update into one reused buffer before submitting it
   with one =write_all= and one flush. Cursor-only frames need no hide. Supported

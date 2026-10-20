@@ -48,6 +48,16 @@ absolute overrides, a filename containing =::= and a host declaration inherited
 by an included member. It uses private fixtures and opener stubs; controller
 serialization and stale-owner cases remain covered by the shared worker tests.
 
+* Python for the checkers
+The Python checkers under =scripts/= that drive a pseudo-terminal need =pyte=.
+=nix shell nixpkgs#python3Packages.pyte= does not make it importable by the
+shell's =python3=; build an interpreter that includes it instead:
+
+#+begin_src sh
+# A python3 whose site-packages include pyte, for one checker run.
+nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [p.pyte])' -c python3 scripts/core_event_check.py --binary target/debug/org-view
+#+end_src
+
 * Command availability
 :PROPERTIES:
 :ID: org:01a1195a-1337-71ef-b068-26873caba78e

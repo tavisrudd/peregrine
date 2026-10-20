@@ -943,14 +943,16 @@ impl Canvas {
     ) -> (usize, bool) {
         self.plain.clear();
         self.columns.clear();
-        self.positions.erase(y, x..x.saturating_add(max));
-        self.erase_cursor(y, x..x.saturating_add(max));
+        // A row's span ends at its region: a window whose `max` reaches past
+        // its own columns must not erase a neighbour's cell proofs or cursor.
+        let limit = x.saturating_add(max).min(bounds.end).max(x);
+        self.positions.erase(y, x..limit);
+        self.erase_cursor(y, x..limit);
         let width = self.width();
         if y >= self.height() || x >= width || x >= bounds.end || max == 0 {
             return (x, false);
         }
         let mut cut = false;
-        let limit = x.saturating_add(max).min(bounds.end);
         if x > bounds.start {
             self.erase_cut_lead(y, x);
         }

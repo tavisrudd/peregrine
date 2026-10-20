@@ -54,3 +54,15 @@ it, and the whole core event check passes at 100 and 54 columns.
 :END:
 
 Reproduce each case, then fix the viewer or the checker.
+
+The Rust split case had two viewer causes; the checker is right.
+
+- A text write erased cell proofs and the cursor across its whole =max= span,
+  past the region it draws in. After =C-x 3= the left window, drawn after the
+  selected right one, still used its pre-split projection width, so each of
+  its rows erased the right window's proofs. Down in the right window then
+  found no proved cell and was refused ("Cursor movement is unavailable for
+  this content"). The erase now stops at the region's edge.
+- The startup Page Down presses did move point: =<next>= is
+  =scroll-up-half-command=, which moves point half a page and scrolls only as
+  far as point needs, so =fn marker_00= staying on top is expected.

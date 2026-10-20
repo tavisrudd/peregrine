@@ -995,6 +995,65 @@ mod tests {
     }
 
     #[test]
+    fn a_neighbour_row_wider_than_its_region_keeps_the_next_window_cells() {
+        use crate::{
+            render::provenance::{Kind, Run},
+            tui::canvas::{CursorBoundary, CursorRequest, Rect},
+        };
+        let nav = navigation("* Heading\nright words\n");
+        let mut right = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        right.body.x = 30;
+        right.body.width = 24;
+        let text = "right words";
+        let base = "* Heading\n".len();
+        let row = right.body.y;
+        let mut canvas = Canvas::new(54, 30);
+        canvas.begin_frame(54, 30);
+        canvas.request_cursor(Some(CursorRequest {
+            witness: right.clone(),
+            row,
+            boundary: CursorBoundary::Source {
+                byte: base,
+                affinity: Affinity::Before,
+            },
+            point: Hit {
+                byte: base,
+                affinity: Affinity::Before,
+            },
+        }));
+        canvas.text_mapped(row, right.body.x, text, right.body.width);
+        canvas.capture_positions(row, &right, |runs| {
+            runs.push(Run {
+                kind: Kind::Copied,
+                rendered: 0..text.len(),
+                source: base..base + text.len(),
+            })
+        });
+        // The left window draws after the selected one, with a row span
+        // (a projection width from before a split) wider than its region.
+        let mut left = canvas.region(Rect {
+            x: 0,
+            y: row,
+            width: 29,
+            height: 1,
+        });
+        left.text_mapped(0, 0, "left words", 54);
+        left.text(0, 0, "left words", 54);
+        assert_eq!(canvas.cursor(), Some((right.body.x, row)));
+        ScreenPresenter::default()
+            .present(&mut io::sink(), &mut canvas)
+            .unwrap();
+        assert!(canvas.positions.hit(&right, row, right.body.x).is_some());
+        assert!(canvas
+            .positions
+            .keyboard()
+            .nearest_row_cell(&right, row, false)
+            .is_some());
+    }
+
+    #[test]
     fn c307_presented_cells_commit_mask_fail_and_reject_stale_layout() {
         let mut nav = navigation("* Heading\nα界 é 👩‍💻 words\n");
         let mut canvas = Canvas::new(54, 30);
