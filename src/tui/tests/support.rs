@@ -129,6 +129,54 @@ pub(super) const FOUR_LEVELS_ORG: &str =
     "* One\none body\n** Two\ntwo body\n*** Three\nthree body\n\
                                    **** Four\nfour body\n* Other\nother body\n";
 
+/// A nested Org outline of `headings` headings whose titles carry TODO
+/// keywords, tags, emphasis, verbatim, links, IDs and long wrapping text.
+pub(super) fn large_org_outline(headings: usize) -> String {
+    let mut source = String::from("#+title: Large outline\nPreamble text.\n");
+    for i in 0..headings {
+        let level = [1, 2, 3, 3, 2, 3, 4][i % 7];
+        let stars = "*".repeat(level);
+        let title = match i % 7 {
+            0 => format!("TODO Task {i} with *bold* and /italic/"),
+            1 => format!("Link [[https://example.com/{i}][label {i}]] here"),
+            2 => format!("Code =verbatim {i}= and ~code~ :tag:"),
+            3 => format!("DONE Finished {i} :tag:other:"),
+            4 => format!("Plain heading {i}"),
+            5 => format!("Heading {i} [[file:other.org][file link]] +strike+"),
+            _ => format!("Long title {i} with many repeated words that wrap past a phone width"),
+        };
+        source.push_str(&format!("{stars} {title}\n"));
+        if i % 7 == 4 {
+            source.push_str(&format!(":PROPERTIES:\n:ID: org:large-{i}\n:END:\n"));
+        }
+        source.push_str(&format!("Body {i}.\n"));
+    }
+    source
+}
+
+/// Fold some headings of `app` with each fold kind, so tree rows carry
+/// every fold marker and folded subtrees leave the projection.
+pub(super) fn fold_some_headings(app: &mut App) {
+    use crate::folds::Fold;
+    let offsets: Vec<(usize, usize)> = app
+        .outline
+        .iter()
+        .filter(|item| !item.preamble)
+        .map(|item| (item.offset, item.level))
+        .collect();
+    for (index, (offset, level)) in offsets.into_iter().enumerate() {
+        let fold = match index % 97 {
+            0 if level == 1 => Some(Fold::Subtree),
+            10 => Some(Fold::Body),
+            40 if level == 2 => Some(Fold::Children),
+            _ => None,
+        };
+        if fold.is_some() {
+            app.folded.set(offset, fold);
+        }
+    }
+}
+
 /// Land the stage the window waits for, as the event loop does.
 pub(super) fn land_stage(nav: &mut crate::tui::navigation::Navigation) {
     let next = nav.stage_rx.take().unwrap().recv().unwrap();

@@ -238,3 +238,138 @@ fn preview_rows_carry_the_link_pulse() {
     assert!(row.contains("\x1b[48;2;"), "{row:?}");
     assert!(!row.contains(crate::tui::faces::LINK_HOVER.ansi));
 }
+
+/// Open the tree of a large outline with some folds, focused, at `width`.
+fn large_tree_app(headings: usize, width: usize, path: &str) -> App {
+    let source = super::support::large_org_outline(headings);
+    let mut app = App::new(&source, Path::new(path), width, 30);
+    super::support::fold_some_headings(&mut app);
+    app.reflow(width, 30);
+    app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+    if !app.tree_only() {
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+    }
+    assert!(app.tree_only());
+    app
+}
+
+/// Each projected entry's search label through the per-heading render path:
+/// one heading rendered alone at the tree width, then its fold marker.
+fn per_heading_labels(app: &App) -> Vec<String> {
+    let tree = app.tree_cache.as_ref().unwrap();
+    let width = app
+        .frame_layout()
+        .companion
+        .map_or(app.frame_layout().rects.body, |tree| tree.body)
+        .width;
+    (tree.range_start..tree.range_end)
+        .map(|entry| {
+            let node = tree.projection.node(entry).unwrap();
+            let item = &app.outline[node];
+            if item.preamble {
+                return item.path.clone();
+            }
+            let rendered = crate::tui::build_tree_outline(
+                &app.source,
+                app.literals.view(0..app.source.len()),
+                app.buffer.prepared_document().todo_keywords(),
+                &app.outline[node..node + 1],
+                width,
+                app.paragraph_layout.headings().tree_ids,
+                crate::render::Decorations::Terminal,
+                app.paragraph_layout.headings().keyword_markers,
+            );
+            let mut text = ov_text::strip_ansi(rendered.lines.first().map_or("", String::as_str));
+            if let Some(fold) = tree.folded.get(item.offset) {
+                text.push_str(fold.mark());
+            }
+            text
+        })
+        .collect()
+}
+
+#[test]
+fn tree_search_matches_equal_the_per_heading_labels() {
+    for width in [100, 54] {
+        let mut app = large_tree_app(400, width, "labels.org");
+        let labels = per_heading_labels(&app);
+        assert!(labels.iter().any(|label| label.ends_with(" ⤷")));
+        assert!(labels.iter().any(|label| label.ends_with(" …")));
+        assert!(labels.iter().any(|label| label.ends_with(" ↴")));
+        for query in [
+            "Heading",
+            "label 1",
+            "verbatim",
+            "bold italic",
+            "⤷",
+            "…",
+            "↴",
+            "TODO",
+            "DONE",
+            "tag",
+            "org:large",
+            "=",
+            "phone width",
+            "Task 7",
+            "!Heading",
+            "Front",
+            "zzz",
+        ] {
+            app.set_tree_search(Some(crate::tui::TreeSearch {
+                query: query.to_owned(),
+                input_cursor: query.len(),
+                matches: Vec::new(),
+                selected: 0,
+                origin_cursor: 0,
+                origin_top: 0,
+                direction: 1,
+            }));
+            app.refresh_tree_search();
+            let matcher = crate::tui::Orderless::new(query);
+            let expected: Vec<usize> = labels
+                .iter()
+                .enumerate()
+                .filter(|(_, label)| matcher.matches(label.as_str()))
+                .map(|(entry, _)| entry)
+                .collect();
+            assert_eq!(
+                app.tree_search().unwrap().matches,
+                expected,
+                "{query:?} at {width}"
+            );
+        }
+    }
+}
+
+/// Prints the allocations and CPU time of each tree-search keystroke over a
+/// large outline. `OV_TREE_HEADINGS` sets the heading count (default 2000).
+#[test]
+#[ignore = "measurement harness"]
+fn tree_search_keystroke_cost_harness() {
+    let headings = std::env::var("OV_TREE_HEADINGS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(2000);
+    for width in [100, 54] {
+        let mut app = large_tree_app(headings, width, "keystrokes.org");
+        app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        let mut keys: Vec<KeyEvent> = "Heading 1"
+            .chars()
+            .map(|c| KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE))
+            .collect();
+        keys.extend((0..3).map(|_| KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)));
+        for (index, key) in keys.into_iter().enumerate() {
+            let before = crate::alloc_count::thread_cpu_time();
+            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                app.key(key);
+            });
+            let cpu = crate::alloc_count::thread_cpu_time() - before;
+            println!(
+                "width={width} headings={headings} key={index} {:?} matches={} allocations={allocations} cpu_us={}",
+                key.code,
+                app.tree_search().unwrap().matches.len(),
+                cpu.as_micros()
+            );
+        }
+    }
+}

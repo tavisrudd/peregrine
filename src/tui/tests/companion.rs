@@ -1332,3 +1332,31 @@ fn lazy_document_rows_match_the_whole_tree() {
         );
     }
 }
+
+#[test]
+fn drawing_after_a_fold_builds_the_visible_tree_rows_once() {
+    for width in [100, 54] {
+        let source = super::support::large_org_outline(200);
+        let mut app = App::new(&source, Path::new("fold-draw.org"), width, 30);
+        app.enter_tree();
+        let mut canvas = Canvas::new(width, 30);
+        app.draw(&mut canvas).unwrap();
+        let first = app.outline.iter().find(|item| !item.preamble).unwrap();
+        let first = first.offset;
+        app.folded.set(first, Some(crate::folds::Fold::Subtree));
+        app.reflow(width, 30);
+        app.draw(&mut canvas).unwrap();
+        let height = crate::tui::window::CompanionView::companion_height(&app);
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert!(tree.range_end > height);
+        assert_eq!(tree.lines.builds, height);
+        assert!(tree.lines[height].is_empty(), "offscreen rows stay empty");
+        let mark = tree
+            .lines
+            .iter()
+            .position(|line| ov_text::strip_ansi(line).ends_with(" ⤷"));
+        assert!(mark.is_some(), "the folded heading shows its marker");
+        app.draw(&mut canvas).unwrap();
+        assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, height);
+    }
+}
