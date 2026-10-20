@@ -310,3 +310,81 @@ fn position_notice_refresh_reuses_its_storage_while_point_moves() {
         assert!(labels.iter().all(|label| label.contains('/')));
     }
 }
+
+/// One arrow key end to end, as `run_core` handles it: mode activation, the
+/// keymap, the cursor command and the complete presentation, with the
+/// selected buffer's cell proofs (`canvas.positions.buffer`) as production
+/// sets them. Point moves to a new line on every key and the window scrolls
+/// past its last row, so the position notice and scrolled rows repaint. A
+/// first pass down and back up prepares the lines (a source view styles each
+/// line once, when it first shows), and a source view's highlighting has
+/// finished, so the measured pass is warm.
+#[test]
+fn warm_arrow_key_dispatch_and_scrolling_presentation_allocate_nothing() {
+    let fixture = Fixture::new("key-dispatch-alloc");
+    let down = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+    let up = KeyEvent::new(KeyCode::Up, KeyModifiers::NONE);
+    let key = |session: &mut SessionRuntime, output: &mut TestOutput, key: KeyEvent| {
+        session.frame.input.admit_controller();
+        session.activate_key_modes();
+        let KeyResolution::Command(command) = session.frame.input.resolve_key(key, false) else {
+            panic!("{key:?} resolves to a command");
+        };
+        assert!(matches!(
+            command,
+            ViewCommand::LineDown | ViewCommand::LineUp
+        ));
+        super::super::cursor_dispatch::run(session, command, Some(key));
+        // The terminal stand-in keeps its capacity, as a terminal writer's
+        // buffer does.
+        output.bytes.clear();
+        present(session, output).unwrap();
+        assert!(session.frame.display.canvas.positions.buffer.is_some());
+    };
+    let label = |session: &SessionRuntime| {
+        session
+            .frame
+            .echo
+            .position_notice
+            .as_ref()
+            .map(|notice| notice.label.clone())
+    };
+    for source in [false, true] {
+        for width in [100, 54] {
+            let mut session = cursor_test_session(&fixture, width, source);
+            if let Some(view) = session.navigation.source_view.as_mut() {
+                // Highlighting has finished, as it soon does in a session.
+                view.wait_until("full source cache", |view| view.is_fully_cached());
+            }
+            let mut output = TestOutput::new();
+            present(&mut session, &mut output).unwrap();
+            for _ in 0..45 {
+                key(&mut session, &mut output, down);
+            }
+            for _ in 0..45 {
+                key(&mut session, &mut output, up);
+            }
+            key(&mut session, &mut output, down);
+            let first_row = session.frame.display.canvas.row_text(1);
+            let before = label(&session);
+            let mut allocations = Vec::new();
+            for _ in 0..40 {
+                let ((), counted) = crate::alloc_count::count_allocations(|| {
+                    key(&mut session, &mut output, down)
+                });
+                allocations.push(counted);
+            }
+            assert!(
+                allocations.iter().all(|count| *count == 0),
+                "warm arrow dispatch (source: {source}, width {width}), per key: {allocations:?}"
+            );
+            assert!(before.is_some());
+            assert_ne!(label(&session), before, "point moved to new lines");
+            assert_ne!(
+                session.frame.display.canvas.row_text(1),
+                first_row,
+                "the window scrolled"
+            );
+        }
+    }
+}

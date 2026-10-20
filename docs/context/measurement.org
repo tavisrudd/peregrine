@@ -149,7 +149,12 @@ reducing the active TLS batch threshold does not shrink its fixed storage.
 
 Complete-frame allocation coverage enters the real presentation transaction with
 retained canvas, echo and output storage at desktop and phone widths, including
-parked split-window drawing. Nested mixed-axis geometry and divider composition
+parked split-window drawing. A warm arrow key is covered end to end in Org and
+source buffers: key-mode activation, the keymap, the cursor command and the
+presentation with the selected buffer's cell proofs set, while point changes
+line and the window scrolls. Its fixtures first show each line once and let
+source highlighting finish, since first styling a line and requesting
+highlights while the worker runs are cold costs outside that claim. Nested mixed-axis geometry and divider composition
 retain zero-allocation warm coverage; keyboard resize walks existing parent
 metadata and reuses the frame layout workspace. Failure injection checks write and flush rejection,
 layout and replay retention, captured-link validation and the later pointer-write

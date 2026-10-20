@@ -3012,10 +3012,11 @@ mod tests {
                 last_position_phase: 13,
                 mtime_notice: None,
                 last_mtime_phase: 3,
-                position: String::new(),
-                position_label: String::new(),
-                mtime: String::new(),
-                line: String::new(),
+                // The capacities `bootstrap` gives the running viewer.
+                position: String::with_capacity(96),
+                position_label: String::with_capacity(24),
+                mtime: String::with_capacity(96),
+                line: String::with_capacity(256),
             },
         }
     }
