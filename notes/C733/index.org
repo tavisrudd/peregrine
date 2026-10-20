@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C733
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User report during C732 browser demo review; local Chromium does not reproduce
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :ID: org:01a15b66-09ed-7367-8c4e-2bcf0fa45c78
 :ADDED: [2026-10-20 Tue 15:19]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-20 Tue 15:36]
+  Note: User reports delay is not happening now; retain trace findings and wait for a reproducible recurrence
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state WAITING → STARTED [2026-10-20 Tue 15:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :END:
 #+title: C733 — Investigate 1.4-second browser resize and focus latency on macOS
 #+date: 2026-10-20
@@ -67,3 +76,26 @@ An immediate post-start Control-click can dispatch =open-link-other-window=,
 create a split, then coalesce without opening its destination. The captured
 pointer target is correct. Controls tested after startup output settles work.
 This provides another case for the cold readiness/transaction investigation.
+
+The user reports a recurrence on events 10/11 at approximately 800 ms and
+suggests activating or probing the terminal during Wasm loading. Investigate
+first-frame activation and the initial focus/size exchange before changing
+steady-state dispatch. Allowed paths include browser-demo/main.js, check.cjs,
+README.md, docs/context/browser-demo.org and this card. Keep guest trace
+measurements distinct from browser paint, and retain startup work in diagnostics.
+
+The latest reported slow events have all their duration under Unattributed time.
+The decoder timestamps input after its blocking read. Missing retained spans
+remain a possible explanation; the phase-coverage and trace-loss rows distinguish
+that case from a measured gap. Startup currently focuses xterm before reading
+guest output. The candidate waits until the first synchronized guest frame has
+been parsed, then refits, sends dimensions and focuses the terminal. This repairs
+the initial reporting exchange without claiming a fix for the unexplained delay.
+
+The first-screen candidate passes the Chromium repository acceptance at 100 and
+54 columns, including modified clicks, Meta keys, source browsing, narrow
+ripgrep search and reset. The observer verifies terminal focus and readiness
+after the first parsed frame. Desktop and phone screenshots were inspected.
+The frontend change adds one initial fit and size report; it does not add work
+to subsequent frames. Native Rust is unchanged from the checked C732 revision.
+The 800 ms report remains unexplained pending retained phase-coverage evidence.

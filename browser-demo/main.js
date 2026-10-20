@@ -54,7 +54,23 @@ let mode = "probe";
 let disposal;
 const acquisition = new AbortController();
 // The acceptance driver reads xterm's public buffer and observes this lifecycle.
-window.demo = {terminal, state: "idle"};
+window.demo = {terminal, state: "idle", screenReady: false};
+let firstScreen = false;
+// The presenter closes each synchronized frame with DECRST 2026. Observe it
+// without consuming it, then activate only after xterm has parsed that write.
+terminal.parser.registerCsiHandler({prefix: "?", final: "l"}, params => {
+    if (params.includes(2026)) firstScreen = true;
+    return false;
+});
+function activateScreen() {
+    if (mode !== "viewer" || !firstScreen || window.demo.screenReady || stopping) return;
+    fit.fit();
+    send(`\x1b[48;${terminal.rows};${terminal.cols};0;0t`);
+    terminal.focus();
+    window.demo.screenReady = true;
+    window.demo.readyMs = performance.now() - window.demo.startedAt;
+    status.textContent = "Ready; click the terminal to explore";
+}
 
 const manifestReady = fetch("./manifest.json").then(async (response) => {
     if (!response.ok) throw new Error(`manifest.json: HTTP ${response.status}`);
@@ -106,7 +122,7 @@ function fail(error) {
 
 async function pipe(stream) {
     if (!stream) return;
-    for await (const bytes of stream) terminal.write(bytes);
+    for await (const bytes of stream) terminal.write(bytes, activateScreen);
 }
 
 start.onclick = async () => {
@@ -118,6 +134,7 @@ start.onclick = async () => {
     reset.disabled = false;
     window.demo.state = "loading";
     const started = performance.now();
+    window.demo.startedAt = started;
     try {
         status.textContent = "Loading Wasm runtime and ripgrep…";
         wasmer = new Wasmer({parallelism: 2});
@@ -164,8 +181,8 @@ start.onclick = async () => {
         }
         window.demo.state = "running";
         window.demo.spawnMs = performance.now() - started;
-        status.textContent = mode === "probe" ? "Running; press keys, resize, then q" : "Ready; click the terminal to explore";
-        terminal.focus();
+        status.textContent = mode === "probe" ? "Running; press keys, resize, then q" : "Drawing first screen…";
+        if (mode === "probe") terminal.focus();
         const output = await Promise.all([process.wait(), pipe(process.stdout), pipe(process.stderr)]);
         completed = true;
         window.demo.exitCode = output[0].exitCode;

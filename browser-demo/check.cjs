@@ -103,6 +103,12 @@ async function reset(page) {
             return;
         }
         await waitText(page, probe ? 'PASS crossterm raw input' : 'Welcome to org-view', 90000);
+        if (!probe) {
+            await page.waitForFunction(() => demo.screenReady === true);
+            assert.equal(await page.evaluate(() => document.activeElement === demo.terminal.textarea), true,
+                'The first parsed guest screen activates the terminal');
+            assert.ok(await page.evaluate(() => demo.readyMs >= demo.spawnMs));
+        }
         await page.waitForFunction(() => performance.now() - demo.lastOutput > 100);
         if (process.argv.includes('--quit-only')) {
             await page.keyboard.type('q');
