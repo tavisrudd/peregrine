@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C706
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Hot-loop performance review 2026-10-19
 :CREATED_BY: sonnet-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 07:28]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 07:51]
+  Note: 9e4a6e06
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -35,10 +39,15 @@ Changing the pointer shape reads =TMUX= from the environment and does a second w
 
 Allowed paths: =src/tui/presenter.rs=, =src/tui/frame_present.rs=, their tests, and =docs/context/drawing-and-input.org=. Gate: =terminal_pointer_hint_changes_only_with_hover_state= and =motion_over_an_unchanged_hovered_link_does_not_allocate= stay green, and a test shows a hover change emits one write per frame with the pointer sequence inside the synchronized update.
 
-* TODO Resolve tmux once and fold the sequence into the frame
+* DONE Resolve tmux once and fold the sequence into the frame
 :PROPERTIES:
 :ID: org:01a157ee-3e4d-76c4-9733-adb0529fcda5
 :ADDED: [2026-10-19 Mon 23:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 07:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Resolve =tmux: bool= once and keep it on =ScreenPresenter=. Compute the hand-pointer state before =write_frame= and append the sequence to =self.bytes= inside the same synchronized update.
