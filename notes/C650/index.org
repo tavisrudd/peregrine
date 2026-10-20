@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C650
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C645 discovery: parity-kept old walker behaviour; one bad glob makes every directory below unreadable
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 23:20]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-19 Mon 23:36]
+  Note: b0c843cf
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -40,10 +44,15 @@ Allowed paths: =src/directory/= and its tests. Gate: a test with a
 malformed glob shows the directories below it listed, the bad line ignored,
 and the other rules in that file still applied.
 
-* TODO Skip malformed ignore lines
+* DONE Skip malformed ignore lines
 :PROPERTIES:
 :ID: org:01a152d9-938c-773e-b76c-02f1fe3f8f1a
 :ADDED: [2026-10-18 Sun 23:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 23:36] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Skip a malformed line as git does, keeping the file's other rules.
