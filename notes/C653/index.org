@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C653
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C652: tui::frame_state::tests::queued_edge_arrows_match_ordered_steps_after_real_presentations failed once in the full workspace run (source, width 100, forward: batched point one row ahead), passed alone three times
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 20:34]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 21:03]
+  Note: fixture waited for the viewport, not the outline; test-only fix
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -42,10 +46,15 @@ timing under load.
 Gate: find the timing the test depends on and make the comparison
 deterministic, or show a real ordering bug in batched edge motion and fix it.
 
-* TODO Batched edge motion flake
+* DONE Batched edge motion flake
 :PROPERTIES:
 :ID: org:01a154a0-48b4-77a9-b48d-542849c6acae
 :ADDED: [2026-10-19 Mon 07:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 21:03] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 Reproduce under load (for example, the full suite in a loop), then decide
