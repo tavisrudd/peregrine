@@ -28,11 +28,7 @@ impl App {
             self.action_selection = previous.action_selection.take();
         }
         self.link_preview = previous.link_preview.take();
-        self.configure_source_layout(previous.source_layout);
-        self.link_preview_space = previous.link_preview_space;
-        self.link_preview_covered = previous.link_preview_covered;
-        self.link_preview_min_columns = previous.link_preview_min_columns;
-        previous.carry_window_identity(&mut self);
+        previous.carry_window_settings(&mut self);
         self.buffer.share_marks_from(&previous.buffer);
         self.buffer.carry_runtime_from(&previous.buffer);
         self.buffer.share_state_from(&previous.buffer);
@@ -86,7 +82,6 @@ impl App {
         self.hovered_link = previous.hovered_link;
         self.hover_pointer = previous.hover_pointer;
         self.header.set_hover(previous.header.hover());
-        self.recenter = previous.recenter;
         previous.carry_current_line(&mut self);
         if self
             .buffer

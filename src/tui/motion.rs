@@ -240,6 +240,12 @@ impl RecenterCycle {
     pub(super) fn reset(&mut self) {
         self.0 = 0;
     }
+
+    /// A cycle one press past its start, for tests that carry it.
+    #[cfg(test)]
+    pub(super) fn advanced() -> Self {
+        Self(1)
+    }
 }
 
 /// What a motion did, for a view that remembers it.

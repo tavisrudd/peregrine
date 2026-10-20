@@ -790,8 +790,14 @@ wake. Tree-only views and viewport previews always answer with point.
   keeps their presented layouts for routing. The selected window's layout
   comes from its view, which names its frame and window: a view replaced in
   place by a fresh one of the same buffer (a generated-buffer refresh such as
-  a second =g i=, a whole-document reload for a link) takes them over through
-  =App::carry_window_identity=, and =FrameRuntime::place_selected_layout=
+  a second =g i=, a whole-document reload for a link, the adoption of a
+  prepared projection) takes them over through =App::carry_window_settings=
+  (identity, wrapping defaults, preview placement, recenter cycle). The
+  rebuilds from a fresh view use =App::carry_window_state=, which adds the
+  tree visibility, width and focus and the menu rows, and moves the tree over for
+  =App::refresh_tree_cache= to rebuild; adoption leaves those to the worker's capture.
+  The doc comments list what is carried and what is not. A refresh closes the
+  link companion. And =FrameRuntime::place_selected_layout=
   asserts in debug builds that the view names the selected window. Otherwise
   the presented layout names another window, a press routes there, and the
   selected window stops drawing. Nested splits use the same frame

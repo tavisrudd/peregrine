@@ -862,6 +862,97 @@ mod tests {
         );
     }
 
+    /// Every field `App::carry_window_state` lists as window-owned, set away
+    /// from its default.
+    fn set_window_state(app: &mut super::super::App) {
+        use super::super::{line_wrap, window};
+        app.frame_id = window::FrameId(3);
+        app.window_id = window::WindowId::at(2);
+        app.source_layout = line_wrap::Defaults {
+            style: line_wrap::Style::Off,
+        };
+        app.link_preview_space = window::LinkPreviewSpace::Below;
+        app.link_preview_covered = true;
+        app.link_preview_min_columns = 77;
+        app.companion_preview = true;
+        app.tree_share = window::TreeShare::new(20, 100);
+        app.pointer_tree = Some(true);
+        app.tree_visible = true;
+        app.picker_rows = Some(3);
+        app.picker_contents_only = false;
+        app.recenter = super::super::RecenterCycle::advanced();
+    }
+
+    fn assert_window_state(app: &super::super::App, what: &str) {
+        use super::super::{line_wrap, window};
+        assert_eq!(app.frame_id, window::FrameId(3), "{what}: frame_id");
+        assert_eq!(app.window_id, window::WindowId::at(2), "{what}: window_id");
+        assert_eq!(
+            app.source_layout,
+            line_wrap::Defaults {
+                style: line_wrap::Style::Off
+            },
+            "{what}: source_layout"
+        );
+        assert_eq!(
+            app.link_preview_space,
+            window::LinkPreviewSpace::Below,
+            "{what}: link_preview_space"
+        );
+        assert!(app.link_preview_covered, "{what}: link_preview_covered");
+        assert_eq!(app.link_preview_min_columns, 77, "{what}: min_columns");
+        assert!(app.companion_preview, "{what}: companion_preview");
+        assert_eq!(
+            app.tree_share,
+            window::TreeShare::new(20, 100),
+            "{what}: tree_share"
+        );
+        assert_eq!(app.pointer_tree, Some(true), "{what}: pointer_tree");
+        assert!(app.tree_visible, "{what}: tree_visible");
+        assert_eq!(app.picker_rows, Some(3), "{what}: picker_rows");
+        assert!(!app.picker_contents_only, "{what}: picker_contents_only");
+        assert_ne!(
+            app.recenter,
+            super::super::RecenterCycle::default(),
+            "{what}: recenter"
+        );
+    }
+
+    #[test]
+    fn a_refreshed_generated_view_keeps_every_window_display_setting() {
+        // C680: the refresh built a fresh view with default display settings,
+        // dropping the tree, the preview placement and the menu rows.
+        let mut log = MessageLog::default();
+        log.push("Opened a.org".to_owned());
+        log.push("Opened a2.org".to_owned());
+        log.push("Opened a3.org".to_owned());
+        let mut app = log_app(&log, 100, 30);
+        set_window_state(&mut app);
+        // A shown tree keeps its place: its selected heading survives.
+        let mut tree = app.build_tree();
+        tree.state.shown = true;
+        tree.cursor = 2;
+        assert!(tree.offsets.len() > 3);
+        let heading = tree.offsets[2];
+        app.tree_cache = Some(tree);
+        log.push("Opened b.org".to_owned());
+        assert!(super::super::navigation::refresh_generated_view(
+            &mut app,
+            || log.org_source().into()
+        ));
+        assert_window_state(&app, "refresh_generated_view");
+        let tree = app.tree_cache.as_ref().expect("tree carried");
+        assert!(tree.state.shown);
+        assert_eq!(tree.offsets[tree.cursor], heading);
+        assert_eq!(tree.cursor, 2);
+        // The in-place link rebuilds use the same method on a fresh view.
+        let mut previous = log_app(&log, 100, 30);
+        set_window_state(&mut previous);
+        let mut next = log_app(&log, 100, 30);
+        previous.carry_window_state(&mut next);
+        assert_window_state(&next, "carry_window_state");
+    }
+
     #[test]
     fn a_shown_log_follows_new_entries_at_the_tail_and_keeps_folds() {
         use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};

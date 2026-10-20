@@ -472,12 +472,75 @@ impl App {
     }
 
     /// Every path that replaces this view in place with a fresh one of the
-    /// same buffer calls this: the frame and window it is shown in stay. A
-    /// fresh view otherwise names the first window, and the presented layout
-    /// would route the window's input to that one (C675).
-    pub(in crate::tui) fn carry_window_identity(&self, next: &mut App) {
+    /// same buffer calls this or [`App::carry_window_state`]: the window it is
+    /// shown in keeps what it owns. A fresh view otherwise names the first
+    /// window, and the presented layout would route the window's input to that
+    /// one (C675), and it would show default display settings (C680).
+    ///
+    /// Carried here, because the window owns them and no rebuild changes them:
+    /// - `frame_id` and `window_id`: which window this is;
+    /// - `source_layout`: the session wrapping defaults, also pushed to the
+    ///   entry window and the link companion of `next`, so call this after
+    ///   `next.link_preview` is in place;
+    /// - `link_preview_space`, `link_preview_covered` and
+    ///   `link_preview_min_columns`: where the lower preview goes and
+    ///   whether it fits;
+    /// - `recenter`: the `C-l` cycle.
+    ///
+    /// Not carried: everything derived from the document or its projection
+    /// (`source`, `view`, `folded`, outline and tree rows, search state,
+    /// `cursor`, `top`, `point` and `visual_point`, `cursor_visibility`, which
+    /// follows the point), buffer-owned state (`paragraph_layout` and its fill
+    /// column live with the buffer), and state that describes one prepared
+    /// document (`link_preview` itself, a companion over the old text, which a
+    /// refresh must close; the adoption of a prepared projection hands it over
+    /// separately, as it does `action_preview_point`). The point and current
+    /// line go through their own paths and [`App::carry_current_line`].
+    pub(in crate::tui) fn carry_window_settings(&self, next: &mut App) {
         next.frame_id = self.frame_id;
         next.window_id = self.window_id;
+        next.configure_source_layout(self.source_layout);
+        next.link_preview_space = self.link_preview_space;
+        next.link_preview_covered = self.link_preview_covered;
+        next.link_preview_min_columns = self.link_preview_min_columns;
+        next.recenter = self.recenter;
+    }
+
+    /// For rebuilds that start from a fresh view, not a worker-prepared one:
+    /// [`App::carry_window_settings`] plus the tree and menu display the
+    /// window owns, `companion_preview`, `tree_share`, `pointer_tree`,
+    /// `tree_visible`, `picker_rows` and `picker_contents_only`, with the tree
+    /// rows built again over the new outline. A prepared projection takes
+    /// those from the capture its worker rebuilt them for, which can differ
+    /// from this view's by the time it is adopted, so adoption calls only the
+    /// settings.
+    pub(in crate::tui) fn carry_window_state(&mut self, next: &mut App) {
+        self.carry_window_settings(next);
+        next.companion_preview = self.companion_preview;
+        next.tree_share = self.tree_share;
+        next.pointer_tree = self.pointer_tree;
+        next.tree_visible = self.tree_visible;
+        next.picker_rows = self.picker_rows;
+        next.picker_contents_only = self.picker_contents_only;
+        // The tree moves over whole, with its shown state, origin and
+        // selection, and the shared cache refresh rebuilds its rows over the
+        // new outline, mapping the selection by source anchor. A generation
+        // no outline has makes it stale.
+        if let Some(mut tree) = self.tree_cache.take() {
+            tree.generation = u64::MAX;
+            next.tree_cache = Some(tree);
+            next.refresh_tree_cache();
+            // A menu over the contents skips the refresh; a tree over the old
+            // outline must not stay.
+            if next
+                .tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.generation == u64::MAX)
+            {
+                next.tree_cache = None;
+            }
+            next.prepare_tree_rows();
+        }
     }
 
     pub(in crate::tui) fn frame_layout(&self) -> window::FrameLayout {

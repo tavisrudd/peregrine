@@ -26,7 +26,7 @@
 :END:
 
 [[file:../C675/index.org][C675]] made in-place view rebuilds keep their window
-identity (=App::carry_window_identity=). The same rebuild paths,
+identity. The same rebuild paths,
 =refresh_generated_view= and the two link-following rebuilds, still drop
 other per-window display settings, such as where the lower preview pane goes
 and whether it is enabled. This may be why the =*interaction-stats*=
@@ -39,7 +39,7 @@ inspection pane is lost or sized wrongly after =g i= refreshes it.
 :END:
 
 Allowed paths: the rebuild paths and =carry_window_identity= or its
-neighbour in =src/tui/document_view*= and =src/tui/navigation*=, tests,
+neighbour (=App::carry_window_state=) in =src/tui/document_view*= and =src/tui/navigation*=, tests,
 =docs/context/drawing-and-input.org=. Gate: a refresh keeps every per-window
 display setting (test listing them), checked with the statistics inspection
 pane open before =g i=.
@@ -53,3 +53,20 @@ pane open before =g i=.
 List the window-owned display state on =App=, carry it with the window
 identity through every in-place rebuild, and test each field.
 
+Delivered: =App::carry_window_settings= replaces the identity-only carry
+for all four in-place rebuilds, including adoption of a prepared
+projection; =App::carry_window_state= adds the tree and menu display for
+the three fresh-view rebuilds (adoption takes those from the worker's
+capture, and carrying them there broke companion acceptance). Together they carry the window's identity, wrapping defaults, link-preview
+placement settings, tree visibility, width and focus, menu rows and the
+recenter cycle; its doc comment lists what is excluded and why. Before, a
+generated-buffer refresh with the tree shown (=t=, then =g i=) lost the tree.
+The lower inspection pane closes on =g i=: the README specifies that a
+refresh replaces the frozen facts and closes the old inspection, and the
+companion describes the old text, so it is not carried. The pane space is not
+left reserved afterwards. The tree moves over whole and =App::refresh_tree_cache= rebuilds it over the
+new outline, keeping its shown state, origin and selection mapped by source
+anchor; when the text changes (a new statistics snapshot) the selection lands
+on the nearest heading at or before the old offset, not necessarily the same
+heading. The link companion is not carried across rebuilds that change the
+document.
