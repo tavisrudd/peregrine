@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C680
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C675 discovery 2026-10-19: refresh_generated_view and the two link rebuild paths drop per-window display settings (lower preview pane placement and enablement); may lose or mis-size the stats inspection pane after g i
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 17:04]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 17:37]
+  Note: b2f1888e
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -44,10 +48,15 @@ neighbour (=App::carry_window_state=) in =src/tui/document_view*= and =src/tui/n
 display setting (test listing them), checked with the statistics inspection
 pane open before =g i=.
 
-* TODO Carry per-window display settings through in-place rebuilds
+* DONE Carry per-window display settings through in-place rebuilds
 :PROPERTIES:
 :ID: org:01a1568d-a722-718d-b72c-0d4655d4fa23
 :ADDED: [2026-10-19 Mon 16:44]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 17:37] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 List the window-owned display state on =App=, carry it with the window

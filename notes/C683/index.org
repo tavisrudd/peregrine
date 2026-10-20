@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C683
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C680 follow-up: refresh_tree_cache maps the old byte offset, which moves when *interaction-stats* text regenerates
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a156bd-cddc-75b6-a704-abc648eb8686
+:ADDED: [2026-10-19 Mon 17:37]
+:END:
+#+title: C683 — Tree selection drifts to an earlier heading on a generated-buffer refresh
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a156bd-cddc-75b6-a704-abc5ef1b90e2
+:ADDED: [2026-10-19 Mon 17:37]
+:END:
+
+Since C680, an in-place rebuild of a generated buffer keeps the outline tree
+and lets =App::refresh_tree_cache= rebuild it, mapping the old selection by its
+source byte offset. When the generated text changes above the selected heading
+(=g i= in =*interaction-stats*= regenerates every figure), that offset lands in
+an earlier section: with "Trace transport" selected, the refresh selected
+"Details". Mapping by heading path, or by the heading's position among its
+siblings, would keep the same heading.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a156bd-cddc-75b6-a704-abc44d8c00c3
+:ADDED: [2026-10-19 Mon 17:37]
+:END:
+
+Allowed paths: =src/tui/document_outline.rs= (=refresh_tree_cache=), its tests,
+=docs/context/navigation-and-pickers.org=. Gate: a test where text above the
+selected heading changes length keeps the same heading selected; checked in
+tmux with =g i= in =*interaction-stats*=.
+
+* TODO Keep the selected heading across a regenerated outline
+:PROPERTIES:
+:ID: org:01a156bd-cddb-751f-a461-8240710e4abf
+:ADDED: [2026-10-19 Mon 17:37]
+:END:
+
+Map the tree selection across an outline rebuild by heading identity rather
+than byte offset, falling back to the offset when the heading is gone.
