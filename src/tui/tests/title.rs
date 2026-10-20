@@ -131,21 +131,21 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
             std::hint::black_box(crate::tui::with_buffer_minor_modes(
-                Vec::new(),
+                Default::default(),
                 false,
                 false,
                 true,
                 false,
             ));
             std::hint::black_box(crate::tui::with_buffer_minor_modes(
-                Vec::new(),
+                Default::default(),
                 true,
                 false,
                 true,
                 false,
             ));
             std::hint::black_box(crate::tui::with_buffer_minor_modes(
-                Vec::new(),
+                Default::default(),
                 false,
                 false,
                 false,
@@ -161,16 +161,16 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
         "core/card-mode"
     );
     assert_eq!(
-        crate::tui::with_buffer_minor_modes(vec![], false, false, true, false).as_ref(),
+        crate::tui::with_buffer_minor_modes(Default::default(), false, false, true, false).as_ref(),
         [crate::tui::KeyMode::Card]
     );
     assert_eq!(
-        crate::tui::with_buffer_minor_modes(vec![], true, false, true, false).as_ref(),
+        crate::tui::with_buffer_minor_modes(Default::default(), true, false, true, false).as_ref(),
         [crate::tui::KeyMode::Card, crate::tui::KeyMode::Survey]
     );
     assert_eq!(
         crate::tui::with_buffer_minor_modes(
-            vec![crate::tui::KeyMode::Isearch],
+            crate::tui::MinorModes::from([crate::tui::KeyMode::Isearch].as_slice()),
             false,
             false,
             true,

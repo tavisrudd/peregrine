@@ -62,26 +62,26 @@ fn minor_modes_follow_focused_window_and_overlay_precedes_them() {
     let second = frame.split_selected(window::Axis::Columns).unwrap();
     let modes = |id: WindowId| [Some(KeyMode::Tree), Some(KeyMode::Isearch)][id.slot()];
     assert_eq!(
-        active_minor_modes(&frame, &Overlay::None, modes),
-        vec![KeyMode::Tree]
+        active_minor_modes(&frame, &Overlay::None, modes).as_ref(),
+        [KeyMode::Tree]
     );
     assert!(frame.focus(window::FocusTarget::Window(second)));
     assert!(!frame.focus(window::FocusTarget::Window(WindowId::at(5))));
     assert_eq!(
-        active_minor_modes(&frame, &Overlay::None, modes),
-        vec![KeyMode::Minibuffer, KeyMode::Isearch]
+        active_minor_modes(&frame, &Overlay::None, modes).as_ref(),
+        [KeyMode::Minibuffer, KeyMode::Isearch]
     );
     let overlay = Overlay::Confirm(Confirmation::new(
         ConfirmAction::OpenUrl("https://example.com".into()),
         Instant::now(),
     ));
     assert_eq!(
-        active_minor_modes(&frame, &overlay, |_| panic!("overlay owns input")),
-        vec![KeyMode::Confirm]
+        active_minor_modes(&frame, &overlay, |_| panic!("overlay owns input")).as_ref(),
+        [KeyMode::Confirm]
     );
     assert!(frame.focus(window::FocusTarget::Window(WindowId::FIRST)));
     assert_eq!(
-        active_minor_modes(&frame, &Overlay::None, modes),
-        vec![KeyMode::Tree]
+        active_minor_modes(&frame, &Overlay::None, modes).as_ref(),
+        [KeyMode::Tree]
     );
 }

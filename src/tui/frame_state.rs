@@ -3054,6 +3054,38 @@ mod tests {
     }
 
     #[test]
+    fn key_mode_activation_allocates_nothing_when_warm() {
+        let fixture = Fixture::new("key-mode-activation");
+        let mut session = session(&fixture, 100);
+        session.activate_key_modes();
+        let generation = session.frame.input.keymap.which_key_generation();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                session.activate_key_modes();
+            }
+        });
+        assert_eq!(allocations, 0, "unchanged modes");
+        assert_eq!(
+            session.frame.input.keymap.which_key_generation(),
+            generation
+        );
+
+        // Switching between mode sets reuses the retained list.
+        let keymap = &mut session.frame.input.keymap;
+        let isearch = [KeyMode::Minibuffer, KeyMode::Isearch];
+        keymap.set_modes(&crate::mode::ORG_MODE, &isearch, &[]);
+        keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..50 {
+                keymap.set_modes(&crate::mode::ORG_MODE, &isearch, &[]);
+                keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+            }
+        });
+        assert_eq!(allocations, 0, "alternating modes");
+        assert_eq!(keymap.innermost_mode(), Some(crate::mode::ORG_MODE.name));
+    }
+
+    #[test]
     fn frame_owns_styling_clock_and_preserves_it_under_covering_overlay() {
         let fixture = Fixture::new("frame-styling-owner");
         let mut session = session(&fixture, 100);

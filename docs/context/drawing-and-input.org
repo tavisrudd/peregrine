@@ -1117,7 +1117,10 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/input_orchestration.rs=: bounded input choices, ordered idle waits,
   terminal read and resize admission, typeahead classification and cap,
   input/echo/repaint predicates, scroll burst collection, page/wheel ramps and
-  active minor-mode and focus-transition adapters. FrameInput owns all live
+  active minor-mode and focus-transition adapters. The minor modes travel as an
+  inline =MinorModes= list, and =Keymap::set_modes= compares the requested
+  scopes with its retained list before rebuilding it, so the mode setup before
+  each key allocates nothing. FrameInput owns all live
   deferred slots and the held FIFO. The FIFO releases one event per turn, so
   a key read from the terminal while it still holds older events joins its
   back (=FrameInput::behind_typeahead=) instead of running ahead of them. Waits borrow frame notices and window pace;

@@ -434,9 +434,9 @@ pub(super) fn active_minor_modes(
     frame: &window::Frame,
     overlay: &Overlay,
     window_modes: impl FnOnce(window::WindowId) -> Option<KeyMode>,
-) -> Vec<KeyMode> {
+) -> MinorModes {
     let minor = overlay.key_mode().or_else(|| frame.focused(window_modes));
-    minor.map_or_else(Vec::new, |mode| {
+    minor.map_or_else(MinorModes::default, |mode| {
         if matches!(
             mode,
             KeyMode::EntrySearch
@@ -451,38 +451,91 @@ pub(super) fn active_minor_modes(
                 | KeyMode::Xref
                 | KeyMode::ChoiceList
         ) {
-            vec![KeyMode::Minibuffer, mode]
+            MinorModes::from([KeyMode::Minibuffer, mode].as_slice())
         } else {
-            vec![mode]
+            MinorModes::from([mode].as_slice())
         }
     })
+}
+
+/// The focused window's minor modes, innermost last: at most three, held
+/// inline so the per-key mode setup never allocates.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct MinorModes {
+    /// Slots past `len` are unused.
+    modes: [KeyMode; 3],
+    len: usize,
+}
+
+impl Default for MinorModes {
+    fn default() -> Self {
+        Self {
+            modes: [KeyMode::Minibuffer; 3],
+            len: 0,
+        }
+    }
+}
+
+impl MinorModes {
+    fn push(&mut self, mode: KeyMode) {
+        self.modes[self.len] = mode;
+        self.len += 1;
+    }
+}
+
+impl std::ops::Deref for MinorModes {
+    type Target = [KeyMode];
+    fn deref(&self) -> &[KeyMode] {
+        &self.modes[..self.len]
+    }
+}
+
+impl AsRef<[KeyMode]> for MinorModes {
+    fn as_ref(&self) -> &[KeyMode] {
+        self
+    }
+}
+
+impl PartialEq for MinorModes {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl From<&[KeyMode]> for MinorModes {
+    fn from(modes: &[KeyMode]) -> Self {
+        let mut minor = Self::default();
+        for mode in modes {
+            minor.push(*mode);
+        }
+        minor
+    }
 }
 
 /// Layer collection over entry input and survey beneath ordinary buffer input.
 /// Overlays retain their own maps, so buffer actions never consume prompt keys.
 pub(super) fn with_buffer_minor_modes(
-    mut modes: Vec<KeyMode>,
+    mut modes: MinorModes,
     survey: bool,
     picker: bool,
     card: bool,
     companion: bool,
-) -> std::borrow::Cow<'static, [KeyMode]> {
+) -> MinorModes {
     if picker && modes.last() == Some(&KeyMode::EntrySearch) {
         modes.push(KeyMode::Picker);
     }
     if modes.is_empty() {
-        return std::borrow::Cow::Borrowed(match (card, survey, companion) {
-            (true, true, true) => &[KeyMode::Card, KeyMode::Survey, KeyMode::CompanionPreview],
-            (true, false, true) => &[KeyMode::Card, KeyMode::CompanionPreview],
-            (false, true, true) => &[KeyMode::Survey, KeyMode::CompanionPreview],
-            (false, false, true) => &[KeyMode::CompanionPreview],
-            (true, true, false) => &[KeyMode::Card, KeyMode::Survey],
-            (true, false, false) => &[KeyMode::Card],
-            (false, true, false) => &[KeyMode::Survey],
-            (false, false, false) => &[],
-        });
+        for (wanted, mode) in [
+            (card, KeyMode::Card),
+            (survey, KeyMode::Survey),
+            (companion, KeyMode::CompanionPreview),
+        ] {
+            if wanted {
+                modes.push(mode);
+            }
+        }
     }
-    std::borrow::Cow::Owned(modes)
+    modes
 }
 
 /// A focus transition cancels the old window's prefix even when both

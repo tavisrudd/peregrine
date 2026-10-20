@@ -187,6 +187,8 @@ use file_picker::FilePicker;
 pub(crate) use frame_timing::LAUNCHED;
 use frame_timing::{FrameTimer, Trigger};
 use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
+#[cfg(test)]
+use input_orchestration::MinorModes;
 use input_orchestration::{
     active_minor_modes, cancels_pending_open, clears_buffer_echo, clears_echo,
     collect_scroll_burst, ignored_input, override_quits, poll_before_scroll_tail, refreshes_screen,

@@ -1097,13 +1097,22 @@ impl Keymap {
         minors: &[Mode],
         contexts: &[Context],
     ) {
-        let mut active: Vec<_> = contexts.iter().rev().copied().map(Scope::Context).collect();
-        active.extend(minors.iter().rev().copied().map(Scope::Minor));
-        active.extend(major.lineage_names().map(Scope::Major));
-        active.push(Scope::Global);
-        if self.state.active != active {
+        // Called before every key: compare in place and rebuild the retained
+        // list only when the modes changed, so an unchanged key allocates nothing.
+        let active = || {
+            contexts
+                .iter()
+                .rev()
+                .copied()
+                .map(Scope::Context)
+                .chain(minors.iter().rev().copied().map(Scope::Minor))
+                .chain(major.lineage_names().map(Scope::Major))
+                .chain(std::iter::once(Scope::Global))
+        };
+        if !self.state.active.iter().copied().eq(active()) {
             self.cancel();
-            self.state.active = active;
+            self.state.active.clear();
+            self.state.active.extend(active());
             self.generation = self.generation.wrapping_add(1);
         }
     }
@@ -3103,17 +3112,23 @@ mod tests {
     fn explicit_companion_close_map_yields_to_search_and_keeps_hot_modes_static() {
         let mut map = Keymap::document_defaults();
         let quit = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
-        let modes = super::super::with_buffer_minor_modes(Vec::new(), false, false, false, true);
+        let modes =
+            super::super::with_buffer_minor_modes(Default::default(), false, false, false, true);
         assert_eq!(modes.as_ref(), &[Mode::CompanionPreview]);
         map.set_modes(&ORG_MODE, modes.as_ref(), &[]);
         assert_eq!(map.feed(quit), Resolution::Command(Command::ClosePreview));
-        let modes =
-            super::super::with_buffer_minor_modes(vec![Mode::Isearch], false, false, false, true);
+        let modes = super::super::with_buffer_minor_modes(
+            super::super::MinorModes::from([Mode::Isearch].as_slice()),
+            false,
+            false,
+            false,
+            true,
+        );
         assert_eq!(modes.as_ref(), &[Mode::Isearch]);
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
                 std::hint::black_box(super::super::with_buffer_minor_modes(
-                    Vec::new(),
+                    Default::default(),
                     true,
                     false,
                     true,
