@@ -74,8 +74,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C704/index.org][C704]] — Comment-link check rescans the whole line per display row.
 - [[file:../C703/index.org][C703]] — Unwrapped source scroll re-projects every row.
 - [[file:../C702/index.org][C702]] — Presenter style sequences and per-row style resets.
-- [[file:../C707/index.org][C707]] — File picker draw reads HOME and allocates per row.
-- [[file:../C708/index.org][C708]] — Per-key allocations in dispatch, notices and M-x.
 - [[file:../C709/index.org][C709]] — Hover-selected link preview loads have no trace owner.
 - [[file:../C712/index.org][C712]] — Wheel over an unfocused tree moves the contents point.
 - [[file:../C711/index.org][C711]] — Checker scripts share one settle helper.
