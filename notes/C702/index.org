@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C702
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Hot-loop performance review 2026-10-19
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a5dd98c43e4e42414
+:ID: org:01a157ed-74a3-72a0-acd8-574b55e9e27f
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+#+title: C702 — Presenter style sequence size
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157ee-3e15-719c-91fb-f918326f45c8
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+The presenter emits several escape sequences per style change and re-sends style at the start of every row. =write_style= in =src/tui/canvas.rs= (line 1694 at main d54d8aa7) writes =\x1b[0m=, then =Palette::write_color= (line 148), which emits its own =\x1b[ ... m= per colour, then one sequence per attribute. One combined =\x1b[0;38;2;r;g;b;1;48;2;...m= saves about 3 bytes per extra sequence. In =src/tui/presenter.rs= line 548, =let mut current = None;= sits inside the per-row =flush= closure, so every row re-sends its first style although a cursor move does not change the terminal's SGR state.
+
+Runs on every style change of every emitted row, every frame. A full-page scroll of highlighted source at 210x60 has about 600-1,200 style changes, so roughly 3-10 KB per frame, 10-20% of emitted bytes, which matters over SSH on a phone. Confidence: high (re-read).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157ee-3e15-719c-91fb-f917b89f7e01
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Allowed paths: =src/tui/canvas.rs=, =src/tui/presenter.rs=, their tests, and =docs/context/drawing-and-input.org=. Gate: =warm_presenter_repaint_does_not_allocate= stays at zero; =bench_ab.py= shows lower emitted bytes (=ScreenPresenter= =written.bytes= and the =source_scroll_harness= emitted-bytes field) with screen parity through pyte; =scripts/frame_check.py= on real terminal output shows identical colours under tmux and a plain terminal.
+
+* TODO Combine SGR parameters and keep style across rows
+:PROPERTIES:
+:ID: org:01a157ee-3e15-719c-91fb-f91631b32574
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Give the palette a =push_color_params= that writes only =38;2;r;g;b= with no CSI or =m=, and have =write_style= emit a single =\x1b[0;...m=. Hoist =current= above the row closure in =write_frame=, and after the trailing-blank =\x1b[0m\x1b[K= set it to the plain style, since only cursor moves are emitted between rows. Emitting only changed attributes (off-codes instead of =0=) and skipping blank runs is a separate, riskier step and is not part of this card.

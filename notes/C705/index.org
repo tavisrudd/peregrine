@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C705
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Hot-loop performance review 2026-10-19
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a5dd98c43e4e42414
+:ID: org:01a157ed-759e-70e8-b152-3cc20b7daa92
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+#+title: C705 — Directory query duplicate highlight spans
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157ee-3e3f-758f-b6d1-3d3965cbc68e
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+A directory query pushes the same ancestor highlight span once per matching descendant. =src/directory/query.rs= lines 236-247 (main d54d8aa7) run on the worker for each query keystroke, for every matching entry and every ancestor. A query that matches a directory name (for example =tui=) pushes one identical span into that directory's highlight list for each file below it. Downstream, =summary.rs= lines 255-271 copies those spans into the visible row and runs =sort_unstable= plus =dedup=, =relative_highlights= (=query.rs= line 105) does the same, and =cache_retained_bytes= counts them.
+
+For 20,000 files that is about 320 KB per ancestor and about 1 ms of sorting per projection. Confidence: high (re-read). Introduced by [[file:../C418/index.org][C418]] (commit 42da4454). A related micro-cost is =self.label(node).chars().count()= recomputed per ancestor for each entry.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157ee-3e3f-758f-b6d1-3d386fd86827
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Allowed paths: =src/directory/= and its tests. Gate: =nonempty_path_queries_allocate_only_retained_match_output_per_entry= is extended with a nested fixture and asserts a per-entry allocation delta that no longer grows with nesting; query results (highlights as displayed) are unchanged.
+
+* TODO Push each ancestor span once
+:PROPERTIES:
+:ID: org:01a157ee-3e3f-758f-b6d1-3d37ee7bc6d3
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+For =node != entry=, push only when the span is not already in =prepared.highlights[node]=; consumers already sort and deduplicate. Keep a per-node character count instead of recounting the label per ancestor.

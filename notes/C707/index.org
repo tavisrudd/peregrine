@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C707
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Hot-loop performance review 2026-10-19
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a5dd98c43e4e42414
+:ID: org:01a157ed-7632-74e7-8414-7d75e99aae32
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+#+title: C707 — File picker draw allocations
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157ee-3e5c-76e7-ae40-b896cff91a19
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+=FilePicker::draw= in =src/tui/file_picker.rs= (lines 1085-1160 at main d54d8aa7) runs every frame while find-file is open, so on every keystroke, preview update and scan update. Per frame: =scope_label= to =root_label= to =display_home_path= to =home_relative_path= reads =env::var_os("HOME")= (=paths.rs= line 151), then =format!= and =compact_path_label=; the prompt =format!=. Per row: =compact_path_label= (=label.rs= line 29) does =to_owned= on the fit branch, or a =Vec<char>=, a String and a =format!= on truncation; =color_directory_segments= allocates one String; =matcher.ranges= one Vec.
+
+Estimate: about 3-5 allocations times 25 rows per frame. Confidence: high (re-read). The matcher rebuilt per frame (=Orderless::with_options= with the path options, line 1120) belongs to [[file:../C172/index.org][C172]]; this card covers the rest. Shared picker row formatting is recorded debt in =docs/context/navigation-and-pickers.org=. The scan merge in =poll_scan= (lines 762-765, cloning every discovered path into a =HashSet<PathBuf>= on the UI thread, about 5-10 ms for 50,000 files) is planned on [[file:../C111/index.org][C111]] and is not part of this card.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157ee-3e5c-76e7-ae40-b8956fe5f481
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Allowed paths: =src/tui/file_picker.rs=, =src/tui/label.rs=, =src/paths.rs=, their tests, and =docs/context/navigation-and-pickers.org=. Gate: a new warmed-draw =count_allocations= test of the file picker (none exists) shows no per-frame or per-row allocation outside the matcher; =bench_ab.py --picker-only= shows the win with output parity.
+
+* TODO Cache the scope label and the HOME lookup
+:PROPERTIES:
+:ID: org:01a157ee-3e5c-76e7-ae40-b894271c45b1
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Cache the root or scope label per (root, width, hidden flag) on the picker so the draw reads no environment variable.
+
+* TODO Draw rows without per-row allocation
+:PROPERTIES:
+:ID: org:01a157ee-3e5c-76e7-ae40-b893da671c30
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Make =compact_path_label= return =Cow<str>= and find the cut point with =char_indices().rev()= (one =format!= at most). Use =ranges_into= with a hoisted Vec, and write the coloured label into a reused String.

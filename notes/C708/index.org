@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C708
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Hot-loop performance review 2026-10-19
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a5dd98c43e4e42414
+:ID: org:01a157ed-769e-76b0-9cbf-82d0b8e99f95
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+#+title: C708 — Per-key allocations in dispatch, notices and M-x
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157ee-3e6b-72d5-91cd-0e94dc7f4a08
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+A collection of small per-key and per-frame costs found by the hot-loop review at main d54d8aa7. None exceeds the frame budget; each breaks the rule that warm paths do not allocate. Each is its own task below. Confidence: high unless noted.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157ee-3e6b-72d5-91cd-0e939d1cce8a
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Allowed paths: the files named in each task, their tests, and the matching =docs/context/= area doc. Gate: each task lands with the allocation regression it names, lowering any existing ceiling it touches and never raising one; the final task closes the allocation-test gaps for full key dispatch and for scrolling with point moving.
+
+* TODO Allocation-free position notice
+:PROPERTIES:
+:ID: org:01a157ee-3e6b-72d5-91cd-0e92a1acadf4
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+=src/tui/frame_echo.rs= lines 110 and 113 do =position_path().to_owned()= and =position_label()= once per frame in which point's line changes (every scroll or arrow step), about 3 allocations; labels are built by =format!= in =document_view/chrome.rs= lines 133-155 and =source_view.rs= lines 7166-7179. Reuse a =PathBuf= with =clone_from= and change the trait to =position_label_into(&self, &mut String)= writing into =PositionNotice.label=.
+
+* TODO Allocation-free key-mode setup
+:PROPERTIES:
+:ID: org:01a157ee-3e6b-72d5-91cd-0e910b7ef15a
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+=Keymap::set_modes= (=src/tui/keymap.rs= line 1100) collects into a new Vec on every call and =active_minor_modes= (=src/tui/input_orchestration.rs= lines 439-457) returns =vec![...]=: one or two allocations per key, also on divider and directory clicks (=tui.rs= lines 6426 and 6813, =frame_state.rs= line 954). Compare against =state.active= element by element before building, or swap a scratch Vec, and return a fixed array plus length.
+
+* TODO M-x palette formatting and width scans
+:PROPERTIES:
+:ID: org:01a157ee-3e6b-72d5-91cd-0e908ff60494
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+=src/tui/command_palette.rs= line 142 (=refresh=) does =format!("{} {}", name, qualified)= per command on each keystroke, and =draw= (lines 286-297) does two =max()= passes over all entries each frame plus two =format!= and one =ranges= Vec per row: about 200-300 allocations per keystroke, roughly 20 µs. Precompute =search_text= in =Entry::new=, compute the key and name widths once in =open= as =ChoiceList::label_width= does, and write rows into reused Strings. The matcher built per frame in =draw= (line 285) and the per-row ranges belong to [[file:../C172/index.org][C172]]; add an allocation test on =refresh= and on a warmed draw.
+
+* TODO Duplicate row-for-line scan
+:PROPERTIES:
+:ID: org:01a157ee-3e6b-72d5-91cd-0e8f0b2c2155
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+=src/tui.rs= lines 878-879: the =.or_else(|| (0..row_count()).find(row_contains_line))= fallback repeats the scan that =row_for_line= (=render.rs= line 2235) just did, so a hidden line is scanned twice. Delete the fallback (re-read).
+
+* TODO Linear heading lookup
+:PROPERTIES:
+:ID: org:01a157ee-3e6b-72d5-91cd-0e8eff1aa99f
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+=outline_index_at_cursor= in =document_view/chrome.rs= line 113 uses =.iter().position= on every fold-children key although =outline_index_at= (=partition_point=) exists. The same pattern at =chrome.rs= line 106 and =projection.rs= line 803 (=.iter().find= on offset) is plausible; confirm ascending order first.
+
+* TODO Borders drawn one cell at a time
+:PROPERTIES:
+:ID: org:01a157ee-3e6b-72d5-91cd-0e8dd6d7cd70
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+=draw_box_border=, =AuxiliaryBorder::BottomRule= / =Divider= and =draw_vertical_line= in =src/tui/window.rs= lines 1363-1430 call =write_text_in= once per border cell on every frame with a split or preview box: about 200-300 calls, roughly 20-30 µs. Add =CanvasRegion::fill_glyph(y, x, n, ch, style)= and resolve the face once outside the loop. Keep =warm_two_window_composition_does_not_allocate=, =nested_divider_composition_and_hit_routing_allocate_nothing_when_warm= and the screen-text tests green.
+
+* TODO Missing allocation regressions
+:PROPERTIES:
+:ID: org:01a157ee-3e6a-753c-b2d6-fa17afaa7995
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Add the tests that would pin the tasks above: full key dispatch (=activate_key_modes=, =feed= and the command) with zero allocations, and scrolling through =frame_present::present= while point's line changes (=tests/frame_present.rs= line 285 covers only unchanged frames). Cover both with the production path that has =canvas.positions.buffer= set; =wrapped_warm_drawing_and_motion_do_not_allocate= uses a bare =Canvas=.

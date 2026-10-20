@@ -1,0 +1,39 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C706
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Hot-loop performance review 2026-10-19
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a5dd98c43e4e42414
+:ID: org:01a157ed-75d0-7069-a90a-7c910e0fca6f
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+#+title: C706 — Pointer shape on the drawing path
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157ee-3e4d-76c4-9733-adb2b13f882d
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Changing the pointer shape reads =TMUX= from the environment and does a second write and flush. =set_pointer_shape= in =src/tui/presenter.rs= (line 370 at main d54d8aa7), called from =frame_present.rs= line 539, runs in each frame where link hover starts or ends. =std::env::var_os("TMUX")= takes the environment lock and allocates an =OsString= on the drawing path, which invariant 5 of =performance.org= and the settings rule forbid, and =execute!= sends an extra write and flush after the frame, which is an extra SSH packet. Confidence: high (re-read).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157ee-3e4d-76c4-9733-adb1a0530cd6
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Allowed paths: =src/tui/presenter.rs=, =src/tui/frame_present.rs=, their tests, and =docs/context/drawing-and-input.org=. Gate: =terminal_pointer_hint_changes_only_with_hover_state= and =motion_over_an_unchanged_hovered_link_does_not_allocate= stay green, and a test shows a hover change emits one write per frame with the pointer sequence inside the synchronized update.
+
+* TODO Resolve tmux once and fold the sequence into the frame
+:PROPERTIES:
+:ID: org:01a157ee-3e4d-76c4-9733-adb0529fcda5
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Resolve =tmux: bool= once and keep it on =ScreenPresenter=. Compute the hand-pointer state before =write_frame= and append the sequence to =self.bytes= inside the same synchronized update.

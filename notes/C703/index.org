@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C703
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Hot-loop performance review 2026-10-19
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a5dd98c43e4e42414
+:ID: org:01a157ed-74ed-70b0-bba9-0dc3dea1d28e
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+#+title: C703 — Unwrapped source scroll slice reuse
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157ee-3e23-7061-ae39-f34305648b07
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+With wrapping off, a vertical scroll step rebuilds every visible row's horizontal slice. =prepare_horizontal_row= in =src/tui/source_view/line_layout.rs= (line 177 at main d54d8aa7), called per row from =src/tui/source_view.rs= line 6481, uses a =horizontal_rows= cache indexed by screen slot and validated by line. After a one-line scroll every slot holds a different line, so every row misses. A miss in =slice_columns= is expensive: projector lines have no =slice_backing= (=buffer.rs= line 680, =retain_slicing: false=), so it falls into =slice_chunks= (=buffer.rs= line 1781), which joins chunks, runs =strip_ansi= on each, re-runs the projector with fresh scratch, then composes positions and collects.
+
+Runs on every arrow, page or wheel step with wrapping off, for every visible row: about 20 allocations and 5-20 µs per row, so roughly 1,000 allocations and 0.25-1 ms per step at 50 rows. Under the frame budget but it breaks the warm-path no-allocation rule. Confidence: high (re-read). [[file:../C564/index.org][C564]] assumed visible slices were cached.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157ee-3e23-7061-ae39-f3428cd733ab
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Allowed paths: =src/tui/source_view/line_layout.rs=, =src/tui/source_view.rs=, their tests, and =docs/context/source-view.org=. Gate: =warm_wrapped_and_horizontal_slices_do_not_allocate= (=line_layout.rs= line 406) is extended to scroll with =Style::Off= and shows no allocation per scroll step; a truncate switch in =source_scroll_harness= gives a timed =bench_ab.py= comparison showing the win, with output parity.
+
+* TODO Rotate the slice cache with the scroll
+:PROPERTIES:
+:ID: org:01a157ee-3e23-7061-ae39-f341d71627b6
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Remember the previous =top=. Before the row loop, when the view moved by d < rows, run =horizontal_rows.rotate_left(d)= or =rotate_right(d)=; the existing key (line, offset, width, version) keeps results correct. Alternatively search for a matching entry on a miss and swap it into the slot. Add the truncate switch to the harness.

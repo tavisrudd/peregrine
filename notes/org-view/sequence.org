@@ -37,7 +37,8 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :END:
 
 1. [[file:../C650/index.org][C650]] — Malformed gitignore glob marks directories below it unreadable.
-1. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
+2. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
+3. [[file:../C701/index.org][C701]] — Tree search renders every heading per keystroke, over the frame budget on large files.
 
 ** 2. Small fixes
 :PROPERTIES:
@@ -68,6 +69,13 @@ One implementer for the group; each card is its own commit.
 - [[file:../C697/index.org][C697]] — Picker release trims only glibc's heap under mimalloc.
 - [[file:../C696/index.org][C696]] — Memory soak runs collide on a shared fixture directory.
 - [[file:../C651/index.org][C651]] — Directory mode check expects a slash the 54-column root row cuts off.
+- [[file:../C705/index.org][C705]] — Directory query pushes duplicate highlight spans.
+- [[file:../C706/index.org][C706]] — Pointer shape reads TMUX on the drawing path.
+- [[file:../C704/index.org][C704]] — Comment-link check rescans the whole line per display row.
+- [[file:../C703/index.org][C703]] — Unwrapped source scroll re-projects every row.
+- [[file:../C702/index.org][C702]] — Presenter style sequences and per-row style resets.
+- [[file:../C707/index.org][C707]] — File picker draw reads HOME and allocates per row.
+- [[file:../C708/index.org][C708]] — Per-key allocations in dispatch, notices and M-x.
 
 ** 3. User requests and decided designs
 :PROPERTIES:

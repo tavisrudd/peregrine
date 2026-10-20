@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C701
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Hot-loop performance review 2026-10-19
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a5dd98c43e4e42414
+:ID: org:01a157ed-7453-7505-8ed1-6e62b8732ff2
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+#+title: C701 — Tree search heading label rendering
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157ee-3e07-731b-8255-6addd5dc595a
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Typing in tree search (isearch over the outline tree) renders every heading that is not among the cached visible rows, on the UI thread, on each keystroke. =DocumentTreeLabels::search_text= in =src/tui/document_outline.rs= (line 100 at main d54d8aa7) is called from =refresh_checked= in =src/tui/outline_tree.rs= (line 587) via =refresh_tree_search(None)=, which has no worker and no permit. =TreeRows= caches only the visible rows, so every other heading goes through =build_tree_outline=: a full =render::outline_rows= render with highlighting and a fresh =Renderer=, a throwaway =TreeOutline= and =Companion=, and =strip_ansi=.
+
+Estimate: about 5-20 µs and 30-60 allocations per heading, so 1,000 headings cost 5-20 ms per typed character, over the 8 ms frame budget, and 10,000 headings cost more than 50 ms. Confidence: high; found independently by the document and tree sweeps and re-read.
+
+[[file:../C247/index.org][C247]] chose the visible-rows-only design on purpose, and =docs/context/drawing-and-input.org= describes it without recording it as debt. The same per-row =build_tree_outline= path also rebuilds each visible tree row after a fold change with the tree shown (=refresh_tree_cache= to =prepare_tree_rows=, =document_outline.rs= line 724 and 658): about 27 rows times one render and 30 allocations, roughly 0.1-0.5 ms per TAB or S-TAB. Both costs share one fix.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157ee-3e07-731b-8255-6adcc689cd0e
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Allowed paths: =src/tui/document_outline.rs=, =src/tui/outline_tree.rs=, =src/render.rs= only where =outline_rows= needs a batch entry point, their tests, and =docs/context/drawing-and-input.org=. Gate: a =count_allocations= test shows the second tree-search keystroke over a document of about 2,000 headings no longer allocates per heading, with a CPU-time check on the same keystroke; the =tree_rows.builds= counter and =lines.builds= assertions in =src/tui/tests/companion.rs= (including a new one that draws after a fold) show one batched build; match results are identical to the current labels; tmux check of tree search on a large Org file at desktop and phone width.
+
+* TODO Batch and cache heading labels
+:PROPERTIES:
+:ID: org:01a157ee-3e07-731b-8255-6adbd1e4ad1d
+:ADDED: [2026-10-19 Mon 23:09]
+:END:
+
+Render all uncached labels in the range in one batched =render::outline_rows= call (=headless.rs= line 53 already passes many rows). Keep the stripped plain labels (=Vec<Box<str>>=) in a per-tree cache keyed like =TreeRows= by generation, width, theme and heading display, and append =fold.mark()= at lookup time. Use the same batch in =prepare_tree_rows= for consecutive empty visible rows after a fold change. Optionally, when the new query extends the old one, test only the previous matches (=MatchedRows::candidates_for= already has that rule). A larger follow-up is carrying old strings over a fold change, which needs the fold marker kept out of the cached text.
