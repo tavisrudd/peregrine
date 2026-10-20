@@ -65,3 +65,13 @@ Gate:
 Build the soak recipe, sample memory per cycle, run valgrind and massif, read
 the telemetry, and record findings with their evidence. Stop when every
 growth seen is explained as a bounded cache or filed as a leak card.
+
+Outcome: the [[file-rev:75581e7e:scripts/memory_soak.py][soak script]] and
+[[file-rev:75581e7e:scripts/massif_diff.py][massif snapshot diff]] reproduce
+every figure in the [[file-rev:a5315417:notes/C682/report--memory-leaks.org][memory leak report]]. One
+unbounded leak: window file history keeps growing and pins the prepared
+documents of evicted buffers. Marks pin whole prepared snapshots of killed
+buffers up to the 64-entry global mark ring. Per-job worker threads let glibc
+arenas hold several times the live heap. The statistics dump has a large
+transient peak. Telemetry, =*log*=, threads, descriptors and source caches are
+bounded. Each finding names its proposed card in the report.
