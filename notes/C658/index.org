@@ -73,3 +73,9 @@ The Rust split case had two viewer causes; the checker is right.
   marker once it was selected again. Installing the outline now keeps an
   on-screen point visible through the shared motion code. Whether the header
   should be decided before the first frame at all is C657's open question.
+
+=tree_ctrl_click= at 100 columns was a checker race. The viewer draws the
+twelve queued wheel ticks over several paced frames; the checker found
+=node_30= mid-burst and sent the click, and by the time the click was handled
+the tree had scrolled on, so it landed on a later node. The check now waits
+for the frames to settle before it clicks.

@@ -152,6 +152,17 @@ class Viewer:
             f"process={self.process.poll()} frames={self.frames}\n{self.text()}"
         )
 
+    def settle(self, quiet: float = 0.3, timeout: float = 8.0) -> None:
+        """Read completed frames until none arrives for QUIET seconds, so input
+        the viewer draws over several paced frames (a wheel burst) has landed."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not self._read_frame(min(deadline, time.monotonic() + quiet)):
+                return
+        raise AssertionError(
+            f"width {self.width}: frames did not settle; frames={self.frames}\n{self.text()}"
+        )
+
     def wait_text(self, text: str, timeout: float = 8.0) -> None:
         self.wait_for(lambda screen: text in screen, repr(text), timeout)
 
@@ -301,6 +312,9 @@ def tree_ctrl_click(binary: Path, width: int) -> None:
                     if focused:
                         view.resize(54 if width == 100 else 100,
                                     lambda screen: "Outline" in screen and "node_30" in screen)
+                    # The viewer paces the wheel burst over several frames;
+                    # click the label where the last of them leaves it.
+                    view.settle()
                     view.click("node_30", button=16,
                                max_column=28 if view.width == 100 else view.width)
                     view.wait_for(lambda screen: "Outline" not in screen

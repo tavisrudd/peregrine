@@ -141,7 +141,9 @@ leaf bottom. A mixed document/source case splits and resizes lower source
 subtrees before adding side-by-side peers, checking that leaf origins survive
 the shared row-budget path. Its outline Ctrl-click cases visit
 painted labels after tree scrolling and resize in Org and source views, from
-both focused and inactive trees. It needs Python with =pyte=:
+both focused and inactive trees. The viewer paces a wheel burst over several
+frames, so the check waits until frames stop arriving (=Viewer.settle=) before
+it clicks a label; a label found mid-burst moves before the click lands. It needs Python with =pyte=:
 
 #+begin_src sh
 python3 scripts/core_event_check.py --binary target/debug/org-view
