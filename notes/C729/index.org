@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C729
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   C657 review 2026-10-20
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:ID: org:01a15ab4-9d88-7061-8eb0-4074c54a659e
+:ADDED: [2026-10-20 Tue 12:05]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-20 Tue 12:05]
+  Note: User decision: hide empty header after a node ends? wrapped heading rows?
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:END:
+#+title: C729 — Header row after a short node and on wrapped headings
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15ab4-9d88-7061-8eb0-407396f3ea68
+:ADDED: [2026-10-20 Tue 12:05]
+:END:
+
+Since C657, no header row is shown until the viewport has scrolled past the
+opening line of the first node that is not front matter, and narrowed windows
+follow the same rule against their own node (=decision-header-bof= in the
+window plan). Two cases remain where a header row shows that the user may not
+want; both follow =decision-sticky-header=, which keeps an empty breadcrumb's
+row:
+
+- After a short node ends, such as a one-line =fn one() {}= followed by
+  comments, scrolling past it leaves a blank header row over the trailing
+  text.
+- A heading that wraps at a narrow width counts as passed once its first
+  displayed row scrolls off, so its second row is covered by a header naming
+  that same heading.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15ab4-9d88-7061-8eb0-4072807cb9af
+:ADDED: [2026-10-20 Tue 12:05]
+:END:
+
+Waiting for the user's decision on each case. Gate once decided: the chosen
+behaviour in Org, Markdown and source windows at 100 and 54 columns, through
+the shared =FrameLayout::with_initial_header= boundary and the header
+breadcrumb, with regression tests and a tmux check.
+
+* TODO Decide the two header cases
+:PROPERTIES:
+:ID: org:01a15ab4-9d88-7061-8eb0-40713a2f6900
+:ADDED: [2026-10-20 Tue 12:05]
+:END:
+
+Ask the user whether the header should hide when the breadcrumb would be empty after a node ends, and whether a wrapped heading's later rows count as its opening line. Record the answers under the window plan's user decisions.

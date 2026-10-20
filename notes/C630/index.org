@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C630
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-18: in M-t heading search and the Org outline tree, a heading 'main part :: sub-parts' shows and matches only 'main part' in tree labels and search path segments
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :ID: org:01a15138-c6c5-753f-a7df-59a540cd942f
 :ADDED: [2026-10-18 Sun 15:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 12:05]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 #+title: C630 — Org tree and M-t segments use the part before ::
 #+date: 2026-10-18

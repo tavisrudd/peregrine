@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C657
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C615: picker_preview_pointer_check find-project-file rs case at 100 and 54 columns; fails on builds before 2026-10-19 too
 :CREATED_BY: opus-5.5-medium
@@ -19,6 +19,10 @@
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 - Card state WAITING → STARTED [2026-10-20 Tue 07:19]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 12:05]
+  Note: 907ceb22..069ad10b
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -53,10 +57,15 @@ layout it keeps (header row present or not), so content does not move when the
 outline lands. The checker's =rs= cases pass at both widths, and a terminal
 check confirms no shift.
 
-* TODO Stable header row on accept
+* DONE Stable header row on accept
 :PROPERTIES:
 :ID: org:01a154f7-e9f6-75e0-b4cd-fe9813d20d11
 :ADDED: [2026-10-19 Mon 09:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 12:05] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Find where the accepted source view decides its header row, and make that decision before the first frame.
