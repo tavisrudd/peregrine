@@ -34,6 +34,12 @@ during the comparison:
 |----------------+--------------------------+------------------------------------------|
 | =mermaid-text= | Unicode box drawing      | Needs Rust 1.92; from a Markdown reader  |
 | =mmdflux=      | Unicode, ASCII, SVG      | Default feature pulls a CLI; disable it  |
+| =ondine=       | SVG, PNG                 | Rust engine; check for a text mode       |
+
+Ondine ([[https://ondine.sh/][ondine.sh]]) is a small Rust engine for Mermaid syntax that
+compiles diagrams ahead of time to SVG, with PNG for hosts without SVG. Its site
+names no license or repository; check both, and whether it has a crate usable
+from Rust or a text output, before comparing it.
 
 Where it plugs in: code blocks are laid out by
 [[file-rev:4259954:src/render/code.rs][CodeBlock]] and coloured through
