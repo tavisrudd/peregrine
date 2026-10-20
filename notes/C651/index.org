@@ -41,3 +41,13 @@ main at 100 and 54 columns and still fails when the root row loses focus.
 :END:
 
 Match the root row by what survives the cut, not the trailing slash.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a15a6c-c691-7590-a054-94bd74760c3d
+:ADDED: [2026-10-20 Tue 10:47]
+:END:
+- 2026-10-20, from C716: still fails on main, on the control and candidate
+  alike ("timed out waiting for initial root focus" at 54 columns). The
+  fixtures live under =~/.cache/org-view/directory-check-*=, so the cut depends
+  on how long that path is on the host.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C722
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-20
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 09:40]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 11:03]
+  Note: 3e2e4c4f
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -42,10 +46,15 @@ the selected event's details (if the event is still in the refreshed
 statistics) or closes; it never stays open and empty. Regression test on the
 stats buffer's layout and text, and a tmux check at 100 and 54 columns.
 
-* TODO Refresh keeps or closes the details pane
+* DONE Refresh keeps or closes the details pane
 :PROPERTIES:
 :ID: org:01a15a2c-1ad9-7267-8de5-207e149e64f6
 :ADDED: [2026-10-20 Tue 09:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 11:03] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Find where the refresh replaces the statistics and drops the details, decide from the code and the stats mode's design whether the selected event should be found again in the new statistics, and keep the pane's visibility and its content consistent through the one path that shows or hides it.

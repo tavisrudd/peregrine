@@ -52,3 +52,14 @@ If the profile shows the walk still matters, build a relative-path arena once pe
 :END:
 
 Invert the join for content queries: ripgrep hits are far fewer than entries, so resolve each hit's path to an entry once by descending from the root (comparing packed names across each directory's contiguous children range; see [[file:../C717/index.org][C717]] for the same descent) and store =content_ranges[entry]=, dropping the per-entry map probe. Minimal version: reuse one buffer with =write_path= and look up by =&Path=, which removes the allocation but not the hashing. Preserve the rule at line 252 that a content hit with no tree identity marks the result partial.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a15a6c-c6a0-72d1-aae2-25318af884f0
+:ADDED: [2026-10-20 Tue 10:47]
+:END:
+- 2026-10-20, from C716: =scripts/directory_tree_fixture.py= generates at most
+  10,000 files, where the node array still fits in cache; C716's 80 to 32 byte
+  change measured only 3 to 5 percent fewer cycles there. Measuring the
+  50,000-entry costs this card and C715 to C717 estimate needs a larger
+  fixture size first.
