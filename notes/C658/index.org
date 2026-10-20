@@ -87,3 +87,13 @@ the minibuffer panel closed, but the window leaves it measured were still laid
 out with the panel's rows reserved, so the split sizes it computed did not
 match the layout it then applied. Resize commands now lay the leaves out
 again first.
+
+The next stop was a debug-build panic in the same check (the lower-subtree
+source peers case): =consult-buffers= in the second window showed its preview
+of =source.rs= with a view built for the first window, and the C675 assertion
+in =FrameRuntime::place_selected_layout= fired. Release builds skip the
+assertion and route that window's input to the first window, the C675
+symptom. =Navigation::replace_display= now gives the preview the selected
+window's identity, as =Navigation::show= does for an installed buffer.
+
+With these fixes =scripts/core_event_check.py= passes at 100 and 54 columns.

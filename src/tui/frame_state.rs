@@ -4904,6 +4904,46 @@ mod tests {
     }
 
     #[test]
+    fn a_preview_shown_in_the_second_window_names_that_window() {
+        // A picker preview (the buffer list's, for one) built its view for
+        // the first window; shown in the second, its layout named the first.
+        let fixture = Fixture::new("preview-identity");
+        let source = fixture.path("preview.rs");
+        fs::write(&source, "fn preview_marker() {}\n").unwrap();
+        let mut session = session(&fixture, 101);
+        session.run_window_command(ViewCommand::SplitWindowBelow);
+        refit(&mut session);
+        session.run_window_command(ViewCommand::OtherWindow);
+        let second = session.frame.selection.selected();
+        assert_ne!(second, window::WindowId::FIRST);
+        let link = FileLink {
+            path: source,
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let size = session.frame.display.requested;
+        let view = SourceView::open(&link, size.width, size.height).unwrap();
+        assert_eq!(view.window_id, window::WindowId::FIRST);
+        let placeholder = App::placeholder(&link.path, size.width, size.height);
+        let (origin, _, _) = session
+            .navigation
+            .replace_window(placeholder, Some(view), None);
+        assert_eq!(
+            session.navigation.source_view.as_ref().unwrap().window_id,
+            second
+        );
+        let layout = session
+            .frame
+            .place_selected_layout(session.navigation.window().frame_layout());
+        assert_eq!(layout.window, second);
+        // Restoring the origin keeps the window's identity too.
+        session.navigation.replace_window(origin, None, None);
+        assert_eq!(session.navigation.app.window_id, second);
+    }
+
+    #[test]
     fn a_refreshed_generated_buffer_keeps_its_window_identity() {
         // C675: `g i` twice in the second window rebuilt the statistics view
         // with the first window's identity; the presented layout then routed

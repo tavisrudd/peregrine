@@ -1521,7 +1521,7 @@ impl Navigation {
     /// Put another view on screen for a preview, leaving the file on screen
     /// as it is, and return the view it replaces.
     pub(super) fn replace_display(&mut self, parts: DisplayedParts) -> DisplayedParts {
-        DisplayedParts {
+        let replaced = DisplayedParts {
             identity: self
                 .displayed_identity
                 .replace(parts.identity)
@@ -1529,6 +1529,21 @@ impl Navigation {
             app: std::mem::replace(&mut self.app, parts.app),
             source_view: std::mem::replace(&mut self.source_view, parts.source_view),
             stage_rx: std::mem::replace(&mut self.stage_rx, parts.stage_rx),
+        };
+        self.name_selected_window();
+        replaced
+    }
+
+    /// A view put on screen in the selected window takes that window's
+    /// identity, whatever window it was built or last shown in: the frame
+    /// places and routes the selected window by the identity its view names
+    /// (C675).
+    fn name_selected_window(&mut self) {
+        self.app.frame_id = self.selected.frame;
+        self.app.window_id = self.selected.window;
+        if let Some(view) = &mut self.source_view {
+            view.frame_id = self.selected.frame;
+            view.window_id = self.selected.window;
         }
     }
 
@@ -1850,13 +1865,7 @@ impl Navigation {
             }
         }
         (self.current_path, self.current_revision) = key;
-        // A view installed in the selected window takes that window's identity.
-        self.app.frame_id = self.selected.frame;
-        self.app.window_id = self.selected.window;
-        if let Some(view) = &mut self.source_view {
-            view.frame_id = self.selected.frame;
-            view.window_id = self.selected.window;
-        }
+        self.name_selected_window();
         self.mode_runtime_owner().resume_runtime();
         self.displayed_identity = Some(identity);
         if let Some(ProviderIdentity::Returned(_)) = &self.displayed_identity {

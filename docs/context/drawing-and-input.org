@@ -810,7 +810,10 @@ wake. Tree-only views and viewport previews always answer with point.
   tree visibility, width and focus and the menu rows, and moves the tree over for
   =App::refresh_tree_cache= to rebuild; adoption leaves those to the worker's capture.
   The doc comments list what is carried and what is not. A refresh closes the
-  link companion. And =FrameRuntime::place_selected_layout=
+  link companion. A view put on screen in the selected window, by
+  =Navigation::show= or by =Navigation::replace_display= for a picker preview,
+  takes that window's identity, since a preview's view is built for the first
+  window. And =FrameRuntime::place_selected_layout=
   asserts in debug builds that the view names the selected window. Otherwise
   the presented layout names another window, a press routes there, and the
   selected window stops drawing. Nested splits use the same frame
