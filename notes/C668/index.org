@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C668
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19 (C662 follow-up): once a file is opened (not previewed), prepare the outline tree and its contents layout async so the first show-tree is ready; reuse the post-load parse rather than parsing again
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :ID: org:01a155b4-2b70-77fa-9694-38fddc4e5de0
 :ADDED: [2026-10-19 Mon 12:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 17:04]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 #+title: C668 — Prepare the tree-width render after opening a file
 #+date: 2026-10-19

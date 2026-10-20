@@ -60,12 +60,10 @@ One implementer for the group; each card is its own commit.
 - [[file:../C629/index.org][C629]] — Link handoff and editor reap tests read the PID file before it is written.
 - [[file:../C644/index.org][C644]] — Break down pre-first-frame and main-thread directory setup.
 - [[file:../C667/index.org][C667]] — Share retained document rows with search, highlights and resize.
-- [[file:../C668/index.org][C668]] — Prepare the tree-width render after opening a file (after C662).
 - [[file:../C672/index.org][C672]] — Share the syntax capture colour table across source views.
 - [[file:../C673/index.org][C673]] — Directory content check times out at 54 columns.
 - [[file:../C674/index.org][C674]] — Compacted directory chains lose the file name at narrow widths.
 - [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
-- [[file:../C680/index.org][C680]] — Generated-buffer refresh drops per-window display settings.
 - [[file:../C681/index.org][C681]] — Editor waiting-provider test flakes under load.
 - [[file:../C651/index.org][C651]] — Directory mode check expects a slash the 54-column root row cuts off.
 

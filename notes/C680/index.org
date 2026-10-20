@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C680
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C675 discovery 2026-10-19: refresh_generated_view and the two link rebuild paths drop per-window display settings (lower preview pane placement and enablement); may lose or mis-size the stats inspection pane after g i
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :ID: org:01a1568d-a722-718d-b72c-0d492b91ce0a
 :ADDED: [2026-10-19 Mon 16:44]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 17:04]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 #+title: C680 — Generated-buffer refresh drops per-window display settings
 #+date: 2026-10-19
