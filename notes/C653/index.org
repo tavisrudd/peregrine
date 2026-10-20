@@ -50,3 +50,41 @@ deterministic, or show a real ordering bug in batched edge motion and fix it.
 
 Reproduce under load (for example, the full suite in a loop), then decide
 between a test fix and a motion fix.
+
+** Cause and decision
+:PROPERTIES:
+:ID: org:01a15769-55d5-74ca-a64c-fd83e4802cf1
+:ADDED: [2026-10-19 Mon 20:44]
+:END:
+
+The flake was a test fixture race, not a batching bug. A source view lays out
+its window without the header row while its outline is still loading
+([[file-rev:16ce6bf0:src/tui/source_view.rs][SourceView::layout_for_size]] applies
+=with_pending_header(!outline_ready)=), so its body is one row taller until
+the outline worker's result is installed at the next poll. The source fixture
+([[file-rev:16ce6bf0:src/tui/frame_state.rs][rust_session_from_path]]) waited only
+for the first styled viewport, so the outline could land at a different moment
+in the ordered and batched sessions.
+
+- When the outline arrived before =set_cursor_to_edge=, the edge row was
+  computed for a body of 27 rows. When it arrived at the first presentation
+  after it, the edge row was computed for 28 rows, the header then took one
+  row, and the window scrolled one extra row: point 47 and top 21 against 46
+  and 20, the reported signature.
+- When the outline arrived between a presentation and a =forward-char=, the
+  presented cell map no longer matched the window's layout, so the step
+  refreshed instead of moving: the =the offset key must move on presented
+  cells= signature.
+
+Forcing the outline to land after =set_cursor_to_edge= in the batched session
+only reproduced the first signature deterministically, byte for byte. Batched
+and ordered motion agree once the layout is the same, so the motion code is
+unchanged. The fixture now waits for the outline before the first viewport,
+which gives every source cursor test a settled layout from its first
+presentation. This is a test-only change, so it needed no benchmark
+comparison.
+
+Gate: the full binary unit suite, with its default parallel test threads, ran
+twelve times in a row through the build lock, plus one full =make test=, with
+this test passing every time. Before the fix the same full run failed about
+half the time.

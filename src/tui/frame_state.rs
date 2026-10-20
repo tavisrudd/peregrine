@@ -3970,6 +3970,11 @@ mod tests {
             column: None,
         };
         let mut view = SourceView::open(&link, width, 30).unwrap();
+        // Until the outline arrives the view has no header row, so its body
+        // is one row taller. Installing it later would change the layout
+        // under a test's motion at whatever moment the outline worker
+        // finished, so settle both before the first presentation.
+        view.wait_for_outline();
         view.wait_until("first source viewport", SourceView::first_viewport_ready);
         navigation.install_initial_source(view);
 
