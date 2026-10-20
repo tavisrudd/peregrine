@@ -449,6 +449,7 @@ fn composed_echo(now: Instant) -> crate::tui::frame_echo::FrameEcho {
         mtime_notice: None,
         last_mtime_phase: 0,
         position: String::with_capacity(256),
+        position_label: String::new(),
         mtime: String::with_capacity(256),
         line: String::with_capacity(256),
     }

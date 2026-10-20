@@ -707,6 +707,7 @@ pub(super) fn initialize<'a>(
                 mtime_notice,
                 last_mtime_phase,
                 position: position_echo,
+                position_label: String::with_capacity(24),
                 mtime: mtime_echo,
                 line: echo_line,
             },

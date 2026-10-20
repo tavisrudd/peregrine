@@ -130,10 +130,21 @@ impl App {
         !self.breadcrumb(self.width).1.is_empty()
     }
 
+    #[cfg(test)]
     pub(in crate::tui) fn position_indicator(&self) -> String {
+        let mut label = String::new();
+        self.position_indicator_into(&mut label);
+        label
+    }
+
+    /// Append the position notice's `line/total` (or tree `entry/count`)
+    /// to `label` without allocating once `label` has room.
+    pub(in crate::tui) fn position_indicator_into(&self, label: &mut String) {
+        use std::fmt::Write;
         if self.tree_only() {
             let tree = self.tree_cache.as_ref().unwrap();
-            return format!(
+            let _ = write!(
+                label,
                 "{}/{}",
                 if tree.range_start == tree.range_end {
                     0
@@ -142,17 +153,16 @@ impl App {
                 },
                 tree.range_end - tree.range_start,
             );
+            return;
         }
-        format!(
-            "{}/{}",
+        let line =
             mark_line_and_visual_row(&self.view.source_lines, self.cursor, self.leading_rows())
-                .map_or(0, |(line, _)| line + self.source_line_base),
-            if self.total_source_lines == 0 {
-                "?".to_owned()
-            } else {
-                self.total_source_lines.to_string()
-            }
-        )
+                .map_or(0, |(line, _)| line + self.source_line_base);
+        let _ = if self.total_source_lines == 0 {
+            write!(label, "{line}/?")
+        } else {
+            write!(label, "{line}/{}", self.total_source_lines)
+        };
     }
 
     #[cfg(test)]
@@ -259,8 +269,8 @@ impl PositionData for App {
         }
     }
 
-    fn position_label(&self) -> String {
-        self.position_indicator()
+    fn position_label_into(&self, label: &mut String) {
+        self.position_indicator_into(label);
     }
 
     fn modified_label(&self) -> Option<&str> {

@@ -22,6 +22,9 @@ pub(super) struct FrameEcho {
     pub mtime_notice: Option<PositionNotice>,
     pub last_mtime_phase: usize,
     pub position: String,
+    /// The last position notice's label storage while no notice shows, so
+    /// the next notice reuses it rather than allocating.
+    pub position_label: String,
     pub mtime: String,
     pub line: String,
 }
@@ -77,7 +80,7 @@ impl FrameEcho {
                 |view| !view.position_notice_allowed(),
             );
         if panel_active {
-            self.position_notice = None;
+            self.clear_position_notice();
         }
         if menu_active {
             self.mtime_notice = None;
@@ -90,7 +93,7 @@ impl FrameEcho {
             });
         let (tree, line) = position.position_key();
         if position.link_pulse_line() == Some(line) {
-            self.position_notice = None;
+            self.clear_position_notice();
         }
         let position_changed =
             self.last_position_key
@@ -107,17 +110,43 @@ impl FrameEcho {
                 line,
                 panel_active,
             );
-            self.last_position_key = Some((position.position_path().to_owned(), tree, line));
+            // The path is copied only when the buffer changes; a moving point
+            // updates the key in place.
+            match &mut self.last_position_key {
+                Some((path, old_tree, old_line)) => {
+                    if path != position.position_path() {
+                        *path = position.position_path().to_owned();
+                    }
+                    *old_tree = tree;
+                    *old_line = line;
+                }
+                None => {
+                    self.last_position_key = Some((position.position_path().to_owned(), tree, line))
+                }
+            }
             if show_notice {
+                let mut label = match self.position_notice.take() {
+                    Some(notice) => notice.label,
+                    None => std::mem::take(&mut self.position_label),
+                };
+                label.clear();
+                position.position_label_into(&mut label);
                 self.position_notice = Some(PositionNotice {
-                    label: position.position_label(),
+                    label,
                     since: Instant::now(),
                     fade: NoticeFade::Position,
                 });
                 self.last_position_phase = 0;
             } else {
-                self.position_notice = None;
+                self.clear_position_notice();
             }
+        }
+    }
+
+    /// Hide the position notice, keeping its label storage for the next one.
+    pub(super) fn clear_position_notice(&mut self) {
+        if let Some(notice) = self.position_notice.take() {
+            self.position_label = notice.label;
         }
     }
 

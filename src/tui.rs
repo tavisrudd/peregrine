@@ -4923,7 +4923,7 @@ fn run_core_loop(
                 runtime.frame.input.animation(now, "position-notice-fade");
                 runtime.frame.echo.last_position_phase = phase;
                 if notice.expired(Instant::now()) {
-                    runtime.frame.echo.position_notice = None;
+                    runtime.frame.echo.clear_position_notice();
                 }
                 runtime.frame.display.redraw = true;
             }

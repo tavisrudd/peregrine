@@ -1179,7 +1179,10 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/position_notice.rs=: =PositionData=, =PositionNotice= and =NoticeFade=
   with the existing visibility predicate and position/mtime clocks. App and
   SourceView implement the data trait; =run_core= creates and expires notices
-  on FrameEcho, whose compositor paints them.
+  on FrameEcho, whose compositor paints them. A view writes its label with
+  =position_label_into= into the notice's retained string, and FrameEcho keeps
+  that storage and the position key's path while point moves, so a moving
+  point refreshes its notice without allocating.
 - =src/tui/current_line.rs=: the one current-line highlight every view and preview
   draws (=hl-line=): when the line first shows, whether a picker's preview shows it,
   its face (=CurrentLineOptions=, including the face while searching) and the highlight extent,

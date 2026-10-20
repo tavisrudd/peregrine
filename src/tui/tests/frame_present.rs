@@ -273,3 +273,40 @@ fn warm_complete_frame_presentation_allocates_nothing() {
     });
     assert_eq!(allocations, 0, "warm split complete presentation");
 }
+
+#[test]
+fn position_notice_refresh_reuses_its_storage_while_point_moves() {
+    let fixture = Fixture::new("position-notice-alloc");
+    for source in [false, true] {
+        let mut session = cursor_test_session(&fixture, 100, source);
+        present_cursor_frame(&mut session, 100);
+        // Warm: the first moves set the key and the label's capacity.
+        for _ in 0..3 {
+            run_cursor_fixture(&mut session, ViewCommand::LineDown, None);
+            session.frame.echo.refresh_position(&session.navigation, false);
+        }
+        let mut allocations = 0;
+        let mut labels = Vec::new();
+        for _ in 0..8 {
+            run_cursor_fixture(&mut session, ViewCommand::LineDown, None);
+            let ((), counted) = crate::alloc_count::count_allocations(|| {
+                session.frame.echo.refresh_position(&session.navigation, false);
+            });
+            allocations += counted;
+            labels.push(
+                session
+                    .frame
+                    .echo
+                    .position_notice
+                    .as_ref()
+                    .expect("a moving point shows its position")
+                    .label
+                    .clone(),
+            );
+        }
+        assert_eq!(allocations, 0, "position notice refresh (source: {source})");
+        labels.dedup();
+        assert_eq!(labels.len(), 8, "each step names a new line: {labels:?}");
+        assert!(labels.iter().all(|label| label.contains('/')));
+    }
+}

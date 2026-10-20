@@ -7179,9 +7179,11 @@ impl super::PositionData for SourceView {
         }
     }
 
-    fn position_label(&self) -> String {
-        if self.tree_only() {
-            format!(
+    fn position_label_into(&self, label: &mut String) {
+        use std::fmt::Write;
+        let _ = if self.tree_only() {
+            write!(
+                label,
                 "{}/{}",
                 if self.buffer.outline.is_empty() {
                     0
@@ -7191,8 +7193,8 @@ impl super::PositionData for SourceView {
                 self.tree_levels.len()
             )
         } else {
-            format!("{}/{}", self.point, self.buffer.total)
-        }
+            write!(label, "{}/{}", self.point, self.buffer.total)
+        };
     }
 
     fn modified_label(&self) -> Option<&str> {

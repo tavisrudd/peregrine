@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 pub(super) trait PositionData {
     fn position_path(&self) -> &Path;
     fn position_key(&self) -> (bool, usize);
-    fn position_label(&self) -> String;
+    /// Write the position label (such as `12/340`) into `label`, which
+    /// the caller has cleared, so a moving point reuses one buffer.
+    fn position_label_into(&self, label: &mut String);
     fn modified_label(&self) -> Option<&str>;
     fn link_pulse_line(&self) -> Option<usize>;
 }

@@ -9,6 +9,7 @@ fn frame_echo() -> FrameEcho {
         mtime_notice: None,
         last_mtime_phase: 0,
         position: String::new(),
+        position_label: String::new(),
         mtime: String::new(),
         line: String::new(),
     }

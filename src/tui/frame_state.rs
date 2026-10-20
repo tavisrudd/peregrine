@@ -3013,6 +3013,7 @@ mod tests {
                 mtime_notice: None,
                 last_mtime_phase: 3,
                 position: String::new(),
+                position_label: String::new(),
                 mtime: String::new(),
                 line: String::new(),
             },
