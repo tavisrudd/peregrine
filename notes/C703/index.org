@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C703
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Hot-loop performance review 2026-10-19
 :CREATED_BY: sonnet-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 07:57]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 09:23]
+  Note: fc9f5e4d..ab2d204b
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -37,10 +41,15 @@ Runs on every arrow, page or wheel step with wrapping off, for every visible row
 
 Allowed paths: =src/tui/source_view/line_layout.rs=, =src/tui/source_view.rs=, their tests, and =docs/context/source-view.org=. Gate: =warm_wrapped_and_horizontal_slices_do_not_allocate= (=line_layout.rs= line 406) is extended to scroll with =Style::Off= and shows no allocation per scroll step; a truncate switch in =source_scroll_harness= gives a timed =bench_ab.py= comparison showing the win, with output parity.
 
-* TODO Rotate the slice cache with the scroll
+* DONE Rotate the slice cache with the scroll
 :PROPERTIES:
 :ID: org:01a157ee-3e23-7061-ae39-f341d71627b6
 :ADDED: [2026-10-19 Mon 23:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 09:23] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Remember the previous =top=. Before the row loop, when the view moved by d < rows, run =horizontal_rows.rotate_left(d)= or =rotate_right(d)=; the existing key (line, offset, width, version) keeps results correct. Alternatively search for a matching entry on a miss and swap it into the slot. Add the truncate switch to the harness.
