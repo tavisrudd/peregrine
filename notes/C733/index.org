@@ -2,13 +2,33 @@
 :PROPERTIES:
 :CARD_ID:  C733
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User report during C732 browser demo review; local Chromium does not reproduce
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :ID: org:01a15b66-09ed-7367-8c4e-2bcf0fa45c78
 :ADDED: [2026-10-20 Tue 15:19]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-20 Tue 15:36]
+  Note: User reports delay is not happening now; retain trace findings and wait for a reproducible recurrence
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state WAITING → STARTED [2026-10-20 Tue 15:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state STARTED → WAITING [2026-10-20 Tue 15:52]
+  Note: Need retained phase coverage or session dump for the 800 ms macOS event
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state WAITING → STARTED [2026-10-20 Tue 16:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state STARTED → WAITING [2026-10-20 Tue 16:06]
+  Note: Need retained phase coverage or session dump for the 800 ms macOS event
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :END:
 #+title: C733 — Investigate 1.4-second browser resize and focus latency on macOS
 #+date: 2026-10-20
@@ -67,3 +87,40 @@ An immediate post-start Control-click can dispatch =open-link-other-window=,
 create a split, then coalesce without opening its destination. The captured
 pointer target is correct. Controls tested after startup output settles work.
 This provides another case for the cold readiness/transaction investigation.
+
+The user reports a recurrence on events 10/11 at approximately 800 ms and
+suggests activating or probing the terminal during Wasm loading. Investigate
+first-frame activation and the initial focus/size exchange before changing
+steady-state dispatch. Allowed paths include browser-demo/main.js, check.cjs,
+README.md, docs/context/browser-demo.org and this card. Keep guest trace
+measurements distinct from browser paint, and retain startup work in diagnostics.
+
+The latest reported slow events have all their duration under Unattributed time.
+The decoder timestamps input after its blocking read. Missing retained spans
+remain a possible explanation; the phase-coverage and trace-loss rows distinguish
+that case from a measured gap. Startup currently focuses xterm before reading
+guest output. The candidate waits until the first synchronized guest frame has
+been parsed, then refits, sends dimensions and focuses the terminal. This repairs
+the initial reporting exchange without claiming a fix for the unexplained delay.
+
+The first-screen candidate passes the Chromium repository acceptance at 100 and
+54 columns, including modified clicks, Meta keys, source browsing, narrow
+ripgrep search and reset. The observer verifies terminal focus and readiness
+after the first parsed frame. Desktop and phone screenshots were inspected.
+The frontend change adds one initial fit and size report; the parser observer is removed after readiness, and subsequent writes
+skip its callback. Native Rust is unchanged from the checked C732 revision.
+The 800 ms report remains unexplained pending retained phase-coverage evidence.
+
+With first-frame activation, the local cold resize/focus cohort still waits
+about 69 ms for render readiness after a submillisecond provisional flush;
+its retained trace attributes that interval to Task. Warm terminal focus
+produces output in about 3–5 ms. The trace has no transport drops or evictions.
+This local evidence does not reproduce the reported all-Unattributed 800 ms
+case. Continue from that event’s UI phase coverage and Trace loss rows, requested
+before reload, or from an explicit interaction-statistics dump of the session.
+
+Readiness now waits for another parsed frame after sending the activation
+exchange. If the user focused the terminal during loading, the host explicitly
+reports that focus after the guest’s first frame instead of relying on another
+DOM focus event. Both the early-focus acceptance case and the ordinary repository
+acceptance pass; activation retains guest trace records and does not reset timings.

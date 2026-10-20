@@ -107,8 +107,21 @@ async function reset(page) {
             await reset(page);
             return;
         }
+        if (process.argv.includes('--activation-only')) await page.evaluate(() => demo.terminal.focus());
         await waitText(page, probe ? 'PASS crossterm raw input' : 'Welcome to org-view', 90000);
+        if (!probe) {
+            await page.waitForFunction(() => demo.screenReady === true);
+            assert.equal(await page.evaluate(() => document.activeElement === demo.terminal.textarea), true,
+                'The first parsed guest screen activates the terminal');
+            assert.ok(await page.evaluate(() => demo.readyMs >= demo.spawnMs));
+            assert.ok(await page.evaluate(() => demo.readyFrame > demo.activationFrame), 'Guest frame after activation');
+        }
         await page.waitForFunction(() => performance.now() - demo.lastOutput > 100);
+        if (process.argv.includes('--activation-only')) {
+            await page.screenshot({path: `${output}/activation.png`});
+            await reset(page);
+            return;
+        }
         if (process.argv.includes('--quit-only')) {
             await page.keyboard.type('q');
             await page.waitForFunction(() => demo.state === 'passed' || demo.state === 'failed', null, {timeout:10000});
