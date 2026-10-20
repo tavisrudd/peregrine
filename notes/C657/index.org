@@ -105,11 +105,12 @@ outline usually lands before the checker reads the frame.
 :ID: org:01a159ae-3f45-7195-926e-4ffd56975046
 :ADDED: [2026-10-20 Tue 07:19]
 :END:
-The user decided on 2026-10-20 that a window whose viewport starts at the
-beginning of the file never shows the header row
-(=decision-header-bof= in the window plan). A file opened without a jump or
-link target, and a picker preview of the top of a file, therefore has a
-layout that does not depend on the outline, so no frame waits for it. None of
-the options above is taken. The C340 test that expects the body to move down
-one row when the outline of a file starting with =fn first() {}= lands
-changes to expect no move.
+The user clarified on 2026-10-20 that no header row is displayed until the
+viewport has scrolled past the opening line of a node that is not front
+matter, such as a function (=decision-header-bof= in the window plan). A
+viewport at the beginning of the file shows no header even when the file
+starts with =fn=, so showing the row there at all, blank or not, is the
+defect. The layout at the top of a file then does not depend on the outline,
+and no frame waits for it. None of the options above is taken. The C340 test
+that expects the body to move down one row when the outline of a file
+starting with =fn first() {}= lands changes to expect no move.

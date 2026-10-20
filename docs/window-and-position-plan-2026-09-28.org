@@ -849,12 +849,15 @@ Zoom is per window, including when two windows display the same buffer.
   breadcrumbs retain their row. [[file:../notes/C340/index.org][Preamble header allocation]]
   owns this behavior. The synthetic Front Matter label remains in the outline
   tree and is excluded from headers by [[file:../notes/C520/index.org][preamble header exclusion]].
-- <<decision-header-bof>> A window whose viewport starts at the beginning of
-  the file shows no header row, whether or not the file starts with a heading
-  or symbol (user decision 2026-10-20). A file opened without a jump or link
-  target, and a picker preview of the top of a file, therefore needs no
-  outline to choose its layout, and the first frame never waits for the
-  outline. [[file:../notes/C657/index.org][Stable header row on accept]] implements it.
+- <<decision-header-bof>> No header row is displayed until the viewport has
+  scrolled past the opening line of a node that is not front matter, such as
+  a heading or a function (user clarification 2026-10-20). A viewport at the
+  beginning of the file, or whose top row is at or before the first such
+  node's opening line, shows no header, even when the file starts with that
+  node. A file opened without a jump or link target, and a picker preview of
+  the top of a file, therefore needs no outline to choose its layout, and no
+  frame waits for the outline. Showing the header there, blank or not, is a
+  defect. [[file:../notes/C657/index.org][Stable header row on accept]] fixes it.
 - <<implementation-link-preview>> The passive link companion uses the
   shared auxiliary preview controller and frame policy. The window supplies
   borrowed link facts and immutable origin snapshots; the controller owns
