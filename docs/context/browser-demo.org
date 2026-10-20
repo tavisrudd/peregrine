@@ -38,7 +38,12 @@ streams stdout and stderr back to the terminal. Enter and Alt-Enter use CSI u
 encoding because the pinned TTY normalizes raw carriage returns into line feeds;
 Ctrl-J remains distinct. Reset reloads the document, releasing its runtime workers and sandbox together.
 The pinned SDK cannot finish client shutdown with parked viewer worker threads. Each load
-seeds a private filesystem with Org, Markdown and source examples. COOP and COEP
+seeds a private filesystem with the welcome examples and tracked regular UTF-8
+files under =src/= and =notes/= from the preparing checkout. Relative paths are
+preserved; symlink aliases are omitted. Re-running the asset preparation refreshes
+this snapshot. The larger corpus exposes invalid nested paths in broad directory
+content searches; [[file:../../notes/C731/index.org][the browser path investigation]] tracks this unresolved failure. Direct links
+and narrow source queries work. COOP and COEP
 headers allow shared-memory threads. Package acquisition needs network access;
 guest networking does not.
 

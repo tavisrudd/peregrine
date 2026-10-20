@@ -24,7 +24,10 @@ patches are pinned. Builds and generated web assets stay under
 `~/.cache/org-view/browser-demo`; `--cache` and `--output` select other directories
 outside the checkout. The build does not change the native Rust toolchain,
 Cargo dependency cache, or native dependency overrides. The browser has a private
-filesystem seeded with the examples; reloading discards its contents.
+filesystem seeded with the welcome examples and the checkout’s tracked regular
+UTF-8 files under `src/` and `notes/`, preserving their directory structure.
+Symlink aliases are omitted. Run `prepare.py` again to refresh this snapshot;
+reloading discards changes made inside the sandbox.
 
 Try folds with Tab, text search with `/`, file browsing with `x f`, and the
 Org/Markdown/source links in the welcome document. `?` opens the ordinary help.
@@ -34,7 +37,10 @@ This is a browsing and search environment. External editors, terminal handoff,
 controller sockets, Git, zoxide, and desktop URL openers are unavailable and
 report errors through the ordinary command UI. Only ripgrep subprocesses are
 admitted; preprocessing, archive helper execution, persistent services, and
-process groups are unsupported. Rust panics terminate the Wasm process rather
+process groups are unsupported. Broad searches of the repository sample corpus
+can currently report nonexistent nested paths; this browser filesystem/search
+issue is tracked on [C731](../notes/C731/index.org). Direct file links and narrow
+queries such as `src/main.rs # mod cli` work. Rust panics terminate the Wasm process rather
 than recovering inside a worker. Reset reloads the tab, terminates its runtime
 workers, and starts fresh.
 The build targets WASIX extensions, not portable WASI preview 1 alone.

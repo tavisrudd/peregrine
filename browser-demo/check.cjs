@@ -115,6 +115,17 @@ async function reset(page) {
             await waitText(page, 'This is the same viewer');
             await page.keyboard.type('b');
             await waitText(page, 'Welcome to org-view');
+            await clickText(page, 'Repository source');
+            await waitText(page, 'mod cli;');
+            await waitText(page, '(Rust)');
+            await page.screenshot({path: `${output}/repository-source.png`});
+            await page.keyboard.type('b');
+            await waitText(page, 'Welcome to org-view');
+            await clickText(page, 'Project notes');
+            await waitText(page, 'org-view lane');
+            await page.screenshot({path: `${output}/repository-notes.png`});
+            await page.keyboard.type('b');
+            await waitText(page, 'Welcome to org-view');
             await page.keyboard.press('Shift+Tab');
             await waitText(page, 'OVERVIEW');
             await page.keyboard.type('/nebula');
@@ -123,10 +134,26 @@ async function reset(page) {
             console.log('SEARCH', JSON.stringify(await page.evaluate(snapshot)));
             await page.keyboard.type('xf');
             await waitText(page, 'Search:');
-            await page.keyboard.type('sample # missing-sentinel');
+            await page.keyboard.type('src/main.rs # mod cli');
+            await waitText(page, '1 matches');
+            await waitText(page, 'main.rs');
+            await page.screenshot({path: `${output}/repository-search.png`});
+            console.log('REPOSITORY SEARCH', JSON.stringify(await page.evaluate(snapshot)));
+            if (process.argv.includes('--repository-only')) {
+                await page.keyboard.press('Enter');
+                await waitText(page, 'mod cli;');
+                await waitText(page, '(Rust)');
+                await dimensions(page, 54, 30);
+                await waitText(page, 'mod cli;');
+                await page.screenshot({path: `${output}/repository-phone.png`});
+                await reset(page);
+                return;
+            }
+            await page.keyboard.press('Control+u');
+            await page.keyboard.type('sample.rs # missing-sentinel');
             await waitText(page, '0 matches');
             await page.keyboard.press('Control+u');
-            await page.keyboard.type('sample # nebula');
+            await page.keyboard.type('sample.rs # nebula');
             await waitText(page, '1 matches');
             await waitText(page, 'sample.rs');
             await page.keyboard.press('Enter');

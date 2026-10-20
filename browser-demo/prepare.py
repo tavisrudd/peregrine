@@ -12,6 +12,23 @@ import subprocess
 HERE = Path(__file__).resolve().parent
 
 
+def repository_examples():
+    """Snapshot tracked source and notes without following card aliases."""
+    examples = {path.name: path.read_text(encoding="utf-8")
+                for path in sorted((HERE / "examples").iterdir())}
+    paths = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "src/", "notes/"], cwd=HERE.parent,
+    ).decode("utf-8").split("\0")
+    for relative in sorted(filter(None, paths)):
+        path = HERE.parent / relative
+        if path.is_file() and not path.is_symlink():
+            try:
+                examples[relative] = path.read_bytes().decode("utf-8")
+            except UnicodeDecodeError:
+                print(f"Skipping non-UTF-8 sample: {relative}")
+    return examples
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     module = parser.add_mutually_exclusive_group(required=True)
@@ -55,13 +72,15 @@ def main():
     for name in ("index.html", "main.js"):
         shutil.copyfile(HERE / name, output / name)
     (output / filename).write_bytes(binary)
-    examples = {path.name: path.read_text() for path in sorted((HERE / "examples").iterdir())}
+    examples = repository_examples()
     (output / "examples.json").write_text(json.dumps(examples) + "\n")
     manifest = {
         "mode": mode,
         "module": filename,
         "module_sha256": hashlib.sha256(binary).hexdigest(),
         "module_bytes": len(binary),
+        "sample_files": len(examples),
+        "sample_bytes": sum(len(text.encode("utf-8")) for text in examples.values()),
         "sdk_version": "0.19.1",
         "ripgrep_package": "wasmer/ripgrep@=15.2.1",
     }

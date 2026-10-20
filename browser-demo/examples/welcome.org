@@ -8,7 +8,9 @@ Press Tab on a heading to fold it. Click a link to follow it; b returns.
 
 - [[file:guide.md][Markdown guide]]
 - [[file:sample.rs][Rust source]]
-- Press x f to browse and search the example files.
+- [[file:src/main.rs][Repository source]]
+- [[file:notes/org-view/index.org][Project notes]]
+- Press x f to browse and search all files, including src/ and notes/.
 
 * Folding and search
 

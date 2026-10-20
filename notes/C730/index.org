@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C730
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: include this repository src and notes as browser sample data
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :ID: org:01a15b35-e10b-759e-b319-ff864aee74d0
 :ADDED: [2026-10-20 Tue 14:27]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 14:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :END:
 #+title: C730 — Seed browser demo with repository source and notes
 #+date: 2026-10-20
@@ -28,17 +33,35 @@ Seed browser demo with repository source and notes
 :ADDED: [2026-10-20 Tue 14:27]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: browser-demo/prepare.py, browser-demo/examples/welcome.org,
+browser-demo/README.md, browser-demo/check.cjs, docs/context/browser-demo.org,
+and this card. Include tracked regular UTF-8 files under src/ and notes/ with
+their relative paths; omit symlink aliases. Verify actual repository browsing
+and narrow ripgrep search in the browser; run and report the full acceptance
+check, recording any separate browser runtime defects.
 
-* TODO Seed browser demo with repository source and notes
+* DONE Seed browser demo with repository source and notes
 :PROPERTIES:
 :ID: org:01a15b35-e10b-759e-b319-ff83de22bc30
 :ADDED: [2026-10-20 Tue 14:27]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 14:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Seed the sandbox from the checkout used to prepare the demo. Retain the small
+welcome fixtures for a guided introduction and stable acceptance checks.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+The prepared corpus contains the repository's tracked text under =src/= and
+=notes/=, preserving paths, alongside the welcome fixtures. Symlink aliases and
+non-UTF-8 PNG screenshots are omitted. The manifest reports corpus file and byte
+sizes. Re-running preparation refreshes the snapshot.
+
+Actual Chromium checks opened source and project notes, found =mod cli= with
+Wasm ripgrep in =src/main.rs=, resized the source view to phone width, and verified
+Reset releases runtime workers. Desktop source, notes and phone screenshots were
+opened for inspection. The full acceptance check fails on broad directory
+queries with invalid nested paths; [[file:../C731/index.org][the follow-up investigation]] records the failure.
+Native workspace tests, formatting and clippy pass. No native code changed.
