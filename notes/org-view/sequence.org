@@ -36,12 +36,10 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-1. [[file:../C643/index.org][C643]] — Directory readiness ignores a discovery rerun before the first flush.
-2. [[file:../C650/index.org][C650]] — Malformed gitignore glob marks directories below it unreadable.
-3. [[file:../C657/index.org][C657]] — Accepted source preview gains its header a frame late.
-4. [[file:../C658/index.org][C658]] — Core event check fails on Rust split markers and tree Ctrl-click.
-5. [[file:../C660/index.org][C660]] — Link preview loads carry no trace context.
-6. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
+1. [[file:../C650/index.org][C650]] — Malformed gitignore glob marks directories below it unreadable.
+2. [[file:../C658/index.org][C658]] — Core event check fails on Rust split markers and tree Ctrl-click.
+3. [[file:../C660/index.org][C660]] — Link preview loads carry no trace context.
+4. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
 
 ** 2. Small fixes
 :PROPERTIES:
