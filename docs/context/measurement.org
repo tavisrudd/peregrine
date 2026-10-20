@@ -952,10 +952,27 @@ job's latency. Normal selected-file preview readiness uses the shared preview
 engine after explicitly selecting the first file. Its remaining wait begins
 after selection setup and can exclude work that already finished. It is not end-to-end preview latency.
 
-Each phase records current-thread CPU time, wall time and allocation events.
-These test-only counters are absent from the shipped executable and exclude
-concurrent workers. Phase samples are attribution runs with fresh test processes,
-not retained control/candidate comparisons. Independent phase wall times must
+Each phase records current-thread CPU time, wall time, allocation events and
+user-mode instructions and cycles from per-thread hardware counters (null when
+the kernel refuses them). These test-only counters are absent from the shipped
+executable and exclude concurrent workers.
+
+Query keystroke cost uses the same core harness. =OV_DIRECTORY_PROFILE_QUERY=
+sets the query that the query phase prepares (=Facts::prepare_query_view=) and
+the projection phase lays out; unset or empty profiles the empty query and
+leaves the record unchanged apart from the counters. =OV_DIRECTORY_PROFILE_SELECTED=
+names a path relative to the root that the projection keeps selected. The
+driver passes them with =--query= (repeatable) and =--selected none|shallow|deep=
+(repeatable; shallow is a file in =wide/w00=, deep a file at the bottom of the
+=deep= chain). =--files 5000 10000= gives an N and 2N pair. A =#= content query
+runs the real ripgrep child under the query phase, so it measures the process
+as well as the grouping. With =--control= the driver interleaves the control,
+the candidate and a second control run as an A/A null in rotating order and
+prints median per-round instruction and cycle ratios for the query and
+projection phases. The provider test always profiles the empty query.
+
+Without =--control=, phase samples are attribution runs with fresh test
+processes, not retained control/candidate comparisons. Independent phase wall times must
 not be added to provider or PTY latency. Fact counts, retained arena capacity,
 partial status and summary rows distinguish accepted discovery from visible rows.
 The optional syscall counts run separately under =strace=; traced timing is
@@ -967,6 +984,10 @@ selected CPU. Diagnostic settings are captured once before workers and loops.
 scripts/retain-bin.sh --tests
 choom -n 1000 -- python3 scripts/directory_phase_profile.py RETAINED_TESTS \
   --rounds 6 --syscalls --output ~/.cache/org-view/directory-phases.json
+# Compare a broad query with shallow and deep selections at N and 2N entries.
+choom -n 1000 -- python3 scripts/directory_phase_profile.py CANDIDATE_TESTS \
+  --control CONTROL_TESTS --files 5000 10000 --query '' --query org \
+  --selected none --selected deep --rounds 6 --output ~/.cache/org-view/directory-query.json
 #+end_src
 
 * Invariants this area leans on

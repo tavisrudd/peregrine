@@ -1,8 +1,9 @@
-//! Ignored, environment-configured profile for the actual empty-query path.
+//! Ignored, environment-configured profile for the actual directory query path.
 //!
 //! This module is test-only. It reuses the same facts, query and summary
-//! operations as directory startup, while keeping phase timing and allocation
-//! counting out of the executable and ordinary test paths.
+//! operations as directory startup and query keystrokes, while keeping phase
+//! timing, hardware counters and allocation counting out of the executable and
+//! ordinary test paths.
 
 use super::{summary::RowKind, ContentScope, EntryKind, Facts, Limits, Policy};
 use crate::{
@@ -11,13 +12,94 @@ use crate::{
     worker::WorkerPermit,
 };
 use serde::Serialize;
-use std::{path::Path, time::Instant};
+use std::{
+    os::fd::{AsRawFd, FromRawFd, OwnedFd},
+    path::Path,
+    time::Instant,
+};
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub(crate) struct Phase {
     pub(crate) wall_us: u128,
     pub(crate) cpu_us: u128,
     pub(crate) allocations: u64,
+    /// User-mode retired instructions on this thread; `None` when the kernel
+    /// refuses a per-thread hardware counter (a VM without a PMU).
+    pub(crate) instructions: Option<u64>,
+    pub(crate) cycles: Option<u64>,
+}
+
+/// The leading, version-zero part of the kernel's `perf_event_attr`. The
+/// kernel accepts this size and treats every later field as zero.
+#[repr(C)]
+struct PerfEventAttr {
+    kind: u32,
+    size: u32,
+    config: u64,
+    sample_period: u64,
+    sample_type: u64,
+    read_format: u64,
+    flags: u64,
+    wakeup_events: u32,
+    bp_type: u32,
+    config1: u64,
+}
+
+/// One user-mode hardware counter for the calling thread, counting from open.
+/// Only user mode is counted, so it works with `perf_event_paranoid` 2.
+fn thread_counter(config: u64) -> Option<OwnedFd> {
+    const PERF_TYPE_HARDWARE: u32 = 0;
+    const EXCLUDE_KERNEL: u64 = 1 << 5;
+    const EXCLUDE_HV: u64 = 1 << 6;
+    let attr = PerfEventAttr {
+        kind: PERF_TYPE_HARDWARE,
+        size: std::mem::size_of::<PerfEventAttr>() as u32,
+        config,
+        sample_period: 0,
+        sample_type: 0,
+        read_format: 0,
+        flags: EXCLUDE_KERNEL | EXCLUDE_HV,
+        wakeup_events: 0,
+        bp_type: 0,
+        config1: 0,
+    };
+    // SAFETY: `attr` is a valid version-zero attribute; pid 0 and cpu -1 name
+    // the calling thread on any CPU; no group and no flags.
+    let fd = unsafe {
+        libc::syscall(
+            libc::SYS_perf_event_open,
+            &attr as *const PerfEventAttr,
+            0,
+            -1,
+            -1,
+            0,
+        )
+    };
+    // SAFETY: a nonnegative result is a new descriptor that only we own.
+    (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd as i32) })
+}
+
+fn read_counter(counter: &Option<OwnedFd>) -> Option<u64> {
+    let counter = counter.as_ref()?;
+    let mut value = 0u64;
+    // SAFETY: reads eight bytes into `value` from a counter we own.
+    let read = unsafe {
+        libc::read(
+            counter.as_raw_fd(),
+            (&mut value as *mut u64).cast(),
+            std::mem::size_of::<u64>(),
+        )
+    };
+    (read == std::mem::size_of::<u64>() as isize).then_some(value)
+}
+
+thread_local! {
+    /// Opened once per thread; phases read deltas, so no per-phase setup cost.
+    static COUNTERS: [Option<OwnedFd>; 2] = [thread_counter(1), thread_counter(0)];
+}
+
+fn read_counters() -> [Option<u64>; 2] {
+    COUNTERS.with(|[instructions, cycles]| [read_counter(instructions), read_counter(cycles)])
 }
 
 /// Measure one existing phase on this thread. Keeping the operation in the
@@ -25,14 +107,19 @@ pub(crate) struct Phase {
 pub(crate) fn sample<T>(work: impl FnOnce() -> T) -> (T, Phase) {
     let wall_start = Instant::now();
     let cpu_start = thread_cpu_time();
+    let counters_start = read_counters();
     let (result, allocations) = count_allocations(work);
+    let counters_end = read_counters();
     let cpu = thread_cpu_time().saturating_sub(cpu_start);
+    let delta = |index: usize| Some(counters_end[index]?.saturating_sub(counters_start[index]?));
     (
         result,
         Phase {
             wall_us: wall_start.elapsed().as_micros(),
             cpu_us: cpu.as_micros(),
             allocations,
+            instructions: delta(0),
+            cycles: delta(1),
         },
     )
 }
@@ -76,7 +163,7 @@ pub(crate) struct RowCounts {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub(crate) struct EmptyPipelineProfile {
+pub(crate) struct PipelineProfile {
     pub(crate) scan: Phase,
     pub(crate) parse: Phase,
     pub(crate) query: Phase,
@@ -86,21 +173,25 @@ pub(crate) struct EmptyPipelineProfile {
     pub(crate) summary: RowCounts,
 }
 
-/// Run the same bounded, empty-query pipeline used by a normal directory
-/// provider. The returned phases sample production operations directly.
-pub(crate) fn profile_empty_pipeline(
+/// Run the same bounded query pipeline used by a normal directory provider:
+/// the empty query at startup, or `query` as one keystroke would prepare it,
+/// with `selected` (an absolute path) protected as the window's selection.
+/// The returned phases sample production operations directly.
+pub(crate) fn profile_pipeline(
     root: &Path,
+    query: &str,
+    selected: Option<&Path>,
     columns: usize,
     row_budget: usize,
     permit: &WorkerPermit,
-) -> Result<EmptyPipelineProfile, String> {
+) -> Result<PipelineProfile, String> {
     let (facts, scan) = sample(|| Facts::scan(root, Policy::default(), Limits::default(), permit));
     let facts = facts?;
     let fact_counts = fact_counts(&facts);
 
-    let (query, parse) = sample(|| DirectoryQuery::parse(""));
+    let (query, parse) = sample(|| DirectoryQuery::parse(query));
     let (query, query_phase) =
-        sample(|| facts.prepare_query(&query, ContentScope::default(), permit));
+        sample(|| facts.prepare_query_view(&query, ContentScope::default(), false, permit));
     let query = query?;
     let query_counts = QueryCounts {
         matched_facts: query.matches.iter().filter(|matched| **matched).count(),
@@ -108,11 +199,11 @@ pub(crate) fn profile_empty_pipeline(
     };
 
     let (summary, projection) =
-        sample(|| facts.project(&query, row_budget.max(1), columns, None, permit));
+        sample(|| facts.project(&query, row_budget.max(1), columns, selected, permit));
     let summary = summary?;
     let row_counts = row_counts(&summary);
 
-    Ok(EmptyPipelineProfile {
+    Ok(PipelineProfile {
         scan,
         parse,
         query: query_phase,
@@ -202,7 +293,10 @@ fn setting(name: &str) -> String {
 /// Run with `--ignored --exact directory::profile_harness::profile_from_environment --nocapture`.
 /// The caller sets these once for one fresh test process, before startup:
 /// `OV_DIRECTORY_PROFILE_ROOT`, `OV_DIRECTORY_PROFILE_COLS`,
-/// `OV_DIRECTORY_PROFILE_ROWS`, and `OV_DIRECTORY_PROFILE_FILES`.
+/// `OV_DIRECTORY_PROFILE_ROWS`, and `OV_DIRECTORY_PROFILE_FILES`. Optional:
+/// `OV_DIRECTORY_PROFILE_QUERY`, the query text (unset or empty profiles the
+/// empty query), and `OV_DIRECTORY_PROFILE_SELECTED`, a path relative to the
+/// root that the projection keeps selected.
 #[test]
 #[ignore = "diagnostic profile; run against a generated nested directory fixture"]
 fn profile_from_environment() {
@@ -219,9 +313,27 @@ fn profile_from_environment() {
     let root = root
         .canonicalize()
         .expect("OV_DIRECTORY_PROFILE_ROOT must name an existing directory");
+    let query = std::env::var("OV_DIRECTORY_PROFILE_QUERY").unwrap_or_default();
+    let selected = std::env::var_os("OV_DIRECTORY_PROFILE_SELECTED")
+        .filter(|relative| !relative.is_empty())
+        .map(|relative| root.join(relative));
+    if let Some(selected) = &selected {
+        assert!(
+            selected.exists(),
+            "OV_DIRECTORY_PROFILE_SELECTED must name an existing path: {}",
+            selected.display()
+        );
+    }
 
-    let profile = profile_empty_pipeline(&root, columns, rows, &WorkerPermit::for_test())
-        .expect("directory empty-query pipeline must complete");
+    let profile = profile_pipeline(
+        &root,
+        &query,
+        selected.as_deref(),
+        columns,
+        rows,
+        &WorkerPermit::for_test(),
+    )
+    .expect("directory query pipeline must complete");
     assert!(
         !profile.facts.partial,
         "profile fixture was only partially scanned"
@@ -233,7 +345,7 @@ fn profile_from_environment() {
         expected_files + profile.facts.accepted_directories + 1
     );
 
-    let record = serde_json::json!({
+    let mut record = serde_json::json!({
         "profile": "directory-empty-query",
         "root": root,
         "columns": columns,
@@ -247,6 +359,12 @@ fn profile_from_environment() {
         "query_result": profile.query_result,
         "summary": profile.summary,
     });
+    // Unset query inputs leave the empty-query record's shape unchanged.
+    if !query.is_empty() || selected.is_some() {
+        record["profile"] = "directory-query".into();
+        record["query_text"] = query.into();
+        record["selected"] = serde_json::json!(selected);
+    }
     println!("OV_DIRECTORY_PROFILE_JSON={record}");
 }
 
@@ -262,7 +380,7 @@ mod tests {
             ("branch/c.org", b"* C\n"),
         ]);
         let profile =
-            profile_empty_pipeline(fixture.path(), 54, 1, &WorkerPermit::for_test()).unwrap();
+            profile_pipeline(fixture.path(), "", None, 54, 1, &WorkerPermit::for_test()).unwrap();
         assert_eq!(profile.facts.facts, 5);
         assert_eq!(profile.facts.accepted_directories, 1);
         assert_eq!(profile.facts.accepted_files, 3);
@@ -272,10 +390,35 @@ mod tests {
         assert_eq!(profile.summary.folded_rows, 1);
         assert_eq!(profile.summary.unlisted_rows, 0);
         let profile =
-            profile_empty_pipeline(fixture.path(), 54, 4, &WorkerPermit::for_test()).unwrap();
+            profile_pipeline(fixture.path(), "", None, 54, 4, &WorkerPermit::for_test()).unwrap();
         assert_eq!(profile.summary.folded_rows, 0);
         assert_eq!(profile.summary.unlisted_rows, 1);
         assert_eq!(profile.summary.unlisted_children, 2);
         assert!(profile.facts.capacity_bytes >= profile.facts.logical_bytes);
+    }
+
+    #[test]
+    fn query_profile_matches_and_selects_the_named_path() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("branch/a.org", b"* A\n"),
+            ("branch/b.org", b"* B\n"),
+            ("other/c.rs", b"fn c() {}\n"),
+        ]);
+        let selected = fixture.path().join("branch/b.org");
+        let profile = profile_pipeline(
+            fixture.path(),
+            "org",
+            Some(&selected),
+            54,
+            30,
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        // The two Org files match; their directory is context, not a match.
+        assert_eq!(profile.query_result.matched_facts, 2);
+        assert_eq!(profile.summary.matched, 2);
+        assert!(profile.summary.selected_row.is_some());
+        let (_, phase) = sample(|| (0..1000u64).sum::<u64>());
+        assert_eq!(phase.instructions.is_some(), phase.cycles.is_some());
     }
 }

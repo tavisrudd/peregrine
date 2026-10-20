@@ -43,3 +43,21 @@ Allowed paths: =src/directory/profile_harness.rs=, =scripts/directory_phase_prof
 :END:
 
 Add an =OV_DIRECTORY_PROFILE_QUERY= environment input to =src/directory/profile_harness.rs= that applies a query before the timed phases, covering a narrow query (few matches), a broad query such as =s= or =rs= (tens of thousands of matches) and a content query (=#= prefix) if the harness can stub ripgrep hits. Teach =scripts/directory_phase_profile.py= to pass it and report per-phase instruction counts on the nested fixture from =scripts/directory_tree_fixture.py= at N and 2N entries and at two depths. Pin with =taskset= under =choom -n 1000=. Record the baseline numbers that matter in the later cards, not here.
+
+Delivered: =OV_DIRECTORY_PROFILE_QUERY= and =OV_DIRECTORY_PROFILE_SELECTED= in the
+core harness, and per-phase user-mode instruction and cycle counts from
+per-thread hardware counters for every sampled phase. The driver gains
+=--query=, =--selected none|shallow|deep=, =--files=, =--widths= and =--control=
+(interleaved control, candidate and A/A null with per-phase ratios). The two
+depths are the selected path: a file in =wide/w00= against one at the bottom of
+the forty-level =deep= chain; the fixture's topology is unchanged.
+
+Content queries are not stubbed: a =#= query runs the real ripgrep child under
+the query phase, so that phase then measures the process too.
+
+Gate check: an A/A run of one retained test executable at 5,000 and 10,000
+files with the empty, a broad (=org=) and a narrow (=w07 file-01=) query, with
+and without a deep selection, gave instruction ratios of exactly 1.0000 (address
+randomization off) and cycle and CPU-time nulls within about two per cent. On
+phases of one to two milliseconds that is a few tens of microseconds, well below
+a 0.5 ms change.
