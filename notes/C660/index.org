@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C660
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C659 discovery 2026-10-19: preview requests submitted from poll_link_preview have no trace context
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 23:07]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-19 Mon 23:43]
+  Note: commits after 85871c5e: share deferred owner; attribute preview loads
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -43,10 +47,15 @@ tests. Gate: a preview load caused by point movement records its worker task
 under that movement's event (or a named preview event linked to it), visible
 in the event details; tracing off allocates nothing extra.
 
-* TODO Attribute preview loads to the moving event
+* DONE Attribute preview loads to the moving event
 :PROPERTIES:
 :ID: org:01a15535-4713-7359-94be-5f3b96d65061
 :ADDED: [2026-10-19 Mon 10:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 23:43] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Decide whether a preview load belongs to the last point-moving event or is

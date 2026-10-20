@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C709
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C660 review 2026-10-19
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:ID: org:01a1580c-fe82-7770-8373-5300b95d493d
+:ADDED: [2026-10-19 Mon 23:43]
+:END:
+#+title: C709 — Hover-selected link preview loads have no trace owner
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1580c-fe82-7770-8373-52ff36b96e1b
+:ADDED: [2026-10-19 Mon 23:43]
+:END:
+
+Since C660, a link preview load released by point movement records its worker
+task under the key that moved point: =VisibilityState::explicit_motion= in
+=src/tui/cursor_visibility.rs= captures the event as a =DeferredOwner=, and the
+preview companion enters it around the load request. A load selected by
+hovering the mouse over a link has no owner. Hover is set in the mouse
+handling in =src/tui.rs=, which records no event for it, so the load, its
+worker task and its file reads are missing from interaction statistics.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1580c-fe82-7770-8373-52fe60fc4de9
+:ADDED: [2026-10-19 Mon 23:43]
+:END:
+
+Allowed paths: =src/tui.rs= mouse hover handling, =src/tui/link_preview.rs=
+and their tests. Gate: a preview load released by hover records its worker
+task under the pointer event that set the hover, shown by a test like
+=preview_load_records_under_the_last_movement_before_it=; hovering allocates
+nothing extra.
+
+* TODO Hover owner for preview loads
+:PROPERTIES:
+:ID: org:01a1580c-fe82-7770-8373-52fdb773685f
+:ADDED: [2026-10-19 Mon 23:43]
+:END:
+
+Decide whether a hover is its own event (pointer motion may not create one
+today) or reuses the pointer event that delivered it, then capture that owner
+on the companion when hover selects a link, through =DeferredOwner=.

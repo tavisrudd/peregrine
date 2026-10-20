@@ -528,6 +528,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 23:03] [[file:../C620/index.org][C620]] — 5aa8a75c
 - [2026-10-19 Mon 23:20] [[file:../C643/index.org][C643]] — 3b7b09b8 4ca26c13
 - [2026-10-19 Mon 23:36] [[file:../C650/index.org][C650]] — b0c843cf
+- [2026-10-19 Mon 23:43] [[file:../C660/index.org][C660]] — commits after 85871c5e: share deferred owner; attribute preview loads
 * meta
 :PROPERTIES:
 :LANE:     org-view
