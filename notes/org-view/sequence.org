@@ -76,6 +76,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C716/index.org][C716]] — Narrow the directory node record.
 - [[file:../C718/index.org][C718]] — Small per-frame lookup costs in the matcher, palette and source rows.
 - [[file:../C704/index.org][C704]] — Comment-link check rescans the whole line per display row.
+- [[file:../C721/index.org][C721]] — Tree search label follow-ups: first keystroke off the UI thread, reflow carry, source trees.
 - [[file:../C702/index.org][C702]] — Presenter style sequences and per-row style resets.
 - [[file:../C709/index.org][C709]] — Hover-selected link preview loads have no trace owner.
 - [[file:../C712/index.org][C712]] — Wheel over an unfocused tree moves the contents point.

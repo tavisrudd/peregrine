@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C721
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C701 review 2026-10-20
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:ID: org:01a15a20-18f0-7163-9ffc-223c7d9a376a
+:ADDED: [2026-10-20 Tue 09:23]
+:END:
+#+title: C721 — Tree search label follow-ups
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a20-18f0-7163-9ffc-223b2fcdbe4b
+:ADDED: [2026-10-20 Tue 09:23]
+:END:
+
+C701 made later tree-search keystrokes cheap: a document tree now keeps its
+plain heading labels by outline node (=TreeRows= =labels= in
+=src/tui/document_outline.rs=), filled for every heading in batched renderer
+passes on the first keystroke, and matches without allocating through
+=TreeEntries::search_matches=. On a 2,000-heading outline a later keystroke
+costs about 0.1 ms and 11 allocations, down from about 4.8 ms and 61,441.
+Three gaps remain:
+
+- The first keystroke still renders every label on the UI thread, about 3.4 ms
+  at 2,000 headings, growing with the heading count (about 17 ms at 10,000).
+- Adopting a background reflow carries the styled tree rows but not the plain
+  labels, so the first search after a resize renders them again.
+- Source trees still strip every cached styled row per keystroke in
+  =SourceTreeEntries::search_text= (=src/tui/source_view.rs=).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a20-18f0-7163-9ffc-223a4d958755
+:ADDED: [2026-10-20 Tue 09:23]
+:END:
+
+Allowed paths: =src/tui/document_outline.rs=, =src/tui/outline_tree.rs=,
+=src/tui/document_view/adoption.rs=, =src/tui/source_view.rs= and their tests,
+and =docs/context/drawing-and-input.org=. Gate: the first tree-search keystroke
+on a 10,000-heading outline stays within the frame budget on the UI thread;
+the label cache survives a background reflow at an unchanged tree width; a
+source tree keystroke allocates nothing per row; tree search matches stay
+identical to the per-heading reference test from C701.
+
+* TODO First keystroke off the UI thread
+:PROPERTIES:
+:ID: org:01a15a20-18f0-7163-9ffc-22396f62f466
+:ADDED: [2026-10-20 Tue 09:23]
+:END:
+
+Fill the plain labels before the first search needs them: on a worker when the tree is shown, using the permit that =prepare_tree_labels= already accepts, or in bounded batches across frames. Searching before they are ready matches the labels on hand and refreshes when the rest arrive.
+
+* TODO Labels across a background reflow
+:PROPERTIES:
+:ID: org:01a15a20-49e1-767a-aabc-f47e04edf4e2
+:ADDED: [2026-10-20 Tue 09:23]
+:END:
+
+Carry =labels= with the styled rows in =document_view/adoption.rs= when the cache key still holds.
+
+* TODO Source tree matching without allocation
+:PROPERTIES:
+:ID: org:01a15a20-49e1-767a-aabc-f47d76a98db2
+:ADDED: [2026-10-20 Tue 09:23]
+:END:
+
+Implement =search_matches= for =SourceTreeEntries= with plain labels cached like the document tree's, instead of stripping each styled row per keystroke.
