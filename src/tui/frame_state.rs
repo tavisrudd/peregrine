@@ -4204,6 +4204,8 @@ mod tests {
         for _ in 0..2 {
             let mut rows = cursor_rows(session);
             rows.top = if forward { 12 } else { 24 };
+            // Point must stay drawn, or the window moves to show it.
+            rows.point = rows.top as usize;
             set(session, rows);
         }
         let mut rows = cursor_rows(session);

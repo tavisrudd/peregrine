@@ -339,6 +339,7 @@ impl ResponsivePolicy {
             divider: None,
             tree: false,
             preamble_end: None,
+            boundary_header: 0,
             prefix_menu: None,
             surface: rect,
             rects: WindowRects {

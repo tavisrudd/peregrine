@@ -394,7 +394,7 @@ impl PointMotion for App {
     fn set_window_rows(&mut self, rows: WindowRows, moved: Moved) {
         let top = self
             .frame_layout()
-            .logical_top(rows.top.max(0) as usize, moved);
+            .logical_top(rows.top.max(0) as usize, rows.point, moved);
         if self.cursor != rows.point {
             self.set_point_row(rows.point);
         }

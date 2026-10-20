@@ -1907,15 +1907,19 @@ impl HeaderOutline for SourceView {
     }
 
     fn initial_headerless_end(&self) -> Option<usize> {
-        if self.narrowed() {
-            return None;
-        }
-        Some(
-            self.buffer
+        // A narrowed window starts at its own symbol's opening line.
+        let first = match self.zoom_extent() {
+            Some((line, _)) => Some(line),
+            None => self
+                .buffer
                 .outline
                 .iter()
                 .find(|entry| !entry.preamble)
-                .and_then(|entry| self.visible.row_of(entry.line))
+                .map(|entry| entry.line),
+        };
+        Some(
+            first
+                .and_then(|line| self.visible.row_of(line))
                 .map_or(usize::MAX, |row| row + 1),
         )
     }
@@ -7241,7 +7245,7 @@ impl PointMotion for SourceView {
     fn set_window_rows(&mut self, rows: WindowRows, moved: Moved) {
         let top = self
             .frame_layout()
-            .logical_top(rows.top.max(0) as usize, moved);
+            .logical_top(rows.top.max(0) as usize, rows.point, moved);
         let changed = top != self.top || rows.point != self.visible_row();
         self.clear_hover();
         self.top = top;
@@ -9315,6 +9319,63 @@ mod tests {
             assert!(hits.is_empty());
             std::fs::remove_file(path).unwrap();
         }
+    }
+
+    #[test]
+    fn a_page_from_the_top_keeps_point_drawn_and_the_next_line_motion_still() {
+        // Space from the top of a file that starts with `fn`: the header
+        // appears over the first logical row and point stays drawn.
+        let text: String = (0..8)
+            .map(|index| {
+                format!(
+                    "fn item_{index:02}() {{\n{}}}\n\n",
+                    "    // body\n".repeat(40)
+                )
+            })
+            .collect();
+        for width in [100, 54] {
+            let (mut view, path) = open_ready("page-from-top", "rs", &text, None);
+            view.wait_for_outline();
+            view.resize(width, 30);
+            let first_drawn = |view: &mut SourceView| {
+                let mut frame = Canvas::new(width, 30);
+                view.draw(&mut frame).unwrap();
+                frame.row_text(view.frame_layout().rects.body.y)
+            };
+            key(&mut view, KeyCode::Char(' '), KeyModifiers::NONE);
+            assert!(view.top > 0, "{width}");
+            assert_eq!(view.frame_layout().rects.header.height, 1, "{width}");
+            assert!(view.window_rows().shows_point(), "{width}: point hidden");
+            let before = first_drawn(&mut view);
+            key(&mut view, KeyCode::Down, KeyModifiers::NONE);
+            assert!(view.window_rows().shows_point(), "{width}");
+            assert_eq!(first_drawn(&mut view), before, "{width}: content jumped");
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_narrowed_window_has_no_header_at_its_node() {
+        let (mut view, path) = open_ready(
+            "narrow-header",
+            "rs",
+            "// lead\nfn first() {\n    let a = 1;\n    let b = 2;\n}\n",
+            None,
+        );
+        view.wait_for_outline();
+        let index = view
+            .outline
+            .iter()
+            .position(|entry| !entry.preamble)
+            .unwrap();
+        view.zoom = Some(index);
+        view.rebuild_visibility(0);
+        view.top = 0;
+        assert_eq!(view.frame_layout().rects.header.height, 0);
+        let mut frame = Canvas::new(80, 24);
+        view.draw(&mut frame).unwrap();
+        assert!(frame.row_text(0).starts_with("fn first() {"));
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

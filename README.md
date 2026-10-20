@@ -888,6 +888,7 @@ contents, even when the file starts with that heading or symbol, and a file
 without any never shows one. Once you scroll past it, the header covers the top
 contents row; the rows below keep their screen positions. Scrolling back up to
 that line reveals the covered row. Further down, empty headers keep their row.
+A narrowed window follows the same rule from its own heading or symbol.
 
 Keywords declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are
 recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED,

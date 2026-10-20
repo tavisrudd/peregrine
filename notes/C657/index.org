@@ -148,3 +148,27 @@ Motion that crosses the boundary now adapts to the window's changed body:
 
 Most changed tests measured point against the logical top or assumed a header
 row at the top of the file; they now measure drawn rows.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a15a39-dee8-72f0-9365-c73797efe981
+:ADDED: [2026-10-20 Tue 09:51]
+:END:
+Page down (Space) from the top of a file that starts with a heading or symbol
+hid point under the header that appeared, and the next Down jumped the content;
+files with keyword front matter had the same fault before this card. The cause
+was =FrameLayout::logical_top= translating the requested top by whether the
+current layout showed the header. It now translates against the boundary
+itself and keeps point on a drawn row, so page, =C-l= and the cursor engine's
+edge reveal share one correct path. The boundary row itself, which a header
+can never leave first, still uses the current layout to tell the direction of
+travel. Placements measured in window rows go through
+=PointMotion::place_rows=, which replaces the jump-only second placement; the
+wheel keeps its point clamp because it keeps a logical scroll delta.
+
+Narrowed windows now follow the rule from their own node: no header at the
+narrowed heading or symbol, the header once past its opening line.
+
+Open for the user: a blank header row stays over trailing comments after a
+short node such as =fn one() {}= ends, and a wrapped heading's second row is
+treated as past the opening line.

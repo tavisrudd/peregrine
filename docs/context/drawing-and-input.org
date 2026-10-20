@@ -399,7 +399,7 @@ boundary is never reached. =FrameLayout::with_initial_header= hides the
 contents header while the logical viewport top precedes that boundary, so a
 window at the top of the file never shows one (decision-header-bof). From the
 boundary on, the header covers one logical row (decision-sticky-header).
-Narrowed windows keep their ordinary header row. Body paint, position witnesses and
+A narrowed window measures the boundary from its own node's opening line. Body paint, position witnesses and
 cursor projection use =content_top=; =body_input= retains the logical row origin
 for pointer offsets. Movement converts visible tops through =logical_top=, while
 wheels keep their logical scroll delta across the covered-row gap. Preview chrome,
@@ -408,11 +408,16 @@ its own header allocation. Ordinary empty breadcrumbs do not remove their row.
 Source contents suppress the unresolved header while their outline worker is
 pending, without delaying initial syntax-only readiness; at the top of the file
 the layout does not depend on the outline at all. Headerless picker previews
-continue to defer outline work until acceptance. Motion that crosses the
-boundary adapts to the window's changed body: a jump is placed again in the
-rows the window has after it, a wheel scroll keeps point on the drawn rows, and
-a saved origin comes back through =Moved::Restored=, whose top is the window's
-logical top rather than its first drawn row.
+continue to defer outline work until acceptance. =FrameLayout::logical_top=
+turns a point motion's requested first drawn row into the logical top against
+the boundary itself, not the current layout's header state, and then moves it
+the least that keeps point on a drawn row; only a request for the boundary row,
+which can never be first under a header, uses the current state to tell the
+direction of travel. Placements measured in window rows (jumps, =C-l=,
+centring, end of buffer) go through =PointMotion::place_rows=, which places
+again when crossing the boundary changed the window's height. A wheel scroll
+keeps its logical delta and then keeps point on the drawn rows, and a saved
+origin comes back through =Moved::Restored=, whose top is already logical.
 Source windows retain their enclosing-symbol chain regardless of declaration
 visibility; document windows omit entries whose headings are on screen. The
 header selects the policy before collecting segments and retains one layout,

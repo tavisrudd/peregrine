@@ -603,6 +603,9 @@ pub(super) struct FrameLayout {
     /// The first full-height viewport row at which the contents header
     /// shows (decision-header-bof).
     preamble_end: Option<usize>,
+    /// Header rows the window shows from `preamble_end` on, whether or not
+    /// this layout's top shows them; 0 while no header can show.
+    boundary_header: usize,
     surface: Rect,
 }
 
@@ -637,6 +640,7 @@ impl FrameLayout {
     pub(super) fn with_initial_header(mut self, end: Option<usize>, top: usize) -> Self {
         if !self.tree {
             self.preamble_end = end.map(|end| end.max(1));
+            self.boundary_header = self.rects.header.height;
             if self.preamble_end.is_some_and(|end| top < end) {
                 self = self.without_header();
             }
@@ -646,8 +650,9 @@ impl FrameLayout {
 
     /// An unresolved outline cannot supply a contents header yet. Its worker
     /// may finish after the first frame; do not hold visible text for it.
-    pub(super) fn with_pending_header(self, pending: bool) -> Self {
+    pub(super) fn with_pending_header(mut self, pending: bool) -> Self {
         if pending && !self.tree {
+            self.boundary_header = 0;
             self.without_header()
         } else {
             self
@@ -674,16 +679,69 @@ impl FrameLayout {
         }
     }
 
-    /// Point reveal may expose the covered heading by returning to the last
-    /// preamble row. Wheels retain the logical scroll delta across that gap.
-    pub(super) fn logical_top(self, top: usize, moved: super::motion::Moved) -> usize {
-        match (self.preamble_end, moved) {
-            (_, super::motion::Moved::Restored) => top,
-            (Some(end), super::motion::Moved::Point) if self.rects.header.height != 0 => {
-                top.saturating_sub(usize::from(top >= end))
-            }
-            _ => top.saturating_sub(self.covered_rows()),
+    /// The window's logical top for a motion that asked for `top` as its
+    /// first drawn row with point on row `point`. Wheels retain the logical
+    /// scroll delta across the covered row; a restored position is already
+    /// logical. A point motion is translated against the boundary itself,
+    /// not against whether this layout's top shows the header: a top before
+    /// the boundary draws from that row, and one past it has the header
+    /// cover a row. The boundary row can never be the first drawn row, so a
+    /// motion that asks for it lands on the side it travels toward: down
+    /// from above (the header then covers it), or back up to the node's
+    /// opening line from below. The logical top then moves the least that
+    /// keeps point on a drawn row.
+    pub(super) fn logical_top(
+        self,
+        top: usize,
+        point: usize,
+        moved: super::motion::Moved,
+    ) -> usize {
+        use super::motion::Moved;
+        let (Some(end), Moved::Point, header) = (self.preamble_end, moved, self.boundary_header)
+        else {
+            return match moved {
+                Moved::Restored => top,
+                _ => top.saturating_sub(self.covered_rows()),
+            };
+        };
+        if self.tree || header == 0 {
+            return top;
         }
+        // The first logical top whose first drawn row is `row`, or the one
+        // before the boundary when the header would cover `row`.
+        // Only the boundary rows depend on this layout: whether its top shows
+        // the header says which way the motion travels.
+        let upward = self.rects.header.height != 0;
+        let showing = |row: usize| {
+            if row < end {
+                row
+            } else if row >= end + header {
+                row - header
+            } else if upward {
+                end - 1
+            } else {
+                end
+            }
+        };
+        let drawn_top = |logical: usize| logical + if logical >= end { header } else { 0 };
+        // The covering header leaves the bottom drawn row where it is.
+        let rows = self.rects.body.height + self.rects.header.height;
+        let mut logical = showing(top);
+        let bottom = logical + rows.max(1) - 1;
+        if point > bottom {
+            logical = point + 1 - rows.max(1);
+        } else if point < drawn_top(logical) {
+            // Point on a row the header covers: show it below the header, or
+            // return to the opening line for the boundary row itself.
+            logical = if point < end {
+                point
+            } else if point >= end + header {
+                point - header
+            } else {
+                end - 1
+            };
+        }
+        logical
     }
 
     /// Preview chrome reclaims the header row for content. Applying this to an
@@ -1191,6 +1249,7 @@ pub(super) fn draw_windows(
             FrameLayout {
                 rects: tree,
                 preamble_end: None,
+                boundary_header: 0,
                 companion: None,
                 link_preview: None,
                 link_preview_space: LinkPreviewSpace::Disabled,
@@ -3454,19 +3513,34 @@ mod tests {
                 Some((2, 1))
             );
             assert!(!shown.body_input(target).unwrap().contains(2, 0));
-            assert_eq!(hidden.logical_top(10, Moved::Wheel), 10);
-            assert_eq!(
-                hidden.logical_top(10, Moved::Point),
-                10,
-                "a hidden header must allow point motion to cross the preamble"
-            );
-            assert_eq!(shown.logical_top(10, Moved::Wheel), 9);
-            assert_eq!(shown.logical_top(10, Moved::Point), 9);
-            assert_eq!(shown.logical_top(11, Moved::Point), 10);
+            assert_eq!(hidden.logical_top(10, 12, Moved::Wheel), 10);
+            assert_eq!(shown.logical_top(10, 12, Moved::Wheel), 9);
+            // Point motion translates against the boundary, whichever layout
+            // asks: the boundary row itself reveals the opening line above.
+            let rows = shown.rects.body.height + shown.rects.header.height;
+            // The boundary row itself lands on the side the motion travels
+            // toward: down from above, up from below.
+            assert_eq!(hidden.logical_top(10, 12, Moved::Point), 10);
+            assert_eq!(shown.logical_top(10, 12, Moved::Point), 9);
+            for layout in [hidden, shown] {
+                assert_eq!(layout.logical_top(11, 12, Moved::Point), 10);
+                assert_eq!(layout.logical_top(20, 21, Moved::Point), 19);
+                assert_eq!(layout.logical_top(4, 5, Moved::Point), 4);
+                // Point below the window moves the top just far enough, with
+                // the bottom drawn row fixed by the covering header.
+                assert_eq!(
+                    layout.logical_top(9, 9 + rows, Moved::Point),
+                    10,
+                    "a point motion crosses the boundary"
+                );
+                // Point on a covered row brings the row above back.
+                assert_eq!(layout.logical_top(21, 20, Moved::Point), 19);
+                assert_eq!(layout.logical_top(12, 10, Moved::Point), 9);
+            }
             let preview = shown.with_preview_chrome(true);
             assert_eq!(preview.rects.header.height, 0);
             assert_eq!(preview.content_top(10), 10);
-            assert_eq!(preview.logical_top(10, Moved::Point), 10);
+            assert_eq!(preview.logical_top(10, 12, Moved::Point), 10);
             let peer = normal.sharing_rows(hidden);
             assert_eq!(peer.rects.header.height, 1);
             assert_eq!(peer.content_top(10), 10);
@@ -3493,7 +3567,7 @@ mod tests {
             assert_eq!(below.rects.header.height, 1);
             assert_eq!(below.content_top(1), 2);
             assert_eq!(below.rects.body.y, top.rects.body.y + 1);
-            assert_eq!(below.logical_top(2, Moved::Wheel), 1);
+            assert_eq!(below.logical_top(2, 3, Moved::Wheel), 1);
             let narrowed = normal.with_initial_header(None, 0);
             assert_eq!(narrowed.rects.header.height, 1);
             assert_eq!(narrowed.content_top(0), 0);

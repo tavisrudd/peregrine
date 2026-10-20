@@ -338,8 +338,8 @@ separate allocation cost. Source-worker lifecycle regressions live in
   no header, whether or not the file starts with the symbol, and a file
   without symbols never shows one. Source painting, cursor witnesses and
   visible syntax demand account for the row covered by the header below the
-  boundary; zoomed (narrowed) windows keep their ordinary header row, and
-  headerless preview windows retain their existing chrome.
+  boundary; a zoomed (narrowed) window measures it from the zoomed symbol's
+  opening line, and headerless preview windows retain their existing chrome.
   At the top of the file the layout needs no outline, so an opened file or an
   accepted preview keeps its first frame's rows. While the outline worker is
   pending deeper in the file, contents omit the unresolved header without

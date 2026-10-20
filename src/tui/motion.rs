@@ -234,13 +234,18 @@ impl RecenterCycle {
     /// The screen row for this press in a window `rows` tall, and the
     /// cycle advanced to the next.
     fn next_row(&mut self, rows: usize) -> usize {
-        let row = match self.0 {
+        let row = self.row(rows);
+        self.0 = (self.0 + 1) % 3;
+        row
+    }
+
+    /// The screen row of the press this cycle stands at, without advancing.
+    fn row(self, rows: usize) -> usize {
+        match self.0 {
             0 => rows / 2,
             1 => 0,
             _ => rows.saturating_sub(1),
-        };
-        self.0 = (self.0 + 1) % 3;
-        row
+        }
     }
 
     pub(super) fn reset(&mut self) {
@@ -597,13 +602,29 @@ pub(super) trait PointMotion {
         self.set_window_rows(rows, Moved::Point);
     }
 
+    /// Places the window with `place`, which puts point on a screen row
+    /// measured in the window's rows. Leaving or reaching the top of the
+    /// file shows or hides the header (decision-header-bof) and changes how
+    /// many rows the window draws, so a placement that crossed it is made
+    /// again in the rows the window has now.
+    fn place_rows(&mut self, place: &dyn Fn(&mut WindowRows)) {
+        let mut rows = self.window_rows();
+        place(&mut rows);
+        self.set_window_rows(rows, Moved::Point);
+        let mut placed = self.window_rows();
+        if placed.height != rows.height {
+            place(&mut placed);
+            self.set_window_rows(placed, Moved::Point);
+        }
+    }
+
     /// Puts point on `row` and shows it.
     fn point_to_row(&mut self, row: usize) {
         let end = self.motion_options().end;
-        let mut rows = self.window_rows();
-        rows.point = row;
-        rows.reveal(end);
-        self.set_window_rows(rows, Moved::Point);
+        self.place_rows(&|rows| {
+            rows.point = row;
+            rows.reveal(end);
+        });
     }
 
     /// Scrolls the window `delta` rows, as the wheel does.
@@ -640,26 +661,21 @@ pub(super) trait PointMotion {
 
     fn point_to_end(&mut self) {
         let end = self.motion_options().end;
-        let mut rows = self.window_rows();
-        rows.go_end(end);
-        self.set_window_rows(rows, Moved::Point);
+        self.place_rows(&|rows| rows.go_end(end));
     }
 
     /// `C-l`: point's row to the middle, then the top, then the bottom.
     fn recenter(&mut self) {
         let end = self.motion_options().end;
-        let mut rows = self.window_rows();
-        let row = self.recenter_cycle().next_row(rows.rows());
-        rows.put_point_on(row, end);
-        self.set_window_rows(rows, Moved::Point);
+        let cycle = *self.recenter_cycle();
+        self.place_rows(&|rows| rows.put_point_on(cycle.row(rows.rows()), end));
+        self.recenter_cycle().next_row(0);
     }
 
     /// Point's row to the middle of the window; see [`WindowRows::center`].
     fn center_point(&mut self, past_end: bool) {
         let end = self.motion_options().end;
-        let mut rows = self.window_rows();
-        rows.center(end, past_end);
-        self.set_window_rows(rows, Moved::Point);
+        self.place_rows(&|rows| rows.center(end, past_end));
     }
 
     fn apply_move(&mut self, motion: Move) {
@@ -764,23 +780,14 @@ pub(super) trait OutlineMotion: PointMotion {
     /// fit, otherwise one fifth down; see [`WindowRows::place_jump`].
     fn place_jump(&mut self) {
         let end = self.motion_options().end;
-        let mut rows = self.window_rows();
+        let rows = self.window_rows();
         let entry_end = self
             .entry_at_point()
             .filter(|&entry| self.point_on_entry(entry))
             .map_or(rows.point + 1, |entry| {
                 self.subtree_end_row(entry).unwrap_or(rows.end)
             });
-        rows.place_jump(entry_end.min(rows.end), end);
-        self.set_window_rows(rows, Moved::Point);
-        // Leaving or reaching the top of the file shows or hides the header
-        // (decision-header-bof): place again in the rows the window now has.
-        let placed = self.window_rows();
-        if placed.height != rows.height {
-            let mut rows = placed;
-            rows.place_jump(entry_end.min(rows.end), end);
-            self.set_window_rows(rows, Moved::Point);
-        }
+        self.place_rows(&|rows| rows.place_jump(entry_end.min(rows.end), end));
     }
 
     /// To the next (or previous) entry of the same level in the parent,

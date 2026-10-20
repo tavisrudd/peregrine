@@ -202,15 +202,19 @@ impl HeaderOutline for App {
     }
 
     fn initial_headerless_end(&self) -> Option<usize> {
-        if self.narrowed_to.is_some() || self.viewport_preview.is_some() {
+        if self.viewport_preview.is_some() {
             return None;
         }
-        Some(
-            self.view
+        // A narrowed window measures from its own heading.
+        let first = match self.narrowed_to {
+            Some(offset) => self
+                .view
                 .headings
-                .first()
-                .map_or(usize::MAX, |heading| heading.row + 1),
-        )
+                .iter()
+                .find(|heading| heading.offset == offset),
+            None => self.view.headings.first(),
+        };
+        Some(first.map_or(usize::MAX, |heading| heading.row + 1))
     }
 
     fn entry_on_screen(&self, entry: usize) -> bool {

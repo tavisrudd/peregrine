@@ -244,14 +244,20 @@ fn document_edges_and_page_keys_share_the_window_rules() {
     app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
     assert_eq!((app.cursor, app.top), (0, 0));
     app.key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
-    assert_eq!((app.cursor, app.top), (viewport, viewport));
+    // A page from the top: the header covers the logical row above the
+    // first drawn one, which is point's.
+    assert_eq!(
+        (app.cursor, app.frame_layout().content_top(app.top)),
+        (viewport, viewport)
+    );
     app.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
     assert_eq!(app.cursor, viewport - half_page(viewport));
     // `C-l` cycles middle, top, bottom and restarts after another key.
     app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
     let middle = app.top;
     app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
-    assert_eq!(app.top, app.cursor);
+    // Point on the first drawn row, below the header.
+    assert_eq!(app.frame_layout().content_top(app.top), app.cursor);
     app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
     app.key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
     app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));

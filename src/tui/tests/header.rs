@@ -515,9 +515,12 @@ fn preamble_header_allocation_preserves_point_and_rows_below_the_cover() {
                 }
             });
             assert_eq!(allocations, 0);
+            // A narrowed window measures from its own heading: at that
+            // heading there is no header either.
             app.narrowed_to = Some(app.outline[1].offset);
+            app.top = app.content_range().0;
             let narrow = app.frame_layout();
-            assert_eq!(narrow.rects.header.height, 1);
+            assert_eq!(narrow.rects.header.height, 0);
             assert_eq!(narrow.content_top(app.top), app.top);
         }
         // A file that starts with a heading, or has none, shows no header at
@@ -528,4 +531,58 @@ fn preamble_header_allocation_preserves_point_and_rows_below_the_cover() {
             assert_eq!(app.frame_layout().content_top(0), 0);
         }
     }
+}
+
+#[test]
+fn a_page_from_the_top_keeps_point_drawn_and_the_next_line_motion_still() {
+    use crate::tui::Canvas;
+    use crossterm::event::{KeyCode, KeyEvent};
+    // Heading-first, keyword front matter and Markdown: Space leaves the top
+    // of the file, where the header appears over the first logical row.
+    let body = "Heading body line.\n\n".repeat(80);
+    for width in [100, 54] {
+        for (path, source) in [
+            ("first.org", format!("* Root\n{body}")),
+            (
+                "keywords.org",
+                format!("#+title: Keywords\n#+startup: showall\n* Root\n{body}"),
+            ),
+            ("first.md", format!("# Root\n\n{body}")),
+        ] {
+            let mut app = App::new(&source, Path::new(path), width, 30);
+            let first_drawn = |app: &mut App| {
+                let mut frame = Canvas::new(width, 30);
+                app.draw(&mut frame).unwrap();
+                frame.row_text(app.frame_layout().rects.body.y)
+            };
+            app.key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+            assert!(app.top > 0, "{path} at {width}");
+            assert_eq!(
+                app.frame_layout().rects.header.height,
+                1,
+                "{path} at {width}"
+            );
+            assert!(
+                app.window_rows().shows_point(),
+                "{path} at {width}: point hidden"
+            );
+            let before = first_drawn(&mut app);
+            app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+            assert!(app.window_rows().shows_point(), "{path} at {width}");
+            assert_eq!(
+                first_drawn(&mut app),
+                before,
+                "{path} at {width}: content jumped"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_narrowed_document_has_no_header_at_its_heading() {
+    let source = "#+title: Narrow\n* First heading\nFirst body.\n* Second\nSecond body.\n";
+    let mut app = App::new(source, Path::new("narrow.org"), 80, 24);
+    app.narrowed_to = Some(app.outline[1].offset);
+    app.top = 0;
+    assert_eq!(app.frame_layout().rects.header.height, 0);
 }
