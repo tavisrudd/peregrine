@@ -47,6 +47,11 @@ impl<T: RingEntry + Clone, const LIMIT: usize> VisitRing<T, LIMIT> {
         self.entries.iter()
     }
 
+    /// The entries, for a change that keeps each entry's key.
+    pub(super) fn iter_mut(&mut self) -> std::slice::IterMut<'_, T> {
+        self.entries.iter_mut()
+    }
+
     pub(super) fn get(&self, index: usize) -> Option<&T> {
         self.entries.get(index)
     }

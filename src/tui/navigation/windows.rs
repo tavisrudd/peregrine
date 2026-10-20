@@ -507,7 +507,7 @@ impl Navigation {
     }
 
     /// The buffer a parked window shows.
-    fn parked_key(&self, window: &AttachedWindow) -> Option<BufferKey> {
+    pub(super) fn parked_key(&self, window: &AttachedWindow) -> Option<BufferKey> {
         let key = self.store.resource_snapshot(window.state.selected_id?)?;
         Some((key.0.clone(), key.1.clone()))
     }
@@ -709,6 +709,7 @@ impl Navigation {
             }
             if !(kill && !shown) {
                 self.buffers.bury(key, Provider::join(owner, window.view));
+                self.release_unloaded_marks();
                 return true;
             }
         }
@@ -717,6 +718,7 @@ impl Navigation {
                 self.forget_killed_buffer(&key);
             }
         }
+        self.release_unloaded_marks();
         true
     }
 

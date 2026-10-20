@@ -55,3 +55,29 @@ document.
 Cap and dedup the per-window file history, and on eviction keep only a
 lightweight position (path, revision, line) instead of a mark that holds the
 document.
+
+Delivered. Each window's return history keeps one entry per buffer key, the
+place it was last left (=WindowState::remember= in
+[[file-rev:14edc4c1:src/tui/navigation.rs][src/tui/navigation.rs]]), so a revisited
+buffer moves to the end, as in an Emacs buffer list, and the history is capped at
+=MAX_FILE_HISTORY=, the window buffer order's cap. Splits therefore copy a
+bounded list. Both pushes (leaving a buffer and a cancelled return) go through it.
+
+Saved locations release evicted buffers through one sweep,
+=Navigation::release_unloaded_marks=, run after every =switch_buffer= and
+parked-window deletion: a history or window-order entry whose key is no longer
+shown, buried or live in the registry drops =Mark::exact= and keeps its line,
+column, heading anchor and screen offset. Returning to an evicted buffer reopens
+the file at those coordinates. Tradeoff: such a return no longer rebases through
+the old snapshot when the file changed on disk meanwhile; it lands on the saved
+line. The sweep is the mechanism C686 extends to the global mark ring.
+
+Soak, =many= phase, 40 cycles, =MALLOC_ARENA_MAX=1=, profiling builds:
+
+| Build             | Cycle 1 | Cycle 10 | Cycle 20 | Cycle 40 | Late slope     |
+|-------------------+---------+----------+----------+----------+----------------|
+| Control (14edc4c) | 22.6 MB | 35.6 MB  | 48.4 MB  | 70.7 MB  | 1132 KB/cycle  |
+| With the fix      | 23.0 MB | 27.9 MB  | 29.7 MB  | 29.7 MB  | 4.6 KB/cycle   |
+
+Tests cover dedup with =q= order, the cap, and an evicted buffer's entries
+holding coordinates only while a buried one keeps its exact position.

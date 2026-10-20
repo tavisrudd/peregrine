@@ -947,6 +947,19 @@ physical source byte; it survives where that line is unique on the new text or t
 is unchanged. A removed or ambiguous anchor keeps no byte, heading anchor or displayed
 row and lands on its saved line clamped into the new text, at the line start.
 
+A window's return history (=WindowState::file_history=) keeps one entry per buffer
+key, the location it was last left at: =WindowState::remember= moves a revisited
+buffer's entry to the end and drops the oldest past =MAX_FILE_HISTORY= (the window
+buffer order's cap), so splits copy a bounded list. Saved locations hold their
+snapshot only while a buffer for their key is loaded.
+=Navigation::release_unloaded_marks= runs after every =switch_buffer= and parked-window
+deletion: an entry whose key is not shown, buried or live in the registry drops
+=Mark::exact= and keeps its line, column, heading anchor and screen offset, so a
+killed or evicted buffer's prepared document is freed, and returning reopens the file
+at those coordinates without content rebasing. Buffers buried by a preview or the
+file picker are released at the next switch. A stale snapshot of a key that is
+loaded again stays held until that key's entry is replaced or released.
+
 Major modes expose inherited comment-link syntax as a small capability. Source
 interpretations resolve it once; Fundamental keeps raw Org syntax and no source
 link targets, while Text, programming and YAML families retain comment links.

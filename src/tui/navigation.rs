@@ -1183,6 +1183,23 @@ fn marks_key(mark: &FileMark, key: &BufferKey) -> bool {
     mark.path == key.0 && mark.revision == key.1
 }
 
+/// How many locations `q` returns through; older ones drop out.
+const MAX_FILE_HISTORY: usize = MAX_WINDOW_BUFFERS;
+
+impl WindowState {
+    /// Record `location` as the newest place `q` returns to. Like an Emacs
+    /// buffer list, a buffer has one entry, the place it was last left at, so
+    /// revisiting a buffer moves its entry to the end; past
+    /// [`MAX_FILE_HISTORY`] the oldest entries drop out.
+    pub(super) fn remember(&mut self, location: FileMark) {
+        let key = mark_key(&location);
+        self.file_history.retain(|entry| !marks_key(entry, &key));
+        self.file_history.push(location);
+        let excess = self.file_history.len().saturating_sub(MAX_FILE_HISTORY);
+        self.file_history.drain(..excess);
+    }
+}
+
 impl Navigation {
     pub(super) fn toggle_selection(&mut self) {
         if self.app.entries.is_none() || self.source_view.is_some() {
@@ -2271,7 +2288,7 @@ impl Navigation {
         let left = (!leave.kill && !self.shows_transient() && !ephemeral).then(|| self.location());
         if leave.history {
             if let Some(location) = &left {
-                self.file_history.push(location.clone());
+                self.remember(location.clone());
             }
         }
         self.leave_marks(leave.point);
@@ -2290,6 +2307,7 @@ impl Navigation {
         }
         self.show(key, next);
         self.record_shown(left, leave.step);
+        self.release_unloaded_marks();
         true
     }
 
@@ -2691,6 +2709,49 @@ impl Navigation {
         self.generated_at.remove(&key.0);
     }
 
+    /// A saved location keeps its document's snapshot only while a buffer
+    /// for it is loaded: shown in a window, buried, or held by a live
+    /// registry entry. Once the buffer is killed or evicted, every saved
+    /// location naming it drops its exact position and keeps the physical
+    /// line and column, heading anchor and screen offset it was saved with,
+    /// so the snapshot is freed and a later return reopens the file at those
+    /// coordinates. Runs after every buffer switch, which is where buffers
+    /// are buried, evicted and killed.
+    pub(super) fn release_unloaded_marks(&mut self) {
+        let mut loaded: Vec<BufferKey> = vec![self.key()];
+        loaded.extend(
+            self.buffers
+                .buried
+                .iter()
+                .chain(&self.mode_views.buried)
+                .map(|entry| entry.key.clone()),
+        );
+        loaded.extend(
+            self.store
+                .live_buffers()
+                .map(|buffer| (buffer.key.0.clone(), buffer.key.1.clone())),
+        );
+        loaded.extend(
+            self.attached_windows
+                .values()
+                .filter_map(|window| self.parked_key(window)),
+        );
+        let release = |entry: &mut FileMark| {
+            if entry.mark.exact.is_some() && !loaded.iter().any(|key| marks_key(entry, key)) {
+                entry.mark.exact = None;
+            }
+        };
+        let windows = std::iter::once(&mut self.primary).chain(
+            self.attached_windows
+                .values_mut()
+                .map(|window| &mut window.state),
+        );
+        for state in windows {
+            state.file_history.iter_mut().for_each(&release);
+            state.window_buffers.iter_mut().for_each(&release);
+        }
+    }
+
     /// Kill the current buffer after a previous buffer is ready to replace
     /// it. With no replacement, release it and let the viewer exit.
     pub(super) fn kill_buffer(&mut self, width: usize, height: usize) -> Option<Visit> {
@@ -2811,7 +2872,7 @@ impl Navigation {
     /// Put a location whose return was cancelled back where it came from.
     pub(super) fn restore_return(&mut self, saved: FileMark, route: Return) {
         match route {
-            Return::History | Return::Kill => self.file_history.push(saved),
+            Return::History | Return::Kill => self.remember(saved),
             Return::MarkRing => self.global_marks.push(saved),
             // A step is not queued anywhere; the next `[` or `]` continues
             // from it (see `step_buffer`). A cancelled mode switch leaves
@@ -5974,6 +6035,100 @@ mod tests {
         assert_eq!(nav.current_path, files.a);
         // With no history left, `q` quits.
         assert!(nav.bury_buffer(WIDTH, HEIGHT).is_none());
+    }
+
+    #[test]
+    fn history_keeps_one_entry_per_buffer_where_it_was_last_left() {
+        let files = Files::new("history-dedup");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&files.link(&files.a, Some("*Gamma")))
+            .unwrap();
+        let gamma = nav.location();
+        nav.follow_now(&files.link(&files.rust, None)).unwrap();
+        // a was left twice; only the later departure, at Gamma, is kept.
+        let history: Vec<_> = nav.file_history.iter().map(|e| e.path.clone()).collect();
+        assert_eq!(history, [files.b.clone(), files.a.clone()]);
+        assert_eq!(nav.file_history[1].mark, gamma.mark);
+        // `q` goes back through each buffer once, newest first.
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(nav.app.cursor, heading_row(&nav.app, "Gamma"));
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.bury_buffer(WIDTH, HEIGHT).is_none());
+    }
+
+    #[test]
+    fn history_drops_its_oldest_entries_past_the_cap() {
+        let files = Files::new("history-cap");
+        let mut nav = navigation_at(&files.a);
+        let location = nav.location();
+        for index in 0..MAX_FILE_HISTORY + 5 {
+            nav.remember(FileMark {
+                path: files.root.join(format!("f{index}.org")),
+                ..location.clone()
+            });
+        }
+        assert_eq!(nav.file_history.len(), MAX_FILE_HISTORY);
+        assert_eq!(nav.file_history[0].path, files.root.join("f5.org"));
+        let newest = files.root.join(format!("f{}.org", MAX_FILE_HISTORY + 4));
+        assert_eq!(nav.file_history.last().unwrap().path, newest);
+    }
+
+    #[test]
+    fn history_of_an_evicted_buffer_keeps_its_line_but_not_its_snapshot() {
+        let files = Files::new("history-evicted");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_now(&files.link(&files.a, Some("*Gamma")))
+            .unwrap();
+        let gamma = nav.location();
+        assert!(
+            gamma.mark.exact.is_some(),
+            "a loaded buffer keeps its exact point"
+        );
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        let filler: Vec<_> = (0..MAX_BURIED)
+            .map(|index| {
+                let path = files.root.join(format!("filler-{index}.org"));
+                fs::write(&path, "* Filler\n").unwrap();
+                path
+            })
+            .collect();
+        for path in &filler[..MAX_BURIED - 2] {
+            nav.follow_now(&files.link(path, None)).unwrap();
+        }
+        // Still buried: the entry keeps its exact position.
+        let saved = |nav: &Navigation| {
+            nav.file_history
+                .iter()
+                .chain(nav.window_buffers.iter())
+                .filter(|entry| entry.path == files.a)
+                .map(|entry| entry.mark.clone())
+                .collect::<Vec<_>>()
+        };
+        assert!(nav.buffers.contains(&(files.a.clone(), None)));
+        assert!(saved(&nav).iter().all(|mark| mark.exact.is_some()));
+        for path in &filler[MAX_BURIED - 2..] {
+            nav.follow_now(&files.link(path, None)).unwrap();
+        }
+        // Evicted: every saved location of a holds coordinates alone.
+        assert!(!nav.buffers.contains(&(files.a.clone(), None)));
+        let marks = saved(&nav);
+        assert_eq!(marks.len(), 2);
+        for mark in marks {
+            assert!(mark.exact.is_none());
+            assert_eq!(
+                (mark.source_line, mark.source_column),
+                (gamma.mark.source_line, gamma.mark.source_column)
+            );
+        }
+        // `q` back through the history reopens a at the line it was left on.
+        while nav.current_path != files.a {
+            let visit = nav.bury_buffer(WIDTH, HEIGHT).expect("history reaches a");
+            finish_pending_visit(&mut nav, visit);
+        }
+        assert_eq!(nav.app.cursor, heading_row(&nav.app, "Gamma"));
     }
 
     #[test]

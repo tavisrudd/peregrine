@@ -1605,6 +1605,13 @@ its target. A file changed on disk since ov read it, such as one saved from
 `M-RET`, is read again, and so is one left longer ago than the last sixteen
 files.
 
+Each window's return history, which `q` and `M-x bury-buffer` go back
+through, holds one entry per buffer: the place it was last left. Going back
+therefore visits each buffer once, newest first, and the oldest entries drop
+out after a hundred buffers. A buffer that is no longer loaded keeps its places
+in the return history and the window's buffer order as a line and column, so
+going back reopens the file at that line even after its memory was released.
+
 If a file is deleted while its complete buffer is retained, returning restores
 that in-memory copy with its saved state. An evicted buffer or incomplete copy
 cannot be restored fully from memory; the viewer reports the reopen error and
