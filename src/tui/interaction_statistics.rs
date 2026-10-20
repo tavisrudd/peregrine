@@ -556,7 +556,7 @@ impl Statistics {
         origins.body.push(OrgBlock::Table(table));
 
         let mut distributions = OrgNode::new(None, "Latency breakdowns");
-        let minimum = 4; // Distribution axes retain values below the timeline floor.
+        let minimum = DISTRIBUTION_FLOOR_US;
         let maximum = groups[0].values.last().copied().unwrap_or(1);
         for (index, group) in chart_groups(&groups).iter().enumerate() {
             if group.values.is_empty() {
@@ -1287,8 +1287,14 @@ fn distribution_lines(
     let mut ticks = vec![' '; columns];
     let mut occupied = vec![false; columns];
     let mut decade = 1u64;
+    // The floor is labelled too, so the axis says where it starts.
+    let mut floor = Some(minimum).filter(|floor| *floor >= 10 && *floor <= maximum);
     while decade <= maximum {
-        for value in [decade, decade.saturating_mul(5)] {
+        for value in floor
+            .take()
+            .into_iter()
+            .chain([decade, decade.saturating_mul(5)])
+        {
             if value < minimum || value > maximum || value < 10 {
                 continue;
             }
@@ -1396,6 +1402,9 @@ fn distribution_lines(
 
 const TIMELINE_ROWS: usize = 16;
 const TIMELINE_FLOOR_US: u64 = 45;
+/// Where the latency distribution axes start. Faster results stay counted,
+/// in the first column; the fastest real interactions take about 45 µs.
+const DISTRIBUTION_FLOOR_US: u64 = 30;
 const TIMELINE_CEILING_US: u64 = 50_000;
 const TIMELINE_FRAME_US: u64 = 16_667;
 /// Columns right of the idle memory strip for its scale labels.
@@ -2641,6 +2650,40 @@ mod tests {
             let projection = crate::org_node::write_blocks(&[OrgBlock::StyledLiteral(rows)], 100);
             crate::document::validate_appearance(&projection, &projection.appearance).unwrap();
         }
+    }
+
+    #[test]
+    fn distribution_axis_starts_at_its_floor_and_keeps_faster_results() {
+        let group = Distribution {
+            startup: false,
+            members: Vec::new(),
+            name: "All interactions".into(),
+            kind: None,
+            command: false,
+            unnamed: false,
+            values: vec![12, 45, 804, 1_700, 13_000],
+        };
+        let lines = distribution_lines(&group, 100, DISTRIBUTION_FLOOR_US, 17_500, None);
+        let text: Vec<_> = lines.iter().map(|line| line.text.as_str()).collect();
+        assert!(text[0].contains("cnt:5 min:12µs"), "{text:?}");
+        let ticks = text
+            .iter()
+            .find(|line| line.contains("µs") && !line.contains("cnt:"))
+            .unwrap();
+        let start = ticks
+            .find("30µs")
+            .unwrap_or_else(|| panic!("floor tick: {text:#?}"));
+        assert!(ticks[..start].trim().is_empty(), "{ticks}");
+        assert!(!ticks.contains("10µs"), "{ticks}");
+        // The 12 µs result is clamped into the first column, the 45 µs one
+        // takes its own bar a few columns in.
+        let bars = text
+            .iter()
+            .find(|line| line.trim_start().starts_with("10 │"))
+            .unwrap();
+        let row: Vec<char> = bars.split('│').nth(1).unwrap().chars().collect();
+        assert_ne!(row[0], ' ', "{bars}");
+        assert!(row[1..20].iter().any(|c| *c != ' '), "{bars}");
     }
 
     #[test]

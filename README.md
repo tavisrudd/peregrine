@@ -1820,6 +1820,8 @@ width. The snapshot stays frozen while you inspect its compact summary, latency
 distributions and event-colored timeline.
 The aggregate table and distribution appear first, followed by the timeline.
 **Latency breakdowns** holds event-type and command distributions below them.
+Distribution axes are log-scaled from 30 µs; faster results are counted in the
+first column.
 Use `g i` to capture again or rebuild the chart for a changed window width.
 `C-l` uses the global recenter command: center the current line, then place it
 at the top and bottom on consecutive presses.

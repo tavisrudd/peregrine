@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C692
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: the latency histogram x axis floor is too low
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :ID: org:01a15719-58fe-76bf-95d4-09cbea1c2e06
 :ADDED: [2026-10-19 Mon 19:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 19:36]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 19:36]
+  Note: fixed 30 µs floor, labelled
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 #+title: C692 — Latency histogram axis floor too low
 #+date: 2026-10-19
@@ -39,10 +48,15 @@ README.md where it describes the charts. Gate: the distribution axes start at 30
 a 45 µs interaction shows its bar; values below the floor stay counted,
 clamped into the first column as the timeline already does.
 
-* TODO Raise the axis floor to 30 µs
+* DONE Raise the axis floor to 30 µs
 :PROPERTIES:
 :ID: org:01a15719-58fe-76bf-95d4-09c82767b0a0
 :ADDED: [2026-10-19 Mon 19:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 19:36] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 User decision (2026-10-19): a fixed 30 µs floor replaces the 4 µs one (first
