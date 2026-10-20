@@ -516,6 +516,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 17:43] [[file:../C668/index.org][C668]] — ae9e9dd9
 - [2026-10-19 Mon 18:24] [[file:../C682/index.org][C682]] — report and soak scripts; filed C685-C690
 - [2026-10-19 Mon 19:22] [[file:../C691/index.org][C691]] — not yet run on a Mac
+- [2026-10-19 Mon 19:25] [[file:../C688/index.org][C688]] — 381f2910; file write still buffered, C694
 * meta
 :PROPERTIES:
 :LANE:     org-view

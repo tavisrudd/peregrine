@@ -35,17 +35,16 @@ over empty columns.
 :END:
 
 Allowed paths: =src/tui/interaction_statistics.rs= and its tests,
-README.md where it describes the charts. Gate: with the user's distribution
-(min 804 µs, max 13 ms) the chart's populated bars span most of its width; a
-very fast population (tens of µs) still shows its bars; values below the floor
-stay counted, clamped into the first column as the timeline already does.
+README.md where it describes the charts. Gate: the distribution axes start at 30 µs;
+a 45 µs interaction shows its bar; values below the floor stay counted,
+clamped into the first column as the timeline already does.
 
-* TODO Choose a data-driven axis floor
+* TODO Raise the axis floor to 30 µs
 :PROPERTIES:
 :ID: org:01a15719-58fe-76bf-95d4-09c82767b0a0
 :ADDED: [2026-10-19 Mon 19:17]
 :END:
 
-Set the floor from the data, e.g. the decade or half-decade below the lowest
-p1 or minimum across the charted groups with a sensible lower clamp (the
-timeline's 45 µs floor), shared by every chart in the snapshot so they compare.
+User decision (2026-10-19): a fixed 30 µs floor replaces the 4 µs one (first
+tick 10 µs today); interactions of 45 to 50 µs occur occasionally and must stay
+visible. Values below the floor stay counted, clamped into the first column.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C688
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C682 memory leak hunt finding
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 18:39]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 19:25]
+  Note: 381f2910; file write still buffered, C694
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -42,10 +46,15 @@ Allowed paths: =src/tui/interaction_collector.rs=, its tests,
 =docs/context/drawing-and-input.org=. Gate: dump output byte-identical to today;
 peak heap during a dump under massif a small multiple of the file size.
 
-* TODO Stream the dump to the file
+* DONE Stream the dump to the file
 :PROPERTIES:
 :ID: org:01a156e9-2b05-700c-a3a8-88a5e01c0ae3
 :ADDED: [2026-10-19 Mon 18:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 19:25] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 Write the JSON through a buffered serializer as it walks the aggregate, without

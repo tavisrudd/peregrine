@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C694
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C688 follow-up: the dump is serialized into one buffer that interaction_dump::Controller then writes
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a15720-7a2b-7127-aa2d-0e3f36711226
+:ADDED: [2026-10-19 Mon 19:25]
+:END:
+#+title: C694 — Stream the statistics dump straight into its file
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15720-7a2b-7127-aa2d-0e3e75aad638
+:ADDED: [2026-10-19 Mon 19:25]
+:END:
+
+Since C688 the statistics dump serializes record by record, but into one
+=Vec<u8>= the size of the output: the collector replies =Reply::Dump(String)=
+and =interaction_dump::Controller= (=src/tui/interaction_dump.rs=) writes it on
+its own worker. Peak heap is about twice the output size above the live heap
+(17 MB for a 5 MB dump). Writing straight into the file would make it a small
+constant.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15720-7a2b-7127-aa2d-0e3d0651025c
+:ADDED: [2026-10-19 Mon 19:25]
+:END:
+
+Allowed paths: =src/tui/interaction_collector.rs=,
+=src/tui/interaction_dump.rs=, the =src/tui.rs= wiring between them, tests,
+=docs/context/drawing-and-input.org=. Gate: the dump writes through a buffered
+file writer to a temporary file renamed on success (a cancelled dump leaves no
+partial file); output stays byte-identical; peak heap during a dump under
+massif no longer scales with the output size.
+
+* TODO Write the dump through a file writer
+:PROPERTIES:
+:ID: org:01a15720-7a2b-7127-aa2d-0e3cf73b858a
+:ADDED: [2026-10-19 Mon 19:25]
+:END:
+
+Hand the collector a destination (an open temp file from the controller), stream
+into it, and rename on success.
