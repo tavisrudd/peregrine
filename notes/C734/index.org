@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C734
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: adapt interaction-stats memory sampling for Wasm
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 15:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state STARTED → DONE [2026-10-20 Tue 16:15]
+  Note: c999556a samples and labels guest linear memory; native and browser checks pass
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :END:
