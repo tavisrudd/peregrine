@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C687
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C682 memory leak hunt finding
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 18:39]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → WAITING [2026-10-19 Mon 21:49]
+  Note: mimalloc + pool merged (32fedf8f); soak RSS ~170 MB vs gate ~135 MB: accept, or keep pushing? Remove the unhelpful pinning switch?
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -48,10 +52,15 @@ on measurement; the user approved an allocator dependency
 (2026-10-19), and a worker thread pool for cache
 retention and core pinning (2026-10-19).
 
-* TODO Choose and apply an arena bound
+* DONE Choose and apply an arena bound
 :PROPERTIES:
 :ID: org:01a156e9-2ab2-70b3-a734-18c786e093d6
 :ADDED: [2026-10-19 Mon 18:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 21:49] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 Compare capping arenas at startup (=mallopt=), a fixed worker pool, a single

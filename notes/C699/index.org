@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C699
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C687 discovery
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a157a4-d0a2-7356-9efa-b3959d48df17
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+#+title: C699 — Scroll harness cold-page row check differs between identical arms
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157a4-d0a2-7356-9efa-b3943b132888
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+
+The =source_scroll_harness= "page cold" case's row-range check differs
+intermittently between identical binaries, so =bench_ab.py= comparisons need
+=--allow-diff=, which hides real output differences.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157a4-d0a2-7356-9efa-b3937c669a17
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+
+Allowed paths: the scroll harness and =scripts/bench_ab.py=,
+=docs/context/measurement.org=. Gate: A/A runs of the harness produce identical
+row checks across many rounds.
+
+* TODO Make the cold-page row check deterministic
+:PROPERTIES:
+:ID: org:01a157a4-d0a2-7356-9efa-b392caaa0ce5
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+
+Find the timing the check depends on (likely a background stage landing at a
+varying moment, as in C653) and settle it before recording rows.

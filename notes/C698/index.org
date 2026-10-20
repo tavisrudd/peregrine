@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C698
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C687 discovery
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a157a4-d049-739b-aafb-b48b43a50647
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+#+title: C698 — Allocation and scaling tests fail in release test builds
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157a4-d049-739b-aafb-b48a44d9553d
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+
+Run from a retained release test binary, =real_source_facts_and_idle_polling_do_not_allocate=,
+=viewport_rows_parse_only_through_the_viewport_and_match_the_chunk= and
+=repeated_match_preparation_scales_with_input= fail on control too; they pass only
+in debug builds. =bench_ab.py= with =--control-tests= runs release test binaries.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157a4-d049-739b-aafb-b48939a79c23
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+
+Allowed paths: those tests and the code they measure, =docs/context/measurement.org=.
+Gate: each passes in both debug and release test builds, or is marked debug-only
+with the reason.
+
+* TODO Make the tests profile-independent
+:PROPERTIES:
+:ID: org:01a157a4-d049-739b-aafb-b4883e3ef8c3
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+
+Find what differs under optimization (inlining, allocation elision, timing) and
+fix each test's assumption.

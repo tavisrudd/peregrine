@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C697
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C687 discovery
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a157a4-cff1-748a-930b-9e1e7562e392
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+#+title: C697 — Picker release trims only glibc's heap under mimalloc
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157a4-cff1-748a-930b-9e1d0e81283a
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+
+Since C687 the process allocator is mimalloc, so =malloc_trim(0)= in
+=src/tui/file_picker/release.rs= trims only the small glibc heap that C libraries
+use. Freed picker memory is no longer returned by it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157a4-cff1-748a-930b-9e1cbe5f1e97
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+
+Allowed paths: =src/tui/file_picker/release.rs=, =src/worker/pool.rs= if a shared
+helper fits, =docs/context/navigation-and-pickers.org=. Gate: releasing a large
+picker returns its memory (resident size measured before and after), or the call
+is removed with a note.
+
+* TODO Return picker memory under mimalloc
+:PROPERTIES:
+:ID: org:01a157a4-cff1-748a-930b-9e1bdc58bdcf
+:ADDED: [2026-10-19 Mon 21:49]
+:END:
+
+Replace the call with the pool's =mi_collect= helper on the thread that freed the
+memory, or drop it if mimalloc already returns the pages.
