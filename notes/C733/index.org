@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C733
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User report during C732 browser demo review; local Chromium does not reproduce
 :CREATED_BY: gpt-6.1-sol-medium
@@ -16,6 +16,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 - Card state WAITING → STARTED [2026-10-20 Tue 15:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state STARTED → WAITING [2026-10-20 Tue 15:52]
+  Note: Need retained phase coverage or session dump for the 800 ms macOS event
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :END:
@@ -99,3 +103,11 @@ after the first parsed frame. Desktop and phone screenshots were inspected.
 The frontend change adds one initial fit and size report; it does not add work
 to subsequent frames. Native Rust is unchanged from the checked C732 revision.
 The 800 ms report remains unexplained pending retained phase-coverage evidence.
+
+With first-frame activation, the local cold resize/focus cohort still waits
+about 69 ms for render readiness after a submillisecond provisional flush;
+its retained trace attributes that interval to Task. Warm terminal focus
+produces output in about 3–5 ms. The trace has no transport drops or evictions.
+This local evidence does not reproduce the reported all-Unattributed 800 ms
+case. Continue from that event’s UI phase coverage and Trace loss rows, requested
+before reload, or from an explicit interaction-statistics dump of the session.
