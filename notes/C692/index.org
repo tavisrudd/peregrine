@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C692
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19: the latency histogram x axis floor is too low
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a15719-58fe-76bf-95d4-09cbea1c2e06
+:ADDED: [2026-10-19 Mon 19:17]
+:END:
+#+title: C692 — Latency histogram axis floor too low
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15719-58fe-76bf-95d4-09caee562819
+:ADDED: [2026-10-19 Mon 19:17]
+:END:
+
+The latency distribution charts in =*interaction-stats*= start their log x axis
+at 4 µs (=let minimum = 4= in =snapshot_details=,
+=src/tui/interaction_statistics.rs=). Real interactions start near 800 µs, so
+about half the chart width (the 4 µs to 500 µs decades) is empty and the
+populated bars are squeezed into the right half. The user's sample: all
+interactions from 804 µs to 13 ms, with ticks at 10 µs, 50 µs, 100 µs and 500 µs
+over empty columns.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15719-58fe-76bf-95d4-09c9e62c5904
+:ADDED: [2026-10-19 Mon 19:17]
+:END:
+
+Allowed paths: =src/tui/interaction_statistics.rs= and its tests,
+README.md where it describes the charts. Gate: with the user's distribution
+(min 804 µs, max 13 ms) the chart's populated bars span most of its width; a
+very fast population (tens of µs) still shows its bars; values below the floor
+stay counted, clamped into the first column as the timeline already does.
+
+* TODO Choose a data-driven axis floor
+:PROPERTIES:
+:ID: org:01a15719-58fe-76bf-95d4-09c82767b0a0
+:ADDED: [2026-10-19 Mon 19:17]
+:END:
+
+Set the floor from the data, e.g. the decade or half-decade below the lowest
+p1 or minimum across the charted groups with a sensible lower clamp (the
+timeline's 45 µs floor), shared by every chart in the snapshot so they compare.
