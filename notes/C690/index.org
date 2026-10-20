@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C690
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C682 memory leak hunt finding
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 19:43]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 20:21]
+  Note: four registries bounded; didClose off the UI thread
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -44,10 +48,15 @@ Allowed paths: the four files named in Context, their tests, the area docs
 routing them. Gate: each registry is released on buffer kill or capped, with a
 test per registry; one commit each.
 
-* TODO Bound or release each registry
+* DONE Bound or release each registry
 :PROPERTIES:
 :ID: org:01a156e9-2ba9-7734-a7cb-0e48a0018372
 :ADDED: [2026-10-19 Mon 18:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 20:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 Send =didClose= when a buffer is killed or evicted, drop survey toggles with
