@@ -70,8 +70,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C681/index.org][C681]] — Editor waiting-provider test flakes under load.
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.
-- [[file:../C687/index.org][C687]] — Bound allocator retention from per-job worker threads.
-- [[file:../C688/index.org][C688]] — Stream the interaction statistics dump.
 - [[file:../C690/index.org][C690]] — Small unbounded registries from the leak audit.
 - [[file:../C651/index.org][C651]] — Directory mode check expects a slash the 54-column root row cuts off.
 

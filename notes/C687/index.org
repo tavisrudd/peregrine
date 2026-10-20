@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C687
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C682 memory leak hunt finding
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :ID: org:01a156e9-2ab2-70b3-a734-18ca1b141b2e
 :ADDED: [2026-10-19 Mon 18:24]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 18:39]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 #+title: C687 — Bound allocator retention from per-job worker threads
 #+date: 2026-10-19
@@ -39,7 +44,8 @@ Allowed paths: =src/worker.rs=, =src/main.rs=, =src/tui/entry_view.rs=,
 =docs/context/background-work.org=. Gate: the mixed soak's resident memory with
 default settings comes within a small margin of the single-arena figure, with no
 frame-time or instruction-count regression per =bench_ab.py=. Pick the approach
-on measurement; a new allocator dependency needs the user's OK.
+on measurement; the user approved an allocator dependency
+(2026-10-19).
 
 * TODO Choose and apply an arena bound
 :PROPERTIES:
