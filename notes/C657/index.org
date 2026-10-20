@@ -174,6 +174,10 @@ short node such as =fn one() {}= ends, and a wrapped heading's second row is
 treated as past the opening line.
 
 ** Integration with main
+:PROPERTIES:
+:ID: org:01a15aa4-399b-7233-9e83-57748a93b60c
+:ADDED: [2026-10-20 Tue 11:47]
+:END:
 On main =1abf3623= the core event check failed at 100 columns with "timed out
 waiting for 'Alpha heading'", with and without the C657 commits. Since C706 the
 pointer shape travels inside the frame, wrapped in tmux passthrough when =TMUX=
