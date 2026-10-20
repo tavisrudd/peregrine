@@ -36,9 +36,8 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-1. [[file:../C650/index.org][C650]] — Malformed gitignore glob marks directories below it unreadable.
-2. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
-3. [[file:../C701/index.org][C701]] — Tree search renders every heading per keystroke, over the frame budget on large files.
+1. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
+2. [[file:../C701/index.org][C701]] — Tree search renders every heading per keystroke, over the frame budget on large files.
 
 ** 2. Small fixes
 :PROPERTIES:

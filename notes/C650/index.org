@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C650
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C645 discovery: parity-kept old walker behaviour; one bad glob makes every directory below unreadable
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :ID: org:01a152d9-938c-773e-b76c-02f402632405
 :ADDED: [2026-10-18 Sun 23:29]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 23:20]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 #+title: C650 — Malformed gitignore glob marks directories below it unreadable
 #+date: 2026-10-18

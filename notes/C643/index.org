@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C643
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C642 finding: discovery finishing between row install and first flush holds startup open (src/tui/entry_view.rs)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 22:40]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-19 Mon 23:20]
+  Note: 3b7b09b8 4ca26c13
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -42,10 +46,15 @@ Allowed paths: =src/tui/entry_view.rs= and its tests. Gate: a test that
 completes discovery between row install and the first flush shows startup
 ending at the partial listing, with the rerun as follow-up work.
 
-* TODO Discovery rerun stays out of startup
+* DONE Discovery rerun stays out of startup
 :PROPERTIES:
 :ID: org:01a1523b-e68e-7263-8739-9f8ec9dd8d0c
 :ADDED: [2026-10-18 Sun 20:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 23:20] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Change the readiness rule so a discovery rerun that lands before the first
