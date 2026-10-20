@@ -525,6 +525,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 20:21] [[file:../C690/index.org][C690]] — four registries bounded; didClose off the UI thread
 - [2026-10-19 Mon 21:03] [[file:../C653/index.org][C653]] — fixture waited for the viewport, not the outline; test-only fix
 - [2026-10-19 Mon 22:11] [[file:../C700/index.org][C700]] — no_thp; first frame back to pre-C687
+- [2026-10-19 Mon 23:03] [[file:../C620/index.org][C620]] — 5aa8a75c
 * meta
 :PROPERTIES:
 :LANE:     org-view
