@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C700
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-10-19: startup seems slower and highly variable after C687
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a157af-b10a-740f-a5df-8e4abc35d566
+:ADDED: [2026-10-19 Mon 22:01]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 22:01]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 22:11]
+  Note: no_thp; first frame back to pre-C687
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:END:
+#+title: C700 — Startup slowed by mimalloc transparent huge pages
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a157af-b10a-740f-a5df-8e4905722651
+:ADDED: [2026-10-19 Mon 22:01]
+:END:
+
+After C687 made mimalloc the allocator, opening a file showed its first frame
+two to three times later and erratically (sometimes fast). mimalloc madvises
+its arenas for transparent huge pages on Linux; this host runs THP in
+=madvise= mode, so the kernel zeroes or compacts 2 MiB pages during startup.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a157af-b10a-740f-a5df-8e4837d7bc7d
+:ADDED: [2026-10-19 Mon 22:01]
+:END:
+
+Allowed paths: =Cargo.toml=, =docs/context/background-work.org=. Gate: first-frame
+medians and p90 back to the pre-C687 build, with no steady-state or memory
+regression.
+
+* DONE Build mimalloc without transparent huge pages
+:PROPERTIES:
+:ID: org:01a157af-b10a-740f-a5df-8e474657d671
+:ADDED: [2026-10-19 Mon 22:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 22:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:END:
+
+Delivered: =mimalloc= with the =no_thp= feature (compile-time; Linux only).
+
+First frame from spawn to the first synchronized-output frame with body text,
+100×30 pty, 20 interleaved rounds, release builds (median / p90 ms):
+
+| File             | Before C687 (1d0c85c6) | C687 (32fedf8f) | =no_thp=    |
+|------------------+------------------------+-----------------+-------------|
+| =README.md=      | 16.5 / 19.1            | 35.8 / 45.9     | 17.0 / 19.8 |
+| =src/tui.rs=     | 6.5 / 7.0              | 16.9 / 28.9     | 7.1 / 7.6   |
+| C1 review report | 5.1 / 5.9              | 7.2 / 8.5       | 5.1 / 6.4   |
+
+Most of the regression came from the allocator commit alone; environment
+checks isolated it: =MIMALLOC_ALLOW_THP=0= or =MIMALLOC_ARENA_EAGER_COMMIT=0=
+each removed it. Huge pages bought nothing in steady state: =bench_ab.py=
+=--print= cycles and instructions were a wash on every corpus document
+(including the source-heavy one), and a 25-cycle memory soak ended at the same
+resident size (102 against 103 MB). Enabling huge pages after startup (THP
+disabled at start, then re-enabled or =MADV_COLLAPSE= on a worker) is possible
+but has no measured benefit to win.

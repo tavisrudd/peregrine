@@ -45,8 +45,10 @@ libc = "0.2"
 ignore = "0.4"
 # Byte searches in the fused render (already in the tree through orgize and regex).
 memchr = "2"
-# The process allocator (see `Allocator` in src/main.rs).
-mimalloc = "0.1.52"
+# The process allocator (see `Allocator` in src/main.rs). `no_thp`: on Linux,
+# mimalloc otherwise madvises its arenas for transparent huge pages, and the
+# kernel zeroing or compacting 2 MiB pages made startup slow and erratic.
+mimalloc = { version = "0.1.52", features = ["no_thp"] }
 signal-hook = "0.3"
 orgize = { version = "=0.10.0-alpha.10", default-features = false }
 ov-render = { path = "crates/ov-render" }
