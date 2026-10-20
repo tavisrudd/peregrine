@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C657
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C615: picker_preview_pointer_check find-project-file rs case at 100 and 54 columns; fails on builds before 2026-10-19 too
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,9 @@
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 - Card state STARTED → WAITING [2026-10-19 Mon 22:50]
   Note: Needs user decision: hold first frame briefly for the outline (reverses C340 'do not hold visible text'), or bounded first-symbol scan, or no header for symbol-less files
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state WAITING → STARTED [2026-10-20 Tue 07:19]
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -96,3 +99,17 @@ outline usually lands before the checker reads the frame.
 4. Give a file with no symbols no header row. This fixes only the checker's
    fixture and changes the user decision that empty breadcrumbs keep their
    row (=decision-sticky-header= in the window plan).
+
+** User decision
+:PROPERTIES:
+:ID: org:01a159ae-3f45-7195-926e-4ffd56975046
+:ADDED: [2026-10-20 Tue 07:19]
+:END:
+The user decided on 2026-10-20 that a window whose viewport starts at the
+beginning of the file never shows the header row
+(=decision-header-bof= in the window plan). A file opened without a jump or
+link target, and a picker preview of the top of a file, therefore has a
+layout that does not depend on the outline, so no frame waits for it. None of
+the options above is taken. The C340 test that expects the body to move down
+one row when the outline of a file starting with =fn first() {}= lands
+changes to expect no move.
