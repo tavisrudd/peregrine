@@ -166,7 +166,8 @@ color generation schedules restyling before colored publication.
   Completed scan results retired before collection use the same path. Scan
   rank storage drops before its ticket, including unwinding.
   Successful collection transfers ownership to the live picker without another
-  retirement job. The last worker owner calls =malloc_trim(0)= on GNU/Linux;
+  retirement job. The last worker owner calls =malloc_trim(0)= on GNU/Linux,
+  which now trims only glibc's own heap (C libraries such as tree-sitter);
   a thread-creation failure falls back to normal deallocation and never trims
   on the UI thread. No release job changes navigation or wakes the presenter.
 - [[file-rev:78f05652:src/query/provider.rs][src/query/provider.rs]]: Org's per-buffer preparation and refresh provider.
@@ -399,6 +400,16 @@ that provider intact. A resize during loading must pass the normal preparation
 and readiness checks before publication.
 
 * Current implementation and debt
+The process allocator is mimalloc (=Allocator= and the global allocator in
+=src/main.rs=; tests count allocations over the same allocator). glibc's
+malloc gave each busy thread its own arena and rarely returned their freed
+pages, and every job runs on a new thread, so a long session's resident memory
+grew to several times its live heap. Capping glibc's arenas instead made
+workers share the UI thread's arena lock and lengthened frame tails; the
+measurements are on [[file:../../notes/C687/index.org][C687]]. A worker that
+exits abandons its mimalloc pages until another thread reclaims them, which
+raises the peak of one large parse on a job thread.
+
 Worker trace handoff retains the static task label on its child span. It also
 copies the admitted UI command identity, keyed to the initiating EventId, into
 the immutable task envelope. Task installation restores that identity with a

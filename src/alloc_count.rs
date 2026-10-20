@@ -6,8 +6,14 @@
 //! allocations. Work done on background threads (syntax workers, for example)
 //! is not counted against the thread that measures.
 
-use std::alloc::{GlobalAlloc, Layout, System};
+use std::alloc::{GlobalAlloc, Layout};
 use std::cell::Cell;
+
+use crate::Allocator;
+
+/// The allocator every counted call is forwarded to: the one the viewer runs
+/// with, so tests exercise the production heap.
+const BASE: Allocator = mimalloc::MiMalloc;
 
 struct CountingAllocator;
 
@@ -22,31 +28,31 @@ fn record() {
     let _ = ALLOCATIONS.try_with(|count| count.set(count.get() + 1));
 }
 
-// SAFETY: every method forwards its arguments unchanged to the system
+// SAFETY: every method forwards its arguments unchanged to the process
 // allocator, which upholds the `GlobalAlloc` contract; counting touches only a
 // thread-local `Cell`.
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         record();
         // SAFETY: the caller upholds `alloc`'s contract for `layout`.
-        unsafe { System.alloc(layout) }
+        unsafe { BASE.alloc(layout) }
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         record();
         // SAFETY: the caller upholds `alloc_zeroed`'s contract for `layout`.
-        unsafe { System.alloc_zeroed(layout) }
+        unsafe { BASE.alloc_zeroed(layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         record();
         // SAFETY: the caller upholds `realloc`'s contract for `ptr` and `layout`.
-        unsafe { System.realloc(ptr, layout, new_size) }
+        unsafe { BASE.realloc(ptr, layout, new_size) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         // SAFETY: the caller upholds `dealloc`'s contract for `ptr` and `layout`.
-        unsafe { System.dealloc(ptr, layout) }
+        unsafe { BASE.dealloc(ptr, layout) }
     }
 }
 

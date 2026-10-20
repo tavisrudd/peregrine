@@ -57,3 +57,40 @@ retention and core pinning (2026-10-19).
 Compare capping arenas at startup (=mallopt=), a fixed worker pool, a single
 drop thread, and an alternative allocator; apply the cheapest that meets the
 gate.
+
+Delivered: mimalloc (=mimalloc= 0.1.52, default settings) is the process
+allocator, and the test counting allocator forwards to it. The worker pool
+follows as a separate change (user decision 2026-10-19: approved on its own
+merits, for thread reuse and optional core pinning).
+
+The mixed soak (=scripts/memory_soak.py --cycles 40=, release, main
+=14edc4c1= as control) at cycle 40, two runs per arm:
+
+| Arm                                | Resident at cycle 40 | Late slope per cycle |
+|------------------------------------+----------------------+----------------------|
+| glibc default                      | 455 / 506 MB         | 6.3 / 6.5 MB         |
+| glibc, one arena                   | 128 / 141 MB         | 1.3 / 2.0 MB         |
+| glibc, two arenas (=mallopt=)      | 147 / 151 MB         | 1.7 / 2.4 MB         |
+| glibc, four arenas                 | 170 MB               | 1.7 MB               |
+| glibc, =malloc_trim= after retire  | 291 MB               | 2.4 MB               |
+| mimalloc                           | 172 / 185 MB         | 1.5 / 1.9 MB         |
+| jemalloc with background purge     | 227 / 244 MB         | 2.1 / 3.7 MB         |
+
+=bench_ab.py= against main, pinned, with the scroll harness on two cores:
+
+- mimalloc: =--print= runs 7 to 19 per cent fewer instructions on every
+  repository document (0.81 to 0.93 of control; the A/A null stays within
+  0.2 per cent) and the scroll harness is a wash.
+- Two glibc arenas: =--print= and startup are a wash, but the cold page case
+  of the scroll harness lengthens its tail: per-run p95 frame times reached 1.5
+  to 2.0 ms at 54 columns against 0.6 to 0.8 ms for control and null, in two
+  runs. The workers then share the UI thread's arena lock. Four arenas shrink
+  that tail without removing it. The arena cap was rejected for this.
+
+mimalloc's resident memory is about a third above one glibc arena, not within
+a small margin of it. The remaining gap is pages that exiting job threads
+abandon, which the pool should remove; re-measure the soak with the pool. The
+same effect raises the peak of one 8 MiB parse on its preparation thread from
+about 140 to about 190 MiB, so
+=a_large_source_is_parsed_in_pieces_so_its_tree_stays_small= allows 210 MiB
+until the pool lands. The flake package builds with mimalloc (=cc= only).
