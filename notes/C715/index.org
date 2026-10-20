@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C715
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Memory locality review 2026-10-20
 :CREATED_BY: sonnet-5.5-medium
 :SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a7c42c6cb79e433a4
 :ID: org:01a15a19-452c-75bd-a77a-f56af4ab94aa
 :ADDED: [2026-10-20 Tue 09:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 09:32]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 #+title: C715 — Flat directory query highlights
 #+date: 2026-10-20
