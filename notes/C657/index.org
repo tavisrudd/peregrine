@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C657
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C615: picker_preview_pointer_check find-project-file rs case at 100 and 54 columns; fails on builds before 2026-10-19 too
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 22:40]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → WAITING [2026-10-19 Mon 22:50]
+  Note: Needs user decision: hold first frame briefly for the outline (reverses C340 'do not hold visible text'), or bounded first-symbol scan, or no header for symbol-less files
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -53,3 +57,42 @@ check confirms no shift.
 :END:
 
 Find where the accepted source view decides its header row, and make that decision before the first frame.
+
+** Cause
+:PROPERTIES:
+:ID: org:01a157dd-0b05-7628-a897-73b0cf5912b7
+:ADDED: [2026-10-19 Mon 22:51]
+:END:
+Two deliberate behaviours combine. A picker preview of a source file does not
+start the outline parse; the parse starts only when Enter accepts the preview.
+While the outline loads, =FrameLayout::with_pending_header= in
+=src/tui/window.rs= drops the header row, a rule C340 added so the viewer does
+not hold visible text for the outline. When the outline lands, a file with a
+preamble (comments or =use= lines before its first symbol) keeps the
+header-less layout and nothing moves. A file with no preamble gets its header
+row back and its content shifts down one row. C340 accepted that shift, and a
+test asserts it. At accept time nothing knows where the first symbol is. The
+checker failure depends on timing: it passed in repeated runs because the
+outline usually lands before the checker reads the frame.
+
+** Options for the user
+:PROPERTIES:
+:ID: org:01a157dd-0b05-7628-a897-73af6feacc84
+:ADDED: [2026-10-19 Mon 22:51]
+:END:
+1. Hold the first frame briefly for the outline, through the shared frame
+   hold that already waits for syntax styling, with a short limit of about
+   one frame budget. Small files get the right layout at once; large files
+   still shift once. This reverses the C340 rule and adds the outline parse
+   to a small file's first frame, so it needs re-measuring against the C618
+   opening targets. This is the recommended option.
+2. Keep the header row while the outline loads. Files with a preamble, which
+   are most real Rust files, would then jump up a row instead. Not
+   recommended.
+3. Find the first symbol's line with a small bounded scan before the first
+   frame, behind a new mode capability. This is precise and adds no wait, but
+   it is the most new code, and it cannot tell that a file has no symbols at
+   all without a whole-file parse.
+4. Give a file with no symbols no header row. This fixes only the checker's
+   fixture and changes the user decision that empty breadcrumbs keep their
+   row (=decision-sticky-header= in the window plan).

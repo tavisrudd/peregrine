@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C658
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C616: scripts/core_event_check.py fails buffer_style_checks (Rust right-window marker after C-x 3, C-x o, Down) and tree_ctrl_click at 100 columns, on the build before C616 as well
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 6ead4d66-b840-4e1f-92e5-982788865749
 :ID: org:01a15512-60f4-700c-a18b-b02921d6dee8
 :ADDED: [2026-10-19 Mon 09:50]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 22:50]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 #+title: C658 — Core event check fails on Rust split markers and tree Ctrl-click
 #+date: 2026-10-19
