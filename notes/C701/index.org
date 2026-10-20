@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C701
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Hot-loop performance review 2026-10-19
 :CREATED_BY: sonnet-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 07:57]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 09:27]
+  Note: 9f945c15..314e1921
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -39,10 +43,15 @@ Estimate: about 5-20 µs and 30-60 allocations per heading, so 1,000 headings co
 
 Allowed paths: =src/tui/document_outline.rs=, =src/tui/outline_tree.rs=, =src/render.rs= only where =outline_rows= needs a batch entry point, their tests, and =docs/context/drawing-and-input.org=. Gate: a =count_allocations= test shows the second tree-search keystroke over a document of about 2,000 headings no longer allocates per heading, with a CPU-time check on the same keystroke; the =tree_rows.builds= counter and =lines.builds= assertions in =src/tui/tests/companion.rs= (including a new one that draws after a fold) show one batched build; match results are identical to the current labels; tmux check of tree search on a large Org file at desktop and phone width.
 
-* TODO Batch and cache heading labels
+* DONE Batch and cache heading labels
 :PROPERTIES:
 :ID: org:01a157ee-3e07-731b-8255-6adbd1e4ad1d
 :ADDED: [2026-10-19 Mon 23:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 09:27] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Render all uncached labels in the range in one batched =render::outline_rows= call (=headless.rs= line 53 already passes many rows). Keep the stripped plain labels (=Vec<Box<str>>=) in a per-tree cache keyed like =TreeRows= by generation, width, theme and heading display, and append =fold.mark()= at lookup time. Use the same batch in =prepare_tree_rows= for consecutive empty visible rows after a fold change. Optionally, when the new query extends the old one, test only the previous matches (=MatchedRows::candidates_for= already has that rule). A larger follow-up is carrying old strings over a fold change, which needs the fold marker kept out of the cached text.
