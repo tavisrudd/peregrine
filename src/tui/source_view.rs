@@ -1821,7 +1821,7 @@ pub(super) struct SourceView {
     projection_generation: u64,
     horizontal_offset: usize,
     horizontal_hold: Option<super::cell_map::Hit>,
-    horizontal_rows: Vec<line_layout::HorizontalRow>,
+    horizontal_rows: Vec<Option<line_layout::HorizontalRow>>,
     literal_versions: Vec<u64>,
     literal_style_job: Option<WorkerJob<line_layout::StyledLine>>,
     literal_style_line: Option<usize>,
@@ -6462,6 +6462,9 @@ impl SourceView {
             .filter(|_| self.external_picker_rows.is_none())
             .map(|search| Orderless::new(&search.query));
         let content_top = layout.content_top(self.top);
+        if self.truncated() {
+            self.size_horizontal_rows(layout.rects.body.height);
+        }
         {
             let mut body = canvas.region(layout.rects.body);
             let canvas = &mut body;
@@ -6483,7 +6486,7 @@ impl SourceView {
                     content_width
                 };
                 if truncated {
-                    self.prepare_horizontal_row(row, line_number, text_width);
+                    self.prepare_horizontal_row(content_top + row, line_number, text_width);
                 }
                 let links = linked.then(|| &self.comment_links[&line_number]);
                 let search = self
@@ -6491,7 +6494,11 @@ impl SourceView {
                     .search()
                     .filter(|_| self.external_picker_rows.is_none());
                 let visible_literal = if truncated {
-                    self.horizontal_rows.get(row).map(|cached| &cached.row)
+                    line_layout::horizontal_row(
+                        &self.horizontal_rows,
+                        content_top + row,
+                        line_number,
+                    )
                 } else {
                     self.literal_lines
                         .get(index)

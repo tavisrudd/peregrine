@@ -906,6 +906,12 @@ viewport change, then land from its presented source proof. Wrapped source rows
 keep their displayed-row boundaries. Search and exact mark restoration reveal
 their source boundary. Warm unchanged
 wrapped and truncated draws reuse storage, including slice caches.
+Truncated slices live in a window-local ring indexed by visible row modulo
+twice the body height, so a vertical scroll of less than a window reuses every
+row that stays on screen and scrolling back reuses the rows that just left it.
+Each entry is keyed by line, horizontal offset, slice width and literal
+version; a fold, horizontal scroll, restyle or reprojection misses and slices
+again, and a body height change resizes and empties the ring.
 
 The literal painter borrows =LiteralRow= text and producer data for both wrapped
 rows and horizontal slices. Text, position runs and canvas spans stay with their

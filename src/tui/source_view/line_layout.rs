@@ -16,7 +16,20 @@ pub(super) struct HorizontalRow {
     offset: usize,
     width: usize,
     version: u64,
-    pub row: buffer::LiteralRow,
+    row: buffer::LiteralRow,
+}
+
+/// The slice `prepare_horizontal_row` left for `line` at `visible_row`. A
+/// free function over the ring, so painting can borrow it beside other fields.
+pub(super) fn horizontal_row(
+    rows: &[Option<HorizontalRow>],
+    visible_row: usize,
+    line: usize,
+) -> Option<&buffer::LiteralRow> {
+    rows.get(visible_row % rows.len().max(1))?
+        .as_ref()
+        .filter(|cached| cached.line == line)
+        .map(|cached| &cached.row)
 }
 
 impl SourceView {
@@ -174,11 +187,27 @@ impl SourceView {
         }
     }
 
-    pub(super) fn prepare_horizontal_row(&mut self, slot: usize, line: usize, width: usize) {
+    /// Sizes the truncated-row slice ring for a body of `rows` rows. The
+    /// ring is indexed by visible row modulo its length, two windows deep,
+    /// so a vertical scroll of less than a window finds every row that stays
+    /// on screen and scrolling back finds the rows that just left it. Each
+    /// entry's key still decides whether its slice is current.
+    pub(super) fn size_horizontal_rows(&mut self, rows: usize) {
+        let slots = rows.max(1) * 2;
+        if self.horizontal_rows.len() != slots {
+            self.horizontal_rows.clear();
+            self.horizontal_rows.resize_with(slots, || None);
+        }
+    }
+
+    pub(super) fn prepare_horizontal_row(&mut self, visible_row: usize, line: usize, width: usize) {
+        if self.horizontal_rows.is_empty() {
+            return;
+        }
+        let slot = visible_row % self.horizontal_rows.len();
         let offset = self.horizontal_offset;
         let version = self.literal_versions[line - 1];
-        let current = self.horizontal_rows.get(slot);
-        if current.is_some_and(|cached| {
+        if self.horizontal_rows[slot].as_ref().is_some_and(|cached| {
             cached.line == line
                 && cached.offset == offset
                 && cached.width == width
@@ -187,18 +216,13 @@ impl SourceView {
             return;
         }
         let row = self.literal_lines[line - 1].slice_columns(offset, width);
-        let cached = HorizontalRow {
+        self.horizontal_rows[slot] = Some(HorizontalRow {
             line,
             offset,
             width,
             version,
             row,
-        };
-        if slot == self.horizontal_rows.len() {
-            self.horizontal_rows.push(cached);
-        } else {
-            self.horizontal_rows[slot] = cached;
-        }
+        });
     }
 
     pub(super) fn reveal_horizontal_point(&mut self, width: usize) {
@@ -343,10 +367,16 @@ mod tests {
     };
 
     fn source(width: usize) -> SourceView {
-        let text = format!(
-            "fn example() {{\n    let value = \"{}end\";\n}}\n",
-            "word ".repeat(50)
-        );
+        source_text(
+            width,
+            format!(
+                "fn example() {{\n    let value = \"{}end\";\n}}\n",
+                "word ".repeat(50)
+            ),
+        )
+    }
+
+    fn source_text(width: usize, text: String) -> SourceView {
         let link = FileLink {
             path: PathBuf::from("line-layout.rs"),
             revision: None,
@@ -422,7 +452,47 @@ mod tests {
                 });
                 assert_eq!(allocations, 0, "{width} {style:?}");
             }
+            assert_truncated_scroll_steps_do_not_allocate(width);
         }
+    }
+
+    /// With wrapping off, a vertical scroll step reuses the horizontal
+    /// slices of every line that stays on screen or was shown recently.
+    fn assert_truncated_scroll_steps_do_not_allocate(width: usize) {
+        use crate::tui::motion::PointMotion;
+        let text: String = (0..200)
+            .map(|line| format!("    let value_{line} = \"{}end\";\n", "word ".repeat(40)))
+            .collect();
+        let mut view = source_text(width, text);
+        let mut canvas = Canvas::new(width, 30);
+        view.configure_line_wrap(Defaults { style: Style::Off });
+        view.go_to(100);
+        // Settle the full syntax cache first, as a warm window has it: until
+        // then each scroll requests the missing chunks.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !view.fully_cached && std::time::Instant::now() < deadline {
+            view.poll();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(view.fully_cached);
+        let deltas = [1, 1, 3, 3, -1, -3, -3, -1, -4, 4];
+        let step = |view: &mut SourceView, canvas: &mut Canvas, delta: isize| {
+            view.scroll(delta);
+            canvas.begin_frame(width, 30);
+            view.draw(canvas).unwrap();
+        };
+        // Show every line the measured steps show, then measure each step.
+        for delta in deltas {
+            step(&mut view, &mut canvas, delta);
+        }
+        let top = view.top;
+        for delta in deltas {
+            let (_, allocations) =
+                crate::alloc_count::count_allocations(|| step(&mut view, &mut canvas, delta));
+            assert_eq!(allocations, 0, "{width} scroll by {delta}");
+        }
+        assert_eq!(view.top, top, "the steps return to their start");
+        assert!(!view.projection_wrapped);
     }
 
     #[test]
