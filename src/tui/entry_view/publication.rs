@@ -1,12 +1,11 @@
 //! Accepted entry results become telemetry evidence only with a flushed image.
 pub(super) use crate::event_trace::PublicationReason as Reason;
-use crate::event_trace::{self, Context, PublicationStage, Record};
+use crate::event_trace::{self, Context, DeferredOwner, PublicationStage, Record};
 use std::time::Instant;
 
 #[derive(Clone, Copy)]
 struct Work {
-    context: Option<Context>,
-    command: Option<event_trace::CommandIdentity>,
+    owner: DeferredOwner,
     reason: Reason,
     generation: u64,
 }
@@ -29,8 +28,7 @@ impl Evidence {
     pub(super) fn new(context: Option<Context>) -> Self {
         Self {
             request: Work {
-                context,
-                command: command_for(context),
+                owner: DeferredOwner::of(context),
                 reason: Reason::Open,
                 generation: 0,
             },
@@ -43,36 +41,18 @@ impl Evidence {
         }
     }
     pub(super) fn request(&mut self, context: Option<Context>, reason: Reason) {
-        let command = command_for(context).or_else(|| {
-            (context == self.request.context)
-                .then_some(self.request.command)
-                .flatten()
-        });
-        self.request.context = context;
-        self.request.command = command;
+        self.request.owner = self.request.owner.retarget(context);
         self.request.reason = reason;
     }
     /// Deferred producers carry the request owner, not the poll turn's ambient event.
-    pub(super) fn enter_request(&self) -> (event_trace::ContextGuard, event_trace::CommandGuard) {
-        self.enter_for(self.request.context)
+    pub(super) fn enter_request(&self) -> event_trace::OwnerGuard {
+        self.enter_for(self.request.owner.context())
     }
-    pub(super) fn enter_for(
-        &self,
-        owner: Option<Context>,
-    ) -> (event_trace::ContextGuard, event_trace::CommandGuard) {
-        let command = command_for(owner).or_else(|| {
-            (owner == self.request.context)
-                .then_some(self.request.command)
-                .flatten()
-        });
-        let context = owner
-            .map(event_trace::context_guard)
-            .unwrap_or_else(event_trace::without_context);
-        let command = event_trace::command_guard(command);
-        (context, command)
+    pub(super) fn enter_for(&self, owner: Option<Context>) -> event_trace::OwnerGuard {
+        self.request.owner.retarget(owner).enter()
     }
     pub(super) fn context(&self) -> Option<Context> {
-        self.request.context
+        self.request.owner.context()
     }
     pub(super) fn reason(&self) -> Reason {
         self.request.reason
@@ -82,11 +62,11 @@ impl Evidence {
     }
     #[cfg(test)]
     pub(super) fn accepted_context(&self) -> Option<Context> {
-        self.rows.and_then(|rows| rows.context)
+        self.rows.and_then(|rows| rows.owner.context())
     }
     #[cfg(test)]
     pub(super) fn preview_context(&self) -> Option<Context> {
-        self.preview.and_then(|preview| preview.context)
+        self.preview.and_then(|preview| preview.owner.context())
     }
     pub(super) fn has_rows(&self) -> bool {
         self.rows.is_some()
@@ -100,8 +80,7 @@ impl Evidence {
     pub(super) fn select_preview(&mut self, context: Option<Context>) {
         self.preview_generation = self.preview_generation.wrapping_add(1);
         self.preview = Some(Work {
-            context,
-            command: command_for(context),
+            owner: DeferredOwner::of(context),
             reason: Reason::Selection,
             generation: self.preview_generation,
         });
@@ -114,13 +93,12 @@ impl Evidence {
     }
     pub(super) fn reset_initial_context(&mut self, context: Option<Context>) {
         if !self.initial_published {
-            self.request.context = context;
-            self.request.command = command_for(context);
+            self.request.owner = DeferredOwner::of(context);
             if let Some(rows) = &mut self.rows {
-                rows.context = context;
+                rows.owner = self.request.owner;
             }
             if let Some(preview) = &mut self.preview {
-                preview.context = context;
+                preview.owner = self.request.owner;
             }
         }
     }
@@ -137,7 +115,7 @@ impl Evidence {
     /// A failed flush never calls this method; its staged request remains usable.
     pub(super) fn commit(&mut self, serial: Option<u64>, preview_painted: bool, at: Instant) {
         self.commit_with(serial, preview_painted, |work, stage, frame, serial| {
-            let Some(context) = work.context else {
+            let Some(context) = work.owner.context() else {
                 return;
             };
             event_trace::emit(Record::ResultPublication {
@@ -178,12 +156,6 @@ impl Evidence {
             self.preview = None;
         }
     }
-}
-
-fn command_for(context: Option<Context>) -> Option<event_trace::CommandIdentity> {
-    (context == event_trace::current())
-        .then(event_trace::current_command)
-        .flatten()
 }
 
 #[cfg(test)]

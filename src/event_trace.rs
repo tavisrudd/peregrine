@@ -655,6 +655,49 @@ pub(crate) fn attribute(key: &'static str, value: AttributeValue) {
         });
     }
 }
+/// The cause of work that a later UI turn submits for an earlier event: its
+/// context and admitted command. Copy-only, so capture and installation
+/// allocate nothing whether or not tracing is enabled.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DeferredOwner {
+    context: Option<Context>,
+    command: Option<CommandIdentity>,
+}
+impl DeferredOwner {
+    /// `context` as owner, with the ambient command only when it is that event's.
+    pub(crate) fn of(context: Option<Context>) -> Self {
+        Self::default().retarget(context)
+    }
+    /// `context` as owner. The ambient command wins when it belongs to that
+    /// event; otherwise this owner keeps its command if the event is unchanged.
+    pub(crate) fn retarget(self, context: Option<Context>) -> Self {
+        let command = (context == current())
+            .then(current_command)
+            .flatten()
+            .or_else(|| (context == self.context).then_some(self.command).flatten());
+        Self { context, command }
+    }
+    pub(crate) fn context(self) -> Option<Context> {
+        self.context
+    }
+    /// Install this owner for a deferred producer. An absent context clears
+    /// the ambient one, so a poll turn's event never claims the work.
+    pub(crate) fn enter(self) -> OwnerGuard {
+        let context = self
+            .context
+            .map(context_guard)
+            .unwrap_or_else(without_context);
+        OwnerGuard {
+            _command: command_guard(self.command),
+            _context: context,
+        }
+    }
+}
+/// Restores the previous command, then the previous context.
+pub(crate) struct OwnerGuard {
+    _command: CommandGuard,
+    _context: ContextGuard,
+}
 pub(crate) struct ContextGuard {
     previous: Option<Context>,
     _thread_bound: PhantomData<Rc<()>>,
@@ -887,6 +930,45 @@ mod tests {
         assert_eq!(allocations, 0);
         assert_eq!(current_command(), Some(identity));
         assert_eq!(RECORD_BYTES, 96);
+    }
+    #[test]
+    fn deferred_owner_restores_its_event_and_command_without_allocating() {
+        let cause = Context::root(new_event_id());
+        let unrelated = Context::root(new_event_id());
+        let identity = CommandIdentity {
+            namespace: &["core"],
+            mode: None,
+            name: "next-line",
+        };
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            let owner = {
+                let _context = context_guard(cause);
+                let _command = command_guard(Some(identity));
+                DeferredOwner::of(current())
+            };
+            assert_eq!(owner.context(), Some(cause));
+            let _ambient = context_guard(unrelated);
+            {
+                let _owner = owner.enter();
+                assert_eq!(current(), Some(cause));
+                assert_eq!(current_command(), Some(identity));
+            }
+            assert_eq!(current(), Some(unrelated));
+            assert_eq!(current_command(), None);
+            {
+                let _none = DeferredOwner::default().enter();
+                assert_eq!(current(), None);
+            }
+            assert_eq!(owner.retarget(Some(cause)), owner);
+            assert_eq!(owner.retarget(Some(unrelated)).context(), Some(unrelated));
+            {
+                // Another event's command is never adopted for `cause`.
+                let _command = command_guard(Some(identity));
+                let _owner = DeferredOwner::of(Some(cause)).enter();
+                assert_eq!(current_command(), None);
+            }
+        });
+        assert_eq!(allocations, 0);
     }
     fn record() -> Record {
         Record::EventStarted {
