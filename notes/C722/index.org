@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C722
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-20
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :ID: org:01a15a2c-1ad9-7267-8de5-208156efafca
 :ADDED: [2026-10-20 Tue 09:36]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 09:40]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 #+title: C722 — Interaction stats refresh leaves an empty details pane
 #+date: 2026-10-20
