@@ -3,6 +3,8 @@
 use super::interaction_statistics::{Kind, Outcome, Snapshot, Statistics};
 use crate::event_trace::{self, Context, Origin, Reader, Record};
 use crate::worker::{WorkerJob, WorkerPermit};
+use serde::ser::{SerializeMap, SerializeSeq};
+use serde::{Serialize, Serializer};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -410,6 +412,10 @@ impl Aggregate {
         self.retained_total = self.retained_total.saturating_add(1);
     }
 
+    /// Writes the report as one JSON object, field order fixed. Only one
+    /// record's value tree exists at a time: the trace, retained context
+    /// records and spans are serialized lazily, so peak heap is the output
+    /// buffer plus a compact span patch index.
     fn dump(
         &self,
         epoch: Instant,
@@ -417,9 +423,99 @@ impl Aggregate {
         dropped: u64,
         permit: &WorkerPermit,
     ) -> Result<String, String> {
-        let mut output: Value = serde_json::from_str(&self.statistics.dump_json())
-            .map_err(|error| error.to_string())?;
-        output["memory_budget"] = json!({
+        let mut out = Vec::with_capacity(DUMP_INITIAL_BYTES);
+        let result = self.write_dump(&mut out, epoch, unix_epoch, dropped, permit);
+        // A cancelled permit surfaces as a serializer error; report its own message.
+        permit.check()?;
+        result.map_err(|error| error.to_string())?;
+        String::from_utf8(out).map_err(|error| error.to_string())
+    }
+
+    fn write_dump(
+        &self,
+        out: &mut Vec<u8>,
+        epoch: Instant,
+        unix_epoch: SystemTime,
+        dropped: u64,
+        permit: &WorkerPermit,
+    ) -> serde_json::Result<()> {
+        // The statistics object opens the document; the report's own fields
+        // follow it inside the same object.
+        let statistics = self.statistics.dump_json();
+        let open = statistics
+            .strip_suffix('}')
+            .expect("statistics dump is a nonempty JSON object");
+        out.extend_from_slice(open.as_bytes());
+        let contexts = self
+            .statistics
+            .context_records(permit)
+            .map_err(serde::ser::Error::custom)?;
+        let patches = self
+            .span_patches(permit)
+            .map_err(serde::ser::Error::custom)?;
+        let field = |out: &mut Vec<u8>, key: &str, value: &dyn ErasedSerialize| {
+            out.push(b',');
+            serde_json::to_writer(&mut *out, key)?;
+            out.push(b':');
+            value.write(out)
+        };
+        field(out, "memory_budget", &self.memory_budget())?;
+        field(
+            out,
+            "retained_event_contexts",
+            &RetainedContexts {
+                recent_capacity: self.settings.recent_capacity,
+                records: Records {
+                    records: &contexts,
+                    epoch,
+                    permit,
+                },
+            },
+        )?;
+        field(
+            out,
+            "interaction_population",
+            &json!({
+                "included_class": "interaction",
+                "excluded_classes": ["animation", "diagnostic"],
+                "raw_trace_includes_animations": true,
+            }),
+        )?;
+        field(
+            out,
+            "trace",
+            &TraceSection {
+                aggregate: self,
+                dropped,
+                epoch,
+                permit,
+            },
+        )?;
+        field(
+            out,
+            "resourceSpans",
+            &ResourceSpans(Spans {
+                aggregate: self,
+                patches: &patches,
+                epoch,
+                unix_epoch,
+                permit,
+            }),
+        )?;
+        field(
+            out,
+            "trace_format",
+            &json!({
+                "semantics": "OpenTelemetry-compatible trace/span/event/link model; custom JSON report, not an OTLP wire envelope",
+                "incomplete_retention": "root spans without retained event ends are omitted; parents, events and links may be missing after bounded retention or transport loss",
+            }),
+        )?;
+        out.push(b'}');
+        Ok(())
+    }
+
+    fn memory_budget(&self) -> Value {
+        json!({
             "record_bytes": event_trace::RECORD_BYTES,
             "batch_bytes": event_trace::BATCH_BYTES,
             "capture_per_thread": {
@@ -444,240 +540,400 @@ impl Aggregate {
                 "events_evicted": self.pending_contexts.evictions(),
             },
             "scope": "platform payload sizes; capture is per participating thread; excludes allocator/channel bookkeeping, correlation maps, fixed statistics, and explicit dump serialization",
-        });
-        let mut records = Vec::with_capacity(self.trace.len());
-        for (index, record) in self.trace.iter().enumerate() {
-            if index % 256 == 0 {
-                permit.check()?;
-            }
-            records.push(record_json(*record, epoch));
-        }
-        let contexts = self.statistics.context_records(permit)?;
-        output["retained_event_contexts"] = json!({
-            "scope": "latest semantic context owned by each retained interaction; independent of raw span retention",
-            "event_capacity": self.settings.recent_capacity,
-            "records": contexts.into_iter().map(|record| record_json(record, epoch)).collect::<Vec<_>>(),
-        });
-        output["interaction_population"] = json!({
-            "included_class": "interaction",
-            "excluded_classes": ["animation", "diagnostic"],
-            "raw_trace_includes_animations": true,
-        });
-        output["trace"] = json!({
-            "time_unit": "nanoseconds since program main entry",
-            "record_capacity": self.trace_capacity,
-            "total_records_received": self.records,
-            "old_records_evicted": self.retained_total.saturating_sub(self.trace.len() as u64),
-            "transport_records_dropped": dropped,
-            "unmatched_start_capacity": MATCH_CAPACITY,
-            "unmatched_starts_retained": self.starts.len(),
-            "unmatched_starts_evicted": self.starts_evicted,
-            "ends_missing_start_evicted": self.ends_evicted,
-            "ends_waiting_for_start": self.pending_ends.values().map(|record| match *record {
-                Record::EventEnded {id, class, origin, outcome, ended, first_response, ..} => json!({
-                    "event_id": id.0, "class": class, "origin": kind(origin), "outcome": outcome_kind(outcome),
-                    "start_ns": null,
-                    "end_ns": ended.saturating_duration_since(epoch).as_nanos().to_string(),
-                    "first_response_ns": first_response.map(|at| at.saturating_duration_since(epoch).as_nanos().to_string()),
-                }),
-                _ => unreachable!("pending end map contains only event ends"),
-            }).collect::<Vec<_>>(),
-            "snapshot_cutoff": "bounded accepted batch prefix; concurrent publications may be included or deferred; unpublished TLS records are excluded",
-            "correlation": "event_id joins event start/end, spans and milestones; parent_span_id joins nested spans; thread_id identifies span execution",
-            "records": records,
-        });
-        output["resourceSpans"] = json!([{
-            "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "org-view"}}]},
-            "scopeSpans": [{"scope": {"name": "org-view.event_trace"},
-                "spans": self.otel_spans(epoch, unix_epoch, permit)?}],
-        }]);
-        output["trace_format"] = json!({
-            "semantics": "OpenTelemetry-compatible trace/span/event/link model; custom JSON report, not an OTLP wire envelope",
-            "incomplete_retention": "root spans without retained event ends are omitted; parents, events and links may be missing after bounded retention or transport loss",
-        });
-        permit.check()?;
-        Ok(output.to_string())
+        })
     }
 
-    fn otel_spans(
-        &self,
-        epoch: Instant,
-        unix_epoch: SystemTime,
-        permit: &WorkerPermit,
-    ) -> Result<Vec<Value>, String> {
-        let unix_ns = |at: Instant| {
-            unix_epoch
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos()
-                .saturating_add(at.saturating_duration_since(epoch).as_nanos())
-                .to_string()
-        };
-        let mut spans = Vec::new();
-        let mut indices = HashMap::new();
+    /// Pairs of (span ordinal, trace index) for every record that adds an
+    /// attribute, event or link to a retained span, in trace order. Spans are
+    /// numbered by their position among span-producing records; when two
+    /// records share a span id the later one owns the patches, as before.
+    fn span_patches(&self, permit: &WorkerPermit) -> Result<Vec<(usize, usize)>, String> {
+        let mut ordinals = HashMap::new();
+        let mut count = 0usize;
         for (index, record) in self.trace.iter().enumerate() {
-            if index % 256 == 0 {
+            if index.is_multiple_of(256) {
                 permit.check()?;
             }
-            let (span_id, value) = match *record {
-                Record::EventEnded {
-                    id,
-                    class,
-                    origin,
-                    outcome,
-                    started,
-                    ended,
-                    ..
-                } => {
-                    let context = Context::root(id);
-                    let status = match outcome {
-                        event_trace::Outcome::Presented | event_trace::Outcome::NoChange => {
-                            event_trace::Status::Ok
-                        }
-                        event_trace::Outcome::Failed => event_trace::Status::Error,
-                        _ => event_trace::Status::Unset,
-                    };
-                    (
-                        context.span_id,
-                        json!({
-                            "traceId": trace_id(context), "spanId": span_id(context),
-                            "name": format!("event.{origin:?}"), "kind": "INTERNAL",
-                            "startTimeUnixNano": unix_ns(started), "endTimeUnixNano": unix_ns(ended),
-                            "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
-                                {"key": "ov.event.class", "value": {"stringValue": serde_json::to_value(class).unwrap()}},
-                                {"key": "ov.origin", "value": {"stringValue": serde_json::to_value(origin).unwrap()}},
-                                {"key": "ov.outcome", "value": {"stringValue": serde_json::to_value(outcome).unwrap()}}],
-                            "events": [], "links": [], "status": {"code": status_code(status)},
-                        }),
-                    )
-                }
-                Record::Span {
-                    id,
-                    span,
-                    trace_id,
-                    parent,
-                    phase,
-                    start,
-                    end,
-                    thread,
-                    status,
-                    ..
-                } => (
-                    span,
-                    json!({
-                        "traceId": format!("{:032x}", trace_id.0), "spanId": format!("{:016x}", span.0),
-                        "parentSpanId": parent.map(|id| format!("{:016x}", id.0)),
-                        "name": serde_json::to_value(phase).unwrap(), "kind": "INTERNAL",
-                        "startTimeUnixNano": unix_ns(start), "endTimeUnixNano": unix_ns(end),
-                        "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
-                            {"key": "thread.id", "value": {"intValue": thread.to_string()}}],
-                        "events": [], "links": [], "status": {"code": status_code(status)},
-                    }),
-                ),
-                _ => continue,
-            };
-            indices.insert(span_id, spans.len());
-            spans.push(value);
+            if let Some(span) = span_owner_id(record) {
+                ordinals.insert(span, count);
+                count += 1;
+            }
         }
+        let mut patches = Vec::new();
         for (index, record) in self.trace.iter().enumerate() {
-            if index % 256 == 0 {
+            if index.is_multiple_of(256) {
                 permit.check()?;
             }
-            if let Record::Command {
-                context,
-                namespace,
-                mode,
-                name,
-            } = *record
-            {
-                if let Some(index) = indices.get(&context.span_id) {
-                    let attributes = spans[*index]["attributes"]
-                        .as_array_mut()
-                        .expect("span attributes");
-                    attributes.retain(|value| value["key"] != "ov.command");
-                    attributes.push(json!({"key":"ov.command", "value": {"stringValue": super::interaction_details::command_label(namespace, mode, name)}}));
-                }
-                continue;
-            }
-            let (owner, collection, value) = match *record {
-                Record::StartupRequest { id, target } => (
-                    Context::root(id).span_id,
-                    "attributes",
-                    json!({"key":"ov.startup.request","value":{"stringValue":super::interaction_details::startup_label(target)}}),
-                ),
-                Record::Resource {
-                    id,
-                    role,
-                    original_len,
-                    bytes,
-                    truncated,
-                } => (
-                    Context::root(id).span_id,
-                    "events",
-                    json!({"name":"resource evidence", "attributes":[
-                        {"key":"ov.resource.role","value":{"stringValue":serde_json::to_value(role).unwrap()}},
-                        {"key":"ov.resource.snapshot","value":{"stringValue":super::interaction_details::resource_label(original_len,&bytes,truncated)}},
-                        {"key":"ov.resource.truncated","value":{"boolValue":truncated}},
-                    ]}),
-                ),
-                Record::Presentation {
-                    id,
-                    frame,
-                    serial,
-                    at,
-                    changed,
-                    rows,
-                    bytes,
-                } => (
-                    Context::root(id).span_id,
-                    "events",
-                    json!({
-                        "name": "presentation", "timeUnixNano": unix_ns(at),
-                        "attributes": [
-                            {"key": "ov.presentation.frame", "value": {"intValue": frame.to_string()}},
-                            {"key": "ov.presentation.serial", "value": {"intValue": serial.to_string()}},
-                            {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
-                            {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
-                            {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
-                        ],
-                    }),
-                ),
-                Record::Milestone { id, name, at } => (
-                    Context::root(id).span_id,
-                    "events",
-                    json!({
-                        "name": serde_json::to_value(name).unwrap(), "timeUnixNano": unix_ns(at), "attributes": [],
-                    }),
-                ),
-                Record::Link { context, target } => (
-                    context.span_id,
-                    "links",
-                    json!({
-                        "traceId": trace_id(target), "spanId": span_id(target), "attributes": [],
-                    }),
-                ),
-                Record::Attribute {
-                    context,
-                    key,
-                    value,
-                } => (
-                    context.span_id,
-                    "attributes",
-                    json!({
-                        "key": key, "value": attribute_value(value),
-                    }),
-                ),
-                _ => continue,
-            };
-            if let Some(index) = indices.get(&owner) {
-                spans[*index][collection]
-                    .as_array_mut()
-                    .expect("span collection is an array")
-                    .push(value);
+            if let Some(ordinal) = patch_owner(record).and_then(|owner| ordinals.get(&owner)) {
+                patches.push((*ordinal, index));
             }
         }
-        Ok(spans)
+        // Stable: records for one span stay in trace order.
+        patches.sort_by_key(|(ordinal, _)| *ordinal);
+        Ok(patches)
     }
+}
+
+/// Initial dump buffer; typical dumps are a few MB, and growth is amortized.
+const DUMP_INITIAL_BYTES: usize = 1 << 20;
+
+/// Object-safe view of `Serialize` so one helper can write differently typed fields.
+trait ErasedSerialize {
+    fn write(&self, out: &mut Vec<u8>) -> serde_json::Result<()>;
+}
+
+impl<T: Serialize> ErasedSerialize for T {
+    fn write(&self, out: &mut Vec<u8>) -> serde_json::Result<()> {
+        serde_json::to_writer(out, self)
+    }
+}
+
+fn cancel_check<E: serde::ser::Error>(index: usize, permit: &WorkerPermit) -> Result<(), E> {
+    if index.is_multiple_of(256) {
+        permit.check().map_err(E::custom)?;
+    }
+    Ok(())
+}
+
+/// Trace-style records serialized one value at a time.
+struct Records<'a, C> {
+    records: &'a C,
+    epoch: Instant,
+    permit: &'a WorkerPermit,
+}
+
+impl<'a, C> Serialize for Records<'a, C>
+where
+    &'a C: IntoIterator<Item = &'a Record>,
+{
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut seq = serializer.serialize_seq(None)?;
+        for (index, record) in self.records.into_iter().enumerate() {
+            cancel_check(index, self.permit)?;
+            seq.serialize_element(&record_json(*record, self.epoch))?;
+        }
+        seq.end()
+    }
+}
+
+struct RetainedContexts<'a> {
+    recent_capacity: usize,
+    records: Records<'a, VecDeque<Record>>,
+}
+
+impl Serialize for RetainedContexts<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry(
+            "scope",
+            "latest semantic context owned by each retained interaction; independent of raw span retention",
+        )?;
+        map.serialize_entry("event_capacity", &self.recent_capacity)?;
+        map.serialize_entry("records", &self.records)?;
+        map.end()
+    }
+}
+
+struct TraceSection<'a> {
+    aggregate: &'a Aggregate,
+    dropped: u64,
+    epoch: Instant,
+    permit: &'a WorkerPermit,
+}
+
+impl Serialize for TraceSection<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let aggregate = self.aggregate;
+        let epoch = self.epoch;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("time_unit", "nanoseconds since program main entry")?;
+        map.serialize_entry("record_capacity", &aggregate.trace_capacity)?;
+        map.serialize_entry("total_records_received", &aggregate.records)?;
+        map.serialize_entry(
+            "old_records_evicted",
+            &aggregate
+                .retained_total
+                .saturating_sub(aggregate.trace.len() as u64),
+        )?;
+        map.serialize_entry("transport_records_dropped", &self.dropped)?;
+        map.serialize_entry("unmatched_start_capacity", &MATCH_CAPACITY)?;
+        map.serialize_entry("unmatched_starts_retained", &aggregate.starts.len())?;
+        map.serialize_entry("unmatched_starts_evicted", &aggregate.starts_evicted)?;
+        map.serialize_entry("ends_missing_start_evicted", &aggregate.ends_evicted)?;
+        map.serialize_entry("ends_waiting_for_start", &PendingEnds { aggregate, epoch })?;
+        map.serialize_entry(
+            "snapshot_cutoff",
+            "bounded accepted batch prefix; concurrent publications may be included or deferred; unpublished TLS records are excluded",
+        )?;
+        map.serialize_entry(
+            "correlation",
+            "event_id joins event start/end, spans and milestones; parent_span_id joins nested spans; thread_id identifies span execution",
+        )?;
+        map.serialize_entry(
+            "records",
+            &Records {
+                records: &aggregate.trace,
+                epoch,
+                permit: self.permit,
+            },
+        )?;
+        map.end()
+    }
+}
+
+struct PendingEnds<'a> {
+    aggregate: &'a Aggregate,
+    epoch: Instant,
+}
+
+impl Serialize for PendingEnds<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let epoch = self.epoch;
+        serializer.collect_seq(self.aggregate.pending_ends.values().map(|record| match *record {
+            Record::EventEnded {id, class, origin, outcome, ended, first_response, ..} => json!({
+                "event_id": id.0, "class": class, "origin": kind(origin), "outcome": outcome_kind(outcome),
+                "start_ns": null,
+                "end_ns": ended.saturating_duration_since(epoch).as_nanos().to_string(),
+                "first_response_ns": first_response.map(|at| at.saturating_duration_since(epoch).as_nanos().to_string()),
+            }),
+            _ => unreachable!("pending end map contains only event ends"),
+        }))
+    }
+}
+
+/// `[{resource, scopeSpans: [{scope, spans}]}]` around the lazy span list.
+struct ResourceSpans<'a>(Spans<'a>);
+
+impl Serialize for ResourceSpans<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        struct Scope<'a, 'b>(&'b Spans<'a>);
+        impl Serialize for Scope<'_, '_> {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                let mut map = serializer.serialize_map(None)?;
+                map.serialize_entry("scope", &json!({"name": "org-view.event_trace"}))?;
+                map.serialize_entry("spans", self.0)?;
+                map.end()
+            }
+        }
+        struct Resource<'a, 'b>(&'b Spans<'a>);
+        impl Serialize for Resource<'_, '_> {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                let mut map = serializer.serialize_map(None)?;
+                map.serialize_entry(
+                    "resource",
+                    &json!({"attributes": [{"key": "service.name", "value": {"stringValue": "org-view"}}]}),
+                )?;
+                map.serialize_entry("scopeSpans", &[Scope(self.0)])?;
+                map.end()
+            }
+        }
+        serializer.collect_seq([Resource(&self.0)])
+    }
+}
+
+/// Spans in trace order, each with its attributes, events and links applied
+/// from the compact patch index just before it is written.
+struct Spans<'a> {
+    aggregate: &'a Aggregate,
+    patches: &'a [(usize, usize)],
+    epoch: Instant,
+    unix_epoch: SystemTime,
+    permit: &'a WorkerPermit,
+}
+
+impl Serialize for Spans<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let trace = &self.aggregate.trace;
+        let mut seq = serializer.serialize_seq(None)?;
+        let mut ordinal = 0usize;
+        let mut cursor = 0usize;
+        for (index, record) in trace.iter().enumerate() {
+            cancel_check(index, self.permit)?;
+            let Some(mut span) = span_value(*record, self.epoch, self.unix_epoch) else {
+                continue;
+            };
+            while let Some(&(owner, at)) = self.patches.get(cursor) {
+                if owner != ordinal {
+                    break;
+                }
+                apply_patch(&mut span, trace[at], self.epoch, self.unix_epoch);
+                cursor += 1;
+            }
+            seq.serialize_element(&span)?;
+            ordinal += 1;
+        }
+        seq.end()
+    }
+}
+
+fn unix_ns(epoch: Instant, unix_epoch: SystemTime, at: Instant) -> String {
+    unix_epoch
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos()
+        .saturating_add(at.saturating_duration_since(epoch).as_nanos())
+        .to_string()
+}
+
+/// Span id of a record that produces a span.
+fn span_owner_id(record: &Record) -> Option<event_trace::SpanId> {
+    match *record {
+        Record::EventEnded { id, .. } => Some(Context::root(id).span_id),
+        Record::Span { span, .. } => Some(span),
+        _ => None,
+    }
+}
+
+/// Span id a record adds an attribute, event or link to.
+fn patch_owner(record: &Record) -> Option<event_trace::SpanId> {
+    match *record {
+        Record::Command { context, .. }
+        | Record::Link { context, .. }
+        | Record::Attribute { context, .. } => Some(context.span_id),
+        Record::StartupRequest { id, .. }
+        | Record::Resource { id, .. }
+        | Record::Presentation { id, .. }
+        | Record::Milestone { id, .. } => Some(Context::root(id).span_id),
+        _ => None,
+    }
+}
+
+fn span_value(record: Record, epoch: Instant, unix_epoch: SystemTime) -> Option<Value> {
+    let unix_ns = |at: Instant| unix_ns(epoch, unix_epoch, at);
+    match record {
+        Record::EventEnded {
+            id,
+            class,
+            origin,
+            outcome,
+            started,
+            ended,
+            ..
+        } => {
+            let context = Context::root(id);
+            let status = match outcome {
+                event_trace::Outcome::Presented | event_trace::Outcome::NoChange => {
+                    event_trace::Status::Ok
+                }
+                event_trace::Outcome::Failed => event_trace::Status::Error,
+                _ => event_trace::Status::Unset,
+            };
+            Some(json!({
+                "traceId": trace_id(context), "spanId": span_id(context),
+                "name": format!("event.{origin:?}"), "kind": "INTERNAL",
+                "startTimeUnixNano": unix_ns(started), "endTimeUnixNano": unix_ns(ended),
+                "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
+                    {"key": "ov.event.class", "value": {"stringValue": serde_json::to_value(class).unwrap()}},
+                    {"key": "ov.origin", "value": {"stringValue": serde_json::to_value(origin).unwrap()}},
+                    {"key": "ov.outcome", "value": {"stringValue": serde_json::to_value(outcome).unwrap()}}],
+                "events": [], "links": [], "status": {"code": status_code(status)},
+            }))
+        }
+        Record::Span {
+            id,
+            span,
+            trace_id,
+            parent,
+            phase,
+            start,
+            end,
+            thread,
+            status,
+            ..
+        } => Some(json!({
+            "traceId": format!("{:032x}", trace_id.0), "spanId": format!("{:016x}", span.0),
+            "parentSpanId": parent.map(|id| format!("{:016x}", id.0)),
+            "name": serde_json::to_value(phase).unwrap(), "kind": "INTERNAL",
+            "startTimeUnixNano": unix_ns(start), "endTimeUnixNano": unix_ns(end),
+            "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
+                {"key": "thread.id", "value": {"intValue": thread.to_string()}}],
+            "events": [], "links": [], "status": {"code": status_code(status)},
+        })),
+        _ => None,
+    }
+}
+
+/// Adds the attribute, event or link a record carries to its (already
+/// resolved) span value. A command record replaces any earlier command
+/// attribute and moves it to the end.
+fn apply_patch(span: &mut Value, record: Record, epoch: Instant, unix_epoch: SystemTime) {
+    let unix_ns = |at: Instant| unix_ns(epoch, unix_epoch, at);
+    if let Record::Command {
+        namespace,
+        mode,
+        name,
+        ..
+    } = record
+    {
+        let attributes = span["attributes"].as_array_mut().expect("span attributes");
+        attributes.retain(|value| value["key"] != "ov.command");
+        attributes.push(json!({"key":"ov.command", "value": {"stringValue": super::interaction_details::command_label(namespace, mode, name)}}));
+        return;
+    }
+    let (collection, value) = match record {
+        Record::StartupRequest { target, .. } => (
+            "attributes",
+            json!({"key":"ov.startup.request","value":{"stringValue":super::interaction_details::startup_label(target)}}),
+        ),
+        Record::Resource {
+            role,
+            original_len,
+            bytes,
+            truncated,
+            ..
+        } => (
+            "events",
+            json!({"name":"resource evidence", "attributes":[
+                {"key":"ov.resource.role","value":{"stringValue":serde_json::to_value(role).unwrap()}},
+                {"key":"ov.resource.snapshot","value":{"stringValue":super::interaction_details::resource_label(original_len,&bytes,truncated)}},
+                {"key":"ov.resource.truncated","value":{"boolValue":truncated}},
+            ]}),
+        ),
+        Record::Presentation {
+            frame,
+            serial,
+            at,
+            changed,
+            rows,
+            bytes,
+            ..
+        } => (
+            "events",
+            json!({
+                "name": "presentation", "timeUnixNano": unix_ns(at),
+                "attributes": [
+                    {"key": "ov.presentation.frame", "value": {"intValue": frame.to_string()}},
+                    {"key": "ov.presentation.serial", "value": {"intValue": serial.to_string()}},
+                    {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
+                    {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
+                    {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
+                ],
+            }),
+        ),
+        Record::Milestone { name, at, .. } => (
+            "events",
+            json!({
+                "name": serde_json::to_value(name).unwrap(), "timeUnixNano": unix_ns(at), "attributes": [],
+            }),
+        ),
+        Record::Link { target, .. } => (
+            "links",
+            json!({
+                "traceId": trace_id(target), "spanId": span_id(target), "attributes": [],
+            }),
+        ),
+        Record::Attribute { key, value, .. } => (
+            "attributes",
+            json!({
+                "key": key, "value": attribute_value(value),
+            }),
+        ),
+        _ => return,
+    };
+    span[collection]
+        .as_array_mut()
+        .expect("span collection is an array")
+        .push(value);
 }
 
 fn collect(
@@ -2023,5 +2279,447 @@ mod tests {
                 .len(),
             10
         );
+    }
+
+    // Oracle: the pre-streaming implementation, building the whole document as
+    // one `Value`, kept to prove the streamed dump is byte-identical.
+    impl Aggregate {
+        fn legacy_dump(
+            &self,
+            epoch: Instant,
+            unix_epoch: SystemTime,
+            dropped: u64,
+            permit: &WorkerPermit,
+        ) -> Result<String, String> {
+            let mut output: Value = serde_json::from_str(&self.statistics.dump_json())
+                .map_err(|error| error.to_string())?;
+            output["memory_budget"] = json!({
+                "record_bytes": event_trace::RECORD_BYTES,
+                "batch_bytes": event_trace::BATCH_BYTES,
+                "capture_per_thread": {
+                    "effective_record_capacity": self.settings.capture_capacity,
+                    "fixed_record_capacity": event_trace::RECORDS_PER_BATCH,
+                    "fixed_batch_bytes": event_trace::BATCH_BYTES,
+                },
+                "queued_batches": {
+                    "configured_capacity": self.settings.queued_batches,
+                    "payload_budget_bytes": self.settings.queued_batches * event_trace::BATCH_BYTES,
+                },
+                "retained_trace": {
+                    "configured_record_capacity": self.trace_capacity,
+                    "allocated_record_capacity": self.trace.capacity(),
+                    "configured_payload_bytes": self.trace_capacity * event_trace::RECORD_BYTES,
+                    "allocated_payload_bytes": self.trace.capacity() * event_trace::RECORD_BYTES,
+                },
+                "recent_samples": self.statistics.memory_capacity_report(),
+                "pending_event_contexts": {
+                    "configured_event_capacity": self.pending_contexts.capacity(),
+                    "allocated_payload_bytes": self.pending_contexts.allocated_bytes(),
+                    "events_evicted": self.pending_contexts.evictions(),
+                },
+                "scope": "platform payload sizes; capture is per participating thread; excludes allocator/channel bookkeeping, correlation maps, fixed statistics, and explicit dump serialization",
+            });
+            let mut records = Vec::with_capacity(self.trace.len());
+            for (index, record) in self.trace.iter().enumerate() {
+                if index.is_multiple_of(256) {
+                    permit.check()?;
+                }
+                records.push(record_json(*record, epoch));
+            }
+            let contexts = self.statistics.context_records(permit)?;
+            output["retained_event_contexts"] = json!({
+                "scope": "latest semantic context owned by each retained interaction; independent of raw span retention",
+                "event_capacity": self.settings.recent_capacity,
+                "records": contexts.into_iter().map(|record| record_json(record, epoch)).collect::<Vec<_>>(),
+            });
+            output["interaction_population"] = json!({
+                "included_class": "interaction",
+                "excluded_classes": ["animation", "diagnostic"],
+                "raw_trace_includes_animations": true,
+            });
+            output["trace"] = json!({
+                "time_unit": "nanoseconds since program main entry",
+                "record_capacity": self.trace_capacity,
+                "total_records_received": self.records,
+                "old_records_evicted": self.retained_total.saturating_sub(self.trace.len() as u64),
+                "transport_records_dropped": dropped,
+                "unmatched_start_capacity": MATCH_CAPACITY,
+                "unmatched_starts_retained": self.starts.len(),
+                "unmatched_starts_evicted": self.starts_evicted,
+                "ends_missing_start_evicted": self.ends_evicted,
+                "ends_waiting_for_start": self.pending_ends.values().map(|record| match *record {
+                    Record::EventEnded {id, class, origin, outcome, ended, first_response, ..} => json!({
+                        "event_id": id.0, "class": class, "origin": kind(origin), "outcome": outcome_kind(outcome),
+                        "start_ns": null,
+                        "end_ns": ended.saturating_duration_since(epoch).as_nanos().to_string(),
+                        "first_response_ns": first_response.map(|at| at.saturating_duration_since(epoch).as_nanos().to_string()),
+                    }),
+                    _ => unreachable!("pending end map contains only event ends"),
+                }).collect::<Vec<_>>(),
+                "snapshot_cutoff": "bounded accepted batch prefix; concurrent publications may be included or deferred; unpublished TLS records are excluded",
+                "correlation": "event_id joins event start/end, spans and milestones; parent_span_id joins nested spans; thread_id identifies span execution",
+                "records": records,
+            });
+            output["resourceSpans"] = json!([{
+                "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "org-view"}}]},
+                "scopeSpans": [{"scope": {"name": "org-view.event_trace"},
+                    "spans": self.legacy_otel_spans(epoch, unix_epoch, permit)?}],
+            }]);
+            output["trace_format"] = json!({
+                "semantics": "OpenTelemetry-compatible trace/span/event/link model; custom JSON report, not an OTLP wire envelope",
+                "incomplete_retention": "root spans without retained event ends are omitted; parents, events and links may be missing after bounded retention or transport loss",
+            });
+            permit.check()?;
+            Ok(output.to_string())
+        }
+
+        fn legacy_otel_spans(
+            &self,
+            epoch: Instant,
+            unix_epoch: SystemTime,
+            permit: &WorkerPermit,
+        ) -> Result<Vec<Value>, String> {
+            let unix_ns = |at: Instant| {
+                unix_epoch
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos()
+                    .saturating_add(at.saturating_duration_since(epoch).as_nanos())
+                    .to_string()
+            };
+            let mut spans = Vec::new();
+            let mut indices = HashMap::new();
+            for (index, record) in self.trace.iter().enumerate() {
+                if index.is_multiple_of(256) {
+                    permit.check()?;
+                }
+                let (span_id, value) = match *record {
+                    Record::EventEnded {
+                        id,
+                        class,
+                        origin,
+                        outcome,
+                        started,
+                        ended,
+                        ..
+                    } => {
+                        let context = Context::root(id);
+                        let status = match outcome {
+                            event_trace::Outcome::Presented | event_trace::Outcome::NoChange => {
+                                event_trace::Status::Ok
+                            }
+                            event_trace::Outcome::Failed => event_trace::Status::Error,
+                            _ => event_trace::Status::Unset,
+                        };
+                        (
+                            context.span_id,
+                            json!({
+                                "traceId": trace_id(context), "spanId": span_id(context),
+                                "name": format!("event.{origin:?}"), "kind": "INTERNAL",
+                                "startTimeUnixNano": unix_ns(started), "endTimeUnixNano": unix_ns(ended),
+                                "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
+                                    {"key": "ov.event.class", "value": {"stringValue": serde_json::to_value(class).unwrap()}},
+                                    {"key": "ov.origin", "value": {"stringValue": serde_json::to_value(origin).unwrap()}},
+                                    {"key": "ov.outcome", "value": {"stringValue": serde_json::to_value(outcome).unwrap()}}],
+                                "events": [], "links": [], "status": {"code": status_code(status)},
+                            }),
+                        )
+                    }
+                    Record::Span {
+                        id,
+                        span,
+                        trace_id,
+                        parent,
+                        phase,
+                        start,
+                        end,
+                        thread,
+                        status,
+                        ..
+                    } => (
+                        span,
+                        json!({
+                            "traceId": format!("{:032x}", trace_id.0), "spanId": format!("{:016x}", span.0),
+                            "parentSpanId": parent.map(|id| format!("{:016x}", id.0)),
+                            "name": serde_json::to_value(phase).unwrap(), "kind": "INTERNAL",
+                            "startTimeUnixNano": unix_ns(start), "endTimeUnixNano": unix_ns(end),
+                            "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
+                                {"key": "thread.id", "value": {"intValue": thread.to_string()}}],
+                            "events": [], "links": [], "status": {"code": status_code(status)},
+                        }),
+                    ),
+                    _ => continue,
+                };
+                indices.insert(span_id, spans.len());
+                spans.push(value);
+            }
+            for (index, record) in self.trace.iter().enumerate() {
+                if index.is_multiple_of(256) {
+                    permit.check()?;
+                }
+                if let Record::Command {
+                    context,
+                    namespace,
+                    mode,
+                    name,
+                } = *record
+                {
+                    if let Some(index) = indices.get(&context.span_id) {
+                        let attributes = spans[*index]["attributes"]
+                            .as_array_mut()
+                            .expect("span attributes");
+                        attributes.retain(|value| value["key"] != "ov.command");
+                        attributes.push(json!({"key":"ov.command", "value": {"stringValue": super::super::interaction_details::command_label(namespace, mode, name)}}));
+                    }
+                    continue;
+                }
+                let (owner, collection, value) = match *record {
+                    Record::StartupRequest { id, target } => (
+                        Context::root(id).span_id,
+                        "attributes",
+                        json!({"key":"ov.startup.request","value":{"stringValue":super::super::interaction_details::startup_label(target)}}),
+                    ),
+                    Record::Resource {
+                        id,
+                        role,
+                        original_len,
+                        bytes,
+                        truncated,
+                    } => (
+                        Context::root(id).span_id,
+                        "events",
+                        json!({"name":"resource evidence", "attributes":[
+                            {"key":"ov.resource.role","value":{"stringValue":serde_json::to_value(role).unwrap()}},
+                            {"key":"ov.resource.snapshot","value":{"stringValue":super::super::interaction_details::resource_label(original_len,&bytes,truncated)}},
+                            {"key":"ov.resource.truncated","value":{"boolValue":truncated}},
+                        ]}),
+                    ),
+                    Record::Presentation {
+                        id,
+                        frame,
+                        serial,
+                        at,
+                        changed,
+                        rows,
+                        bytes,
+                    } => (
+                        Context::root(id).span_id,
+                        "events",
+                        json!({
+                            "name": "presentation", "timeUnixNano": unix_ns(at),
+                            "attributes": [
+                                {"key": "ov.presentation.frame", "value": {"intValue": frame.to_string()}},
+                                {"key": "ov.presentation.serial", "value": {"intValue": serial.to_string()}},
+                                {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
+                                {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
+                                {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
+                            ],
+                        }),
+                    ),
+                    Record::Milestone { id, name, at } => (
+                        Context::root(id).span_id,
+                        "events",
+                        json!({
+                            "name": serde_json::to_value(name).unwrap(), "timeUnixNano": unix_ns(at), "attributes": [],
+                        }),
+                    ),
+                    Record::Link { context, target } => (
+                        context.span_id,
+                        "links",
+                        json!({
+                            "traceId": trace_id(target), "spanId": span_id(target), "attributes": [],
+                        }),
+                    ),
+                    Record::Attribute {
+                        context,
+                        key,
+                        value,
+                    } => (
+                        context.span_id,
+                        "attributes",
+                        json!({
+                            "key": key, "value": attribute_value(value),
+                        }),
+                    ),
+                    _ => continue,
+                };
+                if let Some(index) = indices.get(&owner) {
+                    spans[*index][collection]
+                        .as_array_mut()
+                        .expect("span collection is an array")
+                        .push(value);
+                }
+            }
+            Ok(spans)
+        }
+    }
+
+    fn without_capture_time(json: &str) -> String {
+        let start = json.find("\"captured_at_unix_ms\":").expect("capture time");
+        let end = start + json[start..].find(',').expect("field end");
+        format!("{}{}", &json[..start], &json[end..])
+    }
+
+    fn rich_aggregate(epoch: Instant) -> Aggregate {
+        let mut aggregate = Aggregate::default();
+        for id in 1..=3 {
+            retained_right(&mut aggregate, id, epoch + Duration::from_millis(id * 40));
+        }
+        let root = Context::root(EventId(2));
+        let child = Context {
+            span_id: SpanId(0xabc),
+            ..root
+        };
+        let at = epoch + Duration::from_millis(100);
+        for (span, start) in [(child.span_id, 1), (child.span_id, 2), (SpanId(0xdef), 3)] {
+            aggregate.record(Record::Span {
+                id: root.event_id,
+                span,
+                trace_id: root.trace_id,
+                kind: SpanKind::Internal,
+                status: Status::Ok,
+                parent: (start != 3).then_some(root.span_id),
+                phase: Phase::Task,
+                start: at + Duration::from_millis(start),
+                end: at + Duration::from_millis(start + 5),
+                thread: 8,
+            });
+        }
+        let other = Context {
+            span_id: SpanId(0xdef),
+            ..root
+        };
+        for context in [child, other, Context::root(EventId(999))] {
+            aggregate.record(Record::Attribute {
+                context,
+                key: "ov.command",
+                value: AttributeValue::Text("injected"),
+            });
+            aggregate.record(Record::Command {
+                context,
+                namespace: &["core"],
+                mode: Some("org-mode"),
+                name: "next-line",
+            });
+            aggregate.record(Record::Attribute {
+                context,
+                key: "ov.rows",
+                value: AttributeValue::U64(7),
+            });
+            aggregate.record(Record::Attribute {
+                context,
+                key: "ov.flag",
+                value: AttributeValue::Bool(true),
+            });
+            aggregate.record(Record::Link {
+                context,
+                target: Context::root(EventId(1)),
+            });
+        }
+        aggregate.record(Record::Milestone {
+            id: root.event_id,
+            name: Milestone::Flushed,
+            at,
+        });
+        aggregate.record(Record::Presentation {
+            id: root.event_id,
+            frame: 4,
+            serial: 5,
+            at,
+            changed: true,
+            rows: 24,
+            bytes: 900,
+        });
+        // An end whose start never arrived waits in the pending map.
+        aggregate.record(Record::EventEnded {
+            id: EventId(4242),
+            class: event_trace::EventClass::Interaction,
+            origin: Origin::Key,
+            outcome: event_trace::Outcome::Failed,
+            started: epoch,
+            ended: at,
+            first_response: Some(at),
+        });
+        assert!(!aggregate.pending_ends.is_empty());
+        aggregate
+    }
+
+    #[test]
+    fn streamed_dump_is_byte_identical_to_the_value_tree_it_replaced() {
+        let epoch = Instant::now();
+        let unix_epoch = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let aggregate = rich_aggregate(epoch);
+        let permit = WorkerPermit::for_test();
+        let streamed = aggregate.dump(epoch, unix_epoch, 3, &permit).unwrap();
+        let tree = aggregate
+            .legacy_dump(epoch, unix_epoch, 3, &permit)
+            .unwrap();
+        assert!(tree.contains("injected") && tree.contains("ends_waiting_for_start"));
+        assert_eq!(without_capture_time(&streamed), without_capture_time(&tree));
+        // An empty aggregate takes the same path.
+        let empty = Aggregate::default();
+        assert_eq!(
+            without_capture_time(&empty.dump(epoch, unix_epoch, 0, &permit).unwrap()),
+            without_capture_time(&empty.legacy_dump(epoch, unix_epoch, 0, &permit).unwrap()),
+        );
+    }
+
+    #[test]
+    fn cancelled_dump_reports_the_cancellation() {
+        let epoch = Instant::now();
+        let aggregate = rich_aggregate(epoch);
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let (go_tx, go_rx) = mpsc::channel::<()>();
+        let (result_tx, result_rx) = mpsc::channel();
+        let job = WorkerJob::spawn("Cancelled dump", move |permit| {
+            ready_tx.send(()).unwrap();
+            go_rx.recv().unwrap();
+            result_tx
+                .send(aggregate.dump(epoch, UNIX_EPOCH, 0, permit))
+                .unwrap();
+            Ok(())
+        });
+        ready_rx.recv().unwrap();
+        drop(job);
+        go_tx.send(()).unwrap();
+        assert_eq!(result_rx.recv().unwrap().unwrap_err(), "cancelled");
+    }
+
+    /// Run under massif to compare dump peaks: `OV_DUMP_PROBE=none|streamed|tree
+    /// valgrind --tool=massif <test binary> dump_peak_heap_probe --ignored --nocapture`.
+    #[test]
+    #[ignore = "heap probe for valgrind massif"]
+    fn dump_peak_heap_probe() {
+        let epoch = Instant::now();
+        let mut aggregate = Aggregate::default();
+        for id in 1..=2048u64 {
+            let at = epoch + Duration::from_micros(id * 50);
+            retained_right(&mut aggregate, id, at);
+            for span in 0..2 {
+                aggregate.record(Record::Span {
+                    id: EventId(id),
+                    span: SpanId(id * 8 + span),
+                    trace_id: Context::root(EventId(id)).trace_id,
+                    kind: SpanKind::Internal,
+                    status: Status::Ok,
+                    parent: Some(Context::root(EventId(id)).span_id),
+                    phase: Phase::Task,
+                    start: at,
+                    end: at + Duration::from_micros(20),
+                    thread: 3,
+                });
+            }
+        }
+        let permit = WorkerPermit::for_test();
+        let mode = std::env::var("OV_DUMP_PROBE").unwrap_or_default();
+        let bytes = match mode.as_str() {
+            "streamed" => aggregate.dump(epoch, UNIX_EPOCH, 0, &permit).unwrap().len(),
+            "tree" => aggregate
+                .legacy_dump(epoch, UNIX_EPOCH, 0, &permit)
+                .unwrap()
+                .len(),
+            _ => 0,
+        };
+        eprintln!("probe {mode}: output bytes {bytes}");
     }
 }

@@ -89,7 +89,7 @@ moves to the UI thread.
 
 =src/tui/interaction_collector.rs= owns one suppressed persistent
 =WorkerJob::spawn_service=. It aggregates accepted trace batches, prepares
-statistics projections and formats explicit JSON dumps on its worker. A shared
+statistics projections and streams explicit JSON dumps into one buffer on its worker. A shared
 thread notification wakes it for data or requests; timed parking only bounds
 owner-cancellation latency. Bounded request/reply channels keep the UI facade
 nonblocking. The collector neither traces its own pump nor publishes automatic

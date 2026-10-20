@@ -50,3 +50,20 @@ peak heap during a dump under massif a small multiple of the file size.
 
 Write the JSON through a buffered serializer as it walks the aggregate, without
 an intermediate value tree.
+
+Delivered: the dump serializes straight into one output buffer; no document-sized
+value tree is built. The raw trace, retained context records and spans are
+written one value at a time, and spans take their attributes, events and links
+from a compact patch index. The output is byte-identical to the previous builder
+(kept in the collector tests as an oracle, with the capture time masked).
+
+Peak heap under massif for a full default-capacity aggregate (4.96 MB of output;
+live heap 6.7 MB before any dump): the value-tree builder peaked at 74.9 MB, the
+streamed dump at 17.2 MB, about twice the output size above the live heap. The
+=dump_peak_heap_probe= ignored test reproduces the measurement.
+
+The buffer is still handed to =interaction_dump::Controller=, which writes it on
+its own worker, so the file write was not merged into the collector. Streaming
+directly into the file needs the controller to give the collector a destination;
+that touches =src/tui.rs= and =src/tui/interaction_dump.rs=, outside this card's
+allowed paths.

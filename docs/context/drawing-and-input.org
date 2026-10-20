@@ -317,7 +317,14 @@ grouping and event details prefer a direct command when present and otherwise
 use the typed publication cause. Origin and command table partitions have
 separate headers and equal indentation, because command groups span all origins.
 Dumps expose compact context separately from the unchanged raw trace and include
-its memory budget. Missing capture or pending-pool overflow
+its memory budget. The dump streams: =Aggregate::dump= writes the report through
+serde into one output buffer, serializing the raw trace, retained context records
+and spans one value at a time. Spans take their attributes, events and links from
+a compact (span ordinal, trace index) patch index built in a first pass, so no
+document-sized value tree exists; the pre-streaming tree builder survives only in
+the collector's tests as a byte-for-byte oracle. A dump of about 5 MB peaks about
+10 MB above the live heap (the tree builder peaked about 68 MB above it).
+Missing capture or pending-pool overflow
 can still leave fields unavailable; no neighboring or current-window facts fill
 the gap.
 
