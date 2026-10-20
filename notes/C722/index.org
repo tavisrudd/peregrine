@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C722
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-10-20
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:ID: org:01a15a2c-1ad9-7267-8de5-208156efafca
+:ADDED: [2026-10-20 Tue 09:36]
+:END:
+#+title: C722 — Interaction stats refresh leaves an empty details pane
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a2c-1ad9-7267-8de5-20807911f9ab
+:ADDED: [2026-10-20 Tue 09:36]
+:END:
+
+Reported by the user on 2026-10-20. In the interaction statistics buffer, with
+the details pane showing an event's details, pressing =g i= (=Command::InteractionStats=,
+bound in =src/tui/keymap.rs=) refreshes the statistics. The refresh clears the
+details text, but the details pane stays open and empty, so the window keeps
+a blank pane where the details were.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a2c-1ad9-7267-8de5-207fbba82b2d
+:ADDED: [2026-10-20 Tue 09:36]
+:END:
+
+Gate: after =g i= with the details pane shown, the pane either keeps showing
+the selected event's details (if the event is still in the refreshed
+statistics) or closes; it never stays open and empty. Regression test on the
+stats buffer's layout and text, and a tmux check at 100 and 54 columns.
+
+* TODO Refresh keeps or closes the details pane
+:PROPERTIES:
+:ID: org:01a15a2c-1ad9-7267-8de5-207e149e64f6
+:ADDED: [2026-10-20 Tue 09:36]
+:END:
+
+Find where the refresh replaces the statistics and drops the details, decide from the code and the stats mode's design whether the selected event should be found again in the new statistics, and keep the pane's visibility and its content consistent through the one path that shows or hides it.

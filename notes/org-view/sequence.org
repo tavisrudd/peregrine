@@ -38,6 +38,7 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 
 1. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
 2. [[file:../C710/index.org][C710]] — Org source block before the first heading breaks renderer parity.
+3. [[file:../C722/index.org][C722]] — Interaction stats refresh leaves an empty details pane.
 
 ** 2. Small fixes
 :PROPERTIES:
