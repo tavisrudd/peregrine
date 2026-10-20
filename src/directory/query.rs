@@ -207,6 +207,10 @@ fn compress_rows(
         let end = *offset as usize;
         let row = write;
         *offset = narrow(row);
+        if end == begin {
+            // Most nodes carry no span: a narrow query visits each once.
+            continue;
+        }
         placed[begin..end].sort_unstable();
         for read in begin..end {
             // Compact in place: writing never passes reading.
