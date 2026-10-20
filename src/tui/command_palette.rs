@@ -24,9 +24,10 @@ use std::io;
 struct Entry {
     /// The name as `M-x` shows it, without the `core/` prefix for now.
     name: String,
-    /// The fully qualified name, which the query matches too, so typing
-    /// `core/` finds the built-ins.
-    qualified: String,
+    /// The text the query matches as a name: the name as shown, a space and
+    /// the fully qualified name, so typing `core/` finds the built-ins.
+    /// Built once when `M-x` opens.
+    search_text: String,
     binding: String,
     detail: &'static str,
     command: ViewCommand,
@@ -50,11 +51,33 @@ impl Entry {
     /// that chooses how `M-x` shows a name: without the `core/` prefix for
     /// now, and only that prefix.
     fn new(command: ViewCommand, identity: CommandName, binding: String) -> Self {
-        Self {
-            name: identity.render(NameDisplay::DropCore),
-            qualified: identity.render(NameDisplay::Qualified),
+        Self::with_names(
+            identity.render(NameDisplay::DropCore),
+            identity.render(NameDisplay::Qualified),
             binding,
-            detail: command.doc(),
+            command.doc(),
+            command,
+        )
+    }
+
+    /// The fully qualified name, from the match text.
+    #[cfg(test)]
+    fn qualified(&self) -> &str {
+        &self.search_text[self.name.len() + 1..]
+    }
+
+    fn with_names(
+        name: String,
+        qualified: String,
+        binding: String,
+        detail: &'static str,
+        command: ViewCommand,
+    ) -> Self {
+        Self {
+            search_text: format!("{name} {qualified}"),
+            name,
+            binding,
+            detail,
             command,
         }
     }
@@ -73,6 +96,11 @@ pub(super) enum Action {
 
 pub(super) struct CommandPalette {
     entries: Vec<Entry>,
+    /// The widest binding and name among `entries`, so the columns line up.
+    key_width: usize,
+    name_width: usize,
+    /// Row text reused by every drawn candidate.
+    label: String,
     owner: Option<super::keymap::CommandOwner>,
     pub(super) query: String,
     pub(super) input_cursor: usize,
@@ -101,15 +129,36 @@ impl CommandPalette {
     }
 
     pub(super) fn for_context(keymap: &Keymap, context: &CommandContext) -> Self {
-        let entries = entries(keymap, context);
-        Self {
-            matches: (0..entries.len()).collect(),
-            entries,
+        let mut palette = Self {
+            matches: Vec::new(),
+            entries: Vec::new(),
+            key_width: 0,
+            name_width: 0,
+            label: String::new(),
             owner: context.owner,
             query: String::new(),
             input_cursor: 0,
             selected: 0,
-        }
+        };
+        palette.set_entries(entries(keymap, context));
+        palette
+    }
+
+    /// Offer `entries`, all matching, and measure their columns once.
+    fn set_entries(&mut self, entries: Vec<Entry>) {
+        self.key_width = entries
+            .iter()
+            .map(|entry| entry.binding.len())
+            .max()
+            .unwrap_or(0);
+        self.name_width = entries
+            .iter()
+            .map(|entry| entry.name.len())
+            .max()
+            .unwrap_or(0);
+        self.matches.clear();
+        self.matches.extend(0..entries.len());
+        self.entries = entries;
     }
 
     /// Recheck against the selected owner after the palette releases its panel.
@@ -132,22 +181,21 @@ impl CommandPalette {
 
     pub(super) fn refresh(&mut self) {
         let matcher = Orderless::new(&self.query);
-        self.matches = self
-            .entries
-            .iter()
-            .enumerate()
-            .filter_map(|(index, entry)| {
-                // The name as shown and as qualified (`core/` still matches);
-                // the doc string only for `&` components.
-                let text = format!("{} {}", entry.name, entry.qualified);
-                matcher
-                    .matches(Candidate {
-                        text: &text,
-                        annotation: Some(entry.detail),
-                    })
-                    .then_some(index)
-            })
-            .collect();
+        self.matches.clear();
+        self.matches.extend(
+            self.entries
+                .iter()
+                .enumerate()
+                .filter_map(|(index, entry)| {
+                    // The doc string matches only for `&` components.
+                    matcher
+                        .matches(Candidate {
+                            text: &entry.search_text,
+                            annotation: Some(entry.detail),
+                        })
+                        .then_some(index)
+                }),
+        );
         self.selected = 0;
     }
 
@@ -259,7 +307,7 @@ impl CommandPalette {
     }
 
     pub(super) fn draw(
-        &self,
+        &mut self,
         canvas: &mut Canvas,
         screen: ScreenSize,
         layout: FrameLayout,
@@ -283,28 +331,22 @@ impl CommandPalette {
         let canvas = &mut candidates;
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = Orderless::new(&self.query);
-        let keys = self
-            .entries
-            .iter()
-            .map(|entry| entry.binding.len())
-            .max()
-            .unwrap_or(0);
-        let names = self
-            .entries
-            .iter()
-            .map(|entry| entry.name.len())
-            .max()
-            .unwrap_or(0);
+        let (keys, names) = (self.key_width, self.name_width);
         let show_detail = ResponsivePolicy::annotation_detail(screen.width);
+        let label = &mut self.label;
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
+            use std::fmt::Write;
             let entry = &self.entries[index];
-            let label = if !show_detail {
-                format!(
+            label.clear();
+            let _ = if !show_detail {
+                write!(
+                    label,
                     "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {}",
                     entry.binding, entry.name
                 )
             } else {
-                format!(
+                write!(
+                    label,
                     "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {:<names$}  {}{}\x1b[0m",
                     entry.binding,
                     entry.name,
@@ -315,7 +357,7 @@ impl CommandPalette {
             draw_result(
                 canvas,
                 display_row,
-                &label,
+                label,
                 width.saturating_sub(1),
                 first + display_row == self.selected,
                 &matcher.ranges_from(&entry.name, keys + 2),
@@ -554,14 +596,13 @@ mod tests {
     #[test]
     fn annotation_uses_frame_width_not_allocated_candidate_width() {
         let mut palette = palette_for(&ORG_MODE);
-        palette.entries = vec![Entry {
-            name: "Action".into(),
-            qualified: "core/action".into(),
-            binding: "a".into(),
-            detail: "Boundary annotation",
-            command: ViewCommand::OrgEnter,
-        }];
-        palette.matches = vec![0];
+        palette.set_entries(vec![Entry::with_names(
+            "Action".into(),
+            "core/action".into(),
+            "a".into(),
+            "Boundary annotation",
+            ViewCommand::OrgEnter,
+        )]);
         let layout = test_layout(30);
         for width in [55, 56, 57] {
             let mut canvas = crate::tui::Canvas::new(100, 30);
@@ -579,6 +620,43 @@ mod tests {
                 width >= 56
             );
         }
+    }
+
+    #[test]
+    fn refresh_and_warm_draw_allocate_nothing_per_entry_or_row() {
+        let mut palette = palette_for(&ORG_MODE);
+        assert!(palette.entries.len() > 50);
+        for query in ["project-file", "core/mes", "&log", "x"] {
+            palette.query = query.to_owned();
+            palette.refresh();
+            let (_, refresh) = crate::alloc_count::count_allocations(|| palette.refresh());
+            // Only the matcher compiled from the query allocates (C172).
+            let (_, matcher) =
+                crate::alloc_count::count_allocations(|| super::Orderless::new(query));
+            assert_eq!(refresh, matcher, "refresh for {query:?}");
+        }
+
+        // An empty query highlights nothing, so the rows draw without
+        // allocating; the counter prompt and the matcher allocate per frame
+        // until C172.
+        palette.query.clear();
+        palette.refresh();
+        let mut allocations = Vec::new();
+        for (width, height) in [(100, 30), (54, 30), (100, 8)] {
+            let layout = test_layout(height);
+            let screen = crate::tui::ScreenSize { width, height };
+            let mut canvas = crate::tui::Canvas::new(width, height);
+            palette.draw(&mut canvas, screen, layout).unwrap();
+            let (_, counted) = crate::alloc_count::count_allocations(|| {
+                palette.draw(&mut canvas, screen, layout).unwrap();
+            });
+            allocations.push(counted);
+        }
+        assert!(
+            allocations.iter().all(|count| *count == allocations[0]),
+            "row count changed the allocations: {allocations:?}"
+        );
+        assert!(allocations[0] <= 5, "warm draw: {allocations:?}");
     }
 
     #[test]
@@ -775,7 +853,7 @@ mod tests {
         palette.refresh();
         assert!(palette.matches.iter().all(|index| {
             let entry = &palette.entries[*index];
-            format!("{} {}", entry.name, entry.qualified).contains("log")
+            format!("{} {}", entry.name, entry.qualified()).contains("log")
         }));
         assert!(!palette
             .matches
@@ -818,7 +896,7 @@ mod tests {
         assert!(palette
             .entries
             .iter()
-            .all(|entry| entry.qualified.starts_with("core/")));
+            .all(|entry| entry.qualified().starts_with("core/")));
         for query in ["find-project-file", "core/find-project-file"] {
             palette.query = query.to_owned();
             palette.refresh();
@@ -850,14 +928,14 @@ mod tests {
             ..ViewCommand::Widen.identity()
         };
         let mut palette = palette_for(&ORG_MODE);
-        palette.entries = vec![
+        palette.set_entries(vec![
             Entry::new(ViewCommand::Widen, identity(ext), String::new()),
             Entry::new(ViewCommand::Widen, identity(core_test), String::new()),
-        ];
+        ]);
         assert_eq!(palette.entries[0].name, "ext/sub/widen");
-        assert_eq!(palette.entries[0].qualified, "ext/sub/widen");
+        assert_eq!(palette.entries[0].qualified(), "ext/sub/widen");
         assert_eq!(palette.entries[1].name, "test/widen");
-        assert_eq!(palette.entries[1].qualified, "core/test/widen");
+        assert_eq!(palette.entries[1].qualified(), "core/test/widen");
         for (query, matched) in [
             ("ext/sub/widen", 1),
             ("sub/widen", 1),

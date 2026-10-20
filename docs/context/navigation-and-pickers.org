@@ -709,6 +709,10 @@ window owners.
   Candidate capacity comes from the frame's =ResponsivePolicy=, with distinct
   half-frame and fixed-maximum request purposes. Query, selection, preview
   origins and local candidate formatting remain in the picker.
+  The command palette builds each entry's match text and its key and name
+  column widths once when =M-x= opens, and writes candidate rows into one
+  retained string, so typing and redrawing allocate nothing per entry or row;
+  its compiled matcher, counter prompt and highlight ranges are C172's.
   File, mark, choice-list (theme and frame-rate), command-palette and xref
   panels draw into the current
   resolved =FrameLayout= prompt/candidate regions. Their Mouse handlers
