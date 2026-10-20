@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C690
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C682 memory leak hunt finding
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a156e9-2ba9-7734-a7cb-0e4b9dfa382d
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+#+title: C690 — Small unbounded registries from the leak audit
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a156e9-2ba9-7734-a7cb-0e4a9d172701
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Code-reading suspects from the C682 leak hunt, each small or rare: the language
+server is never sent =didClose=, so it keeps every visited file open
+(=src/xref/lsp.rs=); survey-mode toggles are not removed when their buffer is
+killed (=src/tui/survey.rs=); render-fallback notices keep one entry per file
+and construct with no cap (=src/tui/message_log.rs=); background panic reports
+are never trimmed (=src/panic_report.rs=). Evidence:
+[[id:org:01a156e7-7673-7342-91c7-b082e3834dd1][Code-audit suspects not confirmed
+in a soak]] in the C682 memory leak report.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a156e9-2ba9-7734-a7cb-0e49fabcd423
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Allowed paths: the four files named in Context, their tests, the area docs
+routing them. Gate: each registry is released on buffer kill or capped, with a
+test per registry; one commit each.
+
+* TODO Bound or release each registry
+:PROPERTIES:
+:ID: org:01a156e9-2ba9-7734-a7cb-0e48a0018372
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Send =didClose= when a buffer is killed or evicted, drop survey toggles with
+their buffer, cap fallback notices and panic reports.

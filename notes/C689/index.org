@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C689
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C682 memory leak hunt finding
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a156e9-2b5b-73f0-8537-087670038304
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+#+title: C689 — Frontend virtual resources fail after 128 opens
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a156e9-2b5b-73f0-8537-08753fc9978d
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Found by code reading in the C682 leak hunt, not reproduced: frontend virtual
+resource keys are never removed, and after 128 opens further opens fail with an
+error (=src/frontend/transport.rs=). This breaks a feature in a long session.
+Evidence: [[id:org:01a156e7-7673-7342-91c7-b082e3834dd1][Code-audit suspects not
+confirmed in a soak]] in the C682 memory leak report.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a156e9-2b5b-73f0-8537-0874c1cfb68d
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Allowed paths: =src/frontend/=, tests, =docs/context/resource-providers.org=.
+Gate: a test opens and closes more than the limit of virtual resources without
+error; keys are released when their buffer is killed.
+
+* TODO Release virtual resource keys
+:PROPERTIES:
+:ID: org:01a156e9-2b5b-73f0-8537-0873557d4e73
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Reproduce with a test first, then release a virtual resource's key when nothing
+refers to it.

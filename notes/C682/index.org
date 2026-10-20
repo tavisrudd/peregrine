@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C682
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: look for memory leaks with standard tooling plus our own telemetry
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 17:11]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 18:24]
+  Note: report and soak scripts; filed C685-C690
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -56,10 +60,15 @@ Gate:
 - Each confirmed leak or unbounded cache is filed as a card with its evidence;
   steady-state growth with no leak is stated as such.
 
-* TODO Soak and profile for leaks
+* DONE Soak and profile for leaks
 :PROPERTIES:
 :ID: org:01a156a6-189d-7178-8ddd-6c38faa1dbc8
 :ADDED: [2026-10-19 Mon 17:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 18:24] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 Build the soak recipe, sample memory per cycle, run valgrind and massif, read

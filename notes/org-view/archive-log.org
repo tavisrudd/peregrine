@@ -514,6 +514,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 16:44] [[file:../C675/index.org][C675]] — ebf46b08 d91b7335
 - [2026-10-19 Mon 17:37] [[file:../C680/index.org][C680]] — b2f1888e
 - [2026-10-19 Mon 17:43] [[file:../C668/index.org][C668]] — ae9e9dd9
+- [2026-10-19 Mon 18:24] [[file:../C682/index.org][C682]] — report and soak scripts; filed C685-C690
 * meta
 :PROPERTIES:
 :LANE:     org-view

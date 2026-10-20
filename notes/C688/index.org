@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C688
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C682 memory leak hunt finding
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a156e9-2b05-700c-a3a8-88a8b580ed7f
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+#+title: C688 — Stream the interaction statistics dump instead of building a JSON tree
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a156e9-2b05-700c-a3a8-88a7303aef0e
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Each =core/interaction-stats-dump= peaks near 78 MB for a 3.7 MB file, and
+resident memory stays there: =Aggregate::dump=, =otel_spans= and =record_json=
+in =src/tui/interaction_collector.rs= build the whole JSON document before
+writing. Nothing is retained in the live heap. Evidence:
+[[id:org:01a156e7-7673-7342-91c7-b08392463b9e][Statistics dump builds its whole
+document in memory]] in the C682 memory leak report.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a156e9-2b05-700c-a3a8-88a6ca7fcdbe
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Allowed paths: =src/tui/interaction_collector.rs=, its tests,
+=docs/context/drawing-and-input.org=. Gate: dump output byte-identical to today;
+peak heap during a dump under massif a small multiple of the file size.
+
+* TODO Stream the dump to the file
+:PROPERTIES:
+:ID: org:01a156e9-2b05-700c-a3a8-88a5e01c0ae3
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Write the JSON through a buffered serializer as it walks the aggregate, without
+an intermediate value tree.

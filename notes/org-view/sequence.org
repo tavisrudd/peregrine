@@ -44,6 +44,9 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 6. [[file:../C658/index.org][C658]] — Core event check fails on Rust split markers and tree Ctrl-click.
 7. [[file:../C660/index.org][C660]] — Link preview loads carry no trace context.
 8. [[file:../C666/index.org][C666]] — Directory query allocation test overflows when run alone.
+9. [[file:../C685/index.org][C685]] — Window file history grows without bound and pins evicted buffers.
+10. [[file:../C686/index.org][C686]] — Marks pin whole documents of killed buffers.
+11. [[file:../C689/index.org][C689]] — Frontend virtual resources fail after 128 opens.
 
 ** 2. Small fixes
 :PROPERTIES:
@@ -67,6 +70,9 @@ One implementer for the group; each card is its own commit.
 - [[file:../C681/index.org][C681]] — Editor waiting-provider test flakes under load.
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.
+- [[file:../C687/index.org][C687]] — Bound allocator retention from per-job worker threads.
+- [[file:../C688/index.org][C688]] — Stream the interaction statistics dump.
+- [[file:../C690/index.org][C690]] — Small unbounded registries from the leak audit.
 - [[file:../C651/index.org][C651]] — Directory mode check expects a slash the 54-column root row cuts off.
 
 ** 3. User requests and decided designs

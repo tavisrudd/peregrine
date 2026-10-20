@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C687
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C682 memory leak hunt finding
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a156e9-2ab2-70b3-a734-18ca1b141b2e
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+#+title: C687 — Bound allocator retention from per-job worker threads
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a156e9-2ab2-70b3-a734-18c9100f3e99
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+glibc arenas hold several times the live heap: the mixed soak reaches 435 MB by
+default and 135 MB with =MALLOC_ARENA_MAX=1=. Every background job runs on a new
+thread (=src/worker.rs=) and bulk values drop on another job thread (=retire= in
+=src/tui/entry_view.rs=), so freed pages scatter across per-thread arenas glibc
+rarely returns. Thread count itself stays bounded. Evidence:
+[[id:org:01a156e7-7673-7342-91c7-b0847b4ee17b][Allocator arenas multiply
+resident memory]] in the C682 memory leak report.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a156e9-2ab2-70b3-a734-18c8cf411a6e
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Allowed paths: =src/worker.rs=, =src/main.rs=, =src/tui/entry_view.rs=,
+=Cargo.toml= (if an allocator is chosen), =performance.org= measurement notes,
+=docs/context/background-work.org=. Gate: the mixed soak's resident memory with
+default settings comes within a small margin of the single-arena figure, with no
+frame-time or instruction-count regression per =bench_ab.py=. Pick the approach
+on measurement; a new allocator dependency needs the user's OK.
+
+* TODO Choose and apply an arena bound
+:PROPERTIES:
+:ID: org:01a156e9-2ab2-70b3-a734-18c786e093d6
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Compare capping arenas at startup (=mallopt=), a fixed worker pool, a single
+drop thread, and an alternative allocator; apply the cheapest that meets the
+gate.

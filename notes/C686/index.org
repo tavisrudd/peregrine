@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C686
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C682 memory leak hunt finding
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a156e9-2a61-7446-b968-5580ad58cb96
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+#+title: C686 — Release killed and evicted documents from mark positions
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a156e9-2a61-7446-b968-557fc110d4a7
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Marks keep whole prepared documents of killed buffers alive: an exact mark
+position holds a shared reference to the document's prepared data or text, the
+global mark ring keeps 64 entries and the per-window buffer ring 100, and
+=forget_killed_buffer= clears neither. Visiting and killing a large file each
+cycle settles at the ring length in resident copies (tens of MB for the README).
+Evidence: [[id:org:01a156e7-7673-7342-91c7-b0851dd16fdd][Marks pin prepared
+snapshots of killed buffers]] in the C682 memory leak report.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a156e9-2a61-7446-b968-557ee7e56640
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+Allowed paths: =src/tui/mark_ring.rs=, =src/tui/navigation*=, =src/position.rs=,
+=src/document.rs= (mark position types), tests,
+=docs/context/navigation-and-pickers.org=. Gate: the visit-and-kill phase of
+=scripts/memory_soak.py= holds no killed document after warm-up; the =r= mark
+picker still lists and jumps to marks of killed buffers.
+
+* TODO Detach marks from killed documents
+:PROPERTIES:
+:ID: org:01a156e9-2a61-7446-b968-557d447c3261
+:ADDED: [2026-10-19 Mon 18:24]
+:END:
+
+When a buffer is killed or evicted, downgrade its marks to a detached position
+(path, revision, line, column, byte) that holds no document, re-resolving on
+jump.
