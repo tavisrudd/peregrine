@@ -530,7 +530,7 @@ pub(super) fn initialize<'a>(
     let redraw = true;
     let input_burst = 0;
     let frame = Canvas::default();
-    let presenter = ScreenPresenter::default();
+    let presenter = ScreenPresenter::new();
     // When the last successfully presented frame started; cadence includes its work.
     let last_frame: Option<Instant> = None;
     let wheel_ramp = WheelRamp::default();

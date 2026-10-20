@@ -437,6 +437,12 @@ pub(super) fn publish(
         .input
         .interaction_timing
         .phase(crate::event_trace::Phase::Encode, composite_done);
+    let hand_pointer = frame.input.overlay.is_none()
+        && navigation
+            .source_view
+            .as_ref()
+            .map_or_else(|| navigation.app.hovering_link(), SourceView::hovering_link);
+    frame.display.presenter.set_pointer_shape(hand_pointer);
     let mut flushed_at = None;
     let mut changed_at_flush = false;
     let timing = &mut frame.input.interaction_timing;
@@ -528,15 +534,6 @@ pub(super) fn publish(
             frame.display.presenter.last_written(),
         ));
     }
-    let hand_pointer = frame.input.overlay.is_none()
-        && navigation
-            .source_view
-            .as_ref()
-            .map_or_else(|| navigation.app.hovering_link(), SourceView::hovering_link);
-    frame
-        .display
-        .presenter
-        .set_pointer_shape(output, hand_pointer)?;
     frame.display.last_frame = Some(frame_started);
     let startup_buffers = startup.and_then(|startup| startup.extras.after_present(startup.path));
     super::preparation::prepare_tree_width(navigation, !frame.input.overlay.is_none());

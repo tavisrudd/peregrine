@@ -12,8 +12,7 @@ use super::{
 use crossterm::{
     cursor::Hide,
     event::Event,
-    execute, queue,
-    style::Print,
+    queue,
     terminal::{self, Clear, ClearType},
 };
 use ov_render::{FrameComposer, StyledCell};
@@ -307,7 +306,13 @@ pub(super) struct ScreenPresenter {
     presentation_serial: u64,
     accepted_serial: Option<u64>,
     initialized: bool,
+    /// The pointer shape the terminal shows.
     pointer_hand: bool,
+    /// The pointer shape the next frame should leave the terminal showing.
+    pointer_wanted: bool,
+    /// Whether the viewer runs inside tmux, resolved once at construction;
+    /// it selects the passthrough form of the pointer sequence.
+    tmux: bool,
     cursor: Option<(usize, usize)>,
     cursor_known: bool,
     /// One complete encoded update, reused across frames.
@@ -335,6 +340,19 @@ pub(super) enum PresentationEvent {
 }
 
 impl ScreenPresenter {
+    /// A presenter for the running process: `TMUX` is read here, once, not
+    /// per frame.
+    pub(super) fn new() -> Self {
+        Self::with_tmux(std::env::var_os("TMUX").is_some())
+    }
+
+    fn with_tmux(tmux: bool) -> Self {
+        Self {
+            tmux,
+            ..Self::default()
+        }
+    }
+
     /// Authority of the last complete terminal image; failed writes invalidate it.
     pub(super) fn presented_serial(&self) -> Option<u64> {
         self.accepted_serial
@@ -367,22 +385,11 @@ impl ScreenPresenter {
         self.pointer_hand = false;
     }
 
-    pub(super) fn set_pointer_shape(
-        &mut self,
-        output: &mut impl Write,
-        hand: bool,
-    ) -> io::Result<()> {
-        if self.pointer_hand != hand {
-            self.pointer_hand = hand;
-            execute!(
-                output,
-                Print(pointer_shape_sequence(
-                    hand,
-                    std::env::var_os("TMUX").is_some()
-                ))
-            )?;
-        }
-        Ok(())
+    /// Record the pointer shape the next frame leaves the terminal showing.
+    /// The sequence is written inside that frame's synchronized update, and
+    /// only when the shape differs from the one the terminal shows.
+    pub(super) fn set_pointer_shape(&mut self, hand: bool) {
+        self.pointer_wanted = hand;
     }
 
     /// Put `text` on the system clipboard with OSC 52, between frames.
@@ -454,6 +461,8 @@ impl ScreenPresenter {
                 inline: self.inline,
                 cursor_changed: !self.cursor_known || self.cursor != canvas.cursor(),
                 cursor_visible: !self.cursor_known || self.cursor.is_some(),
+                pointer: (self.pointer_hand != self.pointer_wanted)
+                    .then(|| pointer_shape_sequence(self.pointer_wanted, self.tmux)),
                 observe,
             },
             &mut self.bytes,
@@ -467,6 +476,7 @@ impl ScreenPresenter {
             return written;
         }
         composer.commit();
+        self.pointer_hand = self.pointer_wanted;
         canvas
             .positions
             .record_cursor(canvas.cursor(), canvas.cursor_point());
@@ -494,6 +504,8 @@ struct FrameControls<F> {
     inline: bool,
     cursor_changed: bool,
     cursor_visible: bool,
+    /// A pointer-shape sequence to send with this frame.
+    pointer: Option<&'static str>,
     observe: F,
 }
 
@@ -585,6 +597,9 @@ fn write_frame(
                 bytes.extend_from_slice(b"\x1b[?25l");
             }
         }
+    }
+    if let Some(sequence) = controls.pointer {
+        bytes.extend_from_slice(sequence.as_bytes());
     }
     bytes.extend_from_slice(b"\x1b[0m\x1b[?7h\x1b[?2026l");
     // Submit cursor hide, damage and cursor restoration together. Encoding
@@ -1247,26 +1262,86 @@ mod tests {
         assert!(text.contains("\x1b[1;2H\x1b[0m字"), "{text:?}");
     }
 
+    #[derive(Default)]
+    struct CountingOutput {
+        bytes: Vec<u8>,
+        writes: usize,
+        flushes: usize,
+    }
+    impl Write for CountingOutput {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.writes += 1;
+            self.bytes.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushes += 1;
+            Ok(())
+        }
+    }
+
+    fn count(output: &[u8], part: &str) -> usize {
+        let part = part.as_bytes();
+        output.windows(part.len()).filter(|w| *w == part).count()
+    }
+
     #[test]
     fn terminal_pointer_hint_changes_only_with_hover_state() {
-        let mut presenter = ScreenPresenter::default();
-        let mut output = Vec::new();
-        presenter.set_pointer_shape(&mut output, true).unwrap();
-        presenter.set_pointer_shape(&mut output, true).unwrap();
-        presenter.set_pointer_shape(&mut output, false).unwrap();
-        let tmux = std::env::var_os("TMUX").is_some();
-        assert_eq!(
-            output,
-            format!(
-                "{}{}",
-                pointer_shape_sequence(true, tmux),
-                pointer_shape_sequence(false, tmux)
-            )
-            .as_bytes()
-        );
+        for tmux in [false, true] {
+            let mut presenter = ScreenPresenter::with_tmux(tmux);
+            let mut canvas = Canvas::default();
+            let mut frames = Vec::new();
+            for hand in [true, true, false, false] {
+                canvas.begin_frame(10, 2);
+                canvas.text(0, 0, "link", 10);
+                presenter.set_pointer_shape(hand);
+                let mut output = CountingOutput::default();
+                presenter.present(&mut output, &mut canvas).unwrap();
+                assert_eq!((output.writes, output.flushes), (1, 1));
+                frames.push(output.bytes);
+            }
+            let on = pointer_shape_sequence(true, tmux);
+            let off = pointer_shape_sequence(false, tmux);
+            assert_eq!(count(&frames[0], on), 1);
+            assert_eq!(count(&frames[1], on) + count(&frames[1], off), 0);
+            assert_eq!(count(&frames[2], off), 1);
+            assert_eq!(count(&frames[3], on) + count(&frames[3], off), 0);
+            // The sequence sits inside the synchronized update.
+            for (frame, sequence) in [(&frames[0], on), (&frames[2], off)] {
+                let text = String::from_utf8_lossy(frame);
+                let at = text.find(sequence).unwrap();
+                assert!(text.find("\x1b[?2026h").unwrap() < at);
+                assert!(at < text.rfind("\x1b[?2026l").unwrap());
+                assert!(text.ends_with("\x1b[?2026l"));
+            }
+        }
         assert_eq!(
             pointer_shape_sequence(true, true),
             "\x1bPtmux;\x1b\x1b]22;pointer\x1b\x1b\\\x1b\\"
         );
+        assert_eq!(pointer_shape_sequence(true, false), "\x1b]22;pointer\x1b\\");
+    }
+
+    #[test]
+    fn a_pointer_change_allocates_nothing() {
+        let mut presenter = ScreenPresenter::with_tmux(true);
+        let mut canvas = Canvas::default();
+        let mut output = CountingOutput::default();
+        let mut frame = |presenter: &mut ScreenPresenter, hand: bool| {
+            canvas.begin_frame(10, 2);
+            canvas.text(0, 0, "link", 10);
+            presenter.set_pointer_shape(hand);
+            output.bytes.clear();
+            presenter.present(&mut output, &mut canvas).unwrap();
+        };
+        for hand in [true, false, true] {
+            frame(&mut presenter, hand);
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for hand in [false, true, false] {
+                frame(&mut presenter, hand);
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 }

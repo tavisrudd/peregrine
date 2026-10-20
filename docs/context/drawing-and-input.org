@@ -1059,7 +1059,9 @@ wake. Tree-only views and viewport previews always answer with point.
   echo and panel rectangles take precedence over minimum window geometry.
 - =src/tui/presenter.rs=: =ScreenPresenter=, the only terminal writer: stages the
   canvas in =ov_render::FrameComposer=, encodes changed cells, synchronized update,
-  pointer shape, =TerminalGuard=. =UiOutput= keeps ordinary stdout presentation
+  pointer shape, =TerminalGuard=. The pointer-shape sequence rides in the frame's
+  own write, inside the synchronized update, whenever the hover state differs from
+  what the terminal shows; =TMUX= is read once when the presenter is built. =UiOutput= keeps ordinary stdout presentation
   and a standalone picker's separately opened controlling terminal explicit.
   Picker output uses one shared buffered writer; the guard appends cleanup to
   that same buffer, with checked completion before returning accepted results.

@@ -10,8 +10,6 @@ use std::{
 struct TestOutput {
     bytes: Vec<u8>,
     fail_flush: bool,
-    fail_after_mark: bool,
-    marked: bool,
     marks: usize,
     first_write: Option<Instant>,
 }
@@ -21,8 +19,6 @@ impl TestOutput {
         Self {
             bytes: Vec::new(),
             fail_flush: false,
-            fail_after_mark: false,
-            marked: false,
             marks: 0,
             first_write: None,
         }
@@ -32,9 +28,6 @@ impl TestOutput {
 impl Write for TestOutput {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.first_write.get_or_insert_with(Instant::now);
-        if self.fail_after_mark && self.marked {
-            return Err(io::Error::other("injected pointer write failure"));
-        }
         self.bytes.extend_from_slice(bytes);
         Ok(bytes.len())
     }
@@ -62,7 +55,6 @@ impl FrameOutput for TestOutput {
     }
 
     fn mark_presented(&mut self, _cursor: Option<(usize, usize)>) {
-        self.marked = true;
         self.marks += 1;
     }
 }
@@ -241,36 +233,6 @@ fn captured_parked_link_is_consumed_only_after_its_origin_is_presented() {
         }
         assert!(session.frame.input.replay_after_present.is_none());
     }
-}
-
-#[test]
-fn pointer_write_failure_reports_partial_present_after_geometry_commit() {
-    let fixture = Fixture::new("frame-present-pointer-failure");
-    let mut session = session(&fixture, 100);
-    let previous_anchor = Some(Instant::now());
-    session.frame.display.last_frame = previous_anchor;
-    let mut output = TestOutput::new();
-    session
-        .frame
-        .display
-        .presenter
-        .set_pointer_shape(&mut output, true)
-        .unwrap();
-    output.marked = false;
-    output.fail_after_mark = true;
-    let press = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
-    session.frame.input.replay_after_present = Some(ReplayAfterPresent::Press(press.clone()));
-
-    assert!(present(&mut session, &mut output).is_err());
-    assert_eq!(session.frame.display.last_frame, previous_anchor);
-    assert!(session.frame.display.presenter.presented_serial().is_some());
-    assert_eq!(session.frame.display.presented.rects.total.width, 100);
-    assert_eq!(
-        session.frame.input.deferred_event,
-        Some(InputEvent::synthetic(press))
-    );
-    assert!(session.frame.input.replay_after_present.is_none());
-    assert_eq!(output.marks, 1);
 }
 
 #[test]
