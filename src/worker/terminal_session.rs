@@ -1,21 +1,23 @@
 //! Exclusive controlling-terminal handoff after the UI releases presentation.
-use super::{wait_owned_child, Ended, ExitCleanup, OwnedChild, WorkerPermit};
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+use super::{wait_owned_child, ExitCleanup};
+use super::{Ended, OwnedChild, WorkerPermit};
 use std::{
-    fs::{File, OpenOptions},
+    fs::File,
     io,
-    os::{
-        fd::{AsRawFd, BorrowedFd},
-        unix::process::CommandExt,
-    },
-    process::{Command, Stdio},
+    os::fd::{AsRawFd, BorrowedFd},
+    process::Command,
     sync::{
         atomic::{AtomicI32, AtomicU8, Ordering},
         Arc,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
-#[cfg(test)]
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+use std::{fs::OpenOptions, os::unix::process::CommandExt, process::Stdio, time::Instant};
+
+#[cfg(all(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
 thread_local! {
     static PANIC_AFTER_HANDOFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static PANIC_WHEN_RAW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -80,6 +82,7 @@ impl TerminalReclaim {
 /// the snapshot and never waits for child output or process completion.
 pub(crate) struct TerminalSnapshot {
     tty: File,
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     foreground: libc::pid_t,
     termios: libc::termios,
 }
@@ -90,21 +93,31 @@ impl TerminalSnapshot {
     }
 
     fn capture_owned(tty: File) -> io::Result<Self> {
-        // SAFETY: this owned descriptor is live and both syscalls initialize
-        // local result storage. No terminal settings are changed by capture.
-        let foreground = unsafe { libc::tcgetpgrp(tty.as_raw_fd()) };
-        if foreground < 0 {
-            return Err(io::Error::last_os_error());
-        }
+        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+        let foreground = {
+            // SAFETY: this owned descriptor is live and both syscalls initialize
+            // local result storage. No terminal settings are changed by capture.
+            let foreground = unsafe { libc::tcgetpgrp(tty.as_raw_fd()) };
+            if foreground < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            foreground
+        };
         let termios = read_termios(&tty)?;
         Ok(Self {
             tty,
+            #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
             foreground,
             termios,
         })
     }
 
     pub(crate) fn restore(self) -> io::Result<()> {
+        #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+        {
+            set_termios_unmasked(&self.tty, &self.termios)
+        }
+        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
         with_sigttou_blocked(|| {
             let foreground = set_foreground_unmasked(&self.tty, self.foreground);
             // Always attempt exact attributes, even if foreground reclaim failed.
@@ -191,6 +204,7 @@ pub(super) fn run(
     result
 }
 
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn execute(
     permit: &WorkerPermit,
     command: &mut Command,
@@ -326,12 +340,24 @@ fn execute(
     )
 }
 
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+fn execute(
+    _permit: &WorkerPermit,
+    _command: &mut Command,
+    _session: &mut Session,
+    _limit: Option<Duration>,
+) -> io::Result<Ended> {
+    Err(super::wasix_command::unsupported("terminal editor handoff"))
+}
+
 /// POSIX permits background terminal operations when the calling thread
 /// blocks SIGTTOU. Keep the old mask even across panic; no global SIG_IGN.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 struct SignalMask {
     previous: libc::sigset_t,
     active: bool,
 }
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl SignalMask {
     fn block() -> io::Result<Self> {
         // SAFETY: initialized thread-local sigsets; no process-wide disposition.
@@ -362,6 +388,7 @@ impl SignalMask {
         Ok(())
     }
 }
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl Drop for SignalMask {
     fn drop(&mut self) {
         if self.active {
@@ -372,15 +399,18 @@ impl Drop for SignalMask {
         }
     }
 }
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn with_sigttou_blocked<T>(operation: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
     let mask = SignalMask::block()?;
     let result = operation();
     mask.restore()?;
     result
 }
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn set_foreground(tty: &File, group: libc::pid_t) -> io::Result<()> {
     with_sigttou_blocked(|| set_foreground_unmasked(tty, group))
 }
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn set_foreground_unmasked(tty: &File, group: libc::pid_t) -> io::Result<()> {
     loop {
         // SAFETY: live controlling-terminal descriptor and owned group ID.
@@ -407,7 +437,7 @@ fn set_termios_unmasked(tty: &File, attributes: &libc::termios) -> io::Result<()
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
 mod tests {
     use super::*;
     use crate::worker::{WorkerJob, CHILD_POLL};

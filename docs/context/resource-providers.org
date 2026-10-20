@@ -5,6 +5,11 @@ This area owns registered resource addresses, Git resource reads and immutable
 loading envelopes.
 It does not own buffer interpretation, window state or command execution.
 
+The WASIX browser demo rejects inherited controller socket descriptors explicitly.
+It retains the shared provider interfaces, but the sandbox does not supply native
+controller services or Git executables; those integrations report unavailable.
+Linux origin xattrs remain a Linux-only capability.
+
 * Modules
 :PROPERTIES:
 :ID: org:01a11a9a-34af-703e-9964-d272519772e2

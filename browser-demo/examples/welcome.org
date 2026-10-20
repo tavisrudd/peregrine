@@ -1,0 +1,28 @@
+#+title: Welcome to org-view
+
+Browse Org, Markdown and source files in this tab.
+Use the arrow keys to move, / to search, and ? for help.
+Press Tab on a heading to fold it. Click a link to follow it; b returns.
+
+* Explore the examples
+
+- [[file:guide.md][Markdown guide]]
+- [[file:sample.rs][Rust source]]
+- Press x f to browse and search the example files.
+
+* Folding and search
+
+This paragraph contains the search word nebula. Use / nebula to find it.
+Fold this heading with Tab, then search again to reveal the match.
+
+** A nested heading
+
+The outline and the document share the same folds.
+Use C-x 3 to split a window and C-x o to switch windows.
+
+* Browser environment
+
+Files live in this tab and reset when the demo reloads.
+Browsing and search use the shared viewer and the real ripgrep tool.
+Host editors, Git history, external programs and controller sockets report
+unavailable in this demo.

@@ -1,11 +1,24 @@
 //! This module provides platform related functions.
 
-#[cfg(unix)]
-#[cfg(feature = "events")]
-pub use self::unix::supports_keyboard_enhancement;
+#[cfg(all(
+    any(unix, all(target_os = "wasi", target_vendor = "wasmer")),
+    feature = "events"
+))]
+mod keyboard;
+#[cfg(all(
+    any(unix, all(target_os = "wasi", target_vendor = "wasmer")),
+    feature = "events"
+))]
+pub use self::keyboard::supports_keyboard_enhancement;
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+mod wasix;
 #[cfg(unix)]
 pub(crate) use self::unix::{
     disable_raw_mode, enable_raw_mode, is_raw_mode_enabled, size, window_size,
+};
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+pub(crate) use self::wasix::{
+    adopt_size, disable_raw_mode, enable_raw_mode, is_raw_mode_enabled, size, window_size,
 };
 #[cfg(windows)]
 #[cfg(feature = "events")]

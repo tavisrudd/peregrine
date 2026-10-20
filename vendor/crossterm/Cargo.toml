@@ -199,6 +199,16 @@ features = ["full"]
 version = "0.8"
 optional = true
 
+[target.'cfg(all(target_os = "wasi", target_vendor = "wasmer"))'.dependencies.libc]
+version = "0.2.186"
+
+[target.'cfg(all(target_os = "wasi", target_vendor = "wasmer"))'.dependencies.wasix]
+version = "=0.13.2"
+
+[target.'cfg(all(target_os = "wasi", target_vendor = "wasmer"))'.dependencies.signal-hook]
+version = "0.3.17"
+optional = true
+
 [target."cfg(unix)".dependencies.libc]
 version = "0.2"
 optional = true
@@ -238,3 +248,7 @@ features = [
     "winerror",
 ]
 optional = true
+
+[lints.rust]
+# The WASIX compiler adds this vendor to Rust's built-in target list.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }

@@ -1,0 +1,53 @@
+#+title: Browser platform
+#+routes: browser-demo/* src/platform.rs
+
+The browser demo uses the existing viewer executable compiled for
+=wasm32-wasmer-wasi=. Its direct Wasm execution, terminal and sandbox primitives
+serve the browsing and search scope approved on
+[[file:../../notes/C728/index.org][the browser demo card]]. There is no Linux kernel or CPU emulator.
+
+* Platform boundary
+The shared platform module selects byte-preserving filesystem extension traits
+and socket types. The WASIX compiler exposes these through =std::os::wasi=.
+Native code continues to use =std::os::unix=.
+
+The vendored terminal library shares its ANSI decoder and keyboard queries across
+Unix and WASIX. WASIX polls stdin and an event descriptor; worker completion writes
+the descriptor directly. A signal alone does not interrupt WASIX polling. The
+browser sends resize reports in-band; the guest adopts the dimensions into its TTY state.
+The presenter obtains WASIX dimensions from that terminal API.
+
+Worker scheduling, pipes, deadlines and cancellation remain shared. Browser child
+admission allows only ripgrep without helper execution. Reaping and emergency
+shutdown synchronize on the child registry; positive PIDs replace native process
+groups. Native process-group behavior is unchanged. Terminal editor handoff,
+detached commands, persistent services and inherited controller descriptors report
+unsupported. Permission bits are unavailable. Guest networking is disabled.
+WASIX uses aborting panics, so worker panic recovery is unavailable in this build.
+
+* Build and transport
+The browser build generates an isolated manifest from the main manifest and
+reuses the original source paths. Its lockfile and checksum-verified WASIX
+dependency overrides are separate from native resolution. Toolchain archives and
+npm dependencies are pinned; generated files remain outside the repository.
+The dependency preparation helper applies explicit browser-only patches to
+clircle, same-file and walkdir, and retains upstream cc for C grammar compilation.
+
+The browser host connects xterm input and dimensions to the sandbox command and
+streams stdout and stderr back to the terminal. Enter and Alt-Enter use CSI u
+encoding because the pinned TTY normalizes raw carriage returns into line feeds;
+Ctrl-J remains distinct. Reset reloads the document, releasing its runtime workers and sandbox together.
+The pinned SDK cannot finish client shutdown with parked viewer worker threads. Each load
+seeds a private filesystem with Org, Markdown and source examples. COOP and COEP
+headers allow shared-memory threads. Package acquisition needs network access;
+guest networking does not.
+
+* Modules
+- =browser-demo/build.py= owns pinned tools, isolated manifests and cross compilation.
+- =browser-demo/dependencies.py= verifies crate archives and applies explicit patches.
+- =browser-demo/prepare.py= assembles pinned npm assets and the seeded filesystem.
+- =browser-demo/serve.py= provides loopback hosting and shared-memory isolation headers.
+- =browser-demo/main.js= connects terminal transport and the page-owned sandbox lifetime.
+- =browser-demo/check.cjs= observes browser behavior at desktop and phone dimensions.
+- =browser-demo/probe/= exercises the platform independently of the viewer.
+- =src/platform.rs= selects byte-preserving filesystem and socket extension traits.

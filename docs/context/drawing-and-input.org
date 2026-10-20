@@ -54,6 +54,16 @@ the accepted link and origin witness through delayed focus and presentation;
 replay rejects a changed runtime or projection and consumes the captured target
 instead of hit-testing the original mouse coordinates again.
 
+The WASIX terminal backend shares Unix ANSI decoding and keyboard queries. It
+polls standard input plus an event descriptor for worker readiness, with EINTR
+retry and coalescing when the descriptor already holds a notification. Browser
+resize transports send CSI 48 in-band reports, which the guest adopts into its TTY state.
+The WASIX presenter reads dimensions through crossterm; native ioctl stays native.
+The backend reports stdin EOF directly, so the browser skips the native terminal
+hangup watcher. The event descriptor initializes before fatal handlers are installed.
+The browser encodes Enter and Alt-Enter as CSI u reports to preserve their identity
+when the pinned runtime normalizes raw carriage returns. Ctrl-J remains distinct.
+
 * Modules
 Interaction capture is separate from frame-budget reports. =src/tui/interaction_input.rs=
 owns move-only event stamps; =src/tui/interaction_timing.rs= retains bounded
@@ -1116,7 +1126,7 @@ wake. Tree-only views and viewport previews always answer with point.
   is returned first; the former edge-triggered source could strand those bytes
   until another write. The backend retains fd 0, so the existing hangup watcher's
   descriptor replacement and fatal-signal wake path still interrupt reads.
-  The hangup pipe uses =pipe2= outside Apple targets. On Darwin it uses =pipe=
+  The native hangup pipe uses =pipe2= outside Apple targets. On Darwin it uses =pipe=
   and =fcntl= to preserve existing flags while setting =FD_CLOEXEC= and
   =O_NONBLOCK= on both ends before starting the watcher. Owned descriptors
   close on setup failure; the writer stays open to prevent EOF on the empty

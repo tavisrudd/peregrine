@@ -7,6 +7,14 @@
 Crossterm is a pure-rust, terminal manipulation library that makes it possible to write cross-platform text-based interfaces (see [features](#features)). It supports all UNIX and Windows terminals down to Windows 7 (not all terminals are tested,
 see [Tested Terminals](#tested-terminals) for more info).
 
+This vendored copy also provides synchronous terminal input for `wasm32-wasmer-wasi`.
+The WASIX backend uses process TTY state for dimensions and raw mode, polls standard
+input, and uses `event::wake()` event notifications for unchanged-size worker wakes.
+Unix and WASIX share ANSI decoding, cursor reports, and keyboard capability queries.
+Browser resize transports can send in-band `CSI 48;rows;cols;height;width t` notifications.
+SIGWINCH is adopted after the runtime returns from polling; it cannot interrupt WASIX poll.
+The `event-stream` feature is explicitly unsupported on WASIX.
+
 ## Table of Contents
 
 - [Cross-platform Terminal Manipulation Library](#cross-platform-terminal-manipulation-library)

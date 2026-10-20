@@ -195,6 +195,10 @@ fn run_session(
         }
         UiOutput::stdout()
     };
+    // Initialize the WASIX event descriptor before a fatal-signal callback
+    // can publish a wake; initialization may allocate and acquire a lock.
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    crossterm::event::wake()?;
     let _fatal = fatal_signal::FatalSignals::register();
     key_input::watch_for_hangup();
     let result = panic_report::run_capturing(|| {

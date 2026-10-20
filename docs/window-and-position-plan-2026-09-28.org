@@ -125,6 +125,12 @@ Zoom is per window, including when two windows display the same buffer.
   The interaction statistics mode, which derives from Org mode, inherits it;
   the statistics dump is reached through =M-x interaction-stats-dump= only.
   [[file:../notes/C773/index.org][Org-only drawer key]] records the implementation.
+- <<decision-browser-wasm>> User direction, 2026-10-20: the browser demo compiles
+  org-view and its search tool directly to WebAssembly, without CPU emulation or
+  a Linux virtual machine. Keep the shared viewer and renderer. The browser
+  subset supports browsing and search, with explicit unavailable errors for
+  host integrations that its runtime cannot supply. [[file:../notes/C728/index.org][The browser demo card]]
+  records the platform probe and implementation evidence.
 - <<decision-command-dispatch-authority>> User direction, 2026-10-15: all
   interactive commands must pass through one explicit dispatcher, including
   keys, pointer actions, =M-x=, extensions, scripting and test injection.

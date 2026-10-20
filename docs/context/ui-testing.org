@@ -105,6 +105,15 @@ filesystem or CPU-counter evidence. Run shared-path A/A and A/B comparisons with
 choom -n 1000 -- python3 scripts/directory_mode_check.py --binary target/debug/org-view
 #+end_src
 
+* Browser terminal
+The browser acceptance driver uses xterm's public buffer to observe completed
+Org, Markdown and source views at 100 by 30 and 54 by 30 cells. It follows a
+painted Markdown link, searches a folded Org heading, runs ripgrep content queries
+with absent and matching results, checks source color variation, invokes an
+unsupported editor integration, and resizes. Reset must return to the initial
+page with no runtime workers. The primitive probe separately checks raw input,
+Unicode, arrows, paste, pointer events, direct worker wakes and warm allocations.
+
 * Recipe
 :PROPERTIES:
 :ID:       org:01a0f3ca-7dec-76c7-83b3-7f7a140285c6

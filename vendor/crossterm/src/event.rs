@@ -204,6 +204,14 @@ fn try_lock_internal_event_reader_for(
 pub fn poll(timeout: Duration) -> std::io::Result<bool> {
     poll_internal(Some(timeout), &EventFilter)
 }
+/// Wake a synchronous WASIX input poll from another worker thread.
+///
+/// This publishes a coalescible resize event with the current terminal size.
+/// It does not acquire the input reader lock and does not use delayed signals.
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+pub fn wake() -> std::io::Result<()> {
+    source::wasix::wake()
+}
 
 /// Reads a single [`Event`](enum.Event.html).
 ///
@@ -249,7 +257,7 @@ pub fn poll(timeout: Duration) -> std::io::Result<bool> {
 pub fn read() -> std::io::Result<Event> {
     match read_internal(&EventFilter)? {
         InternalEvent::Event(event) => Ok(event),
-        #[cfg(unix)]
+        #[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
         _ => unreachable!(),
     }
 }
@@ -875,7 +883,7 @@ impl Display for KeyModifiers {
             first = false;
             match modifier {
                 KeyModifiers::SHIFT => f.write_str("Shift")?,
-                #[cfg(unix)]
+                #[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
                 KeyModifiers::CONTROL => f.write_str("Control")?,
                 #[cfg(windows)]
                 KeyModifiers::CONTROL => f.write_str("Ctrl")?,
@@ -1476,13 +1484,13 @@ pub(crate) enum InternalEvent {
     /// An event.
     Event(Event),
     /// A cursor position (`col`, `row`).
-    #[cfg(unix)]
+    #[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
     CursorPosition(u16, u16),
     /// The progressive keyboard enhancement flags enabled by the terminal.
-    #[cfg(unix)]
+    #[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
     KeyboardEnhancementFlags(KeyboardEnhancementFlags),
     /// Attributes and architectural class of the terminal.
-    #[cfg(unix)]
+    #[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
     PrimaryDeviceAttributes,
 }
 

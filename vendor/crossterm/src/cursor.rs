@@ -56,7 +56,10 @@ pub use sys::position;
 /// On Unix, the device status report is written to `output`, and waiting for
 /// its response is bounded by `timeout`. Unrelated decoded events remain
 /// available to the event reader.
-#[cfg(all(unix, feature = "events"))]
+#[cfg(all(
+    any(unix, all(target_os = "wasi", target_vendor = "wasmer")),
+    feature = "events"
+))]
 pub use sys::unix::position_with_timeout;
 
 /// A command that moves the terminal cursor to the given position (column, row).

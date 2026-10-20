@@ -281,6 +281,8 @@ Full file information and directory selection modelines share a permit-required
 filesystem metadata reader. Symlinks follow their targets. The selection variant
 collects only permissions and minute-precision local mtime; full information
 retains seconds and zone offset and separately collects file ID and Git records.
+The WASIX browser filesystem does not expose Unix permission bits; full information
+and selection modelines show =unavailable= for permissions while retaining modification times.
 
 * Bash picker completion
 :PROPERTIES:
@@ -400,3 +402,6 @@ event-path environment state. The default =none= is unrestricted at every
 width; automatic policy is unrestricted on desktop and 60 FPS at phone width;
 explicit rates survive resize. The cycle command selects 30 FPS from the
 unrestricted or automatic policy.
+
+The browser sandbox expands bare =~= through HOME, but has no named-user account
+database for =~user=. Native account lookup remains unchanged.

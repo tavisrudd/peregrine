@@ -1,0 +1,32 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -40,12 +40,13 @@
+ //! `cat`, although stdin and stdout are pointing to the same pty in both cases. On Windows, this
+ //! code will not print anything, because the same operation is safe there.
+ 
++#![cfg_attr(all(target_os = "wasi", target_vendor = "wasmer"), feature(wasi_ext))]
+ #![deny(clippy::all)]
+ #![deny(missing_docs)]
+ #![warn(clippy::pedantic)]
+ 
+ cfg_if::cfg_if! {
+-    if #[cfg(unix)] {
++    if #[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))] {
+         mod clircle_unix;
+         use clircle_unix as imp;
+     } else if #[cfg(windows)] {
+--- a/src/clircle_unix.rs
++++ b/src/clircle_unix.rs
+@@ -4,8 +4,11 @@
+ use std::fs::File;
+ use std::io::{self, Seek};
+ use std::os::fd::AsRawFd;
++#[cfg(unix)]
+ use std::os::unix::fs::MetadataExt;
+-use std::os::unix::io::{FromRawFd, IntoRawFd, RawFd};
++#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
++use std::os::wasi::fs::MetadataExt;
++use std::os::fd::{FromRawFd, IntoRawFd, RawFd};
+ use std::{cmp, hash, ops};
+ 
+ /// Implementation of `Clircle` for Unix.

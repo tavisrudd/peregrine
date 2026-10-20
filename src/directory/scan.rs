@@ -1,7 +1,8 @@
 use super::ignore_rules::{DirectoryMatcher, FrameRef, ListedNames, Rules, Verdict};
 use super::{Children, EntryKind, Facts, Limit, Limits, Node, Policy};
+use crate::platform::ffi::OsStrExt;
 use crate::worker::WorkerPermit;
-use std::{collections::VecDeque, ffi::OsStr, ops::Range, os::unix::ffi::OsStrExt, path::Path};
+use std::{collections::VecDeque, ffi::OsStr, ops::Range, path::Path};
 
 /// The partial scan for the first frame reads at most this many entries of
 /// one directory. A larger directory stays unlisted until the background scan

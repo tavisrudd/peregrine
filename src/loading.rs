@@ -232,6 +232,8 @@ pub(crate) fn attach_origin(
     path: &Path,
     permit: Option<&WorkerPermit>,
 ) -> io::Result<()> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = (resource, path, permit);
     #[cfg(target_os = "linux")]
     if let Some(permit) = permit {
         use std::os::unix::ffi::OsStrExt;

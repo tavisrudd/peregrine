@@ -1,12 +1,12 @@
 //! Bounded nonblocking socket service and worker-only resource requests.
 use super::protocol::{self, Configuration, Request};
+use crate::platform::net::UnixStream;
 use crate::resource::ResourceData;
 use crate::worker::{WorkerJob, WorkerPermit};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -257,6 +257,12 @@ impl Drop for Connection {
 impl Connection {
     /// Own only a CLOEXEC duplicate; the inherited descriptor is transferred.
     pub(crate) fn from_fd(fd: i32) -> io::Result<Self> {
+        if cfg!(all(target_os = "wasi", target_vendor = "wasmer")) {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "inherited controller sockets are unavailable in the browser demo",
+            ));
+        }
         if fd < 3 {
             return Err(io::Error::other("frontend FD must be at least 3"));
         }

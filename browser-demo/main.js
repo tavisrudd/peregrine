@@ -1,0 +1,198 @@
+import {Wasmer} from "./vendor/wasmer/dist/index.js";
+
+const status = document.getElementById("status");
+const start = document.getElementById("start");
+const reset = document.getElementById("reset");
+const terminal = new Terminal({fontSize: 14, fontFamily: "monospace", scrollback: 2000, convertEol: true});
+const fit = new FitAddon.FitAddon();
+terminal.loadAddon(fit);
+terminal.open(document.getElementById("terminal"));
+let process;
+let sandbox;
+let wasmer;
+let writes = Promise.resolve();
+let stopping = false;
+let completed = false;
+let mode = "probe";
+let disposal;
+const acquisition = new AbortController();
+// The acceptance driver reads xterm's public buffer and observes this lifecycle.
+window.demo = {terminal, state: "idle"};
+
+const manifestReady = fetch("./manifest.json").then(async (response) => {
+    if (!response.ok) throw new Error(`manifest.json: HTTP ${response.status}`);
+    const manifest = await response.json();
+    mode = manifest.mode;
+    if (mode === "viewer") {
+        document.title = "Try org-view";
+        document.querySelector("h1").textContent = "org-view";
+        start.textContent = "Start org-view";
+        document.querySelector("footer").textContent = "Tab: fold · /: search · x f: files · ?: help · q: back or quit. Reload to reset files.";
+    }
+    return manifest;
+});
+manifestReady.catch(fail);
+
+new ResizeObserver(() => {
+    fit.fit();
+    if (window.demo.state === "running") {
+        try {
+            // The pinned runtime terminates this libc build on resizeTerminal.
+            // The guest adopts dimensions from the standard in-band report.
+            send(`\x1b[48;${terminal.rows};${terminal.cols};0;0t`);
+        }
+        catch (error) { fail(error); }
+    }
+}).observe(document.getElementById("terminal"));
+terminal.onData((data) => {
+    // The pinned WASIX TTY normalizes CR to LF even in raw mode. Encode
+    // Enter explicitly so it stays distinct from C-j in the shared decoder.
+    if (data === "\r") data = "\x1b[13u";
+    else if (data === "\x1b\r") data = "\x1b[13;3u";
+    send(data);
+});
+
+function send(data) {
+    if (window.demo.state !== "running" || !process?.stdin) return;
+    const input = process.stdin;
+    writes = writes.then(() => input.write(data)).catch((error) => {
+        if (!stopping && !completed) fail(error);
+    });
+}
+
+function fail(error) {
+    status.textContent = error.message ?? String(error);
+    window.demo.state = "failed";
+    terminal.writeln(`\r\nFAILED: ${status.textContent}`);
+    console.error(error);
+    void dispose().catch(console.error);
+}
+
+async function pipe(stream) {
+    if (!stream) return;
+    for await (const bytes of stream) terminal.write(bytes);
+}
+
+start.onclick = async () => {
+    if (!crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
+        fail(new Error("Serve on HTTPS or localhost with COOP and COEP headers; see README."));
+        return;
+    }
+    start.disabled = true;
+    reset.disabled = false;
+    window.demo.state = "loading";
+    const started = performance.now();
+    try {
+        status.textContent = "Loading Wasm runtime and ripgrep…";
+        wasmer = new Wasmer({parallelism: 2});
+        const manifest = await manifestReady;
+        mode = manifest.mode;
+        if (stopping) throw new Error("Stopped");
+        const response = await fetch(`./${manifest.module}`, {signal: acquisition.signal});
+        if (!response.ok) throw new Error(`${manifest.module}: HTTP ${response.status}`);
+        const module = new Uint8Array(await response.arrayBuffer());
+        if (stopping) throw new Error("Stopped");
+        const command = mode === "probe" ? "probe" : "ov";
+        window.demo.stage = "creating application package";
+        const application = await wasmer.packages.create({
+            modules: {application: module},
+            commands: {[command]: {module: "application"}},
+        });
+        if (stopping) throw new Error("Stopped");
+        const files = mode === "viewer" ? await (await fetch("./examples.json", {signal: acquisition.signal})).json() : {};
+        window.demo.stage = "creating sandbox";
+        sandbox = await wasmer.sandboxes.create({
+            packages: [application, "wasmer/ripgrep@=15.2.1"],
+            files,
+            env: {
+                HOME: "/workspace/home",
+                XDG_CONFIG_HOME: "/workspace/home/.config",
+                XDG_STATE_HOME: "/workspace/home/.local/state",
+                TERM: "xterm-256color",
+                COLORTERM: "truecolor",
+            },
+            network: {mode: "disabled"},
+            signal: acquisition.signal,
+        });
+        if (stopping) throw new Error("Stopped");
+        window.demo.stage = "spawning command";
+        process = await sandbox.command(command, mode === "probe" ? ["--interactive"] : ["/workspace/welcome.org"], {cwd: "/workspace"}).spawn({
+            terminal: {columns: terminal.cols, rows: terminal.rows},
+            ...(mode === "probe" ? {timeoutMs: 120000} : {}),
+        });
+        if (stopping) {
+            await killProcess(process);
+            throw new Error("Stopped");
+        }
+        window.demo.state = "running";
+        window.demo.spawnMs = performance.now() - started;
+        status.textContent = mode === "probe" ? "Running; press keys, resize, then q" : "Ready; click the terminal to explore";
+        terminal.focus();
+        const output = await Promise.all([process.wait(), pipe(process.stdout), pipe(process.stderr)]);
+        completed = true;
+        window.demo.exitCode = output[0].exitCode;
+        if (window.demo.state !== "failed") {
+            window.demo.state = stopping ? "stopped" : output[0].ok ? "passed" : "failed";
+        }
+        status.textContent = `${mode === "probe" ? "Probe" : "Demo"} ${window.demo.state}; reload to reset`;
+    } catch (error) {
+        if (stopping && window.demo.state !== "failed") {
+            window.demo.state = "stopped";
+            status.textContent = "Stopped; reload to reset";
+        } else if (window.demo.state !== "failed") fail(error);
+    } finally {
+        await dispose();
+    }
+};
+
+// The SDK can surface a runtime trap as an uncaught page error while its
+// spawn promise is still pending. Close that runtime instead of leaving Loading.
+window.addEventListener("error", (event) => {
+    if (["loading", "running"].includes(window.demo.state)) {
+        fail(event.error ?? new Error(event.message));
+    }
+});
+
+function dispose() {
+    if (disposal) return disposal;
+    stopping = true;
+    const running = process;
+    process = undefined;
+    disposal = (async () => {
+        const errors = [];
+        try { if (!completed) await killProcess(running); } catch (error) { errors.push(error); }
+        window.demo.cleanupStage = "sandbox";
+        try { await sandbox?.close(); } catch (error) { errors.push(error); }
+        window.demo.cleanupStage = "runtime";
+        try { await wasmer?.close(); } catch (error) { errors.push(error); }
+        window.demo.cleanupStage = "done";
+        if (errors.length) {
+            const error = new AggregateError(errors, "Runtime cleanup failed");
+            status.textContent = error.message;
+            window.demo.state = "failed";
+            console.error(error);
+        }
+    })();
+    return disposal;
+}
+
+async function killProcess(running) {
+    if (!running) return;
+    window.demo.cleanupStage = "kill";
+    await running.kill();
+    // WASIX delivers signals after blocked poll returns. Closing stdin wakes
+    // that poll, allowing forced termination to complete without another key.
+    window.demo.cleanupStage = "wake input";
+    try { await running.stdin?.write("\x1b[0n"); } catch { /* The process may already have exited. */ }
+    window.demo.cleanupStage = "close input";
+    try { await running.stdin?.close(); } catch { /* An exited process needs no wake. */ }
+}
+
+// The SDK cannot finish shutdown while org-view's persistent worker threads
+// are parked. The document owns this demo's lifetime; navigation terminates
+// its dedicated workers and discards the sandbox filesystem together.
+reset.onclick = () => {
+    stopping = true;
+    acquisition.abort();
+    location.reload();
+};

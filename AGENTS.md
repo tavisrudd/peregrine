@@ -124,6 +124,7 @@ a line in it untrue.
 | Source views, tree-sitter outlines, highlighting       | docs/context/source-view.org                                                                     |
 | Pickers, preview, history, marks, overlays, modes      | docs/context/navigation-and-pickers.org                                                          |
 | File information, editor handoff, CLI output           | docs/context/file-info-and-external.org                                                          |
+| Browser build, sandbox, platform adapters             | docs/context/browser-demo.org                                                                    |
 | Git resources, controller schemes, socket providers    | docs/context/resource-providers.org                                                              |
 | Any change to rendering, drawing, presenter, input, caches, reflow or background jobs (the comparison recipe); bench scripts | docs/context/measurement.org                                                                     |
 | Following links, link hover and pulse, `q`/`b` back    | docs/context/navigation-and-pickers.org, docs/context/source-view.org (restarts in source views) |

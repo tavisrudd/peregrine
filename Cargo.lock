@@ -392,11 +392,13 @@ dependencies = [
  "derive_more",
  "document-features",
  "filedescriptor",
+ "libc",
  "mio",
  "parking_lot",
  "rustix",
  "signal-hook",
  "signal-hook-mio",
+ "wasix",
  "winapi",
 ]
 
@@ -2107,6 +2109,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487"
 dependencies = [
  "wit-bindgen",
+]
+
+[[package]]
+name = "wasix"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae86f02046da16a333a9129d31451423e1657737ecdafed4193838a5f54c5cfe"
+dependencies = [
+ "wasi",
 ]
 
 [[package]]

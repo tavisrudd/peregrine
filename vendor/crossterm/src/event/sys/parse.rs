@@ -5,7 +5,7 @@ use crate::event::{
     MediaKeyCode, ModifierKeyCode, MouseButton, MouseEvent, MouseEventKind,
 };
 
-use super::super::super::InternalEvent;
+use super::super::InternalEvent;
 
 // Event parsing
 //
@@ -202,6 +202,7 @@ pub(crate) fn parse_csi(buffer: &[u8]) -> io::Result<Option<InternalEvent>> {
                         b'~' => return parse_csi_special_key_code(buffer),
                         b'u' => return parse_csi_u_encoded_key_code(buffer),
                         b'R' => return parse_csi_cursor_position(buffer),
+                        b't' if buffer.starts_with(b"\x1B[48;") => return parse_csi_resize(buffer),
                         _ => return parse_csi_modifier_key_code(buffer),
                     }
                 }
@@ -211,6 +212,24 @@ pub(crate) fn parse_csi(buffer: &[u8]) -> io::Result<Option<InternalEvent>> {
     };
 
     Ok(input_event.map(InternalEvent::Event))
+}
+
+/// Decode an in-band terminal resize notification (CSI 48;rows;cols;height;width t).
+fn parse_csi_resize(buffer: &[u8]) -> io::Result<Option<InternalEvent>> {
+    let parameters = std::str::from_utf8(&buffer[2..buffer.len() - 1])
+        .map_err(|_| could_not_parse_event_error())?;
+    let mut parameters = parameters.split(';');
+    if next_parsed::<u8>(&mut parameters)? != 48 {
+        return Err(could_not_parse_event_error());
+    }
+    let rows = next_parsed::<u16>(&mut parameters)?;
+    let cols = next_parsed::<u16>(&mut parameters)?;
+    let _pixel_height = next_parsed::<u32>(&mut parameters)?;
+    let _pixel_width = next_parsed::<u32>(&mut parameters)?;
+    if rows == 0 || cols == 0 || parameters.next().is_some() {
+        return Err(could_not_parse_event_error());
+    }
+    Ok(Some(InternalEvent::Event(Event::Resize(cols, rows))))
 }
 
 pub(crate) fn next_parsed<T>(iter: &mut dyn Iterator<Item = &str>) -> io::Result<T>

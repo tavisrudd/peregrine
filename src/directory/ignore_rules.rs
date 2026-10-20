@@ -12,6 +12,7 @@
 //! Directories without ignore files or a repository add no frame. The scanner
 //! passes what the directory's own listing showed, so names it proves absent
 //! cost no probe.
+use crate::platform::ffi::OsStrExt;
 use ignore::{
     gitignore::{Gitignore, GitignoreBuilder},
     Match,
@@ -20,7 +21,6 @@ use std::{
     ffi::OsStr,
     fs::FileType,
     io::BufRead,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 

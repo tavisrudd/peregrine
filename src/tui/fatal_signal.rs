@@ -24,8 +24,9 @@ impl FatalSignals {
         let ids = FATAL
             .iter()
             .filter_map(|&signal| {
-                // SAFETY: the handler stores to an atomic and calls `kill`,
-                // both async-signal-safe.
+                // SAFETY: the handler stores to an atomic and publishes a wake
+                // through kill (native) or an already initialized eventfd
+                // (WASIX). Neither path initializes or takes the input lock.
                 unsafe {
                     signal_hook::low_level::register(signal, move || {
                         let _ = RECEIVED.compare_exchange(

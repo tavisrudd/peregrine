@@ -2,6 +2,8 @@ use std::{collections::vec_deque::VecDeque, io, time::Duration};
 
 #[cfg(unix)]
 use crate::event::source::unix::UnixInternalEventSource;
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+use crate::event::source::wasix::WasixEventSource;
 #[cfg(windows)]
 use crate::event::source::windows::WindowsEventSource;
 #[cfg(feature = "event-stream")]
@@ -21,6 +23,8 @@ impl Default for InternalEventReader {
         let source = WindowsEventSource::new();
         #[cfg(unix)]
         let source = UnixInternalEventSource::new();
+        #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+        let source = WasixEventSource::new();
 
         let source = source.ok().map(|x| Box::new(x) as Box<dyn EventSource>);
 

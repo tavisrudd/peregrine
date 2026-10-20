@@ -4,6 +4,11 @@ use std::{io, time::Duration};
 use super::sys::Waker;
 use super::InternalEvent;
 
+#[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
+mod parser;
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+pub(crate) mod wasix;
+
 #[cfg(unix)]
 pub(crate) mod unix;
 #[cfg(windows)]

@@ -1,0 +1,21 @@
+[package]
+name = "ov-wasix-probe"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+publish = false
+
+[workspace]
+
+[dependencies]
+libc = "0.2.186"
+wasix = "=0.13.2"
+
+[features]
+default = ["terminal-backend"]
+terminal-backend = ["dep:crossterm"]
+
+[dependencies.crossterm]
+path = "../../vendor/crossterm"
+optional = true
+features = ["use-dev-tty"]

@@ -4,6 +4,7 @@
 //! and supplies a conservative prefilter; coherent snapshots are the final
 //! authority. Results retain stamps and coordinate hints, never file contents.
 use super::Policy;
+use crate::platform::ffi::{OsStrExt, OsStringExt};
 use crate::{
     resource::FileStamp,
     search_pattern::{syntax::Query, Orderless, QueryOptions},
@@ -13,7 +14,6 @@ use std::{
     collections::{BTreeMap, HashSet},
     ffi::OsStr,
     ops::Range,
-    os::unix::ffi::{OsStrExt, OsStringExt},
     path::{Path, PathBuf},
     process::Command,
     time::Duration,

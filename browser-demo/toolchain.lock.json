@@ -1,0 +1,22 @@
+{
+  "rust": {
+    "url": "https://github.com/wasix-org/rust/releases/download/v2026-09-18.1%2Brust-1.97/rust-toolchain-x86_64-unknown-linux-gnu.tar.gz",
+    "sha256": "b57356d9592fdf6aa7c3b65f83ad7b6c9879a99263b6337f04ee652c704cacd9"
+  },
+  "binaryen": {
+    "url": "https://github.com/WebAssembly/binaryen/releases/download/version_130/binaryen-version_130-x86_64-linux.tar.gz",
+    "sha256": "0a18362361ad05465118cd8eeb72edaeec89de6894bc283576ef4e07aa3babcc"
+  },
+  "wasixcc": {
+    "url": "https://github.com/wasix-org/wasixcc/releases/download/v0.4.7/wasixcc-x86_64-unknown-linux-gnu.tar.gz",
+    "sha256": "d39db81b6b76d9567e0f61955f390b8586d932ab683816989e23305f27099c2f"
+  },
+  "llvm": {
+    "url": "https://github.com/wasix-org/llvm-project/releases/download/21.1.206/LLVM-Linux-x86_64.tar.gz",
+    "sha256": "4066b52816c3382d10c5a7d7cfd6252a5f432459f007c143f07e23bf367c43ea"
+  },
+  "libc": {
+    "url": "https://github.com/wasix-org/wasix-libc/releases/download/v2026-10-02.1/sysroot-eh.tar.gz",
+    "sha256": "9fcd78df833720c5a02c41c4380df1b5eb8977957ffb77caf81f22cb298383ea"
+  }
+}

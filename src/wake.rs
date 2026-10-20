@@ -1,8 +1,8 @@
 //! Wake the idle event loop from another thread.
 //!
-//! crossterm gives other threads no way to interrupt `event::poll` or
-//! `event::read`, which watch only the terminal and SIGWINCH. A wake
-//! therefore records the request and raises SIGWINCH on this process:
+//! Native crossterm watches the terminal and SIGWINCH. A wake therefore
+//! records the request and raises SIGWINCH on this process. WASIX publishes
+//! through the terminal backend's event descriptor instead:
 //! crossterm answers with a resize event at the unchanged terminal size,
 //! which [`is_wake`] recognizes, so the loop runs one pass (draining
 //! background notices) without repainting the screen as a resize would.
@@ -180,6 +180,10 @@ pub(crate) fn request_origin(origin: Origin) {
 /// Notify an owner whose bounded queue carries its own causal envelope.
 pub(crate) fn signal_only() {
     REQUESTED.store(true, Ordering::Release);
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    // WASIX signals are observed after a blocking poll returns. A shared event
+    // descriptor makes the poll itself readable, without periodic wakeups.
+    let _ = crossterm::event::wake();
     #[cfg(unix)]
     // SAFETY: `kill` on this process's own id with a standard signal touches
     // no memory; SIGWINCH is handled by crossterm or ignored before setup.

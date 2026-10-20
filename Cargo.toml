@@ -6,6 +6,9 @@ rust-version.workspace = true
 publish = false
 description = "Read-only terminal viewer for Org, Markdown, and source files"
 
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }
+
 [workspace]
 members = ["crates/ov-render", "crates/ov-text"]
 exclude = ["vendor/crossterm", "vendor/tree-sitter-lean4", "vendor/tree-sitter-nu"]

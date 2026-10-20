@@ -168,6 +168,13 @@ fn darwin_hangup_pipe() -> io::Result<[std::os::fd::RawFd; 2]> {
 /// here sees [`HUNG_UP`] and reports [`InputEnded::TerminalLost`], and the
 /// viewer quits through its normal cleanup. Does nothing when standard input
 /// is not a terminal.
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+pub(super) fn watch_for_hangup() {
+    // The WASIX crossterm source reports stdin EOF and poll errors directly.
+    // It does not need the native reader's descriptor-replacement workaround.
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 pub(super) fn watch_for_hangup() {
     // SAFETY: `isatty` only inspects a file descriptor.
     if unsafe { libc::isatty(0) } != 1 {

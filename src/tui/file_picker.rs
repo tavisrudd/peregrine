@@ -18,8 +18,8 @@ use crate::document::project_root;
 use crate::file_link::map_path;
 use crate::mode::{mode_for, SessionData};
 use crate::paths::display_home_path;
+use crate::platform::ffi::OsStrExt;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
-use std::os::unix::ffi::OsStrExt;
 use std::{
     cell::RefCell,
     collections::HashSet,
@@ -4061,7 +4061,7 @@ mod tests {
 
     #[test]
     fn non_utf8_names_and_include_aliases_list_real_files_once() {
-        use std::os::unix::ffi::OsStrExt;
+        use crate::platform::ffi::OsStrExt;
         let unique = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()

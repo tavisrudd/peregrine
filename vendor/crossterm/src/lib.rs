@@ -236,6 +236,9 @@
 
 pub use crate::command::{Command, ExecutableCommand, QueueableCommand, SynchronizedUpdate};
 
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer", feature = "event-stream"))]
+compile_error!("WASIX currently supports synchronous poll/read; event-stream is unsupported");
+
 /// A module to work with the terminal cursor
 pub mod cursor;
 /// A module to read events.

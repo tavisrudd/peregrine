@@ -1,0 +1,160 @@
+// Run with NODE_PATH pointing at an external playwright-core installation.
+const {chromium} = require('playwright-core');
+const {mkdir} = require('node:fs/promises');
+const {resolve} = require('node:path');
+const assert = require('node:assert/strict');
+
+const url = process.argv.slice(2).find(arg => !arg.startsWith('--')) || 'http://127.0.0.1:8080';
+const output = resolve(process.env.OV_BROWSER_SCREENSHOTS || `${process.env.HOME}/.cache/org-view/scratch/browser-demo`);
+const probe = process.argv.includes('--probe');
+function snapshot() {
+    return {state: demo.state, stage: demo.stage, cleanupStage: demo.cleanupStage, spawnMs: demo.spawnMs, exitCode: demo.exitCode, cols: demo.terminal.cols, rows: demo.terminal.rows,
+        text: Array.from({length: demo.terminal.buffer.active.length}, (_,i) =>
+            demo.terminal.buffer.active.getLine(i)?.translateToString(true)).join('\n')};
+}
+async function waitText(page, text, timeout = 25000) {
+    await page.waitForFunction((text) => {
+        const term = demo.terminal;
+        return demo.state === 'failed' || Array.from({length: term.buffer.active.length}, (_,i) =>
+            term.buffer.active.getLine(i)?.translateToString(true)).join('\n').includes(text);
+    }, text, {timeout}).catch(async error => {
+        console.error('LAST SCREEN', JSON.stringify(await page.evaluate(snapshot)));
+        await page.screenshot({path: `${output}/failure.png`});
+        throw error;
+    });
+    const result = await page.evaluate(snapshot);
+    assert.notEqual(result.state, 'failed', JSON.stringify(result));
+}
+async function dimensions(page, cols, rows) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+        const size = await page.evaluate(() => {
+            const box = document.querySelector('.xterm-screen').getBoundingClientRect();
+            return {cols:demo.terminal.cols, rows:demo.terminal.rows, cw:box.width/demo.terminal.cols, ch:box.height/demo.terminal.rows};
+        });
+        if (size.cols === cols && size.rows === rows) return;
+        const viewport = page.viewportSize();
+        await page.setViewportSize({width:Math.round(viewport.width+(cols-size.cols)*size.cw), height:Math.round(viewport.height+(rows-size.rows)*size.ch)});
+        await page.waitForTimeout(100);
+    }
+    assert.deepEqual(await page.evaluate(() => [demo.terminal.cols,demo.terminal.rows]), [cols,rows]);
+}
+async function clickText(page, label) {
+    const target = await page.evaluate(label => {
+        const term = demo.terminal;
+        const rect = document.querySelector('.xterm-screen').getBoundingClientRect();
+        for (let row = 0; row < term.rows; row++) {
+            const line = term.buffer.active.getLine(term.buffer.active.viewportY + row)?.translateToString(true) || '';
+            const col = line.indexOf(label);
+            if (col >= 0) return {x:rect.x+(col+label.length/2)*rect.width/term.cols, y:rect.y+(row+.5)*rect.height/term.rows};
+        }
+    }, label);
+    assert.ok(target, `Visible terminal label: ${label}`);
+    await page.mouse.click(target.x, target.y);
+}
+async function reset(page) {
+    await Promise.all([page.waitForNavigation({waitUntil:'load'}), page.click('#reset')]);
+    await page.waitForFunction(() => window.demo?.state === 'idle');
+    assert.equal(page.workers().length, 0, 'Reset releases every runtime worker');
+    console.log('RESET idle; no runtime workers');
+}
+(async () => {
+    await mkdir(output, {recursive: true});
+    const browser = await chromium.launch({executablePath: process.env.CHROMIUM || '/run/current-system/sw/bin/chromium', headless:true,
+        args:['--disable-dev-shm-usage']});
+    try {
+        const page = await browser.newPage({viewport:{width:1100,height:720}});
+        page.on('console', item => { if (['error','warning'].includes(item.type())) console.error(item.type(), item.text()); });
+        page.on('pageerror', error => { console.error('PAGE ERROR', error.stack || String(error)); void page.evaluate(() => { demo.state = "failed"; }).then(() => page.evaluate(snapshot)).then(value => console.error(JSON.stringify(value))); });
+        await page.goto(url);
+        await dimensions(page, 100, 30);
+        await page.click('#start');
+        if (process.argv.includes('--loading-reset')) {
+            await reset(page);
+            return;
+        }
+        await waitText(page, probe ? 'PASS crossterm raw input' : 'Welcome to org-view', 90000);
+        if (process.argv.includes('--quit-only')) {
+            await page.keyboard.type('q');
+            await page.waitForFunction(() => demo.state === 'passed' || demo.state === 'failed', null, {timeout:10000});
+            assert.equal(await page.evaluate(() => demo.state), 'passed');
+            await reset(page);
+            return;
+        }
+        if (process.argv.includes('--reset-only')) {
+            await reset(page);
+            return;
+        }
+        if (probe) {
+            await page.keyboard.type('a');
+            await page.keyboard.insertText('é');
+            await page.keyboard.press('ArrowUp');
+            await waitText(page, "Char('é')");
+            await waitText(page, 'code: Up');
+            await page.evaluate(() => demo.terminal.paste('pasted nebula'));
+            await waitText(page, 'Paste("pasted nebula")');
+            await page.mouse.click(120,300);
+            await waitText(page, 'EVENT Mouse');
+            const wide = await page.evaluate(() => ({cols:demo.terminal.cols, rows:demo.terminal.rows}));
+            await page.screenshot({path: `${output}/desktop.png`});
+            await dimensions(page, 54, 30);
+            await page.waitForFunction(old => demo.terminal.cols !== old, wide.cols);
+            const narrow = await page.evaluate(() => ({cols:demo.terminal.cols, rows:demo.terminal.rows}));
+            await waitText(page, `SIZE ${narrow.cols} ${narrow.rows}`);
+            await page.screenshot({path: `${output}/phone.png`});
+            await page.keyboard.type('q');
+            await page.waitForFunction(() => demo.state === 'passed' || demo.state === 'failed');
+            const result = await page.evaluate(snapshot);
+            console.log(JSON.stringify(result, null, 2));
+            assert.equal(result.state, 'passed');
+            assert.match(result.text, /PASS crossterm worker wake \d+ ms/);
+            assert.match(result.text, /PASS allocation-free warm terminal wake/);
+        } else {
+            console.log('VIEWER', JSON.stringify(await page.evaluate(snapshot)));
+            await page.screenshot({path: `${output}/desktop.png`});
+            await clickText(page, 'Markdown guide');
+            await waitText(page, 'This is the same viewer');
+            await page.keyboard.type('b');
+            await waitText(page, 'Welcome to org-view');
+            await page.keyboard.press('Shift+Tab');
+            await waitText(page, 'OVERVIEW');
+            await page.keyboard.type('/nebula');
+            await waitText(page, '1/2');
+            await page.keyboard.press('Enter');
+            console.log('SEARCH', JSON.stringify(await page.evaluate(snapshot)));
+            await page.keyboard.type('xf');
+            await waitText(page, 'Search:');
+            await page.keyboard.type('sample # missing-sentinel');
+            await waitText(page, '0 matches');
+            await page.keyboard.press('Control+u');
+            await page.keyboard.type('sample # nebula');
+            await waitText(page, '1 matches');
+            await waitText(page, 'sample.rs');
+            await page.keyboard.press('Enter');
+            await waitText(page, 'fn main');
+            await waitText(page, '(Rust)');
+            const colors = await page.evaluate(() => {
+                const term = demo.terminal;
+                const colors = new Set();
+                for (let row=0;row<term.rows-2;row++) {
+                    const line=term.buffer.active.getLine(row);
+                    for (let col=0;col<term.cols;col++) {
+                        const cell=line?.getCell(col);
+                        if (cell?.getChars().trim()) colors.add(cell.getFgColor());
+                    }
+                }
+                return colors.size;
+            });
+            assert.ok(colors >= 3, `Source highlighting colors: ${colors}`);
+            await page.screenshot({path: `${output}/source.png`});
+            await page.keyboard.press('Alt+Enter');
+            await waitText(page, 'browser demo does not support');
+            console.log('INTEGRATION', JSON.stringify(await page.evaluate(snapshot)));
+            await dimensions(page, 54, 30);
+            await page.waitForFunction(() => demo.terminal.cols < 60);
+            await waitText(page, 'fn main');
+            await page.screenshot({path: `${output}/phone.png`});
+            console.log('NARROW', JSON.stringify(await page.evaluate(snapshot)));
+            await reset(page);
+        }
+    } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

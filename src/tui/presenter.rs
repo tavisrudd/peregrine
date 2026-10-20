@@ -16,11 +16,13 @@ use crossterm::{
     terminal::{self, Clear, ClearType},
 };
 use ov_render::{FrameComposer, StyledCell};
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+use std::os::fd::AsRawFd;
 use std::{
     cell::RefCell,
     fs::File,
     io::{self, BufWriter, Write},
-    os::fd::{AsFd, AsRawFd},
+    os::fd::AsFd,
     process::{Command, Stdio},
     rc::Rc,
 };
@@ -184,6 +186,14 @@ impl UiOutput {
         Ok(self.presentation.borrow().frame_size(physical))
     }
 
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    fn physical_size(&self) -> io::Result<(u16, u16)> {
+        // The browser runtime owns the process terminal; WASIX has no winsize
+        // ioctl on a separately opened host controlling-terminal descriptor.
+        terminal::size()
+    }
+
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     fn physical_size(&self) -> io::Result<(u16, u16)> {
         let Transport::Tty(tty) = &self.transport else {
             return terminal::size();

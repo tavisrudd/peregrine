@@ -3,10 +3,10 @@
 //! Org ID lookup below a directory.
 
 use crate::org_scan::org_id_in_file;
+use crate::platform::ffi::OsStringExt;
 use crate::worker::run_command;
 use std::ffi::OsString;
 use std::io;
-use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};

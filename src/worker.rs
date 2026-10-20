@@ -3,9 +3,8 @@
 use std::{
     io::{self, Read, Write},
     marker::PhantomData,
-    os::unix::process::CommandExt,
     panic::{catch_unwind, AssertUnwindSafe},
-    process::{Child, Command, ExitStatus, Stdio},
+    process::{Command, ExitStatus, Stdio},
     rc::Rc,
     sync::{
         atomic::{fence, AtomicBool, AtomicU64, Ordering},
@@ -15,6 +14,16 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+use std::{os::unix::process::CommandExt, process::Child};
+
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+mod wasix_child;
+#[cfg(any(all(target_os = "wasi", target_vendor = "wasmer"), test))]
+mod wasix_command;
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+use wasix_child::OwnedChild;
 
 mod affinity;
 mod pool;
@@ -296,24 +305,32 @@ impl WorkerPermit {
     /// A successful launcher hands its surviving descendants to the caller's
     /// declared detached policy. Cancellation/failure still owns group cleanup.
     pub(crate) fn run_detached(&self, command: &mut Command, limit: Duration) -> io::Result<Ended> {
-        let requested = Instant::now() + limit;
-        let deadline = self.deadline().map_or(requested, |due| due.min(requested));
-        if self.cancelled() {
-            return Ok(Ended::Cancelled);
+        #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+        {
+            let _ = (command, limit);
+            Err(wasix_command::unsupported("detached external programs"))
         }
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0);
-        let mut child = OwnedChild::new(command.spawn()?);
-        wait_owned_child(
-            &mut child,
-            Some(deadline),
-            &self.control.cancelled,
-            ExitCleanup::DetachSuccessful,
-            false,
-        )
+        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+        {
+            let requested = Instant::now() + limit;
+            let deadline = self.deadline().map_or(requested, |due| due.min(requested));
+            if self.cancelled() {
+                return Ok(Ended::Cancelled);
+            }
+            command
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .process_group(0);
+            let mut child = OwnedChild::new(command.spawn()?);
+            wait_owned_child(
+                &mut child,
+                Some(deadline),
+                &self.control.cancelled,
+                ExitCleanup::DetachSuccessful,
+                false,
+            )
+        }
     }
 
     /// Like [`WorkerPermit::run`], passing each chunk of standard output to
@@ -379,30 +396,36 @@ impl ProcessOutput {
 /// stays reserved (by the leader or its zombie) for as long as it may be
 /// signalled. Dropping it finishes it, so no path out of a worker leaves the
 /// child or anything it started running.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 struct OwnedChild(Option<Child>);
 
-/// Process group IDs of every child that is running or not yet reaped, so
-/// the session can kill them all when it ends while workers still run.
+/// Native process group IDs, or WASIX single-child IDs, that remain owned.
+/// The session can kill them when it ends while workers still run.
 static LIVE_GROUPS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 
 fn live_groups() -> std::sync::MutexGuard<'static, Vec<i32>> {
     LIVE_GROUPS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Kills every child process group still running. The interactive session
-/// calls it when it ends, normally or by a panic, since detached workers may
-/// still be waiting on children that would otherwise outlive the viewer.
+/// Kills every owned native group or WASIX child still running. The
+/// interactive session calls it when it ends, normally or by a panic, since
+/// workers may still be waiting on children that would outlive the viewer.
 pub(crate) fn kill_child_groups() {
     for &group in live_groups().iter() {
-        // SAFETY: `kill` has no memory-safety preconditions. A registered
-        // group's leader is not reaped until it leaves the registry, under
-        // this lock, so the group ID cannot have been reused.
+        // SAFETY: `kill` has no memory-safety preconditions. Native leaders
+        // remain unreaped while registered. WASIX try_wait removes the PID
+        // under this lock when reaping, so neither ID can have been reused.
         unsafe {
-            libc::kill(-group, libc::SIGKILL);
+            #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+            let target = -group;
+            #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+            let target = group;
+            libc::kill(target, libc::SIGKILL);
         }
     }
 }
 
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl OwnedChild {
     fn new(child: Child) -> Self {
         if let Ok(pid) = i32::try_from(child.id()) {
@@ -510,6 +533,7 @@ impl OwnedChild {
     }
 }
 
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 enum ExitCleanup {
     KillGroup,
     DetachSuccessful,
@@ -517,6 +541,7 @@ enum ExitCleanup {
 
 /// Shared non-piped process wait. Only worker capabilities call this; terminal
 /// programs retain foreground ownership while a stopped group is continued.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn wait_owned_child(
     child: &mut OwnedChild,
     deadline: Option<Instant>,
@@ -552,6 +577,7 @@ fn wait_owned_child(
     }
 }
 
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl Drop for OwnedChild {
     fn drop(&mut self) {
         self.finish();
@@ -573,17 +599,25 @@ impl ServiceChild {
     pub(crate) fn spawn(
         command: &mut Command,
     ) -> io::Result<(Self, std::process::ChildStdin, std::process::ChildStdout)> {
-        command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .process_group(0);
-        let mut child = OwnedChild::new(command.spawn()?);
-        let spawned = child.0.as_mut().expect("child was just spawned");
-        let (Some(stdin), Some(stdout)) = (spawned.stdin.take(), spawned.stdout.take()) else {
-            return Err(io::Error::other("child pipes were not created"));
-        };
-        Ok((Self { _child: child }, stdin, stdout))
+        #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+        {
+            let _ = command;
+            Err(wasix_command::unsupported("persistent external services"))
+        }
+        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+        {
+            command
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .process_group(0);
+            let mut child = OwnedChild::new(command.spawn()?);
+            let spawned = child.0.as_mut().expect("child was just spawned");
+            let (Some(stdin), Some(stdout)) = (spawned.stdin.take(), spawned.stdout.take()) else {
+                return Err(io::Error::other("child pipes were not created"));
+            };
+            Ok((Self { _child: child }, stdin, stdout))
+        }
     }
 }
 
@@ -714,8 +748,9 @@ fn append_output(into: &mut Vec<u8>, chunk: &[u8], maximum: Option<usize>) {
     into.extend_from_slice(chunk);
 }
 
-/// Runs `command` with piped output in its own process group and enforces
-/// `deadline` and `cancel` in-process, so no external `timeout` is needed.
+/// Runs `command` with piped output and enforces `deadline` and `cancel`
+/// in-process. Native children own groups; WASIX admits only packaged rg
+/// without subprocess integrations, and owns that one process.
 /// `input`, when given, is written to the child's standard input from a
 /// separate thread, so a child that fills its output pipe cannot deadlock.
 /// Output written before a deadline or cancellation is kept.
@@ -756,8 +791,11 @@ fn run_command_with_bounds(
             Stdio::null()
         })
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0);
+        .stderr(Stdio::piped());
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    command.process_group(0);
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    wasix_command::prepare(command)?;
     let mut child = OwnedChild::new(command.spawn()?);
     let exceeded = bounds.map(|_| Arc::new(AtomicBool::new(false)));
     let spawned = child.0.as_mut().expect("child was just spawned");
@@ -803,8 +841,8 @@ fn run_command_with_bounds(
             break Ended::Stopped;
         }
         if exited.is_none() && child.leader_exited() {
-            // Kill what the child left behind before reaping it, while the
-            // group ID is still reserved; the pipes then close at once.
+            // Finish native descendants before reaping their leader. WASIX
+            // has one admitted child and returns its cached, reaped status.
             let status = child
                 .finish()
                 .ok_or_else(|| io::Error::other("lost the child"))?;

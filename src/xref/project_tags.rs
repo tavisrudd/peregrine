@@ -5,6 +5,7 @@
 //! static tags grammar; source bytes never live in this cache.
 
 use super::tags::{self, Definition, TagsGrammar};
+use crate::platform::ffi::OsStrExt;
 use crate::{
     loading::read_file_snapshot_bounded,
     resource::{FileStamp, ResourceData},
@@ -13,7 +14,6 @@ use crate::{
 use std::{
     collections::VecDeque,
     mem::size_of,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };

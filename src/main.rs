@@ -28,6 +28,7 @@ mod org_scan;
 mod panic_report;
 mod paths;
 mod pick;
+mod platform;
 mod position;
 mod producer;
 mod query;

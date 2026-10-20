@@ -47,6 +47,15 @@ pub(super) fn path_token(before: &str) -> &str {
     }
 }
 
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+fn user_home(user: &str) -> Option<String> {
+    // The browser sandbox has a HOME but no host account database.
+    user.is_empty()
+        .then(|| std::env::var("HOME").ok())
+        .flatten()
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn user_home(user: &str) -> Option<String> {
     if user.is_empty() {
         return std::env::var("HOME").ok();

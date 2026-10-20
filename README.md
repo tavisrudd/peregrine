@@ -25,6 +25,13 @@ The Nix package installs `org-view`, `ov`, and a `c-org-preview` compatibility
 alias that prints a preview by default, including on a terminal. Pass `--tui`
 to open the viewer through that alias.
 
+### Browser demo
+
+The [browser demo](browser-demo/README.md) builds org-view and ripgrep as direct
+Wasm executables with a browser terminal and private filesystem. It supports
+browsing and search; native editor, desktop, Git, and controller integrations
+report unavailable. No CPU emulation is involved.
+
 ### Runtime tools
 
 `ov` runs these programs from `PATH`. The Nix package puts `rg`, `git`,

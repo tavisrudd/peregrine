@@ -1,0 +1,22 @@
+Browser dependency patches
+
+same-file-1.0.6.patch and walkdir-2.5.0.patch are copied without modification
+from wasix-org/ripgrep, commit cfe4885c0e63fca3f25c2cc5b492001e1132756c:
+
+https://github.com/wasix-org/ripgrep/tree/cfe4885c0e63fca3f25c2cc5b492001e1132756c/wasix/patches
+
+They enable the existing device/inode implementation for WASI. Their source
+repository is distributed under the MIT and Unlicense licenses. The extracted
+same-file and walkdir crate archives retain their original license files.
+
+clircle-0.6.1.patch is an org-view adaptation of the original clircle 0.6.1
+implementation. It selects the existing Unix implementation for WASIX, uses
+the WASIX metadata extension trait and platform-neutral descriptor traits,
+and enables the pinned compiler's wasi_ext feature. Device/inode comparisons,
+file-offset checks and descriptor ownership remain the original implementation.
+The extracted crate retains its original license files and notices.
+
+The cc 1.2.67 archive is used without modifications. All four crate archives
+are verified against their checksums in the repository's native Cargo.lock.
+Patches apply only to separate browser build sources in the external cache.
+They do not change the native manifests, lockfile or Cargo source cache.

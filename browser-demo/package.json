@@ -1,0 +1,11 @@
+{
+  "name": "org-view-browser-probe",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Direct Wasm platform compatibility probe for org-view",
+  "dependencies": {
+    "@wasmer/sdk": "0.19.1",
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/xterm": "5.5.0"
+  }
+}

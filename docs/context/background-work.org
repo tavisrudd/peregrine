@@ -58,6 +58,13 @@ preparation reflows stale candidate colors on the worker and validates the
 captured generation before installation; superseded work requests the latest
 style through the same buffer readiness path.
 
+The WASIX browser build retains worker scheduling, captured pipes and deadlines.
+Its child adapter admits ripgrep without external helpers, caches reaped exit
+status, and synchronizes positive-PID cancellation with reaping. Native process
+groups remain native-only. Persistent services, detached commands and terminal
+handoff report unsupported. WASIX panics abort the process. Worker readiness uses
+a terminal event descriptor because signals do not interrupt WASIX poll.
+
 * Modules
 =src/worker/pool.rs= runs finite =WorkerJob= work (every spawn variant but the
 service ones) on reused threads. A job takes a parked thread or, when none is
@@ -105,7 +112,7 @@ but the first physical core, none below four physical cores. It is off by
 default; on the measured host it made frames slower (see
 [[file:../../notes/C687/index.org][C687]]).
 
-=src/worker/terminal_session.rs= runs inherited-stdio programs through a
+On native targets, =src/worker/terminal_session.rs= runs inherited-stdio programs through a
 =WorkerPermit= after the sole UI terminal owner transfers a move-only
 =ReleasedTerminal=. The worker owns the child's process group, gives it the
 controlling terminal, and resumes a child stopped by an early terminal read.

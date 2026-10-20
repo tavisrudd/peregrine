@@ -14,8 +14,15 @@
 - Card state TODO → STARTED [2026-10-20 Tue 11:31]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state STARTED → WAITING [2026-10-20 Tue 11:35]
+  Note: User stopped the emulator prototype and requires directly compiled Wasm performance; resume by replacing the emulation approach with a browser platform backend.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state WAITING → STARTED [2026-10-20 Tue 11:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :END:
-#+title: C728 — Browser Linux demo for org-view
+#+title: C728 — Browser demo with direct Wasm
 #+date: 2026-10-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -25,7 +32,10 @@
 :ADDED: [2026-10-20 Tue 11:30]
 :END:
 
-Browser Linux demo for org-view
+The user wants org-view and Unix tools compiled directly to WebAssembly,
+with a browser terminal and a Unix-like runtime. CPU emulation and a Linux
+virtual machine are explicitly excluded. rg should remain the real tool,
+compiled to WASI. Evaluate WASIX for threads, terminal I/O and subprocesses.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +43,144 @@ Browser Linux demo for org-view
 :ADDED: [2026-10-20 Tue 11:30]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: browser-demo/, Cargo.toml and Cargo.lock, narrowly scoped
+platform adapters in src/ and vendor/crossterm/, README.md, affected context
+documents and routing tables, and this card and its lane state. Preserve one
+viewer implementation and its command, mode, buffer, window and worker contracts.
+Read each routed context before changing its source files.
 
-* TODO Browser Linux demo for org-view
+Deliver a bounded direct-Wasm proof of concept: compile the existing shared
+viewer, connect a browser terminal, and package local Org, Markdown and source
+examples with a real Wasm rg. No CPU emulator, Linux guest, publication or remote
+execution service is included. Test the runtime independently before changing
+application platform code. A shell and git may be included when available as
+compatible Wasm tools, with actual coverage stated explicitly.
+
+The gate is a real browser executing Wasm and exercising navigation, folding,
+search, source highlighting, pointer input and resizing. Record asset size,
+startup and interaction observations with their limits. If a runtime lacks an
+essential operation, retain the concrete probe and a precise compatibility
+assessment rather than substituting emulation or declaring the gate passed.
+
+* DONE Runtime compatibility probe
 :PROPERTIES:
 :ID: org:01a15a94-a8e0-7691-8761-e35691731759
 :ADDED: [2026-10-20 Tue 11:30]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 12:34] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Check WASIX compiler, browser SDK, terminal polling, threads and subprocess
+execution with a small compiled probe, including an actual rg invocation.
+Use that evidence to bound the application port. Retain the native control
+before changes to shared runtime code, and keep generated binaries, compiler
+toolchains and downloaded runtime assets outside the repository.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+One runtime-probe batch establishes compatibility. A second bounded batch
+ports only the proven platform gaps and supplies the terminal page and examples;
+validation and review complete the card. If the probe reveals architectural
+work beyond a small platform adapter, record that boundary before widening it.
+
+The browser runtime probe compiles with WASIX Rust 1.97 and executes under
+Wasmer SDK 0.19.1 in Chromium. Real rg subprocess output, threads, pipes,
+child cancellation and raw terminal input work. The existing crossterm backend
+does not compile for this target; its backend selectors exclude WASI.
+
+The direct-Wasm browser probe passes threads, filesystem access, real rg output,
+child termination and reaping, raw Unicode and arrow-key input, bracketed paste,
+mouse input and in-band resizing at 100 by 30 and 54 by 30 cells. A worker wake
+arrives during a blocked two-second poll in roughly 50 to 65 ms with a requested
+20 ms delay; this includes browser scheduling, not a native performance comparison.
+The warmed terminal wake round trip performs no Rust allocations over repeated
+publication, polling and adoption. Signals alone wait for the full poll timeout,
+so readiness uses an event descriptor.
+
+Binaryen's GC transformations introduce typed reference signatures rejected by
+the pinned SDK. The build disables those transformations and converts exception
+handling to the modern browser form. SDK terminal resizing ends this libc build
+with exit code 27; the browser instead sends a standard CSI 48 report, and the
+guest adopts its dimensions without the SDK signal path.
+
+The user approved a browsing and search demo with clear unsupported-integration
+errors. Native editor handoff, detached launchers and inherited controller sockets
+are outside the browser subset. Browser workers admit the packaged rg command
+only, with external preprocessing and decompression disabled; native process-group
+cleanup keeps its existing implementation. Byte paths use WASIX's extension
+traits, and unsupported permission metadata is explicitly unavailable.
+
+* DONE Shared viewer platform adapters
+:PROPERTIES:
+:ID: org:01a15aac-1098-7162-a666-fb282b0c9226
+:ADDED: [2026-10-20 Tue 11:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 12:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
+
+Keep native behavior and the shared renderer, modes, commands and worker pipeline.
+Add target-specific terminal input, dimensions and wake operations; portable byte
+path imports; and the restricted browser child-lifecycle backend. Compile the
+actual application source through an isolated generated manifest so the native
+lockfile and compiler configuration stay authoritative for native builds.
+
+The shared executable compiles for WASIX with its existing modes, renderer,
+workers and native C grammars. Native workspace tests and warnings-denied clippy
+pass with the platform adapters. Native compiler selection remains Rust 1.99;
+the isolated browser build uses the pinned WASIX compiler and a separate lockfile.
+
+* DONE Browser viewer validation
+:PROPERTIES:
+:ID: org:01a15aac-1098-7162-a666-fb27b977b2df
+:ADDED: [2026-10-20 Tue 11:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 13:19] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
+
+Package the shared viewer and real rg with Org, Markdown and source examples.
+Exercise folds, links, search, file finding, source colors, mouse events, resize
+and unavailable integration messages at desktop and phone widths. Validate
+native behavior and an affected input comparison before committing the port.
+
+The shared viewer runs in Chromium through the browser's Wasm engine. Browser
+acceptance covers Org folding and search through hidden content, a pointer-followed
+Markdown link and return, real rg content queries with absent and matching results,
+Rust source colors, an unavailable editor command, and resizing from 100 by 30 to
+54 by 30 cells. Reset reloads the document and leaves no runtime workers; reset
+during acquisition and ordinary q exit are also checked. The pinned SDK cannot
+finish client shutdown with parked viewer workers, so document lifetime is the
+explicit teardown boundary rather than an unfulfilled process-shutdown promise.
+
+Native release comparisons against 1abf3623632a use Rust 1.99, six interleaved
+control/candidate/A/A rounds, the committed performance corpus at widths 100 and
+54, and three source-scroll rounds at each terminal size. Printed output and
+scroll results match. Median instruction ratios are 0.9994 and 0.9991; median per-round warm draw
+p95 remains at most 55 microseconds, with no warm frames over 8 ms. Cold-stage
+outliers occur on all arms. These measurements establish parity on the checked
+cohort, not a speed improvement or a Wasm throughput comparison.
+
+The native frame observer reports source-reference offset findings at width 54
+and missing-current-line findings in the source and Org jump cohorts. The retained
+control reproduces those findings, including the same jump frames; this is not a
+clean whole-matrix frame-check claim. Desktop scrolling, folding and document
+narrowing/staging checks have no findings. Native source views are additionally
+inspected in a private terminal at desktop and phone widths.
+
+The reproducible release Wasm module is 33,946,418 bytes before HTTP compression.
+The release browser run reaches process spawn in about 2.2 seconds on localhost,
+including SDK and package setup. This is a headless Chromium observation on the
+build host; no browser CPU-throughput or physical-phone budget is claimed.
+The pinned build script downloads and checks its toolchains, applies isolated
+dependency patches, compiles release source and emits browser-compatible Wasm.
+
+Interleaved native input checks at both sizes complete without missed selections
+or query previews. Observed navigation and query p95 arrivals remain around three
+milliseconds; paired variation is comparable to the A/A null. The browser probe's
+warm event-descriptor round trip also retains its zero-allocation gate.

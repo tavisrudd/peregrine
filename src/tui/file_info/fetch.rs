@@ -11,7 +11,6 @@ use ov_text::sanitize_label_owned;
 use std::{
     fs::{self, File},
     io::Read,
-    os::unix::fs::PermissionsExt,
     path::Path,
     process::Command,
     time::Duration,
@@ -55,13 +54,25 @@ impl MetadataFacts {
             fs::metadata(path).map_err(|error| format!("{}: {error}", display_home_path(path)))?;
         permit.check()?;
         Ok(Self {
-            permissions: format!("{:04o}", metadata.permissions().mode() & 0o7777),
+            permissions: permissions_label(&metadata),
             modified: metadata
                 .modified()
                 .map_err(|error| error.to_string())?
                 .into(),
         })
     }
+}
+
+#[cfg(unix)]
+fn permissions_label(metadata: &fs::Metadata) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    format!("{:04o}", metadata.permissions().mode() & 0o7777)
+}
+
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+fn permissions_label(_metadata: &fs::Metadata) -> String {
+    // The WASIX filesystem metadata API does not expose Unix permission bits.
+    "unavailable".to_owned()
 }
 
 pub(super) fn selection_info(path: &Path, permit: &WorkerPermit) -> Result<SelectionInfo, String> {
