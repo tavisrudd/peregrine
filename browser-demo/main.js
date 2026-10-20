@@ -59,7 +59,7 @@ let screenFrames = 0;
 let activationFrame;
 // The presenter closes each synchronized frame with DECRST 2026. Observe it
 // without consuming it, then activate only after xterm has parsed that write.
-terminal.parser.registerCsiHandler({prefix: "?", final: "l"}, params => {
+const readinessParser = terminal.parser.registerCsiHandler({prefix: "?", final: "l"}, params => {
     if (params.includes(2026)) screenFrames += 1;
     return false;
 });
@@ -79,6 +79,7 @@ function activateScreen() {
         return;
     }
     if (screenFrames <= activationFrame) return;
+    readinessParser.dispose();
     window.demo.screenReady = true;
     window.demo.readyFrame = screenFrames;
     window.demo.readyMs = performance.now() - window.demo.startedAt;
@@ -135,7 +136,7 @@ function fail(error) {
 
 async function pipe(stream) {
     if (!stream) return;
-    for await (const bytes of stream) terminal.write(bytes, activateScreen);
+    for await (const bytes of stream) terminal.write(bytes, window.demo.screenReady || mode !== "viewer" ? undefined : activateScreen);
 }
 
 start.onclick = async () => {

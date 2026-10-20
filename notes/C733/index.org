@@ -107,8 +107,8 @@ The first-screen candidate passes the Chromium repository acceptance at 100 and
 54 columns, including modified clicks, Meta keys, source browsing, narrow
 ripgrep search and reset. The observer verifies terminal focus and readiness
 after the first parsed frame. Desktop and phone screenshots were inspected.
-The frontend change adds one initial fit and size report; it does not add work
-to subsequent frames. Native Rust is unchanged from the checked C732 revision.
+The frontend change adds one initial fit and size report; the parser observer is removed after readiness, and subsequent writes
+skip its callback. Native Rust is unchanged from the checked C732 revision.
 The 800 ms report remains unexplained pending retained phase-coverage evidence.
 
 With first-frame activation, the local cold resize/focus cohort still waits
