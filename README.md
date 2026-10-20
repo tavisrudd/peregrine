@@ -1915,11 +1915,19 @@ each presented event with a sample has one dot below its latency dot, scaled
 between the lowest and highest plotted sample, which label the plot's left
 gutter. Clicking a memory dot, or resting point on it, inspects every event in
 that timeline column. Event details give the sample for that record, and the
-dump gives `rss_kib` per record. The collector reads the process's resident
-size (`/proc/self/statm` on Linux, `proc_pidinfo` on macOS; the summary says
-when a platform has neither) when it processes each record, which can trail the frame by a few milliseconds, so the
+dump gives `memory_kib` per record. The collector reads the process's resident
+size (`/proc/self/statm` on Linux, `proc_pidinfo` on macOS) when it processes each record, which can trail the frame by a few milliseconds, so the
 plot shows a trend rather than one event's cost. Resident memory also counts
 freed heap the allocator keeps, so it is not live allocation.
+
+In the browser demo the same collector samples **Wasm linear memory** using the
+guest’s WebAssembly page count. This is the capacity of that guest and its
+threads, rather than process RSS or live heap allocation. It excludes Wasmer’s
+runtime, browser DOM, and other guest processes. Linear memory grows in 64 KiB
+pages and does not shrink when the guest frees allocations. The summary, plot,
+record details and idle strip name this metric explicitly. Diagnostic JSON uses
+schema version 2: `memory.metric` identifies `resident_set` or
+`wasm_linear_memory`, and `memory.source` and `memory.source_scope` describe it.
 
 Idle memory sampling catches growth between interactions, such as background
 parsing. It is off by default. The **[Start memory sampling]** button under
@@ -1933,9 +1941,10 @@ has no records to process; it already wakes at that rate to check for
 cancellation, so sampling adds no wakeups, and with it off nothing changes.
 Idle samples are never interaction records: they take no record number and do
 not change latency statistics, percentiles or timeline columns. The last 30
-minutes of them appear in an **Idle resident memory** strip below the memory plot,
+minutes of them appear in an **Idle resident memory** strip (or **Idle Wasm linear
+memory** in the browser) below the memory plot,
 on a wall-time axis with its own scale, and in the dump under
-`resident_memory.idle_samples`.
+`memory.idle_samples`.
 
 Command aggregates identify the command actually executed after menu acceptance.
 Details retain the triggering menu command separately. Shared menu handlers that
@@ -3139,7 +3148,7 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `stats-worker`                  | #e1757c                                  | Worker completion events.                                              |
 | `stats-mixed`                   | #dcdcdc                                  | Equal dominant event types in one aggregated chart cell.               |
 | `stats-guide`                   | #69919b                                  | Statistics labels and frame reference guides.                          |
-| `stats-memory`                  | #e84898                                  | The resident memory plot under the statistics timeline.                |
+| `stats-memory`                  | #e84898                                  | The platform memory plot under the statistics timeline.                |
 | `stats-table-header`            | #f5f5f5                                  | The compact statistics table header.                                   |
 | `stats-table-aggregate`         | #eeeeee                                  | Aggregate labels and counts in the statistics table.                   |
 | `stats-table-event`             | #dddddd                                  | Event-type labels and counts in the statistics table.                  |

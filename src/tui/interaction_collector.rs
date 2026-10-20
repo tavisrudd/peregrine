@@ -144,12 +144,13 @@ impl Collector {
     }
 }
 
-/// This process's resident memory, sampled on the collector thread with no
+/// Platform memory, sampled on the collector thread with no
 /// allocation, so it can run for every completed interaction record. On
 /// Linux each sample is one `pread` at offset 0 of `/proc/self/statm`,
 /// opened once, into a fixed stack buffer; on Darwin it is one
-/// `proc_pidinfo` task-info call. Other platforms have no source.
-pub(super) struct ResidentMemory {
+/// `proc_pidinfo` task-info call. WASIX reads shared guest linear-memory pages.
+/// Other platforms have no source.
+pub(super) struct ProcessMemory {
     #[cfg(target_os = "linux")]
     file: std::fs::File,
     #[cfg(target_os = "linux")]
@@ -158,23 +159,79 @@ pub(super) struct ResidentMemory {
     pid: libc::c_int,
 }
 
-/// Where [`ResidentMemory`] reads from on this platform, for the dump and
+/// Where [`ProcessMemory`] reads from on this platform, for the dump and
 /// the statistics buffer; `None` where no source exists.
-pub(super) const RESIDENT_MEMORY_SOURCE: Option<&str> = if cfg!(target_os = "linux") {
+pub(super) const MEMORY_SOURCE: Option<&str> = if cfg!(target_os = "linux") {
     Some("/proc/self/statm resident pages")
 } else if cfg!(target_os = "macos") {
     Some("proc_pidinfo PROC_PIDTASKINFO resident size")
+} else if cfg!(all(target_os = "wasi", target_vendor = "wasmer")) {
+    Some("WebAssembly memory.size (64 KiB pages)")
 } else {
     None
 };
 
-impl ResidentMemory {
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub(super) const MEMORY_LABEL: &str = if cfg!(all(target_os = "wasi", target_vendor = "wasmer")) {
+    "Wasm linear memory"
+} else {
+    "Resident memory"
+};
+
+pub(super) const MEMORY_IDLE_LABEL: &str =
+    if cfg!(all(target_os = "wasi", target_vendor = "wasmer")) {
+        "Idle Wasm linear memory · wall time"
+    } else {
+        "Idle resident memory · wall time"
+    };
+
+pub(super) const MEMORY_METRIC: &str = if cfg!(all(target_os = "wasi", target_vendor = "wasmer")) {
+    "wasm_linear_memory"
+} else {
+    "resident_set"
+};
+
+pub(super) const MEMORY_AXIS: &str = if cfg!(all(target_os = "wasi", target_vendor = "wasmer")) {
+    "Linear"
+} else {
+    "RSS"
+};
+
+pub(super) const MEMORY_SCOPE: &str = if cfg!(all(target_os = "wasi", target_vendor = "wasmer")) {
+    "linear memory capacity of this guest and its threads; excludes live allocation counts, physical residency, Wasmer runtime, browser DOM and other guest processes; sampled when the collector processes each record"
+} else {
+    "per-record samples are taken when the collector processes the record and include freed heap the allocator retains"
+};
+
+#[cfg(any(all(target_os = "wasi", target_vendor = "wasmer"), test))]
+fn wasm_pages_kib(pages: usize) -> u32 {
+    u32::try_from(pages.saturating_mul(64)).unwrap_or(u32::MAX)
+}
+
+impl ProcessMemory {
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    pub(super) fn open() -> Option<Self> {
+        Some(Self {})
+    }
+
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    pub(super) fn sample_kib(&self) -> Option<u32> {
+        Some(wasm_pages_kib(core::arch::wasm32::memory_size(0)))
+    }
+
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        all(target_os = "wasi", target_vendor = "wasmer")
+    )))]
     pub(super) fn open() -> Option<Self> {
         None
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        all(target_os = "wasi", target_vendor = "wasmer")
+    )))]
     pub(super) fn sample_kib(&self) -> Option<u32> {
         None
     }
@@ -253,8 +310,8 @@ fn statm_resident_pages(text: &[u8]) -> Option<u64> {
 
 struct Aggregate {
     settings: super::config::Telemetry,
-    /// Per-record resident-memory source; `None` off Linux or in fixtures.
-    memory: Option<ResidentMemory>,
+    /// Per-record platform memory source; `None` when unavailable or in fixtures.
+    memory: Option<ProcessMemory>,
     statistics: Statistics,
     pending_contexts: super::interaction_event_context::PendingContexts,
     trace: VecDeque<Record>,
@@ -385,8 +442,8 @@ impl Aggregate {
                     first_response.map(|at| at.saturating_duration_since(start)),
                     context,
                 );
-                if let Some(kib) = self.memory.as_ref().and_then(ResidentMemory::sample_kib) {
-                    self.statistics.record_resident_memory(kib);
+                if let Some(kib) = self.memory.as_ref().and_then(ProcessMemory::sample_kib) {
+                    self.statistics.record_memory(kib);
                 }
             } else {
                 self.pending_contexts.take(*id);
@@ -398,7 +455,7 @@ impl Aggregate {
     /// An idle sample goes to its own ring on a wall-time axis. It is never an
     /// interaction record: no ordinal, no trace record, no latency statistics.
     fn idle_memory_sample(&mut self, since_epoch: Duration) {
-        if let Some(kib) = self.memory.as_ref().and_then(ResidentMemory::sample_kib) {
+        if let Some(kib) = self.memory.as_ref().and_then(ProcessMemory::sample_kib) {
             let at_ms = u32::try_from(since_epoch.as_millis()).unwrap_or(u32::MAX);
             self.statistics.record_idle_memory(at_ms, kib);
         }
@@ -945,7 +1002,7 @@ fn collect(
     permit: &WorkerPermit,
 ) -> Result<(), String> {
     let mut aggregate = Aggregate::with_settings(settings);
-    aggregate.memory = ResidentMemory::open();
+    aggregate.memory = ProcessMemory::open();
     let mut last_idle_sample: Option<Instant> = None;
     reader.set_current_thread_waker();
     let epoch = reader.epoch();
@@ -1373,6 +1430,19 @@ mod tests {
             ended: at + Duration::from_micros(261),
             first_response: None,
         });
+    }
+
+    #[test]
+    fn wasm_memory_pages_use_kib_and_saturate_without_allocating() {
+        assert_eq!(wasm_pages_kib(1), 64);
+        assert_eq!(wasm_pages_kib(65536), 4 * 1024 * 1024);
+        assert_eq!(wasm_pages_kib(usize::MAX), u32::MAX);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for pages in 1..1000 {
+                std::hint::black_box(wasm_pages_kib(std::hint::black_box(pages)));
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     #[test]
@@ -2261,7 +2331,7 @@ mod tests {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn resident_memory_samples_without_allocating_and_follows_growth() {
-        let memory = ResidentMemory::open().expect("resident memory source");
+        let memory = ProcessMemory::open().expect("resident memory source");
         let before = memory.sample_kib().expect("resident sample");
         assert!(before > 0);
         let rounds = 2000;
@@ -2309,7 +2379,7 @@ mod tests {
     #[test]
     fn interaction_records_carry_resident_memory_into_details_and_dump() {
         let mut aggregate = Aggregate {
-            memory: ResidentMemory::open(),
+            memory: ProcessMemory::open(),
             ..Aggregate::default()
         };
         let at = Instant::now();
@@ -2333,13 +2403,14 @@ mod tests {
         });
         assert_eq!(allocations, 0, "sampling stays allocation-free per record");
         let events = aggregate.statistics.recent_events();
-        assert!(events.iter().all(|event| event.rss_kib > 0));
+        assert!(events.iter().all(|event| event.memory_kib > 0));
         let permit = WorkerPermit::for_test();
         let output: Value =
             serde_json::from_str(&aggregate.dump(at, SystemTime::now(), 0, &permit).unwrap())
                 .unwrap();
-        assert!(output["recent_samples"][0]["rss_kib"].as_u64().unwrap() > 0);
-        assert!(output["resident_memory"]["latest_kib"].as_u64().unwrap() > 0);
+        assert!(output["recent_samples"][0]["memory_kib"].as_u64().unwrap() > 0);
+        assert!(output["memory"]["latest_kib"].as_u64().unwrap() > 0);
+        assert_eq!(output["memory"]["metric"], "resident_set");
         let snapshot = aggregate.statistics.snapshot(100).projection;
         assert!(snapshot.contains("Resident memory · current"));
         assert!(snapshot.contains(&format!("Process ID {}.", std::process::id())));
@@ -2349,7 +2420,7 @@ mod tests {
     #[test]
     fn idle_memory_samples_take_no_record_or_trace_position() {
         let mut aggregate = Aggregate {
-            memory: ResidentMemory::open(),
+            memory: ProcessMemory::open(),
             ..Aggregate::default()
         };
         retained_right(&mut aggregate, 1, Instant::now());
@@ -2376,10 +2447,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            output["resident_memory"]["idle_samples"]
-                .as_array()
-                .unwrap()
-                .len(),
+            output["memory"]["idle_samples"].as_array().unwrap().len(),
             10
         );
     }

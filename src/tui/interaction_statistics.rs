@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 #[cfg(test)]
 const RECENT_CAPACITY: usize = super::config::Telemetry::DEFAULT.recent_capacity;
 const BUCKETS: usize = 65;
-/// Idle resident-memory samples retained: 30 minutes at the 500 ms interval.
+/// Idle platform-memory samples retained: 30 minutes at the 500 ms interval.
 const IDLE_MEMORY_CAPACITY: usize = 3600;
 /// The named commands the statistics buttons run (`keymap` tests check them).
 pub(super) const START_MEMORY_SAMPLING: &str = "core/interaction-stats-memory-sampling-start";
@@ -127,9 +127,9 @@ struct Sample {
     elapsed_us: u64,
     first_response_us: Option<u64>,
     outcome: Outcome,
-    /// Resident memory in KiB when the collector processed this record;
+    /// Platform memory in KiB when the collector processed this record;
     /// zero when no sample was taken.
-    rss_kib: u32,
+    memory_kib: u32,
 }
 
 pub(crate) struct Statistics {
@@ -141,18 +141,18 @@ pub(crate) struct Statistics {
     recent: VecDeque<Sample>,
     recent_capacity: usize,
     recent_index: FixedIndex,
-    /// The most recent resident-memory sample of any kind, in KiB.
-    latest_rss_kib: u32,
-    /// Idle resident-memory samples on a wall-time axis, separate from the
+    /// The most recent platform-memory sample of any kind, in KiB.
+    latest_memory_kib: u32,
+    /// Idle platform-memory samples on a wall-time axis, separate from the
     /// interaction records: allocated on the first sample, then bounded.
     idle_memory: VecDeque<IdleMemory>,
 }
 
-/// One idle resident-memory sample: milliseconds since main entry and KiB.
+/// One idle platform-memory sample: milliseconds since main entry and KiB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct IdleMemory {
     at_ms: u32,
-    rss_kib: u32,
+    memory_kib: u32,
 }
 
 impl Default for Statistics {
@@ -207,7 +207,7 @@ impl Statistics {
             recent: VecDeque::with_capacity(recent_capacity),
             recent_capacity,
             recent_index: FixedIndex::with_capacity(recent_capacity),
-            latest_rss_kib: 0,
+            latest_memory_kib: 0,
             idle_memory: VecDeque::new(),
         }
     }
@@ -291,47 +291,47 @@ impl Statistics {
             elapsed_us,
             first_response_us,
             outcome,
-            rss_kib: 0,
+            memory_kib: 0,
         });
     }
 
-    /// Attach the collector's resident-memory sample to the record just
+    /// Attach the collector's platform-memory sample to the record just
     /// added. Fixed-size and allocation-free, like the record itself.
-    pub(super) fn record_resident_memory(&mut self, rss_kib: u32) {
+    pub(super) fn record_memory(&mut self, memory_kib: u32) {
         if let Some(sample) = self.recent.back_mut() {
-            sample.rss_kib = rss_kib;
+            sample.memory_kib = memory_kib;
         }
-        if rss_kib != 0 {
-            self.latest_rss_kib = rss_kib;
+        if memory_kib != 0 {
+            self.latest_memory_kib = memory_kib;
         }
     }
 
     /// An idle sample from the parked collector. It takes no record ordinal
     /// and never enters latency statistics, percentiles or the timeline.
-    pub(super) fn record_idle_memory(&mut self, at_ms: u32, rss_kib: u32) {
+    pub(super) fn record_idle_memory(&mut self, at_ms: u32, memory_kib: u32) {
         if self.idle_memory.capacity() == 0 {
             self.idle_memory.reserve_exact(IDLE_MEMORY_CAPACITY);
         }
         if self.idle_memory.len() == IDLE_MEMORY_CAPACITY {
             self.idle_memory.pop_front();
         }
-        self.idle_memory.push_back(IdleMemory { at_ms, rss_kib });
-        self.latest_rss_kib = rss_kib;
+        self.idle_memory.push_back(IdleMemory { at_ms, memory_kib });
+        self.latest_memory_kib = memory_kib;
     }
 
-    /// Current, minimum and maximum resident memory over retained records and
+    /// Current, minimum and maximum platform memory over retained records and
     /// idle samples.
-    fn resident_memory_range(&self) -> Option<(u32, u32, u32)> {
+    fn memory_range(&self) -> Option<(u32, u32, u32)> {
         let (minimum, maximum) = self
             .recent
             .iter()
-            .map(|sample| sample.rss_kib)
-            .chain(self.idle_memory.iter().map(|sample| sample.rss_kib))
+            .map(|sample| sample.memory_kib)
+            .chain(self.idle_memory.iter().map(|sample| sample.memory_kib))
             .filter(|kib| *kib != 0)
             .fold(None, |range: Option<(u32, u32)>, kib| {
                 Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))))
             })?;
-        Some((self.latest_rss_kib, minimum, maximum))
+        Some((self.latest_memory_kib, minimum, maximum))
     }
 
     /// The same owner controls sample and identity lifetime. A late record can
@@ -405,7 +405,7 @@ impl Statistics {
             "outcome_elapsed_us": sample.elapsed_us,
             "completed_result_us": (sample.outcome == Outcome::Presented).then_some(sample.elapsed_us),
             "first_response_us": sample.first_response_us,
-            "rss_kib": (sample.rss_kib != 0).then_some(sample.rss_kib),
+            "memory_kib": (sample.memory_kib != 0).then_some(sample.memory_kib),
         })).collect();
         let kinds: Vec<_> = Kind::ALL.iter().map(|kind| json!({
             "kind": kind,
@@ -416,7 +416,7 @@ impl Statistics {
             })).collect::<Vec<_>>(),
         })).collect();
         json!({
-            "schema_version": 1,
+            "schema_version": 2,
             "process_id": std::process::id(),
             "captured_at_unix_ms": SystemTime::now().duration_since(UNIX_EPOCH)
                 .map_or(0, |duration| duration.as_millis().min(u64::MAX as u128) as u64),
@@ -443,18 +443,19 @@ impl Statistics {
                 "presented_above_ceiling": self.plot_overflow(),
             },
             "recent_samples": samples,
-            "resident_memory": {
+            "memory": {
+                "metric": super::interaction_collector::MEMORY_METRIC,
                 "unit": "KiB",
                 "idle_interval_ms": 500,
                 "idle_capacity": IDLE_MEMORY_CAPACITY,
                 "idle_samples": self.idle_memory.iter().map(|sample| json!({
                     "at_ms": sample.at_ms,
-                    "rss_kib": sample.rss_kib,
+                    "memory_kib": sample.memory_kib,
                 })).collect::<Vec<_>>(),
                 "idle_scope": "sampled about every 500 ms while the collector is parked and sampling is on; never interaction records",
-                "source": super::interaction_collector::RESIDENT_MEMORY_SOURCE,
-                "source_scope": "per-record samples are taken when the collector processes the record and include freed heap the allocator retains",
-                "latest_kib": (self.latest_rss_kib != 0).then_some(self.latest_rss_kib),
+                "source": super::interaction_collector::MEMORY_SOURCE,
+                "source_scope": super::interaction_collector::MEMORY_SCOPE,
+                "latest_kib": (self.latest_memory_kib != 0).then_some(self.latest_memory_kib),
             },
         }).to_string()
     }
@@ -475,7 +476,7 @@ impl Statistics {
                 kind: sample.kind,
                 outcome: sample.outcome,
                 elapsed_us: sample.elapsed_us,
-                rss_kib: sample.rss_kib,
+                memory_kib: sample.memory_kib,
             })
             .collect()
     }
@@ -515,9 +516,10 @@ impl Statistics {
             std::process::id()
         )
         .into()]));
-        if let Some((current, minimum, maximum)) = self.resident_memory_range() {
+        if let Some((current, minimum, maximum)) = self.memory_range() {
             overview.body.push(OrgBlock::Paragraph(vec![format!(
-                "Resident memory · current {} · min {} · max {}.",
+                "{} · current {} · min {} · max {}.",
+                super::interaction_collector::MEMORY_LABEL,
                 format_kib(current),
                 format_kib(minimum),
                 format_kib(maximum)
@@ -525,10 +527,16 @@ impl Statistics {
             .into()]));
         } else {
             overview.body.push(OrgBlock::Paragraph(vec![
-                if super::interaction_collector::RESIDENT_MEMORY_SOURCE.is_some() {
-                    "Resident memory · no samples yet."
+                if super::interaction_collector::MEMORY_SOURCE.is_some() {
+                    format!(
+                        "{} · no samples yet.",
+                        super::interaction_collector::MEMORY_LABEL
+                    )
                 } else {
-                    "Resident memory · unavailable on this platform."
+                    format!(
+                        "{} · unavailable on this platform.",
+                        super::interaction_collector::MEMORY_LABEL
+                    )
                 }
                 .into(),
             ]));
@@ -672,12 +680,12 @@ fn quantile(sorted: &[u64], numerator: usize, denominator: usize) -> Option<u64>
     sorted.get(rank.saturating_sub(1)).copied()
 }
 
-/// Resident memory for prose: mebibytes with one decimal.
+/// Platform memory for prose: mebibytes with one decimal.
 pub(super) fn format_kib(kib: u32) -> String {
     format!("{:.1} MiB", f64::from(kib) / 1024.0)
 }
 
-/// Resident memory for plot scale labels, at most five columns.
+/// Platform memory for plot scale labels, at most five columns.
 fn compact_kib(kib: u32) -> String {
     let mib = f64::from(kib) / 1024.0;
     if mib < 99.95 {
@@ -1417,7 +1425,7 @@ const IDLE_SCALE_WIDTH: usize = 6;
 /// Scan-line glyphs from the bottom to the top quarter of a cell, so the
 /// idle memory strip has four levels per row.
 const MEMORY_GLYPHS: [char; 4] = ['⎽', '⎼', '⎻', '⎺'];
-/// Rows of the resident-memory plot under the latency timeline.
+/// Rows of the platform-memory plot under the latency timeline.
 const MEMORY_ROWS: usize = 4;
 /// Braille dot bits by dot column within a cell and dot row within it.
 const BRAILLE_BITS: [[u8; 4]; 2] = [[1, 2, 4, 64], [8, 16, 32, 128]];
@@ -1456,11 +1464,11 @@ pub(super) struct TimelinePlot {
     /// holds `drawn[column_starts[c]..column_starts[c + 1]]`: the members
     /// of every timeline cell in that column, and of the memory plot below.
     column_starts: Vec<usize>,
-    /// Braille dots of the resident-memory plot, `MEMORY_ROWS` rows of
+    /// Braille dots of the platform-memory plot, `MEMORY_ROWS` rows of
     /// `columns` cells. Each drawn event with a sample has one dot at its
     /// timeline dot column, so both plots share one x mapping.
     memory_dots: Vec<u8>,
-    /// Lowest and highest plotted resident memory: the memory plot's scale.
+    /// Lowest and highest plotted platform memory: the memory plot's scale.
     memory_range: Option<(u32, u32)>,
 }
 
@@ -1531,7 +1539,7 @@ impl TimelinePlot {
         }
         let memory_range = drawn
             .iter()
-            .map(|index| samples[*index].rss_kib)
+            .map(|index| samples[*index].memory_kib)
             .filter(|kib| *kib != 0)
             .fold(None, |range: Option<(u32, u32)>, kib| {
                 Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))))
@@ -1547,13 +1555,13 @@ impl TimelinePlot {
         if let Some((low, high)) = memory_range {
             let levels = MEMORY_ROWS * 4 - 1;
             for (rank, sample) in drawn.iter().map(|index| &samples[*index]).enumerate() {
-                if sample.rss_kib == 0 {
+                if sample.memory_kib == 0 {
                     continue;
                 }
                 let level = if high == low {
                     MEMORY_ROWS * 2
                 } else {
-                    (u64::from(sample.rss_kib - low) * levels as u64 / u64::from(high - low))
+                    (u64::from(sample.memory_kib - low) * levels as u64 / u64::from(high - low))
                         as usize
                 };
                 let x = dot_x(rank);
@@ -1836,7 +1844,7 @@ fn memory_button(
 
 const IDLE_STRIP_ROWS: usize = 4;
 
-/// Idle resident memory on a wall-time axis, below the ordinal timeline.
+/// Idle platform memory on a wall-time axis, below the ordinal timeline.
 /// Each column shows its latest sample with the timeline's scan-line glyphs.
 fn idle_memory_strip(samples: &VecDeque<IdleMemory>, columns: usize) -> Vec<StyledLine> {
     let first = samples.front().map_or(0, |sample| sample.at_ms);
@@ -1847,27 +1855,27 @@ fn idle_memory_strip(samples: &VecDeque<IdleMemory>, columns: usize) -> Vec<Styl
         let column = (u64::from(sample.at_ms - first) * (columns as u64 - 1))
             .checked_div(span)
             .unwrap_or(0) as usize;
-        memory[column] = sample.rss_kib;
+        memory[column] = sample.memory_kib;
     }
     let low = samples
         .iter()
-        .map(|sample| sample.rss_kib)
+        .map(|sample| sample.memory_kib)
         .min()
         .unwrap_or(0);
     let high = samples
         .iter()
-        .map(|sample| sample.rss_kib)
+        .map(|sample| sample.memory_kib)
         .max()
         .unwrap_or(0);
     let levels = IDLE_STRIP_ROWS * 4 - 1;
     let mut lines = vec![StyledLine {
         actions: Vec::new(),
-        text: "Idle resident memory · wall time".to_owned(),
+        text: super::interaction_collector::MEMORY_IDLE_LABEL.to_owned(),
         faces: Vec::new(),
     }];
     for row in 0..IDLE_STRIP_ROWS {
         let label = match row {
-            0 => "RSS",
+            0 => super::interaction_collector::MEMORY_AXIS,
             _ => "",
         };
         let mut text = format!("{label:>6} │");
@@ -1968,7 +1976,10 @@ fn origin_legend(samples: &VecDeque<Sample>, plot: &TimelinePlot) -> Vec<StyledL
         entries.push(("Mixed", faces::STATS_MIXED));
     }
     if plot.memory_range.is_some() {
-        entries.push(("Resident memory", faces::STATS_MEMORY));
+        entries.push((
+            super::interaction_collector::MEMORY_LABEL,
+            faces::STATS_MEMORY,
+        ));
     }
     let mut lines = Vec::new();
     for group in entries.chunks(3) {
@@ -2075,7 +2086,7 @@ mod tests {
                 elapsed_us,
                 first_response_us: None,
                 outcome: Outcome::Presented,
-                rss_kib: 0,
+                memory_kib: 0,
             };
             let samples = VecDeque::from([
                 sample(Kind::Startup, startup_us),
@@ -2184,7 +2195,7 @@ mod tests {
                 elapsed_us: 10,
                 first_response_us: None,
                 outcome: Outcome::Presented,
-                rss_kib: 0,
+                memory_kib: 0,
             },
             Sample {
                 context: EventContext::default(),
@@ -2193,7 +2204,7 @@ mod tests {
                 elapsed_us: 200,
                 first_response_us: None,
                 outcome: Outcome::Presented,
-                rss_kib: 0,
+                memory_kib: 0,
             },
             Sample {
                 context: EventContext::default(),
@@ -2202,7 +2213,7 @@ mod tests {
                 elapsed_us: 9000,
                 first_response_us: None,
                 outcome: Outcome::Coalesced,
-                rss_kib: 0,
+                memory_kib: 0,
             },
         ]);
         let commands = HashMap::from([
@@ -2246,7 +2257,7 @@ mod tests {
                 elapsed_us: 100,
                 first_response_us: None,
                 outcome: Outcome::Presented,
-                rss_kib: 0,
+                memory_kib: 0,
             })
             .collect();
         let commands = HashMap::from([(crate::event_trace::EventId(3), "core/test-worker".into())]);
@@ -2331,7 +2342,7 @@ mod tests {
                 elapsed_us: 100 + index as u64,
                 first_response_us: None,
                 outcome: Outcome::Presented,
-                rss_kib: 0,
+                memory_kib: 0,
             })
             .collect();
         let commands: HashMap<_, _> = (11..=26)
@@ -3011,16 +3022,16 @@ mod tests {
         }
     }
 
-    /// Resident memory from a mix of drawn and undrawn records, with some
+    /// Platform memory from a mix of drawn and undrawn records, with some
     /// drawn records unsampled.
     fn memory_mix() -> Statistics {
         let mut stats = Statistics::default();
         for index in 0..400u32 {
             let us = [80, 400, 2_000, 9_000][index as usize % 4];
             stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
-            stats.record_resident_memory(40_000 + index * 50);
+            stats.record_memory(40_000 + index * 50);
             stats.record(Kind::Wheel, Outcome::Coalesced, Duration::from_micros(us));
-            stats.record_resident_memory(30_000);
+            stats.record_memory(30_000);
             if index % 7 == 0 {
                 stats.record(Kind::Timer, Outcome::Presented, Duration::from_micros(700));
             }
@@ -3105,7 +3116,7 @@ mod tests {
                     .all(|index| stats.recent[*index].outcome == Outcome::Presented));
                 let sampled = timeline
                     .iter()
-                    .any(|index| stats.recent[*index].rss_kib != 0);
+                    .any(|index| stats.recent[*index].memory_kib != 0);
                 let dotted =
                     (0..MEMORY_ROWS).any(|row| plot.memory_dots[row * plot.columns + column] != 0);
                 assert_eq!(sampled, dotted, "column {column}");
@@ -3228,7 +3239,7 @@ mod tests {
             };
             for stats in [&mut off, &mut on] {
                 stats.record(Kind::Key, outcome, Duration::from_micros(us));
-                stats.record_resident_memory(40_000 + index);
+                stats.record_memory(40_000 + index);
             }
             for tick in 0..3 {
                 on.record_idle_memory(index * 1500 + tick * 500, 39_000 + index * 2);
@@ -3261,12 +3272,10 @@ mod tests {
         };
         assert_eq!(dump(&on), dump(&off));
         let exported: serde_json::Value = serde_json::from_str(&on.dump_json()).unwrap();
-        let idle = exported["resident_memory"]["idle_samples"]
-            .as_array()
-            .unwrap();
+        let idle = exported["memory"]["idle_samples"].as_array().unwrap();
         assert_eq!(idle.len(), 900);
         assert_eq!(idle[1]["at_ms"], 500);
-        assert_eq!(idle[1]["rss_kib"], 39_000);
+        assert_eq!(idle[1]["memory_kib"], 39_000);
         let snapshot = on.snapshot(100).projection;
         assert!(snapshot.contains("900 idle samples over 7 min 29 s"));
         assert!(!off.snapshot(100).projection.contains("idle samples"));
@@ -3283,7 +3292,7 @@ mod tests {
         });
         assert_eq!(allocations, 0);
         assert_eq!(stats.idle_memory.len(), IDLE_MEMORY_CAPACITY);
-        assert_eq!(stats.latest_rss_kib, IDLE_MEMORY_CAPACITY as u32 * 2);
+        assert_eq!(stats.latest_memory_kib, IDLE_MEMORY_CAPACITY as u32 * 2);
         for width in [54usize, 100] {
             let lines = idle_memory_strip(&stats.idle_memory, width - 16 - IDLE_SCALE_WIDTH);
             for line in &lines {
@@ -3380,7 +3389,7 @@ mod tests {
         stats.record(Kind::Paste, Outcome::InputDropped, Duration::ZERO);
         stats.record(Kind::Resize, Outcome::Dropped, Duration::ZERO);
         let exported: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
-        assert_eq!(exported["schema_version"], 1);
+        assert_eq!(exported["schema_version"], 2);
         assert_eq!(exported["lifetime_records"], 5);
         assert_eq!(exported["units"], "microseconds");
         assert_eq!(exported["process_id"], std::process::id());

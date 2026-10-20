@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C734
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: adapt interaction-stats memory sampling for Wasm
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :ID: org:01a15b72-5f06-70fb-b662-30946fa5b636
 :ADDED: [2026-10-20 Tue 15:33]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 15:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :END:
 #+title: C734 — Sample and label Wasm linear memory in interaction statistics
 #+date: 2026-10-20
@@ -20,7 +25,9 @@
 :ADDED: [2026-10-20 Tue 15:33]
 :END:
 
-Sample and label Wasm linear memory in interaction statistics
+Native resident-set probes cannot sample WASIX memory. The browser demo needs
+a collector-owned memory metric that describes guest capacity, with its scope
+clear in the shared statistics view and diagnostic export.
 
 * Scope and gate
 :PROPERTIES:
@@ -28,17 +35,60 @@ Sample and label Wasm linear memory in interaction statistics
 :ADDED: [2026-10-20 Tue 15:33]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: src/tui/interaction_collector.rs, interaction_statistics.rs,
+interaction_details.rs, interaction_chart_selection.rs, faces.rs and keymap.rs in src/tui/,
+README.md, scripts/interaction_stats_check.py, docs/context/measurement.org, docs/context/drawing-and-input.org,
+docs/context/browser-demo.org, browser-demo/check.cjs and this card. Sample
+Wasm linear-memory pages through the existing collector without allocations.
+Label the metric and export it as memory, without calling it process RSS.
+Preserve native resident sampling and verify record, idle, details and dump
+behavior, including actual browser statistics at desktop and phone width.
 
-* TODO Sample and label Wasm linear memory in interaction statistics
+* DONE Sample and label Wasm linear memory in interaction statistics
 :PROPERTIES:
 :ID: org:01a15b72-5f06-70fb-b662-309196c329c8
 :ADDED: [2026-10-20 Tue 15:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 16:15] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Use one platform memory probe and the existing generic statistics charts.
+Wasm linear memory covers this guest and its threads. It excludes the Wasmer
+runtime, browser DOM and other guest processes and does not measure resident
+physical memory or currently live heap allocations.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+The shared collector now reads the guest’s linear-memory page count directly.
+Native sampling stays on its existing operating-system source. The existing
+summary, details, per-record plot and idle strip use platform metric labels;
+the explicit JSON dump names the metric and source in schema version 2.
+The expected native warm-path cost is unchanged: the new branch is selected at
+compile time. The Wasm sample performs one memory.size instruction and a bounded
+integer conversion, with no allocation or browser-thread round trip.
+
+Browser checks observe nonzero per-record and idle samples, with a 64 KiB page
+multiple and an explicit =wasm_linear_memory= metric and source in the exported
+dump. The sampled guest occupied about 67 MiB of linear capacity. Native interface
+checks retain resident sampling and correlated dumps; private terminal screenshots
+were inspected at desktop and phone widths. The warm sampling and conversion
+regressions retain zero allocations.
+
+The release comparison used control =591fc889= and this task’s candidate with
+Rust 1.99.0. Six interleaved rounds on CPU 7 covered the default document corpus
+and a 24-block synthetic source document at 100 and 54 columns, across three
+path layouts. Median instruction ratios ranged from 0.9993 to 1.0011; A/A medians
+ranged from 0.9994 to 1.0023. Output parity passed. Three source-scroll rounds at
+100×30 and 54×30 passed parity without failures. Native costs are effectively unchanged. Shared host load rose from
+about 2 to 8; broad cycle intervals do not support a wall-latency conclusion.
+The synthetic corpus SHA-256 is
+=36a9a3171a2833dfc0f1f097d6b3bf2f722dc0a6a424bc29b2ccfa15520cfb1e=.
+The comparison predates only the correction of the statistics memory face’s help
+text; that metadata change does not affect these rendering workloads.
+
+Final native workspace tests, formatting and clippy pass. The final browser build
+passes record and idle export checks and displays the linear-memory label in the
+summary, idle chart and record details at desktop and phone widths. The combined
+startup activation and memory build was checked together; native resident metrics
+remain unchanged. The browser chart screenshots were inspected.

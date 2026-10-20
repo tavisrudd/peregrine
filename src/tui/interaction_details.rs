@@ -821,9 +821,9 @@ pub(super) struct RecentEvent {
     pub(super) kind: Kind,
     pub(super) outcome: Outcome,
     pub(super) elapsed_us: u64,
-    /// Resident memory in KiB when the collector processed the record; zero
+    /// Platform memory in KiB when the collector processed the record; zero
     /// when no sample was taken.
-    pub(super) rss_kib: u32,
+    pub(super) memory_kib: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -1262,10 +1262,11 @@ fn event_details(
             elapsed(Duration::from_micros(sample.elapsed_us))
         ),
     );
-    let memory = (sample.rss_kib != 0).then(|| {
+    let memory = (sample.memory_kib != 0).then(|| {
         OrgBlock::Paragraph(vec![format!(
-            "Resident memory {} when the collector processed this record.",
-            super::interaction_statistics::format_kib(sample.rss_kib)
+            "{} {} when the collector processed this record.",
+            super::interaction_collector::MEMORY_LABEL,
+            super::interaction_statistics::format_kib(sample.memory_kib)
         )
         .into()])
     });
@@ -2001,7 +2002,7 @@ mod tests {
             kind: Kind::Key,
             outcome: Outcome::Presented,
             elapsed_us,
-            rss_kib: 0,
+            memory_kib: 0,
         }
     }
 
@@ -2070,7 +2071,7 @@ mod tests {
     #[test]
     fn event_details_give_resident_memory_after_the_summary() {
         let with_memory = RecentEvent {
-            rss_kib: 44_339,
+            memory_kib: 44_339,
             ..sample(3, 7, 900)
         };
         let text = render_event(Vec::new(), with_memory);

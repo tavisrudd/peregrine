@@ -74,7 +74,7 @@ def wait_dump(view: Viewer, state: Path, previous: set[Path]) -> tuple[Path, dic
 
 
 def validate_report(report: dict, pid: int) -> None:
-    assert report["schema_version"] == 1, report.keys()
+    assert report["schema_version"] == 2, report.keys()
     assert report["process_id"] == pid
     assert report["scope"] == "current process memory only"
     assert report["units"] == "microseconds"
@@ -112,6 +112,13 @@ def validate_report(report: dict, pid: int) -> None:
             assert result == sample["outcome_elapsed_us"] >= 0, sample
         if sample["first_response_us"] is not None:
             assert 0 <= sample["first_response_us"] <= sample["outcome_elapsed_us"], sample
+
+    memory = report["memory"]
+    assert memory["metric"] == "resident_set", memory
+    assert memory["unit"] == "KiB", memory
+    assert memory["source"] is not None, memory
+    assert memory["latest_kib"] > 0, memory
+    assert any((sample["memory_kib"] or 0) > 0 for sample in samples), samples
 
     budget = report["memory_budget"]
     assert budget["capture_per_thread"]["effective_record_capacity"] == CAPTURE

@@ -164,9 +164,9 @@ pub(crate) enum Command {
     ClosePreview,
     /// Explicitly write a JSON interaction-statistics snapshot to the state directory.
     DumpInteractionStats,
-    /// Sample resident memory about every 500 ms while the collector is idle.
+    /// Sample platform memory about every 500 ms while the collector is idle.
     StartMemorySampling,
-    /// Stop idle resident-memory sampling.
+    /// Stop idle platform-memory sampling.
     StopMemorySampling,
     FileInfo,
     Execute,
@@ -1566,8 +1566,8 @@ impl Command {
             Self::DumpInteractionStats => "Write the current process's interaction statistics as a new JSON file in the state directory. Statistics stay in memory until this explicit dump; existing files are never replaced.",
             Self::ClosePreview => "Close the explicit companion preview while keeping its host buffer and point.",
             Self::InspectAction => "Activate the exact prepared action at point: a button runs its named command; a chart cell opens a lower preview pane listing its frozen contributors, slowest first.",
-            Self::StartMemorySampling => "Sample this process's resident memory about every 500 ms while the statistics collector is idle, for the idle memory strip in *interaction-stats*. Idle samples never become interaction records. Off by default.",
-            Self::StopMemorySampling => "Stop idle resident-memory sampling; retained idle samples stay in the strip and the dump.",
+            Self::StartMemorySampling => "Sample this process's platform memory about every 500 ms while the statistics collector is idle, for the idle memory strip in *interaction-stats*. Idle samples never become interaction records. Off by default.",
+            Self::StopMemorySampling => "Stop idle platform-memory sampling; retained idle samples stay in the strip and the dump.",
             Self::InteractionStats => "Select an existing statistics window or open one, and refresh its frozen snapshot.",
             Self::RefreshInteractionStats => "Refresh interaction statistics on the first invocation; consecutive invocations center the current line, then place it at the top and bottom.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",

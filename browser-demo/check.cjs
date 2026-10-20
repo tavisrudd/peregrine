@@ -12,6 +12,11 @@ function snapshot() {
         text: Array.from({length: demo.terminal.buffer.active.length}, (_,i) =>
             demo.terminal.buffer.active.getLine(i)?.translateToString(true)).join('\n')};
 }
+async function waitSearchMatches(page) {
+    await page.waitForFunction(() => Array.from({length:demo.terminal.rows}, (_,i) =>
+        demo.terminal.buffer.active.getLine(i)?.translateToString(true)).join('\n')
+        .match(/[1-9]\d*\/[1-9]\d*\s+Isearch/));
+}
 async function waitText(page, text, timeout = 25000) {
     await page.waitForFunction((text) => {
         const term = demo.terminal;
@@ -141,6 +146,50 @@ async function reset(page) {
             assert.match(result.text, /PASS allocation-free warm terminal wake/);
         } else {
             console.log('VIEWER', JSON.stringify(await page.evaluate(snapshot)));
+            if (process.argv.includes('--memory-only')) {
+                await page.keyboard.type('gi');
+                await waitText(page, 'Wasm linear memory');
+                await page.screenshot({path: `${output}/wasm-memory.png`});
+                await page.keyboard.type('m');
+                // Allow two existing 500 ms collector idle intervals.
+                await page.waitForTimeout(1250);
+                await page.keyboard.press('Alt+x');
+                await waitText(page, 'M-x');
+                await page.keyboard.type('interaction-stats-dump');
+                await page.keyboard.press('Enter');
+                await waitText(page, 'Saved interaction statistics');
+                const report = await page.evaluate(async () => {
+                    const output = await demo.sandbox.command('rg', [
+                        '--no-config', '--no-mmap', '--color=never', '--no-line-number', '^',
+                        '/workspace/home/.local/state/org-view/interaction-stats-1-1.json',
+                    ]).run({outputBytes:16*1024*1024, timeoutMs:20000});
+                    return JSON.parse(output.text());
+                });
+                assert.equal(report.schema_version, 2);
+                assert.equal(report.memory.metric, 'wasm_linear_memory');
+                assert.match(report.memory.source, /memory.size/);
+                assert.ok(report.memory.latest_kib > 0);
+                assert.equal(report.memory.latest_kib % 64, 0, 'Guest page count converted to KiB');
+                assert.ok(report.memory.idle_samples.length > 0, 'Idle Wasm samples');
+                assert.ok(report.recent_samples.some(sample => sample.memory_kib > 0), 'Per-record Wasm samples');
+                console.log('MEMORY', JSON.stringify(report.memory));
+                await page.keyboard.type('M');
+                await page.keyboard.type('/Idle Wasm linear memory');
+                await waitSearchMatches(page);
+                await page.keyboard.press('Enter');
+                await waitText(page, 'Idle Wasm linear memory');
+                await page.screenshot({path: `${output}/wasm-memory-idle.png`});
+                await page.keyboard.type('/when the collector processed this record');
+                await waitSearchMatches(page);
+                await page.keyboard.press('Enter');
+                await waitText(page, 'Wasm linear memory');
+                await page.screenshot({path: `${output}/wasm-memory-details.png`});
+                await dimensions(page, 54, 30);
+                await waitText(page, 'Wasm linear memory');
+                await page.screenshot({path: `${output}/wasm-memory-phone.png`});
+                await reset(page);
+                return;
+            }
             if (process.argv.includes('--stats-only')) {
                 for (let sample=0; sample<12; sample++) {
                     await page.keyboard.press(sample % 2 ? 'ArrowUp' : 'ArrowDown');
