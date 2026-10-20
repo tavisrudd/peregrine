@@ -40,8 +40,8 @@ pub(crate) fn install_worker_panic_hook() {
     INSTALLED.call_once(|| {
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            if std::thread::current()
-                .name()
+            if crate::worker::current_thread_name()
+                .as_deref()
                 .is_some_and(is_expected_worker_panic)
             {
                 return;

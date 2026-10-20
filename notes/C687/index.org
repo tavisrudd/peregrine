@@ -94,3 +94,31 @@ same effect raises the peak of one 8 MiB parse on its preparation thread from
 about 140 to about 190 MiB, so
 =a_large_source_is_parsed_in_pieces_so_its_tree_stays_small= allows 210 MiB
 until the pool lands. The flake package builds with mimalloc (=cc= only).
+
+Worker pool (second change): finite jobs run on reused threads
+(=src/worker/pool.rs=; its rules are in the background-work context doc).
+Compared with mimalloc alone (=975618a8=):
+
+| Pool variant                                   | Resident at cycle 40 | Threads   |
+|------------------------------------------------+----------------------+-----------|
+| mimalloc, no pool                              | 172 / 185 MB         | 10 to 21  |
+| overflow threads park for 10 s                 | 493 / 522 MB         | about 41  |
+| same, =mi_collect(false)= before parking       | 308 / 317 MB         | about 42  |
+| overflow exits after its job, =mi_collect(false)= | 206 / 210 MB      | 15 to 25  |
+| overflow exits, =mi_collect(true)= (delivered) | 164 / 172 MB         | 15 to 22  |
+
+A parked thread keeps the free pages of its mimalloc heap, because mimalloc
+purges a heap only while its thread allocates, so only a few threads park
+and each forces a collection first. Against mimalloc alone, =bench_ab.py=
+shows =--print= instructions within 0.05 per cent on every document except
+=performance.org= (0.996) and the scroll harness a wash at 100 columns; at 54
+columns the cold page case's median p95 was 664 against 621 µs for control
+and 608 for the null, inside the per-run spread. The pool does not lower the
+8 MiB outline parse peak (179 MiB release), so that test keeps 210 MiB.
+
+Pinning (=OV_WORKER_AFFINITY=pool=, pool threads on the eight Zen 5c cores of
+the Ryzen AI 9 HX 370, scroll harness on cores 0 to 7) made frames slower:
+at 100 columns the cold page p95 was 670 against 487 µs unpinned (null 508)
+and the arrow p50 31.5 against 25 µs, because jobs a frame waits for moved to
+slower cores. Pinning stays off by default; =--print= instructions were
+unchanged.

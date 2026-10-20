@@ -1,0 +1,423 @@
+//! Reused threads for finite worker jobs.
+//!
+//! A job goes to an idle pool thread when one is parked, and otherwise to a
+//! new thread at once, so submission never queues: a job blocked on a child
+//! process or a long parse cannot delay another. The first [`resident`]
+//! threads of a lane park for good between jobs; a thread started beyond
+//! them runs its one job and exits, as every job did before the pool. A
+//! parked thread holds the pages its allocator heap keeps, so parking a
+//! burst's worth of threads would multiply resident memory. Reuse keeps a
+//! thread's caches and allocator heap warm.
+//!
+//! Two lanes keep CPU priority per thread: the low lane's threads lower their
+//! nice value once when they start and run only jobs that asked for it. A
+//! normal thread whose priority a job changed anyway cannot raise it back
+//! without privilege, so it leaves the pool after that job.
+//!
+//! While a job runs, the thread carries the job's name (`ov-…`, see
+//! [`super::thread_name`]) for `top -H`; panic reports read it through
+//! [`current_thread_name`]. `OV_WORKER_AFFINITY=pool` confines pool threads
+//! to the cores [`super::affinity`] plans for them; the UI thread is never
+//! pinned.
+
+use std::{
+    cell::Cell,
+    io,
+    panic::{catch_unwind, AssertUnwindSafe},
+    sync::{Arc, Condvar, Mutex, OnceLock, PoisonError},
+    thread,
+};
+
+/// The nice value of the low lane's threads.
+const LOW_NICE: i32 = 10;
+/// The name of a parked pool thread.
+const IDLE_NAME: &str = "ov-pool";
+
+pub(super) type Task = Box<dyn FnOnce() + Send>;
+
+/// Which threads a job runs on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lane {
+    /// Ordinary priority.
+    Normal,
+    /// Lowered CPU priority, for work no frame waits for.
+    Low,
+}
+
+/// One pool thread's mailbox: the submitter puts a task in it after taking
+/// the thread off the idle list.
+struct Slot {
+    task: Mutex<Option<Task>>,
+    ready: Condvar,
+}
+
+struct LaneState {
+    idle: Vec<Arc<Slot>>,
+    /// Live threads that park between jobs.
+    resident: usize,
+}
+
+struct LanePool {
+    lane: Lane,
+    state: Mutex<LaneState>,
+    resident_cap: usize,
+}
+
+thread_local! {
+    /// The label of the job a pool thread is running.
+    static JOB_LABEL: Cell<Option<&'static str>> = const { Cell::new(None) };
+}
+
+/// The calling thread's name for reports: the running pooled job's name,
+/// else the thread's own.
+pub(crate) fn current_thread_name() -> Option<String> {
+    JOB_LABEL
+        .try_with(Cell::get)
+        .ok()
+        .flatten()
+        .map(super::thread_name)
+        .or_else(|| thread::current().name().map(str::to_owned))
+}
+
+/// How many threads of each lane stay parked between jobs: enough for the
+/// usual overlap of a frame's jobs, leaving a core for the UI thread.
+pub(super) fn resident(lane: Lane, parallelism: usize) -> usize {
+    match lane {
+        Lane::Normal => (parallelism / 2).saturating_sub(1).clamp(2, 4),
+        Lane::Low => 1,
+    }
+}
+
+fn lane(lane: Lane) -> &'static LanePool {
+    static NORMAL: OnceLock<LanePool> = OnceLock::new();
+    static LOW: OnceLock<LanePool> = OnceLock::new();
+    let cell = match lane {
+        Lane::Normal => &NORMAL,
+        Lane::Low => &LOW,
+    };
+    cell.get_or_init(|| {
+        let parallelism = thread::available_parallelism().map_or(2, usize::from);
+        LanePool {
+            lane,
+            state: Mutex::new(LaneState {
+                idle: Vec::new(),
+                resident: 0,
+            }),
+            resident_cap: resident(lane, parallelism),
+        }
+    })
+}
+
+/// Runs `task` on an idle thread of `lane`, or on a new one. Fails only when
+/// a new thread cannot be started; the task is then dropped unrun.
+pub(super) fn submit(lane_kind: Lane, task: Task) -> io::Result<()> {
+    submit_to(lane(lane_kind), task)
+}
+
+fn submit_to(pool: &'static LanePool, task: Task) -> io::Result<()> {
+    let mut state = pool.state.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(slot) = state.idle.pop() {
+        drop(state);
+        *slot.task.lock().unwrap_or_else(PoisonError::into_inner) = Some(task);
+        slot.ready.notify_one();
+        return Ok(());
+    }
+    let resident = state.resident < pool.resident_cap;
+    if resident {
+        state.resident += 1;
+    }
+    drop(state);
+    let spawned = thread::Builder::new()
+        .name(IDLE_NAME.to_owned())
+        .spawn(move || run_thread(pool, resident, task));
+    if spawned.is_err() && resident {
+        pool.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .resident -= 1;
+    }
+    spawned.map(drop)
+}
+
+fn run_thread(pool: &'static LanePool, resident: bool, first: Task) {
+    super::affinity::apply_to_pool_thread();
+    if pool.lane == Lane::Low {
+        set_nice(LOW_NICE);
+    }
+    let baseline = nice();
+    let slot = Arc::new(Slot {
+        task: Mutex::new(None),
+        ready: Condvar::new(),
+    });
+    let mut task = first;
+    loop {
+        // The job publishes its own result and panic report; a panic that
+        // escapes it (in a wake-up, say) leaves nothing of the job behind,
+        // so the thread stays in the pool.
+        let _ = catch_unwind(AssertUnwindSafe(task));
+        reset_after_job();
+        // An overflow thread exits; so does one whose priority a job
+        // changed, which it cannot undo.
+        if !resident || nice() != baseline {
+            break;
+        }
+        task = next_task(pool, &slot);
+    }
+    if resident {
+        pool.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .resident -= 1;
+    }
+}
+
+/// Parks the thread on the idle list until a task arrives.
+fn next_task(pool: &LanePool, slot: &Arc<Slot>) -> Task {
+    return_free_pages();
+    pool.state
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .idle
+        .push(Arc::clone(slot));
+    let mut task = slot.task.lock().unwrap_or_else(PoisonError::into_inner);
+    loop {
+        if let Some(next) = task.take() {
+            return next;
+        }
+        task = slot
+            .ready
+            .wait(task)
+            .unwrap_or_else(PoisonError::into_inner);
+    }
+}
+
+/// Marks the calling pool thread as running `label` until the returned guard
+/// drops, so `top -H` and panic reports name the job.
+pub(super) fn job_name(label: &'static str) -> JobName {
+    JOB_LABEL.with(|current| current.set(Some(label)));
+    set_os_thread_name(&super::thread_name(label));
+    JobName
+}
+
+pub(super) struct JobName;
+
+impl Drop for JobName {
+    fn drop(&mut self) {
+        JOB_LABEL.with(|current| current.set(None));
+        set_os_thread_name(IDLE_NAME);
+    }
+}
+
+/// Returns the pages the thread's allocator heap holds free. mimalloc
+/// purges a heap only while its thread allocates, so a parked thread would
+/// keep what its last job freed.
+fn return_free_pages() {
+    extern "C" {
+        // mimalloc's own entry point, linked through the `mimalloc` crate;
+        // `false` frees what is cheap to free.
+        fn mi_collect(force: bool);
+    }
+    // SAFETY: mi_collect takes a scalar and only reorganizes the calling
+    // thread's heap, which `Allocator` owns.
+    unsafe { mi_collect(true) };
+}
+
+/// Clears what a finished job may leave in the thread's locals.
+fn reset_after_job() {
+    drop(crate::panic_report::take_thread_notice());
+}
+
+fn set_os_thread_name(name: &str) {
+    // The kernel keeps 15 bytes and a terminating NUL.
+    let mut buffer = [0u8; 16];
+    let length = name.len().min(15);
+    buffer[..length].copy_from_slice(&name.as_bytes()[..length]);
+    #[cfg(target_os = "linux")]
+    // SAFETY: `buffer` is NUL-terminated and outlives the call, which copies it.
+    unsafe {
+        libc::prctl(libc::PR_SET_NAME, buffer.as_ptr() as libc::c_ulong, 0, 0, 0);
+    }
+    #[cfg(target_os = "macos")]
+    // SAFETY: as above; macOS names only the calling thread.
+    unsafe {
+        libc::pthread_setname_np(buffer.as_ptr().cast());
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let _ = buffer;
+}
+
+/// The calling thread's nice value (0 where threads have none of their own).
+fn nice() -> i32 {
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: getpriority reads only its scalar arguments; `0` names the
+        // calling thread on Linux. A nice value of -1 is indistinguishable
+        // from an error here, and either way compares unequal to a baseline
+        // that was not -1.
+        unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        0
+    }
+}
+
+/// Lowers the calling thread's CPU priority. On Linux the nice value belongs
+/// to the thread.
+pub(super) fn set_nice(value: i32) {
+    #[cfg(target_os = "linux")]
+    // SAFETY: setpriority reads only its scalar arguments; `0` names the
+    // calling thread on Linux.
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, 0, value);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = value;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worker::WorkerJob;
+    use std::sync::mpsc;
+    use std::thread::ThreadId;
+    use std::time::{Duration, Instant};
+
+    /// Runs `task` on `pool` and returns the thread it ran on.
+    fn run_on(pool: &'static LanePool, task: impl FnOnce() + Send + 'static) -> ThreadId {
+        let (send, receive) = mpsc::channel();
+        submit_to(
+            pool,
+            Box::new(move || {
+                let _ = send.send(thread::current().id());
+                task();
+            }),
+        )
+        .unwrap();
+        receive.recv_timeout(Duration::from_secs(5)).unwrap()
+    }
+
+    /// A pool of its own with one resident thread, so parallel tests cannot
+    /// take its thread.
+    fn private_pool() -> &'static LanePool {
+        Box::leak(Box::new(LanePool {
+            lane: Lane::Normal,
+            state: Mutex::new(LaneState {
+                idle: Vec::new(),
+                resident: 0,
+            }),
+            resident_cap: 1,
+        }))
+    }
+
+    fn wait_parked(pool: &LanePool) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while pool.state.lock().unwrap().idle.is_empty() {
+            assert!(Instant::now() < deadline, "the pool thread never parked");
+            thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn a_resident_thread_runs_later_jobs() {
+        let pool = private_pool();
+        let first = run_on(pool, || {});
+        wait_parked(pool);
+        assert_eq!(run_on(pool, || {}), first);
+    }
+
+    #[test]
+    fn a_panicking_task_keeps_its_thread_in_the_pool() {
+        let pool = private_pool();
+        let thread = run_on(pool, || panic!("pool test panic"));
+        wait_parked(pool);
+        assert_eq!(
+            run_on(pool, || {}),
+            thread,
+            "the panicked thread left the pool"
+        );
+    }
+
+    #[test]
+    fn a_thread_beyond_the_resident_ones_exits_after_its_job() {
+        let pool = private_pool();
+        let (release, blocked) = mpsc::channel::<()>();
+        let resident = run_on(pool, move || {
+            let _ = blocked.recv_timeout(Duration::from_secs(5));
+        });
+        let overflow = run_on(pool, || {});
+        assert_ne!(overflow, resident);
+        drop(release);
+        wait_parked(pool);
+        assert_eq!(pool.state.lock().unwrap().idle.len(), 1);
+        assert_eq!(run_on(pool, || {}), resident);
+    }
+
+    #[test]
+    fn a_panicking_job_still_publishes_its_error() {
+        let job = WorkerJob::<()>::spawn("Pool panic test", |_| panic!("pool job panic"));
+        let error = job.wait_result().unwrap_err();
+        assert!(error.contains("pool job panic"), "{error}");
+    }
+
+    #[test]
+    fn low_priority_never_carries_over_to_normal_jobs() {
+        let (send, receive) = mpsc::channel();
+        let low = WorkerJob::spawn_low_priority("Pool low test", move |_| {
+            let _ = send.send(nice());
+            Ok(())
+        });
+        low.wait_result().unwrap();
+        assert_eq!(receive.recv().unwrap(), LOW_NICE);
+        // A normal job that lowers its own priority retires its thread.
+        let pool = private_pool();
+        let lowered = run_on(pool, || set_nice(LOW_NICE));
+        for _ in 0..10 {
+            let (send, receive) = mpsc::channel();
+            let id = run_on(pool, move || {
+                let _ = send.send(nice());
+            });
+            assert_ne!(id, lowered, "a lowered thread ran a normal job");
+            assert_eq!(receive.recv().unwrap(), 0);
+        }
+    }
+
+    #[test]
+    fn a_blocked_job_does_not_delay_another() {
+        let blockers = resident(Lane::Normal, 64) + 2;
+        let (release, blocked) = mpsc::channel::<()>();
+        let blocked = Arc::new(Mutex::new(blocked));
+        let jobs: Vec<_> = (0..blockers)
+            .map(|_| {
+                let blocked = Arc::clone(&blocked);
+                WorkerJob::spawn("Pool blocked test", move |_| {
+                    let _ = blocked
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(10));
+                    Ok(())
+                })
+            })
+            .collect();
+        let quick = WorkerJob::spawn("Pool quick test", |_| Ok(7));
+        assert_eq!(quick.wait_result(), Ok(7));
+        drop(release);
+        for job in jobs {
+            job.wait_result().unwrap();
+        }
+    }
+
+    #[test]
+    fn running_jobs_carry_their_names() {
+        let job = WorkerJob::spawn("Pool name test", |_| {
+            // The kernel's copy of the name, truncated to 15 bytes.
+            let comm = std::fs::read_to_string("/proc/thread-self/comm").unwrap_or_default();
+            Ok((current_thread_name(), comm))
+        });
+        let (name, comm) = job.wait_result().unwrap();
+        assert_eq!(name.as_deref(), Some("ov-pool-name-test"));
+        if cfg!(target_os = "linux") {
+            assert_eq!(comm.trim_end(), "ov-pool-name-te");
+        }
+    }
+}

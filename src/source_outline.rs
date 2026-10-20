@@ -1446,10 +1446,9 @@ mod tests {
             .unwrap();
         // One tree of the whole source is about thirty-five times its size
         // (nearly 500 MiB here; about 85 MiB with pieces); the pieces and the symbols stay under.
-        // mimalloc peaks higher than glibc did (about 190 MiB against 140): the
-        // preparation thread abandons its pages when it exits, and large
-        // vectors grow by copying where glibc remapped them. Re-measure when
-        // workers stop exiting after each job.
+        // mimalloc peaks higher than glibc did (about 180 to 195 MiB against
+        // 140): large vectors grow by copying where glibc remapped them, and
+        // freed pages return only when their heap collects.
         assert!(
             peak_kib < 210 * 1024,
             "parsing {source_len} bytes peaked at {peak_kib} KiB"

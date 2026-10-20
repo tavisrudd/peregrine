@@ -85,8 +85,7 @@ pub(super) fn spawn_tree_width_render(
     body_width: usize,
 ) -> crate::worker::WorkerJob<()> {
     let inputs = ShellInputs::capture(app);
-    crate::worker::WorkerJob::spawn("Tree width render", move |permit| {
-        lower_thread_priority();
+    crate::worker::WorkerJob::spawn_low_priority("Tree width render", move |permit| {
         permit.check()?;
         let mut shell = App::retained_shell(
             inputs.document,
@@ -102,18 +101,6 @@ pub(super) fn spawn_tree_width_render(
         // The shell, and the rows the cache now shares, drop here.
         Ok(())
     })
-}
-
-/// Lower the calling worker thread's CPU priority, so its work yields to the
-/// input loop and to the jobs a frame waits for. On Linux the nice value
-/// belongs to the thread, and each job has a thread of its own.
-fn lower_thread_priority() {
-    #[cfg(target_os = "linux")]
-    // SAFETY: setpriority reads only its scalar arguments; `0` names the
-    // calling thread on Linux.
-    unsafe {
-        libc::setpriority(libc::PRIO_PROCESS, 0, 10);
-    }
 }
 
 /// After a frame of the selected window was presented: let a settled

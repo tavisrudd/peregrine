@@ -7429,7 +7429,7 @@ mod tests {
                 let thread = std::thread::current();
                 let _ = self.0.send((
                     thread.id(),
-                    thread.name().unwrap_or("").to_owned(),
+                    crate::worker::current_thread_name().unwrap_or_default(),
                     WorkerPermit::current().is_some(),
                 ));
             }

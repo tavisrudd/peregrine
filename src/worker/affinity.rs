@@ -1,0 +1,161 @@
+//! Optional CPU placement of pool threads.
+//!
+//! Off unless `OV_WORKER_AFFINITY=pool`. Then one plan, computed once from
+//! the sysfs topology, confines every pool thread to a mask of cores away
+//! from the fastest one, so background work leaves a fast core to the UI
+//! thread. The UI thread itself is never pinned: several viewers run at once
+//! and would all land on the same core. Small hosts get no plan.
+
+use std::sync::OnceLock;
+
+/// Below this many physical cores the plan leaves placement to the kernel.
+const MIN_PHYSICAL_CORES: usize = 4;
+/// A mask with fewer logical CPUs than this is not worth confining to.
+const MIN_POOL_CPUS: usize = 2;
+
+/// One online logical CPU.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Cpu {
+    pub(super) cpu: u32,
+    /// Package and core id: logical CPUs sharing it are SMT siblings.
+    pub(super) core: (u32, u32),
+    /// Peak frequency in kHz, 0 when unknown.
+    pub(super) max_khz: u64,
+}
+
+/// The logical CPUs pool threads may run on, or None to leave them alone.
+/// On a host whose cores differ in peak frequency, the slower cores; else
+/// every core but the first physical one, siblings included.
+pub(super) fn pool_mask(cpus: &[Cpu]) -> Option<Vec<u32>> {
+    let mut cores: Vec<(u32, u32)> = cpus.iter().map(|cpu| cpu.core).collect();
+    cores.sort_unstable();
+    cores.dedup();
+    if cores.len() < MIN_PHYSICAL_CORES {
+        return None;
+    }
+    let fastest = cpus.iter().map(|cpu| cpu.max_khz).max()?;
+    let slowest = cpus.iter().map(|cpu| cpu.max_khz).min()?;
+    let mask: Vec<u32> = if fastest != slowest {
+        cpus.iter()
+            .filter(|cpu| cpu.max_khz < fastest)
+            .map(|cpu| cpu.cpu)
+            .collect()
+    } else {
+        cpus.iter()
+            .filter(|cpu| cpu.core != cores[0])
+            .map(|cpu| cpu.cpu)
+            .collect()
+    };
+    (mask.len() >= MIN_POOL_CPUS).then_some(mask)
+}
+
+/// Confines the calling pool thread to the plan's mask when
+/// `OV_WORKER_AFFINITY=pool` and the host has a plan.
+pub(super) fn apply_to_pool_thread() {
+    static PLAN: OnceLock<Option<Vec<u32>>> = OnceLock::new();
+    let plan = PLAN.get_or_init(|| {
+        (std::env::var_os("OV_WORKER_AFFINITY").as_deref() == Some("pool".as_ref()))
+            .then(read_topology)
+            .and_then(|cpus| pool_mask(&cpus))
+    });
+    if let Some(mask) = plan {
+        pin(mask);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn pin(mask: &[u32]) {
+    // SAFETY: `set` is a zeroed plain C bitmask filled through libc's own
+    // macros; sched_setaffinity reads it and `0` names the calling thread.
+    unsafe {
+        let mut set: libc::cpu_set_t = std::mem::zeroed();
+        for cpu in mask {
+            libc::CPU_SET(*cpu as usize, &mut set);
+        }
+        libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &set);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn pin(_mask: &[u32]) {}
+
+/// Online CPUs with their core ids and peak frequencies, from sysfs.
+fn read_topology() -> Vec<Cpu> {
+    let root = std::path::Path::new("/sys/devices/system/cpu");
+    let read = |path: std::path::PathBuf| -> Option<u64> {
+        std::fs::read_to_string(path).ok()?.trim().parse().ok()
+    };
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut cpus: Vec<Cpu> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let cpu: u32 = name.to_str()?.strip_prefix("cpu")?.parse().ok()?;
+            let dir = entry.path();
+            // cpu0 often has no `online` file; it is always online.
+            if read(dir.join("online")).is_some_and(|online| online == 0) {
+                return None;
+            }
+            let topology = dir.join("topology");
+            let package = read(topology.join("physical_package_id"))? as u32;
+            let core = read(topology.join("core_id"))? as u32;
+            let max_khz = read(dir.join("cpufreq/cpuinfo_max_freq")).unwrap_or(0);
+            Some(Cpu {
+                cpu,
+                core: (package, core),
+                max_khz,
+            })
+        })
+        .collect();
+    cpus.sort_unstable_by_key(|cpu| cpu.cpu);
+    cpus
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `physical` cores with two siblings each, CPUs numbered core-major
+    /// as Linux numbers them on most hosts: siblings are `n` and
+    /// `n + physical`. `fast` cores (the first ones) run at 5 GHz, the rest at 3.
+    fn machine(physical: u32, fast: u32) -> Vec<Cpu> {
+        (0..physical * 2)
+            .map(|cpu| {
+                let core = cpu % physical;
+                Cpu {
+                    cpu,
+                    core: (0, core),
+                    max_khz: if core < fast { 5_000_000 } else { 3_000_000 },
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_heterogeneous_host_confines_the_pool_to_its_slower_cores() {
+        // The Ryzen AI 9 HX 370 shape: four fast cores and eight dense ones.
+        let mask = pool_mask(&machine(12, 4)).unwrap();
+        let expected: Vec<u32> = (4..12).chain(16..24).collect();
+        assert_eq!(mask, expected);
+    }
+
+    #[test]
+    fn a_uniform_host_keeps_the_first_physical_core_free() {
+        let mask = pool_mask(&machine(8, 8)).unwrap();
+        let expected: Vec<u32> = (1..8).chain(9..16).collect();
+        assert_eq!(mask, expected);
+    }
+
+    #[test]
+    fn small_or_unreadable_hosts_get_no_plan() {
+        assert_eq!(pool_mask(&machine(3, 3)), None);
+        assert_eq!(pool_mask(&[]), None);
+        // Only one slow logical CPU is left for the pool.
+        let mut lopsided = machine(4, 4);
+        lopsided.truncate(5);
+        lopsided[4].max_khz = 3_000_000;
+        assert_eq!(pool_mask(&lopsided), None);
+    }
+}

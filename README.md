@@ -1818,6 +1818,14 @@ frame, resolving `auto` against the terminal's width, and the echo area shows
 the new rate; saved configuration is unchanged. `ESC` or `C-g` leaves the rate
 as it was. The menu takes the same completion keys as the theme menus.
 
+### Background threads
+
+Background work runs on a few reused threads, which take the name of the job
+they run (`ov-…`) in `top -H` and in panic reports. `OV_WORKER_AFFINITY=pool`
+confines those threads to the host's slower cores (on a uniform host, to every
+core but the first). It is a measurement switch: on the hosts measured so far
+it made frames slower.
+
 ### Interaction statistics
 
 `g i` or `M-x interaction-stats` captures the current process's statistics in

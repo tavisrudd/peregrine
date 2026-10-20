@@ -16,7 +16,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod affinity;
+mod pool;
 mod terminal_session;
+pub(crate) use pool::current_thread_name;
+use pool::Lane;
 pub(crate) use terminal_session::{ReleasedTerminal, TerminalReclaim, TerminalSnapshot};
 
 /// How long a job may run before its permit reports the deadline.
@@ -841,7 +845,8 @@ fn run_guarded<T>(label: &str, work: impl FnOnce() -> Result<T, String>) -> Resu
         .and_then(|result| result)
 }
 
-/// A background job with its own named thread. Dropping or cancelling the
+/// A background job on a pool thread named for it (a service job keeps a
+/// thread of its own; see [`pool`]). Dropping or cancelling the
 /// handle sets the job's cancellation token, which stops any child process
 /// the worker runs through its [`WorkerPermit`] and lets long workers return
 /// early. The UI stops waiting shortly after the job's deadline.
@@ -906,6 +911,7 @@ impl<T: Send + 'static> WorkerJob<T> {
             JobControl::new(limit),
             Some(crate::wake::result_ready),
             true,
+            Some(Lane::Normal),
             work,
         )
     }
@@ -915,7 +921,17 @@ impl<T: Send + 'static> WorkerJob<T> {
         limit: Duration,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
-        Self::spawn_control(label, JobControl::new(limit), work)
+        Self::spawn_control(label, JobControl::new(limit), Some(Lane::Normal), work)
+    }
+
+    /// Like [`WorkerJob::spawn`], at a lowered CPU priority, so the work
+    /// yields to the input loop and to the jobs a frame waits for. It runs
+    /// on pool threads kept for such work.
+    pub(crate) fn spawn_low_priority(
+        label: &'static str,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        Self::spawn_control(label, JobControl::new(OPEN_DEADLINE), Some(Lane::Low), work)
     }
 
     /// Persistent service lifetime belongs to its owner. Individual operations
@@ -930,7 +946,7 @@ impl<T: Send + 'static> WorkerJob<T> {
             deadline: None,
             initiating_context: crate::event_trace::current(),
         });
-        Self::spawn_control(label, control, work)
+        Self::spawn_control(label, control, None, work)
     }
 
     /// Finite owner-controlled work may await a human or server without a
@@ -945,16 +961,24 @@ impl<T: Send + 'static> WorkerJob<T> {
             deadline: None,
             initiating_context: crate::event_trace::current(),
         });
-        Self::spawn_notifying(label, control, Some(crate::wake::result_ready), true, work)
+        Self::spawn_notifying(
+            label,
+            control,
+            Some(crate::wake::result_ready),
+            true,
+            None,
+            work,
+        )
     }
 
     fn spawn_control(
         label: &'static str,
         control: Arc<JobControl>,
+        lane: Option<Lane>,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
         let trace_task = control.deadline.is_some();
-        Self::spawn_notifying(label, control, None, trace_task, work)
+        Self::spawn_notifying(label, control, None, trace_task, lane, work)
     }
 
     /// A bounded subscription publishes its own typed events, not one span for
@@ -964,34 +988,50 @@ impl<T: Send + 'static> WorkerJob<T> {
         limit: Duration,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
-        Self::spawn_notifying(label, JobControl::new(limit), None, false, work)
+        Self::spawn_notifying(
+            label,
+            JobControl::new(limit),
+            None,
+            false,
+            Some(Lane::Normal),
+            work,
+        )
     }
 
+    /// Finite jobs run on a pool `lane`; a service (`None`) keeps a thread
+    /// of its own for its whole lifetime.
     fn spawn_notifying(
         label: &'static str,
         control: Arc<JobControl>,
         notify: Option<fn()>,
         trace_task: bool,
+        lane: Option<Lane>,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
         let worker_control = Arc::clone(&control);
         let (send, mut result) = mpsc::channel();
         let trace = TraceCapture::capture();
-        let spawned = thread::Builder::new()
-            .name(thread_name(label))
-            .spawn(move || {
-                let permit = WorkerPermit::from_control(worker_control);
-                let mut scope = trace.install(trace_task, label);
-                let result = with_job(&permit.control, || run_guarded(label, || work(&permit)));
-                scope.result(&result);
-                publish_result(&send, result, || {
-                    if let Some(notify) = notify {
-                        notify();
-                    }
-                });
-                drop(scope);
-                crate::event_trace::flush();
+        let job = move || {
+            let _name = lane.map(|_| pool::job_name(label));
+            let permit = WorkerPermit::from_control(worker_control);
+            let mut scope = trace.install(trace_task, label);
+            let result = with_job(&permit.control, || run_guarded(label, || work(&permit)));
+            scope.result(&result);
+            publish_result(&send, result, || {
+                if let Some(notify) = notify {
+                    notify();
+                }
             });
+            drop(scope);
+            crate::event_trace::flush();
+        };
+        let spawned = match lane {
+            Some(lane) => pool::submit(lane, Box::new(job)),
+            None => thread::Builder::new()
+                .name(thread_name(label))
+                .spawn(job)
+                .map(drop),
+        };
         if let Err(error) = spawned {
             let (send, failed) = mpsc::channel();
             publish_result(
@@ -1586,12 +1626,8 @@ mod tests {
 
     #[test]
     fn worker_threads_are_named() {
-        let first = WorkerJob::spawn("File preview", |_| {
-            Ok(thread::current().name().map(str::to_owned))
-        });
-        let second = WorkerJob::spawn("Project scan", |_| {
-            Ok(thread::current().name().map(str::to_owned))
-        });
+        let first = WorkerJob::spawn("File preview", |_| Ok(current_thread_name()));
+        let second = WorkerJob::spawn("Project scan", |_| Ok(current_thread_name()));
         assert_eq!(
             wait_for(&first).unwrap().as_deref(),
             Some("ov-file-preview")
@@ -2308,6 +2344,7 @@ mod tests {
                 control,
                 Some(notify),
                 true,
+                Some(Lane::Normal),
                 move |permit| {
                     assert_eq!(permit.deadline(), due);
                     result
@@ -2337,6 +2374,7 @@ mod tests {
             Arc::clone(&control),
             Some(notify),
             true,
+            Some(Lane::Normal),
             move |permit| {
                 assert_eq!(permit.deadline(), due);
                 ready.send(()).unwrap();

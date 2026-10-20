@@ -59,6 +59,25 @@ captured generation before installation; superseded work requests the latest
 style through the same buffer readiness path.
 
 * Modules
+=src/worker/pool.rs= runs finite =WorkerJob= work (every spawn variant but the
+service ones) on reused threads. A job takes a parked thread or, when none is
+parked, a new one at once, so a job blocked on a child process never delays
+another; up to four threads of the normal lane (fewer on small hosts) and one
+of the low-priority lane park between jobs, and a thread started beyond them
+exits after its job. A parked thread first returns its allocator heap's free
+pages (=mi_collect=), since mimalloc purges only while a thread allocates.
+While a job runs, =prctl= (=pthread_setname_np= on macOS) gives the thread the
+job's =ov-…= name, and =current_thread_name= gives panic reports the same name.
+A job's panic is caught and published as today; the thread stays in the pool.
+Low-lane threads lower their nice value once; a normal thread whose nice value
+a job changed exits, because it cannot raise it back without privilege.
+Services, =LatestWorker=, pipe readers and =spawn_named= keep dedicated threads.
+=src/worker/affinity.rs= plans an optional pool mask from the sysfs topology
+(=OV_WORKER_AFFINITY=pool=): the slower cores on a heterogeneous host, else all
+but the first physical core, none below four physical cores. It is off by
+default; on the measured host it made frames slower (see
+[[file:../../notes/C687/index.org][C687]]).
+
 =src/worker/terminal_session.rs= runs inherited-stdio programs through a
 =WorkerPermit= after the sole UI terminal owner transfers a move-only
 =ReleasedTerminal=. The worker owns the child's process group, gives it the
@@ -262,8 +281,8 @@ projection receiver -> provenance check -> compact window capture
   and =fit_active_view= first try =adopt_retained_render= on the UI thread and
   start no stage when it hits. =spawn_tree_width_render= is one quiet
   =WorkerJob= that renders a settled window's rows at its tree-shown body width
-  into the same retained renders; it lowers its own thread's nice value to 10
-  (each job has its own thread), starts only after a frame of the loaded window
+  into the same retained renders; it runs on the pool's low-priority lane
+  (=WorkerJob::spawn_low_priority=, nice 10), starts only after a frame of the loaded window
   was presented, and is owned by the window, so dropping the view cancels it
   (the renderer pass itself still runs to its end, then retains nothing).
   =stage_view_change= and
@@ -403,12 +422,12 @@ and readiness checks before publication.
 The process allocator is mimalloc (=Allocator= and the global allocator in
 =src/main.rs=; tests count allocations over the same allocator). glibc's
 malloc gave each busy thread its own arena and rarely returned their freed
-pages, and every job runs on a new thread, so a long session's resident memory
-grew to several times its live heap. Capping glibc's arenas instead made
-workers share the UI thread's arena lock and lengthened frame tails; the
-measurements are on [[file:../../notes/C687/index.org][C687]]. A worker that
-exits abandons its mimalloc pages until another thread reclaims them, which
-raises the peak of one large parse on a job thread.
+pages, and jobs ran on many short-lived threads, so a long session's resident
+memory grew to several times its live heap. Capping glibc's arenas instead
+made workers share the UI thread's arena lock and lengthened frame tails; the
+measurements are on [[file:../../notes/C687/index.org][C687]]. mimalloc peaks
+higher than glibc on one large parse (large vectors grow by copying), so the
+outline peak test allows 210 MiB.
 
 Worker trace handoff retains the static task label on its child span. It also
 copies the admitted UI command identity, keyed to the initiating EventId, into
@@ -557,7 +576,8 @@ ordinary runner's ownership.
   animation scheduling does not acquire worker or provider ownership.
 
 - Background jobs (=WorkerJob=, =LatestWorker= in =src/worker.rs=)
-  run on named threads, carry a cancellation token, a generation and a
+  run on named threads (finite jobs on reused pool threads that take the job's
+  name while it runs), carry a cancellation token, a generation and a
   deadline, and kill and reap the child processes they start when cancelled,
   dropped or out of time. Each child leads its own process group, which is
   killed before the child is reaped, also after a normal exit, so nothing it

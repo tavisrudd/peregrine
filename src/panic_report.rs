@@ -131,7 +131,7 @@ pub(crate) fn capture_panics<T>(body: impl FnOnce() -> T) -> Captured<T> {
         .unwrap_or_default();
     let outcome = result.map_err(|payload| {
         owner_report.unwrap_or_else(|| PanicReport {
-            thread: thread::current().name().map(str::to_owned),
+            thread: crate::worker::current_thread_name(),
             message: payload_message(payload.as_ref()),
             location: None,
             backtrace: None,
@@ -230,16 +230,16 @@ fn background_notice(report: &PanicReport) -> String {
 }
 
 fn record_panic(info: &PanicHookInfo<'_>) {
-    let current = thread::current();
-    if current
-        .name()
+    let name = crate::worker::current_thread_name();
+    if name
+        .as_deref()
         .is_some_and(crate::render::is_expected_worker_panic)
     {
         return;
     }
     let backtrace = Backtrace::capture();
     let report = PanicReport {
-        thread: current.name().map(str::to_owned),
+        thread: name,
         message: payload_message(info.payload()),
         location: info.location().map(|location| {
             format!(
@@ -256,7 +256,7 @@ fn record_panic(info: &PanicHookInfo<'_>) {
     let Some(inbox) = inbox.as_mut() else {
         return;
     };
-    if current.id() == inbox.owner {
+    if thread::current().id() == inbox.owner {
         // Keep the latest: an earlier panic on this thread was caught
         // somewhere inside the session, so the last one is what unwound it.
         inbox.owner_report = Some(report);
