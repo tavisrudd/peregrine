@@ -2701,6 +2701,7 @@ impl Navigation {
             }
             // Windows that showed it stay; the next buffer shown adopts them.
             let _ = self.store.kill(id);
+            self.survey.forget_buffer(id);
         }
         self.buffers.buried.retain(|entry| &entry.key != key);
         self.mode_views.buried.retain(|entry| &entry.key != key);
@@ -8917,6 +8918,17 @@ mod tests {
                 .into_owned(&(files.a.clone(), None)),
         );
         assert_ne!(provider.runtime().unwrap().buffer, original.buffer);
+    }
+
+    #[test]
+    fn killing_a_buffer_drops_its_survey_toggle() {
+        let files = Files::new("survey-toggle-kill");
+        let mut nav = navigation_at(&files.a);
+        let id = nav.selected_id.unwrap();
+        nav.survey.toggle_for_test(id, true);
+        assert_eq!(nav.survey.toggled_for_test(), [id]);
+        nav.forget_killed_buffer(&(files.a.clone(), None));
+        assert!(nav.survey.toggled_for_test().is_empty());
     }
 
     #[test]

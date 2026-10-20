@@ -225,6 +225,24 @@ pub(in crate::tui) struct SurveyState {
     queued: std::collections::VecDeque<Command>,
 }
 
+impl SurveyState {
+    /// Drops the hand toggle of a killed buffer, so the table holds only
+    /// buffers that still exist.
+    pub(in crate::tui) fn forget_buffer(&mut self, id: BufferId) {
+        self.toggled.remove(&id);
+    }
+
+    #[cfg(test)]
+    pub(in crate::tui) fn toggle_for_test(&mut self, id: BufferId, on: bool) {
+        self.toggled.insert(id, on);
+    }
+
+    #[cfg(test)]
+    pub(in crate::tui) fn toggled_for_test(&self) -> Vec<BufferId> {
+        self.toggled.keys().copied().collect()
+    }
+}
+
 /// Most survey commands kept while a reload is in flight.
 const MAX_QUEUED: usize = 32;
 

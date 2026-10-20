@@ -785,7 +785,8 @@ window owners.
   (=write_guarded=: compare on-disk bytes with the buffer's resource, temporary
   file in the same directory, permissions kept, rename) and the landing are
   written once here. The mode is buffer-local: =Navigation.survey= keeps manual
-  toggles by =BufferId=, so they survive reload and link round trips; otherwise
+  toggles by =BufferId=, so they survive reload and link round trips and are
+  dropped when the buffer is killed (=forget_killed_buffer=); otherwise
   the interpretation's =survey_on_open= (=#+ov_survey: t=) decides.
   =input_orchestration::with_buffer_minor_modes= adds its map only when no
   overlay, search, picker or tree owns input. After a write the existing reload
