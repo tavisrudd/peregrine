@@ -132,7 +132,10 @@ fn isearch_centers_selected_content_even_near_file_end() {
         app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
     }
     assert_eq!(app.search().unwrap().matches.len(), 1);
-    assert_eq!(app.cursor - app.top, app.viewport_height() / 2);
+    assert_eq!(
+        app.cursor - app.frame_layout().content_top(app.top),
+        app.viewport_height() / 2
+    );
 }
 
 #[test]

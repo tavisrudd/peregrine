@@ -224,7 +224,12 @@ impl SearchSource for Source {
                 app.set_point_row(row);
                 app.retain_exact_mark(mark);
                 app.top = row.saturating_sub(mark.screen_offset);
-                app.keep_point_visible();
+                // Reveal only a point that left the window: re-placing one
+                // already shown could clamp the top across the header's
+                // boundary and move the kept viewport.
+                if !crate::tui::motion::PointMotion::window_rows(&app).shows_point() {
+                    app.keep_point_visible();
+                }
             }
         }
         let selected_start = (query.direction > 0)

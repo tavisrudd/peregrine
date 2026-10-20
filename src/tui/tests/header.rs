@@ -463,8 +463,10 @@ fn preamble_header_allocation_preserves_point_and_rows_below_the_cover() {
                 "Heading body.\n\n".repeat(40)
             );
             let mut app = App::new(&source, Path::new(path), width, 30);
-            let boundary = app.view.headings[0].row;
-            assert!(boundary > 0);
+            // The header appears once the top row is past the heading's
+            // opening line (decision-header-bof).
+            let boundary = app.view.headings[0].row + 1;
+            assert!(boundary > 1);
             let initial = app.frame_layout();
             assert_eq!(initial.rects.header.height, 0);
             assert_eq!(initial.rects.body.y, 0);
@@ -518,9 +520,11 @@ fn preamble_header_allocation_preserves_point_and_rows_below_the_cover() {
             assert_eq!(narrow.rects.header.height, 1);
             assert_eq!(narrow.content_top(app.top), app.top);
         }
+        // A file that starts with a heading, or has none, shows no header at
+        // its top either.
         for text in ["* Root\nBody.\n", "Just plain prose.\n"] {
             let app = App::new(text, Path::new("ordinary.org"), width, 30);
-            assert_eq!(app.frame_layout().rects.header.height, 1);
+            assert_eq!(app.frame_layout().rects.header.height, 0);
             assert_eq!(app.frame_layout().content_top(0), 0);
         }
     }

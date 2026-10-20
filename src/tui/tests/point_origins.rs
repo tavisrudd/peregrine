@@ -368,17 +368,19 @@ fn control_l_cycles_middle_top_bottom_and_navigation_resets() {
     );
     let mut app = App::new(&source, Path::new("x.org"), 80, 14);
     app.set_point_row(30);
-    let viewport = app.viewport_height();
+    // Point's drawn row and the window's drawn rows: below the top of the
+    // file the header covers the first logical row.
+    let drawn = |app: &App| app.cursor - app.frame_layout().content_top(app.top);
     let key = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
     app.key(key);
-    assert_eq!(app.top, 30 - viewport / 2);
+    assert_eq!(drawn(&app), app.viewport_height() / 2);
     app.key(key);
-    assert_eq!(app.top, 30);
+    assert_eq!(drawn(&app), 0);
     app.key(key);
-    assert_eq!(app.top, 30 - viewport + 1);
+    assert_eq!(drawn(&app), app.viewport_height() - 1);
     app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
     app.key(key);
-    assert_eq!(app.top, app.cursor - viewport / 2);
+    assert_eq!(drawn(&app), app.viewport_height() / 2);
 }
 
 #[test]

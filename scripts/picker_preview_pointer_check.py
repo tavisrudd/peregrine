@@ -108,7 +108,13 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
         view.send(b"\r")
         view.wait_for(lambda text: prompt not in text and "ROW_000" in text,
                       "Enter keeps ordinary start landing")
-        assert "ROW_000" not in view.rows()[0], "acceptance did not restore header"
+        # At the top of the file the accepted window has no header row
+        # (decision-header-bof), from its first frame on: no later frame may
+        # move the content when the outline arrives.
+        assert "ROW_000" in view.rows()[0], f"accepted file grew a header row\n{view.text()}"
+        deadline = time.monotonic() + 0.3
+        while view._read_frame(deadline):
+            assert "ROW_000" in view.rows()[0], f"content moved after acceptance\n{view.text()}"
         view.send(b"q")
         view.wait_text("Origin body.")
         enter()

@@ -849,6 +849,8 @@ Zoom is per window, including when two windows display the same buffer.
   breadcrumbs retain their row. [[file:../notes/C340/index.org][Preamble header allocation]]
   owns this behavior. The synthetic Front Matter label remains in the outline
   tree and is excluded from headers by [[file:../notes/C520/index.org][preamble header exclusion]].
+  The 2026-10-12 visibility rule is replaced by decision-header-bof: the row
+  returns only past the first heading's or symbol's opening line.
 - <<decision-header-bof>> No header row is displayed until the viewport has
   scrolled past the opening line of a node that is not front matter, such as
   a heading or a function (user clarification 2026-10-20). A viewport at the

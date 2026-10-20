@@ -392,19 +392,27 @@ The shared =HeaderOutline= interface supplies one visibility policy per refresh.
 Its =entry_is_preamble= query excludes synthetic preamble entries from the shared
 collector before label and link preparation. The outline tree and heading picker
 retain those entries; actual headings named Front Matter remain eligible.
-The =initial_preamble_end= capability supplies the first real outline row in the
-displayed projection, independently of point or held breadcrumbs. =FrameLayout=
-hides the contents header while the logical viewport top precedes that boundary.
-After it, the header covers one logical row. Body paint, position witnesses and
+The =initial_headerless_end= capability supplies the row just past the opening
+line of the first outline entry that is not front matter (a heading or a
+symbol), independently of point or held breadcrumbs; without such an entry the
+boundary is never reached. =FrameLayout::with_initial_header= hides the
+contents header while the logical viewport top precedes that boundary, so a
+window at the top of the file never shows one (decision-header-bof). From the
+boundary on, the header covers one logical row (decision-sticky-header).
+Narrowed windows keep their ordinary header row. Body paint, position witnesses and
 cursor projection use =content_top=; =body_input= retains the logical row origin
 for pointer offsets. Movement converts visible tops through =logical_top=, while
 wheels keep their logical scroll delta across the covered-row gap. Preview chrome,
 narrowing and whole-window trees retain their existing policies; each peer keeps
 its own header allocation. Ordinary empty breadcrumbs do not remove their row.
 Source contents suppress the unresolved header while their outline worker is
-pending, without delaying initial syntax-only readiness. The resolved outline
-then supplies the preamble boundary or restores the ordinary header. Headerless
-picker previews continue to defer outline work until acceptance.
+pending, without delaying initial syntax-only readiness; at the top of the file
+the layout does not depend on the outline at all. Headerless picker previews
+continue to defer outline work until acceptance. Motion that crosses the
+boundary adapts to the window's changed body: a jump is placed again in the
+rows the window has after it, a wheel scroll keeps point on the drawn rows, and
+a saved origin comes back through =Moved::Restored=, whose top is the window's
+logical top rather than its first drawn row.
 Source windows retain their enclosing-symbol chain regardless of declaration
 visibility; document windows omit entries whose headings are on screen. The
 header selects the policy before collecting segments and retains one layout,

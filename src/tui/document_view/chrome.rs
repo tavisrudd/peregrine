@@ -201,14 +201,16 @@ impl HeaderOutline for App {
         self.outline[entry].preamble
     }
 
-    fn initial_preamble_end(&self) -> Option<usize> {
-        if self.narrowed_to.is_some()
-            || self.viewport_preview.is_some()
-            || !self.outline.first()?.preamble
-        {
+    fn initial_headerless_end(&self) -> Option<usize> {
+        if self.narrowed_to.is_some() || self.viewport_preview.is_some() {
             return None;
         }
-        self.view.headings.first().map(|heading| heading.row)
+        Some(
+            self.view
+                .headings
+                .first()
+                .map_or(usize::MAX, |heading| heading.row + 1),
+        )
     }
 
     fn entry_on_screen(&self, entry: usize) -> bool {

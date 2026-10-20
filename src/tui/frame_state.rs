@@ -4187,27 +4187,32 @@ mod tests {
     }
 
     fn set_cursor_to_edge(session: &mut SessionRuntime, forward: bool) {
-        let rows = if let Some(view) = session.navigation.source_view.as_mut() {
-            motion::PointMotion::window_rows(view)
-        } else {
-            motion::PointMotion::window_rows(&session.navigation.app)
+        let set = |session: &mut SessionRuntime, rows| {
+            if let Some(view) = session.navigation.source_view.as_mut() {
+                motion::PointMotion::set_window_rows(view, rows, motion::Moved::Point);
+            } else {
+                motion::PointMotion::set_window_rows(
+                    &mut session.navigation.app,
+                    rows,
+                    motion::Moved::Point,
+                );
+            }
         };
-        let mut rows = rows;
-        rows.top = if forward { 12 } else { 24 };
+        // Away from the top of the file the window has its header, which
+        // covers its first logical row and leaves one body row fewer: set
+        // the drawn top again in that layout, then read its height.
+        for _ in 0..2 {
+            let mut rows = cursor_rows(session);
+            rows.top = if forward { 12 } else { 24 };
+            set(session, rows);
+        }
+        let mut rows = cursor_rows(session);
         rows.point = if forward {
             rows.top as usize + rows.height.saturating_sub(1)
         } else {
             rows.top as usize
         };
-        if let Some(view) = session.navigation.source_view.as_mut() {
-            motion::PointMotion::set_window_rows(view, rows, motion::Moved::Point);
-        } else {
-            motion::PointMotion::set_window_rows(
-                &mut session.navigation.app,
-                rows,
-                motion::Moved::Point,
-            );
-        }
+        set(session, rows);
     }
 
     fn cursor_rows(session: &SessionRuntime) -> motion::WindowRows {
@@ -9310,8 +9315,13 @@ syntax-theme = "gruvbox-dark"
                 assert_eq!(tree_left.is_some(), tree);
                 let mut dimmed = 0;
                 let mut tree_line = 0;
+                let tree_body = other.companion.map(|tree| tree.body);
                 for y in other.rects.body.y..other.rects.body.y + other.rects.body.height {
-                    let left = tree_left.unwrap_or(other.rects.body.x);
+                    // The tree keeps its own header row where the contents,
+                    // at the top of the file, have none.
+                    let left = tree_body
+                        .filter(|body| y >= body.y && y < body.y + body.height)
+                        .map_or(other.rects.body.x, |body| body.x);
                     for x in left..other.rects.body.x + other.rects.body.width {
                         let background = cell_background(canvas, y, x);
                         if background != dim {
@@ -9335,8 +9345,10 @@ syntax-theme = "gruvbox-dark"
                         cell_background(canvas, y, body.x) == faces::SELECTED_LINE.bg
                     }));
                 }
-                // Its header and modeline keep their bands.
-                for y in [other.rects.header.y, other.rects.modeline.y] {
+                // Its header (absent at the top of the file) and modeline keep
+                // their bands.
+                let header = (other.rects.header.height > 0).then_some(other.rects.header.y);
+                for y in header.into_iter().chain([other.rects.modeline.y]) {
                     assert_ne!(cell_background(canvas, y, other.rects.body.x + 1), dim);
                 }
                 // The selected window shows nothing dim, header to modeline,
@@ -9383,6 +9395,9 @@ syntax-theme = "gruvbox-dark"
         let fixture = Fixture::new("band");
         let width = 210;
         let mut session = session(&fixture, width);
+        // Away from the top of the file, where both windows show a header.
+        motion::PointMotion::point_to_row(&mut session.navigation.app, 40);
+        session.navigation.app.top = 30;
         session.run_window_command(ViewCommand::SplitWindowRight);
         refit(&mut session);
         let divider = session.frame.display.dividers[0].x;

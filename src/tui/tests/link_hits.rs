@@ -8,6 +8,12 @@ use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 use unicode_width::UnicodeWidthChar;
 
+/// The contents body's first screen row: no header row at the top of the
+/// file (decision-header-bof).
+fn body_y(app: &App) -> usize {
+    app.frame_layout().rects.body.y
+}
+
 #[test]
 fn shifted_window_mouse_hits_document_links_point_and_modeline() {
     use crate::tui::window::{FrameId, FrameLayout, PanelRequest, WindowId};
@@ -43,7 +49,7 @@ fn shifted_window_mouse_hits_document_links_point_and_modeline() {
             .unwrap()
             .event
     };
-    app.mouse(at(MouseEventKind::Moved, hit.row + HEADER_ROWS, hit.start));
+    app.mouse(at(MouseEventKind::Moved, hit.row + body_y(&app), hit.start));
     assert_eq!(app.hovered_link, Some((hit.row, hit.start, hit.end)));
     let plain_row = app
         .plain_rows()
@@ -52,7 +58,7 @@ fn shifted_window_mouse_hits_document_links_point_and_modeline() {
         .unwrap();
     app.mouse(at(
         MouseEventKind::Down(MouseButton::Left),
-        plain_row + HEADER_ROWS,
+        plain_row + body_y(&app),
         2,
     ));
     assert_eq!(app.cursor, plain_row);
@@ -97,7 +103,7 @@ fn visible_links_map_to_screen_positions_and_hidden_links_do_not() {
     let event = MouseEvent {
         kind: MouseEventKind::Moved,
         column: hit.start as u16,
-        row: (hit.row + HEADER_ROWS) as u16,
+        row: (hit.row + body_y(&app)) as u16,
         modifiers: KeyModifiers::NONE,
     };
     let hover = (hit.row, hit.start, hit.end);
@@ -119,10 +125,11 @@ fn click_off_a_link_clears_the_hover() {
     let source = "* Root\n[[file:shown.org][Visible]]\n\nplain text\n";
     let mut app = App::new(source, Path::new("x.org"), 80, 24);
     let hit = app.link_hits()[0].clone();
+    let top_row = body_y(&app);
     let at = |kind, column: usize, row: usize| MouseEvent {
         kind,
         column: column as u16,
-        row: (row + HEADER_ROWS) as u16,
+        row: (row + top_row) as u16,
         modifiers: KeyModifiers::NONE,
     };
     app.mouse(at(MouseEventKind::Moved, hit.start, hit.row));
@@ -328,7 +335,7 @@ fn anchor_sigils_hover_with_their_own_targets() {
     let event = MouseEvent {
         kind: MouseEventKind::Moved,
         column: hit.start as u16,
-        row: (hit.row + HEADER_ROWS) as u16,
+        row: (hit.row + body_y(&app)) as u16,
         modifiers: KeyModifiers::NONE,
     };
     assert!(app.mouse(event));
@@ -350,7 +357,7 @@ fn a_hover_echo_in_an_org_buffer_is_transient_and_stays_out_of_the_log() {
     assert!(app.mouse(MouseEvent {
         kind: MouseEventKind::Moved,
         column: hit.start as u16,
-        row: (hit.row + HEADER_ROWS) as u16,
+        row: (hit.row + body_y(&app)) as u16,
         modifiers: KeyModifiers::NONE,
     }));
     let echo = app.echo_message.as_ref().expect("the hover echoes");
@@ -439,7 +446,7 @@ fn wrapped_paragraph_link_keeps_the_same_mouse_target() {
         .map(|hit| MouseEvent {
             kind: MouseEventKind::Moved,
             column: hit.start as u16,
-            row: (hit.row + HEADER_ROWS) as u16,
+            row: (hit.row + body_y(&app)) as u16,
             modifiers: KeyModifiers::NONE,
         })
         .collect();
@@ -483,7 +490,7 @@ fn reflowed_multiline_paragraph_link_keeps_target_on_each_visual_row() {
             let event = MouseEvent {
                 kind: MouseEventKind::Moved,
                 column: hit.start as u16,
-                row: (hit.row + HEADER_ROWS) as u16,
+                row: (hit.row + body_y(&app)) as u16,
                 modifiers: KeyModifiers::NONE,
             };
             assert_eq!(
@@ -632,7 +639,7 @@ fn property_drawer_links_are_rendered_and_mouse_targetable() {
     let event = MouseEvent {
         kind: MouseEventKind::Moved,
         column: hit.start as u16,
-        row: (hit.row + HEADER_ROWS) as u16,
+        row: (hit.row + body_y(&app)) as u16,
         modifiers: KeyModifiers::NONE,
     };
     assert!(app.mouse(event));

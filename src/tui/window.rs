@@ -600,7 +600,8 @@ pub(super) struct FrameLayout {
     link_preview_min_columns: usize,
     pub divider: Option<Rect>,
     pub tree: bool,
-    /// End of the displayed initial preamble in full-height viewport rows.
+    /// The first full-height viewport row at which the contents header
+    /// shows (decision-header-bof).
     preamble_end: Option<usize>,
     surface: Rect,
 }
@@ -626,11 +627,16 @@ impl FrameLayout {
             .saturating_add(usize::from(self.panel_space.active))
     }
 
-    /// Only initial preambles suppress the contents header. When present, the
-    /// header covers the first logical viewport row instead of shifting text.
-    pub(super) fn with_preamble_header(mut self, end: Option<usize>, top: usize) -> Self {
+    /// A viewport whose top is above `end`, the row just past the opening
+    /// line of the first node that is not front matter, has no contents
+    /// header (decision-header-bof). From `end` on, the header covers the
+    /// first logical viewport row instead of shifting text
+    /// (decision-sticky-header). `end` is `None` where the window does not
+    /// start at the beginning of the file (a narrowing), which keeps the
+    /// ordinary header row.
+    pub(super) fn with_initial_header(mut self, end: Option<usize>, top: usize) -> Self {
         if !self.tree {
-            self.preamble_end = end.filter(|end| *end > 0);
+            self.preamble_end = end.map(|end| end.max(1));
             if self.preamble_end.is_some_and(|end| top < end) {
                 self = self.without_header();
             }
@@ -672,6 +678,7 @@ impl FrameLayout {
     /// preamble row. Wheels retain the logical scroll delta across that gap.
     pub(super) fn logical_top(self, top: usize, moved: super::motion::Moved) -> usize {
         match (self.preamble_end, moved) {
+            (_, super::motion::Moved::Restored) => top,
             (Some(end), super::motion::Moved::Point) if self.rects.header.height != 0 => {
                 top.saturating_sub(usize::from(top >= end))
             }
@@ -1599,10 +1606,11 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
                 if let Some(row) = view.origin_row(origin.clone()) {
                     let mut rows = view.window_rows();
                     rows.point = row;
+                    // The origin's offset is from the window's logical top.
                     rows.top = row
                         .saturating_sub(origin.screen_offset.min(rows.height.saturating_sub(1)))
                         as isize;
-                    view.set_window_rows(rows, Moved::Point);
+                    view.set_window_rows(rows, Moved::Restored);
                     view.keep_point_visible();
                 }
             } else {
@@ -3429,8 +3437,8 @@ mod tests {
         for width in [100, 54] {
             let normal =
                 FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
-            let hidden = normal.with_preamble_header(Some(10), 9);
-            let shown = normal.with_preamble_header(Some(10), 10);
+            let hidden = normal.with_initial_header(Some(10), 9);
+            let shown = normal.with_initial_header(Some(10), 10);
             assert_eq!(hidden.rects.header.height, 0);
             assert_eq!(hidden.content_top(9), 9);
             assert_eq!(shown.content_top(10), 11);
@@ -3464,17 +3472,36 @@ mod tests {
             assert_eq!(peer.content_top(10), 10);
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for top in 0..100 {
-                    let layout = normal.with_preamble_header(Some(10), top);
+                    let layout = normal.with_initial_header(Some(10), top);
                     std::hint::black_box(layout.content_top(top));
                     std::hint::black_box(layout.body_input(target));
                 }
             });
             assert_eq!(allocations, 0);
         }
+        // A first node on the top row still hides the header there
+        // (decision-header-bof); past its opening row the header covers a
+        // row. A window that does not start at the beginning of the file
+        // keeps its row.
+        for width in [100, 54] {
+            let normal =
+                FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
+            let top = normal.with_initial_header(Some(1), 0);
+            assert_eq!(top.rects.header.height, 0);
+            assert_eq!(top.content_top(0), 0);
+            let below = normal.with_initial_header(Some(1), 1);
+            assert_eq!(below.rects.header.height, 1);
+            assert_eq!(below.content_top(1), 2);
+            assert_eq!(below.rects.body.y, top.rects.body.y + 1);
+            assert_eq!(below.logical_top(2, Moved::Wheel), 1);
+            let narrowed = normal.with_initial_header(None, 0);
+            assert_eq!(narrowed.rects.header.height, 1);
+            assert_eq!(narrowed.content_top(0), 0);
+        }
         for height in 0..6 {
             let normal =
                 FrameLayout::single(ScreenSize { width: 1, height }, PanelRequest::default(), 1);
-            let hidden = normal.with_preamble_header(Some(10), 0);
+            let hidden = normal.with_initial_header(Some(10), 0);
             let body = hidden
                 .body_input(MouseTarget::Window(hidden.window))
                 .unwrap();

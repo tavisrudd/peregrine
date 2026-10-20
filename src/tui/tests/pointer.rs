@@ -12,21 +12,26 @@ fn mouse_wheel_scrolls_and_candidate_click_selects() {
         (0..30).map(|n| format!("- item {n}\n")).collect::<String>()
     );
     let mut app = App::new(&source, Path::new("x.org"), 80, 12);
+    // No header at the top of the file: screen row 1 is contents row 1.
     assert!(app.mouse(MouseEvent {
         kind: MouseEventKind::ScrollDown,
         column: 1,
-        row: (HEADER_ROWS + 1) as u16,
+        row: 1,
         modifiers: KeyModifiers::NONE,
     }));
+    // One row down, the header appears over the first logical row, and point
+    // stays on the first drawn row below it.
     assert_eq!(app.top, 1);
-    assert_eq!(app.cursor, 1);
+    assert_eq!(app.frame_layout().rects.header.height, HEADER_ROWS);
+    assert_eq!(app.cursor, 2);
+    assert_eq!(app.screen_row(app.cursor), HEADER_ROWS);
     app.mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: 1,
-        row: (HEADER_ROWS + 1) as u16,
+        row: app.screen_row(3) as u16,
         modifiers: KeyModifiers::NONE,
     });
-    assert_eq!(app.cursor, 2);
+    assert_eq!(app.cursor, 3);
     app.start_search(1);
     for ch in "item".chars() {
         app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));

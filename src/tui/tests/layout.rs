@@ -247,7 +247,13 @@ fn header_preview_and_tree_handlers_consume_supplied_allocations() {
         modifiers: KeyModifiers::NONE,
     };
     assert!(app.preview_mouse_in(click, layout.body_input(target)));
-    assert_eq!(app.viewport_preview.as_ref().unwrap().cursor, 5);
+    // The supplied body maps the click, including a row the header covers.
+    let (_, row) = layout
+        .body_input(target)
+        .unwrap()
+        .content_offset(2, 6)
+        .unwrap();
+    assert_eq!(app.viewport_preview.as_ref().unwrap().cursor, row);
     assert!(!app.preview_mouse_in(
         MouseEvent {
             row: layout.echo.y as u16,

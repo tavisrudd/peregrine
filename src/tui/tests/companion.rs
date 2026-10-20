@@ -1002,9 +1002,10 @@ fn entering_the_tree_pointer_clears_contents_hover_and_requests_a_frame() {
         100,
         30,
     );
+    // The link row, at the top of the file without a header row.
     app.mouse(MouseEvent {
         kind: MouseEventKind::Moved,
-        row: 2,
+        row: app.screen_row(1) as u16,
         column: 3,
         modifiers: KeyModifiers::NONE,
     });

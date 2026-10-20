@@ -97,9 +97,10 @@ fn heading_row(app: &App, title: &str) -> usize {
         .row
 }
 
-/// Point's screen row in the contents window.
+/// Point's row in the contents body as drawn: below the top of the file
+/// the header covers the window's first logical row.
 fn point_screen_row(app: &App) -> usize {
-    app.cursor - app.top
+    app.cursor - app.frame_layout().content_top(app.top)
 }
 
 /// Where the placement rule puts a heading: centred when its subtree
@@ -131,22 +132,22 @@ fn a_link_to_a_heading_centres_it_or_puts_a_long_one_one_fifth_down() {
 fn sibling_and_parent_motion_in_a_document_place_by_the_jump_rule() {
     let mut app = App::new(&jump_document(), Path::new("x.org"), 80, 24);
     let press = |app: &mut App, ch| app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
-    let rows = app.viewport_height();
+    let rows = |app: &App| app.viewport_height();
     press(&mut app, 'l');
     assert_ne!(heading_row(&app, "Before"), heading_row(&app, "Short"));
     assert_eq!(app.cursor, heading_row(&app, "Short"));
-    assert_eq!(point_screen_row(&app), placed_row(rows, true));
+    assert_eq!(point_screen_row(&app), placed_row(rows(&app), true));
     press(&mut app, 'l');
     assert_eq!(app.cursor, heading_row(&app, "Long"));
-    assert_eq!(point_screen_row(&app), placed_row(rows, false));
+    assert_eq!(point_screen_row(&app), placed_row(rows(&app), false));
     press(&mut app, 'h');
     assert_eq!(app.cursor, heading_row(&app, "Short"));
-    assert_eq!(point_screen_row(&app), placed_row(rows, true));
+    assert_eq!(point_screen_row(&app), placed_row(rows(&app), true));
     // From inside a section, `u` goes to its own heading, placed too.
     app.move_point(1);
     press(&mut app, 'u');
     assert_eq!(app.cursor, heading_row(&app, "Short"));
-    assert_eq!(point_screen_row(&app), placed_row(rows, true));
+    assert_eq!(point_screen_row(&app), placed_row(rows(&app), true));
 }
 
 #[test]

@@ -4,7 +4,7 @@ use super::support::{app, land_stage, outline_offset};
 use crate::folds::Folds;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
-use crate::tui::{App, HEADER_ROWS};
+use crate::tui::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 
@@ -54,7 +54,7 @@ fn clicking_content_line_pushes_mark_but_scrolling_does_not() {
     let click = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: 0,
-        row: (HEADER_ROWS + 2) as u16,
+        row: app.screen_row(2) as u16,
         modifiers: KeyModifiers::NONE,
     };
     assert!(app.mouse(click));

@@ -584,7 +584,7 @@ impl App {
             self.link_preview_space
         };
         window::ResponsivePolicy::resolve(request)
-            .with_preamble_header(self.initial_preamble_end(), self.top)
+            .with_initial_header(self.initial_headerless_end(), self.top)
             .with_preview_chrome(
                 (external_menu && self.picker_contents_only)
                     || self
@@ -592,6 +592,14 @@ impl App {
                         .as_ref()
                         .is_some_and(super::super::entry_view::EntryWindow::headerless),
             )
+    }
+
+    /// The window-local screen row that draws contents row `row`: the
+    /// header, when shown, covers the first logical row.
+    #[cfg(test)]
+    pub(in crate::tui) fn screen_row(&self, row: usize) -> usize {
+        let layout = self.frame_layout();
+        row - layout.content_top(self.top) + layout.rects.body.y
     }
 
     pub(in crate::tui) fn viewport_height(&self) -> usize {
@@ -1120,7 +1128,8 @@ mod tests {
                     "{name} at {width}: {:?}",
                     app.view.plain_row(row)
                 );
-                assert!((app.top..app.top + app.viewport_height()).contains(&row));
+                let shown = app.frame_layout().content_top(app.top);
+                assert!((shown..shown + app.viewport_height()).contains(&row));
             }
             assert_eq!(app.buffer.renders.len(), 2);
             // Three widths keep the two latest.
@@ -1145,8 +1154,9 @@ mod tests {
                 fit_size(&mut app, width, 10);
                 assert_eq!(app.cursor, point, "{name} at {width}: point moved");
                 assert!(app.top > top, "{name} at {width}: no scroll");
+                // The last drawn row; the header covers the first logical one.
                 assert_eq!(
-                    app.top + app.viewport_height() - 1,
+                    app.frame_layout().content_top(app.top) + app.viewport_height() - 1,
                     point,
                     "{name} at {width}"
                 );

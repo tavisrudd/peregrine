@@ -1906,11 +1906,18 @@ impl HeaderOutline for SourceView {
         self.buffer.outline[entry].preamble
     }
 
-    fn initial_preamble_end(&self) -> Option<usize> {
-        if self.narrowed() || !self.buffer.outline.first()?.preamble {
+    fn initial_headerless_end(&self) -> Option<usize> {
+        if self.narrowed() {
             return None;
         }
-        self.visible.row_of(self.buffer.outline.get(1)?.line)
+        Some(
+            self.buffer
+                .outline
+                .iter()
+                .find(|entry| !entry.preamble)
+                .and_then(|entry| self.visible.row_of(entry.line))
+                .map_or(usize::MAX, |row| row + 1),
+        )
     }
 
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
@@ -2702,7 +2709,7 @@ impl SourceView {
         request.frame = self.frame_id;
         request.tree_share = self.tree_share;
         super::window::ResponsivePolicy::resolve(request)
-            .with_preamble_header(self.initial_preamble_end(), self.top)
+            .with_initial_header(self.initial_headerless_end(), self.top)
             .with_pending_header(!self.outline_ready)
             .with_preview_chrome(external_menu && self.picker_contents_only)
     }
@@ -8723,9 +8730,12 @@ mod tests {
             }),
             Some((large, target)),
         );
+        // Screen row 8 through the large layout's own body and header.
         assert_eq!(
             view.point,
-            view.visible.line_at(7).unwrap(),
+            view.visible
+                .line_at(large.content_top(0) + 8 - large.rects.body.y)
+                .unwrap(),
             "old large body survives a smaller request"
         );
         std::fs::remove_file(path).unwrap();
@@ -8904,7 +8914,7 @@ mod tests {
             PanelRequest::default(),
             0,
         )
-        .with_preamble_header(view.initial_preamble_end(), view.top);
+        .with_initial_header(view.initial_headerless_end(), view.top);
         let mut frame = Canvas::new(60, 18);
         view.draw_in(&mut frame, layout, Instant::now()).unwrap();
         let hit = view.visible_links[0].clone();
@@ -9330,17 +9340,29 @@ mod tests {
         assert!(!view.outline_ready);
         let pending = view.frame_layout();
         assert_eq!(pending.rects.header.height, 0);
-        // Point on the last body row while the header is still withheld.
+        // Point on the top body row while the header is still withheld: the
+        // arriving header covers that row (decision-sticky-header), so the
+        // window scrolls back the one row point needs.
         let rows = view.window_rows();
         view.go_to(40);
-        view.top = view.visible_row() + 1 - rows.height;
+        view.top = view.visible_row();
         assert!(view.window_rows().shows_point());
         let top = view.top;
         view.wait_for_outline();
         assert_eq!(view.frame_layout().rects.header.height, 1);
         assert!(view.window_rows().shows_point(), "point left the window");
-        assert_eq!(view.top, top + 1);
+        assert_eq!(view.top, top - 1);
         assert_eq!(view.point, 40);
+
+        // On the last body row the covering header moves nothing.
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        view.go_to(40);
+        view.top = view.visible_row() + 1 - rows.height;
+        let top = view.top;
+        view.wait_for_outline();
+        assert_eq!(view.frame_layout().rects.header.height, 1);
+        assert!(view.window_rows().shows_point());
+        assert_eq!(view.top, top);
 
         // Point that a wheel scroll left off screen stays off screen.
         let mut view = SourceView::open(&link, 80, 24).unwrap();
@@ -9382,19 +9404,17 @@ mod tests {
             assert_eq!(view.top, top);
             assert_eq!(resolved.rects.modeline, pending.rects.modeline);
             assert_eq!(resolved.echo, pending.echo);
-            if text.starts_with("//") {
-                assert_eq!(resolved.rects.body, pending.rects.body);
-                assert_eq!(resolved.rects.header.height, 0);
-            } else {
-                assert_eq!(resolved.rects.header.height, 1);
-                assert_eq!(resolved.rects.body.y, pending.rects.body.y + 1);
-            }
+            // At the top of the file the outline cannot change the layout,
+            // whether or not the file starts with a symbol (decision-header-bof).
+            assert_eq!(resolved.rects.body, pending.rects.body);
+            assert_eq!(resolved.rects.header.height, 0);
+            assert_eq!(resolved.content_top(view.top), view.top);
             std::fs::remove_file(path).unwrap();
         }
     }
 
     #[test]
-    fn source_preamble_header_covers_the_first_symbol_row() {
+    fn source_header_appears_past_the_first_symbol_line() {
         for width in [100, 54] {
             let text = format!(
                 "{}fn first() {{\n{} }}\n",
@@ -9415,7 +9435,9 @@ mod tests {
             assert!(frame.row_text(0).contains("initial comment line 00"));
 
             let symbol = view.outline.iter().find(|entry| !entry.preamble).unwrap();
-            let boundary = view.visible.row_of(symbol.line).unwrap();
+            // The header appears once the top row is past the symbol's
+            // opening line (decision-header-bof).
+            let boundary = view.visible.row_of(symbol.line).unwrap() + 1;
             view.go_to(symbol.line + 3);
             view.top = boundary - 1;
             let scroll_point = view.source_point();
@@ -9735,7 +9757,7 @@ mod tests {
                     usize::from(tree),
                 );
                 layout.tree = tree;
-                let layout = layout.with_preamble_header(view.initial_preamble_end(), view.top);
+                let layout = layout.with_initial_header(view.initial_headerless_end(), view.top);
                 let mut frame = Canvas::new(60, 18);
                 for y in 0..18 {
                     frame.text(y, 0, &"X".repeat(60), 60);
@@ -11903,8 +11925,9 @@ mod tests {
         paint_syntax(&mut expected, 0, end, row, None);
         let mut frame = Canvas::new(40, 12);
         view.draw(&mut frame).unwrap();
-        assert_eq!(frame.row_ansi(1), expected.row_ansi(0));
-        assert!(frame.row(1)[0].fg != canvas::DEFAULT_COLOR);
+        // At the top of the file the first row draws line 1, with no header.
+        assert_eq!(frame.row_ansi(0), expected.row_ansi(0));
+        assert!(frame.row(0)[0].fg != canvas::DEFAULT_COLOR);
         std::fs::remove_file(path).unwrap();
     }
 
@@ -12999,8 +13022,9 @@ mod tests {
 
     fn assert_placed(view: &SourceView, line: usize, fits: bool) {
         assert_eq!(view.point, line);
+        // Below the top of the file the header covers the first logical row.
         assert_eq!(
-            view.visible_row() - view.top,
+            view.visible_row() - view.frame_layout().content_top(view.top),
             placed_row(view.viewport(), fits),
             "line {line}"
         );
@@ -13143,30 +13167,31 @@ mod tests {
                 frame
             };
             let frame = draw(&mut view);
-            assert_eq!(cell_background(&frame, 1, 0), None, "{extension}");
-            let before = frame.row_text(2);
+            // No header row at the top of the file: row 1 draws line 2.
+            assert_eq!(cell_background(&frame, 0, 0), None, "{extension}");
+            let before = frame.row_text(1);
             view.go_to(2);
             let frame = draw(&mut view);
-            assert_eq!(frame.row_text(2), before, "{extension}: text unchanged");
-            assert_eq!(cell_background(&frame, 2, 0), faces::SELECTED_LINE.bg);
+            assert_eq!(frame.row_text(1), before, "{extension}: text unchanged");
+            assert_eq!(cell_background(&frame, 1, 0), faces::SELECTED_LINE.bg);
             for x in [1, 78, 79] {
                 assert_eq!(
-                    cell_background(&frame, 2, x),
+                    cell_background(&frame, 1, x),
                     None,
                     "{extension}: column {x}"
                 );
             }
-            assert_eq!(cell_background(&frame, 1, 0), None, "{extension}");
+            assert_eq!(cell_background(&frame, 0, 0), None, "{extension}");
             key(&mut view, KeyCode::Char('/'), KeyModifiers::NONE);
             assert!(view.search().is_some(), "{extension}");
             let frame = draw(&mut view);
             assert_eq!(
-                cell_background(&frame, 2, 0),
+                cell_background(&frame, 1, 0),
                 faces::SEARCH_SELECTED_RESULT.bg,
                 "{extension}: searching"
             );
             assert_eq!(
-                cell_background(&frame, 2, 78),
+                cell_background(&frame, 1, 78),
                 faces::SEARCH_SELECTED_RESULT.bg
             );
             std::fs::remove_file(path).unwrap();
@@ -13266,10 +13291,11 @@ mod tests {
         assert_eq!(char_column_at("\tlet x", &[], 40), 7);
         let (mut view, path) =
             open_ready("tab-column", "rs", "fn a() {\n\tlet value = 1;\n}\n", None);
+        // No header row at the top of the file: screen row 1 is line 2.
         view.handle(Event::Mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 12,
-            row: 2,
+            row: 1,
             modifiers: KeyModifiers::NONE,
         }));
         view.wait_for_search_work();
@@ -14680,11 +14706,12 @@ mod tests {
         view.handle(key(KeyCode::Up));
         view.wait_for_search_work();
         assert_eq!((view.point, view.top), (3, 2));
-        // The drawn rows start at the top line and point is on screen.
+        // The drawn rows start at the top line and point is on screen. A
+        // file without symbols never shows a header (decision-header-bof).
         let mut canvas = Canvas::default();
         canvas.begin_frame(80, 24);
         view.draw(&mut canvas).unwrap();
-        assert_eq!(canvas.row_text(1).trim_end(), "// line 3");
+        assert_eq!(canvas.row_text(0).trim_end(), "// line 3");
         std::fs::remove_file(path).unwrap();
     }
 
@@ -15768,12 +15795,13 @@ mod tests {
         let mut frame = Canvas::new(80, 24);
         view.draw(&mut frame).unwrap();
         let rows = frame.text_rows();
-        assert!(rows[2].starts_with("// See the label here"));
+        // No header row at the top of the file: row 1 draws line 2.
+        assert!(rows[1].starts_with("// See the label here"));
         // The match is painted over the drawn label, not the source columns.
-        let plain = frame.row(2)[3];
-        let label = frame.row(2)["// See the ".len()];
+        let plain = frame.row(1)[3];
+        let label = frame.row(1)["// See the ".len()];
         assert_ne!(label.bg, plain.bg);
-        assert_eq!(frame.row(2)["// See the label".len()].bg, plain.bg);
+        assert_eq!(frame.row(1)["// See the label".len()].bg, plain.bg);
         // The result list draws the row the same way, and its link hit
         // covers the label there.
         let listed = rows
@@ -16095,7 +16123,8 @@ mod tests {
         assert_eq!(view.point, point);
         assert_eq!(view.marks.len(), marks);
         assert!(view.point >= 1);
-        view.handle(click(2));
+        // At the top of the file there is no header row: row 1 is line 2.
+        view.handle(click(1));
         view.wait_for_search_work();
         assert_eq!(view.point, 2);
         std::fs::remove_file(path).unwrap();
@@ -16145,16 +16174,17 @@ mod tests {
         );
         view.resize(8, 24);
         assert_eq!(view.visible.len, 5);
+        // No header row: screen rows are visible rows.
         let mut first_frame = Canvas::new(8, 24);
         view.draw(&mut first_frame).unwrap();
         view.move_point(1);
         view.draw(&mut first_frame).unwrap();
         assert_eq!(
-            crate::tui::current_line::cell_background(&first_frame, 2, 0),
+            crate::tui::current_line::cell_background(&first_frame, 1, 0),
             faces::SELECTED_LINE.bg
         );
         assert_eq!(
-            crate::tui::current_line::cell_background(&first_frame, 1, 0),
+            crate::tui::current_line::cell_background(&first_frame, 0, 0),
             None
         );
         assert_eq!(
@@ -16175,7 +16205,7 @@ mod tests {
         view.handle(Event::Mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 2,
-            row: 3,
+            row: 2,
             modifiers: KeyModifiers::NONE,
         }));
         view.wait_for_search_work();
@@ -16184,9 +16214,10 @@ mod tests {
         view.draw(&mut Canvas::new(8, 24)).unwrap();
         let mut frame = Canvas::new(8, 24);
         view.draw(&mut frame).unwrap();
-        assert_eq!(frame.row_text(1), "0123456↩");
-        assert_eq!(frame.row_text(2), "789abcd↩");
-        assert_eq!(frame.row_text(3).trim_end(), "efghij");
+        // A file without symbols never shows a header (decision-header-bof).
+        assert_eq!(frame.row_text(0), "0123456↩");
+        assert_eq!(frame.row_text(1), "789abcd↩");
+        assert_eq!(frame.row_text(2).trim_end(), "efghij");
         std::fs::remove_file(path).unwrap();
     }
 
@@ -16217,11 +16248,11 @@ mod tests {
         let mut frame = Canvas::new(8, 24);
         view.draw(&mut frame).unwrap();
         assert_eq!(
-            cell_background(&frame, 1, 6),
+            cell_background(&frame, 0, 6),
             faces::SEARCH_CURRENT_MATCH.bg
         );
         assert_eq!(
-            cell_background(&frame, 2, 0),
+            cell_background(&frame, 1, 0),
             faces::SEARCH_CURRENT_MATCH.bg
         );
         view.resize(12, 24);

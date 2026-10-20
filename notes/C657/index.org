@@ -114,3 +114,37 @@ defect. The layout at the top of a file then does not depend on the outline,
 and no frame waits for it. None of the options above is taken. The C340 test
 that expects the body to move down one row when the outline of a file
 starting with =fn first() {}= lands changes to expect no move.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a159eb-d276-72dd-bbc4-f0d8b4b1bf66
+:ADDED: [2026-10-20 Tue 08:26]
+:END:
+All header-bearing windows (Org, Markdown, source) share one rule in
+=FrameLayout::with_initial_header=: the boundary is the row just past the
+opening line of the first outline entry that is not Front Matter, and a
+viewport whose top is above it has no header. Before, Org, Markdown and
+source alike showed the row whenever the file had no preamble, including at
+its top; only files with a preamble hid it. A file with no heading or symbol
+never shows a header. Narrowed windows keep their ordinary header row.
+
+At the top of the file the layout no longer depends on the outline, so an
+accepted source preview keeps its first frame's rows; the preview pointer
+checker now asserts that no frame after acceptance moves =ROW_000=.
+
+On screen, when the top row first passes the opening line, content scrolls
+as usual and the header takes the top row, covering the line a plain scroll
+would have put there; the rows below sit where a plain scroll puts them
+(=decision-sticky-header=). Scrolling back up to that line removes the header
+and reveals the covered row; nothing below moves.
+
+Motion that crosses the boundary now adapts to the window's changed body:
+- a jump is placed again in the rows the window has after it, so headings and
+  symbols land on the same drawn row as before;
+- a wheel scroll keeps point on the drawn rows rather than under the header;
+- a cancelled tree visit restores its saved top through =Moved::Restored=,
+  since the saved offset is from the logical top, not the first drawn row;
+- a failed search query keeps its viewport instead of re-clamping it.
+
+Most changed tests measured point against the logical top or assumed a header
+row at the top of the file; they now measure drawn rows.

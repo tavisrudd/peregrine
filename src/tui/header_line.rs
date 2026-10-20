@@ -75,9 +75,12 @@ pub(super) trait HeaderOutline {
         false
     }
 
-    /// First real outline row following an initial displayed preamble.
+    /// The row just past the opening row of the first outline entry that is
+    /// not front matter (`usize::MAX` without one): the window shows no
+    /// header while its viewport top is above it (decision-header-bof).
+    /// `None` where the window does not start at the beginning of the file.
     /// This is independent of point, tree selection and breadcrumb holds.
-    fn initial_preamble_end(&self) -> Option<usize> {
+    fn initial_headerless_end(&self) -> Option<usize> {
         None
     }
 

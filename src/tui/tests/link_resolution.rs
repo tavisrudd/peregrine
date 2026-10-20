@@ -76,7 +76,7 @@ fn failed_document_links_report_distinct_reasons_for_enter_and_click() {
                 let mouse = MouseEvent {
                     kind: MouseEventKind::Down(MouseButton::Left),
                     column: hit.start as u16,
-                    row: (hit.row - nav.app.top + crate::tui::HEADER_ROWS) as u16,
+                    row: nav.app.screen_row(hit.row) as u16,
                     modifiers: KeyModifiers::NONE,
                 };
                 let selected = nav.app.link_hit_at_in(mouse, body).unwrap();
@@ -172,7 +172,7 @@ fn malformed_source_link_regex_reaches_the_open_error_for_enter_and_click() {
             let mouse = MouseEvent {
                 kind: MouseEventKind::Down(MouseButton::Left),
                 column: hit.start as u16,
-                row: (hit.row - nav.app.top + crate::tui::HEADER_ROWS) as u16,
+                row: nav.app.screen_row(hit.row) as u16,
                 modifiers: KeyModifiers::NONE,
             };
             let selected = nav.app.link_hit_at_in(mouse, body).unwrap();

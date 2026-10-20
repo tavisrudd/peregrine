@@ -61,7 +61,8 @@ fn heading_picker_uses_available_height_for_all_eighteen_candidates() {
     let mut app = App::new(&source, Path::new("x.org"), 100, 40);
     app.start_outline_search();
     assert_eq!(app.search_rows(), 20);
-    assert_eq!(app.viewport_height(), 16);
+    // At the top of the file the window has no header row.
+    assert_eq!(app.viewport_height(), 17);
 }
 
 #[test]
@@ -118,5 +119,8 @@ fn heading_search_centers_selected_content_even_near_file_end() {
         app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
     }
     assert_eq!(app.search().unwrap().matches.len(), 1);
-    assert_eq!(app.cursor - app.top, app.viewport_height() / 2);
+    assert_eq!(
+        app.cursor - app.frame_layout().content_top(app.top),
+        app.viewport_height() / 2
+    );
 }

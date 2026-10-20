@@ -1152,9 +1152,15 @@ mod tests {
         );
     }
 
+    /// Point's drawn row: below the top of the file the header covers the
+    /// first logical row.
+    fn drawn_row(nav: &Navigation) -> isize {
+        nav.app.cursor as isize - nav.app.frame_layout().content_top(nav.app.top) as isize
+    }
+
     fn press_row(nav: &mut Navigation) -> isize {
         assert!(nav.recenter_or_reload(100, 30).is_none());
-        nav.app.cursor as isize - nav.app.top as isize
+        drawn_row(nav)
     }
 
     #[test]
@@ -1194,14 +1200,14 @@ mod tests {
             .prepared_document()
             .resource()
             .observe_disk(&crate::resource::DiskState::Missing));
-        let before = nav.app.cursor as isize - nav.app.top as isize;
+        let before = drawn_row(&nav);
         let Some(Visit::Pending(reload)) = nav.recenter_or_reload(100, 30) else {
             panic!("a stale buffer reloads")
         };
         assert!(finish(&mut nav, reload));
         assert!(nav.app.source.starts_with("* Inserted"));
         assert!(!nav.app.buffer.prepared_document().resource().stale());
-        assert_eq!(nav.app.cursor as isize - nav.app.top as isize, before);
+        assert_eq!(drawn_row(&nav), before);
         assert_eq!(before, centre);
         assert_eq!(press_row(&mut nav), centre);
         assert_eq!(press_row(&mut nav), 0);

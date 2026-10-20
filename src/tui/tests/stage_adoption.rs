@@ -233,7 +233,9 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
             .unwrap(),
     );
     app.top = app.cursor.saturating_sub(2);
-    let screen_row = app.cursor - app.top;
+    // Drawn rows: the header covers the first logical row here.
+    let drawn = |app: &App| app.cursor - app.frame_layout().content_top(app.top);
+    let screen_row = drawn(&app);
 
     let (show_drawers, folded, anchor) = app
         .viewport_change(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
@@ -257,9 +259,12 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
         folded,
     ));
     assert_eq!(app.view.source_lines[app.cursor], Some(target_line));
+    // Near the end of the file the shown drawer pushes the window to its
+    // padded end, which moves point down from where it was drawn.
+    assert!(drawn(&app) > screen_row);
     assert_eq!(
-        app.cursor - app.top,
-        screen_row + crate::tui::EOF_VIEWPORT_PADDING
+        app.frame_layout().content_top(app.top),
+        crate::tui::eof_max_top(0, app.content_range().1, app.viewport_height())
     );
 
     app.set_point_row(

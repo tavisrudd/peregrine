@@ -211,7 +211,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
                         let mouse = MouseEvent {
                             kind: MouseEventKind::Down(MouseButton::Left),
                             column: hit.start as u16,
-                            row: (hit.row - nav.app.top + crate::tui::HEADER_ROWS) as u16,
+                            row: nav.app.screen_row(hit.row) as u16,
                             modifiers: KeyModifiers::NONE,
                         };
                         let selected = nav.app.link_hit_at_in(mouse, body).unwrap();
@@ -315,7 +315,7 @@ fn org_enter_and_click_share_destination_marks_and_landing() {
             let mouse = MouseEvent {
                 kind: MouseEventKind::Down(MouseButton::Left),
                 column: hit.start as u16,
-                row: (hit.row - app.top + crate::tui::HEADER_ROWS) as u16,
+                row: app.screen_row(hit.row) as u16,
                 modifiers: KeyModifiers::NONE,
             };
             let link = app.link_at(mouse).unwrap();

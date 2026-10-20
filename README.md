@@ -882,11 +882,12 @@ cancel a pending wait.
 
 The outline tree's synthetic `Front Matter` entry never appears in the header
 breadcrumb. An actual heading named `Front Matter` keeps its ordinary breadcrumb.
-While the viewport starts in the initial Front Matter, the header row is hidden
-and its space belongs to contents. Once you scroll past that preamble, the
-header covers the top contents row; the rows below keep their screen positions.
-Scrolling back into the preamble reveals the covered row. Other empty headers
-keep their row.
+There is no header row until you scroll past the opening line of the first
+heading or symbol that is not Front Matter; until then its space belongs to
+contents, even when the file starts with that heading or symbol, and a file
+without any never shows one. Once you scroll past it, the header covers the top
+contents row; the rows below keep their screen positions. Scrolling back up to
+that line reveals the covered row. Further down, empty headers keep their row.
 
 Keywords declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are
 recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED,

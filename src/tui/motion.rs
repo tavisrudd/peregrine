@@ -261,6 +261,9 @@ pub(super) enum Moved {
     Point,
     /// The wheel moved the top row.
     Wheel,
+    /// A saved position came back: `rows.top` is the window's own logical
+    /// top row, as saved, rather than its first drawn row.
+    Restored,
 }
 
 /// A motion a key asks for.
@@ -609,6 +612,16 @@ pub(super) trait PointMotion {
         let mut rows = self.window_rows();
         rows.scroll(delta, options);
         self.set_window_rows(rows, Moved::Wheel);
+        // Scrolling off the top of the file brings the header, which covers
+        // the window's first row (decision-header-bof): keep point on the
+        // rows still drawn, as the wheel does at every other position.
+        let mut placed = self.window_rows();
+        if !placed.shows_point() {
+            let top = placed.top.max(0) as usize;
+            let last = (top + placed.rows() - 1).min(placed.last());
+            placed.point = placed.point.clamp(top.min(last), last);
+            self.set_window_rows(placed, Moved::Wheel);
+        }
     }
 
     /// Moves the window and point a page of `delta` rows together.
@@ -760,6 +773,14 @@ pub(super) trait OutlineMotion: PointMotion {
             });
         rows.place_jump(entry_end.min(rows.end), end);
         self.set_window_rows(rows, Moved::Point);
+        // Leaving or reaching the top of the file shows or hides the header
+        // (decision-header-bof): place again in the rows the window now has.
+        let placed = self.window_rows();
+        if placed.height != rows.height {
+            let mut rows = placed;
+            rows.place_jump(entry_end.min(rows.end), end);
+            self.set_window_rows(rows, Moved::Point);
+        }
     }
 
     /// To the next (or previous) entry of the same level in the parent,
