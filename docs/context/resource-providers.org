@@ -186,6 +186,12 @@ Resource-only print connections acknowledge =session.initialize= with
 =mode: print= and a connection identity, without session/frame/window handles.
 They retain the same worker loading and CLI preparation path. The negotiated
 record ceiling is at most 32 MiB; snapshot cache bounds remain 16 MiB/128.
+The 128-key resource map evicts instead of refusing: a new key at the cap
+removes the least recently read slot that has no read in flight and whose
+snapshot is held only by the map, so a shown buffer keeps its slot (and its
+=fs.changed= tracking) while long sessions keep opening resources. Evicted
+canonical aliases fall back to the alias slot's own snapshot or a fresh read.
+"Too many virtual resources" now means every slot is in use.
 An optional =fs.read.producer_context.uri= loads one registered immutable
 original under the same absolute operation deadline. Self-reference and nested
 context are rejected. Generated resource origins remain absent; original

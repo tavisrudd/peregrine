@@ -49,6 +49,52 @@ struct Slot {
     snapshot: Option<Arc<ResourceData>>,
     observed: Arc<AtomicU64>,
     canonical: Option<String>,
+    /// Stamp from `Client::next` of the latest read; orders eviction.
+    last_used: u64,
+    /// Reads in flight; a slot with pending reads is never evicted.
+    pending: u32,
+}
+
+/// Decrements a slot's pending-read count when a read ends, however it ends.
+struct PendingRead {
+    client: Arc<Client>,
+    key: Key,
+}
+
+impl Drop for PendingRead {
+    fn drop(&mut self) {
+        if let Some(slot) = self.client.resources.lock().unwrap().get_mut(&self.key) {
+            slot.pending = slot.pending.saturating_sub(1);
+        }
+    }
+}
+
+/// Evicts the least recently used slot nothing else refers to, so a long
+/// session keeps opening resources under the cap. A slot is kept while a read
+/// is in flight or while a buffer holds its snapshot (the snapshot's
+/// authority tracks `fs.changed` through the slot). Returns false when every
+/// slot is in use.
+fn evict_unused(resources: &mut HashMap<Key, Slot>) -> bool {
+    let victim = resources
+        .iter()
+        .filter(|(_, slot)| {
+            slot.pending == 0
+                && slot.snapshot.as_ref().is_none_or(|snapshot| {
+                    let in_map = resources
+                        .values()
+                        .filter(|other| {
+                            other
+                                .snapshot
+                                .as_ref()
+                                .is_some_and(|other| Arc::ptr_eq(other, snapshot))
+                        })
+                        .count();
+                    Arc::strong_count(snapshot) == in_map
+                })
+        })
+        .min_by_key(|(_, slot)| slot.last_used)
+        .map(|(key, _)| key.clone());
+    victim.is_some_and(|key| resources.remove(&key).is_some())
 }
 
 struct Authority {
@@ -731,11 +777,15 @@ impl Client {
         operation.check()?;
         protocol::virtual_path(uri)?;
         let key = (uri.to_owned(), pin.map(str::to_owned));
-        let (generation, initial_result) = {
+        let (generation, initial_result, _pending) = {
             let mut resources = self.resources.lock().unwrap();
-            if !resources.contains_key(&key) && resources.len() >= MAX_RESOURCES {
+            if !resources.contains_key(&key)
+                && resources.len() >= MAX_RESOURCES
+                && !evict_unused(&mut resources)
+            {
                 return Err(io::Error::other("too many virtual resources"));
             }
+            let stamp = self.next.fetch_add(1, Ordering::Relaxed);
             if !fresh {
                 let canonical = resources.get(&key).and_then(|slot| slot.canonical.as_ref());
                 let retained = canonical
@@ -746,10 +796,22 @@ impl Client {
                     if !allow_context && snapshot.producer.is_some() {
                         return Err(io::Error::other("nested producer context is unsupported"));
                     }
-                    return Ok(snapshot.clone());
+                    let snapshot = snapshot.clone();
+                    let canonical = resources
+                        .get(&key)
+                        .and_then(|slot| slot.canonical.clone())
+                        .map(|canonical| (canonical, key.1.clone()));
+                    for used in [Some(key.clone()), canonical].into_iter().flatten() {
+                        if let Some(slot) = resources.get_mut(&used) {
+                            slot.last_used = stamp;
+                        }
+                    }
+                    return Ok(snapshot);
                 }
             }
             let slot = resources.entry(key.clone()).or_default();
+            slot.last_used = stamp;
+            slot.pending += 1;
             slot.generation = self.next.fetch_add(1, Ordering::Relaxed);
             // Take the launch envelope under the same lock as generation assignment
             // and fs.changed, so old bytes cannot acquire a post-change generation.
@@ -771,7 +833,14 @@ impl Client {
                     result["uri"] = json!(uri);
                     result
                 });
-            (slot.generation, initial.filter(|_| !fresh))
+            let generation = slot.generation;
+            // Released on every exit below. It locks `resources` when dropped,
+            // so it must outlive the `resources` guards of later blocks.
+            let pending = PendingRead {
+                client: self.clone(),
+                key: key.clone(),
+            };
+            (generation, initial.filter(|_| !fresh), Some(pending))
         };
         let provider = self.provider(operation, uri, false)?;
         let mut parameters = json!({"connection":self.epoch,"provider":provider,"uri":uri});
@@ -867,14 +936,15 @@ impl Client {
         {
             return Err(io::Error::other("canonical resource request superseded"));
         }
-        if !resources.contains_key(&canonical_key) && resources.len() >= MAX_RESOURCES {
+        if !resources.contains_key(&canonical_key)
+            && resources.len() >= MAX_RESOURCES
+            && !evict_unused(&mut resources)
+        {
             return Err(io::Error::other("too many canonical resources"));
         }
-        let observed = resources
-            .entry(canonical_key.clone())
-            .or_default()
-            .observed
-            .clone();
+        let canonical_slot = resources.entry(canonical_key.clone()).or_default();
+        canonical_slot.last_used = self.next.fetch_add(1, Ordering::Relaxed);
+        let observed = canonical_slot.observed.clone();
         let total: usize = resources
             .values()
             .filter_map(|slot| slot.snapshot.as_ref())
@@ -1566,6 +1636,8 @@ mod tests {
                 generation: 1,
                 observed: Arc::default(),
                 canonical: None,
+                last_used: 0,
+                pending: 0,
                 snapshot: Some(ResourceData::from_backend(
                     b"Cached\n".to_vec(),
                     None,
@@ -1656,6 +1728,107 @@ mod tests {
         assert_eq!(accepted.authority.as_ref().unwrap().current(), Some(false));
         assert_eq!(alias.authority.as_ref().unwrap().current(), Some(false));
     }
+    /// Reads `vfs://cards/{name}` through the fake controller; `canonical`
+    /// makes the reply name a different canonical URI.
+    fn read_through(
+        client: &Arc<Client>,
+        controller: &mut UnixStream,
+        reader: &mut impl BufRead,
+        name: &str,
+        canonical: Option<&str>,
+    ) -> Result<Arc<ResourceData>, String> {
+        let uri: &'static str = Box::leak(format!("vfs://cards/{name}").into_boxed_str());
+        let job = read(client.clone(), uri, None);
+        let asked = request(reader);
+        let mut result = json!({"uri":uri,"revision":"r","text":"* T\n"});
+        if let Some(canonical) = canonical {
+            result["canonical_uri"] = json!(format!("vfs://cards/{canonical}"));
+        }
+        reply(controller, &asked, result);
+        job.wait_result()
+    }
+
+    #[test]
+    fn opening_more_than_the_cap_evicts_unused_resources() {
+        let (connection, mut controller) = connection();
+        let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+        let client = &connection.client;
+        let held = read_through(client, &mut controller, &mut reader, "held", None).unwrap();
+        for index in 0..MAX_RESOURCES + 10 {
+            let name = format!("n{index}");
+            read_through(client, &mut controller, &mut reader, &name, None).unwrap();
+        }
+        let resources = client.resources.lock().unwrap();
+        assert!(resources.len() <= MAX_RESOURCES);
+        // The referenced resource was never evicted, and still tracks changes.
+        let slot = resources
+            .get(&("vfs://cards/held".to_owned(), None))
+            .expect("referenced slot kept");
+        assert!(Arc::ptr_eq(slot.snapshot.as_ref().unwrap(), &held));
+        drop(resources);
+        client
+            .message(json!({"jsonrpc":"2.0","method":"fs.changed","params":{"uri":"vfs://cards/held","revision":"next"}}))
+            .unwrap();
+        assert_eq!(held.authority.as_ref().unwrap().current(), Some(false));
+    }
+
+    #[test]
+    fn eviction_keeps_canonical_aliases_resolving() {
+        let (connection, mut controller) = connection();
+        let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+        let client = &connection.client;
+        let held = read_through(
+            client,
+            &mut controller,
+            &mut reader,
+            "alias",
+            Some("alias/index.org"),
+        )
+        .unwrap();
+        for index in 0..MAX_RESOURCES + 10 {
+            let name = format!("m{index}");
+            read_through(client, &mut controller, &mut reader, &name, None).unwrap();
+        }
+        // Both the alias and its canonical key still serve the held snapshot.
+        for name in ["alias", "alias/index.org"] {
+            let uri: &'static str = Box::leak(format!("vfs://cards/{name}").into_boxed_str());
+            let cached = read(client.clone(), uri, None).wait_result().unwrap();
+            assert!(Arc::ptr_eq(&cached, &held));
+        }
+        // Once released, the alias pair is evictable and can be read again.
+        drop(held);
+        for index in 0..MAX_RESOURCES * 2 {
+            let name = format!("k{index}");
+            read_through(client, &mut controller, &mut reader, &name, None).unwrap();
+        }
+        let again = read_through(
+            client,
+            &mut controller,
+            &mut reader,
+            "alias",
+            Some("alias/index.org"),
+        );
+        assert!(again.is_ok());
+    }
+
+    #[test]
+    fn referenced_resources_still_hit_the_cap() {
+        let (connection, mut controller) = connection();
+        let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+        let client = &connection.client;
+        let mut held = Vec::new();
+        for index in 0..MAX_RESOURCES {
+            let name = format!("h{index}");
+            held.push(read_through(client, &mut controller, &mut reader, &name, None).unwrap());
+        }
+        let error = read(client.clone(), "vfs://cards/over", None)
+            .wait_result()
+            .err()
+            .unwrap();
+        assert!(error.contains("too many virtual resources"));
+        assert_eq!(held.len(), MAX_RESOURCES);
+    }
+
     #[test]
     fn immutable_registration_is_available_during_configuration_contention() {
         let (connection, _controller) = connection();
