@@ -438,15 +438,17 @@ mod tests {
             .unwrap();
         let mut output = super::super::super::presenter::UiOutput::stdout();
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while !arguments.exists() {
-            assert!(std::time::Instant::now() < deadline);
+        let expected = format!("+9:4\n{}\n", path.display());
+        // The shell creates the file before it writes the arguments.
+        while std::fs::read_to_string(&arguments).ok().as_ref() != Some(&expected) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "arguments: {:?}",
+                std::fs::read_to_string(&arguments)
+            );
             assert!(controller.poll(&mut output).unwrap().is_none());
             std::thread::sleep(Duration::from_millis(2));
         }
-        assert_eq!(
-            std::fs::read_to_string(&arguments).unwrap(),
-            format!("+9:4\n{}\n", path.display())
-        );
         assert!(!controller.terminal_owned());
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..32 {
@@ -501,16 +503,16 @@ mod tests {
             .unwrap();
         let mut output = super::super::super::presenter::UiOutput::stdout();
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while !pid_file.exists() {
+        // The shell creates the file before it writes the PID.
+        let pid: i32 = loop {
+            let written = std::fs::read_to_string(&pid_file).unwrap_or_default();
+            if written.ends_with('\n') {
+                break written.trim().parse().unwrap();
+            }
             assert!(std::time::Instant::now() < deadline);
             assert!(controller.poll(&mut output).unwrap().is_none());
             std::thread::sleep(Duration::from_millis(2));
-        }
-        let pid: i32 = std::fs::read_to_string(&pid_file)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
+        };
         controller.cancel();
         assert!(!controller.pending());
         loop {

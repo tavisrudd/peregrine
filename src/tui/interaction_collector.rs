@@ -2192,16 +2192,33 @@ mod tests {
         println!("Resident memory sample: {per_sample:?} per record");
         // Generous bound for loaded debug runs; the gate is under 10 µs.
         assert!(per_sample < Duration::from_micros(200), "{per_sample:?}");
-        let mut grown = vec![0u8; 64 << 20];
-        for page in grown.chunks_mut(4096) {
-            page[0] = 1;
+        // Fresh pages straight from the kernel: the allocator may hand back
+        // freed pages that are still resident, which would not grow the sample.
+        let length = 64 << 20;
+        // SAFETY: an anonymous private mapping with no address hint; it is
+        // checked for failure, written only within `length`, and unmapped below.
+        let grown = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                length,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                -1,
+                0,
+            )
+        };
+        assert_ne!(grown, libc::MAP_FAILED);
+        for offset in (0..length).step_by(4096) {
+            // SAFETY: `offset` is inside the mapping.
+            unsafe { grown.cast::<u8>().add(offset).write_volatile(1) };
         }
         let after = memory.sample_kib().unwrap();
+        // SAFETY: unmaps exactly the mapping made above.
+        unsafe { libc::munmap(grown, length) };
         assert!(
             after >= before + (32 << 10),
             "64 MiB of touched pages: {before} → {after} KiB"
         );
-        drop(std::hint::black_box(grown));
     }
 
     #[test]
