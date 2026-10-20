@@ -45,6 +45,18 @@ Allowed paths: =src/directory/= and its tests. Gate: =nonempty_path_queries_allo
 
 For =node != entry=, push only when the span is not already in =prepared.highlights[node]=; consumers already sort and deduplicate. Keep a per-node character count instead of recounting the label per ancestor.
 
+Result: the query distributes each ancestor span once, checking the node's
+existing spans before pushing, and counts each label's characters once per
+query in a node-indexed array. A matching directory with any number of
+matching descendants now retains one span, so the per-entry allocation delta
+no longer grows with nesting. The nested regression (=entry-dir= above
+=plain/inner= with matching files) checks the directory's single span, the
+displayed relative highlights and the allocation delta. The flat allocation
+test now warms the thread's matcher state first: run alone, its first query
+counted lazy initialization and failed at the control revision as well.
+[[file:../C715/index.org][C715]] replaces the per-node vectors with a flat
+layout in which this deduplication is one pass.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a15a1a-5043-7090-9825-4983f85dabe5
@@ -52,3 +64,4 @@ For =node != entry=, push only when the span is not already in =prepared.highlig
 :END:
 
 - 2026-10-20 memory locality review :: the per-node highlight vectors this card deduplicates are replaced by a flat compressed-row layout in [[file:../C715/index.org][C715]]; ancestor deduplication becomes one pass there, so land the two together or fold this card into it.
+

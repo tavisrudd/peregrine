@@ -1623,7 +1623,9 @@ allocation sized for the root and filename, retaining separators and raw bytes; 
 paths keep the shared ancestry reconstruction. Nonempty file predicates reuse
 one sanitized label buffer, root-to-leaf ancestry vector and match-range vector
 within their query job. The same label writer serves standalone labels and
-highlight distribution; no whole-path cache is retained. Directory query facts retain
+highlight distribution; no whole-path cache is retained. Distribution counts each
+label's characters once per query and keeps each ancestor span once, however many
+matching descendants share it. Directory query facts retain
 eligibility, path highlights and bounded location/extract facts, never another
 parser or preview provider. The existing summary traversal consumes those facts
 and retains its ancestor, selection and omission policies.

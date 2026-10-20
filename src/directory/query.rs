@@ -201,6 +201,13 @@ impl Facts {
         let mut text = String::new();
         let mut chain = Vec::new();
         let mut ranges = Vec::new();
+        // Character counts of labels, computed once per node: an ancestor is
+        // visited once for every matching entry below it.
+        let mut label_chars = if all_paths {
+            Vec::new()
+        } else {
+            vec![usize::MAX; self.len()]
+        };
         for entry in 1..self.len() {
             permit.check()?;
             if let Some(hits) = content.as_mut() {
@@ -235,11 +242,19 @@ impl Facts {
             matcher.ranges_into(&text, 0, &mut ranges);
             let mut offset = 0;
             for &node in &chain {
-                let end = offset + self.label(node).chars().count();
+                if label_chars[node] == usize::MAX {
+                    label_chars[node] = self.label(node).chars().count();
+                }
+                let end = offset + label_chars[node];
                 for &(start, stop) in &ranges {
                     if start < end && stop > offset {
-                        prepared.highlights[node]
-                            .push((start.max(offset) - offset, stop.min(end) - offset));
+                        let span = (start.max(offset) - offset, stop.min(end) - offset);
+                        let spans = &mut prepared.highlights[node];
+                        // Every matching descendant distributes its ranges
+                        // over the same ancestors; keep each span once.
+                        if node == entry || !spans.contains(&span) {
+                            spans.push(span);
+                        }
                     }
                 }
                 offset = end + 1;
@@ -346,6 +361,8 @@ mod tests {
                 );
                 allocations
             };
+            // The first query on a thread initializes lazy matcher state.
+            measure(1);
             let small = measure(1);
             let large = measure(2400);
             assert_eq!(
@@ -354,6 +371,64 @@ mod tests {
                 "{text}: extra entries allocate only their retained painted ranges"
             );
         }
+    }
+
+    /// `files` matching files below a matching directory and two plain ones.
+    fn nested_tree(files: usize) -> (super::super::tests::Tree, Facts) {
+        let tree = super::super::tests::Tree::new();
+        for index in 0..files {
+            tree.file(&format!("entry-dir/plain/inner/entry-{index:04}.rs"));
+        }
+        let facts = Facts::scan(
+            &tree.0,
+            super::super::Policy::default(),
+            super::super::Limits::default(),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        (tree, facts)
+    }
+
+    #[test]
+    fn ancestor_spans_are_kept_once_however_many_descendants_match() {
+        let permit = WorkerPermit::for_test();
+        let query = DirectoryQuery::parse("entry");
+        let measure = |files| {
+            let (_tree, facts) = nested_tree(files);
+            let (prepared, allocations) = crate::alloc_count::count_allocations(|| {
+                facts
+                    .prepare_query_view(&query, ContentScope::Line, false, &permit)
+                    .unwrap()
+            });
+            let directory = (1..facts.len())
+                .find(|entry| facts.label(*entry) == "entry-dir")
+                .unwrap();
+            assert_eq!(prepared.highlights[directory], [(0, 5)]);
+            let leaf = (1..facts.len())
+                .find(|entry| facts.label(*entry) == "entry-0000.rs")
+                .unwrap();
+            assert_eq!(
+                prepared.relative_highlights(&facts, leaf),
+                [(0, 5), (22, 27)]
+            );
+            assert_eq!(
+                prepared
+                    .highlights
+                    .iter()
+                    .filter(|ranges| !ranges.is_empty())
+                    .count(),
+                files + 1
+            );
+            allocations
+        };
+        measure(1);
+        let small = measure(1);
+        let large = measure(300);
+        assert_eq!(
+            large - small,
+            299,
+            "a matching directory keeps one span, not one per matching descendant"
+        );
     }
 
     #[test]
