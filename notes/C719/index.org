@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C719
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C703 work 2026-10-20
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:ID: org:01a15a1b-2f55-7678-86fb-e08984c2b080
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+#+title: C719 — Horizontal end-of-line scroll misses in truncated source views
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a1b-2f55-7678-86fb-e088dadbdc74
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+
+With wrapping off (=line-wrap-style = "off"=), =C-e= in a source view should
+scroll horizontally so the end of point's line shows. Two cases fail, on main
+before C703 as well as after it:
+
+- Right after the first frame, =C-e= sometimes scrolls by one column instead of
+  to the line end. Repro: =ov --tui src/tui.rs= at 54 columns with a fresh state
+  directory, then =C-e= as soon as the first screen shows. Each outcome appeared
+  at least once in four runs, so it depends on timing, probably on whether the
+  line's slice or syntax has arrived.
+- After =C-s fn eof_max_top=, =RET=, =C-e= does not scroll at all at 54 columns,
+  although the line is truncated.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a1b-2f54-7487-afcf-fac4370a146c
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+
+Allowed paths: =src/tui/source_view.rs=, =src/tui/source_view/line_layout.rs=
+and their tests. Gate: regression tests for both cases, and a tmux check at 100
+and 54 columns that =C-e= shows the end of the line on the first frame and after
+an isearch landing.
+
+* TODO End of line on the first frame
+:PROPERTIES:
+:ID: org:01a15a1b-2f54-7487-afcf-fac3466d7f64
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+
+Find what =C-e= reads before the line's horizontal slice is ready, and make it use the line's full width instead.
+
+* TODO End of line after an isearch landing
+:PROPERTIES:
+:ID: org:01a15a1b-5d83-77c5-9cd8-e07e32ef5d98
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+
+Find why the search landing leaves =C-e= without effect (stale horizontal state, or point's column not updated), and fix it in the shared horizontal reveal.

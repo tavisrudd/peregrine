@@ -80,6 +80,8 @@ One implementer for the group; each card is its own commit.
 - [[file:../C709/index.org][C709]] — Hover-selected link preview loads have no trace owner.
 - [[file:../C712/index.org][C712]] — Wheel over an unfocused tree moves the contents point.
 - [[file:../C711/index.org][C711]] — Checker scripts share one settle helper.
+- [[file:../C719/index.org][C719]] — Horizontal end-of-line scroll misses in truncated source views.
+- [[file:../C720/index.org][C720]] — Fold marker hidden by truncation ellipsis.
 
 ** 3. User requests and decided designs
 :PROPERTIES:

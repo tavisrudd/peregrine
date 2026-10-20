@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C720
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C703 work 2026-10-20
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:ID: org:01a15a1b-2fa0-7767-a144-b5afd5856474
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+#+title: C720 — Fold marker hidden by truncation ellipsis
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a1b-2fa0-7767-a144-b5ae2c48035c
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+
+With wrapping off, a folded definition whose first line is cut off by the
+window width shows only the truncation ellipsis at the right edge, so the fold
+marker is not visible and the fold cannot be seen. Found in C703; it happens
+on main before C703 as well.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a1b-2fa0-7767-a144-b5ad1da981a2
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+
+Allowed paths: =src/tui/source_view.rs=, =src/tui/source_view/line_layout.rs=
+and their tests, and =docs/context/source-view.org=. Gate: a folded, truncated
+first line shows its fold marker at 100 and 54 columns, with a regression test
+on ANSI-stripped row text and a tmux screenshot.
+
+* TODO Fold marker survives truncation
+:PROPERTIES:
+:ID: org:01a15a1b-2fa0-7767-a144-b5ac181cb098
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+
+Reserve the fold marker's cells when the slice is cut, so the ellipsis and the marker both show. Check how the wrapped path places the marker and reuse that placement.
