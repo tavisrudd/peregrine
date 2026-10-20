@@ -800,8 +800,8 @@ impl App {
                 self.request_search_work();
             } else if let Some(item) = self.search().and_then(|s| s.matches.get(s.selected)) {
                 let offset = self.outline[*item].offset;
-                if let Some(heading) = self.view.headings.iter().find(|h| h.offset == offset) {
-                    self.cursor = heading.row;
+                if let Some(row) = self.shown_heading(offset).map(|heading| heading.row) {
+                    self.cursor = row;
                 }
             }
         }

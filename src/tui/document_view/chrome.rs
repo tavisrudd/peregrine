@@ -103,16 +103,20 @@ impl App {
     }
 
     /// The heading at `offset` in the view, if it shows.
+    /// The view's headings are in row order, which is source order, so their
+    /// offsets ascend.
     pub(in crate::tui) fn shown_heading(&self, offset: usize) -> Option<&HeadingRow> {
-        self.view
-            .headings
-            .iter()
-            .find(|heading| heading.offset == offset)
+        let headings = &self.view.headings;
+        debug_assert!(headings
+            .windows(2)
+            .all(|pair| pair[0].offset < pair[1].offset));
+        headings
+            .get(headings.partition_point(|heading| heading.offset < offset))
+            .filter(|heading| heading.offset == offset)
     }
 
     pub(in crate::tui) fn outline_index_at_cursor(&self) -> Option<usize> {
-        let offset = self.heading_at_cursor()?.offset;
-        self.outline.iter().position(|item| item.offset == offset)
+        self.outline_index_at(self.heading_at_cursor()?.offset)
     }
 
     /// The header row at `columns` as it would be drawn now, and its
