@@ -67,3 +67,35 @@ broad, narrow, negated, literal and pending-content queries) and compares every
 node's row and every entry's relative highlights. The worker keeps scratch
 capacity of its largest query: about twenty bytes per collected span and four
 per node.
+
+Measurement (directory phase profile of
+[[file:../C713/index.org][C713]], retained release test executables of
+main ee0e1aed and this branch on the same base, six interleaved rounds with an
+A/A null at 1.0000, 5,000 and 10,000 files, 100 and 54 columns). The query
+phase is one keystroke's =prepare_query_view=:
+
+| Query        | Files | Query instructions | Query CPU | Query allocations | Projection instructions |
+|--------------+-------+--------------------+-----------+-------------------+-------------------------|
+| =org= broad  | 10000 | 0.935              | 0.87      | 10,203 to 219     | 0.998                   |
+| =e= broad    | 10000 | 0.939              | 0.85-0.88 | 10,236 to 221     | 0.933                   |
+| =w00= narrow | 10000 | 1.002              | 0.94-1.01 | 209 to 209        | 0.999                   |
+| empty        | 10000 | 0.975              | 0.85      | 3 to 2            | 0.998                   |
+
+Allocations no longer follow the number of matches (218 at 5,000 files, 219
+at 10,000 for =org=). Broad keystrokes save about 6 per cent of query
+instructions and about 0.2 ms of CPU at 10,000 files; the broad projection
+saves up to 7 per cent because ancestor rows no longer copy and sort repeated
+spans. A first candidate cost 2 per cent more instructions on the narrow query,
+from visiting every empty row while compressing; skipping empty rows made it a
+wash. The =--print= comparison (=bench_ab.py=, six rounds) kept output parity
+on every document with instruction ratios within 0.9993 to 1.0011, as expected
+for a change off the print path.
+
+Display parity: private tmux captures with colours of the control and this
+branch were byte-identical for broad, narrow, nested, content, occurrence-list
+and directory-descent views in this repository, and for broad (=e=, 49,415
+matches, limited scan), nested and narrow queries over =~/src=, at 100 and 54
+columns. =scripts/directory_mode_check.py= fails identically on both arms at
+54 columns before reaching the query: its root-focus predicate looks for the
+fixture root with a trailing slash, which the 54-column row truncates when
+the fixture sits under the long =~/.cache/org-view= path.
