@@ -55,19 +55,32 @@ let disposal;
 const acquisition = new AbortController();
 // The acceptance driver reads xterm's public buffer and observes this lifecycle.
 window.demo = {terminal, state: "idle", screenReady: false};
-let firstScreen = false;
+let screenFrames = 0;
+let activationFrame;
 // The presenter closes each synchronized frame with DECRST 2026. Observe it
 // without consuming it, then activate only after xterm has parsed that write.
 terminal.parser.registerCsiHandler({prefix: "?", final: "l"}, params => {
-    if (params.includes(2026)) firstScreen = true;
+    if (params.includes(2026)) screenFrames += 1;
     return false;
 });
 function activateScreen() {
-    if (mode !== "viewer" || !firstScreen || window.demo.screenReady || stopping) return;
-    fit.fit();
-    send(`\x1b[48;${terminal.rows};${terminal.cols};0;0t`);
-    terminal.focus();
+    if (mode !== "viewer" || screenFrames === 0 || window.demo.screenReady || stopping) return;
+    if (activationFrame === undefined) {
+        activationFrame = screenFrames;
+        window.demo.activationFrame = activationFrame;
+        fit.fit();
+        send(`\x1b[48;${terminal.rows};${terminal.cols};0;0t`);
+        const alreadyFocused = terminal.hasFocus;
+        terminal.focus();
+        // A user may have focused the terminal while the guest was loading,
+        // before it enabled reporting. Ensure that case gets the same exchange.
+        if (alreadyFocused) send("\x1b[I");
+        status.textContent = "Activating terminal…";
+        return;
+    }
+    if (screenFrames <= activationFrame) return;
     window.demo.screenReady = true;
+    window.demo.readyFrame = screenFrames;
     window.demo.readyMs = performance.now() - window.demo.startedAt;
     status.textContent = "Ready; click the terminal to explore";
 }

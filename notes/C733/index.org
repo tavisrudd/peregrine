@@ -22,6 +22,13 @@
   Note: Need retained phase coverage or session dump for the 800 ms macOS event
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state WAITING → STARTED [2026-10-20 Tue 16:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state STARTED → WAITING [2026-10-20 Tue 16:06]
+  Note: Need retained phase coverage or session dump for the 800 ms macOS event
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :END:
 #+title: C733 — Investigate 1.4-second browser resize and focus latency on macOS
 #+date: 2026-10-20
@@ -111,3 +118,9 @@ produces output in about 3–5 ms. The trace has no transport drops or evictions
 This local evidence does not reproduce the reported all-Unattributed 800 ms
 case. Continue from that event’s UI phase coverage and Trace loss rows, requested
 before reload, or from an explicit interaction-statistics dump of the session.
+
+Readiness now waits for another parsed frame after sending the activation
+exchange. If the user focused the terminal during loading, the host explicitly
+reports that focus after the guest’s first frame instead of relying on another
+DOM focus event. Both the early-focus acceptance case and the ordinary repository
+acceptance pass; activation retains guest trace records and does not reset timings.
