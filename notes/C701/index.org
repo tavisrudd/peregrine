@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C701
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Hot-loop performance review 2026-10-19
 :CREATED_BY: sonnet-5.5-medium
 :SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a5dd98c43e4e42414
 :ID: org:01a157ed-7453-7505-8ed1-6e62b8732ff2
 :ADDED: [2026-10-19 Mon 23:09]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 07:57]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 #+title: C701 — Tree search heading label rendering
 #+date: 2026-10-19
