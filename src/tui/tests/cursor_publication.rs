@@ -225,6 +225,12 @@ fn cursor_command_recovers_point_below_viewport_with_one_publication() {
                 .as_mut()
                 .unwrap()
                 .resize(54, 30);
+            // A fit shows point again; scroll it below the wrapped rows as
+            // the document case does, so the command must recover it.
+            let view = runtime.navigation.source_view.as_mut().unwrap();
+            let mut rows = view.window_rows();
+            rows.top = rows.point.saturating_sub(rows.height + 5) as isize;
+            view.set_window_rows(rows, Moved::Wheel);
             runtime
         } else {
             let mut runtime = session(&fixture, 54);

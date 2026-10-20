@@ -785,7 +785,11 @@ wake. Tree-only views and viewport previews always answer with point.
   the selected window's by =preparation::advance_stage=; a parked source view
   projects its rows, in the background when large. The frame is held while
   any visible window waits for rows laid out for its allocation, as for the
-  selected window. Window commands that change the selected
+  selected window. Every fit ends with point shown through the shared
+  =PointMotion::keep_point_visible=: a document when its geometry rows are
+  placed, a source view in =SourceView::fit_body=. A visible point keeps its
+  screen row; a shorter window that would hide point scrolls just far enough
+  to show it, as Emacs does. Window commands that change the selected
   allocation replay a resize of the frame through the one resize path.
   =SessionRuntime::draw_other_windows= paints each other visible window into
   its leaf rectangle, retaining independent header/body/modeline geometry

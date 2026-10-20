@@ -6233,6 +6233,10 @@ impl SourceView {
         if self.tree_only() {
             self.symbol_tree().keep_point_visible();
         } else {
+            // A shorter window keeps its top line, which can leave point
+            // below the body; scroll just far enough to show it, as a
+            // document window's geometry fit does.
+            self.keep_point_visible();
             self.request_visible();
         }
     }
@@ -11961,6 +11965,36 @@ mod tests {
     }
 
     #[test]
+    fn a_height_only_shrink_scrolls_just_enough_to_show_point() {
+        let source = (1..=40)
+            .map(|n| format!("// needle{n}\nfn function_number_{n}() -> u32 {{\n    {n}\n}}\n\n"))
+            .collect::<String>();
+        for width in [100, 54] {
+            let (mut view, path) = open_ready("height-shrink", "rs", &source, None);
+            view.resize(width, 30);
+            view.move_point(20);
+            let before = view.window_rows();
+            assert_eq!(before.top, 0, "point moved without scrolling");
+            let point = before.point;
+            // Still visible after a shrink: neither point nor the top moves.
+            view.resize(width, 24);
+            assert_eq!(view.window_rows().top, 0);
+            // Point falls below the shorter body: scroll until it is the
+            // last row shown, as Emacs does, without moving point.
+            view.resize(width, 10);
+            let rows = view.window_rows();
+            assert_eq!(rows.point, point);
+            assert!(rows.top > 0);
+            assert_eq!(rows.top as usize + rows.height - 1, point, "{width}");
+            let shown = (rows.top as usize..rows.top as usize + rows.height)
+                .filter_map(|row| view.visible.line_at(row))
+                .collect::<Vec<_>>();
+            assert!(shown.contains(&view.point), "{width}: {shown:?}");
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
     fn resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax() {
         let path = std::env::temp_dir()
             .join(format!("ov-resize-cache-{}", std::process::id()))
@@ -16015,8 +16049,11 @@ mod tests {
         let (mut view, path) = open_ready("transfer-wrap", "txt", &source, None);
         view.resize(12, 12);
         view.draw(&mut Canvas::new(12, 12)).unwrap();
-        view.move_point(1);
+        // Point on a later row of the same wrapped line, shown below the top.
+        view.move_point(5);
         view.top = 3;
+        let column = view.editor_column();
+        assert!(column > 12);
         let top = reload::capture_layout(&view);
         let super::super::state_transfer::Viewport::Source(anchor, _) = top.viewport else {
             panic!("missing wrapped top anchor");
@@ -16026,7 +16063,7 @@ mod tests {
         view.resize(20, 12);
         assert_eq!(view.top, view.row_for_source_mark(anchor).unwrap());
         assert_eq!(view.cache.len(), cache);
-        assert_eq!(view.editor_column(), 12);
+        assert_eq!(view.editor_column(), column);
         assert!(view
             .current_line_highlight
             .frame(view.point_line(), LineContext::Normal, false)

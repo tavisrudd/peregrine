@@ -52,3 +52,13 @@ source windows, with a regression test and a tmux check.
 :ID: org:01a15044-20c3-7523-8a83-64eca0443d84
 :ADDED: [2026-10-18 Sun 11:26]
 :END:
+
+Source windows now end every fit (=SourceView::fit_body=) with the shared
+=PointMotion::keep_point_visible=, the reveal Org and Markdown windows already
+run when their geometry rows are placed. A visible point keeps its screen row;
+a shorter window that would hide point scrolls just far enough to show it as
+its last row. The same fit serves the selected window, parked windows in a
+split (=C-x 2=, divider drags) and width changes, so a width change that adds
+wrapped rows below point now shows point too instead of waiting for the next
+cursor command. The fit is not on the frame path: one constant-time reveal per
+resize.

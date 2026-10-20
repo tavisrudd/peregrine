@@ -1059,11 +1059,15 @@ mod tests {
     /// Fit `app` to `width` columns as the event loop does, waiting for a
     /// background render when one starts; whether it adopted retained rows.
     fn fit(app: &mut App, width: usize) -> bool {
+        fit_size(app, width, 30)
+    }
+
+    fn fit_size(app: &mut App, width: usize, height: usize) -> bool {
         use crate::tui::preparation::{advance_stage, StageStep};
         use crate::tui::{fit_active_view, ScreenSize};
         let mut stage = None;
         assert!(fit_active_view(
-            ScreenSize { width, height: 30 },
+            ScreenSize { width, height },
             app,
             None,
             &mut stage
@@ -1124,6 +1128,29 @@ mod tests {
             assert!(fit(&mut app, 100));
             assert!(!fit(&mut app, 54), "{name}: the oldest width was evicted");
             assert_eq!(app.buffer.renders.len(), 2);
+        }
+    }
+
+    #[test]
+    fn a_height_only_shrink_keeps_point_on_screen() {
+        for name in ["shrink.org", "shrink.md"] {
+            let path = Path::new(name);
+            let source = retained_text(name.ends_with(".md"));
+            for width in [100, 54] {
+                let mut app = App::new(&source, path, width, 30);
+                crate::tui::motion::PointMotion::move_point(&mut app, 20);
+                let (point, top) = (app.cursor, app.top);
+                // Shown, but below the rows a ten-row window keeps.
+                assert!((app.top + 10..app.top + app.viewport_height()).contains(&point));
+                fit_size(&mut app, width, 10);
+                assert_eq!(app.cursor, point, "{name} at {width}: point moved");
+                assert!(app.top > top, "{name} at {width}: no scroll");
+                assert_eq!(
+                    app.top + app.viewport_height() - 1,
+                    point,
+                    "{name} at {width}"
+                );
+            }
         }
     }
 
