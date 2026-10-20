@@ -1911,10 +1911,9 @@ impl EntryWindow {
             }
         }
     }
-    pub(super) fn poll(&mut self) -> bool {
-        if self.opening_pending {
-            return false;
-        }
+    /// Store a finished discovery result in the shared buffer state. Separate
+    /// from `poll` so a test can observe the state before any rerun job is polled.
+    fn land_discovery(&mut self) -> bool {
         let mut changed = false;
         if let Ok(mut shared) = self.buffer.current.try_lock() {
             if let Some(result) = shared.discovery.as_ref().and_then(WorkerJob::poll) {
@@ -1938,6 +1937,46 @@ impl EntryWindow {
                 changed = true;
             }
         }
+        changed
+    }
+    /// Adopt a newer buffer revision and schedule the query it needs.
+    fn adopt_buffer_revision(&mut self) -> bool {
+        let mut changed = false;
+        let update = self.buffer.current.try_lock().ok().and_then(|shared| {
+            (shared.revision != self.revision).then(|| {
+                (
+                    shared.revision,
+                    shared.snapshot.clone(),
+                    shared.policy,
+                    shared.revision_context,
+                    shared.revision_reason,
+                )
+            })
+        });
+        if let Some((revision, snapshot, policy, context, reason)) = update {
+            self.revision = revision;
+            self.snapshot = snapshot;
+            self.refresh_policy = policy;
+            // Discovery may supersede a foreground request whose rows have not
+            // arrived. That request keeps its reason and owner, so its
+            // interaction stays pending until its own rows are installed.
+            let (context, reason) = if reason == publication::Reason::Discovery
+                && (self.job.is_some() || self.query_job.is_some() || self.refresh.is_some())
+            {
+                (self.publication.context(), self.publication.reason())
+            } else {
+                (context, reason)
+            };
+            self.schedule_for(context, reason);
+            changed = true;
+        }
+        changed
+    }
+    pub(super) fn poll(&mut self) -> bool {
+        if self.opening_pending {
+            return false;
+        }
+        let mut changed = self.land_discovery();
         let theme = super::faces::generation();
         if self.theme != theme {
             self.theme = theme;
@@ -1974,34 +2013,7 @@ impl EntryWindow {
             }
             changed = true;
         }
-        let update = self.buffer.current.try_lock().ok().and_then(|shared| {
-            (shared.revision != self.revision).then(|| {
-                (
-                    shared.revision,
-                    shared.snapshot.clone(),
-                    shared.policy,
-                    shared.revision_context,
-                    shared.revision_reason,
-                )
-            })
-        });
-        if let Some((revision, snapshot, policy, context, reason)) = update {
-            self.revision = revision;
-            self.snapshot = snapshot;
-            self.refresh_policy = policy;
-            // Discovery may supersede a foreground request whose rows have not
-            // arrived. That request keeps its reason and owner, so its
-            // interaction stays pending until its own rows are installed.
-            let (context, reason) = if reason == publication::Reason::Discovery
-                && (self.job.is_some() || self.query_job.is_some() || self.refresh.is_some())
-            {
-                (self.publication.context(), self.publication.reason())
-            } else {
-                (context, reason)
-            };
-            self.schedule_for(context, reason);
-            changed = true;
-        }
+        changed |= self.adopt_buffer_revision();
         if let Some(result) = self.query_job.as_ref().and_then(WorkerJob::poll) {
             self.query_job = None;
             match result {
@@ -5942,12 +5954,15 @@ mod tests {
             )
             .unwrap();
         sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
-        let due = Instant::now() + Duration::from_secs(3);
-        while !entries.snapshot.discovery_complete() {
-            entries.poll();
+        // Land discovery and schedule its rerun without polling the rerun job,
+        // so the check below cannot race the worker finishing.
+        let due = Instant::now() + Duration::from_secs(5);
+        while !entries.land_discovery() {
             assert!(Instant::now() < due);
             std::thread::sleep(Duration::from_millis(1));
         }
+        assert!(entries.adopt_buffer_revision());
+        assert!(entries.snapshot.discovery_complete());
         // The rerun is scheduled and unfinished, yet startup may end here.
         assert!(entries.query_job.is_some() || entries.job.is_some());
         assert!(!entries.interaction_pending());
@@ -5986,22 +6001,19 @@ mod tests {
             )
             .unwrap();
         sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
-        // Keep a typed query outstanding before every poll, so the poll in
-        // which the discovery worker's result lands always finds a foreground
-        // request whose rows have not arrived, however slowly the worker runs.
+        // A typed query is outstanding when discovery lands. Landing and
+        // adopting it never poll the query job, so the check cannot race the
+        // worker finishing that query.
+        entries.query = "x".to_owned();
+        entries.schedule();
+        assert!(entries.interaction_pending());
         let due = Instant::now() + Duration::from_secs(5);
-        let mut turn = 0_u32;
-        while !entries.snapshot.discovery_complete() {
-            if !entries.interaction_pending() {
-                turn += 1;
-                entries.query = format!("x{turn}");
-                entries.schedule();
-            }
-            assert!(entries.interaction_pending());
-            entries.poll();
+        while !entries.land_discovery() {
             assert!(Instant::now() < due);
             std::thread::sleep(Duration::from_millis(1));
         }
+        assert!(entries.adopt_buffer_revision());
+        assert!(entries.snapshot.discovery_complete());
         assert!(
             entries.interaction_pending(),
             "typed query interaction ended before its rows arrived"
