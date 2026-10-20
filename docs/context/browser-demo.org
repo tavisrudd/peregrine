@@ -43,11 +43,11 @@ headers allow shared-memory threads. Package acquisition needs network access;
 guest networking does not.
 
 * Modules
-- =browser-demo/build.py= owns pinned tools, isolated manifests and cross compilation.
-- =browser-demo/dependencies.py= verifies crate archives and applies explicit patches.
-- =browser-demo/prepare.py= assembles pinned npm assets and the seeded filesystem.
-- =browser-demo/serve.py= provides loopback hosting and shared-memory isolation headers.
-- =browser-demo/main.js= connects terminal transport and the page-owned sandbox lifetime.
-- =browser-demo/check.cjs= observes browser behavior at desktop and phone dimensions.
-- =browser-demo/probe/= exercises the platform independently of the viewer.
-- =src/platform.rs= selects byte-preserving filesystem and socket extension traits.
+- [[file-rev:5e245a4c:browser-demo/build.py][browser-demo/build.py]] owns pinned tools, isolated manifests and cross compilation.
+- [[file-rev:5e245a4c:browser-demo/dependencies.py][browser-demo/dependencies.py]] verifies crate archives and applies explicit patches.
+- [[file-rev:5e245a4c:browser-demo/prepare.py][browser-demo/prepare.py]] assembles pinned npm assets and the seeded filesystem.
+- [[file-rev:5e245a4c:browser-demo/serve.py][browser-demo/serve.py]] provides loopback hosting and shared-memory isolation headers.
+- [[file-rev:5e245a4c:browser-demo/main.js][browser-demo/main.js]] connects terminal transport and the page-owned sandbox lifetime.
+- [[file-rev:5e245a4c:browser-demo/check.cjs][browser-demo/check.cjs]] observes browser behavior at desktop and phone dimensions.
+- [[file-rev:5e245a4c:browser-demo/probe/src/main.rs][the primitive probe]] exercises the platform independently of the viewer.
+- [[file-rev:5e245a4c:src/platform.rs][src/platform.rs]] selects byte-preserving filesystem and socket extension traits.

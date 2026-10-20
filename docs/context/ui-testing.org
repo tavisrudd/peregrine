@@ -106,7 +106,7 @@ choom -n 1000 -- python3 scripts/directory_mode_check.py --binary target/debug/o
 #+end_src
 
 * Browser terminal
-The browser acceptance driver uses xterm's public buffer to observe completed
+The [[file-rev:5e245a4c:browser-demo/check.cjs][browser acceptance driver]] uses xterm's public buffer to observe completed
 Org, Markdown and source views at 100 by 30 and 54 by 30 cells. It follows a
 painted Markdown link, searches a folded Org heading, runs ripgrep content queries
 with absent and matching results, checks source color variation, invokes an
