@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C707
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Hot-loop performance review 2026-10-19
 :CREATED_BY: sonnet-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 07:28]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 09:11]
+  Note: c634a206
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -37,18 +41,28 @@ Estimate: about 3-5 allocations times 25 rows per frame. Confidence: high (re-re
 
 Allowed paths: =src/tui/file_picker.rs=, =src/tui/label.rs=, =src/paths.rs=, their tests, and =docs/context/navigation-and-pickers.org=. Gate: a new warmed-draw =count_allocations= test of the file picker (none exists) shows no per-frame or per-row allocation outside the matcher; =bench_ab.py --picker-only= shows the win with output parity.
 
-* TODO Cache the scope label and the HOME lookup
+* DONE Cache the scope label and the HOME lookup
 :PROPERTIES:
 :ID: org:01a157ee-3e5c-76e7-ae40-b894271c45b1
 :ADDED: [2026-10-19 Mon 23:09]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 09:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:END:
 
 Cache the root or scope label per (root, width, hidden flag) on the picker so the draw reads no environment variable.
 
-* TODO Draw rows without per-row allocation
+* DONE Draw rows without per-row allocation
 :PROPERTIES:
 :ID: org:01a157ee-3e5c-76e7-ae40-b893da671c30
 :ADDED: [2026-10-19 Mon 23:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 09:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Make =compact_path_label= return =Cow<str>= and find the cut point with =char_indices().rev()= (one =format!= at most). Use =ranges_into= with a hoisted Vec, and write the coloured label into a reused String.
