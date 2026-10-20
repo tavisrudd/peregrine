@@ -758,7 +758,9 @@ in each detailed event, in start order, and are never added to phase totals.
 
 Work an interaction started can outlive it: directory discovery and the
 query rerun it triggers carry the startup context but run after the first
-partial listing completes startup. Detailed events show such task and stage
+partial listing completes startup, even when discovery finishes after the rows
+are installed but before that first frame flushes (=EntryWindow= treats a
+discovery-reason rerun over installed rows as follow-up). Detailed events show such task and stage
 spans as follow-up after completion, with their full interval; only the
 part before completion is clipped into the event, and none of it changes the
 event's latency sample.

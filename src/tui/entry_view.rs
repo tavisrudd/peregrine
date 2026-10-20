@@ -2680,10 +2680,23 @@ impl EntryWindow {
     pub(super) fn pointer_rows_ready(&self) -> bool {
         self.job.is_none() && self.query_job.is_none() && self.refresh.is_none()
     }
+    /// A rerun caused by finished discovery, while rows for the current request
+    /// are already installed, only fills in the visible listing. It is
+    /// follow-up work even when it lands before the first partial frame flushes.
+    fn discovery_rerun_is_follow_up(&self) -> bool {
+        self.publication.has_rows()
+            && self.publication.reason() == publication::Reason::Discovery
+            && self.refresh.is_none()
+    }
+    fn foreground_jobs_pending(&self) -> bool {
+        (self.job.is_some() || self.query_job.is_some()) && !self.discovery_rerun_is_follow_up()
+            || self.refresh.is_some()
+    }
     /// A foreground query, selection preview or acceptance still lacks its result.
-    /// Progressive discovery and idle metadata do not hold an interaction open.
+    /// Progressive discovery, its query rerun over installed rows, and idle
+    /// metadata do not hold an interaction open.
     pub(super) fn interaction_pending(&self) -> bool {
-        !self.pointer_rows_ready()
+        self.foreground_jobs_pending()
             || self.opening_pending
             || self.pending_accept
             || self.accepting
@@ -2692,11 +2705,10 @@ impl EntryWindow {
     /// Installing projected rows chooses the selected preview and may start
     /// another load or search. Keep that dependency inside the task barrier
     /// rather than reporting completion before the preview task even exists.
-    /// Discovery and idle metadata remain outside this foreground boundary.
+    /// Discovery, its rerun over installed rows, and idle metadata remain
+    /// outside this foreground boundary.
     pub(super) fn interaction_task_pending(&self) -> bool {
-        self.job.is_some()
-            || self.query_job.is_some()
-            || self.refresh.is_some()
+        self.foreground_jobs_pending()
             || self.opening_pending
             || self.pending_accept
             || self.accepting
@@ -5891,6 +5903,52 @@ mod tests {
         assert!(!query_peer.take_pending_accept());
     }
 
+    #[test]
+    fn discovery_rerun_before_first_flush_is_follow_up_work() {
+        let fixture = FileFixture::new("discovery-before-flush");
+        let mut entries = incomplete_window(&fixture);
+        assert!(entries.publication.has_rows());
+        assert!(!entries.publication.initial_published());
+        assert!(!entries.interaction_pending());
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let job = WorkerJob::spawn("test-entry-completion", move |permit| loop {
+            permit.check()?;
+            match receiver.try_recv() {
+                Ok(result) => return result,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    return Err("test completion sender closed".to_owned());
+                }
+            }
+        });
+        entries.buffer.current.lock().unwrap().discovery = Some(job);
+        let snapshot = crate::directory::DirectorySource
+            .load(
+                &fixture.0,
+                EntryPolicy::default(),
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+        sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
+        let due = Instant::now() + Duration::from_secs(3);
+        while !entries.snapshot.discovery_complete() {
+            entries.poll();
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        // The rerun is scheduled and unfinished, yet startup may end here.
+        assert!(entries.query_job.is_some() || entries.job.is_some());
+        assert!(!entries.interaction_pending());
+        assert!(!entries.interaction_task_pending());
+        // A user query is foreground work again.
+        entries.query = "x".to_owned();
+        entries.schedule();
+        assert!(entries.interaction_pending());
+        settle(&mut entries);
+        assert!(!entries.interaction_pending());
+    }
     #[test]
     fn discovery_failure_is_shared_and_survives_query_and_refit() {
         let fixture = FileFixture::new("staged-failure");
