@@ -760,6 +760,8 @@ input/poll/draw/presenter frame stays below 8 ms; with
 =OV_SCROLL_BUDGET=report= it counts the frames over budget (=over_8ms==)
 instead of failing, so a comparison run finishes every case. =OV_SCROLL_COLS= and
 =OV_SCROLL_ROWS= select the terminal size (at least 40 columns and 16 rows).
+=OV_SCROLL_TRUNCATE=1= turns line wrapping off, so every row is a truncated
+horizontal slice.
 The large Rust case is =src/tui.rs= as it stood before its inline tests moved
 to =src/tui/tests/=, read from Git so the workload keeps its size at any later
 revision; measurements on the live =src/tui.rs= after that move are not

@@ -1,6 +1,7 @@
 //! Manual source scrolling benchmark: `cargo test --release source_scroll_harness -- --ignored --nocapture`.
 //! Set `OV_SCROLL_FILE` to profile another file, `OV_SCROLL_SWEEP=1` for
-//! bidirectional bursts, and `OV_SCROLL_COLS`/`OV_SCROLL_ROWS` for viewport size.
+//! bidirectional bursts, `OV_SCROLL_COLS`/`OV_SCROLL_ROWS` for viewport size, and
+//! `OV_SCROLL_TRUNCATE=1` to scroll with line wrapping off (truncated rows).
 //! A sweep asserts the frame budget (`FRAME_BUDGET`, 8 ms) unless `OV_SCROLL_BUDGET=report`, which
 //! only counts the frames over budget (`over_8ms=`) so a comparison run can
 //! finish every case.
@@ -74,15 +75,27 @@ fn percentile(samples: &[u128], percentile: usize) -> u128 {
     samples[(samples.len() - 1) * percentile / 100]
 }
 
+/// The harness terminal size and whether its rows are truncated (wrapping off).
+#[derive(Clone, Copy)]
+struct Screen {
+    width: usize,
+    height: usize,
+    truncate: bool,
+}
+
 fn run_scroll(
     path: &Path,
     input: ScrollInput,
     steps: usize,
     warm: bool,
     sweep_mode: Sweep,
-    width: usize,
-    height: usize,
+    screen: Screen,
 ) {
+    let Screen {
+        width,
+        height,
+        truncate,
+    } = screen;
     let link = FileLink {
         path: path.to_owned(),
         revision: None,
@@ -92,6 +105,10 @@ fn run_scroll(
     };
     let sweep = sweep_mode != Sweep::Off;
     let mut view = SourceView::open(&link, width, height).expect("open source file");
+    if truncate {
+        use crate::tui::line_wrap::{Defaults, LineWrapOwner, Style};
+        view.configure_line_wrap(Defaults { style: Style::Off });
+    }
     // Use the real registry authority, as run_core does, so this benchmark
     // includes visible copied-cell construction rather than the unbound path.
     let mut store = super::super::buffer_store::BufferStore::default();
@@ -271,8 +288,14 @@ fn source_scroll_harness() {
         .and_then(|value| value.parse().ok())
         .unwrap_or(30);
     assert!(width >= 40 && height >= 16);
+    let truncate = std::env::var("OV_SCROLL_TRUNCATE").is_ok_and(|value| value == "1");
+    let screen = Screen {
+        width,
+        height,
+        truncate,
+    };
     eprintln!(
-        "file={} bytes={} sweep={sweep}",
+        "file={} bytes={} sweep={sweep} truncate={truncate}",
         path.display(),
         std::fs::metadata(&path).unwrap().len()
     );
@@ -295,9 +318,9 @@ fn source_scroll_harness() {
             (ScrollInput::Wheel, 120),
         ]
     } {
-        run_scroll(&path, input, steps, false, sweep_mode, width, height);
+        run_scroll(&path, input, steps, false, sweep_mode, screen);
         if warm_eligible {
-            run_scroll(&path, input, steps, true, sweep_mode, width, height);
+            run_scroll(&path, input, steps, true, sweep_mode, screen);
         }
     }
 }
