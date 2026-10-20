@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C690
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C682 memory leak hunt finding
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :ID: org:01a156e9-2ba9-7734-a7cb-0e4b9dfa382d
 :ADDED: [2026-10-19 Mon 18:24]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 19:43]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 #+title: C690 — Small unbounded registries from the leak audit
 #+date: 2026-10-19

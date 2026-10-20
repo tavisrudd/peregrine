@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C689
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C682 memory leak hunt finding
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 19:43]
+  Note: LRU eviction of unreferenced slots at the cap
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -41,10 +45,15 @@ Allowed paths: =src/frontend/=, tests, =docs/context/resource-providers.org=.
 Gate: a test opens and closes more than the limit of virtual resources without
 error; keys are released when their buffer is killed.
 
-* TODO Release virtual resource keys
+* DONE Release virtual resource keys
 :PROPERTIES:
 :ID: org:01a156e9-2b5b-73f0-8537-0873557d4e73
 :ADDED: [2026-10-19 Mon 18:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 19:43] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 Reproduce with a test first, then release a virtual resource's key when nothing

@@ -72,7 +72,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.
 - [[file:../C694/index.org][C694]] — Stream the statistics dump straight into its file.
 - [[file:../C695/index.org][C695]] — Marks keep a stale snapshot when their key is loaded again before a switch.
-- [[file:../C690/index.org][C690]] — Small unbounded registries from the leak audit.
 - [[file:../C651/index.org][C651]] — Directory mode check expects a slash the 54-column root row cuts off.
 
 ** 3. User requests and decided designs
