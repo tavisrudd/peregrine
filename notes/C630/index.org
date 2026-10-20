@@ -60,3 +60,25 @@ affected unless they already share that function.
 :END:
 
 Find where the tree label text and the =M-t= path segments get a heading's title, add one shared main-part function for Org headings (the text before the first =::= separator outside links and verbatim spans, trimmed), and use it for both labels and matching. Update README.md where the tree and =M-t= are described.
+
+Delivered: =org_scan::heading_main_part= decides a title's main part; the
+structural heading records carry it, the tree row drops the title after it
+(keyword, priority and tags stay), and =M-t= matches and shows the main-part
+path. The header breadcrumb, stored heading links and reload node keys keep the
+whole title. Decisions:
+
+- A separator is the first =::= with a space or the title edge on each side,
+  so =std::fs= and bare =file:a::b= never split.
+- An empty main part (=:: notes=) shows the whole title: an empty label hides
+  the heading, and showing only the sub-parts drops what the author wrote first.
+- Links, verbatim and code spans and producer literal spans never split;
+  emphasis spanning the separator is not tracked.
+- Markdown shares the rule through its Org projection, and =--tree= output
+  follows the interactive tree.
+
+Cost: the scan runs once per heading when structure is prepared, never per
+keystroke. A =bench_ab.py --tree= run (control 2e88f9c1, candidate the C630
+commit, six interleaved rounds, A/A null 1.000) showed byte-identical tree
+output and 0.07 to 0.7 per cent more instructions per copy on the repository
+corpus (1.2 per cent on the smallest document, =adr-0001-render-system.org=);
+the cost is cold preparation work.
