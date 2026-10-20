@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C658
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C616: scripts/core_event_check.py fails buffer_style_checks (Rust right-window marker after C-x 3, C-x o, Down) and tree_ctrl_click at 100 columns, on the build before C616 as well
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 22:50]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 00:26]
+  Note: 912720a7..1d7e2b9d
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -47,10 +51,15 @@ late).
 Gate: decide for each case whether the viewer or the checker is wrong, fix
 it, and the whole core event check passes at 100 and 54 columns.
 
-* TODO Rust split markers and tree Ctrl-click
+* DONE Rust split markers and tree Ctrl-click
 :PROPERTIES:
 :ID: org:01a15512-60f4-700c-a18b-b02610251724
 :ADDED: [2026-10-19 Mon 09:50]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 00:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Reproduce each case, then fix the viewer or the checker.

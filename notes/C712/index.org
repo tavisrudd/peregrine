@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C712
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C658 work 2026-10-20
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:ID: org:01a15834-1b64-711e-b788-4fe58fe9982f
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+#+title: C712 — Wheel over an unfocused tree moves the contents point
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15834-1b64-711e-b788-4fe4634c374a
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+
+During C658, a wheel burst over the outline tree while the contents window
+had focus also moved the contents window's point as the tree scrolled. It is
+not known whether this is intended: the tree may follow the contents, or the
+wheel may be routed to both.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15834-1b64-711e-b788-4fe391c17452
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+
+Gate: decide from the wheel routing code and the window plan's user
+decisions whether a wheel over an unfocused tree should touch the contents
+point; if not, fix it in the shared wheel routing with a regression test and a
+tmux check at 100 and 54 columns.
+
+* TODO Wheel routing over an unfocused tree
+:PROPERTIES:
+:ID: org:01a15834-1b64-711e-b788-4fe28d0b1214
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+
+Reproduce with a document whose tree is shown and the contents focused,
+scroll the wheel over the tree, and trace which command each tick runs.

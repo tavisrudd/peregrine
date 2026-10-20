@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C710
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C658 work 2026-10-20
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:ID: org:01a15834-1ae6-710c-90d3-b7772a4b121a
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+#+title: C710 — Org source block before the first heading breaks renderer parity
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15834-1ae6-710c-90d3-b7768129e64d
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+
+An Org file with a =#+begin_src= block before its first heading renders
+differently in the fused renderer and the reference renderer. The
+=repository_org_files_render_as_the_reference_does_*= tests fail with "code
+block spans" when a repository Org file has this shape. Found while adding a
+section to =docs/context/ui-testing.org= in C658; the text was moved under a
+heading to avoid it. Minimal repro:
+
+#+begin_example
+#+title: T
+
+Text.
+
+#+begin_src sh
+# c
+x
+#+end_src
+#+end_example
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15834-1ae6-710c-90d3-b77554a8d4c0
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+
+Allowed paths: =src/render.rs=, =src/render/= and their tests. Gate: the
+minimal repro renders the same code block spans in both renderers, with a
+regression test, and the repository parity tests pass on a file of that shape.
+
+* TODO Code block spans before the first heading
+:PROPERTIES:
+:ID: org:01a15834-1ae6-710c-90d3-b774227705b8
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+
+Find which renderer assigns the block's spans differently when no heading
+precedes it, fix the one that is wrong, and add the repro as a parity case.

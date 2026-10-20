@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C711
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C658 work 2026-10-20
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+:ID: org:01a15834-1b26-71bb-8923-889c03ce7637
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+#+title: C711 — Checker scripts share one settle helper
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15834-1b26-71bb-8923-889bea62a1f5
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+
+Several scripts under =scripts/= each carry their own loop that reads
+frames until the viewer goes quiet (=drain=, =drain_until= and inline loops).
+C658 added =Viewer.settle()= to =scripts/core_event_check.py= for a paced wheel
+burst whose frames arrive over several reads. The other copies differ in
+their quiet thresholds and deadlines, so a checker can act mid-burst as
+=tree_ctrl_click= did before C658.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15834-1b26-71bb-8923-889a430f3c96
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+
+Allowed paths: =scripts/= and =docs/context/ui-testing.org=. Gate: one shared
+settle helper used by every checker that waits for quiet, and each changed
+checker passes at 100 and 54 columns.
+
+* TODO One settle helper for the checkers
+:PROPERTIES:
+:ID: org:01a15834-1b26-71bb-8923-8899d70af866
+:ADDED: [2026-10-20 Tue 00:26]
+:END:
+
+Move =Viewer.settle()= into the shared observer module the checkers import
+(or create one), replace each local drain loop with it, and run each checker.
