@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C686
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C682 memory leak hunt finding
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 18:39]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 19:41]
+  Note: global ring joins the release; snapshots kept for loaded buffers
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -45,10 +49,15 @@ Allowed paths: =src/tui/mark_ring.rs=, =src/tui/navigation*=, =src/position.rs=,
 =scripts/memory_soak.py= holds no killed document after warm-up; the =r= mark
 picker still lists and jumps to marks of killed buffers.
 
-* TODO Detach marks from killed documents
+* DONE Detach marks from killed documents
 :PROPERTIES:
 :ID: org:01a156e9-2a61-7446-b968-557d447c3261
 :ADDED: [2026-10-19 Mon 18:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 19:41] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 When a buffer is killed or evicted, downgrade its marks to a detached position

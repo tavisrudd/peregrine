@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C695
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C686 follow-up: known gap in release_unloaded_marks
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a1572f-3ff4-7531-a565-f95f682e50ce
+:ADDED: [2026-10-19 Mon 19:41]
+:END:
+#+title: C695 — Marks keep a stale snapshot when their key is loaded again before a switch
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1572f-3ff4-7531-a565-f95e3f39f241
+:ADDED: [2026-10-19 Mon 19:41]
+:END:
+
+=Navigation::release_unloaded_marks= (C685, C686) drops the exact snapshot of
+saved marks whose buffer is no longer loaded, but only when a buffer switch or
+parked-window deletion runs it. If the same key is loaded again first (a
+preview evicts a buffer and the file is reopened, or a reload replaces an older
+revision), the old snapshot stays held by the mark. Bounded by the 64-entry
+global ring and the 100-entry window lists.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1572f-3ff4-7531-a565-f95d5c4bbfc5
+:ADDED: [2026-10-19 Mon 19:41]
+:END:
+
+Allowed paths: =src/tui/navigation*=, tests,
+=docs/context/navigation-and-pickers.org=. Gate: a test where a key is evicted
+by a preview and reopened before any switch shows the old document freed.
+
+* TODO Release snapshots that belong to a replaced document
+:PROPERTIES:
+:ID: org:01a1572f-3ff4-7531-a565-f95ca99b51b3
+:ADDED: [2026-10-19 Mon 19:41]
+:END:
+
+Release by document identity rather than key: a mark whose snapshot is not the
+live document of its key drops it, unless a reload still needs it to rebase.

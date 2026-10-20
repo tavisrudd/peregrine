@@ -518,6 +518,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-19 Mon 19:22] [[file:../C691/index.org][C691]] — not yet run on a Mac
 - [2026-10-19 Mon 19:25] [[file:../C688/index.org][C688]] — 381f2910; file write still buffered, C694
 - [2026-10-19 Mon 19:36] [[file:../C692/index.org][C692]] — fixed 30 µs floor, labelled
+- [2026-10-19 Mon 19:41] [[file:../C685/index.org][C685]] — history capped and deduped; soak flat
+- [2026-10-19 Mon 19:41] [[file:../C686/index.org][C686]] — global ring joins the release; snapshots kept for loaded buffers
 * meta
 :PROPERTIES:
 :LANE:     org-view

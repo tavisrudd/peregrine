@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C685
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C682 memory leak hunt finding
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 18:39]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state STARTED → DONE [2026-10-19 Mon 19:41]
+  Note: history capped and deduped; soak flat
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
@@ -46,10 +50,15 @@ Allowed paths: =src/tui/navigation*=, its tests,
 after warm-up); a test shows history is capped and holds no evicted buffer's
 document.
 
-* TODO Cap file history and release evicted buffers
+* DONE Cap file history and release evicted buffers
 :PROPERTIES:
 :ID: org:01a156e9-2a06-7624-9d2e-3565baf8ce4f
 :ADDED: [2026-10-19 Mon 18:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-19 Mon 19:41] \\
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
 :END:
 
 Cap and dedup the per-window file history, and on eviction keep only a
