@@ -25,7 +25,10 @@ patches are pinned. Builds and generated web assets stay under
 outside the checkout. The build does not change the native Rust toolchain,
 Cargo dependency cache, or native dependency overrides. The browser has a private
 filesystem seeded with the welcome examples and the checkout’s tracked regular
-UTF-8 files under `src/` and `notes/`, preserving their directory structure.
+UTF-8 files under `src/`, `notes/`, and `docs/`, plus `AGENTS.md`, `README.md`
+and `performance.org`, preserving their directory structure. The root marker and
+reference docs let repository-relative `file-rev:` links use their current files;
+Git history is needed only when the current target is missing.
 Symlink aliases are omitted. Run `prepare.py` again to refresh this snapshot;
 reloading discards changes made inside the sandbox.
 
@@ -33,10 +36,21 @@ Try folds with Tab, text search with `/`, file browsing with `x f`, and the
 Org/Markdown/source links in the welcome document. `?` opens the ordinary help.
 Desktop and narrow layouts use the same viewer code and commands as native.
 
+The terminal bundles checksum-pinned FiraCode Nerd Font Retina and SemiBold faces
+from Nerd Fonts v3.4.0, with their license. It waits for both before sizing.
+Programming ligatures, OpenType variants, ANSI colors, selection background and
+the steady red block cursor match the user’s Kitty configuration. Control-click
+opens a link in another org-view window. On macOS, Option is Meta: Option-t,
+Option-r, Option-x and other Option-letter combinations reach org-view using
+the physical letter rather than the macOS composed character. Alt-z opens the shared directory menu
+with seeded sample directories. This demo uses a synthetic text index read by
+packaged ripgrep, not a native zoxide database; updates and native frecency ranking
+are unavailable.
+
 This is a browsing and search environment. External editors, terminal handoff,
-controller sockets, Git, zoxide, and desktop URL openers are unavailable and
-report errors through the ordinary command UI. Only ripgrep subprocesses are
-admitted; preprocessing, archive helper execution, persistent services, and
+controller sockets, Git, and desktop URL openers are unavailable and
+report errors through the ordinary command UI. Subprocess execution uses packaged ripgrep, including the synthetic directory
+index query; preprocessing, archive helper execution, persistent services, and
 process groups are unsupported. Broad searches of the repository sample corpus
 can currently report nonexistent nested paths; this browser filesystem/search
 issue is tracked on [C731](../notes/C731/index.org). Direct file links and narrow
@@ -54,7 +68,8 @@ python3 browser-demo/serve.py
 ```
 
 The interactive probe checks threads, filesystem access, captured ripgrep output,
-child cancellation, direct worker wakeup, allocation-free warm wake round trips,
+child cancellation, submillisecond monotonic clock reads, direct worker wakeup,
+allocation-free warm wake round trips,
 and the shared terminal input backend.
 Press keys, resize the tab, and press q to finish.
 
@@ -65,6 +80,9 @@ Browser acceptance uses an external `playwright-core` installation and Chromium:
 npm install --prefix ~/.cache/org-view/browser-automation playwright-core@1.64.1
 NODE_PATH=~/.cache/org-view/browser-automation/node_modules \
   choom -n 1000 -- node browser-demo/check.cjs http://127.0.0.1:8080
+# Use --repository-only for the current corpus subset (C731 blocks the full check).
+# Use --zoxide-only to test selecting a seeded directory.
+# Use --stats-only to verify submillisecond values in interaction statistics.
 # Add --probe when serving the primitive probe instead of the viewer.
 ```
 
@@ -73,6 +91,16 @@ Set `CHROMIUM` to the browser executable when it is not installed at
 `OV_BROWSER_SCREENSHOTS` selects another output directory. The observer uses
 xterm's public buffer and waits for decoded output rather than treating a queued
 terminal write as a completed frame.
+
+Interaction statistics use a browser monotonic-clock adapter because the pinned
+runtime’s default guest clock has millisecond resolution. The adapter preserves
+wall-clock reads and syscall errors, and uses `performance.timeOrigin` plus
+`performance.now()` for successful monotonic reads. Browser precision policies
+still apply. Its regression checks run with:
+
+```sh
+node --test browser-demo/clock.test.cjs
+```
 
 The pinned SDK cannot finish client shutdown while the viewer's persistent
 worker threads are parked. Reset uses the browser document lifetime to release

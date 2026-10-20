@@ -1,4 +1,4 @@
-//! Browser command admission: only the packaged rg may run as a single child.
+//! Browser command admission and the synthetic demo directory index.
 use std::{ffi::OsStr, io, process::Command};
 
 pub(super) fn unsupported(operation: &str) -> io::Error {
@@ -9,6 +9,32 @@ pub(super) fn unsupported(operation: &str) -> io::Error {
 }
 
 pub(super) fn prepare(command: &mut Command) -> io::Result<()> {
+    if command.get_program() == OsStr::new("zoxide") {
+        if command
+            .get_args()
+            .ne([OsStr::new("query"), OsStr::new("--list")])
+        {
+            return Err(unsupported("zoxide commands other than query --list"));
+        }
+        // The browser demo has a synthetic directory list, not a native zoxide
+        // database. Reuse packaged rg as its read-only Wasm query executable.
+        let cwd = command.get_current_dir().map(ToOwned::to_owned);
+        let mut query = Command::new("rg");
+        query.args([
+            "--no-config",
+            "--no-mmap",
+            "--color=never",
+            "--no-heading",
+            "--no-line-number",
+            "--",
+            "^",
+            "/workspace/home/.local/share/zoxide/demo-dirs.txt",
+        ]);
+        if let Some(cwd) = cwd {
+            query.current_dir(cwd);
+        }
+        *command = query;
+    }
     if ![OsStr::new("rg"), OsStr::new("/bin/rg")].contains(&command.get_program()) {
         return Err(unsupported("external programs other than packaged rg"));
     }
@@ -111,6 +137,31 @@ mod tests {
             let mut search = Command::new("rg");
             search.args(arguments);
             prepare(&mut search).unwrap();
+        }
+    }
+
+    #[test]
+    fn demo_zoxide_query_reads_only_the_seeded_index() {
+        let mut query = Command::new("zoxide");
+        query
+            .args(["query", "--list"])
+            .current_dir("/workspace/src");
+        prepare(&mut query).unwrap();
+        assert_eq!(query.get_program(), "rg");
+        assert_eq!(
+            query.get_current_dir(),
+            Some(std::path::Path::new("/workspace/src"))
+        );
+        assert_eq!(
+            query.get_args().last(),
+            Some(OsStr::new(
+                "/workspace/home/.local/share/zoxide/demo-dirs.txt"
+            ))
+        );
+        for arguments in [vec!["add", "/workspace"], vec!["query", "--list", "other"]] {
+            let mut command = Command::new("zoxide");
+            command.args(arguments);
+            assert!(prepare(&mut command).is_err());
         }
     }
 

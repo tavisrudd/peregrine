@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import urllib.request
 
 
 HERE = Path(__file__).resolve().parent
@@ -17,7 +18,7 @@ def repository_examples():
     examples = {path.name: path.read_text(encoding="utf-8")
                 for path in sorted((HERE / "examples").iterdir())}
     paths = subprocess.check_output(
-        ["git", "ls-files", "-z", "--", "src/", "notes/"], cwd=HERE.parent,
+        ["git", "ls-files", "-z", "--", "src/", "notes/", "docs/", "AGENTS.md", "README.md", "performance.org"], cwd=HERE.parent,
     ).decode("utf-8").split("\0")
     for relative in sorted(filter(None, paths)):
         path = HERE.parent / relative
@@ -55,10 +56,31 @@ def main():
     sdk = npm / "node_modules/@wasmer/sdk"
     for name in ("dist", "pkg"):
         shutil.copytree(sdk / name, vendor / "wasmer" / name, dirs_exist_ok=True)
+    # Patch only the pinned SDK's guest-instantiation trampoline. Its WASIX
+    # clock implementation uses Date.now even for CLOCK_MONOTONIC.
+    glue = vendor / "wasmer/pkg/wasmer_sdk_js.js"
+    source = glue.read_text()
+    constructor = "const ret = new WebAssembly.Instance(arg0, arg1);"
+    if source.count(constructor) != 1:
+        raise RuntimeError("Pinned SDK guest-instantiation glue changed")
+    source = 'import {withMonotonicClock} from "../../../clock.js";\n' + source.replace(
+        constructor, "const ret = new WebAssembly.Instance(arg0, withMonotonicClock(arg0, arg1));")
+    glue.write_text(source)
     # Retain third-party notices beside the runtime artifacts.
     for name in ("LICENSE", "NOTICE"):
         if (sdk / name).exists():
             shutil.copyfile(sdk / name, vendor / "wasmer" / name)
+    fonts = vendor / "fonts"
+    fonts.mkdir(exist_ok=True)
+    for name, spec in json.loads((HERE / "fonts.lock.json").read_text()).items():
+        destination = fonts / name
+        if destination.exists() and hashlib.sha256(destination.read_bytes()).hexdigest() == spec["sha256"]:
+            continue
+        with urllib.request.urlopen(spec["url"], timeout=60) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != spec["sha256"]:
+            raise RuntimeError(f"Font checksum mismatch: {name}")
+        destination.write_bytes(data)
     xterm = vendor / "xterm"
     xterm.mkdir(exist_ok=True)
     sources = {
@@ -69,10 +91,14 @@ def main():
     }
     for dest, source in sources.items():
         shutil.copyfile(npm / "node_modules" / source, xterm / dest)
-    for name in ("index.html", "main.js"):
+    for name in ("index.html", "main.js", "clock.js"):
         shutil.copyfile(HERE / name, output / name)
     (output / filename).write_bytes(binary)
     examples = repository_examples()
+    examples["home/.local/share/zoxide/demo-dirs.txt"] = "\n".join([
+        "/workspace/src", "/workspace/notes", "/workspace/src/tui",
+        "/workspace/src/render", "/workspace/notes/org-view", "/workspace",
+    ]) + "\n"
     (output / "examples.json").write_text(json.dumps(examples) + "\n")
     manifest = {
         "mode": mode,

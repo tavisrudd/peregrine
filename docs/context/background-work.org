@@ -59,7 +59,9 @@ captured generation before installation; superseded work requests the latest
 style through the same buffer readiness path.
 
 The WASIX browser build retains worker scheduling, captured pipes and deadlines.
-Its child adapter admits ripgrep without external helpers, caches reaped exit
+Its child adapter admits ripgrep without external helpers. The browser-only
+=zoxide query --list= adapter reads a synthetic directory index through packaged
+ripgrep; other zoxide invocations remain unsupported. It caches reaped exit
 status, and synchronizes positive-PID cancellation with reaping. Native process
 groups remain native-only. Persistent services, detached commands and terminal
 handoff report unsupported. WASIX panics abort the process. Worker readiness uses

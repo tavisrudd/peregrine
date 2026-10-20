@@ -1,0 +1,14 @@
+{
+  "FiraCodeNerdFont-Retina.ttf": {
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.4.0/patched-fonts/FiraCode/Retina/FiraCodeNerdFont-Retina.ttf",
+    "sha256": "2eea93c52a956b1d49604e3cc3215c6314725440bdaf1e4a43b080c5e9719cdd"
+  },
+  "FiraCodeNerdFont-SemiBold.ttf": {
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.4.0/patched-fonts/FiraCode/SemiBold/FiraCodeNerdFont-SemiBold.ttf",
+    "sha256": "2f27a15f24ebc756b7800b09cbdedf65065e3a1036bbbaa97ac3fb75eebd6ffb"
+  },
+  "LICENSE": {
+    "url": "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.4.0/patched-fonts/FiraCode/Regular/LICENSE",
+    "sha256": "1d41e10031ab125302780a05ec4c91d218e47db0c7e37cf315cce5e608cdc25c"
+  }
+}

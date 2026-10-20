@@ -2,19 +2,13 @@
 :PROPERTIES:
 :CARD_ID:  C733
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User report during C732 browser demo review; local Chromium does not reproduce
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :ID: org:01a15b66-09ed-7367-8c4e-2bcf0fa45c78
 :ADDED: [2026-10-20 Tue 15:19]
-:END:
-:LOGBOOK:
-- Card state TODO → WAITING [2026-10-20 Tue 15:36]
-  Note: User reports delay is not happening now; retain trace findings and wait for a reproducible recurrence
-  Agent: gpt-6.1-sol-medium
-  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :END:
 #+title: C733 — Investigate 1.4-second browser resize and focus latency on macOS
 #+date: 2026-10-20

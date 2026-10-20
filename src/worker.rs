@@ -784,6 +784,8 @@ fn run_command_with_bounds(
                 .as_ref()
                 .is_some_and(|job| job.cancelled.load(Ordering::Relaxed))
     };
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    wasix_command::prepare(command)?;
     command
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -794,8 +796,6 @@ fn run_command_with_bounds(
         .stderr(Stdio::piped());
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     command.process_group(0);
-    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
-    wasix_command::prepare(command)?;
     let mut child = OwnedChild::new(command.spawn()?);
     let exceeded = bounds.map(|_| Arc::new(AtomicBool::new(false)));
     let spawned = child.0.as_mut().expect("child was just spawned");

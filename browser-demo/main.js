@@ -3,10 +3,47 @@ import {Wasmer} from "./vendor/wasmer/dist/index.js";
 const status = document.getElementById("status");
 const start = document.getElementById("start");
 const reset = document.getElementById("reset");
-const terminal = new Terminal({fontSize: 14, fontFamily: "monospace", scrollback: 2000, convertEol: true});
+status.textContent = "Loading FiraCode Nerd Font…";
+await Promise.all([400, 700].map(weight => document.fonts.load(`${weight} 14px "FiraCode Nerd Font"`))).catch(error => {
+    status.textContent = `Font loading failed: ${error.message}`;
+    throw error;
+});
+status.textContent = "Ready";
+start.disabled = false;
+const terminal = new Terminal({fontSize: 14, fontFamily: '"FiraCode Nerd Font", monospace', macOptionIsMeta: true,
+    cursorStyle: "block", cursorBlink: false,
+    theme: {
+        foreground: "#fefefe", background: "#000000", cursor: "#cb0000", cursorAccent: "#ffffff",
+        selectionBackground: "#44475a",
+        black: "#000000", red: "#df372a", green: "#66df42", yellow: "#eeeb4d",
+        blue: "#1434f0", magenta: "#ce4697", cyan: "#66dcd2", white: "#fefefe",
+        brightBlack: "#555555", brightRed: "#ea4024", brightGreen: "#72f54a", brightYellow: "#fefb53",
+        brightBlue: "#1331f4", brightMagenta: "#eb51f7", brightCyan: "#74f9fd", brightWhite: "#ffffff",
+    },
+    scrollback: 2000, convertEol: true});
 const fit = new FitAddon.FitAddon();
 terminal.loadAddon(fit);
-terminal.open(document.getElementById("terminal"));
+const host = document.getElementById("terminal");
+terminal.open(host);
+// Keep modified clicks inside the terminal; xterm forwards the mouse modifier.
+host.addEventListener("contextmenu", event => event.preventDefault());
+host.addEventListener("click", event => {
+    if (event.ctrlKey) event.preventDefault();
+});
+terminal.attachCustomKeyEventHandler(event => {
+    if (event.altKey && !event.ctrlKey && !event.metaKey && /^Key[A-Z]$/.test(event.code)) {
+        event.preventDefault();
+        event.stopPropagation();
+        // macOS reports Option-t as † and Option-r as ®. The physical
+        // letter identifies the Meta binding before those text substitutions.
+        if (event.type === "keydown") {
+            const letter = event.code.slice(3);
+            send(`\x1b${event.shiftKey ? letter : letter.toLowerCase()}`);
+        }
+        return false;
+    }
+    return true;
+});
 let process;
 let sandbox;
 let wasmer;
@@ -27,7 +64,6 @@ const manifestReady = fetch("./manifest.json").then(async (response) => {
         document.title = "Try org-view";
         document.querySelector("h1").textContent = "org-view";
         start.textContent = "Start org-view";
-        document.querySelector("footer").textContent = "Tab: fold · /: search · x f: files · ?: help · q: back or quit. Reload to reset files.";
     }
     return manifest;
 });
@@ -115,6 +151,8 @@ start.onclick = async () => {
             signal: acquisition.signal,
         });
         if (stopping) throw new Error("Stopped");
+        window.demo.fs = sandbox.fs;
+        window.demo.sandbox = sandbox;
         window.demo.stage = "spawning command";
         process = await sandbox.command(command, mode === "probe" ? ["--interactive"] : ["/workspace/welcome.org"], {cwd: "/workspace"}).spawn({
             terminal: {columns: terminal.cols, rows: terminal.rows},

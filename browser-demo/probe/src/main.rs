@@ -27,6 +27,26 @@ extern "C" fn wake_handler(_signal: libc::c_int) {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut previous = Instant::now();
+    let mut minimum = Duration::MAX;
+    let mut submillisecond = 0;
+    for _ in 0..2000 {
+        let now = Instant::now();
+        let delta = now.duration_since(previous);
+        if !delta.is_zero() {
+            minimum = minimum.min(delta);
+            submillisecond += usize::from(delta < Duration::from_millis(1));
+        }
+        previous = now;
+    }
+    println!(
+        "CLOCK minimum {} ns; {submillisecond} submillisecond samples",
+        minimum.as_nanos()
+    );
+    assert!(
+        submillisecond > 0,
+        "guest clock is quantized to milliseconds"
+    );
     let started = Instant::now();
     fs::write("/workspace/probe.txt", "needle one\nother\nneedle two\n")?;
     assert_eq!(thread::spawn(|| 6 * 7).join().unwrap(), 42);

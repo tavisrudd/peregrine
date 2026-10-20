@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C732
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: install FiraCode Nerd Font in this demo
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,7 +10,12 @@
 :ID: org:01a15b5b-801e-74f1-9991-d978428ca1ae
 :ADDED: [2026-10-20 Tue 15:08]
 :END:
-#+title: C732 — Use FiraCode Nerd Font in browser terminal
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 15:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
+#+title: C732 — Browser terminal appearance and controls
 #+date: 2026-10-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -28,17 +33,54 @@ Use FiraCode Nerd Font in browser terminal
 :ADDED: [2026-10-20 Tue 15:08]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: browser-demo/index.html, main.js, prepare.py, fonts.lock.json,
+check.cjs, clock.js, clock.test.cjs, probe/src/main.rs and README.md in that directory,
+src/worker.rs, src/worker/wasix_command.rs,
+docs/context/browser-demo.org, docs/context/background-work.org and this card. Serve pinned FiraCode Nerd Font Mono Retina and SemiBold with their
+license; wait for both fonts before terminal measurement. Verify downloaded
+font use, Kitty font features and colors, Control-click, macOS Option-letter Meta keys, Alt-z with a synthetic
+directory index, source, notes, narrow view and Reset in real Chromium. Measure
+the reported resize and split-focus delay; record any unreproduced case.
+Replace the guest’s millisecond monotonic clock with the browser’s genuine
+high-resolution monotonic clock while retaining realtime and error behavior.
 
-* TODO Use FiraCode Nerd Font in browser terminal
+* DONE Browser terminal controls
 :PROPERTIES:
 :ID: org:01a15b5b-801e-74f1-9991-d97586614029
 :ADDED: [2026-10-20 Tue 15:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 15:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Use the Retina and SemiBold faces and OpenType features from the user’s Kitty
+configuration, including programming ligatures and the red steady block cursor.
+Control-click and macOS Option-letter Meta keys reach the existing org-view
+commands. Remove the web hint footer. The browser-only
+zoxide query adapter reads a synthetic directory index through packaged ripgrep;
+it does not claim to implement native zoxide persistence or ranking.
+Generated font assets stay outside the checkout with the other demo assets.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+The guest monotonic clock adapter preserves realtime reads, syscall errors,
+original pending operations and grown guest memory. Node regression checks pass.
+The browser primitive probe observed a minimum step of approximately 5 µs and
+more than a thousand submillisecond deltas, rather than only 0/1 ms samples. The actual statistics view reported key
+interaction values including 395 µs, 455 µs and 490 µs.
+Native workspace tests, formatting and clippy pass. Native executable behavior
+is unchanged: the new process adapter is compiled only for WASIX or its tests.
+
+Chromium checks load both bundled faces, compare rendered ligature operators
+against disabled shaping, open a link in another window with Control-click,
+exercise macOS composed Option characters for heading search and fundamental
+mode, open M-x and the seeded M-z menu, browse source/notes, perform a narrow
+ripgrep search, resize to phone width and release workers on Reset. Controls are checked after startup output settles; the immediate post-start
+link transaction issue is recorded on the latency investigation. The existing
+broad directory-search failure remains on [[file:../C731/index.org][the browser path investigation]].
+The sample seed includes the project marker and referenced documentation so
+repository-relative =file-rev:= links from nested notes open their current files.
+The shared resolver retains its existing current-file-before-history policy.
+The macOS resize/focus report remains on [[file:../C733/index.org][the latency investigation]]; Linux Chromium
+measurements do not reproduce its 1.4-second delay. Guest timing does not include
+browser paint or establish remote end-to-end latency.

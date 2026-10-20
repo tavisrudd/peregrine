@@ -5,19 +5,22 @@
 <link rel="icon" href="data:,">
 <title>org-view Wasm platform probe</title>
 <link rel="stylesheet" href="./vendor/xterm/xterm.css">
+<link rel="preload" href="./vendor/fonts/FiraCodeNerdFont-Retina.ttf" as="font" type="font/ttf" crossorigin>
 <style>
+  @font-face { font-family: 'FiraCode Nerd Font'; src: url('./vendor/fonts/FiraCodeNerdFont-Retina.ttf') format('truetype'); font-weight: 400; font-display: block; }
+  @font-face { font-family: 'FiraCode Nerd Font'; src: url('./vendor/fonts/FiraCodeNerdFont-SemiBold.ttf') format('truetype'); font-weight: 700; font-display: block; }
+  .xterm-rows { font-variant-ligatures: common-ligatures contextual; font-feature-settings: "calt" 1, "liga" 1, "zero" 1, "ss01" 1, "ss02" 1, "ss03" 1, "ss04" 1, "ss05" 1, "ss08" 1, "ss09" 1, "ss10" 1, "cv18" 1, "cv27" 1, "cv28" 1, "cv29" 1, "cv30" 1, "cv31" 1, "cv32" 1; }
+
   :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #17191d; color: #eee; }
   body { margin: 0; display: flex; flex-direction: column; height: 100dvh; }
   header { padding: .7rem 1rem; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
   h1 { font-size: 1rem; margin: 0; }
   #status { font-size: .85rem; color: #b9c3cf; }
   button { font: inherit; padding: .25rem .6rem; cursor: pointer; }
-  #terminal { flex: 1; min-height: 0; overflow: hidden; padding: 0 .5rem; }
-  footer { padding: .5rem 1rem; font-size: .85rem; color: #b9c3cf; }
+  #terminal { background: #000; flex: 1; min-height: 0; overflow: hidden; padding: 0 .5rem; }
 </style>
-<header><h1>org-view Wasm platform probe</h1><button id="start">Run probe</button><button id="reset" disabled>Reset</button><span id="status">Ready</span></header>
+<header><h1>org-view Wasm platform probe</h1><button id="start" disabled>Run probe</button><button id="reset" disabled>Reset</button><span id="status">Ready</span></header>
 <div id="terminal" aria-label="Wasm platform terminal"></div>
-<footer>Tests direct Wasm threads, ripgrep subprocesses and terminal I/O. Press keys, resize, then q to finish.</footer>
 <script src="./vendor/xterm/xterm.js"></script>
 <script src="./vendor/xterm/addon-fit.js"></script>
 <script type="module" src="./main.js"></script>

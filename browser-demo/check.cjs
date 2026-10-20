@@ -38,7 +38,7 @@ async function dimensions(page, cols, rows) {
     }
     assert.deepEqual(await page.evaluate(() => [demo.terminal.cols,demo.terminal.rows]), [cols,rows]);
 }
-async function clickText(page, label) {
+async function clickText(page, label, modifiers = []) {
     const target = await page.evaluate(label => {
         const term = demo.terminal;
         const rect = document.querySelector('.xterm-screen').getBoundingClientRect();
@@ -49,7 +49,9 @@ async function clickText(page, label) {
         }
     }, label);
     assert.ok(target, `Visible terminal label: ${label}`);
-    await page.mouse.click(target.x, target.y);
+    for (const modifier of modifiers) await page.keyboard.down(modifier);
+    try { await page.mouse.click(target.x, target.y); }
+    finally { for (const modifier of modifiers) await page.keyboard.up(modifier); }
 }
 async function reset(page) {
     await Promise.all([page.waitForNavigation({waitUntil:'load'}), page.click('#reset')]);
@@ -66,13 +68,42 @@ async function reset(page) {
         page.on('console', item => { if (['error','warning'].includes(item.type())) console.error(item.type(), item.text()); });
         page.on('pageerror', error => { console.error('PAGE ERROR', error.stack || String(error)); void page.evaluate(() => { demo.state = "failed"; }).then(() => page.evaluate(snapshot)).then(value => console.error(JSON.stringify(value))); });
         await page.goto(url);
+        await page.waitForFunction(() => window.demo?.state === 'idle');
+        assert.equal(await page.locator('footer').count(), 0, 'No hint footer');
+        const appearance = await page.evaluate(() => ({
+            fonts: [...document.fonts].map(font => ({family:font.family, weight:font.weight, status:font.status})),
+            theme: demo.terminal.options.theme,
+            features: getComputedStyle(document.querySelector('.xterm-rows')).fontFeatureSettings,
+        }));
+        assert.equal(appearance.fonts.filter(font => font.family.includes('FiraCode') && font.status === 'loaded').length, 2);
+        assert.equal(appearance.theme.cursor, '#cb0000');
+        assert.equal(appearance.theme.background, '#000000');
+        assert.match(appearance.features, /"ss08"/);
+        console.log('APPEARANCE', JSON.stringify(appearance));
+        await page.evaluate(() => new Promise(resolve => demo.terminal.write(
+            '\x1b[?25l-> => == != === <= >=', resolve)));
+        const ligatures = await page.locator('.xterm-screen').screenshot({path:`${output}/ligatures.png`});
+        await page.locator('.xterm-rows').evaluate(rows => {
+            rows.style.fontFeatureSettings = getComputedStyle(rows).fontFeatureSettings
+                .replace('"calt"', '"calt" 0').replace('"liga"', '"liga" 0');
+        });
+        const separate = await page.locator('.xterm-screen').screenshot();
+        assert.ok(!ligatures.equals(separate), 'Programming ligatures change the rendered operator glyphs');
+        await page.locator('.xterm-rows').evaluate(rows => { rows.style.fontFeatureSettings = ''; });
+        await page.evaluate(() => demo.terminal.reset());
         await dimensions(page, 100, 30);
+        await page.evaluate(() => {
+            demo.lastOutput = performance.now();
+            const write = demo.terminal.write.bind(demo.terminal);
+            demo.terminal.write = (...args) => { demo.lastOutput = performance.now(); return write(...args); };
+        });
         await page.click('#start');
         if (process.argv.includes('--loading-reset')) {
             await reset(page);
             return;
         }
         await waitText(page, probe ? 'PASS crossterm raw input' : 'Welcome to org-view', 90000);
+        await page.waitForFunction(() => performance.now() - demo.lastOutput > 100);
         if (process.argv.includes('--quit-only')) {
             await page.keyboard.type('q');
             await page.waitForFunction(() => demo.state === 'passed' || demo.state === 'failed', null, {timeout:10000});
@@ -110,7 +141,87 @@ async function reset(page) {
             assert.match(result.text, /PASS allocation-free warm terminal wake/);
         } else {
             console.log('VIEWER', JSON.stringify(await page.evaluate(snapshot)));
+            if (process.argv.includes('--stats-only')) {
+                for (let sample=0; sample<12; sample++) {
+                    await page.keyboard.press(sample % 2 ? 'ArrowUp' : 'ArrowDown');
+                    await page.waitForTimeout(20);
+                }
+                await page.keyboard.type('gi');
+                await waitText(page, '*interaction-stats*');
+                await page.waitForFunction(() => Array.from({length:demo.terminal.buffer.active.length}, (_,i) =>
+                    demo.terminal.buffer.active.getLine(i)?.translateToString(true)).join('\n').match(/min:[1-9]\d{0,2}µs/), null, {timeout:15000});
+                console.log('STATS', JSON.stringify(await page.evaluate(snapshot)));
+                await page.screenshot({path: `${output}/interaction-stats.png`});
+                await reset(page);
+                return;
+            }
+            if (process.argv.includes('--links-only')) {
+                await clickText(page, 'Project notes');
+                await waitText(page, 'org-view lane');
+                await page.keyboard.type('/AGENTS.md');
+                await waitText(page, '1/2');
+                await page.keyboard.press('Control+s');
+                await waitText(page, '2/2');
+                await page.keyboard.press('Enter');
+                await page.waitForFunction(() => !Array.from({length:demo.terminal.rows}, (_,i) =>
+                    demo.terminal.buffer.active.getLine(i)?.translateToString(true)).join('\n').includes('Isearch'));
+                await page.keyboard.press('Enter');
+                await waitText(page, 'org-view agent guide');
+                await page.screenshot({path: `${output}/revision-working-copy.png`});
+                await reset(page);
+                return;
+            }
             await page.screenshot({path: `${output}/desktop.png`});
+            const contextPrevented = await page.locator('#terminal').evaluate(host =>
+                !host.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true, ctrlKey:true})));
+            assert.ok(contextPrevented, 'Terminal owns Control-click context menu');
+            await clickText(page, 'Markdown guide', ['Control']);
+            await waitText(page, 'This is the same viewer');
+            await waitText(page, 'welcome.org');
+            await page.screenshot({path: `${output}/control-click.png`});
+            await page.keyboard.press('Control+x');
+            await page.keyboard.type('0');
+            await waitText(page, 'Welcome to org-view');
+            // Exercise macOS's composed Option characters with physical key codes.
+            for (const [key, code] of [['†', 'KeyT'], ['®', 'KeyR']]) {
+                await page.locator('.xterm-helper-textarea').dispatchEvent('keydown', {key, code, altKey:true});
+                await page.locator('.xterm-helper-textarea').dispatchEvent('keyup', {key, code, altKey:true});
+                if (code === 'KeyT') {
+                    await waitText(page, 'Go to heading');
+                    await page.keyboard.type('Folding');
+                    await waitText(page, 'Go to heading: Folding');
+                    await page.screenshot({path: `${output}/meta-t.png`});
+                    await page.keyboard.press('Control+g');
+                } else {
+                    await waitText(page, '(Fundamental)');
+                    await page.screenshot({path: `${output}/meta-r.png`});
+                    await page.locator('.xterm-helper-textarea').dispatchEvent('keydown', {key, code, altKey:true});
+                    await page.locator('.xterm-helper-textarea').dispatchEvent('keyup', {key, code, altKey:true});
+                    await waitText(page, '(Org)');
+                }
+            }
+            await page.keyboard.press('Alt+x');
+            await waitText(page, 'M-x');
+            await page.keyboard.press('Control+g');
+            await page.keyboard.press('Alt+z');
+            await waitText(page, 'Zoxide:');
+            await waitText(page, 'notes/');
+            await page.screenshot({path: `${output}/zoxide.png`});
+            if (process.argv.includes('--zoxide-only')) {
+                await page.keyboard.type('notes/org-view');
+                await waitText(page, 'org-view/');
+                await page.keyboard.press('Enter');
+                await waitText(page, '/workspace/notes/org-view');
+                await waitText(page, 'Search:');
+                await page.screenshot({path: `${output}/zoxide-selected.png`});
+                await dimensions(page, 54, 30);
+                await waitText(page, 'Search:');
+                await page.screenshot({path: `${output}/zoxide-phone.png`});
+                await reset(page);
+                return;
+            }
+            await page.keyboard.press('Control+g');
+            await waitText(page, 'Welcome to org-view');
             await clickText(page, 'Markdown guide');
             await waitText(page, 'This is the same viewer');
             await page.keyboard.type('b');
