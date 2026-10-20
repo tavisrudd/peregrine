@@ -1,0 +1,42 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C716
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Memory locality review 2026-10-20
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a7c42c6cb79e433a4
+:ID: org:01a15a19-459b-76d1-ba74-e3f67c39f048
+:ADDED: [2026-10-20 Tue 09:16]
+:END:
+#+title: C716 — Narrow directory node record
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a1a-4282-7054-a467-dad370f89e9b
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+=Node= in =src/directory.rs= (line 184 at main 58e06f6f) is 80 bytes: =parent: Option<usize>=, three =Range<usize>= fields, =depth: usize= and two one-byte enums. Each projection (every query keystroke and refit) makes about seven passes over all nodes, each reading one or two fields of the 80-byte record: the retained walk (=summary.rs= line 77), the =layout= eligible-children count (line 489), the =full= count, the shown/omitted pass, the =used= sum (line 552), =sibling_after= over every node (line 101) and =selected_entry= (line 846; see [[file:../C717/index.org][C717]]), plus =is_dir=, =kind= and parent walks in the query loop.
+
+Estimate: about 7 passes over 4 MB at 50,000 nodes, about 28 MB streamed per keystroke, roughly 1.5-3 ms; at 32 bytes per node about 0.6-1.2 ms. Confidence: struct size and pass count confirmed by reading; cost estimated. Costs below are estimates from reading the code at main 58e06f6f, not measurements; the review ran no build or benchmark.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a1a-4282-7054-a467-dad2a0d84331
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Allowed paths: =src/directory/= and its tests (including test constructors in =query.rs= and =tests.rs=). =Node= is private to the directory module; =entry_view/path_tree.rs= and =window/tree.rs= have their own =Node= types and are out of scope. Depends on [[file:../C713/index.org][C713]]; best measured after [[file:../C717/index.org][C717]], which removes one of the passes. Gate: a =const _: () = assert!(size_of::<Node>() == 32)= stride assertion as =performance.org= asks for; the scanner asserts once that arena offsets fit =u32=; Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Compare the directory phase profile with empty and nonempty queries (instruction and cycle ratios), with =scripts/directory_mode_check.py= and =scripts/directory_path_check.py= for parity.
+
+
+* TODO Thirty-two byte node
+:PROPERTIES:
+:ID: org:01a15a1a-4282-7054-a467-dad1e9890efd
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Use =parent: u32= with =u32::MAX= for the root, =Range<u32>= for name, label and children (the 8 MB =Limits::bytes= cap keeps offsets in range), =depth: u16= (limit 128) and =u8= for kind and state. If the profile still shows parent walks, split =parent= into its own =Vec<u32>= (200 KB at 50,000 nodes, stays in L2). The byte budget counts =size_of::<Node>()= per entry (=scan.rs= line 258), so more names fit before =Limit::Bytes=; adjust budget tests, not the limit. Mechanical conversions across the module; risk is low to moderate.

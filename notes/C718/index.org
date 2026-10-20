@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C718
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Memory locality review 2026-10-20
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a7c42c6cb79e433a4
+:ID: org:01a15a19-4617-74a4-96b6-d93ae0a49230
+:ADDED: [2026-10-20 Tue 09:16]
+:END:
+#+title: C718 — Small per-frame lookup costs
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a1a-4298-71de-a630-63a3e938c61d
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Three small repeated costs found in the memory locality review, each low value alone and grouped here so one card carries them. All numbers are estimates from reading at main 58e06f6f, not measurements. Costs below are estimates from reading the code at main 58e06f6f, not measurements; the review ran no build or benchmark.
+
+Orderless literal matching (=src/search_pattern.rs=, =Literal::visit= lines 301-307 and =Literal::visit_ascii= lines 333-337) calls =text.is_ascii()= per style and scans for the first byte with =position(|b| *b == lower || *b == upper)=. =Orderless::matches= calls each component and each component tries its styles in order, and =ranges_into= on a match repeats both scans, so a 60-byte ASCII path and two-term query is read about four times per candidate where once would do. This runs for every candidate of every picker, directory query, line search and tree search; plausibly 20-40% of matcher time. Confidence: mechanism confirmed, time share plausible only. Coordinate with [[file:../C172/index.org][C172]] and [[file:../C288/index.org][C288]], which touch the same file.
+
+Palette colour lookup (=Palette::id=, =src/tui/canvas.rs= line 113, a =HashMap<u32, u16>=) is hashed per SGR colour in =apply_sgr= (lines 1827-1850) and twice per syntax run (foreground and background) in =paint_syntax_slice= (=src/tui/source_view.rs= lines 7127-7138). Warm frames decode rows again, so this is a fixed per-frame cost: 60 rows times 10-20 colour changes times 2 channels is 1,200-2,400 probes, about 20-50 us per full frame at 210x60. Confidence: confirmed by reading.
+
+Source body rows (=draw_leaf=, =source_view.rs= lines 6517-6528) probe =cache.get(&chunk)=, =partial.get(&chunk)=, =typed_cache.get(&chunk)= and =fold_markers.contains(&line)= with SipHash. Consecutive rows share a chunk (=CHUNK = 128=), so the same key is hashed three times per row; about 5-10 us per frame. Confidence: confirmed by reading. The comment-link probes on the same row belong to [[file:../C704/index.org][C704]]; do this alongside it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a1a-4298-71de-a630-63a2ea20f89a
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Allowed paths: =src/search_pattern.rs=, =src/tui/canvas.rs=, =src/tui/source_view.rs= and their tests. Gate: =search_pattern= unit tests pass with unchanged match results and ranges; the warm zero-allocation tests stay at zero; Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Use =bench_ab.py --picker-only= and the directory phase profile with a nonempty query (needs [[file:../C713/index.org][C713]]) for the matcher, and the =source_scroll_harness= through =bench_ab.py= with emitted-byte parity for the palette and chunk items. Drop any task whose measured win is inside the A/A null.
+
+
+* TODO Orderless ASCII check once per candidate
+:PROPERTIES:
+:ID: org:01a15a1a-4298-71de-a630-63a1b5cb815b
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Compute ASCII-ness once per candidate (a field on the candidate filled in =Orderless::matches=, or a precomputed per-entry bit from the arena in [[file:../C714/index.org][C714]]) and pass it to the literal styles. Replace the first-byte scan with =memchr::memchr2= for the folded case and =memchr::memmem= for exact ASCII needles; the crate is already a dependency. Matching semantics unchanged.
+
+* TODO Palette front cache
+:PROPERTIES:
+:ID: org:01a15a1a-4298-71de-a630-63a0c8988df7
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Add a 256-entry direct-mapped front cache in =Palette= (=[(u32, u16); 256]= indexed by a few bits of the value, cleared in =reset_if_full=) ahead of the map. In the source view, resolve a chunk's =colors= to palette IDs once per palette generation instead of once per run. The reset path must clear the front cache.
+
+* TODO Chunk lookups once per chunk
+:PROPERTIES:
+:ID: org:01a15a1a-4298-71de-a630-639fc4187b46
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+In =draw_leaf=, hoist the three chunk map lookups and reuse them until =index / CHUNK= changes. Optionally replace the chunk maps (declared at =source_view.rs= lines 1765-1773, default SipHash) with =Vec<Option<...>>= indexed by chunk, which is dense at lines / 128 entries.

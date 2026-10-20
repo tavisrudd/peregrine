@@ -68,3 +68,11 @@ control comparison per =docs/context/measurement.org=.
 :ID: org:01a15013-e861-73da-87f4-395819786754
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a15a1a-5034-7651-bd52-13331a38bc0d
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+- 2026-10-20 memory locality review :: the memory locality review (main 58e06f6f) recommends un-parking this card. Per-line and per-row heap objects (=LiteralProjection= with =Vec<LiteralLine>=, =columns: Vec<Vec<usize>>=, a links =HashMap=, and =LiteralLine=/=LiteralRow= with owned strings and vectors) cost at least five allocations per line and three per wrapped row, rebuilt on every width or wrap change, and about six dependent loads per row per frame. The measured packed versions from C600 (51,611 to 140 allocations, about 0.83 wall time, peak memory 58 MB to 44 MB on a 15k-line deep open) make it the largest measured locality win found, and it is the layout =performance.org= names ("rather than a forest of row strings"). A narrower display-row map (16-byte entries to 6-8 bytes) is only worth doing together with this card. Tags and state left unchanged for the user to decide.

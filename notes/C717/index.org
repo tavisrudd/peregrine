@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C717
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Memory locality review 2026-10-20
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a7c42c6cb79e433a4
+:ID: org:01a15a19-45df-71c1-b62f-60636e322c8b
+:ADDED: [2026-10-20 Tue 09:16]
+:END:
+#+title: C717 — Directory projection walks
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a1a-428e-7178-8ce1-4571cc97b1a4
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Two projection loops in =src/directory/summary.rs= do more work than their result needs, both at main 58e06f6f.
+
+The retained walk in =project= (lines 72-80) sets =retained[node] = true= up the whole parent chain for every match without stopping at an already-retained ancestor, so it costs matches times depth reads of 80-byte nodes instead of one read per retained entry. =entry_view/path_tree.rs= =project= (around line 140) already breaks at a retained node. Estimate: a broad query at 50,000 entries and depth 6 reads 300k nodes where 50k would do, about 0.5-1 ms.
+
+=selected_entry= (lines 828-861) iterates all nodes filtering on =depth= and then compares names up the parent chain, on every projection that carries a selected path (most keystrokes after the first). Estimate: one removed 4 MB pass, about 0.3-1 ms per projection. Confidence: both confirmed by reading; costs estimated. Costs below are estimates from reading the code at main 58e06f6f, not measurements; the review ran no build or benchmark.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a1a-428e-7178-8ce1-4570dd4039dc
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Allowed paths: =src/directory/summary.rs= and its tests. Depends on [[file:../C713/index.org][C713]] for measurement. Gate: existing summary tests pass; a scaling test at N and 2N nodes shows =selected_entry= work follows depth times siblings rather than N; the selection tests in =src/directory/tests.rs= and =entry_view.rs= (=spread_directory_rows_select_*=, =attached_queries_and_selection_*=) pass unchanged. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Directory phase profile with a broad query and a selected path.
+
+
+* TODO Stop the retained walk at a marked ancestor
+:PROPERTIES:
+:ID: org:01a15a1a-428e-7178-8ce1-456f46414141
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Add =if retained[node] { break; }= before setting the flag in the loop at =summary.rs= lines 72-80; the root is pre-set. Same result set, no risk. One line.
+
+* TODO Select by descending from the root
+:PROPERTIES:
+:ID: org:01a15a1a-428e-7178-8ce1-456ed4d5a365
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+In =selected_entry=, descend from the root: for each component of the selected path scan the current node's contiguous =children= range comparing packed names, then check =retained= on the final node. Names within a directory are unique. Keep the =CurDir= handling and the =strip_prefix(&facts.root)= rule. The same descent serves content-hit resolution in [[file:../C714/index.org][C714]]; share one helper rather than writing two.

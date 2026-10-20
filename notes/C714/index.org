@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C714
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Memory locality review 2026-10-20
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a7c42c6cb79e433a4
+:ID: org:01a15a19-44b5-7702-b38a-7dc51531453e
+:ADDED: [2026-10-20 Tue 09:16]
+:END:
+#+title: C714 — Directory query path rebuilding
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a1a-426c-7787-a2d6-0f58b393dd7d
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Each directory query keystroke rebuilds every entry's relative path from its parent chain. =Facts::prepare_query_view= in =src/directory/query.rs= (lines 204-247 at main 58e06f6f) calls =Facts::write_relative_label= (=src/directory.rs= line 379) once per entry. That walks =nodes[node].parent= to the root (each step an 80-byte =Node= read), reverses the chain and copies each ancestor label out of the =labels= arena, so depth d costs d node reads and d label copies even though consecutive entries are siblings that share the whole prefix (the scanner sorts each directory's children into one contiguous range, =scan.rs= line 305). Matched entries also recount every ancestor label's characters (=label(node).chars().count()=, line 238).
+
+Separately, the content-query path (=#= queries) allocates and hashes a full =PathBuf= per File or Symlink entry whether or not ripgrep hit it: =hits.remove(&self.path(entry))= at lines 205-217 and =grouped.entry(hit.path.clone())= at lines 172-176. =Facts::path= pushes every ancestor name through =push_names=, then SipHash hashes about 60 bytes to probe the map.
+
+Both run on the worker on every keystroke over up to 50,000 entries. Estimate: path rebuilding is 250k-400k dependent steps, about 1-3 ms per keystroke before matching; the content probe is about 5-7 ms per keystroke, not separated from ripgrep's own time. Confidence: mechanism confirmed by reading; costs estimated. Costs below are estimates from reading the code at main 58e06f6f, not measurements; the review ran no build or benchmark.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a1a-426c-7787-a2d6-0f57ff358e52
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Allowed paths: =src/directory/= and its tests, =docs/context/resource-providers.org= or the directory section of the context doc that routes =src/directory/=. Depends on [[file:../C713/index.org][C713]] for measurement. Gate: a two-point scaling test at N and 2N entries and fixed depth asserts per-entry instructions or allocations do not grow with depth; a =count_allocations= test on a content query over a fixture with many files and few hits shows no allocation per non-hit entry; =reused_label_ancestry_preserves_nested_unicode_and_sanitized_highlights= and =empty_and_whitespace_file_queries_preserve_content_eligibility_and_ranges= still pass. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Use the directory phase profile with a nonempty query on the nested fixture, and =scripts/directory_mode_check.py= and =scripts/directory_content_check.py= for parity in tmux.
+
+
+* TODO Reuse the sibling prefix
+:PROPERTIES:
+:ID: org:01a15a1a-426c-7787-a2d6-0f5634d231f7
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Cheapest step: remember the last parent and the byte length of =text= up to and including its trailing =/=. When =nodes[entry].parent= equals it, truncate to that length and push only the entry's label; pop the last element of =chain= the same way. Fall back to the full walk when the parent changes. Keep a per-node character count instead of recounting labels per ancestor (this also covers the micro-cost noted on [[file:../C705/index.org][C705]]).
+
+If the profile shows the walk still matters, build a relative-path arena once per immutable =Facts=: one =String= plus =Vec<u32>= offsets, a per-entry ASCII bit and per-label character counts, held in a =OnceLock= on the snapshot and counted in =retained_bytes= (about 2 MB at 50,000 entries). Each keystroke is then one sequential scan of contiguous bytes. The arena only caches what =write_relative_label= produces, so labels stay sanitized. The same arena gives the Orderless matcher a precomputed ASCII bit (see [[file:../C718/index.org][C718]]).
+
+* TODO Content hits without per-entry paths
+:PROPERTIES:
+:ID: org:01a15a1a-426c-7787-a2d6-0f55e98010ef
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Invert the join for content queries: ripgrep hits are far fewer than entries, so resolve each hit's path to an entry once by descending from the root (comparing packed names across each directory's contiguous children range; see [[file:../C717/index.org][C717]] for the same descent) and store =content_ranges[entry]=, dropping the per-entry map probe. Minimal version: reuse one buffer with =write_path= and look up by =&Path=, which removes the allocation but not the hashing. Preserve the rule at line 252 that a content hit with no tree identity marks the result partial.

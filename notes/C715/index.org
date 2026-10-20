@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C715
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Memory locality review 2026-10-20
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a7c42c6cb79e433a4
+:ID: org:01a15a19-452c-75bd-a77a-f56af4ab94aa
+:ADDED: [2026-10-20 Tue 09:16]
+:END:
+#+title: C715 — Flat directory query highlights
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a1a-4278-77bb-9a37-753a89961ef3
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+=QueryFacts::highlights= in =src/directory/query.rs= (line 66 at main 58e06f6f) is a =Vec<Vec<(usize, usize)>>=. It is filled at line 189 and lines 236-247 and read by =summary.rs= =project= (lines 255-271) and =QueryFacts::relative_highlights= (line 103). The outer =vec![Vec::new(); len]= writes a 24-byte header per entry (1.2 MB at 50,000 entries), and every painted entry and each of its ancestors gets its own heap allocation grown by =push=. =nonempty_path_queries_allocate_only_retained_match_output_per_entry= asserts exactly that one allocation per painted entry, so a broad query such as =s= or =rs= allocates tens of thousands of small vectors per keystroke and frees them on retirement. Consumers read the header and then a separate heap block.
+
+Estimate: 40,000 matching entries times malloc, realloc growth and free is about 2-4 ms per broad keystroke plus the header write. Confidence: high that the allocations exist (a test asserts them); cost estimated. Costs below are estimates from reading the code at main 58e06f6f, not measurements; the review ran no build or benchmark.
+
+[[file:../C705/index.org][C705]] (duplicate ancestor spans) becomes a single dedup pass over this layout, so land them together or fold C705 into this card.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a1a-4278-77bb-9a37-7539464ad6e3
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+Allowed paths: =src/directory/= and its tests. Depends on [[file:../C713/index.org][C713]] for measurement. Gate: the allocation test above is lowered to zero allocations per painted entry (never raised) and extended with a nested fixture; a scaling test at N and 2N matches shows allocations constant in the number of matches; highlights as displayed are unchanged. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Run the directory phase profile with a broad query, and use =scripts/directory_mode_check.py= for tmux parity.
+
+
+* TODO Compressed row layout for highlights
+:PROPERTIES:
+:ID: org:01a15a1a-4278-77bb-9a37-753831bb917f
+:ADDED: [2026-10-20 Tue 09:17]
+:END:
+
+During the match loop collect =(node: u32, start: u32, end: u32)= triples into one reused =Vec=, then counting-sort by node into a CSR layout: =spans: Vec<(u32, u32)>= and =offsets: Vec<u32>= of length N+1. Sorting per node lets the ancestor deduplication of [[file:../C705/index.org][C705]] be one =dedup= pass. Switch =summary.rs= and =relative_highlights= to read the slice for a node. Keep the buffers on the worker so a repeat keystroke reuses their capacity.
