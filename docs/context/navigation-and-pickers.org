@@ -177,7 +177,8 @@ Selecting a contributor formats only that event on the existing preview worker.
 Expired trace records do not remove the retained EventId or select a neighboring
 event. Resource and phase evidence is explicitly unavailable when absent.
 Live telemetry updates do not change an open frozen provider; explicit refresh
-replaces both chart facts and membership. Bulk provider disposal uses the shared
+replaces both chart facts and membership, and closes any explicit inspection
+together with the space it reserved (=refresh_generated_view=). Bulk provider disposal uses the shared
 worker retirement policy.
 
 Generated projections may supply validated source-byte foreground spans. Their

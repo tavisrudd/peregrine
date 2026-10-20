@@ -1171,6 +1171,11 @@ pub(super) fn refresh_generated_view(
     next.echo_message = app.echo_message.take();
     app.carry_current_line(&mut next);
     app.carry_window_state(&mut next);
+    // An explicit inspection belongs to the replaced snapshot; its companion
+    // is not carried, so the space it reserved closes with it.
+    if app.explicit_preview() {
+        next.link_preview_space = super::window::LinkPreviewSpace::Disabled;
+    }
     *app = next;
     true
 }
@@ -8287,6 +8292,47 @@ mod tests {
         assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
         step(&mut nav, true);
         assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn refreshing_a_generated_buffer_closes_its_explicit_inspection_with_its_space() {
+        use crate::document::actions::{ActionDocument, ActionId, ActionProvider};
+        struct Detail;
+        impl ActionProvider for Detail {
+            fn prepare(
+                &self,
+                _: ActionId,
+                _: &crate::worker::WorkerPermit,
+            ) -> Result<ActionDocument, String> {
+                Ok(ActionDocument {
+                    label: "*detail*".into(),
+                    projection: crate::document::Projection::plain("Details".into()),
+                })
+            }
+        }
+        let files = Files::new("generated-refresh-inspection");
+        let mut nav = navigation_at(&files.a);
+        let path = Path::new(crate::mode::LOG_PATH);
+        let mut log = MessageLog::default();
+        log.push("first".to_owned());
+        nav.open_generated(path, &SessionData::with_log(&log), WIDTH, HEIGHT);
+        nav.app
+            .show_prepared_action(crate::tui::prepared_action::Action {
+                provider: std::sync::Arc::new(Detail),
+                id: ActionId(0),
+            });
+        assert!(nav.app.explicit_preview());
+        assert!(nav.app.frame_layout().link_preview.is_some());
+        log.push("second".to_owned());
+        assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+        // The pane's content and its reserved space leave together.
+        assert!(!nav.app.explicit_preview());
+        assert!(nav.app.link_preview.is_none());
+        assert_eq!(
+            nav.app.link_preview_space,
+            crate::tui::window::LinkPreviewSpace::Disabled
+        );
+        assert!(nav.app.frame_layout().link_preview.is_none());
     }
 
     #[test]
