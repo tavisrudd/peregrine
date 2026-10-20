@@ -477,6 +477,14 @@ window owners.
   go through =FilePicker::change_root=, which records them; a revisited root
   keeps the candidates already listed under it, rescans, and selects its saved
   file when the scan lists it.
+  =FilePicker::draw= keeps a =DrawCache= on the picker: the scope label (the
+  home-relative, compacted root, with =hidden off=) is rebuilt only when the
+  root, the screen width or the hidden flag differs from its key, so a frame
+  reads no environment variable, and the prompt, row label, coloured label and
+  match ranges are written into reused buffers (=compact_path_label_into=,
+  =color_directory_segments_into=, =selection_counter_into=, =ranges_into=).
+  A warmed frame allocates only the matcher's own construction (C172 owns it);
+  =warmed_draw_allocates_only_the_matcher= asserts that at widths 100 and 54.
   Project-file scans retain their explicit deadline and wake the event loop
   after publishing a result, so an idle picker does not wait for another input
   or its polling timeout before adopting the listing.
@@ -1086,7 +1094,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   =MarkSource= caches that value once for its loaded interpretation. The first
   draw copies the prepared title into the colored-row cache, so warm draws skip
   source lookup and key construction. The full warmed picker draw currently
-  uses eleven allocations per frame in the title fixture for shared prompt and
+  uses nine allocations per frame in the title fixture for shared prompt and
   row painting; the title cache adds none.
 - =core/org-anchor-backlinks= opens a read-only =Backlinks:= choice menu for a
   rendered Org anchor sigil, from an unmodified left click or the named command
@@ -1289,7 +1297,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   frame draw passes them to the window draw as =Canvas::source_search=, so
   =isearch= marks the selection and =lazy-highlight= the other results.
 - The xref picker paints and routes pointer/page input through the resolved
-  frame panel. Its warmed draw uses ten allocations per frame with one
+  frame panel. Its warmed draw uses seven allocations per frame with one
   nonempty result, from shared prompt and row formatting; a repeated-frame
   regression holds that existing formatting cost at the measured ceiling.
 

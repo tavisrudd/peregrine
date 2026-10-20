@@ -1189,6 +1189,6 @@ mod tests {
                 picker.draw(&mut canvas, layout).unwrap();
             }
         });
-        assert_eq!(allocations, FRAMES as u64 * 10);
+        assert_eq!(allocations, FRAMES as u64 * 7);
     }
 }

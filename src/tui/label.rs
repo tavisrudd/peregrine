@@ -1,16 +1,27 @@
 //! Unicode label fitting and path-aware echo-message elision.
 
 use crate::render::visible_width;
+use std::borrow::Cow;
 use unicode_width::UnicodeWidthChar;
 
 /// Colour path directory segments by their distance from the basename.
+#[cfg(test)]
 pub(super) fn color_directory_segments(label: &str) -> String {
+    let mut styled = String::new();
+    color_directory_segments_into(label, &mut styled);
+    styled
+}
+
+/// [`color_directory_segments`] into caller-owned storage, which is cleared
+/// first, so a drawing loop reuses one buffer for every row.
+pub(super) fn color_directory_segments_into(label: &str, styled: &mut String) {
+    styled.clear();
     let Some((directory, basename)) = label.rsplit_once('/') else {
-        return label.to_owned();
+        styled.push_str(label);
+        return;
     };
     let directory = &label[..directory.len() + 1];
     let segment_count = directory.bytes().filter(|byte| *byte == b'/').count();
-    let mut styled = String::with_capacity(label.len() + segment_count * 24);
     for (index, segment) in directory.split_inclusive('/').enumerate() {
         let face = match segment_count - index - 1 {
             0 => &super::faces::FILE_PICKER_DIRECTORY_NEAR,
@@ -23,25 +34,45 @@ pub(super) fn color_directory_segments(label: &str) -> String {
     }
     styled.push_str("\x1b[0m");
     styled.push_str(basename);
-    styled
 }
 
-pub(super) fn compact_path_label(label: &str, width: usize) -> String {
+/// The byte offset where the kept tail of `label` starts when it does not
+/// fit `width` columns beside the leading `…`; `None` when it fits whole.
+fn compact_path_cut(label: &str, width: usize) -> Option<usize> {
     if visible_width(label) <= width {
-        return label.to_owned();
+        return None;
     }
     let mut used = 1;
-    let mut chars = Vec::new();
-    for ch in label.chars().rev() {
+    let mut start = label.len();
+    for (index, ch) in label.char_indices().rev() {
         let size = ch.width().unwrap_or(0);
         if used + size > width {
             break;
         }
-        chars.push(ch);
+        start = index;
         used += size;
     }
-    let tail: String = chars.into_iter().rev().collect();
-    format!("…{tail}")
+    Some(start)
+}
+
+/// `label` as is when it fits `width` columns, else `…` and its tail.
+pub(super) fn compact_path_label(label: &str, width: usize) -> Cow<'_, str> {
+    match compact_path_cut(label, width) {
+        None => Cow::Borrowed(label),
+        Some(start) => Cow::Owned(format!("…{}", &label[start..])),
+    }
+}
+
+/// [`compact_path_label`] into caller-owned storage, which is cleared first.
+pub(super) fn compact_path_label_into(label: &str, width: usize, out: &mut String) {
+    out.clear();
+    match compact_path_cut(label, width) {
+        None => out.push_str(label),
+        Some(start) => {
+            out.push('…');
+            out.push_str(&label[start..]);
+        }
+    }
 }
 
 pub(super) fn label_width(text: &str) -> usize {
@@ -214,7 +245,55 @@ fn push_middle_elided(output: &mut String, text: &str, width: usize, head_share:
 
 #[cfg(test)]
 mod tests {
-    use super::{label_width, push_elided, LabelFit};
+    use super::{compact_path_label, compact_path_label_into, label_width, push_elided, LabelFit};
+    use std::borrow::Cow;
+
+    /// The tail-keeping rule as it was written with a `Vec<char>`.
+    fn reference_compact(label: &str, width: usize) -> String {
+        use unicode_width::UnicodeWidthChar;
+        if crate::render::visible_width(label) <= width {
+            return label.to_owned();
+        }
+        let mut used = 1;
+        let mut chars = Vec::new();
+        for ch in label.chars().rev() {
+            let size = ch.width().unwrap_or(0);
+            if used + size > width {
+                break;
+            }
+            chars.push(ch);
+            used += size;
+        }
+        let tail: String = chars.into_iter().rev().collect();
+        format!("…{tail}")
+    }
+
+    #[test]
+    fn compact_path_label_keeps_the_tail_and_borrows_when_it_fits() {
+        let alphabet = ['a', '/', '界', '\u{301}', '🙂'];
+        let mut out = String::from("stale");
+        for first in alphabet {
+            for second in alphabet {
+                for third in alphabet {
+                    for fourth in alphabet {
+                        let text: String = [first, second, third, fourth].into_iter().collect();
+                        for width in 0..=10 {
+                            let expected = reference_compact(&text, width);
+                            let label = compact_path_label(&text, width);
+                            assert_eq!(label, expected, "{text:?}, {width}");
+                            assert_eq!(
+                                matches!(label, Cow::Borrowed(_)),
+                                crate::render::visible_width(&text) <= width,
+                                "{text:?}, {width}"
+                            );
+                            compact_path_label_into(&text, width, &mut out);
+                            assert_eq!(out, expected, "{text:?}, {width}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn unicode_fits_preserve_text_and_column_budgets() {

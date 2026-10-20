@@ -590,10 +590,27 @@ pub(super) fn fixed_panel_rows(height: usize, maximum: usize) -> usize {
 }
 
 pub(super) fn selection_counter(selected: usize, count: usize, capacity: usize) -> String {
+    let mut out = String::new();
+    selection_counter_into(&mut out, selected, count, capacity);
+    out
+}
+
+/// [`selection_counter`] appended to caller-owned storage.
+pub(super) fn selection_counter_into(
+    out: &mut String,
+    selected: usize,
+    count: usize,
+    capacity: usize,
+) {
+    use std::fmt::Write as _;
     let current = if count == 0 { 0 } else { selected + 1 };
-    let counter = format!("{current}/{count}");
-    let width = format!("{capacity}/{capacity}").len();
-    format!("{counter:<width$}")
+    let start = out.len();
+    let _ = write!(out, "{current}/{count}");
+    let digits = capacity.checked_ilog10().map_or(1, |log| log as usize + 1);
+    let width = 2 * digits + 1;
+    while out.len() - start < width {
+        out.push(' ');
+    }
 }
 
 #[cfg(test)]

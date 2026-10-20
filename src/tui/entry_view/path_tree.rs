@@ -174,7 +174,7 @@ impl PathTree {
             let prefix = if columns <= 4 {
                 String::new()
             } else {
-                compact_path_label(&prefix, columns - 4)
+                compact_path_label(&prefix, columns - 4).into_owned()
             };
             let label = if depth == 0 {
                 node.label.clone()
@@ -191,7 +191,7 @@ impl PathTree {
             let fitted = if label_columns == 0 {
                 String::new()
             } else {
-                compact_path_label(&label, label_columns)
+                compact_path_label(&label, label_columns).into_owned()
             };
             let offset = prefix.chars().count();
             let highlights = matcher

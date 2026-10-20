@@ -3,7 +3,7 @@
 mod release;
 
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
-use super::label::{color_directory_segments, compact_path_label};
+use super::label::{color_directory_segments_into, compact_path_label, compact_path_label_into};
 use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::visit_ring::{RingEntry, VisitRing};
@@ -11,7 +11,7 @@ use super::window::{FrameLayout, IconLabelRequest, LocationScope, ResponsivePoli
 use super::{
     canvas::Canvas,
     search_ui::{begin_result, draw_query_prompt, end_result, match_patch, SearchSelection},
-    selection_counter, visible_width, Orderless, SEARCH_PROMPT_STYLE,
+    visible_width, Orderless, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::project_root;
@@ -21,6 +21,7 @@ use crate::paths::display_home_path;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use std::os::unix::ffi::OsStrExt;
 use std::{
+    cell::RefCell,
     collections::HashSet,
     io,
     path::{Path, PathBuf},
@@ -241,6 +242,26 @@ pub(super) struct FilePicker {
     /// The file a root change asked to select, which the listing did not
     /// hold yet: the next scan selects it.
     wanted_selection: Option<WantedSelection>,
+    /// What a frame reuses instead of rebuilding: the scope label and the
+    /// storage that row and prompt text are written into.
+    draw_cache: RefCell<DrawCache>,
+}
+
+/// The scope label with the inputs it was built from, and the buffers a
+/// frame fills, so a warm frame allocates none of them. The label depends
+/// on the root (and `$HOME`, which the process never changes), the screen
+/// width and the hidden toggle, and is rebuilt only when one of those
+/// differs from the key.
+#[derive(Default)]
+struct DrawCache {
+    /// The key of `scope`; `None` until the first frame.
+    key: Option<(PathBuf, usize, bool)>,
+    scope: String,
+    prompt: String,
+    /// The compacted row label, then the same text coloured by directory.
+    label: String,
+    styled: String,
+    ranges: Vec<(usize, usize)>,
 }
 
 /// How many roots the picker's root history keeps; older ones drop out.
@@ -588,6 +609,7 @@ impl FilePicker {
             scan_notice: None,
             roots,
             wanted_selection: None,
+            draw_cache: RefCell::default(),
         }
     }
 
@@ -652,6 +674,7 @@ impl FilePicker {
             scan_notice: None,
             roots: VisitRing::default(),
             wanted_selection: None,
+            draw_cache: RefCell::default(),
         }
     }
 
@@ -1091,23 +1114,34 @@ impl FilePicker {
         let panel = layout.panel;
         let width = panel.candidates.width;
         let rows = panel.candidates.height;
-        let scope = self.scope_label(screen.width);
-        let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}  {scope}:\x1b[0m ",
-            selection_counter(
-                self.selected,
-                self.matches.len(),
-                if self.is_project_files() {
-                    self.candidates.len().max(99_999)
-                } else {
-                    self.candidates.len()
-                }
-            ),
+        let mut cache = self.draw_cache.borrow_mut();
+        let cache = &mut *cache;
+        let key_matches = cache.key.as_ref().is_some_and(|(root, key_width, hidden)| {
+            *root == self.root && *key_width == screen.width && *hidden == self.show_hidden
+        });
+        if !key_matches {
+            cache.scope = self.scope_label(screen.width);
+            cache.key = Some((self.root.clone(), screen.width, self.show_hidden));
+        }
+        cache.prompt.clear();
+        cache.prompt.push_str(SEARCH_PROMPT_STYLE.ansi);
+        search_ui::selection_counter_into(
+            &mut cache.prompt,
+            self.selected,
+            self.matches.len(),
+            if self.is_project_files() {
+                self.candidates.len().max(99_999)
+            } else {
+                self.candidates.len()
+            },
         );
+        cache.prompt.push_str("  ");
+        cache.prompt.push_str(&cache.scope);
+        cache.prompt.push_str(":\x1b[0m ");
         draw_query_prompt(
             &mut canvas.region(panel.prompt),
             0,
-            &prompt,
+            &cache.prompt,
             &self.query,
             self.input_cursor,
             panel.prompt.width,
@@ -1130,8 +1164,12 @@ impl FilePicker {
                 glyph_cells: visible_width(glyph),
             });
             let show_icon = presentation.show_glyph;
-            let label = compact_path_label(&self.labels[index], presentation.label_cells);
-            let styled_label = color_directory_segments(&label);
+            compact_path_label_into(
+                &self.labels[index],
+                presentation.label_cells,
+                &mut cache.label,
+            );
+            color_directory_segments_into(&cache.label, &mut cache.styled);
             let row = candidates_start + display_row;
             let selected = first + display_row == self.selected;
             let content_width = width.saturating_sub(1);
@@ -1149,10 +1187,11 @@ impl FilePicker {
             canvas.text_mapped(
                 row,
                 column,
-                &styled_label,
+                &cache.styled,
                 content_width.saturating_sub(column),
             );
-            canvas.patch_chars(row, &matcher.ranges(&label), match_patch(selected));
+            matcher.ranges_into(&cache.label, 0, &mut cache.ranges);
+            canvas.patch_chars(row, &cache.ranges, match_patch(selected));
             end_result(canvas, row, content_width, selected);
         }
         search_ui::draw_blank_results(
@@ -1478,9 +1517,10 @@ mod tests {
     }
 
     use super::{
-        candidate_facts, color_directory_segments, ranked_order, Action, CandidateSource,
-        FilePicker, RootChange, SearchSelection, SessionData,
+        candidate_facts, ranked_order, Action, CandidateSource, FilePicker, RootChange,
+        SearchSelection, SessionData,
     };
+    use crate::tui::label::color_directory_segments;
     use crate::tui::message_log::MessageLog;
     use crate::tui::{
         canvas::Canvas,
@@ -4130,5 +4170,98 @@ mod tests {
         assert!(picker.root_policy.project_root.is_none());
         drop(picker);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A picker under `$HOME` with long nested labels, so the root label shows
+    /// `~` and every row label truncates at phone width.
+    fn drawing_picker(query: &str) -> FilePicker {
+        let home = PathBuf::from(std::env::var_os("HOME").expect("HOME is set for tests"));
+        let root = home.join("ov-c707");
+        let mut picker = FilePicker::from_directory(&root, test_origin());
+        picker.candidates = (0..40)
+            .map(|index| {
+                root.join(format!(
+                    "gamma-directory/delta-directory/epsilon-directory/file-{index:02}.rs"
+                ))
+            })
+            .collect();
+        (picker.labels, picker.candidate_ranks) =
+            super::prepare_candidate_facts(&root, &picker.candidates);
+        picker.ranked_candidates = (0..picker.candidates.len()).collect();
+        picker.query = query.to_owned();
+        picker.input_cursor = query.len();
+        picker.refresh();
+        picker
+    }
+
+    /// A warmed frame allocates only what the matcher costs to build, which
+    /// C172 owns: no scope label, prompt, row label or range allocation.
+    #[test]
+    fn warmed_draw_allocates_only_the_matcher() {
+        for width in [100, 54] {
+            let picker = drawing_picker("file");
+            let screen = ScreenSize { width, height: 30 };
+            let layout = test_layout(screen);
+            let mut canvas = Canvas::new(width, 30);
+            picker.draw(&mut canvas, screen, layout).unwrap();
+            assert!(picker.matches.len() >= layout.panel.candidates.height);
+            let (_, matcher) = crate::alloc_count::count_allocations(|| {
+                std::hint::black_box(crate::tui::Orderless::with_options(
+                    &picker.query,
+                    crate::search_pattern::QueryOptions::PATH,
+                ))
+            });
+            let (_, drawn) = crate::alloc_count::count_allocations(|| {
+                picker.draw(&mut canvas, screen, layout).unwrap()
+            });
+            let prompt = canvas.row_text(layout.panel.prompt.y);
+            let first = canvas.row_text(layout.panel.candidates.y);
+            // Not vacuous: the frame shows the `~` scope and cut row labels.
+            if width == 100 {
+                assert!(prompt.contains("Find file ~/"), "{prompt:?}");
+            }
+            assert!(first.contains("file-"), "{first:?}");
+            assert_eq!(first.contains('…'), width == 54, "{first:?}");
+            assert_eq!(
+                drawn, matcher,
+                "width {width}: draw allocated {drawn} times, the matcher {matcher}"
+            );
+        }
+    }
+
+    #[test]
+    fn scope_label_is_cached_per_root_width_and_hidden_flag() {
+        let mut picker = drawing_picker("file");
+        let draw = |picker: &FilePicker, width: usize| {
+            let screen = ScreenSize { width, height: 30 };
+            let layout = test_layout(screen);
+            let mut canvas = Canvas::new(width, 30);
+            picker.draw(&mut canvas, screen, layout).unwrap();
+            canvas.row_text(layout.panel.prompt.y)
+        };
+        let sentinel = |picker: &FilePicker| {
+            picker.draw_cache.borrow_mut().scope = "SENTINEL".to_owned();
+        };
+        let before = draw(&picker, 100);
+        assert!(before.contains("Find file ~/"), "{before:?}");
+        // A repeated frame reuses the label rather than building it again.
+        sentinel(&picker);
+        assert!(draw(&picker, 100).contains("SENTINEL"));
+        // A different width, root or hidden flag rebuilds it.
+        let narrow = draw(&picker, 54);
+        assert!(!narrow.contains("SENTINEL"), "{narrow:?}");
+        sentinel(&picker);
+        assert!(draw(&picker, 54).contains("SENTINEL"));
+        assert!(!draw(&picker, 100).contains("SENTINEL"));
+        sentinel(&picker);
+        picker.show_hidden = !picker.show_hidden;
+        let toggled = draw(&picker, 100);
+        assert!(!toggled.contains("SENTINEL"), "{toggled:?}");
+        assert_eq!(toggled.contains("hidden off"), !picker.show_hidden);
+        sentinel(&picker);
+        picker.root = picker.root.join("gamma-directory");
+        let moved = draw(&picker, 100);
+        assert!(!moved.contains("SENTINEL"), "{moved:?}");
+        assert!(moved.contains("gamma-directory"), "{moved:?}");
     }
 }

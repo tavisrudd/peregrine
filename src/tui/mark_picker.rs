@@ -1686,9 +1686,9 @@ mod tests {
             picker.labels[0].colored.as_ref().unwrap().as_ptr(),
             cached_title_ptr
         );
-        // Shared prompt and row painting currently make eleven allocations
+        // Shared prompt and row painting currently make nine allocations
         // per draw in this fixture; the title cache adds no lookup/key cost.
-        const WARM_DRAW_ALLOCATIONS: u64 = 11;
+        const WARM_DRAW_ALLOCATIONS: u64 = 9;
         assert_eq!(
             allocations,
             WARM_DRAWS as u64 * WARM_DRAW_ALLOCATIONS,
