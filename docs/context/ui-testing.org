@@ -209,7 +209,9 @@ producer serials, retained origins, resize and terminal restoration at both widt
 
 Run plain-PTY hover observers without inherited =TMUX= when the virtual-screen
 parser does not implement tmux passthrough. Pointer-shape controls otherwise
-appear as text and corrupt later text predicates. Real private-tmux screenshots
+appear as text and corrupt later text predicates. The shared =Viewer= in
+=scripts/core_event_check.py= drops =TMUX= and =TMUX_PANE= from the viewer's
+environment itself, so checkers built on it need no wrapper. Real private-tmux screenshots
 use their actual transport and remain separate visual evidence.
 
 The event check asserts on completed terminal frames. It complements the

@@ -172,3 +172,13 @@ narrowed heading or symbol, the header once past its opening line.
 Open for the user: a blank header row stays over trailing comments after a
 short node such as =fn one() {}= ends, and a wrapped heading's second row is
 treated as past the opening line.
+
+** Integration with main
+On main =1abf3623= the core event check failed at 100 columns with "timed out
+waiting for 'Alpha heading'", with and without the C657 commits. Since C706 the
+pointer shape travels inside the frame, wrapped in tmux passthrough when =TMUX=
+is set. The checker's pseudo-terminal inherited =TMUX= from the shell that ran
+it, so the viewer wrapped the escape, and pyte, which does not parse that
+passthrough, drew it as text over the heading row. The checker's =Viewer= now
+drops =TMUX= and =TMUX_PANE= from the viewer's environment. The viewer is
+right: its output reaches a plain terminal emulator here, not tmux.

@@ -67,8 +67,13 @@ class Viewer:
             )
             stub.chmod(0o755)
 
+        # The viewer writes to this pseudo-terminal, not to tmux: an inherited
+        # TMUX would make it wrap escapes such as the pointer shape in tmux
+        # passthrough, which pyte draws as text over the screen.
+        inherited = {key: value for key, value in os.environ.items()
+                     if key not in ("TMUX", "TMUX_PANE")}
         env = {
-            **os.environ,
+            **inherited,
             "HOME": str(Path(tempfile.mkdtemp(prefix="viewer-", dir=root)) / "home"),
             "XDG_CONFIG_HOME": str(Path(tempfile.mkdtemp(prefix="config-", dir=root))),
             "PATH": f"{stub_dir}:{os.environ.get('PATH', '')}",
