@@ -53,3 +53,5 @@ The same existence-then-parse race also hit
 =tui::external::editor::tests::cancelled_background_request_reaps_its_owned_process=
 (=src/tui/external/editor.rs=) once on 2026-10-19; fix both with one shared
 wait-for-complete-PID helper.
+- 2026-10-20, from C708: =tui::external::tests::link_handoff::dropping_link_worker_cancels_and_reaps_the_client=
+  failed once in a full run and passed on rerun; likely the same PID-file race.

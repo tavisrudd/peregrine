@@ -60,3 +60,13 @@ Add a 256-entry direct-mapped front cache in =Palette= (=[(u32, u16); 256]= inde
 :END:
 
 In =draw_leaf=, hoist the three chunk map lookups and reuse them until =index / CHUNK= changes. Optionally replace the chunk maps (declared at =source_view.rs= lines 1765-1773, default SipHash) with =Vec<Option<...>>= indexed by chunk, which is dense at lines / 128 entries.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a15a32-6174-74c3-9857-7ee69f0faff5
+:ADDED: [2026-10-20 Tue 09:43]
+:END:
+- 2026-10-20, from C708: =SourceView::request_visible_with_demand= (=src/tui/source_view.rs=
+  around line 5240) allocates its =needed= list on every key while highlighting
+  is still running; at phone width that was one allocation every other key. A
+  reused buffer on the view would remove it.
