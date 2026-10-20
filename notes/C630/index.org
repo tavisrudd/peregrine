@@ -20,7 +20,18 @@
 :ADDED: [2026-10-18 Sun 15:53]
 :END:
 
-Org tree and M-t segments use the part before ::
+User request, 2026-10-18: an Org heading written as =main part :: sub-parts=
+should show and match only =main part= in two places:
+
+- the Org outline tree's labels, and
+- =M-t= heading search, both in its displayed path segments and in what
+  its query matches.
+
+The full heading stays everywhere else: the document body, and the header
+line (=src/tui/header_line.rs= has a test that keeps a heading with =::=
+whole). The tree labels are now cached as plain text by outline node (C701,
+=src/tui/document_outline.rs=), and the header line's visibility rule was
+reworked by C657, so this card starts after C657 lands.
 
 * Scope and gate
 :PROPERTIES:
@@ -28,17 +39,19 @@ Org tree and M-t segments use the part before ::
 :ADDED: [2026-10-18 Sun 15:53]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Gate: in the Org tree and in =M-t= at 100 and 54 columns, a heading
+=Alpha :: beta gamma= shows as =Alpha=, the query =beta= does not match it
+while =alpha= does, and headings without =::= are unchanged. A heading whose
+text before =::= is empty, a =::= inside a link or verbatim span, and a TODO
+keyword or tags around the split each behave sensibly and are covered by
+tests. The split is one function used by both the tree and =M-t=, defined
+where Org heading text is parsed, not repeated per view; other modes are not
+affected unless they already share that function.
 
-* TODO Org tree and M-t segments use the part before ::
+* TODO Heading main part in tree and M-t
 :PROPERTIES:
 :ID: org:01a15138-c6c5-753f-a7df-59a2fe4ee96d
 :ADDED: [2026-10-18 Sun 15:53]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
-
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Find where the tree label text and the =M-t= path segments get a heading's title, add one shared main-part function for Org headings (the text before the first =::= separator outside links and verbatim spans, trimmed), and use it for both labels and matching. Update README.md where the tree and =M-t= are described.
