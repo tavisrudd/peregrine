@@ -488,6 +488,8 @@ def main() -> int:
                                          "#{pane_id} #{pane_pid}", command],
                                  check=True, capture_output=True, text=True).stdout.split()
         pane = Pane(socket, pane_id[0])
+        socket_path = Path(subprocess.run(tmux + ["display-message", "-p", "#{socket_path}"],
+                                          check=True, capture_output=True, text=True).stdout.strip())
         samples = []
         try:
             pid = viewer_pid(int(pane_id[1]), binary)
@@ -519,6 +521,8 @@ def main() -> int:
                 time.sleep(0.2)
         finally:
             subprocess.run(tmux + ["kill-server"], check=False)
+            if "socket_path" in locals():
+                socket_path.unlink(missing_ok=True)  # kill-server can leave it behind
         half = samples[len(samples) // 2:]
         summary = {
             "binary": str(binary), "phases": phases, "cycles": args.cycles,
