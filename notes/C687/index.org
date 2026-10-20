@@ -45,7 +45,8 @@ Allowed paths: =src/worker.rs=, =src/main.rs=, =src/tui/entry_view.rs=,
 default settings comes within a small margin of the single-arena figure, with no
 frame-time or instruction-count regression per =bench_ab.py=. Pick the approach
 on measurement; the user approved an allocator dependency
-(2026-10-19).
+(2026-10-19), and a worker thread pool for cache
+retention and core pinning (2026-10-19).
 
 * TODO Choose and apply an arena bound
 :PROPERTIES:
