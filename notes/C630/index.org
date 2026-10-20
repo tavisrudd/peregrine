@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C630
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-18: in M-t heading search and the Org outline tree, a heading 'main part :: sub-parts' shows and matches only 'main part' in tree labels and search path segments
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 12:05]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 13:22]
+  Note: 18ef904b 01c20462
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -53,10 +57,15 @@ tests. The split is one function used by both the tree and =M-t=, defined
 where Org heading text is parsed, not repeated per view; other modes are not
 affected unless they already share that function.
 
-* TODO Heading main part in tree and M-t
+* DONE Heading main part in tree and M-t
 :PROPERTIES:
 :ID: org:01a15138-c6c5-753f-a7df-59a2fe4ee96d
 :ADDED: [2026-10-18 Sun 15:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 13:22] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Find where the tree label text and the =M-t= path segments get a heading's title, add one shared main-part function for Org headings (the text before the first =::= separator outside links and verbatim spans, trimmed), and use it for both labels and matching. Update README.md where the tree and =M-t= are described.

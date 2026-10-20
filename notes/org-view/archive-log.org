@@ -542,6 +542,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-20 Tue 11:49] [[file:../C715/index.org][C715]] — 490b9b7f..20ce8b05
 - [2026-10-20 Tue 11:49] [[file:../C666/index.org][C666]] — fixed by C705 e8ac252a and C715 490b9b7f: warm-up query and equality compare; overflow was test-only
 - [2026-10-20 Tue 12:05] [[file:../C657/index.org][C657]] — 907ceb22..069ad10b
+- [2026-10-20 Tue 13:22] [[file:../C630/index.org][C630]] — 18ef904b 01c20462
 * meta
 :PROPERTIES:
 :LANE:     org-view
