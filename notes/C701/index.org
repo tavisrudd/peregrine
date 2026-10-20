@@ -46,3 +46,76 @@ Allowed paths: =src/tui/document_outline.rs=, =src/tui/outline_tree.rs=, =src/re
 :END:
 
 Render all uncached labels in the range in one batched =render::outline_rows= call (=headless.rs= line 53 already passes many rows). Keep the stripped plain labels (=Vec<Box<str>>=) in a per-tree cache keyed like =TreeRows= by generation, width, theme and heading display, and append =fold.mark()= at lookup time. Use the same batch in =prepare_tree_rows= for consecutive empty visible rows after a fold change. Optionally, when the new query extends the old one, test only the previous matches (=MatchedRows::candidates_for= already has that rule). A larger follow-up is carrying old strings over a fold change, which needs the fold marker kept out of the cached text.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a15a1b-e4e0-70dd-a5b9-b5685e84922d
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+Tree search labels are now a second =TreeRows= of plain labels on the
+document tree, indexed by outline node rather than projected row and keyed
+like the styled rows; fold markers are appended at match time
+(=TreeEntries::search_matches=, with one scratch buffer per search refresh).
+The first search keystroke renders every projected heading's label in passes
+of up to 1,024 headings through =HeadingLabels::render= (a worker checks its
+permit between passes); later keystrokes render nothing. Because the labels
+carry no fold marker and belong to nodes, =refresh_tree_cache= moves them into
+the rebuilt tree on a fold change, which also delivers the "larger follow-up"
+the task named. =prepare_tree_rows= renders all empty visible rows in one
+pass (=TreeRows::missing= and =TreeRows::fill=). If a batched render returns
+fewer rows than headings, each heading is rendered alone, so a label can never
+shift onto another heading.
+
+The query-narrowing optimisation was not done: with cached labels a warm
+keystroke is only the matcher over plain strings, so it would add state for
+little gain.
+
+Design choices:
+- Cached labels are =String= slots in =TreeRows= instead of
+  =Vec<Box<str>>=, so both caches share one configure/fill implementation.
+- =build_tree_outline= is now test-only; it remains the per-heading and
+  whole-tree reference that the parity tests compare against.
+
+Open:
+- Background reflow adoption (=src/tui/document_view/adoption.rs=, outside
+  this card's paths) carries the styled rows but not the plain labels, so
+  the first search after a resize renders them again.
+- Source trees still strip each cached styled row per keystroke
+  (=SourceTreeEntries::search_text= in =src/tui/source_view.rs=); they can use
+  =search_matches= the same way.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a15a1b-e4df-7181-a5a1-1fda3b3b8b72
+:ADDED: [2026-10-20 Tue 09:18]
+:END:
+Tests: label parity against the per-heading render for a range of queries on
+a nested 400-heading outline with every fold marker, at 100 and 54 columns;
+an allocation regression on the second keystroke at 1,000 and 2,000 headings
+with label build and batch counters, including across a fold change; and a
+counter test that drawing after a fold builds the visible rows in one pass.
+
+Keystroke cost on a 2,000-heading outline with folds (release test
+executables, core 21 pinned, six interleaved rounds with an A/A null; load
+about 5.5). Control is the test-only commit 46e3358d, which carries the
+measurement harness over the unchanged code; candidate is 6c268a9c.
+
+| Width | Keystroke | Control CPU | Candidate CPU | Control allocations | Candidate allocations |
+|-------+-----------+-------------+---------------+---------------------+-----------------------|
+|   100 | first     | 5.09 ms     | 3.40 ms       |              63,020 |                 6,201 |
+|   100 | later     | 4.85 ms     | 0.10 ms       |              61,441 |                    11 |
+|    54 | first     | 5.26 ms     | 3.08 ms       |              63,020 |                 6,194 |
+|    54 | later     | 4.68 ms     | 0.12 ms       |              61,441 |                    11 |
+
+CPU figures are medians; the null matched the control within 1 per cent.
+The harness is the ignored =tree_search_keystroke_cost_harness=
+(=OV_TREE_HEADINGS= sets the size). =scripts/bench_ab.py --tree= on the same
+outline, =README.md= and the synthetic file showed output parity and
+instruction ratios of 0.99989 to 1.00002, inside the null and layout band:
+the CLI tree path is unchanged.
+
+Tmux checks at 100 and 54 columns on the 2,000-heading outline compared the
+release candidate with the control binary through tree open, search, next
+match, deletion, a new query, cancel, folds from the tree, search over folded
+rows and unfold; every captured screen was identical, and screenshots show
+the same rows, match highlights and fold markers.
