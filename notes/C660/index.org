@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C660
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C659 discovery 2026-10-19: preview requests submitted from poll_link_preview have no trace context
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :ID: org:01a15535-4713-7359-94be-5f3e2d5793a7
 :ADDED: [2026-10-19 Mon 10:28]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 23:07]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 #+title: C660 — Link preview loads carry the moving key's trace context
 #+date: 2026-10-19
