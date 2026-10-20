@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C730
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: include this repository src and notes as browser sample data
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 14:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state STARTED → DONE [2026-10-20 Tue 14:30]
+  Note: ec9da034 adds repository samples; narrow browser checks pass; broad-search defect tracked on C731
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 :END:
