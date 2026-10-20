@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C620
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C613 review of main-next; also on c600-rabbits
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 78cbe724-c78f-41db-ab93-e69f0869202c
 :ID: org:01a15043-edac-7109-a632-b9dd22e08dba
 :ADDED: [2026-10-18 Sun 11:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 22:39]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 #+title: C620 — Height-only resize leaves point off-screen
 #+date: 2026-10-18
