@@ -21,6 +21,10 @@ pub(super) const LOG_PATH: &str = crate::mode::LOG_PATH;
 /// The log keeps this many of the most recent entries.
 pub(super) const LOG_LIMIT: usize = 1000;
 
+/// Render fallbacks remembered, so each is reported once while recent; the
+/// oldest is forgotten first, and a forgotten one is reported again if it recurs.
+const FALLBACK_LIMIT: usize = 64;
+
 /// The `#+TODO:` line that makes each level a heading keyword, so the
 /// renderer gives it the level's face and the outline lists it.
 const LEVEL_KEYWORDS: &str = "#+TODO: INFO WARN PERF ERROR | DONE\n";
@@ -196,8 +200,9 @@ pub(crate) struct MessageLog {
     /// The last notice text, so an echo message that stays on screen for
     /// several passes of the event loop is recorded once.
     last_notice: String,
-    /// The files and constructs a render fallback was recorded for.
-    fallbacks: Vec<(PathBuf, &'static str)>,
+    /// The most recent [`FALLBACK_LIMIT`] files and constructs a render
+    /// fallback was recorded for, oldest first.
+    fallbacks: VecDeque<(PathBuf, &'static str)>,
     /// The structured log on disk, when the user turned it on.
     pub(super) disk: Option<DiskLog>,
 }
@@ -290,7 +295,10 @@ impl MessageLog {
         {
             return;
         }
-        self.fallbacks.push((path.to_owned(), what));
+        if self.fallbacks.len() == FALLBACK_LIMIT {
+            self.fallbacks.pop_front();
+        }
+        self.fallbacks.push_back((path.to_owned(), what));
         self.push_entry(
             Level::Perf,
             EntryKind::RenderFallback {
@@ -565,6 +573,26 @@ mod tests {
             out.push('\n');
         }
         out
+    }
+
+    #[test]
+    fn remembered_render_fallbacks_are_capped_oldest_first() {
+        use super::FALLBACK_LIMIT;
+        let mut log = MessageLog::default();
+        let org = crate::mode::mode_for(Path::new("a.org"));
+        let file = |index: usize| PathBuf::from(format!("/srv/notes/{index}.org"));
+        for index in 0..FALLBACK_LIMIT + 1 {
+            log.push_render_fallback(&file(index), org, None, "timestamp");
+        }
+        assert_eq!(log.fallbacks.len(), FALLBACK_LIMIT);
+        let logged = log.entry_count();
+        // A recent one is still reported once only.
+        log.push_render_fallback(&file(FALLBACK_LIMIT), org, None, "timestamp");
+        assert_eq!(log.entry_count(), logged);
+        // The oldest was forgotten, so it is reported again.
+        log.push_render_fallback(&file(0), org, None, "timestamp");
+        assert_eq!(log.entry_count(), logged + 1);
+        assert_eq!(log.fallbacks.len(), FALLBACK_LIMIT);
     }
 
     #[test]

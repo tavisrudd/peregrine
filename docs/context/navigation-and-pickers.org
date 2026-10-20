@@ -771,7 +771,9 @@ window owners.
   Each rejection is an ERROR in =*log*= and the enabled disk log; the concise
   echo is marked covered rather than appended as a second INFO notice.
 - =src/tui/message_log.rs=: =MessageLog=, the =*log*= ring buffer of typed entries, and
-  its Org rendering (one heading per entry).
+  its Org rendering (one heading per entry). Render-fallback notices are reported once
+  per file and construct among the most recent few (=FALLBACK_LIMIT=); the oldest is
+  forgotten first.
 - =src/tui/overlay.rs=: =Overlay=, the frame's one menu or panel, and the commands that
   open one. Each picker's input handler lives with the picker and returns an =Action=.
   The shared minibuffer =Home= and =End= commands select the first and last
