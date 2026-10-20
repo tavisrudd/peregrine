@@ -254,9 +254,10 @@ pub(super) fn project(
             let label = facts.label(segment);
             text.push_str(label);
             spans.extend(
-                query.highlights[segment]
+                query
+                    .highlights(segment)
                     .iter()
-                    .map(|&(start, end)| (start + offset, end + offset)),
+                    .map(|&(start, end)| (start as usize + offset, end as usize + offset)),
             );
             if segment == tail {
                 break;
@@ -269,8 +270,9 @@ pub(super) fn project(
             text.push('/');
         }
         text.push_str("\x1b[0m");
-        spans.sort_unstable();
-        spans.dedup();
+        // Each segment's spans are sorted and unique within its label, and
+        // the segments follow one another: the row's spans need no sort.
+        debug_assert!(spans.windows(2).all(|pair| pair[0] < pair[1]));
         if is_folded(facts, tail, shown[tail], omitted[tail]) {
             // After the name, so match highlights keep their offsets.
             let _ = write!(

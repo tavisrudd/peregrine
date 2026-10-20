@@ -47,3 +47,23 @@ Allowed paths: =src/directory/= and its tests. Depends on [[file:../C713/index.o
 :END:
 
 During the match loop collect =(node: u32, start: u32, end: u32)= triples into one reused =Vec=, then counting-sort by node into a CSR layout: =spans: Vec<(u32, u32)>= and =offsets: Vec<u32>= of length N+1. Sorting per node lets the ancestor deduplication of [[file:../C705/index.org][C705]] be one =dedup= pass. Switch =summary.rs= and =relative_highlights= to read the slice for a node. Keep the buffers on the worker so a repeat keystroke reuses their capacity.
+
+Result: =QueryFacts= keeps path highlights as compressed rows, a flat
+=(u32, u32)= span array and =u32= offsets of length N+1, both left empty when
+no node has a span. The match loop collects triples into a thread-local
+scratch of the query worker (with the label buffer, ancestry, match ranges and
+per-node label character counts), skipping ancestor spans the previous
+matching entry already collected, so siblings below a matching directory add
+nothing. =compress_rows= counting-sorts the triples by node through a reused
+buffer, sorts and deduplicates each row in place, and copies the exact result
+out. The summary projection and =relative_highlights= join node slices without
+sorting; a debug assertion checks that the joined spans stay strictly ordered.
+
+Coverage: the warm allocation regression runs flat and nested fixtures at one
+entry, N and 2N matching entries and requires the same count at all three
+sizes, so a painted entry costs no allocation. A reference test rebuilds the
+former per-node vectors for a mixed tree (nested, Unicode and sanitized labels,
+broad, narrow, negated, literal and pending-content queries) and compares every
+node's row and every entry's relative highlights. The worker keeps scratch
+capacity of its largest query: about twenty bytes per collected span and four
+per node.

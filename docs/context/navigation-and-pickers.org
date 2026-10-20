@@ -1621,11 +1621,17 @@ content predicates still determine eligibility and retain their prepared match
 locations. Direct children reconstruct their raw activation path with one
 allocation sized for the root and filename, retaining separators and raw bytes; nested
 paths keep the shared ancestry reconstruction. Nonempty file predicates reuse
-one sanitized label buffer, root-to-leaf ancestry vector and match-range vector
-within their query job. The same label writer serves standalone labels and
-highlight distribution; no whole-path cache is retained. Distribution counts each
-label's characters once per query and keeps each ancestor span once, however many
-matching descendants share it. Directory query facts retain
+one sanitized label buffer, root-to-leaf ancestry vector, match-range vector and
+span collection buffers, kept by the query worker thread across keystrokes. The
+same label writer serves standalone labels and highlight distribution; no
+whole-path cache is retained. Distribution counts each label's characters once
+per query and collects =(node, start, end)= spans, skipping the ancestor spans
+the previous match already collected. A counting sort then groups them by node
+into compressed rows, one flat span array with per-node offsets, each node's
+spans sorted and unique, so a matching directory keeps each span once however
+many descendants share it. A query allocates the same few arrays whatever the
+number of matches, and the summary and flat rows join node slices without
+sorting. Directory query facts retain
 eligibility, path highlights and bounded location/extract facts, never another
 parser or preview provider. The existing summary traversal consumes those facts
 and retains its ancestor, selection and omission policies.

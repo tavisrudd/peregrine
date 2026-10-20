@@ -64,7 +64,12 @@ fn make_candidate(
 
 pub(crate) struct QueryFacts {
     pub(super) matches: Vec<bool>,
-    pub(super) highlights: Vec<Vec<(usize, usize)>>,
+    /// Path highlight spans of every node in compressed rows: node `n`'s
+    /// spans, in characters of its label, sorted and without duplicates, are
+    /// `spans[offsets[n]..offsets[n + 1]]`. Both are empty when no node has a
+    /// span.
+    spans: Vec<(u32, u32)>,
+    offsets: Vec<u32>,
     pub(super) root_selectable: bool,
     pub(super) partial: bool,
     content_ranges: Vec<Range<usize>>,
@@ -81,15 +86,8 @@ impl QueryFacts {
         Some(
             self.matches
                 .capacity()
-                .saturating_add(
-                    self.highlights.capacity() * std::mem::size_of::<Vec<(usize, usize)>>(),
-                )
-                .saturating_add(
-                    self.highlights
-                        .iter()
-                        .map(|spans| spans.capacity() * std::mem::size_of::<(usize, usize)>())
-                        .sum::<usize>(),
-                )
+                .saturating_add(self.spans.capacity() * std::mem::size_of::<(u32, u32)>())
+                .saturating_add(self.offsets.capacity() * std::mem::size_of::<u32>())
                 .saturating_add(
                     self.content_ranges.capacity() * std::mem::size_of::<Range<usize>>(),
                 )
@@ -110,15 +108,23 @@ impl QueryFacts {
         let mut offset = 0;
         for node in chain.into_iter().rev() {
             ranges.extend(
-                self.highlights[node]
+                self.highlights(node)
                     .iter()
-                    .map(|(start, end)| (start + offset, end + offset)),
+                    .map(|&(start, end)| (start as usize + offset, end as usize + offset)),
             );
             offset += facts.label(node).chars().count() + 1;
         }
-        ranges.sort_unstable();
-        ranges.dedup();
+        // Each node's spans are sorted and unique within its label, and the
+        // labels follow one another: the joined ranges need no sort.
+        debug_assert!(ranges.windows(2).all(|pair| pair[0] < pair[1]));
         ranges
+    }
+    /// The path highlight spans of `node`, in characters of its label.
+    pub(super) fn highlights(&self, node: usize) -> &[(u32, u32)] {
+        match (self.offsets.get(node), self.offsets.get(node + 1)) {
+            (Some(&start), Some(&end)) => &self.spans[start as usize..end as usize],
+            _ => &[],
+        }
     }
     pub(crate) fn content(&self, entry: usize) -> Option<&ContentMatch> {
         let range = self.content_ranges.get(entry)?;
@@ -137,6 +143,82 @@ impl QueryFacts {
     pub(crate) fn content_scope(&self) -> Option<ContentScope> {
         self.scope
     }
+}
+
+/// Working storage of path matching, kept by the query worker thread so a
+/// repeated keystroke reuses its capacity. It holds about twenty bytes per
+/// collected span and four per node of the largest query the thread ran.
+#[derive(Default)]
+struct Scratch {
+    text: String,
+    chain: Vec<usize>,
+    ranges: Vec<(usize, usize)>,
+    /// Character count of each node's label, `u32::MAX` until counted.
+    label_chars: Vec<u32>,
+    /// `(node, start, end)` spans in match order.
+    triples: Vec<(u32, u32, u32)>,
+    /// The ancestor spans of the previous and current matching entry.
+    previous: Vec<(u32, u32, u32)>,
+    current: Vec<(u32, u32, u32)>,
+    /// Spans grouped by node, before deduplication.
+    placed: Vec<(u32, u32)>,
+}
+
+thread_local! {
+    static SCRATCH: std::cell::RefCell<Scratch> = std::cell::RefCell::new(Scratch::default());
+}
+
+/// Node indices and label character offsets fit in `u32`: scan limits bound
+/// the node count and packed label bytes far below it.
+fn narrow(value: usize) -> u32 {
+    u32::try_from(value).expect("directory node indices and offsets fit in u32")
+}
+
+/// Group `triples` by node into compressed rows: each node's spans sorted and
+/// unique, `spans[offsets[n]..offsets[n + 1]]`. Counting sort through `placed`;
+/// only the two returned arrays are allocated, both empty without spans.
+fn compress_rows(
+    nodes: usize,
+    triples: &[(u32, u32, u32)],
+    placed: &mut Vec<(u32, u32)>,
+) -> (Vec<(u32, u32)>, Vec<u32>) {
+    if triples.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let mut offsets = vec![0u32; nodes + 1];
+    for &(node, _, _) in triples {
+        offsets[node as usize + 1] += 1;
+    }
+    for node in 1..=nodes {
+        offsets[node] += offsets[node - 1];
+    }
+    placed.clear();
+    placed.resize(triples.len(), (0, 0));
+    // While placing, offsets[n] is node n's next free slot; afterwards it is
+    // the end of node n's row.
+    for &(node, start, end) in triples {
+        let slot = &mut offsets[node as usize];
+        placed[*slot as usize] = (start, end);
+        *slot += 1;
+    }
+    let mut begin = 0;
+    let mut write = 0;
+    for offset in offsets.iter_mut().take(nodes) {
+        let end = *offset as usize;
+        let row = write;
+        *offset = narrow(row);
+        placed[begin..end].sort_unstable();
+        for read in begin..end {
+            // Compact in place: writing never passes reading.
+            if write == row || placed[write - 1] != placed[read] {
+                placed[write] = placed[read];
+                write += 1;
+            }
+        }
+        begin = end;
+    }
+    offsets[nodes] = narrow(write);
+    (placed[..write].to_vec(), offsets)
 }
 
 impl Facts {
@@ -188,7 +270,8 @@ impl Facts {
         };
         let mut prepared = QueryFacts {
             matches: vec![false; self.len()],
-            highlights: vec![Vec::new(); self.len()],
+            spans: Vec::new(),
+            offsets: Vec::new(),
             content_ranges: vec![0..0; self.len()],
             content: Vec::new(),
             root_selectable: matches!(query.content, ContentQuery::Absent)
@@ -197,17 +280,58 @@ impl Facts {
             partial,
             scope: matches!(query.content, ContentQuery::Active(_)).then_some(scope),
         };
-        let all_paths = query.files.groups.is_empty();
-        let mut text = String::new();
-        let mut chain = Vec::new();
-        let mut ranges = Vec::new();
-        // Character counts of labels, computed once per node: an ancestor is
-        // visited once for every matching entry below it.
-        let mut label_chars = if all_paths {
-            Vec::new()
-        } else {
-            vec![usize::MAX; self.len()]
-        };
+        SCRATCH.with(|cell| {
+            let mut scratch = cell.take();
+            let result = self.match_entries(
+                &matcher,
+                query.files.groups.is_empty(),
+                &mut content,
+                &mut prepared,
+                &mut scratch,
+                permit,
+            );
+            if result.is_ok() {
+                (prepared.spans, prepared.offsets) =
+                    compress_rows(self.len(), &scratch.triples, &mut scratch.placed);
+            }
+            cell.replace(scratch);
+            result
+        })?;
+        // Discovery and rg listing have independent bounds. A content hit that
+        // has no accepted tree identity must remain visibly incomplete.
+        prepared.partial |= content.as_ref().is_some_and(|hits| !hits.is_empty());
+        Ok(prepared)
+    }
+
+    /// Decide each entry's eligibility, keep its content hits and collect its
+    /// path highlight spans, distributed over its ancestry, as triples.
+    fn match_entries(
+        &self,
+        matcher: &Orderless,
+        all_paths: bool,
+        content: &mut Option<HashMap<PathBuf, Vec<ContentMatch>>>,
+        prepared: &mut QueryFacts,
+        scratch: &mut Scratch,
+        permit: &WorkerPermit,
+    ) -> Result<(), String> {
+        let Scratch {
+            text,
+            chain,
+            ranges,
+            label_chars,
+            triples,
+            previous,
+            current,
+            placed: _,
+        } = scratch;
+        triples.clear();
+        previous.clear();
+        label_chars.clear();
+        if !all_paths {
+            // Character counts of labels, computed once per node: an
+            // ancestor is visited once for every matching entry below it.
+            label_chars.resize(self.len(), u32::MAX);
+        }
         for entry in 1..self.len() {
             permit.check()?;
             if let Some(hits) = content.as_mut() {
@@ -229,41 +353,49 @@ impl Facts {
                 prepared.matches[entry] = true;
                 continue;
             }
-            self.write_relative_label(entry, &mut text, &mut chain);
+            self.write_relative_label(entry, text, chain);
             if self.is_dir(entry) {
                 // Match the directory spelling shown by the tree, including
                 // its separator, without changing raw identities or labels.
                 text.push('/');
             }
-            if !matcher.matches(&text) {
+            if !matcher.matches(text.as_str()) {
                 continue;
             }
             prepared.matches[entry] = true;
-            matcher.ranges_into(&text, 0, &mut ranges);
+            matcher.ranges_into(text, 0, ranges);
+            current.clear();
             let mut offset = 0;
-            for &node in &chain {
-                if label_chars[node] == usize::MAX {
-                    label_chars[node] = self.label(node).chars().count();
+            for &node in chain.iter() {
+                if label_chars[node] == u32::MAX {
+                    label_chars[node] = narrow(self.label(node).chars().count());
                 }
-                let end = offset + label_chars[node];
-                for &(start, stop) in &ranges {
+                let end = offset + label_chars[node] as usize;
+                for &(start, stop) in ranges.iter() {
                     if start < end && stop > offset {
-                        let span = (start.max(offset) - offset, stop.min(end) - offset);
-                        let spans = &mut prepared.highlights[node];
-                        // Every matching descendant distributes its ranges
-                        // over the same ancestors; keep each span once.
-                        if node == entry || !spans.contains(&span) {
-                            spans.push(span);
+                        let triple = (
+                            narrow(node),
+                            narrow(start.max(offset) - offset),
+                            narrow(stop.min(end) - offset),
+                        );
+                        if node != entry {
+                            // Siblings distribute the same spans over their
+                            // shared ancestors; skip those the previous
+                            // match already collected. Compression removes
+                            // the remaining duplicates.
+                            current.push(triple);
+                            if previous.contains(&triple) {
+                                continue;
+                            }
                         }
+                        triples.push(triple);
                     }
                 }
                 offset = end + 1;
             }
+            std::mem::swap(previous, current);
         }
-        // Discovery and rg listing have independent bounds. A content hit that
-        // has no accepted tree identity must remain visibly incomplete.
-        prepared.partial |= content.as_ref().is_some_and(|hits| !hits.is_empty());
-        Ok(prepared)
+        Ok(())
     }
 
     pub(crate) fn project(
@@ -308,6 +440,13 @@ mod tests {
         facts
     }
 
+    /// The nodes that carry at least one path highlight span.
+    fn painted(prepared: &QueryFacts, facts: &Facts) -> usize {
+        (0..facts.len())
+            .filter(|node| !prepared.highlights(*node).is_empty())
+            .count()
+    }
+
     #[test]
     fn empty_file_query_has_constant_cold_allocation_count() {
         let permit = WorkerPermit::for_test();
@@ -320,56 +459,14 @@ mod tests {
                         .prepare_query_view(&query, ContentScope::Line, false, &permit)
                         .unwrap()
                 });
-                assert!(allocations <= 3,
-                    "empty predicates allocate only the three fact arrays, not per-entry labels: {entries} entries allocated {allocations}");
+                assert!(allocations <= 2,
+                    "empty predicates allocate only the two fact arrays, not per-entry labels or spans: {entries} entries allocated {allocations}");
                 assert_eq!(
                     prepared.matches.iter().filter(|matched| **matched).count(),
                     entries
                 );
-                assert!(prepared.highlights.iter().all(Vec::is_empty));
+                assert!(prepared.spans.is_empty() && prepared.offsets.is_empty());
             }
-        }
-    }
-
-    #[test]
-    fn nonempty_path_queries_allocate_only_retained_match_output_per_entry() {
-        let permit = WorkerPermit::for_test();
-        for (text, matches, paints) in [
-            ("never-present", false, false),
-            ("!absent", true, false),
-            ("entry", true, true),
-        ] {
-            let query = DirectoryQuery::parse(text);
-            let measure = |entries| {
-                let facts = flat_facts(entries);
-                let (prepared, allocations) = crate::alloc_count::count_allocations(|| {
-                    facts
-                        .prepare_query_view(&query, ContentScope::Line, false, &permit)
-                        .unwrap()
-                });
-                assert_eq!(
-                    prepared.matches.iter().filter(|matched| **matched).count(),
-                    if matches { entries } else { 0 }
-                );
-                assert_eq!(
-                    prepared
-                        .highlights
-                        .iter()
-                        .filter(|ranges| !ranges.is_empty())
-                        .count(),
-                    if paints { entries } else { 0 }
-                );
-                allocations
-            };
-            // The first query on a thread initializes lazy matcher state.
-            measure(1);
-            let small = measure(1);
-            let large = measure(2400);
-            assert_eq!(
-                large - small,
-                if paints { 2399 } else { 0 },
-                "{text}: extra entries allocate only their retained painted ranges"
-            );
         }
     }
 
@@ -389,46 +486,200 @@ mod tests {
         (tree, facts)
     }
 
+    /// Warm path queries allocate the same whatever the number of matches,
+    /// flat or nested: their retained facts are a fixed set of arrays, and
+    /// the worker's scratch keeps its capacity between keystrokes. Each
+    /// fixture runs at one entry, N and 2N matching entries.
+    #[test]
+    fn nonempty_path_queries_allocate_only_retained_match_output_per_entry() {
+        let permit = WorkerPermit::for_test();
+        let flat = |entries| (None, flat_facts(entries));
+        let nested = |files| {
+            let (tree, facts) = nested_tree(files);
+            (Some(tree), facts)
+        };
+        type Fixture<'a> = &'a dyn Fn(usize) -> (Option<super::super::tests::Tree>, Facts);
+        for (fixture, sizes, nested_paint) in [
+            (&flat as Fixture, [1, 1200, 2400], 0),
+            (&nested as Fixture, [1, 300, 600], 1),
+        ] {
+            for (text, matches, paints) in [
+                ("never-present", false, false),
+                ("!absent", true, false),
+                ("entry", true, true),
+            ] {
+                let query = DirectoryQuery::parse(text);
+                let measure = |entries| {
+                    let (_tree, facts) = fixture(entries);
+                    let (prepared, allocations) = crate::alloc_count::count_allocations(|| {
+                        facts
+                            .prepare_query_view(&query, ContentScope::Line, false, &permit)
+                            .unwrap()
+                    });
+                    let matched = prepared.matches.iter().filter(|matched| **matched).count();
+                    if matches && nested_paint == 0 {
+                        assert_eq!(matched, entries);
+                    } else if !matches {
+                        assert_eq!(matched, 0);
+                    }
+                    assert_eq!(
+                        painted(&prepared, &facts),
+                        if paints { entries + nested_paint } else { 0 },
+                        "{text}"
+                    );
+                    allocations
+                };
+                // Warm the thread's matcher state and scratch at the largest size.
+                measure(sizes[2]);
+                let counts = sizes.map(measure);
+                assert!(
+                    counts.iter().all(|count| *count == counts[0]),
+                    "{text}: allocations at {sizes:?} entries are {counts:?}, not constant"
+                );
+            }
+        }
+    }
+
     #[test]
     fn ancestor_spans_are_kept_once_however_many_descendants_match() {
         let permit = WorkerPermit::for_test();
-        let query = DirectoryQuery::parse("entry");
-        let measure = |files| {
-            let (_tree, facts) = nested_tree(files);
-            let (prepared, allocations) = crate::alloc_count::count_allocations(|| {
-                facts
-                    .prepare_query_view(&query, ContentScope::Line, false, &permit)
-                    .unwrap()
-            });
-            let directory = (1..facts.len())
-                .find(|entry| facts.label(*entry) == "entry-dir")
-                .unwrap();
-            assert_eq!(prepared.highlights[directory], [(0, 5)]);
-            let leaf = (1..facts.len())
-                .find(|entry| facts.label(*entry) == "entry-0000.rs")
-                .unwrap();
-            assert_eq!(
-                prepared.relative_highlights(&facts, leaf),
-                [(0, 5), (22, 27)]
-            );
-            assert_eq!(
-                prepared
-                    .highlights
-                    .iter()
-                    .filter(|ranges| !ranges.is_empty())
-                    .count(),
-                files + 1
-            );
-            allocations
-        };
-        measure(1);
-        let small = measure(1);
-        let large = measure(300);
+        let (_tree, facts) = nested_tree(300);
+        let prepared = facts
+            .prepare_query_view(
+                &DirectoryQuery::parse("entry"),
+                ContentScope::Line,
+                false,
+                &permit,
+            )
+            .unwrap();
+        let directory = (1..facts.len())
+            .find(|entry| facts.label(*entry) == "entry-dir")
+            .unwrap();
+        assert_eq!(prepared.highlights(directory), [(0, 5)]);
+        let leaf = (1..facts.len())
+            .find(|entry| facts.label(*entry) == "entry-0000.rs")
+            .unwrap();
         assert_eq!(
-            large - small,
-            299,
-            "a matching directory keeps one span, not one per matching descendant"
+            prepared.relative_highlights(&facts, leaf),
+            [(0, 5), (22, 27)]
         );
+        assert_eq!(painted(&prepared, &facts), 301);
+        assert_eq!(prepared.spans.len(), 301, "one span per painted node");
+    }
+
+    /// The highlights as the per-node vectors before the compressed rows held
+    /// them: every matching entry's ranges distributed over its ancestry,
+    /// then sorted and deduplicated per node.
+    fn reference_highlights(facts: &Facts, query: &DirectoryQuery) -> Vec<Vec<(u32, u32)>> {
+        let matcher = Orderless::from_query(&query.files, QueryOptions::PATH);
+        let mut highlights = vec![Vec::new(); facts.len()];
+        if query.files.groups.is_empty() {
+            return highlights;
+        }
+        let (mut text, mut chain, mut ranges) = (String::new(), Vec::new(), Vec::new());
+        for entry in 1..facts.len() {
+            facts.write_relative_label(entry, &mut text, &mut chain);
+            if facts.is_dir(entry) {
+                text.push('/');
+            }
+            if !matcher.matches(&text) {
+                continue;
+            }
+            matcher.ranges_into(&text, 0, &mut ranges);
+            let mut offset = 0;
+            for &node in &chain {
+                let end = offset + facts.label(node).chars().count();
+                for &(start, stop) in &ranges {
+                    if start < end && stop > offset {
+                        highlights[node].push((
+                            (start.max(offset) - offset) as u32,
+                            (stop.min(end) - offset) as u32,
+                        ));
+                    }
+                }
+                offset = end + 1;
+            }
+        }
+        for spans in &mut highlights {
+            spans.sort_unstable();
+            spans.dedup();
+        }
+        highlights
+    }
+
+    #[test]
+    fn compressed_rows_match_per_node_reference_highlights() {
+        let tree = super::super::tests::Tree::new();
+        for path in [
+            "src/tui/entry.rs",
+            "src/tui/entry_view.rs",
+            "src/tui/tui.rs",
+            "src/directory/query.rs",
+            "src/directory/summary.rs",
+            "srcs/rs/rs.rs",
+            "α_dir/βeta/界.rs",
+            "α_dir/βeta/é\n.rs",
+            "docs/tui/notes.org",
+            "docs/tui/deeper/tui-tui.org",
+        ] {
+            tree.file(path);
+        }
+        let facts = Facts::scan(
+            &tree.0,
+            super::super::Policy::default(),
+            super::super::Limits::default(),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        let permit = WorkerPermit::for_test();
+        for text in [
+            "",
+            "s",
+            "rs",
+            "tui",
+            "tui entry",
+            "r s",
+            "!query",
+            "'src/tui",
+            "β",
+            "é",
+            "u",
+            "#",
+            "rs #",
+        ] {
+            let query = DirectoryQuery::parse(text);
+            let prepared = facts
+                .prepare_query_view(&query, ContentScope::Line, false, &permit)
+                .unwrap();
+            let reference = reference_highlights(&facts, &query);
+            for (node, expected) in reference.iter().enumerate() {
+                assert_eq!(prepared.highlights(node), expected, "{text:?} node {node}");
+            }
+            assert_eq!(
+                prepared.spans.len(),
+                reference.iter().map(Vec::len).sum::<usize>(),
+                "{text:?}: rows hold no spare spans"
+            );
+            for entry in 1..facts.len() {
+                let mut expected = Vec::new();
+                let mut offset = 0;
+                let mut chain = Vec::new();
+                facts.write_relative_label(entry, &mut String::new(), &mut chain);
+                for &node in &chain {
+                    expected.extend(
+                        reference[node]
+                            .iter()
+                            .map(|&(start, end)| (start as usize + offset, end as usize + offset)),
+                    );
+                    offset += facts.label(node).chars().count() + 1;
+                }
+                assert_eq!(
+                    prepared.relative_highlights(&facts, entry),
+                    expected,
+                    "{text:?} entry {entry}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -527,8 +778,8 @@ mod tests {
             assert_eq!(plain.root_selectable, spaced.root_selectable);
             assert_eq!(plain.content_ranges, spaced.content_ranges);
             assert_eq!(plain.pending_content, spaced.pending_content);
-            assert!(plain.highlights.iter().all(Vec::is_empty));
-            assert!(spaced.highlights.iter().all(Vec::is_empty));
+            assert!(plain.spans.is_empty() && plain.offsets.is_empty());
+            assert!(spaced.spans.is_empty() && spaced.offsets.is_empty());
             let records = |query: &QueryFacts| {
                 query
                     .content
