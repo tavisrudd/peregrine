@@ -2717,7 +2717,8 @@ impl Navigation {
     /// global mark ring, which `r` still lists) drops its exact position
     /// and keeps the physical line and column, heading anchor and screen
     /// offset it was saved with, so the snapshot is freed and a later return
-    /// reopens the file at those coordinates. Runs after every buffer
+    /// reopens the file at those coordinates. The same loaded set tells the
+    /// language server which documents to close. Runs after every buffer
     /// switch, which is where buffers are buried, evicted and killed.
     pub(super) fn release_unloaded_marks(&mut self) {
         let mut loaded: Vec<BufferKey> = vec![self.key()];
@@ -2738,6 +2739,8 @@ impl Navigation {
                 .values()
                 .filter_map(|window| self.parked_key(window)),
         );
+        // The language server keeps no document open for an unloaded buffer.
+        crate::xref::lsp::close_documents_except(loaded.iter().map(|key| key.0.clone()).collect());
         let release = |entry: &mut FileMark| {
             if entry.mark.exact.is_some() && !loaded.iter().any(|key| marks_key(entry, key)) {
                 entry.mark.exact = None;

@@ -19,7 +19,7 @@ use crate::mode::MajorMode;
 use crate::worker::{ServiceChild, WorkerPermit};
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     hash::{Hash, Hasher},
     io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
@@ -196,6 +196,40 @@ pub(crate) fn hover(
     let answer = session.hover(server, origin, text, point, permit);
     permit.check()?;
     Ok(answer)
+}
+
+/// Tells every live server to close the documents it holds open that are
+/// not among `kept`, the files still loaded in some buffer, so that a killed
+/// or evicted buffer does not leave its file open in the server for the rest
+/// of the session.
+///
+/// Called on the UI thread, so it never waits: with no connected server (or
+/// the session table busy) it returns at once, and otherwise the closing,
+/// which takes each session's writer lock and may block on a stalled server,
+/// runs on a detached worker. A later buffer switch catches up on a skipped
+/// call.
+pub(crate) fn close_documents_except(kept: Vec<PathBuf>) {
+    let live: Vec<Arc<Session>> = match SESSIONS.try_lock() {
+        Ok(sessions) => sessions
+            .as_ref()
+            .map(|sessions| sessions.values().cloned().collect())
+            .unwrap_or_default(),
+        Err(std::sync::TryLockError::Poisoned(error)) => error
+            .into_inner()
+            .as_ref()
+            .map(|sessions| sessions.values().cloned().collect())
+            .unwrap_or_default(),
+        Err(std::sync::TryLockError::WouldBlock) => return,
+    };
+    if live.is_empty() {
+        return;
+    }
+    crate::worker::spawn_named("ov-lsp-close", move || {
+        let kept: HashSet<String> = kept.iter().map(|path| file_uri(path)).collect();
+        for session in live.iter().filter(|session| session.alive()) {
+            session.close_except(&kept);
+        }
+    });
 }
 
 /// Live connections by project root and language.
@@ -436,6 +470,24 @@ impl Session {
             }
         };
         (uri, version)
+    }
+
+    /// Sends `textDocument/didClose` for each open document whose URI is not
+    /// in `kept`, and forgets it, so a later sync opens it afresh.
+    fn close_except(&self, kept: &HashSet<String>) {
+        let mut opened = self.opened.lock().unwrap_or_else(PoisonError::into_inner);
+        let closing: Vec<String> = opened
+            .keys()
+            .filter(|uri| !kept.contains(*uri))
+            .cloned()
+            .collect();
+        for uri in closing {
+            opened.remove(&uri);
+            self.notify(
+                "textDocument/didClose",
+                json!({"textDocument": {"uri": uri}}),
+            );
+        }
     }
 
     /// The (path, 1-based line, start column in the server's unit) of each
@@ -1053,6 +1105,107 @@ mod tests {
             seen[9].pointer("/params/textDocument/version"),
             Some(&json!(2))
         );
+    }
+
+    #[test]
+    fn closing_unloaded_documents_sends_did_close_and_reopens_on_next_use() {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let server = fake_server(theirs, "utf-8", json!([]));
+        let permit = WorkerPermit::for_test();
+        let session = Session::start(
+            None,
+            ours.try_clone().unwrap(),
+            ours.try_clone().unwrap(),
+            Path::new("/r"),
+            &permit,
+        )
+        .unwrap();
+        static RUST: LanguageServer = LanguageServer {
+            language_id: "rust",
+            launcher: &RaMultiplex,
+        };
+        let (a, b) = (Path::new("/r/src/a.rs"), Path::new("/r/src/b.rs"));
+        session.locate(Search::Definitions, &RUST, a, "fn a() {}\n", 3, &permit);
+        session.locate(Search::Definitions, &RUST, b, "fn b() {}\n", 3, &permit);
+        // Only `b` is still loaded: `a` is closed, `b` stays open.
+        session.close_except(&HashSet::from([file_uri(b)]));
+        assert_eq!(
+            session.opened.lock().unwrap().keys().collect::<Vec<_>>(),
+            [&file_uri(b)]
+        );
+        // Nothing left to close sends nothing more.
+        session.close_except(&HashSet::from([file_uri(b)]));
+        session.locate(Search::Definitions, &RUST, a, "fn a() {}\n", 3, &permit);
+        session.notify("exit", json!({}));
+        ours.shutdown(std::net::Shutdown::Write).unwrap();
+        let seen = server.join().unwrap();
+        let notices: Vec<_> = seen
+            .iter()
+            .filter_map(|message| {
+                let method = message.get("method").and_then(Value::as_str)?;
+                method.contains("textDocument/did").then(|| {
+                    format!(
+                        "{method} {}",
+                        message.pointer("/params/textDocument/uri").unwrap()
+                    )
+                })
+            })
+            .collect();
+        assert_eq!(
+            notices,
+            [
+                "textDocument/didOpen \"file:///r/src/a.rs\"",
+                "textDocument/didOpen \"file:///r/src/b.rs\"",
+                "textDocument/didClose \"file:///r/src/a.rs\"",
+                "textDocument/didOpen \"file:///r/src/a.rs\"",
+            ]
+        );
+    }
+
+    #[test]
+    fn closing_unloaded_documents_never_waits_for_a_busy_session() {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let server = fake_server(theirs, "utf-8", json!([]));
+        let permit = WorkerPermit::for_test();
+        let session = Session::start(
+            None,
+            ours.try_clone().unwrap(),
+            ours.try_clone().unwrap(),
+            Path::new("/close-busy"),
+            &permit,
+        )
+        .unwrap();
+        static RUST: LanguageServer = LanguageServer {
+            language_id: "rust",
+            launcher: &RaMultiplex,
+        };
+        let path = Path::new("/close-busy/src/a.rs");
+        session.locate(Search::Definitions, &RUST, path, "fn a() {}\n", 3, &permit);
+        let key = (PathBuf::from("/close-busy"), "close-busy-test");
+        SESSIONS
+            .lock()
+            .unwrap()
+            .get_or_insert_with(HashMap::new)
+            .insert(key.clone(), Arc::clone(&session));
+        // Another thread holds the writer, as a worker mid-`didOpen` would.
+        let held = session.writer.lock().unwrap();
+        let started = Instant::now();
+        close_documents_except(Vec::new());
+        assert!(started.elapsed() < Duration::from_millis(500));
+        drop(held);
+        // The detached worker then closes the document.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !session.opened.lock().unwrap().is_empty() {
+            assert!(Instant::now() < deadline, "the document was never closed");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        SESSIONS.lock().unwrap().as_mut().unwrap().remove(&key);
+        session.notify("exit", json!({}));
+        ours.shutdown(std::net::Shutdown::Write).unwrap();
+        let seen = server.join().unwrap();
+        assert!(seen.iter().any(|message| {
+            message.get("method").and_then(Value::as_str) == Some("textDocument/didClose")
+        }));
     }
 
     #[test]
