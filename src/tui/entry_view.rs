@@ -1989,6 +1989,16 @@ impl EntryWindow {
             self.revision = revision;
             self.snapshot = snapshot;
             self.refresh_policy = policy;
+            // Discovery may supersede a foreground request whose rows have not
+            // arrived. That request keeps its reason and owner, so its
+            // interaction stays pending until its own rows are installed.
+            let (context, reason) = if reason == publication::Reason::Discovery
+                && (self.job.is_some() || self.query_job.is_some() || self.refresh.is_some())
+            {
+                (self.publication.context(), self.publication.reason())
+            } else {
+                (context, reason)
+            };
             self.schedule_for(context, reason);
             changed = true;
         }
@@ -5946,6 +5956,57 @@ mod tests {
         entries.query = "x".to_owned();
         entries.schedule();
         assert!(entries.interaction_pending());
+        settle(&mut entries);
+        assert!(!entries.interaction_pending());
+    }
+    #[test]
+    fn discovery_over_an_unsatisfied_query_keeps_its_interaction_pending() {
+        let fixture = FileFixture::new("discovery-over-query");
+        let mut entries = incomplete_window(&fixture);
+        assert!(entries.publication.has_rows());
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let job = WorkerJob::spawn("test-entry-completion", move |permit| loop {
+            permit.check()?;
+            match receiver.try_recv() {
+                Ok(result) => return result,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    return Err("test completion sender closed".to_owned());
+                }
+            }
+        });
+        entries.buffer.current.lock().unwrap().discovery = Some(job);
+        let snapshot = crate::directory::DirectorySource
+            .load(
+                &fixture.0,
+                EntryPolicy::default(),
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+        sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
+        // Keep a typed query outstanding before every poll, so the poll in
+        // which the discovery worker's result lands always finds a foreground
+        // request whose rows have not arrived, however slowly the worker runs.
+        let due = Instant::now() + Duration::from_secs(5);
+        let mut turn = 0_u32;
+        while !entries.snapshot.discovery_complete() {
+            if !entries.interaction_pending() {
+                turn += 1;
+                entries.query = format!("x{turn}");
+                entries.schedule();
+            }
+            assert!(entries.interaction_pending());
+            entries.poll();
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(
+            entries.interaction_pending(),
+            "typed query interaction ended before its rows arrived"
+        );
+        assert_ne!(entries.publication.reason(), publication::Reason::Discovery);
         settle(&mut entries);
         assert!(!entries.interaction_pending());
     }
