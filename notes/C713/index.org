@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C713
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Memory locality review 2026-10-20
 :CREATED_BY: sonnet-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 09:32]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 10:46]
+  Note: 0d49c702
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -36,10 +40,15 @@ The directory phase profile harness, =src/directory/profile_harness.rs=, only pr
 Allowed paths: =src/directory/profile_harness.rs=, =scripts/directory_phase_profile.py=, =scripts/directory_tree_fixture.py=, =docs/context/measurement.org= and =docs/context/background-work.org= if either names the harness. Gate: with the new input unset the harness output is unchanged; with a nonempty query the profile reports query preparation and projection phases separately on the nested fixture at N and 2N entries, and an A/A run of the same binary shows a null difference small enough to resolve a 0.5 ms change. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). The recipe is in =docs/context/measurement.org=.
 
 
-* TODO Query input for the harness
+* DONE Query input for the harness
 :PROPERTIES:
 :ID: org:01a15a1a-425c-705d-810c-a567e4cc07cb
 :ADDED: [2026-10-20 Tue 09:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 10:46] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Add an =OV_DIRECTORY_PROFILE_QUERY= environment input to =src/directory/profile_harness.rs= that applies a query before the timed phases, covering a narrow query (few matches), a broad query such as =s= or =rs= (tens of thousands of matches) and a content query (=#= prefix) if the harness can stub ripgrep hits. Teach =scripts/directory_phase_profile.py= to pass it and report per-phase instruction counts on the nested fixture from =scripts/directory_tree_fixture.py= at N and 2N entries and at two depths. Pin with =taskset= under =choom -n 1000=. Record the baseline numbers that matter in the later cards, not here.
