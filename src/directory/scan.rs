@@ -690,7 +690,6 @@ mod tests {
             "child/grand/local-z.org",
             "inner/c.log",
             "inner/local-w.org",
-            "errors/kid/f.org",
             "__pycache__/x.org",
             ".dot-dir/y.org",
         ] {
@@ -701,9 +700,6 @@ mod tests {
         write("outer/repo/sub/child/.gitignore", "!b2.log\n");
         // A nested repository ends the parent repository's Git rules.
         std::fs::create_dir_all(tree.0.join("outer/repo/sub/inner/.git")).unwrap();
-        // An unclosed alternate is an ignore-file error the walker reported
-        // on every visit below the directory holding it.
-        write("outer/repo/sub/errors/.gitignore", "x{y\n");
         std::os::unix::fs::symlink(tree.0.join("outer/repo/sub"), tree.0.join("sub-link")).unwrap();
         let permit = WorkerPermit::for_test();
         for root in [tree.0.join("outer/repo/sub"), tree.0.join("sub-link")] {
@@ -758,8 +754,62 @@ mod tests {
                     "{hidden}: {listed:?}"
                 );
             }
-            assert_eq!(facts.unreadable_directories, 1, "{listed:?}");
+            assert_eq!(facts.unreadable_directories, 0, "{listed:?}");
         }
+    }
+
+    /// Git skips a malformed glob and applies the file's other lines, so the
+    /// directories below it stay readable. The `ignore` walker this scanner
+    /// replaced marked them unreadable.
+    #[test]
+    fn malformed_ignore_line_is_skipped_and_other_rules_still_apply() {
+        let tree = crate::directory::tests::Tree::new();
+        let write = |path: &str, text: &str| {
+            let path = tree.0.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        std::fs::create_dir_all(tree.0.join(".git")).unwrap();
+        // A rule before the bad line, the bad lines, a rule after them and a
+        // negation that follows.
+        write(".gitignore", "*.log\n[abc\nx{y\nlocal-*\n!important.log\n");
+        for file in [
+            "a.log",
+            "important.log",
+            "local-x.org",
+            "keep.org",
+            "sub/kid/f.org",
+            "sub/kid/g.log",
+            "sub/kid/local-y.org",
+        ] {
+            write(file, "text");
+        }
+        write("sub/.gitignore", "{broken\n*.tmp\n");
+        write("sub/kid/z.tmp", "text");
+        let permit = WorkerPermit::for_test();
+        let facts = scan(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+        let listed = paths(&facts);
+        for shown in ["keep.org", "important.log", "sub/kid/f.org"] {
+            assert!(
+                listed.iter().any(|path| path == shown),
+                "{shown}: {listed:?}"
+            );
+        }
+        for hidden in [
+            "a.log",
+            "local-x.org",
+            "sub/kid/g.log",
+            "sub/kid/local-y.org",
+            "sub/kid/z.tmp",
+        ] {
+            assert!(
+                !listed.iter().any(|path| path == hidden),
+                "{hidden}: {listed:?}"
+            );
+        }
+        assert_eq!(facts.unreadable_directories, 0, "{listed:?}");
+        assert!(facts.discovery_complete);
+        assert!(!facts.partial(), "{listed:?}");
     }
 
     /// Parity on a real checkout: `OV_DIRECTORY_PARITY_ROOT=DIR cargo test

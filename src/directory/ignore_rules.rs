@@ -35,9 +35,10 @@ struct Frame {
     above_root: bool,
     /// This frame or an ancestor has a repository, so Git rules apply.
     any_git: bool,
-    /// Building this frame or an ancestor reported an ignore-file error. The
+    /// Building this frame or an ancestor failed to read an ignore file. The
     /// walker reported such parent errors on every visit below them, and the
-    /// scanner counts them as an unreadable directory, as it always has.
+    /// scanner counts them as an unreadable directory. A malformed glob is not
+    /// such a failure: as in Git, that line alone is skipped.
     error_below: bool,
 }
 
@@ -178,8 +179,10 @@ fn load_file(root: &Path, path: &Path, error: &mut bool) -> Gitignore {
         return Gitignore::empty();
     }
     let mut builder = GitignoreBuilder::new(root);
+    // The builder keeps every well-formed line when others fail to compile, so
+    // a malformed glob needs no handling beyond not counting as a read error.
     if let Some(failure) = builder.add(path) {
-        *error |= !failure.is_io();
+        *error |= !failure.is_io() && !only_malformed_globs(&failure);
     }
     match builder.build() {
         Ok(rules) => rules,
@@ -187,6 +190,18 @@ fn load_file(root: &Path, path: &Path, error: &mut bool) -> Gitignore {
             *error = true;
             Gitignore::empty()
         }
+    }
+}
+
+/// Whether every failure in `error` is a glob that did not compile.
+fn only_malformed_globs(error: &ignore::Error) -> bool {
+    match error {
+        ignore::Error::Partial(errors) => errors.iter().all(only_malformed_globs),
+        ignore::Error::WithLineNumber { err, .. }
+        | ignore::Error::WithPath { err, .. }
+        | ignore::Error::WithDepth { err, .. } => only_malformed_globs(err),
+        ignore::Error::Glob { .. } => true,
+        _ => false,
     }
 }
 
