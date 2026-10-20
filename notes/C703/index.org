@@ -44,3 +44,34 @@ Allowed paths: =src/tui/source_view/line_layout.rs=, =src/tui/source_view.rs=, t
 :END:
 
 Remember the previous =top=. Before the row loop, when the view moved by d < rows, run =horizontal_rows.rotate_left(d)= or =rotate_right(d)=; the existing key (line, offset, width, version) keeps results correct. Alternatively search for a matching entry on a miss and swap it into the slot. Add the truncate switch to the harness.
+
+Delivered as a visible-row ring rather than a rotation: =horizontal_rows= holds
+twice the body height of slots, indexed by visible row modulo its length. A
+scroll of less than a window finds every row still on screen and scrolling back
+finds the rows that just left it, without remembering the previous top. The
+mapping also survives changes that move =content_top= without moving lines (the
+header row appearing). Folds renumber visible rows, so those rows miss once and
+slice again; the per-entry key (line, offset, width, version) and a line check on
+read keep every result correct. A rotation would need the previous top and a pure
+shift, and the keyed search on a miss would overwrite entries a later slot still
+needs when scrolling up.
+
+Results:
+- Allocation regression: a warm one-row truncated scroll step at 100 columns
+  allocated 567 times before the fix and 0 after; steps of one, three and four rows
+  in both directions are covered at 100 and 54 columns.
+- =bench_ab.py= with =OV_SCROLL_TRUNCATE=1= on =src/tui.rs= at main 4e08b98c
+  (control: the harness switch alone, 9f5afde5; candidate: the fix), frame p50 in
+  µs, control / candidate / A/A null:
+
+  | Case at 100x30 | Control | Candidate | Null |
+  |----------------+---------+-----------+------|
+  | arrow warm     |    86.5 |        43 |   86 |
+  | page warm      |      92 |      70.5 |   92 |
+  | wheel warm     |    83.5 |        41 |   83 |
+
+  At 54x30 the warm arrow, page and wheel medians fall from 78, 85 and 77 to 37,
+  64 and 35. Cold cases fall similarly. Print output parity held on every document
+  and the print instruction ratios stayed within the null band.
+- Screens in tmux at 100, 54 and 30 columns (arrows, pages, wheel, horizontal
+  scrolling, an entry fold and unfold, resizes) were identical between the arms.
