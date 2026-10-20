@@ -877,9 +877,7 @@ impl App {
                 }
                 let offset =
                     found.ok_or_else(|| invalid(format!("raw line {line} is outside the file")))?;
-                if let Some(row) = self.view.row_for_line(*line).or_else(|| {
-                    (0..self.view.row_count()).find(|row| self.view.row_contains_line(*row, *line))
-                }) {
+                if let Some(row) = self.view.row_for_line(*line) {
                     let raw_line = self.source[offset..].lines().next().unwrap_or("").trim();
                     let anchor_only = raw_line.starts_with("<<") && raw_line.ends_with(">>");
                     let marker_only = self

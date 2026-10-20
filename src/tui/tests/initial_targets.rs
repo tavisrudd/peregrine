@@ -125,3 +125,21 @@ fn outline_id_belongs_to_its_own_heading_not_a_hidden_one() {
     assert!(shown.contains(&("* COMMENT meta".to_owned(), Some("org:hidden".to_owned()))));
     assert!(shown.contains(&("* Last".to_owned(), None)));
 }
+
+/// `row_for_line` already scans every row that carries source lines; rows past
+/// them contain no line, so a second scan over all rows finds nothing new.
+#[test]
+fn row_for_line_finds_every_row_a_full_scan_finds() {
+    let source = "#+title: T\n* Root\n:PROPERTIES:\n:ID: org:root\n:END:\nA paragraph that wraps across several rows at a narrow width, long enough.\n| a | b |\n|---+---|\n| 1 | 2 |\n#+begin_src sh\necho hi\n#+end_src\n* After\n";
+    for width in [80, 24] {
+        let app = App::new(source, Path::new("x.org"), width, 24);
+        assert!(app.view.row_count() > 0);
+        for line in 1..=source.lines().count() + 1 {
+            assert_eq!(
+                app.view.row_for_line(line),
+                (0..app.view.row_count()).find(|row| app.view.row_contains_line(*row, line)),
+                "line {line} at width {width}"
+            );
+        }
+    }
+}
