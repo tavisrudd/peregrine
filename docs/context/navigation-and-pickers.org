@@ -765,6 +765,8 @@ window owners.
   without positive spans retain one row-start stop per matching candidate.
   Selected painting uses =isearch= only for the chosen occurrence's highlighted
   spans; other spans keep =lazy-highlight=. Tree and heading search retain rows.
+  Org heading search matches and paints =OutlineItem::short_path= and
+  =short_segments=: each title's main part before =::= (render.org).
   =LineResultOptions= accepts cached occurrence spans and a borrowed producer
   span mapping. The painter selects only the visible prefix and handles
   normalized tab offsets and unchanged document text. Paint coordinates and

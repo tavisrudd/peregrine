@@ -235,8 +235,7 @@ impl App {
             SearchMode::Headings => {
                 for (index, item) in self.outline.iter().enumerate() {
                     check()?;
-                    if self.outline_item_in_narrowing(index) && matcher.matches(item.path.as_str())
-                    {
+                    if self.outline_item_in_narrowing(index) && matcher.matches(item.short_path()) {
                         matches.push(index);
                     }
                 }

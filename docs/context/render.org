@@ -83,6 +83,18 @@ width, decoration and ID-style inputs. It owns no window or companion state.
 =SourceFacts::headings_in_range= projects canonical records without materializing
 presentation paths. Interactive adapters retain title paths and header links;
 headless formatting borrows the same records directly.
+=org_scan::heading_main_part= is the one rule for a title's main part
+(=main part :: sub-parts=): the first =::= with space or a title edge on each
+side, outside bracket links, verbatim and code spans and producer literals; an
+empty main part leaves the title whole. =SourceFacts= records it on each heading
+(=Heading::main=, label rendered like the title) and =Heading::title_cut= gives
+the source range after it, which =OutlineRow::title_cut= drops from the tree row
+so keyword, priority and tags stay. Document outline items keep whole titles in
+=path= and =segments= (header breadcrumb, reload node keys, stored links) and
+carry the main-part path in =OutlineItem::short_path= and =short_segments= for
+=M-t=; it is allocated only on paths that contain a main part. Markdown shares
+the rule through its Org projection. Emphasis spanning the separator is not
+tracked.
 
 :PROPERTIES:
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f

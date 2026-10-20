@@ -323,6 +323,93 @@ fn heading_parts_with<const CHECKED: bool>(
     })
 }
 
+/// The length of a heading title's main part: for a title written as
+/// `main part :: sub-parts`, the text before the first ` :: ` separator,
+/// with trailing whitespace trimmed. The outline tree and heading search
+/// name a heading by this part; the body and the header line keep the whole
+/// title. `title` is the title as written, without keyword, priority cookie
+/// or tags ([`HeadingParts::title`]).
+///
+/// `None` means the title has no main part and shows whole:
+/// - no separator: `::` counts only with whitespace or the title start
+///   before it and whitespace or the title end after it, so `std::fs` or a
+///   bare `file:a::b` stays whole;
+/// - an empty main part (`:: notes`): showing nothing, or only the
+///   sub-parts, would hide what the author wrote first, so the whole title
+///   shows;
+/// - a `::` inside a bracket link (`[[file:x::y]]`), a verbatim or code span
+///   (`=a :: b=`, `~a :: b~`), or a span `literal` reports (its argument is a
+///   byte range of `title`) does not split.
+///
+/// Emphasis spanning the separator (`*a :: b*`) is not tracked: the cut
+/// leaves its opening marker, which then renders as written.
+pub(crate) fn heading_main_part(
+    title: &str,
+    literal: impl Fn(std::ops::Range<usize>) -> bool,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<Option<usize>, String> {
+    let bytes = title.as_bytes();
+    let space = |at: usize| matches!(bytes.get(at), Some(b' ' | b'\t'));
+    // Org's emphasis borders, as `org-emphasis-regexp-components` sets them.
+    let opens = |at: usize| at == 0 || space(at - 1) || b"-('\"{".contains(&bytes[at - 1]);
+    let closes = |at: usize| {
+        bytes
+            .get(at + 1)
+            .is_none_or(|next| b" \t-.,;:!?')}\"\\[".contains(next))
+    };
+    // A closing search that failed fails again from any later opening, so
+    // each kind of span searches to the end at most once.
+    let mut unclosed = [false; 3];
+    let mut at = 0;
+    let mut polled = 0;
+    while at < bytes.len() {
+        if at - polled >= 4096 {
+            check()?;
+            polled = at;
+        }
+        match bytes[at] {
+            b'[' if bytes.get(at + 1) == Some(&b'[') && !unclosed[0] => {
+                match title[at + 2..].find("]]") {
+                    Some(end) => {
+                        at += 2 + end + 2;
+                        continue;
+                    }
+                    None => unclosed[0] = true,
+                }
+            }
+            marker @ (b'=' | b'~')
+                if !unclosed[usize::from(marker == b'~') + 1]
+                    && opens(at)
+                    && bytes
+                        .get(at + 1)
+                        .is_some_and(|next| !next.is_ascii_whitespace()) =>
+            {
+                let close = (at + 2..bytes.len()).find(|&end| {
+                    bytes[end] == marker && !bytes[end - 1].is_ascii_whitespace() && closes(end)
+                });
+                match close {
+                    Some(end) => {
+                        at = end + 1;
+                        continue;
+                    }
+                    None => unclosed[usize::from(marker == b'~') + 1] = true,
+                }
+            }
+            b':' if bytes.get(at + 1) == Some(&b':')
+                && (at == 0 || space(at - 1))
+                && (at + 2 == bytes.len() || space(at + 2))
+                && !literal(at..at + 2) =>
+            {
+                let main = title[..at].trim_end();
+                return Ok((!main.is_empty()).then_some(main.len()));
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    Ok(None)
+}
+
 /// Orgize's heading tags, shared with the fused heading writer.
 fn split_heading_tags<'a, const CHECKED: bool>(
     rest: &'a str,
@@ -1226,8 +1313,8 @@ pub(crate) fn block_ranges(source: &str) -> Vec<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::{
-        element_at, entry_shows_text, fold_hides, id_source_section, lines, list_items,
-        startup_visibility, Heading, LineKind, ListItem,
+        element_at, entry_shows_text, fold_hides, heading_main_part, id_source_section, lines,
+        list_items, startup_visibility, Heading, LineKind, ListItem,
     };
     use crate::folds::Fold;
     use crate::mode::Element;
@@ -1604,5 +1691,53 @@ mod tests {
         assert!(entry_shows_text("* A\n#+caption: metadata\n", true));
         assert!(!entry_shows_text("* A\n", false));
         assert!(!entry_shows_text("* A", false));
+    }
+
+    #[test]
+    fn heading_main_part_splits_at_the_first_top_level_separator() {
+        fn main(title: &str) -> Option<&str> {
+            heading_main_part(title, |_| false, &mut || Ok(()))
+                .unwrap()
+                .map(|len| &title[..len])
+        }
+        for (title, expected) in [
+            ("Alpha :: beta gamma", Some("Alpha")),
+            ("Alpha   ::  beta", Some("Alpha")),
+            ("Alpha\t::\tbeta", Some("Alpha")),
+            ("Alpha ::", Some("Alpha")),
+            ("A :: b :: c", Some("A")),
+            ("main part :: sub [[file:x::y][link]]", Some("main part")),
+            // No separator: `::` needs space or a title edge on both sides.
+            ("Rust std::fs notes", None),
+            ("Alpha ::beta", None),
+            ("Alpha:: beta", None),
+            ("Plain", None),
+            ("", None),
+            // An empty main part keeps the whole title.
+            (":: notes", None),
+            ("   :: notes", None),
+            // Links and verbatim or code spans do not split.
+            ("[[file:x :: y]] rest", None),
+            (
+                "[[file:x :: y][x :: y]] :: tail",
+                Some("[[file:x :: y][x :: y]]"),
+            ),
+            ("=a :: b= after", None),
+            ("~a :: b~ :: tail", Some("~a :: b~")),
+            ("x =a :: b= :: tail", Some("x =a :: b=")),
+            // An unclosed span is plain text.
+            ("=open :: tail", Some("=open")),
+            ("[[open :: tail", Some("[[open")),
+            ("é :: ü", Some("é")),
+        ] {
+            assert_eq!(main(title), expected, "{title:?}");
+        }
+        // A separator inside a span the caller reports as literal stays.
+        let title = "a :: b :: c";
+        let literal = |range: std::ops::Range<usize>| range.start == 2;
+        assert_eq!(
+            heading_main_part(title, literal, &mut || Ok(())).unwrap(),
+            Some("a :: b".len())
+        );
     }
 }

@@ -15,11 +15,50 @@ pub(crate) struct Heading {
     pub(crate) parent: Option<usize>,
     pub(crate) title_range: Range<usize>,
     pub(crate) title: String,
+    /// The title's main part, which the outline tree and heading search
+    /// show; `None` when the whole title is its main part.
+    pub(crate) main: Option<MainTitle>,
     pub(crate) title_links: Option<std::sync::Arc<[crate::render::TitleLink]>>,
     pub(crate) keyword: Option<String>,
     pub(crate) id: Option<String>,
     pub(crate) custom_id: Option<String>,
     pub(crate) metadata: bool,
+}
+
+/// A heading title's main part ([`crate::org_scan::heading_main_part`]):
+/// the source offset where it ends and its display label.
+pub(crate) struct MainTitle {
+    pub(crate) end: usize,
+    pub(crate) label: String,
+}
+
+impl Heading {
+    /// The source range the outline tree leaves out of this heading's line:
+    /// the title after its main part, so keyword, priority and tags stay.
+    pub(crate) fn title_cut(&self) -> Option<Range<usize>> {
+        self.main
+            .as_ref()
+            .map(|main| main.end..self.title_range.end)
+    }
+}
+
+/// The main part of the raw heading title `raw` at source offset `base`,
+/// with its display label rendered as the whole title's is.
+pub(crate) fn main_title(
+    raw: &str,
+    base: usize,
+    literals: crate::document::LiteralView<'_>,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<Option<MainTitle>, String> {
+    let literal = |range: Range<usize>| literals.overlaps(base + range.start, base + range.end);
+    let Some(len) = crate::org_scan::heading_main_part(raw, literal, check)? else {
+        return Ok(None);
+    };
+    let (label, _) = crate::render::title_label_checked(&raw[..len], base, literals, check)?;
+    Ok(Some(MainTitle {
+        end: base + len,
+        label: copy_text(&label, check)?,
+    }))
 }
 
 pub(crate) struct SourceFacts {
@@ -410,16 +449,19 @@ impl SourceFacts {
                         || raw_title.starts_with("COMMENT ");
                     // Markup conversion reuses the existing title converter; its
                     // internal rendering remains cooperative-cancellation debt.
-                    let (title, title_links) = if unproved {
-                        (copy_text(raw_title, &mut check)?, None)
+                    // Unproved headings are rebuilt by the reference parser below.
+                    let (title, title_links, main) = if unproved {
+                        (copy_text(raw_title, &mut check)?, None, None)
                     } else {
+                        let base = line.offset + parts.title.start;
                         let (title, links) = crate::render::title_label_checked(
-                            raw_title,
-                            line.offset + parts.title.start,
-                            literals,
-                            &mut check,
+                            raw_title, base, literals, &mut check,
                         )?;
-                        (copy_text(&title, &mut check)?, links)
+                        (
+                            copy_text(&title, &mut check)?,
+                            links,
+                            main_title(raw_title, base, literals, &mut check)?,
+                        )
                     };
                     check()?;
                     let keyword = parts
@@ -433,6 +475,7 @@ impl SourceFacts {
                         parent: None,
                         title_range: line.offset + parts.title.start..line.offset + parts.title.end,
                         title,
+                        main,
                         title_links,
                         keyword,
                         id: None,
@@ -526,6 +569,7 @@ impl SourceFacts {
                     literals,
                     &mut check,
                 )?;
+                let main = main_title(raw_title, title_range.start, literals, &mut check)?;
                 headings.push(Heading {
                     offset: heading.offset,
                     level: heading.level,
@@ -533,6 +577,7 @@ impl SourceFacts {
                     parent: None,
                     title_range,
                     title: copy_text(&display_title, &mut check)?,
+                    main,
                     title_links,
                     keyword: parsed.headings.keyword(heading, source).map(str::to_owned),
                     id: None,

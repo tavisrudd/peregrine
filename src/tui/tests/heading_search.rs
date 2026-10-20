@@ -124,3 +124,91 @@ fn heading_search_centers_selected_content_even_near_file_end() {
         app.viewport_height() / 2
     );
 }
+
+/// A heading written `main part :: sub-parts` is named by its main part in
+/// the tree, tree search and `M-t`, at desktop and phone width; the header
+/// line, the outline path used across reloads and the body keep it whole.
+#[test]
+fn tree_and_heading_search_use_the_main_part_before_the_separator() {
+    use crate::tui::header_line::HeaderOutline;
+    use crate::tui::{colored_outline_path, Canvas};
+    let source = "* TODO [#A] Alpha :: beta gamma :tag:\nbody\n** Child :: delta\n** Plain\n* Rust std::fs notes\n";
+    for width in [100, 54] {
+        let mut app = App::new(source, Path::new("x.org"), width, 30);
+        assert_eq!(app.outline[0].path, "Alpha :: beta gamma TODO");
+        assert_eq!(app.outline[0].short_path(), "Alpha TODO");
+        assert_eq!(app.outline[1].short_path(), "Alpha / Child");
+        assert_eq!(app.outline[2].short_path(), "Alpha / Plain");
+        assert_eq!(app.outline[3].short_path(), "Rust std::fs notes");
+        assert!(app.outline[3].short.is_none());
+        let mut label = String::new();
+        app.entry_segment(0, &mut label);
+        assert_eq!(label, "TODO Alpha :: beta gamma");
+        assert!(app.view.text.contains("Alpha :: beta gamma"));
+
+        // M-t: what the query matches and the displayed path.
+        assert!(app
+            .search_candidates(SearchMode::Headings, "beta")
+            .is_empty());
+        assert!(app
+            .search_candidates(SearchMode::Headings, "delta")
+            .is_empty());
+        assert_eq!(
+            app.search_candidates(SearchMode::Headings, "alpha"),
+            vec![0, 1, 2]
+        );
+        assert_eq!(
+            app.search_candidates(SearchMode::Headings, "alpha todo"),
+            vec![0]
+        );
+        assert_eq!(
+            ov_text::strip_ansi(&colored_outline_path(&app.outline[1], width)),
+            "Alpha / Child"
+        );
+        app.start_outline_search();
+        let mut frame = Canvas::new(width, 30);
+        app.draw(&mut frame).unwrap();
+        let panel = app.frame_layout().panel.candidates;
+        let rows: Vec<_> = (panel.y..panel.y + panel.height)
+            .map(|row| frame.row_text(row))
+            .collect();
+        assert!(
+            rows.iter().any(|row| row.contains("Alpha / Child")),
+            "{rows:#?}"
+        );
+        assert!(rows.iter().all(|row| !row.contains("beta")), "{rows:#?}");
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+
+        // The tree rows and tree search.
+        app.enter_tree();
+        let tree = app.tree_cache.as_ref().unwrap();
+        let lines: Vec<_> = tree
+            .lines
+            .iter()
+            .map(|line| ov_text::strip_ansi(line))
+            .collect();
+        assert!(lines[0].contains("TODO"), "{lines:?}");
+        assert!(lines[0].contains("Alpha"), "{lines:?}");
+        assert!(lines[0].contains("tag"), "{lines:?}");
+        assert!(!lines[0].contains("beta"), "{lines:?}");
+        assert!(lines[1].contains("Child") && !lines[1].contains("delta"));
+        assert!(lines[3].contains("Rust std::fs notes"), "{lines:?}");
+        for (query, expected) in [
+            ("beta", Vec::<usize>::new()),
+            ("alpha", vec![0]),
+            ("std::fs", vec![3]),
+        ] {
+            app.set_tree_search(Some(crate::tui::TreeSearch {
+                query: query.to_owned(),
+                input_cursor: query.len(),
+                matches: Vec::new(),
+                selected: 0,
+                origin_cursor: 0,
+                origin_top: 0,
+                direction: 1,
+            }));
+            app.refresh_tree_search();
+            assert_eq!(app.tree_search().unwrap().matches, expected, "{query}");
+        }
+    }
+}

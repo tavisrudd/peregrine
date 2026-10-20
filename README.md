@@ -1124,16 +1124,16 @@ backreferences require PCRE2 and are not supported by this syntax.
 
 Only `&` conditions inspect annotations; other conditions inspect text:
 
-| Search                     | Text                               | Annotation (`&`)                  |
-| -------------------------- | ---------------------------------- | --------------------------------- |
-| `M-x`                      | the command name (and `core/name`) | its doc string                    |
-| directory search           | the root-relative path             | none                              |
-| `find-project-file`, `x b` | the path                           | none                              |
-| `r`, `g m`                 | the marked line                    | the file location and the heading |
-| `M-t`, tree search         | the heading or symbol path         | none                              |
-| `M-x load-theme`           | the theme name                     | its description                   |
-| `M-x set-frame-rate`       | the policy (`none`, `auto`, `30`)  | what it does                      |
-| `/`, `C-s`, `C-r`          | each line                          | none                              |
+| Search                     | Text                                    | Annotation (`&`)                  |
+| -------------------------- | --------------------------------------- | --------------------------------- |
+| `M-x`                      | the command name (and `core/name`)      | its doc string                    |
+| directory search           | the root-relative path                  | none                              |
+| `find-project-file`, `x b` | the path                                | none                              |
+| `r`, `g m`                 | the marked line                         | the file location and the heading |
+| `M-t`, tree search         | the heading or symbol path (main parts) | none                              |
+| `M-x load-theme`           | the theme name                          | its description                   |
+| `M-x set-frame-rate`       | the policy (`none`, `auto`, `30`)       | what it does                      |
+| `/`, `C-s`, `C-r`          | each line                               | none                              |
 
 A term with no annotation to match (a search that has none) is ignored. A `/`
 search finds displayed text in lines matching every term. `C-s` and `C-r` step
@@ -1376,6 +1376,16 @@ Text before the first outline node has a `Front Matter` entry in the buffer's
 outline. Tree isearch and `M-t` both find it and land at the preamble. Its label
 uses the same grey italic face in the tree and `M-t` menu. In the companion it
 has no bullet; clicking it previews the preamble.
+
+A heading written `main part :: sub-parts` is named by its main part in the
+tree, in `--tree` output and in `M-t`. The tree row shows `main part` with the
+heading's TODO keyword, priority and tags; tree search and `M-t` show and match
+only the main parts along the path, so `sub-parts` finds nothing there. The
+body, the header breadcrumb and stored heading links keep the whole heading.
+The separator is the first `::` with a space or the title's edge on each side,
+outside links and verbatim or code spans, so `std::fs` and `[[file:x::y]]` do
+not split. A heading with nothing before its `::` shows whole. Markdown
+headings follow the same rule.
 Rust declaration keywords and symbol names use distinct faces in both the tree
 and `M-t`, including parent paths. Customize `outline-keyword` and
 `outline-symbol` in the faces file. Selection and search highlights compose

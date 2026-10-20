@@ -13,6 +13,74 @@ pub(super) struct OutlineItem {
     pub(super) keyword: Option<String>,
     pub(super) id: Option<String>,
     pub(super) header_links: Option<header_line::HeaderLinks>,
+    /// The heading line's part the tree row leaves out, in bytes after
+    /// `offset`: the title after its main part.
+    pub(super) title_cut: Option<(usize, usize)>,
+    /// The path the tree and heading search show, when a title on it has a
+    /// main part ([`crate::org_scan::heading_main_part`]); `path` and
+    /// `segments` keep the whole titles for the header line and for
+    /// matching headings across reloads.
+    pub(super) short: Option<Box<ShortPath>>,
+}
+
+/// An outline path naming each heading by its title's main part.
+pub(super) struct ShortPath {
+    path: String,
+    segments: Vec<(usize, String)>,
+}
+
+impl OutlineItem {
+    /// The heading's own whole title, as the header line shows it.
+    pub(super) fn title(&self) -> &str {
+        self.segments.last().map_or("", |(_, title)| title.as_str())
+    }
+    /// The path heading search matches: each title's main part, then the
+    /// TODO keyword.
+    pub(super) fn short_path(&self) -> &str {
+        self.short.as_ref().map_or(&self.path, |short| &short.path)
+    }
+    /// The path segments heading search shows: each title's main part.
+    pub(super) fn short_segments(&self) -> &[(usize, String)] {
+        self.short
+            .as_ref()
+            .map_or(&self.segments, |short| &short.segments)
+    }
+}
+
+/// The short path of a heading at `level` titled `title`, whose main part
+/// is `main` when it has one, under `parent`; `None` when it equals the
+/// whole path.
+fn short_path(
+    parent: Option<&OutlineItem>,
+    level: usize,
+    title: &str,
+    main: Option<&str>,
+    keyword: Option<&str>,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<Option<Box<ShortPath>>, String> {
+    if main.is_none() && parent.is_none_or(|parent| parent.short.is_none()) {
+        return Ok(None);
+    }
+    let mut segments = Vec::new();
+    for (level, title) in parent.map_or(&[][..], OutlineItem::short_segments) {
+        check()?;
+        segments.push((*level, crate::document::structure::copy_text(title, check)?));
+    }
+    let own = main.unwrap_or(title);
+    segments.push((level, crate::document::structure::copy_text(own, check)?));
+    let mut path = String::new();
+    for (_, title) in &segments {
+        check()?;
+        if !path.is_empty() {
+            path.push_str(" / ");
+        }
+        path.push_str(title);
+    }
+    if let Some(keyword) = keyword {
+        path.push(' ');
+        path.push_str(keyword);
+    }
+    Ok(Some(Box::new(ShortPath { path, segments })))
 }
 
 pub(super) struct TreeOutline {
@@ -154,6 +222,7 @@ impl HeadingLabels<'_> {
                 offset: item.offset,
                 level: item.level,
                 id: item.id.as_deref(),
+                title_cut: item.title_cut,
             }),
             window::render_width(self.width),
             self.show_ids,
@@ -379,6 +448,12 @@ pub(super) fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem
                 .0
                 .into_owned();
         let keyword = headings.keyword(heading, source).map(str::to_owned);
+        let raw_title = headings.title(heading);
+        let title_range = heading.title_range();
+        let main_len = crate::org_scan::heading_main_part(raw_title, |_| false, &mut || Ok(()))
+            .expect("uncancelled main title");
+        let main =
+            main_len.map(|len| crate::render::title_label(&raw_title[..len], title_range.start).0);
         if crate::render::excluded_overlaps(&excluded, &mut excluded_cursor, offset, offset + 1) {
             continue;
         }
@@ -407,16 +482,29 @@ pub(super) fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem
         let path = keyword
             .as_ref()
             .map_or(path.clone(), |word| format!("{path} {word}"));
+        let parent = parent_indices.last().map(|(_, index)| *index);
+        let short = short_path(
+            parent.map(|index| &result[index]),
+            level,
+            &title,
+            main.as_deref(),
+            keyword.as_deref(),
+            &mut || Ok(()),
+        )
+        .expect("uncancelled short path");
         result.push(OutlineItem {
             preamble: false,
             offset,
             level,
-            parent: parent_indices.last().map(|(_, index)| *index),
+            parent,
             path,
             segments,
             keyword,
             id: ids.remove(&offset),
             header_links: None,
+            title_cut: main_len
+                .map(|len| (title_range.start + len - offset, title_range.end - offset)),
+            short,
         });
         parents.push((level, title));
         parent_indices.push((level, result.len() - 1));
@@ -471,6 +559,8 @@ impl outline_tree::PreambleEntry for OutlineItem {
             keyword: None,
             id: None,
             header_links: None,
+            title_cut: None,
+            short: None,
         }
     }
     fn shift_parent(&mut self) {
@@ -544,6 +634,14 @@ pub(super) fn prepared_outline_items_checked(
             path.push(' ');
             path.push_str(keyword);
         }
+        let short = short_path(
+            parent.map(|index| &items[index]),
+            heading.level,
+            &heading.title,
+            heading.main.as_ref().map(|main| main.label.as_str()),
+            heading.keyword.as_deref(),
+            &mut check,
+        )?;
         items.push(OutlineItem {
             preamble: false,
             offset: heading.offset - range.start,
@@ -564,6 +662,10 @@ pub(super) fn prepared_outline_items_checked(
                         .as_ref()
                         .map_or(0, |keyword| keyword.len() + 1),
                 }),
+            title_cut: heading
+                .title_cut()
+                .map(|cut| (cut.start - heading.offset, cut.end - heading.offset)),
+            short,
         });
         parents.push((heading.level, items.len() - 1));
     }
@@ -612,6 +714,7 @@ pub(super) fn build_tree_outline(
             offset: item.offset,
             level: item.level,
             id: item.id.as_deref(),
+            title_cut: item.title_cut,
         }),
         window::render_width(width),
         show_ids,
@@ -1293,7 +1396,7 @@ pub(super) fn colored_outline_path(item: &OutlineItem, max_width: usize) -> Stri
         return out;
     }
     let path = item
-        .segments
+        .short_segments()
         .iter()
         .map(|(_, text)| text.as_str())
         .collect::<Vec<_>>()
@@ -1310,7 +1413,7 @@ pub(super) fn colored_outline_path(item: &OutlineItem, max_width: usize) -> Stri
         out.push_str("… \x1b[0m");
     }
     let mut offset = 0;
-    for (index, (level, text)) in item.segments.iter().enumerate() {
+    for (index, (level, text)) in item.short_segments().iter().enumerate() {
         if index > 0 {
             let separator = " / ";
             if offset + separator.len() > start {
@@ -1338,7 +1441,7 @@ mod tests {
 
     #[test]
     fn canonical_projection_matches_reference_outline_and_section_offsets() {
-        let source = "Preamble\n#+TODO: NEXT | FINISHED\n* NEXT [#A] λ parent :tag:\n:PROPERTIES:\n:ID: parent-id\n:END:\n** FINISHED child\n* COMMENT hidden\n:PROPERTIES:\n:ID: secret-id\n:END:\n** secret child\n* Last\n";
+        let source = "Preamble\n#+TODO: NEXT | FINISHED\n* NEXT [#A] λ parent :tag:\n:PROPERTIES:\n:ID: parent-id\n:END:\n** FINISHED child :: [[file:x::y][more]]\n* COMMENT hidden\n:PROPERTIES:\n:ID: secret-id\n:END:\n** secret child\n* Last\n";
         let document = OutlineDocument::from_source(
             &crate::mode::ORG_MODE,
             source,
@@ -1349,6 +1452,8 @@ mod tests {
                 .into_iter()
                 .map(|item| {
                     (
+                        (item.short_path().to_owned(), item.short_segments().to_vec()),
+                        item.title_cut,
                         item.offset,
                         item.level,
                         item.parent,
@@ -1371,6 +1476,9 @@ mod tests {
                 comparable(outline_items(source, show))
             );
         }
+        let child = &prepared_outline_items(&document, 0..source.len(), false, false)[1];
+        assert_eq!(child.short_path(), "λ parent / child FINISHED");
+        assert_eq!(child.title(), "child :: more");
         let start = source.find("* Last").unwrap();
         let section = document.section(start..source.len());
         let items = prepared_outline_items(&section, section.canonical_range(), false, false);

@@ -228,7 +228,7 @@ impl HeaderOutline for App {
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
         let item = &self.outline[entry];
         // The outline's title is the display form, computed once per build.
-        let title = item.segments.last().map_or("", |(_, title)| title.as_str());
+        let title = item.title();
         if let Some(keyword) = &item.keyword {
             label.push_str(keyword);
             label.push(' ');
@@ -303,11 +303,11 @@ pub(in crate::tui) fn distinct_org_title(app: &App) -> Option<String> {
         .outline
         .iter()
         .find(|item| !item.preamble)
-        .and_then(|item| item.segments.last())
+        .map(|item| item.title())
     else {
         return Some(title);
     };
-    (!first.1.to_lowercase().contains(&title.to_lowercase())).then_some(title)
+    (!first.to_lowercase().contains(&title.to_lowercase())).then_some(title)
 }
 
 /// The finished "Title:" row for an Org view, or `None` when the view does

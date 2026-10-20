@@ -377,7 +377,8 @@ The neutral =target_selection::OutlineLevels= and =OutlineExtents= contracts
 supply structural queries to motion and tree adapters. Window state application
 stays in those adapters. =render::outline_rows= owns heading row formatting for
 both interactive companions and CLI tree output; callers supply immutable rows,
-literal spans, TODO facts, effective width and ID styling. The renderer also owns
+literal spans, TODO facts, effective width, ID styling and each row's title cut
+(a heading's text after its main part, render.org). The renderer also owns
 =render_width= and its narrow floor; the window's existing function delegates.
 
 - =src/tui/terminal_region.rs=: standalone picker height parsing and inline

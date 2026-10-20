@@ -49,6 +49,9 @@ pub(crate) fn print_tree(
             offset: heading.offset - scope.start,
             level: heading.level,
             id: heading.id.as_deref(),
+            title_cut: heading
+                .title_cut()
+                .map(|cut| (cut.start - heading.offset, cut.end - heading.offset)),
         });
     let tree = crate::render::outline_rows(
         source,

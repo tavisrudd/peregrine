@@ -66,6 +66,10 @@ pub(crate) struct OutlineRow<'a> {
     pub(crate) offset: usize,
     pub(crate) level: usize,
     pub(crate) id: Option<&'a str>,
+    /// The part of the heading line the row leaves out, from and to bytes
+    /// after `offset`: the title after its main part
+    /// ([`crate::document::structure::Heading::title_cut`]).
+    pub(crate) title_cut: Option<(usize, usize)>,
 }
 
 /// Formatted tree rows and the source facts used by the companion controller.
@@ -96,12 +100,29 @@ pub(crate) fn outline_rows<'a>(
             .find('\n')
             .map_or(source.len(), |length| row.offset + length);
         let shift = headings_only.len();
-        heading_literals.extend(literals.within(row.offset..end).map(|span| LiteralSpan {
-            start: span.start - row.offset + shift,
-            end: span.end - row.offset + shift,
-            kind: span.kind,
-        }));
-        headings_only.push_str(&source[row.offset..end]);
+        // Without a cut, the empty cut at the line end keeps every span.
+        let (cut_start, cut_end) = row.title_cut.map_or((end, end), |(from, to)| {
+            (row.offset + from, row.offset + to)
+        });
+        heading_literals.extend(
+            literals
+                .within(row.offset..end)
+                .filter(|span| span.end <= cut_start || span.start >= cut_end)
+                .map(|span| {
+                    let removed = if span.start >= cut_end && cut_end > cut_start {
+                        cut_end - cut_start
+                    } else {
+                        0
+                    };
+                    LiteralSpan {
+                        start: span.start - row.offset + shift - removed,
+                        end: span.end - row.offset + shift - removed,
+                        kind: span.kind,
+                    }
+                }),
+        );
+        headings_only.push_str(&source[row.offset..cut_start]);
+        headings_only.push_str(&source[cut_end..end]);
         headings_only.push('\n');
     }
     let heading_literals = crate::document::Literals::new(heading_literals);
@@ -8392,6 +8413,7 @@ mod tests {
                 offset: 0,
                 level: 1,
                 id: Some("node"),
+                title_cut: None,
             }),
             super::render_width(12),
             true,
@@ -8406,6 +8428,58 @@ mod tests {
         let plain = ov_text::strip_ansi(row);
         assert!(plain.contains("*x*"), "{plain:?}");
         assert!(plain.ends_with("  [node]"), "{plain:?}");
+    }
+
+    /// A title cut leaves keyword, priority and tags in the row, drops the
+    /// literal spans inside the cut and moves those after it with the text.
+    #[test]
+    fn outline_rows_leave_out_the_title_cut() {
+        use super::{outline_rows, Decorations, KeywordMarkers, OutlineRow, TodoKeywords};
+        use crate::document::{LiteralKind, LiteralSpan, Literals};
+
+        let source = "* TODO [#A] *x* :: beta *y* :tag:\n";
+        let span = |text: &str| {
+            let start = source.find(text).unwrap();
+            LiteralSpan {
+                start,
+                end: start + text.len(),
+                kind: LiteralKind::Text,
+            }
+        };
+        let literals = Literals::new(vec![span("*x*"), span("*y*")]);
+        let facts = crate::document::structure::SourceFacts::build_with_literals(
+            source,
+            literals.view(0..source.len()),
+            None,
+        )
+        .unwrap();
+        let heading = &facts.headings[0];
+        assert_eq!(heading.main.as_ref().unwrap().label, "*x*");
+        let cut = heading.title_cut().unwrap();
+        assert_eq!(&source[cut.clone()], " :: beta *y*");
+        let todo = TodoKeywords::scan(source);
+        let rows = outline_rows(
+            source,
+            literals.view(0..source.len()),
+            &todo,
+            std::iter::once(OutlineRow {
+                offset: 0,
+                level: 1,
+                id: None,
+                title_cut: Some((cut.start, cut.end)),
+            }),
+            super::render_width(60),
+            false,
+            Decorations::Terminal,
+            KeywordMarkers::Off,
+            None,
+        );
+        let plain = ov_text::strip_ansi(&rows.lines[0]);
+        assert!(plain.contains("TODO"), "{plain:?}");
+        assert!(plain.contains("*x*"), "{plain:?}");
+        assert!(plain.contains("tag"), "{plain:?}");
+        assert!(!plain.contains("beta"), "{plain:?}");
+        assert!(!plain.contains("*y*"), "{plain:?}");
     }
 
     #[test]
