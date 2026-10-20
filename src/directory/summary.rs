@@ -74,7 +74,7 @@ pub(super) fn project(
         }
         matched += 1;
         let mut node = entry;
-        while let Some(parent) = facts.nodes[node].parent {
+        while let Some(parent) = facts.nodes[node].parent() {
             retained[node] = true;
             node = parent;
         }
@@ -101,7 +101,7 @@ pub(super) fn project(
     for (parent, node) in facts.nodes.iter().enumerate() {
         permit.check()?;
         let mut last = None;
-        for child in node.children.clone().filter(|child| visible[*child]) {
+        for child in node.children().filter(|child| visible[*child]) {
             if let Some(previous) = last.replace(child) {
                 sibling_after[previous] = true;
             }
@@ -114,7 +114,7 @@ pub(super) fn project(
         }
     }
     for (last, mut head) in spread_last {
-        while let Some(parent) = facts.nodes[head].parent {
+        while let Some(parent) = facts.nodes[head].parent() {
             if joined[parent] != Join::Compacted {
                 break;
             }
@@ -210,7 +210,7 @@ pub(super) fn project(
         if joined[tail] == Join::Spread {
             // Each retained entry of a spread directory takes a row of its
             // own in the directory's place, led by the directory's path.
-            for child in facts.nodes[tail].children.clone().rev() {
+            for child in facts.nodes[tail].children().rev() {
                 if visible[child] {
                     stack.push((child, false, level, head));
                 }
@@ -227,7 +227,7 @@ pub(super) fn project(
             segment = next_segment(facts, &visible, &joined, segment, entry);
         }
         use std::os::unix::ffi::OsStrExt;
-        let basename = std::ffi::OsStr::from_bytes(&facts.names[facts.nodes[tail].name.clone()]);
+        let basename = std::ffi::OsStr::from_bytes(&facts.names[facts.nodes[tail].name()]);
         let icon = crate::mode::listing_icon(Path::new(basename), facts.is_dir(tail));
         // Faces, the icon, separators and the folded marker fit the slack.
         let mut text = String::with_capacity(prefix.len() + label_bytes + 128);
@@ -293,7 +293,7 @@ pub(super) fn project(
             highlights: spans,
         });
         stack.push((tail, true, level, tail));
-        for child in facts.nodes[tail].children.clone().rev() {
+        for child in facts.nodes[tail].children().rev() {
             if visible[child] {
                 stack.push((child, false, level + 1, child));
             }
@@ -386,8 +386,7 @@ impl Layout {
         let mut link = entry;
         while compacts(facts, matches, link, self.shown[link] + self.omitted[link]) {
             let child = facts.nodes[link]
-                .children
-                .clone()
+                .children()
                 .find(|&child| retained[child])
                 .unwrap();
             self.show(link, child);
@@ -406,7 +405,7 @@ impl Layout {
         }
         self.joined[link] = Join::Spread;
         self.spread += 1;
-        for child in facts.nodes[link].children.clone() {
+        for child in facts.nodes[link].children() {
             if retained[child] {
                 self.show(link, child);
                 self.compact_below(facts, retained, matches, child, None);
@@ -437,14 +436,12 @@ impl Layout {
             return false;
         }
         facts.nodes[directory]
-            .children
-            .clone()
+            .children()
             .filter(|&child| retained[child])
             .all(|mut link| {
                 while compacts(facts, matches, link, self.shown[link] + self.omitted[link]) {
                     link = facts.nodes[link]
-                        .children
-                        .clone()
+                        .children()
                         .find(|&child| retained[child])
                         .unwrap();
                 }
@@ -486,7 +483,7 @@ pub(super) fn layout(
     let mut full = 1;
     for entry in 1..count {
         if retained[entry] {
-            eligible_children[facts.nodes[entry].parent.unwrap()] += 1;
+            eligible_children[facts.nodes[entry].parent().unwrap()] += 1;
             full += 1;
         }
     }
@@ -502,13 +499,13 @@ pub(super) fn layout(
     visible[0] = true;
     // Preserve root-level context and entries, matching broot's default
     // overflow policy. This is separate from descendant summarization.
-    for child in facts.nodes[0].children.clone() {
+    for child in facts.nodes[0].children() {
         visible[child] = retained[child];
     }
     if let Some(mut entry) = selected {
         loop {
             visible[entry] = true;
-            let Some(parent) = facts.nodes[entry].parent else {
+            let Some(parent) = facts.nodes[entry].parent() else {
                 break;
             };
             entry = parent;
@@ -523,7 +520,7 @@ pub(super) fn layout(
         .skip(1)
         .filter(|(_, v)| **v)
     {
-        let parent = node.parent.unwrap();
+        let parent = node.parent().unwrap();
         omitted[parent] -= 1;
         shown[parent] += 1;
     }
@@ -537,7 +534,7 @@ pub(super) fn layout(
         spread: 0,
     };
     // Entries shown so far are the root's and the selected path's.
-    for child in facts.nodes[0].children.clone() {
+    for child in facts.nodes[0].children() {
         if out.visible[child] {
             out.compact_below(facts, retained, matches, child, None);
         }
@@ -545,7 +542,7 @@ pub(super) fn layout(
     let mut path = selected;
     while let Some(entry) = path {
         out.compact_below(facts, retained, matches, entry, None);
-        path = facts.nodes[entry].parent;
+        path = facts.nodes[entry].parent();
     }
     // A spread directory's entries each count a row, its own row none.
     let spread = out.spread;
@@ -553,7 +550,7 @@ pub(super) fn layout(
         .filter(|entry| out.visible[*entry])
         .map(|entry| {
             let own = facts.nodes[entry]
-                .parent
+                .parent()
                 .is_none_or(|parent| out.joined[parent] != Join::Compacted);
             usize::from(own) + omission_rows(facts, entry, out.shown[entry], out.omitted[entry])
         })
@@ -565,11 +562,11 @@ pub(super) fn layout(
     while !parents.is_empty() {
         let mut level: VecDeque<_> = parents
             .iter()
-            .map(|&parent| (parent, facts.nodes[parent].children.start))
+            .map(|&parent| (parent, facts.nodes[parent].children().start))
             .collect();
         while let Some((parent, mut cursor)) = level.pop_front() {
             permit.check()?;
-            let end = facts.nodes[parent].children.end;
+            let end = facts.nodes[parent].children().end;
             while cursor < end && !retained[cursor] {
                 cursor += 1;
             }
@@ -599,7 +596,7 @@ pub(super) fn layout(
         }
         parents = parents
             .iter()
-            .flat_map(|&parent| facts.nodes[parent].children.clone())
+            .flat_map(|&parent| facts.nodes[parent].children())
             .filter(|&child| out.visible[child] && facts.is_dir(child))
             .collect();
     }
@@ -609,8 +606,7 @@ pub(super) fn layout(
 /// The entry sharing a compacted directory's row: its only shown child.
 fn compacted_child(facts: &Facts, visible: &[bool], directory: usize) -> usize {
     facts.nodes[directory]
-        .children
-        .clone()
+        .children()
         .find(|&child| visible[child])
         .unwrap()
 }
@@ -665,7 +661,7 @@ impl FirstFramePlan {
         directory: usize,
         permit: &WorkerPermit,
     ) -> Result<bool, String> {
-        let depth = facts.nodes[directory].depth;
+        let depth = facts.nodes[directory].depth();
         if self.depth != Some(depth) {
             // The empty query: every entry is retained and matches.
             let retained = vec![true; facts.len()];
@@ -683,7 +679,7 @@ impl FirstFramePlan {
     /// when they do not: at most one row is left, which only a later
     /// directory with a single child could use, so discovery stops here.
     pub(super) fn read(&mut self, facts: &Facts, directory: usize) -> bool {
-        let children = facts.nodes[directory].children.len();
+        let children = facts.nodes[directory].children().len();
         if children == 0 {
             return true;
         }
@@ -795,7 +791,7 @@ fn tree_prefix<'a>(
     let mut current = entry;
     // Set below a spread directory until the head of its row is passed.
     let mut replaced = false;
-    while let Some(parent) = facts.nodes[current].parent {
+    while let Some(parent) = facts.nodes[current].parent() {
         match joined[parent] {
             Join::Compacted => {}
             Join::Spread => {
@@ -845,18 +841,18 @@ fn selected_entry(
     }
     for (entry, node) in facts.nodes.iter().enumerate() {
         permit.check()?;
-        if !retained[entry] || node.depth != names.len() {
+        if !retained[entry] || node.depth() != names.len() {
             continue;
         }
         let mut current = entry;
         let mut equal = true;
         for name in names.iter().rev() {
             let node = &facts.nodes[current];
-            if *name != &facts.names[node.name.clone()] {
+            if *name != &facts.names[node.name()] {
                 equal = false;
                 break;
             }
-            current = node.parent.unwrap();
+            current = node.parent().unwrap();
         }
         if equal {
             return Ok(Some(entry));

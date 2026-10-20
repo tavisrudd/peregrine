@@ -62,6 +62,7 @@ impl Scanner {
         if !root.is_dir() {
             return Err("Directory root is unavailable".to_owned());
         }
+        check_limits(limits)?;
         let facts = Facts::seed(root, policy);
         let label = facts.label(0).len();
         if limits.nodes == 0 || label + std::mem::size_of::<Node>() > limits.bytes {
@@ -103,7 +104,7 @@ impl Scanner {
             let (names, labels) = facts.nodes[visit.start..]
                 .first()
                 .map_or((facts.names.len(), facts.labels.len()), |node| {
-                    (node.name.start, node.label.start)
+                    (node.name().start, node.label().start)
                 });
             let tail = Tail {
                 nodes: facts.nodes.split_off(visit.start),
@@ -149,7 +150,7 @@ impl Scanner {
             ..
         } = self;
         permit.check()?;
-        if facts.nodes[parent].depth >= limits.depth {
+        if facts.nodes[parent].depth() >= limits.depth {
             facts.nodes[parent].state = Children::DepthLimited;
             for (entry, _) in queue.drain(..) {
                 permit.check()?;
@@ -266,19 +267,15 @@ impl Scanner {
                         visit.entries = None;
                         break;
                     };
-                    facts.nodes.push(Node {
-                        parent: Some(parent),
-                        name,
-                        label,
-                        kind,
-                        children: 0..0,
-                        state: if kind == EntryKind::Directory {
-                            Children::Pending
-                        } else {
-                            Children::Complete
-                        },
-                        depth: facts.nodes[parent].depth + 1,
-                    });
+                    let state = if kind == EntryKind::Directory {
+                        Children::Pending
+                    } else {
+                        Children::Complete
+                    };
+                    let depth = facts.nodes[parent].depth() + 1;
+                    facts
+                        .nodes
+                        .push(Node::new(Some(parent), name, label, kind, state, depth));
                 }
             }
             // Peeking reads the next entry only to learn whether one is left;
@@ -303,7 +300,7 @@ impl Scanner {
         } = visit;
         let end = facts.nodes.len();
         sort_children(&mut facts.nodes[start..end], &facts.names);
-        facts.nodes[parent].children = start..end;
+        facts.nodes[parent].set_children(start..end);
         if unreadable {
             facts.unreadable_directories += 1;
         }
@@ -342,6 +339,26 @@ pub(super) fn scan(
     Scanner::new(root, policy, limits, permit)?.finish(permit)
 }
 
+/// Check once per scan that every value a [`Node`] narrows stays in range.
+///
+/// The byte budget charges names, labels and node records together, so each
+/// arena offset is at most `limits.bytes`; node indexes stay below
+/// `limits.nodes`, and depths are at most `limits.depth`. The defaults sit far
+/// inside: 8 MiB is 8,388,608 bytes against `u32::MAX` (4,294,967,295), a
+/// headroom of 512 times; 50,000 nodes against `u32::MAX - 1` usable indexes
+/// (`u32::MAX` marks the root's missing parent); depth 128 against
+/// `u16::MAX`. Limits past those bounds are refused rather than clamped, so
+/// no caller silently gets a smaller scan than it asked for.
+pub(super) fn check_limits(limits: Limits) -> Result<(), String> {
+    if limits.bytes > u32::MAX as usize
+        || limits.nodes >= super::NO_PARENT as usize
+        || limits.depth > usize::from(u16::MAX)
+    {
+        return Err("Directory limits exceed the packed node record".to_owned());
+    }
+    Ok(())
+}
+
 /// Copy raw identity and safe display text into their packed arenas. Clean UTF-8
 /// borrows through both decoding and sanitation, allocating only arena growth.
 pub(super) fn pack_name(
@@ -365,8 +382,8 @@ pub(super) fn pack_name(
 
 pub(super) fn sort_children(nodes: &mut [Node], names: &[u8]) {
     nodes.sort_unstable_by(|a, b| {
-        let left = &names[a.name.clone()];
-        let right = &names[b.name.clone()];
+        let left = &names[a.name()];
+        let right = &names[b.name()];
         cmp_folded(left, right)
             .then_with(|| left.cmp(right))
             // Packed, nonempty filenames have unique increasing offsets. This
@@ -540,13 +557,50 @@ mod tests {
     use super::*;
     use ignore::WalkBuilder;
 
+    #[test]
+    fn limits_past_the_packed_node_record_are_refused() {
+        assert!(check_limits(Limits::default()).is_ok());
+        let largest = Limits {
+            nodes: u32::MAX as usize - 1,
+            bytes: u32::MAX as usize,
+            depth: usize::from(u16::MAX),
+        };
+        assert!(check_limits(largest).is_ok());
+        let tree = super::super::tests::Tree::new();
+        tree.file("a.rs");
+        for limits in [
+            Limits {
+                bytes: u32::MAX as usize + 1,
+                ..largest
+            },
+            Limits {
+                nodes: u32::MAX as usize,
+                ..largest
+            },
+            Limits {
+                depth: usize::from(u16::MAX) + 1,
+                ..largest
+            },
+        ] {
+            let error = scan(
+                &tree.0,
+                Policy::default(),
+                limits,
+                &WorkerPermit::for_test(),
+            )
+            .err()
+            .unwrap();
+            assert_eq!(error, "Directory limits exceed the packed node record");
+        }
+    }
+
     /// The scan this module used to run, one `ignore` walker per directory,
     /// kept as the reference for ignore-rule parity.
     fn walker_scan(root: &Path, policy: Policy, limits: Limits) -> Facts {
         let mut facts = Facts::seed(root, policy);
         let mut queue = VecDeque::from([0]);
         while let Some(parent) = queue.pop_front() {
-            if facts.nodes[parent].depth >= limits.depth {
+            if facts.nodes[parent].depth() >= limits.depth {
                 facts.nodes[parent].state = Children::DepthLimited;
                 for entry in queue.drain(..) {
                     facts.nodes[entry].state = Children::DepthLimited;
@@ -612,23 +666,19 @@ mod tests {
                     facts.limit = Some(Limit::Bytes);
                     break;
                 };
-                facts.nodes.push(Node {
-                    parent: Some(parent),
-                    name,
-                    label,
-                    kind,
-                    children: 0..0,
-                    state: if kind == EntryKind::Directory {
-                        Children::Pending
-                    } else {
-                        Children::Complete
-                    },
-                    depth: facts.nodes[parent].depth + 1,
-                });
+                let state = if kind == EntryKind::Directory {
+                    Children::Pending
+                } else {
+                    Children::Complete
+                };
+                let depth = facts.nodes[parent].depth() + 1;
+                facts
+                    .nodes
+                    .push(Node::new(Some(parent), name, label, kind, state, depth));
             }
             let end = facts.nodes.len();
             sort_children(&mut facts.nodes[start..end], &facts.names);
-            facts.nodes[parent].children = start..end;
+            facts.nodes[parent].set_children(start..end);
             if unreadable {
                 facts.unreadable_directories += 1;
             }
@@ -656,7 +706,7 @@ mod tests {
 
     #[test]
     fn compiled_ignore_rules_match_the_per_directory_walker() {
-        let tree = crate::directory::tests::Tree::new();
+        let tree = super::super::tests::Tree::new();
         let write = |path: &str, text: &str| {
             let path = tree.0.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -763,7 +813,7 @@ mod tests {
     /// replaced marked them unreadable.
     #[test]
     fn malformed_ignore_line_is_skipped_and_other_rules_still_apply() {
-        let tree = crate::directory::tests::Tree::new();
+        let tree = super::super::tests::Tree::new();
         let write = |path: &str, text: &str| {
             let path = tree.0.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -833,7 +883,7 @@ mod tests {
 
     #[test]
     fn resumed_scanner_does_not_enumerate_finished_parents_again() {
-        let tree = crate::directory::tests::Tree::new();
+        let tree = super::super::tests::Tree::new();
         tree.file("branch/old.org");
         let permit = WorkerPermit::for_test();
         let mut scanner =
@@ -849,7 +899,7 @@ mod tests {
 
     #[test]
     fn directory_visits_allocate_per_entry_only_in_the_directory_reader() {
-        let tree = crate::directory::tests::Tree::new();
+        let tree = super::super::tests::Tree::new();
         std::fs::create_dir_all(tree.0.join("empty")).unwrap();
         for index in 0..256 {
             tree.file(&format!("narrow/entry-{index:04}.org"));
@@ -919,7 +969,7 @@ mod tests {
             .unwrap();
         let mut listed = vec![false; facts.len()];
         for row in &summary.rows {
-            if let Some(parent) = row.entry.and_then(|entry| facts.nodes[entry].parent) {
+            if let Some(parent) = row.entry.and_then(|entry| facts.nodes[entry].parent()) {
                 listed[parent] = true;
             }
         }
@@ -928,7 +978,7 @@ mod tests {
 
     #[test]
     fn partial_scan_reads_only_directories_the_first_frame_lists() {
-        let tree = crate::directory::tests::Tree::new();
+        let tree = super::super::tests::Tree::new();
         for index in 0..6 {
             tree.file(&format!("root-{index}.org"));
         }
@@ -969,7 +1019,7 @@ mod tests {
                 let listed = listed_parents(prefix, budget);
                 let read: Vec<_> = (0..prefix.len())
                     .filter(|&entry| {
-                        prefix.is_dir(entry) && !prefix.nodes[entry].children.is_empty()
+                        prefix.is_dir(entry) && !prefix.nodes[entry].children().is_empty()
                     })
                     .collect();
                 let folded: Vec<_> = read.iter().filter(|&&entry| !listed[entry]).collect();
@@ -1017,7 +1067,7 @@ mod tests {
 
     #[test]
     fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identically() {
-        let tree = crate::directory::tests::Tree::new();
+        let tree = super::super::tests::Tree::new();
         for index in 0..20 {
             tree.file(&format!("r-{index:02}.org"));
         }
@@ -1045,8 +1095,8 @@ mod tests {
                 .find(|&entry| label(prefix, entry) == "big")
                 .unwrap();
             assert_eq!(prefix.nodes[big].state, Children::Pending);
-            assert_eq!(prefix.nodes[big].children, 0..0);
-            assert!((1..prefix.len()).all(|entry| prefix.nodes[entry].parent != Some(big)));
+            assert_eq!(prefix.nodes[big].children(), 0..0);
+            assert!((1..prefix.len()).all(|entry| prefix.nodes[entry].parent() != Some(big)));
             assert!((1..prefix.len()).any(|entry| label(prefix, entry) == "after/x.org"));
             // Nothing past "big" in the queue was visited.
             assert!(!(1..prefix.len()).any(|entry| label(prefix, entry) == "small/y.org"));
@@ -1054,7 +1104,7 @@ mod tests {
                 prefix.names.len(),
                 prefix.nodes[1..]
                     .iter()
-                    .map(|n| n.name.len())
+                    .map(|n| n.name().len())
                     .sum::<usize>()
             );
             let rows = load.snapshot.prepare("", 40, None, &permit).unwrap();

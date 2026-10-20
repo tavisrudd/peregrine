@@ -221,7 +221,7 @@ fn fact_counts(facts: &Facts) -> FactCounts {
     let mut other = 0;
     let mut max_depth = 0;
     for (index, node) in facts.nodes.iter().enumerate() {
-        max_depth = max_depth.max(node.depth);
+        max_depth = max_depth.max(node.depth());
         match node.kind {
             EntryKind::Directory if index != 0 => accepted_directories += 1,
             EntryKind::File => accepted_files += 1,

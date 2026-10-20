@@ -1694,6 +1694,12 @@ Hidden files, inherited ignore rules, known generated directories and binary
 extensions use the listing policy. The default bounds are 50,000 accepted nodes,
 8 MiB of logical facts storage and depth 128. Capacity overhead and compiled
 ignore-rule memory are outside the byte bound. A stopped scan is visibly partial.
+Each accepted entry is a 32-byte node record (=Node= in =src/directory.rs=,
+held to that size by a compile-time assertion): =u32= parent index and arena
+offsets, a =u16= depth and one-byte kind and child state, because every
+projection streams all nodes several times. The scanner refuses limits whose
+offsets, indexes or depth would not fit that record; the defaults sit far
+inside them.
 
 A scan compiles its ignore rules once (=src/directory/ignore_rules.rs=): the
 global Git excludes file and every directory above the scan root when the

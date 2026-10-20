@@ -45,3 +45,37 @@ Allowed paths: =src/directory/= and its tests (including test constructors in =q
 :END:
 
 Use =parent: u32= with =u32::MAX= for the root, =Range<u32>= for name, label and children (the 8 MB =Limits::bytes= cap keeps offsets in range), =depth: u16= (limit 128) and =u8= for kind and state. If the profile still shows parent walks, split =parent= into its own =Vec<u32>= (200 KB at 50,000 nodes, stays in L2). The byte budget counts =size_of::<Node>()= per entry (=scan.rs= line 258), so more names fit before =Limit::Bytes=; adjust budget tests, not the limit. Mechanical conversions across the module; risk is low to moderate.
+
+Delivered: =Node= is 32 bytes (=u32= parent with =u32::MAX= for the root,
+=Range<u32>= name, label and children, =u16= depth, one-byte kind and state),
+held there by a compile-time assertion. Reads go through widening accessors.
+=check_limits= in =src/directory/scan.rs= runs once when a scanner is created
+and refuses, with an error, limits whose offsets, indexes or depth would not fit
+the record; the defaults are far inside (8 MiB against =u32::MAX= is 512 times
+headroom). No byte-budget test needed a change: the one budget test is written
+in terms of =size_of::<Node>()=. The separate =parent= vector was not needed.
+
+Measured with the C713 harness against the C713 commit as control (shipped code
+identical to main), nested fixture at 5,000 and 10,000 files, 100 and 54
+columns, empty, broad (=org=) and narrow (=w07 file-01=) queries, with and
+without a deep selection, six interleaved rounds with an A/A null (instruction
+null exactly 1.0000, cycle null within about one per cent):
+
+| Phase (per-entry, 2N minus N) | Cycles candidate/control | Instructions |
+|-------------------------------+--------------------------+--------------|
+| Query preparation, =org=      | 0.95 to 0.97             | 0.994        |
+| Query preparation, narrow     | 0.95 to 0.97             | 0.982        |
+| Projection                    | 0.95 to 1.00             | 0.99 to 1.00 |
+| Discovery scan                | 0.94 to 1.00             | 1.001        |
+
+The win is real but small at these sizes: a 10,000-entry node array was 800 KB
+and is now 320 KB, and both sit mostly in cache, so the card's 1.5 to 3 ms
+estimate at 50,000 entries is not confirmed here; the fixture generator only
+reaches 10,000 files. The scan gains about 0.5 per cent instructions from the
+checked narrowing but still loses cycles. =bench_ab.py= print workloads show
+output parity on every document and instruction ratios within 0.1 per cent.
+
+The byte budget now admits more entries with long names. It charges name,
+label and record together, so the 50,000-node cap binds first unless names
+average more than about 44 bytes (before) or 68 bytes (now); between those,
+scans that stopped at =Limit::Bytes= now complete.

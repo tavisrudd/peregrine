@@ -22,13 +22,11 @@ fn fresh_discovery_equality_uses_raw_facts_instead_of_arena_offsets() {
         let start = repacked.names.len();
         repacked
             .names
-            .extend_from_slice(&original.names[node.name.clone()]);
-        repacked.nodes[index].name = start..repacked.names.len();
+            .extend_from_slice(&original.names[node.name()]);
+        repacked.nodes[index].name = narrow_range(start..repacked.names.len());
         let start = repacked.labels.len();
-        repacked
-            .labels
-            .push_str(&original.labels[node.label.clone()]);
-        repacked.nodes[index].label = start..repacked.labels.len();
+        repacked.labels.push_str(&original.labels[node.label()]);
+        repacked.nodes[index].label = narrow_range(start..repacked.labels.len());
     }
     let permit = WorkerPermit::for_test();
     assert!(original.same_discovery(&repacked, &permit).unwrap());
@@ -38,7 +36,7 @@ fn fresh_discovery_equality_uses_raw_facts_instead_of_arena_offsets() {
         }
     });
     assert_eq!(allocations, 0);
-    repacked.names[repacked.nodes[1].name.start] ^= 1;
+    repacked.names[repacked.nodes[1].name().start] ^= 1;
     assert!(!original.same_discovery(&repacked, &permit).unwrap());
     let mut changed = original.clone();
     changed.policy.hidden = !changed.policy.hidden;
@@ -156,17 +154,16 @@ fn scanner_unstable_sort_matches_stable_order_including_repeated_raw_names() {
         ][index % 10];
         let (name, label) =
             scan::pack_name(&mut names, &mut labels, OsStr::from_bytes(raw), usize::MAX).unwrap();
-        nodes.push(Node {
-            parent: Some(0),
+        nodes.push(Node::new(
+            Some(0),
             name,
             label,
-            kind: EntryKind::File,
-            children: 0..0,
-            state: Children::Complete,
-            depth: 1,
-        });
+            EntryKind::File,
+            Children::Complete,
+            1,
+        ));
     }
-    let mut expected: Vec<_> = nodes.iter().map(|node| node.name.clone()).collect();
+    let mut expected: Vec<_> = nodes.iter().map(|node| node.name()).collect();
     expected.sort_by(|a, b| {
         let left = &names[a.clone()];
         let right = &names[b.clone()];
@@ -179,16 +176,14 @@ fn scanner_unstable_sort_matches_stable_order_including_repeated_raw_names() {
         crate::alloc_count::count_allocations(|| scan::sort_children(&mut nodes, &names));
     assert_eq!(allocations, 0, "sorting uses no sibling scratch allocation");
     assert_eq!(
-        nodes
-            .iter()
-            .map(|node| node.name.clone())
-            .collect::<Vec<_>>(),
+        nodes.iter().map(|node| node.name()).collect::<Vec<_>>(),
         expected
     );
     for node in nodes {
-        let expected =
-            ov_text::sanitize_label_owned(String::from_utf8_lossy(&names[node.name]).into_owned());
-        assert_eq!(&labels[node.label], expected);
+        let expected = ov_text::sanitize_label_owned(
+            String::from_utf8_lossy(&names[node.name()]).into_owned(),
+        );
+        assert_eq!(&labels[node.label()], expected);
     }
 }
 
@@ -216,8 +211,8 @@ fn scanner_full_order_preserves_raw_paths_and_safe_labels() {
     });
     let facts = tree.facts();
     assert_eq!(facts.len(), raw_names.len() + 1);
-    for (entry, expected) in facts.nodes[0].children.clone().zip(&raw_names) {
-        assert_eq!(&facts.names[facts.nodes[entry].name.clone()], expected);
+    for (entry, expected) in facts.nodes[0].children().zip(&raw_names) {
+        assert_eq!(&facts.names[facts.nodes[entry].name()], expected);
         assert_eq!(facts.path(entry), tree.0.join(OsStr::from_bytes(expected)));
         assert_eq!(
             facts.label(entry),
@@ -953,7 +948,7 @@ fn empty_directories_and_symlinks_keep_raw_identity() {
         .find(|entry| facts.label(*entry) == "cycle")
         .unwrap();
     assert_eq!(facts.kind(cycle), EntryKind::Symlink);
-    assert!(facts.nodes[cycle].children.is_empty());
+    assert!(facts.nodes[cycle].children().is_empty());
     assert!(!facts.labels.contains('\x1b'));
     assert!((1..facts.len()).all(|entry| facts.path(entry).exists()));
 }
@@ -1067,15 +1062,16 @@ fn direct_child_paths_allocate_once_and_preserve_raw_spelling() {
             let label_start = facts.labels.len();
             facts.labels.push_str(&label);
             facts.names.extend_from_slice(name);
-            facts.nodes.push(Node {
-                parent: Some(0),
-                name: 0..name.len(),
-                label: label_start..facts.labels.len(),
-                kind: EntryKind::Directory,
-                children: 2..3,
-                state: Children::Complete,
-                depth: 1,
-            });
+            let mut directory = Node::new(
+                Some(0),
+                0..name.len(),
+                label_start..facts.labels.len(),
+                EntryKind::Directory,
+                Children::Complete,
+                1,
+            );
+            directory.set_children(2..3);
+            facts.nodes.push(directory);
             let mut expected = facts.root.clone();
             expected.push(OsStr::from_bytes(name));
             let (direct, allocations) = crate::alloc_count::count_allocations(|| facts.path(1));
@@ -1090,15 +1086,14 @@ fn direct_child_paths_allocate_once_and_preserve_raw_spelling() {
             let leaf = b"nested\xfe\n.rs";
             let leaf_start = facts.names.len();
             facts.names.extend_from_slice(leaf);
-            facts.nodes.push(Node {
-                parent: Some(1),
-                name: leaf_start..facts.names.len(),
-                label: 0..0,
-                kind: EntryKind::File,
-                children: 0..0,
-                state: Children::Complete,
-                depth: 2,
-            });
+            facts.nodes.push(Node::new(
+                Some(1),
+                leaf_start..facts.names.len(),
+                0..0,
+                EntryKind::File,
+                Children::Complete,
+                2,
+            ));
             expected.push(OsStr::from_bytes(leaf));
             assert_eq!(
                 facts.path(2).as_os_str().as_bytes(),
@@ -1119,26 +1114,25 @@ fn packed_invalid_names_remain_distinct_when_display_labels_collide() {
         unreadable_directories: 0,
         names: vec![b'b', 0xff, b'b', 0xfe],
         labels: "rootb�b�".to_owned(),
-        nodes: vec![Node {
-            parent: None,
-            name: 0..0,
-            label: 0..4,
-            kind: EntryKind::Directory,
-            children: 1..3,
-            state: Children::Complete,
-            depth: 0,
-        }],
+        nodes: vec![Node::new(
+            None,
+            0..0,
+            0..4,
+            EntryKind::Directory,
+            Children::Complete,
+            0,
+        )],
     };
+    facts.nodes[0].set_children(1..3);
     for (name, label) in [(0..2, 4..8), (2..4, 8..12)] {
-        facts.nodes.push(Node {
-            parent: Some(0),
+        facts.nodes.push(Node::new(
+            Some(0),
             name,
             label,
-            kind: EntryKind::File,
-            children: 0..0,
-            state: Children::Complete,
-            depth: 1,
-        });
+            EntryKind::File,
+            Children::Complete,
+            1,
+        ));
     }
     assert_eq!(facts.label(1), facts.label(2));
     assert_ne!(facts.path(1), facts.path(2));

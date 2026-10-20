@@ -165,6 +165,7 @@ pub(crate) enum Limit {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub(crate) enum EntryKind {
     Directory,
     File,
@@ -173,6 +174,7 @@ pub(crate) enum EntryKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 enum Children {
     Pending,
     Complete,
@@ -180,15 +182,79 @@ enum Children {
     DepthLimited,
 }
 
+/// `parent` value of the root, which has none.
+const NO_PARENT: u32 = u32::MAX;
+
+/// One accepted entry. Projections stream every node several times per query
+/// keystroke, so the record is packed to 32 bytes: node indexes and arena
+/// offsets are `u32` and the depth `u16`. [`scan::check_limits`] proves once
+/// per scan that the limits keep every value in range; the accessors widen.
 #[derive(Clone, Debug)]
 struct Node {
-    parent: Option<usize>,
-    name: Range<usize>,
-    label: Range<usize>,
+    parent: u32,
+    name: Range<u32>,
+    label: Range<u32>,
+    children: Range<u32>,
+    depth: u16,
     kind: EntryKind,
-    children: Range<usize>,
     state: Children,
-    depth: usize,
+}
+
+const _: () = assert!(std::mem::size_of::<Node>() == 32);
+
+/// Narrow one index or offset. The scanner's limit check makes a failure
+/// here a broken invariant, not an input the viewer can meet.
+fn narrow(value: usize) -> u32 {
+    u32::try_from(value).expect("directory limits keep node offsets within u32")
+}
+
+fn narrow_range(range: Range<usize>) -> Range<u32> {
+    narrow(range.start)..narrow(range.end)
+}
+
+impl Node {
+    fn new(
+        parent: Option<usize>,
+        name: Range<usize>,
+        label: Range<usize>,
+        kind: EntryKind,
+        state: Children,
+        depth: usize,
+    ) -> Self {
+        Self {
+            parent: parent.map_or(NO_PARENT, narrow),
+            name: narrow_range(name),
+            label: narrow_range(label),
+            children: 0..0,
+            depth: u16::try_from(depth).expect("directory depth limit fits u16"),
+            kind,
+            state,
+        }
+    }
+
+    fn parent(&self) -> Option<usize> {
+        (self.parent != NO_PARENT).then_some(self.parent as usize)
+    }
+
+    fn name(&self) -> Range<usize> {
+        self.name.start as usize..self.name.end as usize
+    }
+
+    fn label(&self) -> Range<usize> {
+        self.label.start as usize..self.label.end as usize
+    }
+
+    fn children(&self) -> Range<usize> {
+        self.children.start as usize..self.children.end as usize
+    }
+
+    fn set_children(&mut self, children: Range<usize>) {
+        self.children = narrow_range(children);
+    }
+
+    fn depth(&self) -> usize {
+        usize::from(self.depth)
+    }
 }
 
 /// `Default` is an empty placeholder, never a published snapshot.
@@ -252,8 +318,8 @@ impl Facts {
                     || a.children != b.children
                     || a.state != b.state
                     || a.depth != b.depth
-                    || self.names[a.name.clone()] != other.names[b.name.clone()]
-                    || self.labels[a.label.clone()] != other.labels[b.label.clone()]
+                    || self.names[a.name()] != other.names[b.name()]
+                    || self.labels[a.label()] != other.labels[b.label()]
                 {
                     return Ok(false);
                 }
@@ -276,15 +342,14 @@ impl Facts {
             policy,
             limit: None,
             unreadable_directories: 0,
-            nodes: vec![Node {
-                parent: None,
-                name: 0..0,
-                label: 0..label.len(),
-                kind: EntryKind::Directory,
-                children: 0..0,
-                state: Children::Pending,
-                depth: 0,
-            }],
+            nodes: vec![Node::new(
+                None,
+                0..0,
+                0..label.len(),
+                EntryKind::Directory,
+                Children::Pending,
+                0,
+            )],
             names: Vec::new(),
             labels: label,
         }
@@ -314,9 +379,9 @@ impl Facts {
     /// Raw, unambiguous activation identity, reconstructed only when needed.
     pub(crate) fn path(&self, entry: usize) -> PathBuf {
         use std::os::unix::ffi::OsStrExt;
-        if self.nodes[entry].parent == Some(0) {
+        if self.nodes[entry].parent() == Some(0) {
             let root = self.root.as_os_str().as_bytes();
-            let name = &self.names[self.nodes[entry].name.clone()];
+            let name = &self.names[self.nodes[entry].name()];
             let separator = usize::from(!root.is_empty() && !root.ends_with(b"/"));
             let mut path = PathBuf::with_capacity(root.len() + separator + name.len());
             // Copy the root bytes verbatim, including existing separators; the
@@ -341,16 +406,16 @@ impl Facts {
     fn push_names(&self, entry: usize, path: &mut PathBuf) {
         use std::os::unix::ffi::OsStrExt;
         // Depth is bounded by the scan's depth limit.
-        if let Some(parent) = self.nodes[entry].parent {
+        if let Some(parent) = self.nodes[entry].parent() {
             self.push_names(parent, path);
             path.push(std::ffi::OsStr::from_bytes(
-                &self.names[self.nodes[entry].name.clone()],
+                &self.names[self.nodes[entry].name()],
             ));
         }
     }
 
     pub(crate) fn label(&self, entry: usize) -> &str {
-        &self.labels[self.nodes[entry].label.clone()]
+        &self.labels[self.nodes[entry].label()]
     }
 
     pub(crate) fn partial(&self) -> bool {
@@ -385,7 +450,7 @@ impl Facts {
         text.clear();
         chain.clear();
         let mut node = entry;
-        while let Some(parent) = self.nodes[node].parent {
+        while let Some(parent) = self.nodes[node].parent() {
             chain.push(node);
             node = parent;
         }

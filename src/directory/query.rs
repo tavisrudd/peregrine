@@ -102,7 +102,7 @@ impl QueryFacts {
     pub(crate) fn relative_highlights(&self, facts: &Facts, entry: usize) -> Vec<(usize, usize)> {
         let mut chain = Vec::new();
         let mut node = entry;
-        while let Some(parent) = facts.nodes[node].parent {
+        while let Some(parent) = facts.nodes[node].parent() {
             chain.push(node);
             node = parent;
         }
@@ -277,17 +277,17 @@ mod tests {
             let label_start = facts.labels.len();
             facts.names.extend_from_slice(name.as_bytes());
             facts.labels.push_str(&name);
-            facts.nodes.push(Node {
-                parent: Some(0),
-                name: raw_start..facts.names.len(),
-                label: label_start..facts.labels.len(),
-                kind: EntryKind::File,
-                children: 0..0,
-                state: Children::Complete,
-                depth: 1,
-            });
+            facts.nodes.push(Node::new(
+                Some(0),
+                raw_start..facts.names.len(),
+                label_start..facts.labels.len(),
+                EntryKind::File,
+                Children::Complete,
+                1,
+            ));
         }
-        facts.nodes[0].children = 1..facts.nodes.len();
+        let children = 1..facts.nodes.len();
+        facts.nodes[0].set_children(children);
         facts.nodes[0].state = Children::Complete;
         facts.discovery_complete = true;
         facts
