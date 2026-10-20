@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C682
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-19: look for memory leaks with standard tooling plus our own telemetry
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:ID: org:01a156a6-189d-7178-8ddd-6c3b1c72f73d
+:ADDED: [2026-10-19 Mon 17:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-19 Mon 17:11]
+  Agent: opus-5.5-medium
+  Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+:END:
+#+title: C682 — Hunt memory leaks in long viewer sessions
+#+date: 2026-10-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a156a6-189d-7178-8ddd-6c3a4fcec7ac
+:ADDED: [2026-10-19 Mon 17:11]
+:END:
+
+The user asked for a search for memory leaks: memory that grows without bound
+over a long session and is never returned, or retained state that outlives the
+buffer, window or job that owned it. Use standard tooling (valgrind memcheck
+and massif, =/proc/PID/status= and =smaps_rollup= sampling, allocation
+counting) together with the viewer's own telemetry (interaction statistics,
+=core/interaction-stats-dump=, =*log*=, worker and stage tracing).
+
+Likely suspects: buffer-owned retained render caches (C662), the buffer and
+window registries, mark rings and history, worker jobs and their results,
+syntax and outline caches, the kill ring, and the interaction statistics
+themselves.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a156a6-189d-7178-8ddd-6c398826f063
+:ADDED: [2026-10-19 Mon 17:11]
+:END:
+
+Investigation card. Allowed paths: scripts for a repeatable soak or leak
+harness under =scripts/=, a report at =notes/C682/report--memory-leaks.org=,
+and this card. No fixes here: each confirmed leak becomes its own card.
+
+Gate:
+- A repeatable soak recipe (open, scroll, search, fold, follow links, split and
+  close windows, open and kill buffers, toggle the tree) driven in a private
+  tmux server, with resident memory sampled over many cycles.
+- Valgrind (memcheck leak summary and massif heap profile) on representative
+  runs, and the viewer's telemetry checked for unbounded growth.
+- Each confirmed leak or unbounded cache is filed as a card with its evidence;
+  steady-state growth with no leak is stated as such.
+
+* TODO Soak and profile for leaks
+:PROPERTIES:
+:ID: org:01a156a6-189d-7178-8ddd-6c38faa1dbc8
+:ADDED: [2026-10-19 Mon 17:11]
+:END:
+
+Build the soak recipe, sample memory per cycle, run valgrind and massif, read
+the telemetry, and record findings with their evidence. Stop when every
+growth seen is explained as a bounded cache or filed as a leak card.
