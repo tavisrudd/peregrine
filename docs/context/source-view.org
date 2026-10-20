@@ -339,6 +339,10 @@ separate allocation cost. Source-worker lifecycle regressions live in
   While the initial outline worker is pending, contents omit the unresolved
   header without delaying the first usable frame. A resolved preamble keeps
   this geometry; a buffer without a preamble restores its ordinary header.
+  When that restored row would push an on-screen point below the body, the
+  window scrolls the one row the shared =PointMotion::keep_point_through_layout=
+  needs, so the header covers the top row instead; a point already off screen
+  stays where a wheel scroll left it.
   Headerless picker previews still defer outline work until acceptance.
   The enclosing symbol and its parents remain in the breadcrumb when their
   declarations are visible. The same chain survives tree focus; on a phone,

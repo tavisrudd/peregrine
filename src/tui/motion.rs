@@ -92,6 +92,12 @@ impl WindowRows {
         self.height.max(1)
     }
 
+    /// Whether point's row is inside the rows the window shows.
+    pub(super) fn shows_point(&self) -> bool {
+        let top = self.top.max(0) as usize;
+        self.point >= top && self.point < top.saturating_add(self.rows())
+    }
+
     /// The last row point may take.
     fn last(&self) -> usize {
         self.end.saturating_sub(1).max(self.start)
@@ -562,6 +568,16 @@ pub(super) trait PointMotion {
     /// anywhere.
     fn keep_point_visible(&mut self) {
         self.keep_point_visible_with_start_context(None);
+    }
+
+    /// After the window's own rows change shape (a header row arrives, for
+    /// instance), keep point on screen if it was on screen in `before`, the
+    /// rows as they were. Point that a wheel scroll left off screen stays
+    /// where it is.
+    fn keep_point_through_layout(&mut self, before: WindowRows) {
+        if before.shows_point() && !self.window_rows().shows_point() {
+            self.keep_point_visible();
+        }
     }
 
     /// Reveal preceding context at the first selectable row, when it fits

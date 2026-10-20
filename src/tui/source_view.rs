@@ -5382,6 +5382,9 @@ impl SourceView {
 
     /// The symbols the background parse found, in place.
     fn install_outline(&mut self, outline: PreparedOutline) {
+        // The resolved outline can give the window a header row it did not
+        // have while the outline was pending.
+        let before = self.window_rows();
         self.buffer.outline = outline.symbols;
         self.tree_projection = super::outline_tree::TreeProjection::default();
         self.tree_levels.clear();
@@ -5411,6 +5414,8 @@ impl SourceView {
         self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
         if self.jump_awaiting_outline.take() == Some((self.point, self.top)) {
             self.place_jump();
+        } else if !self.tree_only() {
+            self.keep_point_through_layout(before);
         }
         self.refresh_picker();
         if self.tree_only() {
@@ -9291,6 +9296,53 @@ mod tests {
             assert!(hits.is_empty());
             std::fs::remove_file(path).unwrap();
         }
+    }
+
+    #[test]
+    fn a_header_arriving_with_the_outline_keeps_point_on_screen() {
+        let text: String = (0..8)
+            .map(|index| {
+                format!(
+                    "fn marker_{index:02}() {{\n{}}}\n\n",
+                    "    // body\n".repeat(60)
+                )
+            })
+            .collect();
+        let path = std::env::temp_dir().join(format!("ov-header-point-{}.rs", std::process::id()));
+        std::fs::write(&path, &text).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        assert!(!view.outline_ready);
+        let pending = view.frame_layout();
+        assert_eq!(pending.rects.header.height, 0);
+        // Point on the last body row while the header is still withheld.
+        let rows = view.window_rows();
+        view.go_to(40);
+        view.top = view.visible_row() + 1 - rows.height;
+        assert!(view.window_rows().shows_point());
+        let top = view.top;
+        view.wait_for_outline();
+        assert_eq!(view.frame_layout().rects.header.height, 1);
+        assert!(view.window_rows().shows_point(), "point left the window");
+        assert_eq!(view.top, top + 1);
+        assert_eq!(view.point, 40);
+
+        // Point that a wheel scroll left off screen stays off screen.
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        view.go_to(40);
+        view.top = view.visible_row() - rows.height - 5;
+        assert!(!view.window_rows().shows_point());
+        let top = view.top;
+        view.wait_for_outline();
+        assert_eq!(view.top, top);
+        assert!(!view.window_rows().shows_point());
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

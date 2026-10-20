@@ -66,3 +66,10 @@ The Rust split case had two viewer causes; the checker is right.
 - The startup Page Down presses did move point: =<next>= is
   =scroll-up-half-command=, which moves point half a page and scrolls only as
   far as point needs, so =fn marker_00= staying on top is expected.
+- The second cause: the Rust fixture starts with a symbol, so it has no
+  preamble, and its header row arrives with the outline after the first frame.
+  The startup motions had put point on the last body row; the arriving header
+  row pushed it one row below the body, so the left window drew no cursor or
+  marker once it was selected again. Installing the outline now keeps an
+  on-screen point visible through the shared motion code. Whether the header
+  should be decided before the first frame at all is C657's open question.

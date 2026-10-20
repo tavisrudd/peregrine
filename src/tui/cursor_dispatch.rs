@@ -488,9 +488,7 @@ fn run_projection(
             // painted viewport. Reveal that existing origin without moving it,
             // then let private composition prove the original command's start.
             let reveal = |view: &mut dyn motion::PointMotion| {
-                let rows = view.window_rows();
-                let top = rows.top.max(0) as usize;
-                if rows.point < top || rows.point >= top.saturating_add(rows.height.max(1)) {
+                if !view.window_rows().shows_point() {
                     view.keep_point_visible();
                 }
             };
