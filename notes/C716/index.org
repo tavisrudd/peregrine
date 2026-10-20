@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C716
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Memory locality review 2026-10-20
 :CREATED_BY: sonnet-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 09:32]
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state STARTED → DONE [2026-10-20 Tue 11:20]
+  Note: 0bfcdefe
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
@@ -38,10 +42,15 @@ Estimate: about 7 passes over 4 MB at 50,000 nodes, about 28 MB streamed per key
 Allowed paths: =src/directory/= and its tests (including test constructors in =query.rs= and =tests.rs=). =Node= is private to the directory module; =entry_view/path_tree.rs= and =window/tree.rs= have their own =Node= types and are out of scope. Depends on [[file:../C713/index.org][C713]]; best measured after [[file:../C717/index.org][C717]], which removes one of the passes. Gate: a =const _: () = assert!(size_of::<Node>() == 32)= stride assertion as =performance.org= asks for; the scanner asserts once that arena offsets fit =u32=; Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Compare the directory phase profile with empty and nonempty queries (instruction and cycle ratios), with =scripts/directory_mode_check.py= and =scripts/directory_path_check.py= for parity.
 
 
-* TODO Thirty-two byte node
+* DONE Thirty-two byte node
 :PROPERTIES:
 :ID: org:01a15a1a-4282-7054-a467-dad1e9890efd
 :ADDED: [2026-10-20 Tue 09:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 11:20] \\
+  Agent: opus-5.5-medium
+  Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :END:
 
 Use =parent: u32= with =u32::MAX= for the root, =Range<u32>= for name, label and children (the 8 MB =Limits::bytes= cap keeps offsets in range), =depth: u16= (limit 128) and =u8= for kind and state. If the profile still shows parent walks, split =parent= into its own =Vec<u32>= (200 KB at 50,000 nodes, stays in L2). The byte budget counts =size_of::<Node>()= per entry (=scan.rs= line 258), so more names fit before =Limit::Bytes=; adjust budget tests, not the limit. Mechanical conversions across the module; risk is low to moderate.
