@@ -2107,8 +2107,10 @@ existing directories, following symlinks unless `_ZO_RESOLVE_SYMLINKS=1`.
 Directories with equal scores may appear in a different order than in
 `zoxide query --list`, whose order for ties is not fixed. The zoxide settings and data directory are captured
 when ov starts; a relative `_ZO_DATA_DIR` is resolved against ov's startup
-directory. An unknown database version, an unreadable text format, or both
-files at once run `zoxide query --list` instead.
+directory. Anything else zoxide may still read (an unknown database version,
+content ov's reader rejects, a `db.txt` under a relative `_ZO_DATA_DIR`, or
+both files at once) runs `zoxide query --list` instead; only read errors and a
+database over 32 MiB fail directly.
 
 Shared folders collapse into one tree; sibling branches follow their first
 appearance in the ranking. Git project roots are amber, directories inside

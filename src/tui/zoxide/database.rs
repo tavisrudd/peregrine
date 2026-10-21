@@ -149,13 +149,15 @@ impl Settings {
             (false, true) => (binary, Format::Binary),
             (false, false) => return Err("No zoxide history found".to_owned()),
         };
+        // The pinned text reader assumes an absolute data directory; zoxide
+        // itself resolves a relative one from the captured startup directory.
         if matches!(format, Format::Text)
             && !self
                 .data_dir
                 .as_ref()
                 .is_some_and(|path| path.is_absolute())
         {
-            return Err("Zoxide text database requires an absolute _ZO_DATA_DIR".to_owned());
+            return self.fallback(Reason::RelativeTextDirectory, permit);
         }
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -355,6 +357,8 @@ enum Reason {
     UnsupportedFormat,
     DecodeIncompatible,
     AmbiguousDatabases,
+    RecordLimit,
+    RelativeTextDirectory,
 }
 impl Reason {
     fn name(self) -> &'static str {
@@ -362,6 +366,8 @@ impl Reason {
             Self::UnsupportedFormat => "UnsupportedFormat",
             Self::DecodeIncompatible => "DecodeIncompatible",
             Self::AmbiguousDatabases => "AmbiguousDatabases",
+            Self::RecordLimit => "RecordLimit",
+            Self::RelativeTextDirectory => "RelativeTextDirectory",
         }
     }
 }
@@ -375,8 +381,10 @@ impl From<String> for Error {
         Self::Failure(message)
     }
 }
-fn corrupt(message: &str) -> Error {
-    Error::Failure(format!("Zoxide database corruption: {message}"))
+/// Content the native reader does not accept. Zoxide may still read it, or
+/// reports its own error, so these retry through the process fallback.
+fn incompatible() -> Error {
+    Error::Retry(Reason::DecodeIncompatible)
 }
 
 #[repr(C)]
@@ -520,9 +528,9 @@ impl Decoded {
 }
 
 fn validate_path(bytes: &[u8]) -> Result<(), Error> {
-    let path = std::str::from_utf8(bytes).map_err(|_| corrupt("path is not UTF-8"))?;
+    let path = std::str::from_utf8(bytes).map_err(|_| incompatible())?;
     if bytes.contains(&0) || !Path::new(path).is_absolute() {
-        return Err(corrupt("destination is empty, relative or contains NUL"));
+        return Err(incompatible());
     }
     Ok(())
 }
@@ -535,12 +543,10 @@ fn push_record(
 ) -> Result<(), Error> {
     validate_path(path)?;
     if records.len() == RECORD_LIMIT {
-        return Err(Error::Failure(
-            "Zoxide database exceeds record limit".to_owned(),
-        ));
+        return Err(Error::Retry(Reason::RecordLimit));
     }
-    let offset = u32::try_from(offset).map_err(|_| corrupt("path offset overflow"))?;
-    let len = u32::try_from(path.len()).map_err(|_| corrupt("path length overflow"))?;
+    let offset = u32::try_from(offset).map_err(|_| incompatible())?;
+    let len = u32::try_from(path.len()).map_err(|_| incompatible())?;
     records.push(Record {
         path: Range32 { offset, len },
         rank,
@@ -568,39 +574,37 @@ fn decode(bytes: Vec<u8>, format: Format, permit: &WorkerPermit) -> Result<Decod
             }
             let count = cursor.u64()?;
             if count > RECORD_LIMIT as u64 {
-                return Err(Error::Failure(
-                    "Zoxide database exceeds record limit".to_owned(),
-                ));
+                return Err(Error::Retry(Reason::RecordLimit));
             }
             // Every record needs length, rank and epoch before any path bytes.
             if count > (bytes.len().saturating_sub(cursor.offset) / 24) as u64 {
-                return Err(corrupt("truncated records"));
+                return Err(incompatible());
             }
             records.reserve_exact(count as usize);
             for _ in 0..count {
                 permit.check()?;
-                let len =
-                    usize::try_from(cursor.u64()?).map_err(|_| corrupt("path length overflow"))?;
+                let len = usize::try_from(cursor.u64()?).map_err(|_| incompatible())?;
                 let start = cursor.offset;
                 let end = start
                     .checked_add(len)
                     .filter(|end| *end <= bytes.len())
-                    .ok_or_else(|| corrupt("truncated path"))?;
+                    .ok_or_else(incompatible)?;
                 cursor.offset = end;
                 let rank = f64::from_le_bytes(cursor.take::<8>()?);
+                // Zoxide reads any f64; the native ranking takes finite,
+                // non-negative scores and leaves the rest to zoxide.
                 if !rank.is_finite() || rank < 0.0 {
-                    return Err(corrupt("invalid binary rank"));
+                    return Err(incompatible());
                 }
                 let epoch = cursor.u64()?;
                 push_record(&mut records, start, &bytes[start..end], rank, epoch)?;
             }
             if cursor.offset != bytes.len() {
-                return Err(corrupt("trailing bytes"));
+                return Err(incompatible());
             }
         }
         Format::Text => {
             // Syntax follows zoxide c479cc829442f9487170c19ef8b8a73c9a781b0c.
-            let incompatible = || Error::Retry(Reason::DecodeIncompatible);
             let text = std::str::from_utf8(&bytes).map_err(|_| incompatible())?;
             let mut offset = 0;
             for raw_line in text.split('\n') {
@@ -644,14 +648,8 @@ struct Cursor<'a> {
 }
 impl Cursor<'_> {
     fn take<const N: usize>(&mut self) -> Result<[u8; N], Error> {
-        let end = self
-            .offset
-            .checked_add(N)
-            .ok_or_else(|| corrupt("offset overflow"))?;
-        let slice = self
-            .bytes
-            .get(self.offset..end)
-            .ok_or_else(|| corrupt("truncated record"))?;
+        let end = self.offset.checked_add(N).ok_or_else(incompatible)?;
+        let slice = self.bytes.get(self.offset..end).ok_or_else(incompatible)?;
         self.offset = end;
         Ok(slice.try_into().expect("checked field width"))
     }
@@ -823,33 +821,30 @@ mod tests {
     }
 
     #[test]
-    fn binary_integrity_and_resource_failures_are_never_format_retries() {
+    fn content_zoxide_may_read_retries_and_only_the_byte_cap_fails() {
         let permit = WorkerPermit::for_test();
+        let retried = |bytes: Vec<u8>| {
+            matches!(
+                decode(bytes, Format::Binary, &permit),
+                Err(Error::Retry(Reason::DecodeIncompatible))
+            )
+        };
         let valid = binary(&[("/path", 1.0, 0)]);
         for end in 0..valid.len() {
-            assert!(matches!(
-                decode(valid[..end].to_vec(), Format::Binary, &permit),
-                Err(Error::Failure(_))
-            ));
+            assert!(retried(valid[..end].to_vec()), "{end}");
         }
         let mut trailing = valid.clone();
         trailing.push(0);
-        assert!(matches!(
-            decode(trailing, Format::Binary, &permit),
-            Err(Error::Failure(_))
-        ));
+        assert!(retried(trailing));
         for rank in [-1.0, f64::NAN, f64::INFINITY] {
-            assert!(matches!(
-                decode(binary(&[("/path", rank, 0)]), Format::Binary, &permit),
-                Err(Error::Failure(_))
-            ));
+            assert!(retried(binary(&[("/path", rank, 0)])));
         }
         for path in ["relative", "", "/bad\0path"] {
-            assert!(matches!(
-                decode(binary(&[(path, 1.0, 0)]), Format::Binary, &permit),
-                Err(Error::Failure(_))
-            ));
+            assert!(retried(binary(&[(path, 1.0, 0)])));
         }
+        let mut non_utf8 = binary(&[("/pa", 1.0, 0)]);
+        non_utf8[21] = 0xff;
+        assert!(retried(non_utf8));
         assert!(matches!(
             decode(4u32.to_le_bytes().to_vec(), Format::Binary, &permit),
             Err(Error::Retry(Reason::UnsupportedFormat))
@@ -858,7 +853,14 @@ mod tests {
         excessive.extend_from_slice(&((RECORD_LIMIT + 1) as u64).to_le_bytes());
         assert!(matches!(
             decode(excessive, Format::Binary, &permit),
-            Err(Error::Failure(_))
+            Err(Error::Retry(Reason::RecordLimit))
+        ));
+        let lines: String = (0..=RECORD_LIMIT)
+            .map(|index| format!("0 1 /{index}\n"))
+            .collect();
+        assert!(matches!(
+            decode(lines.into_bytes(), Format::Text, &permit),
+            Err(Error::Retry(Reason::RecordLimit))
         ));
         assert!(matches!(
             decode(vec![0; DATABASE_BYTES + 1], Format::Binary, &permit),
@@ -987,9 +989,13 @@ mod tests {
         assert_eq!(settings.load(&permit).unwrap(), expected);
         assert_eq!(fs::read_to_string(&calls).unwrap(), "call\ncall\ncall\n");
         fs::remove_file(&txt).unwrap();
+        // Content the native reader rejects is zoxide's to read or reject.
         fs::write(&bin, [3, 0, 0, 0]).unwrap();
-        assert!(settings.load(&permit).unwrap_err().contains("corruption"));
-        assert_eq!(fs::read_to_string(&calls).unwrap(), "call\ncall\ncall\n");
+        assert_eq!(settings.load(&permit).unwrap(), expected);
+        assert_eq!(
+            fs::read_to_string(&calls).unwrap(),
+            "call\ncall\ncall\ncall\n"
+        );
     }
 
     #[test]
@@ -1259,9 +1265,9 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn text_requires_absolute_data_directory_while_legacy_binary_accepts_relative() {
+    fn relative_text_directory_falls_back_in_startup_while_binary_reads_natively() {
         let fixture = tempfile::tempdir().unwrap();
-        let (mut settings, calls) = fixture_settings(fixture.path());
+        let (mut settings, _) = fixture_settings(fixture.path());
         settings.data_dir = Some("data".into());
         settings.startup_root = Some(fixture.path().to_owned());
         let data = fixture.path().join("data");
@@ -1272,10 +1278,9 @@ mod tests {
         )
         .unwrap();
         let permit = WorkerPermit::for_test();
-        assert!(settings
-            .load(&permit)
-            .unwrap_err()
-            .contains("absolute _ZO_DATA_DIR"));
+        // The stub logs to "$_ZO_DATA_DIR/calls", relative to its working directory.
+        assert_eq!(settings.load(&permit).unwrap().len(), 2);
+        assert_eq!(fs::read_to_string(data.join("calls")).unwrap(), "call\n");
         fs::remove_file(data.join("db.txt")).unwrap();
         fs::write(
             data.join("db.zo"),
@@ -1283,8 +1288,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(settings.load(&permit).unwrap(), [fixture.path()]);
-        assert!(!calls.exists());
-        assert!(!data.join("calls").exists());
+        assert_eq!(fs::read_to_string(data.join("calls")).unwrap(), "call\n");
     }
 
     #[test]
