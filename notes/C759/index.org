@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C759
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f8a-e546-70d8-b268-23320e18b616
+:ADDED: [2026-10-21 Wed 10:38]
+:END:
+#+title: C759 — Unchanged windows and panes skip their repaint
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f8a-e546-70d8-b268-2331ba54f451
+:ADDED: [2026-10-21 Wed 10:38]
+:END:
+
+User suggestion (2026-10-21): avoid repainting windows and panes whose content
+did not change. Today every frame clears the canvas and repaints every window,
+pane, tree, preview and modeline, then diffs the whole canvas against the
+terminal; C753 measured that repaint at about 35 per cent of a character
+motion's cycles, growing with window size. [[file:../C755/index.org][C755]] covers the narrow case where
+only point moves in one window; this card generalizes it: a window or pane
+whose content, geometry, faces and focus are unchanged keeps its painted cells
+from the previous frame, so a split frame, a picker's preview pane or the tree
+costs nothing on frames that touch only another window.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f8a-e546-70d8-b268-2330470feb58
+:ADDED: [2026-10-21 Wed 10:38]
+:END:
+
+Canvas, presenter, frame tree and the window draw path; read
+=docs/context/drawing-and-input.org= and =performance.org=. Design first: what
+proves a window unchanged (a per-window revision covering buffer content, folds,
+point, highlight, pulse, hover, faces and geometry), where retained cells live,
+and how cursor-only frames (C755) fit as the special case. Acceptance:
+identical screens on every frame; release comparison with the scroll harness
+and a split-window workload; an allocation regression for the per-frame path.
+
+* TODO Repaint only windows that changed
+:PROPERTIES:
+:ID: org:01a15f8a-e545-7280-94bc-35d64284c158
+:ADDED: [2026-10-21 Wed 10:38]
+:END:
+
+Skip repainting windows and panes whose painted state is unchanged, sharing
+one mechanism with C755's cursor-only frames.
