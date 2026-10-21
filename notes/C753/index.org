@@ -64,3 +64,165 @@ ranked follow-up cards.
 Explain why char motion within a fixed viewport costs more and varies more than
 a wheel scroll, why its records retain no phases, and how to make it the
 fastest interaction.
+
+** Summary
+:PROPERTIES:
+:ID: org:01a15f82-8129-7536-ac1a-cee608efa1e9
+:ADDED: [2026-10-21 Wed 10:29]
+:END:
+Character motion is not more expensive than a wheel scroll; it is measured
+under worse conditions. At the same input pace a =C-f= / =<right>= does about
+640 thousand user-mode instructions on the UI thread, a wheel scroll about 755
+thousand, and their latencies are within noise of each other. Both pay for a
+complete frame: the source view repaints every visible row into a cleared
+canvas, captures cell positions and diffs the whole canvas, although a
+character motion changes no row and only moves the terminal cursor.
+
+The spread comes from the machine, not from a slow code path:
+
+1. Core type. The Ryzen AI 9 HX 370 has Zen 5 cores (CPUs 0–3 and 12–15, 5.16 GHz)
+   and Zen 5c cores (CPUs 4–11 and 16–23, 3.29 GHz). The same key takes a median
+   147 µs pinned to Zen 5 cores and 275 µs pinned to Zen 5c cores. Unpinned, the
+   scheduler moves the UI thread between them, which gives the bimodal shape in
+   the user's table (p50 113 µs, p75 276 µs).
+2. Idle gap. With =amd-pstate-epp= in =powersave= / =balance_performance= and a
+   C3 idle state, a key that arrives after a 30 ms pause finds a cold, slowed
+   core. Keys 4 ms apart take a median 60 µs; keys 30 ms apart take 200 µs for
+   identical work (the dispatch phase alone goes from 7.5 µs to 35 µs).
+   Wheel ticks arrive in tight bursts, so most wheel samples are measured warm,
+   while typed or repeated keys arrive 30–100 ms apart.
+3. Frame pacing plays no part: without a =frame-rate= setting the policy is
+   unrestricted at every width, and =--fps auto= paces only at 60 columns or
+   fewer. No =FpsWait= span appeared in any run.
+
+The missing phase intervals belong to [[file:../C754/index.org][C754]]; the cause
+found here is recorded below for it.
+
+** Per-phase comparison
+:PROPERTIES:
+:ID: org:01a15f82-8129-7536-ac1a-cee52d0b1d55
+:ADDED: [2026-10-21 Wed 10:29]
+:END:
+Release build of =3f0b73c5=, =crates/ov-render/src/scratch.rs= in =core/rust-mode=,
+no frame-rate setting, keys and wheel ticks 30 ms apart, eight runs of 15
+each way, unpinned, load average about 2. Phase values are medians of each
+event's retained root-span union, in µs. The =<right>= and =<down>= columns
+show =core/forward-char= and =core/next-line=; their reverse commands are
+within about 10 µs.
+
+| Phase     | =<right>= 100x30 | Wheel 100x30 | =<down>= 100x30 | =<right>= 200x50 | Wheel 200x50 |
+|-----------+------------------+--------------+-----------------+------------------+--------------|
+| Queue     |                1 |            1 |               1 |                1 |            1 |
+| Dispatch  |               35 |           28 |              37 |               35 |           26 |
+| Task      |               45 |           40 |              40 |               48 |           43 |
+| Composite |               80 |           85 |              64 |              128 |          110 |
+| Encode    |                7 |           24 |               8 |               15 |           35 |
+| Write     |                6 |           11 |               5 |                8 |           12 |
+| Total p50 |              183 |          190 |             156 |              231 |          224 |
+| Total p95 |              257 |          299 |             254 |              326 |          336 |
+| Rows      |              0–1 |        26–29 |               3 |              0–1 |        44–49 |
+
+=Task= covers readiness polling before drawing and cursor resolution after
+it. Composite grows with the window area for every command, whether or not
+any row changed.
+
+User-mode instructions and cycles per event on the UI thread, by two-point
+differencing of 150 and 300 events under =perf stat= at 100x30:
+
+| Workload             | Instructions | Cycles | IPC  |
+|----------------------+--------------+--------+------|
+| =<right>= / =<left>= |        638 k |  577 k | 1.11 |
+| =<down>= / =<up>=    |        652 k |  637 k | 1.02 |
+| Wheel                |        755 k |  479 k | 1.58 |
+
+Effect of input pace and core type on =<right>= / =<left>= at 100x30 (median /
+p95 in µs, mean of the two directions):
+
+| Cores             | 4 ms apart | 30 ms apart | 150 ms apart |
+|-------------------+------------+-------------+--------------|
+| Unpinned          |   63 / 165 |   183 / 257 |    136 / 222 |
+| Zen 5 (CPUs 1,2)  |  100 / 180 |   150 / 230 |              |
+| Zen 5c (CPUs 8,9) |  170 / 380 |   277 / 384 |              |
+
+The unpinned wheel at 4 ms apart: median 89 µs.
+
+** Where a character motion spends its time
+:PROPERTIES:
+:ID: org:01a15f82-8129-7536-ac1a-cee46f4007b1
+:ADDED: [2026-10-21 Wed 10:29]
+:END:
+=perf record= with frame pointers over 600 =<right>= / =<left>= keys, share of
+UI-thread user cycles (inclusive):
+
+| Work                                                        | Share |
+|-------------------------------------------------------------+-------|
+| =frame_present::compose= (source =draw_leaf= of every row)   |  35 % |
+| =run_core_loop= own code                                    |  10 % |
+| =SourceView::poll_preparation=                              |   6 % |
+| =cursor_dispatch::run_projection= (the motion itself)       |   5 % |
+| =frame_present::publish= (diff, encode, write)              |   5 % |
+| Terminal input polling (=key_input::poll=)                  |   4 % |
+| =hold_visible_window_frame= (styling readiness)              |   4 % |
+| SipHash lookups of styled chunks per row                    |   4 % |
+| =comment_link_line= memmem scan per row                     |   2 % |
+| Keymap resolution and key-mode activation                   |   3 % |
+
+Inside the full repaint: =Canvas::write_text_in= 8 %, cell position capture
+7 %, =begin_frame= clearing 3 %, syntax slice painting 2 %, canvas diff 2 %.
+The wheel profile has the same shape; only =publish= grows (11 %) because it
+encodes 27 changed rows. The cursor engine is cheap: it reads accepted cells
+and does not scan source text, and no allocation, fallback path or background
+job showed up on this path.
+
+** Missing phase intervals (for C754)
+:PROPERTIES:
+:ID: org:01a15f82-8129-7536-ac1a-cee380026a68
+:ADDED: [2026-10-21 Wed 10:29]
+:END:
+The record detail rebuilds an event from two stores. The span ring keeps the
+newest =span_capacity= raw trace records (8192 by default); a key interaction
+emits about 30 records, so only the newest 250–300 interactions keep their
+phase spans. Recent samples (=recent_capacity=, 4096) keep a sample-owned
+=EventContext= (=src/tui/interaction_event_context.rs=) with the command, key,
+owner and start/end bounds, but no spans. For any older sample the detail
+therefore has bounds and a command but no root span: every phase reads
+"unknown", coverage reads "No intervals retained / 347 µs" and the whole
+duration appears as unattributed time. With about 2,700 recorded motions,
+roughly nine in ten of the user's records were in that state. Reproduced by
+clicking an early timeline dot after 600 motions (record 19: command known,
+every phase unknown). Two possible fixes: keep compact per-phase totals in
+=EventContext= so every retained sample keeps its breakdown, or at least say
+in the detail that the spans were evicted instead of reporting the whole
+duration as unattributed.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a15f82-8129-7536-ac1a-cee20071f146
+:ADDED: [2026-10-21 Wed 10:29]
+:END:
+No code change: character motion already costs no more than a wheel scroll,
+and the gap the user sees is core placement and idle-state warm-up. Making
+character motion the fastest interaction needs a cursor-only frame, which is
+not a small change. Recommended follow-up cards, by expected gain:
+
+1. Cursor-only frames. When only point moves and the accepted cells stay
+   current, skip the full source repaint and canvas diff and emit only the
+   cursor move (plus the old and new current-line rows and the modeline when
+   they change). Expected to remove most of the compose and publish share
+   (about 40 % of a motion's cycles), giving roughly 250 thousand instructions
+   per key. Touches =frame_present=, the presenter and the cell-proof
+   bookkeeping, so it needs the control/candidate comparison and allocation
+   coverage.
+2. Per-frame readiness and styling lookups in source views. Every frame asks
+   each visible row about styling readiness several times
+   (=hold_visible_window_frame=, =first_viewport_ready=, =poll_preparation=,
+   =chunk_styled=) through SipHash maps. A per-frame ready flag or
+   index-keyed storage would save about 10 % of every frame, motion and wheel
+   alike.
+3. Comment link scanning. =comment_link_line= runs =memmem= over every visible
+   row on every frame; caching the result with the prepared row saves about
+   2 % per frame.
+4. Measurement of hybrid cores. Interaction statistics could record the CPU
+   (=sched_getcpu=) with each sample, so a slow cohort on Zen 5c cores is visible
+   instead of looking like variance in the code. Pinning the UI thread to fast
+   cores is possible but probably not worth it.
