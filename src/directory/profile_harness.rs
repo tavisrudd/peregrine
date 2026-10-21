@@ -368,6 +368,55 @@ fn profile_from_environment() {
     println!("OV_DIRECTORY_PROFILE_JSON={record}");
 }
 
+/// A stable digest of everything a scan discovered: each fact's path, kind,
+/// child state and depth, the stop reason and the unreadable count. Equal
+/// digests across builds are the output parity check of a scan comparison.
+fn facts_digest(facts: &Facts) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut path = std::path::PathBuf::new();
+    for (index, node) in facts.nodes.iter().enumerate() {
+        facts.write_path(index, &mut path);
+        path.hash(&mut hasher);
+        (node.kind as u8, node.state as u8, node.depth()).hash(&mut hasher);
+        node.children().hash(&mut hasher);
+    }
+    facts.limit.map(|limit| limit as u8).hash(&mut hasher);
+    facts.unreadable_directories.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Repeat one directory scan for an external counter comparison.
+/// Run with `--ignored --exact directory::profile_harness::scan_from_environment --nocapture`
+/// and `OV_DIRECTORY_SCAN_ROOT` (the root), `OV_DIRECTORY_SCAN_REPEAT` (scans
+/// per process) and `OV_DIRECTORY_SCAN_LIMITS`: `preview` for the limits of
+/// the `M-z` and `x d` preview, `full` for the defaults of a directory listing.
+/// Running the same root at two repeat counts and differencing removes process
+/// startup; the printed digest is the parity check between builds.
+#[test]
+#[ignore = "diagnostic scan repetition; run against a chosen directory root"]
+fn scan_from_environment() {
+    let root = std::path::PathBuf::from(setting("OV_DIRECTORY_SCAN_ROOT"));
+    let repeat = setting("OV_DIRECTORY_SCAN_REPEAT")
+        .parse::<usize>()
+        .expect("OV_DIRECTORY_SCAN_REPEAT must be an integer");
+    let limits = match setting("OV_DIRECTORY_SCAN_LIMITS").as_str() {
+        "preview" => super::PREVIEW_LIMITS,
+        "full" => Limits::default(),
+        other => panic!("OV_DIRECTORY_SCAN_LIMITS must be preview or full, not {other}"),
+    };
+    let permit = WorkerPermit::for_test();
+    let mut digest = None;
+    for _ in 0..repeat {
+        let facts = Facts::scan(&root, Policy::default(), limits, &permit)
+            .expect("directory scan must complete");
+        let next = facts_digest(&facts);
+        assert!(digest.is_none_or(|digest| digest == next));
+        digest = Some(next);
+    }
+    println!("OV_DIRECTORY_SCAN_DIGEST={:016x}", digest.unwrap_or(0));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

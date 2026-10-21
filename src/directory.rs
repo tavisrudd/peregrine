@@ -124,11 +124,7 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
                 hidden: policy.hidden,
                 no_ignore: policy.no_ignore,
             },
-            Limits {
-                nodes: 5_000,
-                depth: 3,
-                ..Limits::default()
-            },
+            PREVIEW_LIMITS,
             permit,
         )?))
     }
@@ -147,15 +143,27 @@ pub(crate) struct Limits {
     pub(crate) bytes: usize,
     pub(crate) depth: usize,
 }
+
+impl Limits {
+    const DEFAULT: Self = Self {
+        nodes: 50_000,
+        bytes: 8 * 1024 * 1024,
+        depth: 128,
+    };
+}
+
 impl Default for Limits {
     fn default() -> Self {
-        Self {
-            nodes: 50_000,
-            bytes: 8 * 1024 * 1024,
-            depth: 128,
-        }
+        Self::DEFAULT
     }
 }
+
+/// The bounded scan behind a directory preview.
+pub(crate) const PREVIEW_LIMITS: Limits = Limits {
+    nodes: 5_000,
+    depth: 3,
+    ..Limits::DEFAULT
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Limit {
