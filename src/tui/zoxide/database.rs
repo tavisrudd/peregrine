@@ -290,9 +290,10 @@ fn compile_excludes(
             })
             .collect(),
         None => {
-            let pattern = home
-                .and_then(Path::to_str)
-                .and_then(|home| Pattern::new(&Pattern::escape(home)).ok());
+            // Upstream escapes a lossy home: a non-UTF-8 home still excludes
+            // its replacement-character spelling rather than nothing.
+            let pattern =
+                home.and_then(|home| Pattern::new(&Pattern::escape(&home.to_string_lossy())).ok());
             Ok(pattern.into_iter().collect())
         }
     }
@@ -1149,6 +1150,17 @@ mod tests {
         assert!(!explicit_empty
             .iter()
             .any(|pattern| pattern.matches("/home")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn non_utf8_home_excludes_its_lossy_spelling() {
+        use std::os::unix::ffi::OsStrExt;
+        let home = Path::new(std::ffi::OsStr::from_bytes(b"/home/a\xffb"));
+        let patterns = compile_excludes(None, Some(home)).unwrap();
+        assert_eq!(patterns.len(), 1);
+        assert!(patterns[0].matches("/home/a\u{fffd}b"));
+        assert!(!patterns[0].matches("/home/ab"));
     }
 
     #[test]
