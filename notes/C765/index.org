@@ -10,6 +10,7 @@
 :ID: org:01a15fb9-4aeb-7095-8970-f5a799ac212a
 :ADDED: [2026-10-21 Wed 11:29]
 :GROUPS: C779
+:DEPENDS_ON: C778 C780 C783
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 C780 C783 [2026-10-21 Wed 15:56]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C765 — Collector and worker threads yield to the UI thread
 #+date: 2026-10-21
@@ -26,33 +30,70 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a15fb9-4aeb-7095-8970-f5a62f32a704
-:ADDED: [2026-10-21 Wed 11:29]
+:ID: org:01a160ae-6426-76ea-9655-e8fc52c57b64
+:ADDED: [2026-10-21 Wed 15:56]
 :END:
 
-With viewer threads sharing one core, every menu cancel in [[file:../C754/index.org][C754]] showed two
-preemptions of the UI thread by the interaction collector and worker threads,
-each costing up to a scheduler slice (several milliseconds) on a busy host.
-Each record now shows UI thread CPU time, context switches and core, so the
-effect is measurable.
+Background threads preempt the UI thread mid-frame when they share its core.
+[[file:../C754/index.org][C754]] saw two preemptions per menu cancel on a busy
+host, each up to a scheduler slice; the motion profile ([[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]]) found the
+interaction collector adding 25 to 65 µs at p50 when it shares the UI
+thread's core. Two other cards reduce this first:
+[[file:../C780/index.org][C780]] keeps the collector off the UI thread's cores,
+and [[file:../C783/index.org][C783]] wakes the collector at most once per frame,
+after the write. This card lowers the scheduling priority of background
+threads so that whatever preemption remains favours the UI thread.
+
+The worker pool's low lane already runs at a raised nice value
+(=LOW_NICE= in =src/worker/pool.rs=); a normal-lane thread whose priority a
+job changed leaves the pool.
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a15fb9-4aeb-7095-8970-f5a5aeb484e8
-:ADDED: [2026-10-21 Wed 11:29]
+:ID: org:01a160ae-6426-76ea-9655-e8fb30035ba5
+:ADDED: [2026-10-21 Wed 15:56]
 :END:
 
-Thread setup for the collector and =WorkerJob= threads; read
-=docs/context/background-work.org= and =performance.org=. Acceptance: background
-threads run at a lower scheduling priority (nice or =SCHED_BATCH=/=SCHED_IDLE=
-where suitable) without starving work the UI waits on; UI-thread preemptions per
-interaction drop under load; release comparison of interaction latency with a
-busy host.
+Allowed paths: =src/worker/pool.rs=, =src/tui/interaction_collector.rs=
+(thread start only), the file monitor's thread start, their tests,
+=docs/context/background-work.org=.
 
-* TODO Lower background thread priority
+Out of scope: core placement ([[file:../C780/index.org][C780]]); collector wake
+frequency ([[file:../C783/index.org][C783]]); real-time scheduling classes;
+lowering the priority of normal-lane jobs the UI waits on (previews, view
+updates) unless measurement shows it is safe.
+
+Done when:
+- [ ] Measured first, after C780 and C783 land: UI-thread involuntary context
+  switches per key and p99 on the [[file:../C778/index.org][C778]] workload
+  with a busy host (a documented background load, at most 8 load processes
+  cleaned up by a trap). If preemptions per key are already near zero, close
+  the card with the numbers.
+- [ ] The collector and the I/O lane run at a lower priority (a raised nice
+  value, or =SCHED_BATCH= where that is enough), set once at thread start.
+- [ ] Normal-lane threads stay at the UI thread's priority; the card records
+  why.
+- [ ] Tests assert the priority of each thread kind; existing pool tests pass.
+- [ ] Re-measured with the same load: preemptions per key and p99.
+
+Stop and record if: lowering a thread's priority delays work the UI waits on
+(a preview or view update arriving later under load); revert that thread and
+record it.
+
+* TODO Measure remaining preemptions
 :PROPERTIES:
-:ID: org:01a15fb9-4aeb-7095-8970-f5a44ca5cf02
-:ADDED: [2026-10-21 Wed 11:29]
+:ID: org:01a160ae-6426-76ea-9655-e8fa28f1e95c
+:ADDED: [2026-10-21 Wed 15:56]
 :END:
 
-Run collector and worker threads below the UI thread's priority.
+* TODO Lower collector and I/O lane priority
+:PROPERTIES:
+:ID: org:01a160ae-6426-76ea-9655-e8f97879c37c
+:ADDED: [2026-10-21 Wed 15:56]
+:END:
+
+* TODO Tests and re-measure
+:PROPERTIES:
+:ID: org:01a160ae-6426-76ea-9655-e8f838f6ccca
+:ADDED: [2026-10-21 Wed 15:56]
+:END:

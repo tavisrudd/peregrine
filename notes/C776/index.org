@@ -10,6 +10,7 @@
 :ID: org:01a1605d-b2d4-7720-b000-a5e337bb1ee9
 :ADDED: [2026-10-21 Wed 14:28]
 :GROUPS: C779
+:DEPENDS_ON: C778
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:56]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C776 — Kept-row frames: tighter paint revision and test gaps
 #+date: 2026-10-21
@@ -26,38 +30,66 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a1605d-b2d4-7720-b000-a5e2356a7add
-:ADDED: [2026-10-21 Wed 14:28]
+:ID: org:01a160ae-6445-71e7-825b-73010e1a7045
+:ADDED: [2026-10-21 Wed 15:56]
 :END:
 
-The C755 review left small items after cursor-only frames started keeping
-body rows ([[file:../C755/index.org][C755]]):
+Small items left by the review of [[file:../C755/index.org][C755]] (cursor-only
+frames keep body rows):
 - A source view's paint revision advances on any highlighting or search
-  progress, including offscreen chunks, so fewer frames keep rows while
-  background highlighting runs. Never stale cells, only lost savings.
-- The canvas checks per row whether kept rows are in play, although that is
-  fixed for the frame.
-- When a frame must be composed again, the echo position refresh, header pace
-  note and timing phases run twice.
+  progress, including offscreen chunks (=src/tui/source_view.rs=, its =poll=
+  path), so fewer frames keep rows while background highlighting runs. This
+  never leaves stale cells; it only loses savings.
+- =paints_row= in =src/tui/canvas.rs= checks per row whether kept rows are in
+  play, although that is fixed for the frame.
+- When a frame is composed a second time (=compose= in
+  =src/tui/frame_present.rs=), the echo position refresh, the header pace
+  note and the timing phases run twice.
 - The full-repaint equivalence test does not cover truncated (unwrapped)
   source, mouse-click point moves or Markdown.
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a1605d-b2d4-7720-b000-a5e1255abb49
-:ADDED: [2026-10-21 Wed 14:28]
+:ID: org:01a160ae-6445-71e7-825b-730045675237
+:ADDED: [2026-10-21 Wed 15:56]
 :END:
 
-Allowed paths: =src/tui/source_view.rs=, =src/tui/canvas.rs=,
-=src/tui/frame_present.rs= and the frame tests. Gate: offscreen highlighting
-does not advance the paint revision; the per-row check is hoisted; a second
-compose does not repeat its side effects or says why it may; the equivalence
-test covers the three missing cases.
+Allowed paths: =src/tui/source_view.rs= (paint revision only),
+=src/tui/canvas.rs= (=paints_row= only), =src/tui/frame_present.rs=
+(=compose= only), =src/tui/tests/frame_present.rs=, their tests.
 
-* TODO Kept-row frames: tighter paint revision and test gaps
+Out of scope: anything [[file:../C781/index.org][C781]] or
+[[file:../C786/index.org][C786]] changes; if one of them has landed, rebase on
+it and drop items it already resolved.
+
+Done when:
+- [ ] The paint revision advances only when styling or search results land on
+  rows inside the viewport; a test lands an offscreen chunk and asserts the
+  next motion frame keeps rows.
+- [ ] The kept-rows decision is made once per frame, not per row.
+- [ ] A second compose does not repeat the echo refresh, pace note or timing
+  phases, or a comment says why a repeat is required.
+- [ ] The equivalence test covers truncated source, a mouse click that moves
+  point, and a Markdown window.
+- [ ] Existing frame tests and the allocation test pass.
+
+Stop and record if: narrowing the revision to visible rows needs projection
+changes outside =source_view.rs=; describe and stop.
+
+* TODO Paint revision only for visible rows
 :PROPERTIES:
-:ID: org:01a1605d-b2d4-7720-b000-a5e050734930
-:ADDED: [2026-10-21 Wed 14:28]
+:ID: org:01a160ae-6445-71e7-825b-72ffa3134b61
+:ADDED: [2026-10-21 Wed 15:56]
 :END:
 
-Tighten the paint revision, hoist the check, and close the test gaps.
+* TODO Per-frame kept-rows decision and single compose side effects
+:PROPERTIES:
+:ID: org:01a160ae-6445-71e7-825b-72fea03c1ee6
+:ADDED: [2026-10-21 Wed 15:56]
+:END:
+
+* TODO Missing equivalence cases
+:PROPERTIES:
+:ID: org:01a160ae-6445-71e7-825b-72fdbfcb342a
+:ADDED: [2026-10-21 Wed 15:56]
+:END:

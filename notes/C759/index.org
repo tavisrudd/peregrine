@@ -10,6 +10,7 @@
 :ID: org:01a15f8a-e546-70d8-b268-23320e18b616
 :ADDED: [2026-10-21 Wed 10:38]
 :GROUPS: C779
+:DEPENDS_ON: C778 C781 C782
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 C781 C782 [2026-10-21 Wed 15:56]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C759 — Unchanged windows and panes skip their repaint
 #+date: 2026-10-21
@@ -26,59 +30,92 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a15f8a-e546-70d8-b268-2331ba54f451
-:ADDED: [2026-10-21 Wed 10:38]
+:ID: org:01a160ae-63de-712f-8edb-9ba8030459a6
+:ADDED: [2026-10-21 Wed 15:56]
 :END:
 
-User suggestion (2026-10-21): avoid repainting windows and panes whose content
-did not change. Today every frame clears the canvas and repaints every window,
-pane, tree, preview and modeline, then diffs the whole canvas against the
-terminal; C753 measured that repaint at about 35 per cent of a character
-motion's cycles, growing with window size. [[file:../C755/index.org][C755]] covers the narrow case where
-only point moves in one window; this card generalizes it: a window or pane
-whose content, geometry, faces and focus are unchanged keeps its painted cells
-from the previous frame, so a split frame, a picker's preview pane or the tree
-costs nothing on frames that touch only another window.
+Every frame repaints every window, pane, tree, preview and modeline, even
+those whose content did not change. [[file:../C755/index.org][C755]] covers one
+case: when only point moves in the selected window, that window keeps its body
+rows. This card generalizes it to every window and pane: one whose painted
+state is unchanged keeps its cells from the previous frame, so a split frame,
+a picker's preview pane or the tree costs nothing on frames that only touch
+another window. Evidence for the cost of repainting: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
+
+It builds on [[file:../C781/index.org][C781]] (persistent canvas, diff only
+painted rows) and [[file:../C782/index.org][C782]] (cell proofs per painted
+row); without those, skipping a window's paint still pays the whole-screen
+clear and diff.
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a15f8a-e546-70d8-b268-2330470feb58
-:ADDED: [2026-10-21 Wed 10:38]
+:ID: org:01a160ae-63de-712f-8edb-9ba7458d056a
+:ADDED: [2026-10-21 Wed 15:56]
 :END:
 
-Canvas, presenter, frame tree and the window draw path; read
-=docs/context/drawing-and-input.org= and =performance.org=. Design first: what
-proves a window unchanged (a per-window revision covering buffer content, folds,
-point, highlight, pulse, hover, faces and geometry), where retained cells live,
-and how cursor-only frames (C755) fit as the special case. Acceptance:
-identical screens on every frame; release comparison with the scroll harness
-and a split-window workload; an allocation regression for the per-frame path.
+Allowed paths: =src/tui/window.rs= (the =WindowPaint= trait and frame
+planning), =src/tui/canvas.rs=, =src/tui/frame_present.rs=, the tree and
+preview pane draw paths, their tests, =docs/context/drawing-and-input.org=.
 
-* TODO Repaint only windows that changed
+Out of scope: changing how any single window paints its rows; caching encoded
+terminal bytes (see the grooming note); scroll reuse
+([[file:../C760/index.org][C760]]).
+
+Done when:
+- [ ] A design note under the first task is approved by the user before any
+  code: what proves a window or pane unchanged, where retained cells live, and
+  how C755's per-window paint record extends to a bounded list of records,
+  one per visible window or pane. It must be the same mechanism, not a second
+  path.
+- [ ] The unchanged proof covers everything that paints into the window:
+  buffer content, folds, narrowing, point and the current-line highlight, the
+  left-margin current-line marker, pulse, hover, search highlights, faces and
+  theme, focus and dimming, geometry, and the modeline and header fields.
+- [ ] A frame that changes one window paints only that window's changed rows
+  plus the frame rows (header, modeline, echo) that changed.
+- [ ] The full-repaint equivalence test is extended to split windows, an open
+  picker with its preview pane, and the tree, across motion in one window and
+  scrolling in another; screens are identical.
+- [ ] An allocation test covers a frame with two windows where one is
+  unchanged.
+- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload in a
+  split frame (C-x 3) and with the tree shown, control against candidate, and
+  with the scroll harness for no regression.
+
+Stop and record if: a window kind cannot answer "unchanged" without
+per-mode branching in generic code; describe it and ask, per the AGENTS.md
+architecture rule.
+
+* TODO Design note for per-window paint records
 :PROPERTIES:
-:ID: org:01a15f8a-e545-7280-94bc-35d64284c158
-:ADDED: [2026-10-21 Wed 10:38]
+:ID: org:01a160ae-63de-712f-8edb-9ba6bc0e664b
+:ADDED: [2026-10-21 Wed 15:56]
 :END:
 
-Skip repainting windows and panes whose painted state is unchanged, sharing
-one mechanism with C755's cursor-only frames.
-
-The unchanged proof must include point-derived painting: the left-margin
-current-line marker, the current-line highlight, the modeline position and any
-echo-area line indicator.
+Write the proof, ownership and invalidation design here and ask the user to
+approve it.
 
 Prior art to follow: Emacs redisplay (per-window modification counters skip
 unchanged windows; =try_cursor_movement= is C755's case; desired and current
 glyph matrices compared row by row), ncurses (per-line =firstchar= and
-=lastchar= dirty spans, so =doupdate= compares only touched spans) and tmux
-(per-pane redraw flags). Within a window that did change, record which rows
-changed and their changed span, so the presenter compares only those rows
-instead of the whole canvas.
+=lastchar= dirty spans) and tmux (per-pane redraw flags).
+
+* TODO Per-window records and skipped paint
+:PROPERTIES:
+:ID: org:01a160ae-63de-712f-8edb-9ba561b6448e
+:ADDED: [2026-10-21 Wed 15:56]
+:END:
+
+* TODO Equivalence tests, allocation test and measurement
+:PROPERTIES:
+:ID: org:01a160ae-63de-712f-8edb-9ba4eab399d4
+:ADDED: [2026-10-21 Wed 15:56]
+:END:
 
 * COMMENT grooming
 :PROPERTIES:
-:ID: org:01a15fa6-3f73-7720-838b-c6161f434c86
-:ADDED: [2026-10-21 Wed 11:08]
+:ID: org:01a160ae-63de-712f-8edb-9ba359943d6a
+:ADDED: [2026-10-21 Wed 15:56]
 :END:
 
 After [[file:../C759/index.org][C759]] lands: cache each retained row's encoded terminal
