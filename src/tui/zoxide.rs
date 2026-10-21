@@ -82,7 +82,10 @@ impl Snapshot {
             return Err("Zoxide returned too many directory choices".to_owned());
         }
         let mut snapshot = Self::empty(root.to_owned());
-        snapshot.tree = entry_view::path_tree::PathTree::from_paths(paths, permit)?;
+        // Git marker probes run here; their own stage keeps cold opens attributable.
+        snapshot.tree = permit.trace_stage("zoxide-path-tree", || {
+            entry_view::path_tree::PathTree::from_paths(paths, permit)
+        })?;
         Ok(snapshot)
     }
     #[cfg(test)]

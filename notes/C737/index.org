@@ -191,3 +191,40 @@ OV_PROBE_DB=$PWD/db.zo OV_PROBE_WIDTH=2 OV_PROBE_PHASE=project \
 Measure =M-z= after the tasks above. Only if it is still visibly slow, propose
 viewport-first preparation as zoxide-only options on the entry window, with the
 parity gate above, and stop for review before implementing it.
+
+Decision: no viewport-first proposal. Warm =M-z= now completes its options
+frame in about 5 ms, inside the frame budget, and the remaining cold risk is
+filesystem latency that viewport-first preparation would not remove for the
+default view (see the project-probe analysis above).
+
+Release comparison with =scripts/zoxide_profile.py=: control =0378c138= (=main=),
+candidate =51733669=, both retained release builds, rustc 1.99.0; private
+82-choice synthetic databases; six rotating arm orders with an A/A null; four
+opens per launch after a discarded warmup; CPU 19, ASLR off. Times are
+application key ingress to the completed options frame. Every arm's open and
+cancel screens agree.
+
+| Database        | Width | Control p50 ms | Candidate p50 ms | Candidate/control | A/A null |
+|-----------------+-------+----------------+------------------+-------------------+----------|
+| =db.zo= v3      |   100 |          15.32 |             5.03 |             0.319 |    1.007 |
+| =db.zo= v3      |    54 |          16.10 |             4.99 |             0.308 |    0.948 |
+| =db.txt=        |   100 |          15.74 |             5.21 |             0.321 |    1.001 |
+| =db.txt=        |    54 |          15.67 |             5.10 |             0.319 |    0.996 |
+| Unknown version |   100 |          15.79 |            16.55 |             1.031 |    0.978 |
+| Unknown version |    54 |          15.84 |            16.57 |             1.058 |    0.981 |
+
+The first open of each launch: control 15.9–17.6 ms, candidate 5.7–5.9 ms for
+native formats. The native path launches no process (24 =zoxide= calls per arm
+cohort on =main=, none in the candidate). Its worker stages are small:
+existence checks 0.31–0.34 ms for 82 paths, read 0.06 ms, decode, rank and
+exclusions under 0.04 ms each. The fallback arm is 3–6 percent slower than
+=main=, slightly outside the A/A band; it adds the database presence check and
+read before launching the same process, which runs about 11.3 ms.
+
+Probe counts per open are unchanged by design: one existence check per distinct
+ranked path (97 on the user's database, done inside the =zoxide= process on
+=main= and in ov's worker now) and one =.git= probe per tree node (91 on the
+user's database) on both. The new =zoxide-path-tree= trace stage times the
+marker probes, so a natural cold record now attributes existence and marker
+time separately. All runs here are warm; cold state was neither produced nor
+flushed.

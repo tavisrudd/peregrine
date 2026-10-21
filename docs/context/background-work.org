@@ -675,7 +675,8 @@ path, stopping one path past the choice limit. Unsupported, incompatible or
 ambiguous databases run the bounded =zoxide query --list= process fallback with
 the captured environment. Source settings are captured once at session startup.
 Each step is a worker trace stage (=WorkerPermit::trace_stage=) named
-=zoxide-database-*= or =zoxide-process-fallback=. The menu owns a separate cancellable
+=zoxide-database-*= or =zoxide-process-fallback=; =zoxide-path-tree= covers
+tree construction with its Git marker probes. The menu owns a separate cancellable
 acceptance worker that validates the chosen directory and resolves its root
 policy. The loading worker builds the shared ordered path tree and caches Git
 root markers once per ancestor; filtering, grouping and styling run on entry
