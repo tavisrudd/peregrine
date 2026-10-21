@@ -1121,6 +1121,13 @@ Zoom is per window, including when two windows display the same buffer.
   Colours stay configurable: each highlight capture maps to a named, themable
   face. Queries compile on a background worker at startup.
 
+- <<decision-zoxide-async-preview>> User direction, 2026-10-20: the =M-z=
+  directory preview loads asynchronously after the zoxide tree. The command's
+  interaction timing ends when the tree rows are shown and input is ready;
+  the preview is timed separately. No loading labels, flicker or blank-screen
+  flashes, and other pickers keep their behaviour. Work:
+  [[file:../notes/C739/index.org][C739]].
+
 
 ** Compiled startup image
 :PROPERTIES:
