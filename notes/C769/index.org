@@ -10,7 +10,7 @@
 :ID: org:01a15fd5-4b76-74f4-a0b7-669f7aaedd0b
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
-#+title: C769 — Definition search answers from dumb-jump while LSP is cold
+#+title: C769 — M-. definition search answers from dumb-jump when LSP is cold or unavailable
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -39,7 +39,7 @@ answers from dumb-jump within a short grace period, and a later LSP answer
 does not replace a landing the user already acted on. Regression test with a
 stalled LSP backend.
 
-* TODO Definition search answers from dumb-jump while LSP is cold
+* TODO M-. definition search answers from dumb-jump when LSP is cold or unavailable
 :PROPERTIES:
 :ID: org:01a15fd5-4b76-74f4-a0b7-669c0d7b38d5
 :ADDED: [2026-10-21 Wed 11:59]

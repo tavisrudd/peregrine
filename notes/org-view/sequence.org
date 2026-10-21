@@ -37,7 +37,7 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :END:
 
 - [[file:../C766/index.org][C766]] — Same-size resize re-renders the whole document.
-- [[file:../C769/index.org][C769]] — Definition search answers from dumb-jump while LSP is cold.
+- [[file:../C769/index.org][C769]] — M-. definition search answers from dumb-jump when LSP is cold or unavailable.
 
 ** 2. Small fixes
 :PROPERTIES:
