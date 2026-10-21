@@ -30,7 +30,10 @@ and `performance.org`, preserving their directory structure. The root marker and
 reference docs let repository-relative `file-rev:` links use their current files;
 Git history is needed only when the current target is missing.
 Symlink aliases are omitted. Run `prepare.py` again to refresh this snapshot;
-reloading discards changes made inside the sandbox.
+reloading discards changes made inside the sandbox. The demo also installs
+`config.toml`, `faces.toml` and `faces.state.toml` from `browser-demo/config/`
+into `/workspace/home/.config/org-view/`. These are a snapshot of the user's
+configuration, including the custom face themes; `M-x load-theme` selects them.
 
 Try folds with Tab, text search with `/`, file browsing with `x f`, and the
 Org/Markdown/source links in the welcome document. `?` opens the ordinary help.
@@ -39,7 +42,11 @@ Desktop and narrow layouts use the same viewer code and commands as native.
 The terminal bundles checksum-pinned FiraCode Nerd Font Retina and SemiBold faces
 from Nerd Fonts v3.4.0, with their license. It waits for both before sizing.
 Programming ligatures, OpenType variants, ANSI colors, selection background and
-the steady red block cursor match the user’s Kitty configuration. Control-click
+the steady red block cursor match the user’s Kitty configuration in **Dark** mode.
+The header's **Terminal** selector switches the terminal palette and page between
+**Dark** and **Light**, retaining the choice across reloads. It preserves the
+running viewer and its contents. Viewer face themes are selected separately with
+`M-x load-theme`. Control-click
 opens a link in another org-view window. On macOS, Option is Meta: Option-t,
 Option-r, Option-x and other Option-letter combinations reach org-view using
 the physical letter rather than the macOS composed character. Alt-z opens the shared directory menu

@@ -51,7 +51,13 @@ synthetic sample directories rather than a native zoxide database.
 Pinned FiraCode Nerd Font Retina and SemiBold faces are served with their license.
 Both load before terminal measurement. The hint footer is absent. The DOM renderer uses Kitty’s configured
 OpenType features, programming ligatures, ANSI palette, selection background and
-steady red block cursor. Reset reloads the document, releasing its runtime workers and sandbox together.
+steady red block cursor in its default dark palette. The header's Terminal
+selector switches the xterm palette and page between dark and light, retaining
+its choice in browser storage without restarting the guest. Viewer face themes
+remain a separate choice through =M-x load-theme=. The sandbox installs the
+repository-owned configuration snapshot from =browser-demo/config/= as
+=config.toml=, =faces.toml= and =faces.state.toml= in the guest's XDG config
+directory, including the user's custom face themes. Reset reloads the document, releasing its runtime workers and sandbox together.
 The pinned SDK cannot finish client shutdown with parked viewer worker threads. Each load
 seeds a private filesystem with the welcome examples and tracked regular UTF-8
 files under =src/=, =notes/= and =docs/=, plus =AGENTS.md=, =README.md= and

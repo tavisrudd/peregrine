@@ -95,6 +95,8 @@ def main():
         shutil.copyfile(HERE / name, output / name)
     (output / filename).write_bytes(binary)
     examples = repository_examples()
+    for name in ("config.toml", "faces.toml", "faces.state.toml"):
+        examples[f"home/.config/org-view/{name}"] = (HERE / "config" / name).read_text(encoding="utf-8")
     examples["home/.local/share/zoxide/demo-dirs.txt"] = "\n".join([
         "/workspace/src", "/workspace/notes", "/workspace/src/tui",
         "/workspace/src/render", "/workspace/notes/org-view", "/workspace",

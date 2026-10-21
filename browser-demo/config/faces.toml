@@ -1,0 +1,227 @@
+# org-view faces. Nothing is active at start-up, so ov looks as it did.
+# Try the themes live:
+#   M-x load-theme    pick a base theme (arrows preview it, RET keeps it)
+#   M-x enable-theme  stack an overlay on top (quiet-markup, badge-keywords, soft-panels, show-markers)
+#   M-x disable-theme take an overlay off
+# The choice is remembered in faces.state.toml next to this file; delete that
+# file to start again from `active`.
+
+active = []
+
+# Your own faces, applied last, over any theme.
+[faces]
+
+# ---------------------------------------------------------------------------
+# Base themes
+# ---------------------------------------------------------------------------
+
+# Nord frost: cool blue-grey headings stepping from frost cyan down to
+# polar night, aurora colours for keywords.
+[themes.nord-frost]
+syntax-theme = "Nord"
+org-level-1 = { fg = "#88c0d0", bold = true }
+org-level-2 = { fg = "#81a1c1", bold = true }
+org-level-3 = { fg = "#8fbcbb", bold = true }
+org-level-4 = { fg = "#a3b8cc" }
+org-level-5 = { fg = "#b48ead" }
+org-level-6 = { fg = "#9aa5b8" }
+org-level-7 = { fg = "#7b88a1" }
+org-level-8 = { fg = "#616e88" }
+org-headline-done = { fg = "#616e88" }
+org-todo = { fg = "#bf616a", bold = true }
+org-todo-started = { fg = "#d08770", bold = true }
+org-todo-waiting = { fg = "#ebcb8b", bold = true }
+org-done = { fg = "#a3be8c", bold = true }
+org-priority = { fg = "#ebcb8b" }
+org-tag = { fg = "#616e88", italic = true }
+link = { fg = "#88c0d0", underline = true }
+org-code = { fg = "#ebcb8b" }
+org-verbatim = { fg = "#a3be8c" }
+org-emphasis-marker = { fg = "#3b4252" }
+org-date = { fg = "#81a1c1" }
+org-comment = { fg = "#616e88", italic = true }
+org-meta-line = { fg = "#4c566a" }
+org-drawer = { fg = "#4c566a" }
+org-block = { bg = "#20242c" }
+org-block-border = { fg = "#434c5e" }
+org-table-border = { fg = "#434c5e" }
+org-document-title = { fg = "#eceff4", bold = true }
+document-header-title = { fg = "#88c0d0", bold = true }
+hl-line = { bg = "#2e3440" }
+header-line = { bg = "default" }
+mode-line = { bg = "#2e3440" }
+mode-line-buffer-id = { fg = "#eceff4", bold = true }
+minibuffer-prompt = { fg = "#88c0d0" }
+fold-marker = { fg = "#4c566a" }
+outline-symbol = { fg = "#88c0d0" }
+
+# Gruvbox ember: warm earth tones, orange-to-sand headings.
+[themes.gruvbox-ember]
+syntax-theme = "gruvbox-dark"
+org-level-1 = { fg = "#fe8019", bold = true }
+org-level-2 = { fg = "#fabd2f", bold = true }
+org-level-3 = { fg = "#b8bb26", bold = true }
+org-level-4 = { fg = "#8ec07c" }
+org-level-5 = { fg = "#83a598" }
+org-level-6 = { fg = "#d3869b" }
+org-level-7 = { fg = "#bdae93" }
+org-level-8 = { fg = "#928374" }
+org-headline-done = { fg = "#7c6f64" }
+org-todo = { fg = "#fb4934", bold = true }
+org-todo-started = { fg = "#fe8019", bold = true }
+org-todo-waiting = { fg = "#d3869b", bold = true }
+org-done = { fg = "#98971a", bold = true }
+org-priority = { fg = "#fabd2f" }
+org-tag = { fg = "#928374", italic = true }
+link = { fg = "#83a598", underline = true }
+org-code = { fg = "#fabd2f" }
+org-verbatim = { fg = "#b8bb26" }
+org-emphasis-marker = { fg = "#3c3836" }
+org-date = { fg = "#83a598" }
+org-comment = { fg = "#928374", italic = true }
+org-meta-line = { fg = "#665c54" }
+org-drawer = { fg = "#665c54" }
+org-block = { bg = "#1d2021" }
+org-block-border = { fg = "#504945" }
+org-table-border = { fg = "#504945" }
+org-document-title = { fg = "#ebdbb2", bold = true }
+document-header-title = { fg = "#fe8019", bold = true }
+hl-line = { bg = "#282828" }
+header-line = { bg = "default" }
+mode-line = { bg = "#32302f" }
+mode-line-buffer-id = { fg = "#ebdbb2", bold = true }
+minibuffer-prompt = { fg = "#fabd2f" }
+fold-marker = { fg = "#665c54" }
+outline-symbol = { fg = "#8ec07c" }
+
+# Tokyo dusk: blue-violet night colours, soft pink and green accents.
+[themes.tokyo-dusk]
+syntax-theme = "Catppuccin Macchiato"
+org-level-1 = { fg = "#7aa2f7", bold = true }
+org-level-2 = { fg = "#bb9af7", bold = true }
+org-level-3 = { fg = "#7dcfff", bold = true }
+org-level-4 = { fg = "#9ece6a" }
+org-level-5 = { fg = "#e0af68" }
+org-level-6 = { fg = "#f7768e" }
+org-level-7 = { fg = "#a9b1d6" }
+org-level-8 = { fg = "#565f89" }
+org-headline-done = { fg = "#565f89" }
+org-todo = { fg = "#f7768e", bold = true }
+org-todo-started = { fg = "#ff9e64", bold = true }
+org-todo-waiting = { fg = "#e0af68", bold = true }
+org-done = { fg = "#9ece6a", bold = true }
+org-priority = { fg = "#ff9e64" }
+org-tag = { fg = "#565f89", italic = true }
+link = { fg = "#7aa2f7", underline = true }
+org-code = { fg = "#e0af68" }
+org-verbatim = { fg = "#9ece6a" }
+org-emphasis-marker = { fg = "#2f334d" }
+org-date = { fg = "#7dcfff" }
+org-comment = { fg = "#565f89", italic = true }
+org-meta-line = { fg = "#414868" }
+org-drawer = { fg = "#414868" }
+org-block = { bg = "#16161e" }
+org-block-border = { fg = "#3b4261" }
+org-table-border = { fg = "#3b4261" }
+org-document-title = { fg = "#c0caf5", bold = true }
+document-header-title = { fg = "#bb9af7", bold = true }
+hl-line = { bg = "#1f2335" }
+header-line = { bg = "default" }
+mode-line = { bg = "#1f2335" }
+mode-line-buffer-id = { fg = "#c0caf5", bold = true }
+minibuffer-prompt = { fg = "#bb9af7" }
+fold-marker = { fg = "#414868" }
+outline-symbol = { fg = "#7dcfff" }
+
+# Paper ink: nearly monochrome. Headings are shades of one warm grey,
+# weight does the work, colour is kept for keywords and links.
+[themes.paper-ink]
+syntax-theme = "Coldark-Dark"
+org-level-1 = { fg = "#e8e2d5", bold = true }
+org-level-2 = { fg = "#d6cfc0", bold = true }
+org-level-3 = { fg = "#c4bcac", bold = true }
+org-level-4 = { fg = "#b2aa99" }
+org-level-5 = { fg = "#a09886" }
+org-level-6 = { fg = "#8e8674" }
+org-level-7 = { fg = "#7c7463" }
+org-level-8 = { fg = "#6a6353" }
+org-headline-done = { fg = "#5c574e", strike-through = false }
+org-todo = { fg = "#d7875f", bold = true }
+org-todo-started = { fg = "#d7af5f", bold = true }
+org-todo-waiting = { fg = "#af8787", bold = true }
+org-done = { fg = "#87af87", bold = true }
+org-priority = { fg = "#d7af5f" }
+org-tag = { fg = "#6a6353", italic = true }
+link = { fg = "#87afd7", underline = true, bold = false }
+org-code = { fg = "#d7c9a7" }
+org-verbatim = { fg = "#a7c9a7" }
+org-emphasis-marker = { fg = "#34312c" }
+org-date = { fg = "#87afd7" }
+org-comment = { fg = "#6a6353", italic = true }
+org-meta-line = { fg = "#4e4a43" }
+org-drawer = { fg = "#4e4a43" }
+org-block = { bg = "#1c1b19" }
+org-block-border = { fg = "#3e3b35" }
+org-table-border = { fg = "#3e3b35" }
+org-document-title = { fg = "#f2ecdf", bold = true }
+document-header-title = { fg = "#e8e2d5", bold = true }
+hl-line = { bg = "#24231f" }
+header-line = { bg = "default" }
+mode-line = { bg = "#24231f" }
+mode-line-buffer-id = { fg = "#f2ecdf", bold = true }
+minibuffer-prompt = { fg = "#d7af5f" }
+fold-marker = { fg = "#4e4a43" }
+outline-symbol = { fg = "#c4bcac" }
+
+# ---------------------------------------------------------------------------
+# Overlays (stack with M-x enable-theme on any base)
+# ---------------------------------------------------------------------------
+
+# Quiet markup: markers, meta lines and drawers fade almost into the
+# background so prose reads cleanly.
+[themes.quiet-markup]
+org-emphasis-marker = { fg = "#2a2c30" }
+org-meta-line = { fg = "#3a3d42" }
+org-drawer = { fg = "#3a3d42" }
+org-special-keyword = { fg = "#3a3d42" }
+org-property-value = { fg = "#4a4d52" }
+org-document-info-keyword = { fg = "#4a4d52" }
+wrap-sigil = { fg = "#2e3035" }
+fold-marker = { fg = "#4a4d52" }
+
+# Badge keywords: TODO states as coloured badges with dark text.
+[themes.badge-keywords]
+org-todo = { fg = "#1a1a1a", bg = "#e06c75", bold = true }
+org-todo-started = { fg = "#1a1a1a", bg = "#e5c07b", bold = true }
+org-todo-waiting = { fg = "#1a1a1a", bg = "#c678dd", bold = true }
+org-done = { fg = "#1a1a1a", bg = "#98c379", bold = true }
+org-priority = { fg = "#e5c07b", bold = true }
+
+# Soft panels: gentler current line, blocks and bars.
+[themes.soft-panels]
+hl-line = { bg = "#202020" }
+org-block = { bg = "#1c1c1c" }
+header-line = { bg = "default" }
+mode-line = { bg = "#1e1e1e" }
+search-selected-result = { bg = "#202020" }
+link-hover = { bg = "#2e2b28" }
+
+# Show markers: emphasis and code markers (*bold*, =verbatim=, ~code~,
+# Markdown backticks) stay on screen; by default they are hidden.
+[themes.show-markers]
+hide-emphasis-markers = false
+
+# ---------------------------------------------------------------------------
+# Turtle teal: heading gradient from mint through turquoise to slate, taken
+# from the Turtle and dark turquoise palettes. Only level 1 is bold.
+# Works as a base (M-x load-theme) or an overlay (M-x enable-theme).
+# ---------------------------------------------------------------------------
+[themes.turtle-teal]
+org-level-1 = { fg = "#a2d5ab", bold = true }
+org-level-2 = { fg = "#7cc8b4", bold = false }
+org-level-3 = { fg = "#39aea9", bold = false }
+org-level-4 = { fg = "#4a9ea0", bold = false }
+org-level-5 = { fg = "#5b8f95", bold = false }
+org-level-6 = { fg = "#557b83", bold = false }
+org-level-7 = { fg = "#4d6a73", bold = false }
+org-level-8 = { fg = "#445a63", bold = false }

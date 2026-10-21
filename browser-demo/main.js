@@ -10,9 +10,8 @@ await Promise.all([400, 700].map(weight => document.fonts.load(`${weight} 14px "
 });
 status.textContent = "Ready";
 start.disabled = false;
-const terminal = new Terminal({fontSize: 14, fontFamily: '"FiraCode Nerd Font", monospace', macOptionIsMeta: true,
-    cursorStyle: "block", cursorBlink: false,
-    theme: {
+const terminalThemes = {
+    dark: {
         foreground: "#fefefe", background: "#000000", cursor: "#cb0000", cursorAccent: "#ffffff",
         selectionBackground: "#44475a",
         black: "#000000", red: "#df372a", green: "#66df42", yellow: "#eeeb4d",
@@ -20,7 +19,34 @@ const terminal = new Terminal({fontSize: 14, fontFamily: '"FiraCode Nerd Font", 
         brightBlack: "#555555", brightRed: "#ea4024", brightGreen: "#72f54a", brightYellow: "#fefb53",
         brightBlue: "#1331f4", brightMagenta: "#eb51f7", brightCyan: "#74f9fd", brightWhite: "#ffffff",
     },
+    light: {
+        foreground: "#202124", background: "#fafafa", cursor: "#cb0000", cursorAccent: "#ffffff",
+        selectionBackground: "#cbd5e1",
+        black: "#202124", red: "#a82020", green: "#276329", yellow: "#805b00",
+        blue: "#1434b5", magenta: "#8b267d", cyan: "#00666b", white: "#dddddd",
+        brightBlack: "#62666d", brightRed: "#bc2525", brightGreen: "#317535", brightYellow: "#906800",
+        brightBlue: "#284bc4", brightMagenta: "#9c338d", brightCyan: "#00777d", brightWhite: "#ffffff",
+    },
+};
+const themePicker = document.getElementById("terminal-theme");
+let initialTheme = "dark";
+try {
+    if (localStorage.getItem("org-view-terminal-theme") === "light") initialTheme = "light";
+} catch { /* Theme switching also works when storage is unavailable. */ }
+const terminal = new Terminal({fontSize: 14, fontFamily: '"FiraCode Nerd Font", monospace', macOptionIsMeta: true,
+    cursorStyle: "block", cursorBlink: false, theme: terminalThemes[initialTheme],
     scrollback: 2000, convertEol: true});
+function setTerminalTheme(name) {
+    terminal.options.theme = terminalThemes[name];
+    document.documentElement.dataset.terminalTheme = name;
+    themePicker.value = name;
+    try { localStorage.setItem("org-view-terminal-theme", name); } catch { /* Optional persistence. */ }
+}
+setTerminalTheme(initialTheme);
+themePicker.addEventListener("change", () => {
+    setTerminalTheme(themePicker.value);
+    terminal.focus();
+});
 const fit = new FitAddon.FitAddon();
 terminal.loadAddon(fit);
 const host = document.getElementById("terminal");

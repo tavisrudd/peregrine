@@ -85,6 +85,19 @@ async function reset(page) {
         assert.equal(appearance.theme.background, '#000000');
         assert.match(appearance.features, /"ss08"/);
         console.log('APPEARANCE', JSON.stringify(appearance));
+        await page.selectOption('#terminal-theme', 'light');
+        assert.equal(await page.evaluate(() => demo.terminal.options.theme.background), '#fafafa');
+        assert.equal(await page.locator('#terminal').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(250, 250, 250)');
+        await page.reload();
+        await page.waitForFunction(() => window.demo?.state === 'idle');
+        assert.equal(await page.locator('#terminal-theme').inputValue(), 'light');
+        assert.equal(await page.evaluate(() => demo.terminal.options.theme.background), '#fafafa');
+        await page.screenshot({path:`${output}/terminal-light-desktop.png`});
+        await page.setViewportSize({width:430,height:720});
+        await page.screenshot({path:`${output}/terminal-light-phone.png`});
+        await page.selectOption('#terminal-theme', 'dark');
+        await page.setViewportSize({width:1100,height:720});
+        console.log('TERMINAL THEMES light/dark and reload persistence passed');
         await page.evaluate(() => new Promise(resolve => demo.terminal.write(
             '\x1b[?25l-> => == != === <= >=', resolve)));
         const ligatures = await page.locator('.xterm-screen').screenshot({path:`${output}/ligatures.png`});
@@ -159,6 +172,37 @@ async function reset(page) {
             assert.match(result.text, /PASS allocation-free warm terminal wake/);
         } else {
             console.log('VIEWER', JSON.stringify(await page.evaluate(snapshot)));
+            if (process.argv.includes('--themes-only')) {
+                const configs = await page.evaluate(async () => {
+                    const files = {};
+                    for (const name of ['config.toml','faces.toml','faces.state.toml']) {
+                        const result = await demo.sandbox.command('rg', ['--no-config','--no-mmap','--color=never','--no-line-number','^',
+                            `/workspace/home/.config/org-view/${name}`]).run({outputBytes:1024*1024, timeoutMs:20000});
+                        files[name] = result.text();
+                    }
+                    return files;
+                });
+                assert.match(configs['faces.toml'], /\[themes\.nord-frost\]/);
+                assert.match(configs['config.toml'], /\[editor\]/);
+                assert.match(configs['faces.state.toml'], /overlays = \[\]/);
+                const before = (await page.evaluate(snapshot)).text;
+                await page.selectOption('#terminal-theme', 'light');
+                assert.equal((await page.evaluate(snapshot)).text, before, 'Theme switching preserves terminal contents');
+                await page.screenshot({path:`${output}/viewer-light-desktop.png`});
+                await dimensions(page,54,30);
+                await waitText(page, 'org-view');
+                await page.screenshot({path:`${output}/viewer-light-phone.png`});
+                await page.selectOption('#terminal-theme', 'dark');
+                await page.keyboard.press('Alt+x');
+                await waitText(page,'M-x');
+                await page.keyboard.type('load-theme');
+                await page.keyboard.press('Enter');
+                await waitText(page,'nord-frost');
+                await page.keyboard.press('Control+g');
+                console.log('CONFIG seeded files and custom theme picker passed');
+                await reset(page);
+                return;
+            }
             if (process.argv.includes('--memory-only')) {
                 await page.keyboard.type('gi');
                 await waitText(page, 'Wasm linear memory');
