@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C751
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   C744
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f53-d60f-76fb-b073-72f6eb80ca53
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-21 Wed 09:38]
+  Note: User: may the preview pane stay empty until the first preview in x d and other pickers?
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:END:
+#+title: C751 — Asynchronous preview readiness for x d and other pickers
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f53-d60f-76fb-b073-72f525efbc9b
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+The first =C-n= in =x d= holds the whole frame, selection included, until the
+first preview is ready (2.3 ms for a directory, 6.2 ms for a Markdown file),
+because =x d= uses synchronous preview readiness. The zoxide menu already opts
+into asynchronous loading (=load_preview_asynchronously=, C739). Pairs with
+C745, which times previews as their own interactions. Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f53-d60f-76fb-b073-72f45325f146
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Needs the user's OK that the preview pane may stay empty until the first
+preview arrives (the zoxide decision kept other pickers' behaviour). Then:
+shared entry and preview code; acceptance: the key's own frame under 1 ms, no
+loading labels or flashes, checked in =x d=, =x p= and find-file.
+
+* TODO Selection frame before its preview
+:PROPERTIES:
+:ID: org:01a15f53-d60f-76fb-b073-72f3f4f2834f
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Use the asynchronous preview opt-in for =x d= and the other pickers.

@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C752
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   C744
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f53-d675-732f-be93-e65cc1a85eef
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-21 Wed 09:38]
+  Note: User: hold the selection frame at paced widths for a ready preview? Revisit after C746
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:END:
+#+title: C752 — Phone-width selection and preview in one frame
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f53-d675-732f-be93-e65be5e2851f
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+At paced widths a selection move shows its selection, then its preview one or
+two frames later (17 to 35 ms). Briefly holding the selection frame would show
+both together at about 1.5 ms, but delays the key's own frame. Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+Revisit after the empty-flush pacing fix (C746), which removes most of the gap.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f53-d675-732f-be93-e65a8d31457d
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Needs a user decision; it trades the key's own frame time for preview time.
+
+* TODO Hold the selection frame for its preview
+:PROPERTIES:
+:ID: org:01a15f53-d675-732f-be93-e659f5c1b4e2
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Decide whether paced widths hold the selection frame for a ready preview.

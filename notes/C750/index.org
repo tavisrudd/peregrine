@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C750
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C744
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f53-a892-7609-a54a-3ab2f4c5c4fb
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+#+title: C750 — Latency check drives directory selection on real roots
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f53-a892-7609-a54a-3ab1f567ab21
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+=scripts/interaction_latency_check.py= refuses its directory-selection groups
+on real roots, so the C744 study needed a scratch driver. Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f53-a892-7609-a54a-3ab091eae1ea
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Allowed paths: =scripts/interaction_latency_check.py= and
+=docs/context/measurement.org=. Acceptance: the script measures =x d= open and
+selection moves on a given real root, separating the key's frame from the
+preview.
+
+* TODO Directory groups on real roots
+:PROPERTIES:
+:ID: org:01a15f53-a892-7609-a54a-3aafc445383a
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Let the directory groups run on a named real root.

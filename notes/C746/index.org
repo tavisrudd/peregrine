@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C746
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C744
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f53-a719-7495-9a6e-fe6d0f3ddd44
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+#+title: C746 — Paced frames wait after a flush that changed nothing
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f53-a719-7495-9a6e-fe6c11cf64f5
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+At paced widths (60 frames per second at 54 columns) handling a key flushes a
+frame that changes no rows, and =last_frame= in =src/tui/frame_present.rs=
+counts it as a real frame. The next real frame then waits a full interval: the
+=x d= tree, ready in about 1.5 ms, appears at about 17.5 ms, a source preview one
+paced frame later and a directory preview two. Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f53-a719-7495-9a6e-fe6b528c89c0
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Allowed paths: =src/tui/frame_present.rs= and the pacing code, with
+=docs/context/drawing-and-input.org=. Acceptance: =x d= at 54 columns shows its
+tree within a few milliseconds of readiness; frames stay byte-identical; release
+comparison per the measurement recipe.
+
+* TODO Empty flushes do not start the frame interval
+:PROPERTIES:
+:ID: org:01a15f53-a719-7495-9a6e-fe6a62491c5c
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+A flush that writes no changed rows leaves the pacing clock where it was.

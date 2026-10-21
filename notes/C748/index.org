@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C748
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C744
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f53-a7d5-76f8-a2d3-4f5f93ff7874
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+#+title: C748 — Document previews render only the rows the pane shows
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f53-a7d5-76f8-a2d3-4f5eedb822fe
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+A Markdown or Org file preview converts, parses, renders and indexes the whole
+file for one screen of rows: 5.2 ms for a 27 KB Markdown file, against about
+1 ms for a source preview. C665 does the same bound for source previews.
+Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f53-a7d5-76f8-a2d3-4f5dba3751da
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Renderer and shared preview preparation; read =docs/context/render.org=.
+Acceptance: rendered preview rows identical to today; preview worker cost in
+proportion to the visible rows, release comparison on large Org and Markdown
+files.
+
+* TODO Viewport-bounded Org and Markdown previews
+:PROPERTIES:
+:ID: org:01a15f53-a7d5-76f8-a2d3-4f5c4b593604
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Prepare document previews for the visible rows only, through the shared
+document preparation.

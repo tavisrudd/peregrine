@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C744
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 09:02]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state STARTED → DONE [2026-10-21 Wed 09:38]
+  Note: 91753ee9 04d2015b; follow-ups C746-C752
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -42,10 +46,15 @@ of =x d= first-frame and settled latency into tree construction and preview
 pane, each split into its phases, with ranked options to speed each side up and
 their expected gains and costs. Follow-up implementation goes on new cards.
 
-* TODO Tree and preview latency breakdown
+* DONE Tree and preview latency breakdown
 :PROPERTIES:
 :ID: org:01a15f33-58bc-77e4-aa8c-54c970918292
 :ADDED: [2026-10-21 Wed 09:02]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 09:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 
 Measure release builds on real roots (=~/src=, =~/src/org-view=, a large

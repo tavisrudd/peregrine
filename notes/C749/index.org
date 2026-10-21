@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C749
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C744
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f53-a836-713b-9062-30a7d9442858
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+#+title: C749 — Width-only tree changes reuse the layout
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f53-a836-713b-9062-30a6c09dbec7
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+When the =x d= tree narrows for the preview pane on the first =C-n=, the whole
+tree is laid out again: 3 to 4.7 ms of worker time on =~/src=, where discovery
+holds 50,000 nodes. A layout also runs when discovery finishes without any
+visible change. Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f53-a836-713b-9062-30a53eed18e3
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Allowed paths: entry projection in =src/tui/entry_view.rs= and
+=src/directory/=. Acceptance: same rows; no full layout on a width-only change
+or on an invisible discovery completion; release comparison on =~/src=.
+
+* TODO No tree layout when only width changes
+:PROPERTIES:
+:ID: org:01a15f53-a836-713b-9062-30a498a36950
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Reuse the tree layout across width-only changes and invisible completions.

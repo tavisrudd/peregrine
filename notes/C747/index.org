@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C747
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C744
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f53-a776-751f-a50d-dc225f34a217
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+#+title: C747 — Directory previews prepared at the pane size
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f53-a776-751f-a50d-dc2110fce048
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+A directory preview in =x d= is prepared at the full screen size, then laid out
+again for the pane once shown: an extra worker job and an extra frame per
+selection move. Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f53-a776-751f-a50d-dc2055aa42f8
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Allowed paths: the entry preview preparation in =src/tui/entry_view.rs= and
+=src/tui/preview.rs=. Acceptance: one preparation per directory preview, same
+rendered rows, release comparison of selection moves in =x d=.
+
+* TODO One preparation at the pane's size
+:PROPERTIES:
+:ID: org:01a15f53-a776-751f-a50d-dc1f7a0b1670
+:ADDED: [2026-10-21 Wed 09:38]
+:END:
+
+Pass the preview pane's size to the directory preview's first preparation.
