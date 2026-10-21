@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C778
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in the C755 review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a1605d-b375-764f-a6c5-a7b06bff1fb9
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+#+title: C778 — Interaction records show kept rows; committed motion workload
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1605d-b375-764f-a6c5-a7af9c80a72d
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+
+An interaction record does not say whether a frame kept the presented body
+rows ([[file:../C755/index.org][C755]]) or painted every row, so a slow
+=forward-char= in the statistics cannot be told apart from a full repaint.
+The character-motion workload that measured C755 is also not committed, so
+the comparison cannot be repeated from Git.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1605d-b375-764f-a6c5-a7ae8562e106
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+
+Gate: each interaction record shows the rows painted and whether body rows were
+kept, in the detail view; =scripts/bench_ab.py= gains a character-motion
+workload that reproduces C755's instructions-per-motion comparison.
+
+* TODO Interaction records show kept rows; committed motion workload
+:PROPERTIES:
+:ID: org:01a1605d-b375-764f-a6c5-a7ad3164ebc5
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+
+Record kept and painted rows per frame and commit the motion workload.

@@ -38,6 +38,7 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 
 - [[file:../C766/index.org][C766]] — Same-size resize re-renders the whole document.
 - [[file:../C769/index.org][C769]] — M-. def search should answer from dumb-jump when LSP is cold/unavailable.
+- [[file:../C777/index.org][C777]] — Second z may not widen an Org narrowing.
 
 ** 2. Small fixes
 :PROPERTIES:
@@ -60,6 +61,8 @@ One implementer for the group; each card is its own commit.
 - [[file:../C772/index.org][C772]] — Native viewer prints and exits inside an agent tmux pane.
 - [[file:../C775/index.org][C775]] — Remaining per-use threads in opener, source highlighting and directory search.
 - [[file:../C759/index.org][C759]] — Unchanged windows and panes skip their repaint.
+- [[file:../C778/index.org][C778]] — Interaction records show kept rows; committed motion workload.
+- [[file:../C776/index.org][C776]] — Kept-row frames: tighter paint revision and test gaps.
 - [[file:../C760/index.org][C760]] — Scrolls reuse retained rows.
 - [[file:../C756/index.org][C756]] — Source-view readiness and styling lookups per frame.
 - [[file:../C757/index.org][C757]] — Comment link scan cached with prepared rows.

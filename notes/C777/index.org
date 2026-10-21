@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C777
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in the C755 review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a1605d-b32e-749d-baac-2c562dbaacf3
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+#+title: C777 — Second z may not widen an Org narrowing
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1605d-b32e-749d-baac-2c557d85868d
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+
+In the C755 review, with point on "First heading" in an Org file, =z=
+narrowed, and a second =z= did not visibly widen: the =#+title= row stayed
+hidden. A forced full repaint showed the same screen, so it is real state, not
+stale cells. Not yet compared against a build before C755.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1605d-b32e-749d-baac-2c5461df0c68
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+
+Gate: reproduce on main and on a build before C755; if it reproduces, the
+second =z= restores the full document including the title row, with a
+regression test.
+
+* TODO Second z may not widen an Org narrowing
+:PROPERTIES:
+:ID: org:01a1605d-b32e-749d-baac-2c53d7d9b642
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+
+Reproduce the second =z= and fix the widening if it is wrong.

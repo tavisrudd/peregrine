@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C776
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in the C755 review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a1605d-b2d4-7720-b000-a5e337bb1ee9
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+#+title: C776 — Kept-row frames: tighter paint revision and test gaps
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1605d-b2d4-7720-b000-a5e2356a7add
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+
+The C755 review left small items after cursor-only frames started keeping
+body rows ([[file:../C755/index.org][C755]]):
+- A source view's paint revision advances on any highlighting or search
+  progress, including offscreen chunks, so fewer frames keep rows while
+  background highlighting runs. Never stale cells, only lost savings.
+- The canvas checks per row whether kept rows are in play, although that is
+  fixed for the frame.
+- When a frame must be composed again, the echo position refresh, header pace
+  note and timing phases run twice.
+- The full-repaint equivalence test does not cover truncated (unwrapped)
+  source, mouse-click point moves or Markdown.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1605d-b2d4-7720-b000-a5e1255abb49
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+
+Allowed paths: =src/tui/source_view.rs=, =src/tui/canvas.rs=,
+=src/tui/frame_present.rs= and the frame tests. Gate: offscreen highlighting
+does not advance the paint revision; the per-row check is hoisted; a second
+compose does not repeat its side effects or says why it may; the equivalence
+test covers the three missing cases.
+
+* TODO Kept-row frames: tighter paint revision and test gaps
+:PROPERTIES:
+:ID: org:01a1605d-b2d4-7720-b000-a5e050734930
+:ADDED: [2026-10-21 Wed 14:28]
+:END:
+
+Tighten the paint revision, hoist the check, and close the test gaps.
