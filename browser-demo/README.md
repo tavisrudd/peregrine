@@ -60,8 +60,9 @@ report errors through the ordinary command UI. Subprocess execution uses package
 index query; preprocessing, archive helper execution, persistent services, and
 process groups are unsupported. Broad searches of the repository sample corpus
 can currently report nonexistent nested paths; this browser filesystem/search
-issue is tracked on [C731](../notes/C731/index.org). Direct file links and narrow
-queries such as `src/main.rs # mod cli` work. Rust panics terminate the Wasm process rather
+issue is tracked on [C731](../notes/C731/index.org). Direct file links work. Narrow
+queries such as `src/main.rs # mod cli` usually work, but can also hit the same
+intermittent missing-path error. Rust panics terminate the Wasm process rather
 than recovering inside a worker. Reset reloads the tab, terminates its runtime
 workers, and starts fresh.
 The build targets WASIX extensions, not portable WASI preview 1 alone.
@@ -112,3 +113,45 @@ node --test browser-demo/clock.test.cjs
 The pinned SDK cannot finish client shutdown while the viewer's persistent
 worker threads are parked. Reset uses the browser document lifetime to release
 them; the acceptance check verifies that no runtime workers survive the reload.
+
+The WASIX viewer uses its runtime system allocator so repeated directory-preview
+replacement reuses linear-heap capacity. Native builds continue to use mimalloc.
+The memory observer cycles through the same directory entries and reports guest
+capacity and interaction timings. Use `--scroll` to test wheel scrolling inside
+one source preview instead, or `--phone` for the narrow layout:
+
+```sh
+NODE_PATH=~/.cache/org-view/browser-automation/node_modules \
+  choom -n 1000 -- node browser-demo/memory-check.cjs http://127.0.0.1:8080 --rounds=10 --require-reuse
+```
+
+Capacity is neither live allocation nor browser RSS. `OV_MEMORY_REPORT` retains
+the diagnostic JSON outside the checkout. The reuse assertion allows bounded
+warming of the viewer and diagnostic rings; it detects recurring arena growth
+across identical cycles.
+
+The separate allocator probe compares same-thread frees, thread exit,
+cross-thread ownership transfer, and bulk allocations with known block lifetimes:
+
+```sh
+python3 browser-demo/build.py --mode memory-probe
+python3 browser-demo/prepare.py --probe ~/.cache/org-view/browser-demo/dist/memory-probe.wasm
+python3 browser-demo/serve.py
+```
+
+This probe finishes automatically and does not replace the full viewer workload.
+Its default case transfers small allocations from short-lived mimalloc threads.
+To compare system allocation, mimalloc and explicit thread cleanup in fresh
+guests, serve these browser assets and run:
+
+```sh
+NODE_PATH=~/.cache/org-view/browser-automation/node_modules \
+  choom -n 1000 -- node browser-demo/memory-probe-check.cjs http://127.0.0.1:8080 \
+  ~/.cache/org-view/browser-demo/dist/memory-probe.wasm
+```
+
+The probe keeps Rust runtime metadata on mimalloc and varies the payload
+allocator. These cases do not reproduce the full viewer's growth; the observer reports
+that result without treating a warmed heap as a fresh comparison.
+`--allocator-stats` asks a retained mimalloc viewer build for its exit statistics;
+it does not change the normal demo environment.

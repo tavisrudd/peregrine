@@ -314,9 +314,12 @@ impl Drop for JobName {
     }
 }
 
-/// Returns the pages the thread's allocator heap holds free. mimalloc
-/// purges a heap only while its thread allocates, so a parked thread would
-/// keep what its last job freed.
+/// Collect native mimalloc free pages before parking. WASIX uses the runtime
+/// allocator, whose free blocks remain available in its shared linear heap.
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+fn return_free_pages() {}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn return_free_pages() {
     extern "C" {
         // mimalloc's own entry point, linked through the `mimalloc` crate;

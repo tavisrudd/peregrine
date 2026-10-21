@@ -139,13 +139,9 @@ intermittently too. The demo documentation records this limitation.
 :ID: org:01a15bd6-183d-7312-91cf-b7f9ba334e02
 :ADDED: [2026-10-20 Tue 17:21]
 :END:
-The candidate's [[file-rev:cff9d6c9:src/main.rs][allocator selection]] and
-[[file-rev:cff9d6c9:src/worker/pool.rs][pool collection policy]] are the implementation boundary.
-The [[file-rev:cff9d6c9:browser-demo/README.md][browser README]] documents
-[[file-rev:cff9d6c9:browser-demo/memory-check.cjs][the preview memory observer]] with =--rounds=10= and
+The browser README documents =memory-check.cjs= with =--rounds=10= and
 =--require-reuse=, plus narrow layout and within-preview wheel variants. It also
-documents the standalone [[file-rev:cff9d6c9:browser-demo/memory-probe/src/main.rs][allocator probe]] and
-[[file-rev:cff9d6c9:browser-demo/memory-probe-check.cjs][its fresh-guest observer]]. Retained local artifacts are not
+documents the standalone =memory-probe= build. Retained local artifacts are not
 required: build the control revision and this change with the committed browser
 tools, serve their modules against the same prepared corpus, and run the observer
 against each server. The observer retains exact commands and optional diagnostic

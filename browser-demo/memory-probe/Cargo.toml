@@ -1,0 +1,10 @@
+[package]
+name = "ov-wasix-memory-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+mimalloc = { version = "=0.1.52", features = ["no_thp"] }

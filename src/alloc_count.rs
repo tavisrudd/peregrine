@@ -13,7 +13,7 @@ use crate::Allocator;
 
 /// The allocator every counted call is forwarded to: the one the viewer runs
 /// with, so tests exercise the production heap.
-const BASE: Allocator = mimalloc::MiMalloc;
+const BASE: Allocator = crate::PROCESS_ALLOCATOR;
 
 struct CountingAllocator;
 

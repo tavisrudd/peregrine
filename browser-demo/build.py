@@ -88,7 +88,7 @@ def viewer_manifest(cache):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("probe", "viewer", "check-terminal"), default="viewer")
+    parser.add_argument("--mode", choices=("probe", "viewer", "check-terminal", "memory-probe"), default="viewer")
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/org-view/browser-demo")
     args = parser.parse_args()
     if platform.system() != "Linux" or platform.machine() != "x86_64":
@@ -115,9 +115,9 @@ def build(cache, mode):
         "CARGO_TARGET_DIR": str(cache / "target"),
         "CARGO_BUILD_JOBS": "2",
     })
-    manifest = HERE / "probe/Cargo.toml"
+    manifest = HERE / ("memory-probe/Cargo.toml" if mode == "memory-probe" else "probe/Cargo.toml")
     overrides = []
-    if mode == "viewer":
+    if mode in ("viewer", "memory-probe"):
         tool(tools, "wasixcc", tools / "cc")
         tool(tools, "llvm", tools / "llvm")
         tool(tools, "libc", tools / "sysroot")
@@ -131,11 +131,14 @@ def build(cache, mode):
             "WASIXCC_SYSROOT": str(tools / "sysroot/wasix-sysroot-eh/sysroot"),
             "WASIXCC_WASM_EXCEPTIONS": "legacy",
         })
-        manifest = viewer_manifest(cache)
         overrides = dependencies.cargo_config(dependencies.prepare(cache))
-        viewer_lock = HERE / "viewer.lock"
-        if viewer_lock.exists():
-            shutil.copyfile(viewer_lock, manifest.parent / "Cargo.lock")
+        if mode == "memory-probe":
+            overrides = [item for item in overrides if item.startswith("patch.crates-io.cc.path=")]
+        if mode == "viewer":
+            manifest = viewer_manifest(cache)
+            viewer_lock = HERE / "viewer.lock"
+            if viewer_lock.exists():
+                shutil.copyfile(viewer_lock, manifest.parent / "Cargo.lock")
     command = [str(REPO / "scripts/guarded-cargo")]
     command += ["check" if mode == "check-terminal" else "build"]
     command += ["--manifest-path", str(manifest), "--target", TARGET]
@@ -153,9 +156,14 @@ def build(cache, mode):
     subprocess.run(command, cwd=REPO, env=environment, check=True)
     if mode == "check-terminal":
         return
-    name = "org-view" if mode == "viewer" else "ov-wasix-probe"
+    modules = {
+        "viewer": ("org-view", "org-view.wasm"),
+        "memory-probe": ("ov-wasix-memory-probe", "memory-probe.wasm"),
+        "probe": ("ov-wasix-probe", "probe.wasm"),
+    }
+    name, filename = modules[mode]
     source = cache / "target" / TARGET / "release" / f"{name}.wasm"
-    output = cache / "dist" / ("org-view.wasm" if mode == "viewer" else "probe.wasm")
+    output = cache / "dist" / filename
     output.parent.mkdir(parents=True, exist_ok=True)
     lock_path = Path(environment.get("OV_BUILD_LOCK", str(Path.home() / ".cache/org-view/build.lock")))
     with lock_path.open("a") as lock:

@@ -68,7 +68,7 @@ unavailable Git history fallback. Relative paths are
 preserved; symlink aliases are omitted. Re-running the asset preparation refreshes
 this snapshot. The larger corpus exposes invalid nested paths in broad directory
 content searches; [[file:../../notes/C731/index.org][the browser path investigation]] tracks this unresolved failure. Direct links
-and narrow source queries work. COOP and COEP
+work; narrow source queries can also intermittently hit that missing-path error. COOP and COEP
 headers allow shared-memory threads. Package acquisition needs network access;
 guest networking does not.
 
@@ -81,6 +81,12 @@ uses the same epoch convention. The runtime’s default clock uses wall time and
 quantizes guest interaction statistics to milliseconds. Browser precision and
 privacy restrictions still bound the replacement clock. The primitive probe
 requires measured submillisecond guest-clock deltas.
+
+The WASIX executable uses the runtime system allocator rather than native
+mimalloc, and skips mimalloc-specific collection when a pool thread parks.
+This keeps repeated directory preview replacement from continually growing
+linear capacity on the tested workload. The native allocator is unchanged.
+[[file:../../notes/C735/index.org][The memory investigation]] retains the workload and attribution limits.
 
 The interaction collector samples shared guest linear-memory pages without
 allocation, using the same per-record and optional idle cadence as native RSS.

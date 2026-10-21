@@ -73,8 +73,10 @@ service ones) on reused threads. A job takes a parked thread or, when none is
 parked, a new one at once, so a job blocked on a child process never delays
 another; up to four threads of the normal lane (fewer on small hosts), one
 of the low-priority lane and three of the I/O lane park between jobs, and a
-thread started beyond them exits after its job. A parked thread first returns its allocator heap's free
-pages (=mi_collect=), since mimalloc purges only while a thread allocates.
+thread started beyond them exits after its job. A native parked thread first
+returns its allocator heap's free pages (=mi_collect=), since mimalloc purges
+only while a thread allocates. WASIX uses its runtime allocator and skips this
+mimalloc-specific collection.
 While a job runs, =prctl= (=pthread_setname_np= on macOS) gives the thread the
 job's =ov-…= name, and =current_thread_name= gives panic reports the same name.
 A job's panic is caught and published as today; the thread stays in the pool.
@@ -455,7 +457,7 @@ that provider intact. A resize during loading must pass the normal preparation
 and readiness checks before publication.
 
 * Current implementation and debt
-The process allocator is mimalloc (=Allocator= and the global allocator in
+The native process allocator is mimalloc (=Allocator= and the global allocator in
 =src/main.rs=; tests count allocations over the same allocator). glibc's
 malloc gave each busy thread its own arena and rarely returned their freed
 pages, and jobs ran on many short-lived threads, so a long session's resident
@@ -467,7 +469,11 @@ outline peak test allows 210 MiB. It is built with the =no_thp= feature: on
 Linux mimalloc otherwise madvises its arenas for transparent huge pages, and
 with THP in =madvise= mode the kernel's zeroing or compaction of 2 MiB pages
 made first frames two to three times slower and erratic. Huge pages gave no
-measurable steady-state gain ([[file:../../notes/C700/index.org][C700]]).
+measurable steady-state gain ([[file:../../notes/C700/index.org][C700]]). The WASIX build instead uses
+=std::alloc::System=, backed by its runtime allocator. Repeated directory preview
+replacement reuses guest capacity with this allocator; the mimalloc browser
+build grew on the same repeated workload. Counting tests forward to the selected
+process allocator. [[file:../../notes/C735/index.org][The browser memory investigation]] records the comparison and its limits.
 
 Worker trace handoff retains the static task label on its child span. It also
 copies the admitted UI command identity, keyed to the initiating EventId, into
