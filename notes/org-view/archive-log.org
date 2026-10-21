@@ -555,6 +555,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-21 Wed 10:30] [[file:../C753/index.org][C753]] — 6b36ac4a; follow-ups filed
 - [2026-10-21 Wed 11:28] [[file:../C754/index.org][C754]] — cdcbd52e..2530494a; Esc window decision and thread priority filed
 - [2026-10-21 Wed 11:28] [[file:../C758/index.org][C758]] — b5afd18e
+- [2026-10-21 Wed 11:48] [[file:../C710/index.org][C710]] — 9a85cf88
 * meta
 :PROPERTIES:
 :LANE:     org-view

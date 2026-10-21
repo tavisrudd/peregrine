@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C710
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C658 work 2026-10-20
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 11:42]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- Card state STARTED → DONE [2026-10-21 Wed 11:48]
+  Note: 9a85cf88
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
@@ -53,10 +57,15 @@ Allowed paths: =src/render.rs=, =src/render/= and their tests. Gate: the
 minimal repro renders the same code block spans in both renderers, with a
 regression test, and the repository parity tests pass on a file of that shape.
 
-* TODO Code block spans before the first heading
+* DONE Code block spans before the first heading
 :PROPERTIES:
 :ID: org:01a15834-1ae6-710c-90d3-b774227705b8
 :ADDED: [2026-10-20 Tue 00:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 11:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 
 Find which renderer assigns the block's spans differently when no heading
