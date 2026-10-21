@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C763
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15fa7-b277-76ab-bba4-f72a48eba9a9
+:ADDED: [2026-10-21 Wed 11:09]
+:END:
+#+title: C763 — Directory menus prepare the parent and selected trees
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fa7-b277-76ab-bba4-f7297a3dfe1e
+:ADDED: [2026-10-21 Wed 11:09]
+:END:
+
+User request (2026-10-21), part of the speculative preparation discussed with
+[[file:../C761/index.org][C761]]: while idle in =x d= and =M-z=, prepare the tree that =C-l= (parent
+directory) and =RET= on a selected directory would show, so rerooting swaps in a
+ready tree. C582 tried a default-off experiment, =OV_DIRECTORY_PREFETCH=1=, that
+prepares one directory provider after the first flush; it cut opening medians
+by about 2 ms but stayed off because tails missed C582's target and the fresh
+facts comparison still ran. C743's row-sized preview scan and C740's
+listing-based ignore probes make each scan cheaper since.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fa7-b277-76ab-bba4-f72813230ffa
+:ADDED: [2026-10-21 Wed 11:09]
+:END:
+
+Shared entry loader (=src/directory*=, =src/tui/entry_view.rs=); read
+=docs/context/navigation-and-pickers.org=, =docs/context/background-work.org=,
+=performance.org= and C582's experiment notes. Reuse or replace that experiment;
+one mechanism, cancellable, budgeted, invalidated by ignore-file and directory
+changes. Acceptance: =C-l= and =RET= into a prepared directory show the new tree
+within one frame; release comparison of rerooting on =~/src= and
+=~/src/org-view=; idle CPU and memory within the budget.
+
+* TODO Parent and selected directory trees ready
+:PROPERTIES:
+:ID: org:01a15fa7-b277-76ab-bba4-f727a9be2ad9
+:ADDED: [2026-10-21 Wed 11:09]
+:END:
+
+Prepare the parent and the selected directory's trees while idle, building on
+C582's experiment.
