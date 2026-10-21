@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C739
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User record 2 after C737 (2026-10-20): M-z 17.76 ms; zoxide load 1.24 ms, preview entry-load 14.14 ms holds the interaction
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
+:ID: org:01a15cc5-9f9c-747b-9ae9-659d1681248e
+:ADDED: [2026-10-20 Tue 21:43]
+:END:
+#+title: C739 — M-z waits on a 14 ms directory preview load
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15cc5-9f9c-747b-9ae9-659c40cfd40a
+:ADDED: [2026-10-20 Tue 21:43]
+:END:
+
+User record 2 after [[file:../C737/index.org][C737]]: =M-z= took 17.76 ms warm. The zoxide
+source itself finished in 1.24 ms (read, decode, rank, existence 391 us, path
+tree 403 us). The rest is the selected destination's preview: an =entry-load=
+of 14.14 ms inside a 14.61 ms preview task, with its directory summary layout at
++16.6 ms. The interaction completes only when that preview paints, so the
+preview is now the cost of =M-z=, not zoxide.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15cc5-9f9c-747b-9ae9-659b1cc450c8
+:ADDED: [2026-10-20 Tue 21:43]
+:END:
+
+Find what the 14 ms directory =entry-load= spends (listing, ignore rules, git
+status, metadata) for a large repository root such as =~/src/org-view=, and make
+it cheaper in the shared directory loader, so =x d= benefits too. Do not make
+the zoxide menu publish without its preview or add loading states; C723 showed
+that route regresses shared picker code. Acceptance: a traced breakdown of the
+load and a release comparison on the =M-z= and =x d= opening.
+
+* TODO M-z waits on a 14 ms directory preview load
+:PROPERTIES:
+:ID: org:01a15cc5-9f9c-747b-9ae9-659af0719153
+:ADDED: [2026-10-20 Tue 21:43]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
