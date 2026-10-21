@@ -9,6 +9,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+#[cfg(test)]
+#[path = "probe_profile.rs"]
+mod probe_profile;
+
 const DATABASE_BYTES: usize = 32 * 1024 * 1024;
 const RECORD_LIMIT: usize = 65_536;
 pub(super) const CHOICE_LIMIT: usize = 4096;

@@ -125,6 +125,18 @@ screen and their ancestors; compute those in the existing projection job before
 the rows publish, so colours never change after paint. Output (row text and
 colours) must match main exactly.
 
+Not implemented, by coordinator decision after this analysis: on =main=,
+=PathTree::project= formats every retained row in one projection; the budget
+only sets =overflow=. Facts for "rows on screen and their ancestors" are
+therefore facts for every retained row and its ancestor chain. For the default
+empty-query =M-z= open that is every node in the tree, the same probes
+=PathTree::from_paths= makes today, so lazy facts would move them from the load
+job into the first projection job without removing any. Only a non-empty
+initial query (=ov pick --zoxide --query=) would probe fewer, and =M-p= needs
+complete facts anyway. A real reduction needs viewport-first projection, which
+this card rules out. Probes stay in =from_paths=; the pooled-worker experiment
+below covers them instead.
+
 * TODO Measure parallel existence checks
 :PROPERTIES:
 :ID: org:01a15c7f-3f17-70e9-be90-4aaadbf86271
@@ -135,6 +147,40 @@ Compare serial existence checks with two and four pooled workers over
 contiguous ranked ranges, merged in rank order so results match serial exactly.
 Adopt a variant only if it beats the A/A band on naturally cold first opens;
 otherwise keep serial and record the result. Never flush host caches.
+
+Result: keep both phases serial. The test-only harness
+(=src/tui/zoxide/probe_profile.rs=) splits the probe list into contiguous
+ranges, runs the first on the calling worker and the rest as =WorkerJob=s, and
+merges flags in input order; a unit test proves identical flags to serial at
+two and four workers for existence and =.git= probes. On a copy of the user's
+database (97 distinct ranked paths, 91 tree nodes), one sample per fresh
+process, 12 rounds with rotating arm order, CPUs 12–15, load average near 1:
+
+| Phase     | Arm             | Median us | Min us | Max us |
+|-----------+-----------------+-----------+--------+--------|
+| Existence | serial          |      70.5 |     66 |    222 |
+| Existence | serial (A/A)    |      69.5 |     62 |    129 |
+| Existence | two workers     |     130.5 |    106 |    258 |
+| Existence | four workers    |     145.0 |    126 |    413 |
+| Project   | serial          |      87.5 |     64 |    114 |
+| Project   | serial (A/A)    |      77.5 |     67 |    109 |
+| Project   | two workers     |     157.5 |    115 |    180 |
+| Project   | four workers    |     161.0 |    139 |    357 |
+
+Every arm produced the same flag digest. Warm, pooled probing roughly doubles
+the phase because waking or starting pool workers costs more than the
+metadata calls it overlaps; C723's single-process batches found the same
+direction with 1.2–2.4 times the instructions. These runs are warm: no naturally
+cold first open occurred, and host caches were not flushed, so the cold ZFS
+case from the user's record (47 + 39 ms) remains unmeasured. Revisit only with
+natural cold first-open evidence.
+
+#+begin_src sh
+# Release test binary from this branch; DB is a copy of the zoxide database.
+OV_PROBE_DB=$PWD/db.zo OV_PROBE_WIDTH=2 OV_PROBE_PHASE=project \
+  org-view-tests --ignored --exact \
+  tui::zoxide::database::probe_profile::pooled_probe_profile --nocapture
+#+end_src
 
 * TODO Remeasure and decide on viewport-first preparation
 :PROPERTIES:
