@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C738
+:LANE:     org-view
+:TODO_STATE: CANCELLED
+:MODE:     CONTRACT
+:ORIGIN:   C737 discovery: dropping_link_worker_cancels_and_reaps_the_client reads its pid file before the pid is written; failed once, passed on rerun
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
+:ID: org:01a15cb7-ec51-75cd-996d-44b10483e601
+:ADDED: [2026-10-20 Tue 21:28]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-20 Tue 21:28]
+  Note: Duplicate of C629
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
+:END:
+#+title: C738 — Race in link_handoff reap test reading empty pid file
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15cb7-ec51-75cd-996d-44b03d67f68e
+:ADDED: [2026-10-20 Tue 21:28]
+:END:
+
+Race in link_handoff reap test reading empty pid file
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15cb7-ec51-75cd-996d-44af49c68fa7
+:ADDED: [2026-10-20 Tue 21:28]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Race in link_handoff reap test reading empty pid file
+:PROPERTIES:
+:ID: org:01a15cb7-ec50-7073-9beb-a50906e22f10
+:ADDED: [2026-10-20 Tue 21:28]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

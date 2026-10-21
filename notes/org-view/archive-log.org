@@ -543,6 +543,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-20 Tue 11:49] [[file:../C666/index.org][C666]] — fixed by C705 e8ac252a and C715 490b9b7f: warm-up query and equality compare; overflow was test-only
 - [2026-10-20 Tue 12:05] [[file:../C657/index.org][C657]] — 907ceb22..069ad10b
 - [2026-10-20 Tue 13:22] [[file:../C630/index.org][C630]] — 18ef904b 01c20462
+- [2026-10-20 Tue 21:28] [[file:../C737/index.org][C737]] — Commits 06e79c05..708e3b93; warm M-z open ~15.5 to ~5 ms; pooled probes kept serial; 4096 truncation left as user decision
+- [2026-10-20 Tue 21:28] [[file:../C738/index.org][C738]] — CANCELLED: Duplicate of C629
 * meta
 :PROPERTIES:
 :LANE:     org-view

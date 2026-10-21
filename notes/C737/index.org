@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C737
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-20: rebuild C723's zoxide work on a fresh branch from main after three review rounds found regressions in shared picker code
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 20:26]
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
+- Card state STARTED → DONE [2026-10-20 Tue 21:28]
+  Note: Commits 06e79c05..708e3b93; warm M-z open ~15.5 to ~5 ms; pooled probes kept serial; 4096 truncation left as user decision
   Agent: opus-5.5-medium
   Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :END:
@@ -67,10 +71,15 @@ Merge gate:
   counts are recorded before and after with the standing release comparison.
 - Workspace tests, clippy and fmt pass; desktop and phone tmux checks done.
 
-* TODO Port the native database reader
+* DONE Port the native database reader
 :PROPERTIES:
 :ID: org:01a15c7e-cc35-737f-a935-9b4ee0685eb2
 :ADDED: [2026-10-20 Tue 20:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 21:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :END:
 
 Bring the zoxide-only work from branch =c723= onto main, by hand where commits
@@ -112,10 +121,16 @@ Design choices that keep shared code unchanged:
   opens directory mode; its 54-column standalone pending-acceptance step fails
   the same way on =main=.
 
-* TODO Defer project probes
+* CANCELLED Defer project probes
 :PROPERTIES:
 :ID: org:01a15c7f-3f17-70e9-be90-4aabc7aaa7af
 :ADDED: [2026-10-20 Tue 20:26]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-20 Tue 21:28] \\
+  Main formats every retained row; lazy facts would move, not remove, probes
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :END:
 
 Stop =PathTree::build= probing =.git= for every node. Projects-only (=M-p=)
@@ -137,10 +152,15 @@ complete facts anyway. A real reduction needs viewport-first projection, which
 this card rules out. Probes stay in =from_paths=; the pooled-worker experiment
 below covers them instead.
 
-* TODO Measure parallel existence checks
+* DONE Measure parallel existence checks
 :PROPERTIES:
 :ID: org:01a15c7f-3f17-70e9-be90-4aaadbf86271
 :ADDED: [2026-10-20 Tue 20:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 21:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :END:
 
 Compare serial existence checks with two and four pooled workers over
@@ -182,10 +202,15 @@ OV_PROBE_DB=$PWD/db.zo OV_PROBE_WIDTH=2 OV_PROBE_PHASE=project \
   tui::zoxide::database::probe_profile::pooled_probe_profile --nocapture
 #+end_src
 
-* TODO Remeasure and decide on viewport-first preparation
+* DONE Remeasure and decide on viewport-first preparation
 :PROPERTIES:
 :ID: org:01a15c7f-3f17-70e9-be90-4aa9d0d3309c
 :ADDED: [2026-10-20 Tue 20:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 21:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :END:
 
 Measure =M-z= after the tasks above. Only if it is still visibly slow, propose
