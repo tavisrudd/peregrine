@@ -10,6 +10,7 @@
 :ID: org:01a16096-d145-7168-a256-691becdbf877
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:DEPENDS_ON: C778
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C787 — Shared state touched per key should not churn atomics or share lines
 #+date: 2026-10-21
@@ -26,34 +30,65 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a16096-d145-7168-a256-691a3e088d1b
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d742-7363-9d93-d2c7c7300b3d
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Per key, the wake-origin flags take 22 to 33 atomic swaps even when empty
-(=src/wake.rs= =PENDING_ORIGINS=); trace identifier counters take about 10
-atomic increments from several threads (=src/event_trace.rs=); window position
-witnesses clone shared buffer handles 50 to 75 times, with locked
-reference-count updates on data workers also hold. Nothing in =src/= is padded
-to a cache line. Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Technique: static data review; not yet
-measured.
+A static review found cross-thread state touched on every key, none of it
+padded to a cache line:
+- =PENDING_ORIGINS= in =src/wake.rs=: about 11 atomic swaps per loop pass
+  (22 to 33 per key) even when every slot is empty; the slots are 8 bytes
+  apart and written by different producer threads.
+- =NEXT_ID= and =NEXT_THREAD= in =src/event_trace.rs=: about 10 atomic
+  increments per key from several threads, possibly on the same line as the
+  recorder handle every thread reads.
+- Window position witnesses clone shared buffer handles (=Arc=) 50 to 75
+  times per key; workers hold the same handles.
+This is unmeasured. Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16096-d145-7168-a256-6919d9a10609
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d742-7363-9d93-d2c65d15cd81
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Gate: measure first (cache-miss counters with workers active and settled,
-symbol placement with =nm=); then load before swapping or keep one summary
-mask, hand out trace identifiers in per-thread blocks or pad them, and compare
-witnesses by a generation instead of owned handles. Record which changes
-measured above noise. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+Allowed paths: =src/wake.rs=, =src/event_trace.rs= (counters only), the
+witness type and its construction sites, their tests.
 
-* TODO Shared state touched per key should not churn atomics or share lines
+Out of scope: anything not shown by the measurement in the first task;
+replacing channels or locks; worker pool changes.
+
+Done when:
+- [ ] Measured first: L1 and LLC load misses per key on the C778 workload
+  with workers settled and with highlighting workers active, and symbol
+  placement (=nm -S -n= on the release binary) for the named statics.
+  Recorded here.
+- [ ] Only items the measurement shows above noise are changed. Candidates:
+  load before swap or one summary mask for =PENDING_ORIGINS=; per-thread
+  blocks of trace identifiers or a padded counter; witnesses compared by a
+  generation or pointer identity instead of owned =Arc= clones.
+- [ ] Each change has a test that keeps its behaviour (no lost wake, unique
+  identifiers, witness equality semantics unchanged).
+- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
+  (main) against candidate with an A/A null, and recorded under the last task.
+
+Stop and record if: the measurement shows nothing above noise. Close the
+card with the numbers; that is a valid outcome.
+
+* TODO Measure sharing and churn
 :PROPERTIES:
-:ID: org:01a16096-d145-7168-a256-691860335b9f
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d742-7363-9d93-d2c5892401cc
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Measure cross-thread sharing, then remove the measured churn.
+* TODO Fix only what measured
+:PROPERTIES:
+:ID: org:01a160ac-d742-7363-9d93-d2c4b4931ead
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+* TODO Tests and measurement
+:PROPERTIES:
+:ID: org:01a160ac-d742-7363-9d93-d2c38ba9f707
+:ADDED: [2026-10-21 Wed 15:55]
+:END:

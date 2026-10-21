@@ -10,6 +10,7 @@
 :ID: org:01a16096-d110-7275-98b1-e573d841cd1e
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:DEPENDS_ON: C778
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C786 — Source views should not hash and scan every visible row per key
 #+date: 2026-10-21
@@ -26,33 +30,69 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a16096-d110-7275-98b1-e57224cbf0c6
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d720-7799-b24d-8d75df663909
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Before the kept-row skip, each visible row of a source view looks up the
-literal-line and typed caches by SipHash and scans the line twice for
-comment links; readiness walks the viewport three times per pass. That is 300
-to 400 hash lookups per key and about 6 per cent of UI CPU in Rust windows
-(=src/tui/source_view.rs= =prepare_literal_line=, =comment_link_line=,
-=first_viewport_ready=). Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Techniques: static review and CPU
-profile.
+In a source view, each visible row does lookups and scans before the kept-row
+skip: =prepare_literal_line= looks up the literal-line and typed caches by
+SipHash (typed rows are never marked styled, so the typed lookup repeats every
+frame), =comment_link_line= scans the line twice for link candidates and does
+2 to 4 more hash lookups, and =first_viewport_ready= walks the viewport three
+times per pass for readiness (all in =src/tui/source_view.rs=). That is 300 to
+400 hash lookups per key and about 6 per cent of UI CPU in Rust windows.
+Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16096-d110-7275-98b1-e57183937d7c
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d720-7799-b24d-8d746d156852
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Read =docs/context/source-view.org=. Gate: kept rows are skipped before any
-per-row lookup; caches keyed by line index use a vector or a cheap hasher;
-link candidates come from a per-line bitset in the projection; viewport
-readiness is cached by top, height and cache generation. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+Allowed paths: =src/tui/source_view.rs=, =src/tui/source_view/= and the
+projection's link data, their tests, =docs/context/source-view.org=.
 
-* TODO Source views should not hash and scan every visible row per key
+Out of scope: highlighting algorithms; tree-sitter; the loop's other checks
+([[file:../C785/index.org][C785]]); document (Org) views.
+
+Done when:
+- [ ] Rows the frame keeps are skipped before any per-row lookup or scan.
+- [ ] Caches keyed by line index use a vector (or an identity hasher), not
+  SipHash.
+- [ ] Whether a line may hold a link is answered from a per-line bit computed
+  once per projection, not by scanning the line every frame.
+- [ ] Viewport readiness is cached by top, height and cache generation and
+  computed at most once per pass.
+- [ ] Source view, highlighting and comment-link tests pass; a new test
+  asserts a kept Left/Right frame performs no per-row cache lookups (count
+  them through a test hook).
+- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
+  (main) against candidate with an A/A null, and recorded under the last task.
+  Target: Rust Left/Right instructions per key within 15 per cent of Org's.
+
+Stop and record if: skipping kept rows early would hide styling that lands
+later; describe the case.
+
+* TODO Skip kept rows first
 :PROPERTIES:
-:ID: org:01a16096-d110-7275-98b1-e570b3c2b516
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d720-7799-b24d-8d73fac9d120
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Skip kept rows first, index caches by line, and cache viewport readiness.
+* TODO Line-indexed caches and link bits
+:PROPERTIES:
+:ID: org:01a160ac-d720-7799-b24d-8d720a4a875d
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+* TODO Cached viewport readiness
+:PROPERTIES:
+:ID: org:01a160ac-d720-7799-b24d-8d71b08eee0b
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+* TODO Tests and measurement
+:PROPERTIES:
+:ID: org:01a160ac-d720-7799-b24d-8d7079b022a0
+:ADDED: [2026-10-21 Wed 15:55]
+:END:

@@ -10,6 +10,7 @@
 :ID: org:01a16096-d01e-71b2-809c-b65593fc139b
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:DEPENDS_ON: C778 C781
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,12 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON C778 → C778 C781 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C782 — Cell proofs should be compact and rebuilt only for painted rows
 #+date: 2026-10-21
@@ -26,31 +33,70 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a16096-d01e-71b2-809c-b654bf09ef3d
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d69d-77ee-983b-c0cff3a259d4
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-The cell-proof map keeps two whole-screen images of 32-byte cells (255 KB
-each). Every frame refills one and copies the kept rows across the full width
-from the other, re-owning each cell through a filter: about 720 KB of traffic
-per key (=src/tui/cell_map.rs= =Image::begin= and =keep_row=). Evidence:
-the motion cost report on [[file:../C779/index.org][C779]]. Technique: static data review, confirmed by the CPU profile.
+The cell-proof map in =src/tui/cell_map.rs= keeps two whole-screen images
+(=PresentedCells=, pending and accepted) of =Option<Cell>= entries, 32 bytes
+each in release builds (=owner: usize=, =Hit { byte: usize, affinity }=,
+=word=). Every frame =Image::begin= refills one (255 KB at 170 by 48), and
+=keep_row= copies kept rows across the full width from the other, re-owning
+each cell through a filter: about 720 KB of traffic per key. Evidence:
+[[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16096-d01e-71b2-809c-b6538ce52eae
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d69d-77ee-983b-c0ce1fa9cd15
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Read =docs/context/drawing-and-input.org=. Gate: proof cells are at most
-8 bytes or one boundary array per row; one retained proof image is rewritten
-only for painted rows with per-row owners; mouse hit-testing and cursor
-correspondence tests pass. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+Allowed paths: =src/tui/cell_map.rs=, its callers' use of proof cells in
+=src/tui/canvas.rs= and =src/tui/frame_present.rs=, mouse hit-testing call
+sites only where a type changes, their tests,
+=docs/context/drawing-and-input.org=.
 
-* TODO Cell proofs should be compact and rebuilt only for painted rows
+Out of scope: the canvas surface and presenter diff
+([[file:../C781/index.org][C781]]); changing what a proof means or which cells
+get one; cursor motion logic.
+
+Done when:
+- [ ] A proof cell is at most 8 bytes (for example a 32-bit byte offset, a
+  small owner index and flag bits), with a compile-time size assertion; or
+  proofs are stored as one boundary array per row, if that is simpler.
+- [ ] Only one retained proof image exists; a kept frame rewrites proofs only
+  for painted rows, with owners recorded per row, not per cell.
+- [ ] All existing cell-map, mouse hit-testing and cursor correspondence
+  tests pass; a new test asserts a kept frame touches only painted rows'
+  proofs.
+- [ ] No new allocation per frame (the existing allocation test passes).
+- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
+  (main) against candidate with an A/A null, and recorded under the last task.
+  Target: at least 40,000 fewer instructions per Left/Right key at 170 by 48.
+
+Stop and record if: a 32-bit byte offset cannot cover a supported document
+size; record the largest supported size and ask before widening.
+
+* TODO Compact proof cell
 :PROPERTIES:
-:ID: org:01a16096-d01e-71b2-809c-b65231ea821e
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d69d-77ee-983b-c0cd010b6bca
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Pack proof cells and keep one retained image updated per painted row.
+Shrink the cell type and add the size assertion; keep behaviour identical.
+
+* TODO One retained image updated per painted row
+:PROPERTIES:
+:ID: org:01a160ac-d69d-77ee-983b-c0ccbb1c3248
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+Replace the pending/accepted pair with one image plus per-row owners.
+
+* TODO Tests and measurement
+:PROPERTIES:
+:ID: org:01a160ac-d69d-77ee-983b-c0cbec9df804
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+Row-scoped proof test, existing suites, then measure and record here.

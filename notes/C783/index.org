@@ -10,6 +10,7 @@
 :ID: org:01a16096-d062-73d7-88d2-a758d15b781c
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:DEPENDS_ON: C778
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C783 — Event trace flush should not move whole batches or wake per key
 #+date: 2026-10-21
@@ -26,34 +30,67 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a16096-d062-73d7-88d2-a75706f2f326
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d6be-74e1-8f57-ea3dcc8ee2e2
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-=event_trace::flush_to= swaps the 24.6 KB thread-local batch out before
-checking whether it is empty, twice per loop pass, sends a non-empty batch
-whole through a channel and wakes the collector with a futex: about 7 per cent
-of UI CPU and two collector wakes per key (=src/event_trace.rs=, called from
-=src/tui.rs= at the top of the loop and after the frame). The wake at the top
-of the loop is what preempts the frame when the collector shares the core.
-Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Techniques: CPU profile, static review, =strace=.
+=event_trace::flush_to= in =src/event_trace.rs= replaces the 24.6 KB
+thread-local =Batch= with =Batch::EMPTY= before checking whether it is empty,
+and it runs twice per loop pass (=src/tui.rs= at the top of the loop and after
+the frame). A non-empty batch is sent whole through the channel and the
+collector is woken with =unpark= (a futex). That is about 7 per cent of UI CPU
+and two collector wakes per key; the wake at the top of the loop is what
+preempts the frame when the collector shares the UI thread's core. Evidence:
+[[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16096-d062-73d7-88d2-a756b779259f
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d6be-74e1-8f57-ea3ca9044857
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Read =docs/context/background-work.org=. Gate: an empty flush copies nothing;
-batches travel as pooled boxes or only their live records; the collector is
-woken at most once per frame, after the write, or when a batch is half full;
-no trace records are lost under the existing tests. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+Allowed paths: =src/event_trace.rs=, =src/tui/interaction_collector.rs=, the
+two =event_trace::flush()= call sites in =src/tui.rs=, their tests,
+=docs/context/background-work.org=.
 
-* TODO Event trace flush should not move whole batches or wake per key
+Out of scope: what is traced; trace capacity settings; the statistics view;
+the collector's analysis.
+
+Done when:
+- [ ] An empty flush returns before touching the batch (check the length
+  through a borrow first).
+- [ ] Batches travel as boxed buffers recycled through a small free list, so
+  a flush moves a pointer, not 24.6 KB; or only the live records are sent,
+  whichever is simpler. No allocation per flush in steady state (allocation
+  test).
+- [ ] The collector is woken at most once per frame, after the terminal
+  write, or when a batch passes half capacity; the flush at the top of the
+  loop no longer wakes it.
+- [ ] Existing event trace and collector tests pass; a test asserts no
+  records are lost across many flushes, and one asserts an empty flush sends
+  nothing.
+- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
+  (main) against candidate with an A/A null, and recorded under the last task.
+  Also record collector wakes per key (from =/proc= context switches).
+
+Stop and record if: delaying the wake changes what the statistics view shows
+for an interaction (for example records arriving a frame late); describe it
+and ask.
+
+* TODO Cheap empty flush and boxed batches
 :PROPERTIES:
-:ID: org:01a16096-d062-73d7-88d2-a755c98d52e7
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d6be-74e1-8f57-ea3b4b4d8b8b
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Check before moving, send boxed batches, and wake the collector once per
-frame after the write.
+* TODO One wake per frame after the write
+:PROPERTIES:
+:ID: org:01a160ac-d6be-74e1-8f57-ea3ad0d5212f
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+* TODO Tests and measurement
+:PROPERTIES:
+:ID: org:01a160ac-d6be-74e1-8f57-ea395b2a1e67
+:ADDED: [2026-10-21 Wed 15:55]
+:END:

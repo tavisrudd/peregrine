@@ -10,6 +10,7 @@
 :ID: org:01a16096-d17c-748d-b0a0-e5c6d5acb6ef
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:DEPENDS_ON: C778 C783
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,12 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON C778 → C778 C783 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C788 — The event loop's large stack frame and moves should shrink
 #+date: 2026-10-21
@@ -26,31 +33,61 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a16096-d17c-748d-b0a0-e5c589766ab9
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d761-7778-86e7-15c70b9b32b4
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-=run_core_loop= reserves about 124 KB of stack and moves large values each
-pass (the frame draft and the trace batch). At key-repeat pace the frame's
-memory footprint is out of cache, so the same instructions need about twice
-the cycles of a 4 ms gap. The large frame also breaks DWARF unwinding in
-=perf= (its stack copy is 64 KB), so profiles need a frame-pointer build.
-Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Techniques: pace variants and the profile itself.
+=run_core_loop= in =src/tui.rs= reserves about 124 KB of stack (its prologue
+subtracts =0x1e000=) and moves large values every pass (the frame draft and
+the trace batch). At key-repeat pace this footprint has left the caches, so
+the same instructions need about twice the cycles of a 4 ms gap. The large
+frame also breaks DWARF unwinding in =perf= (its stack copy is 64 KB), so
+profiles currently need a frame-pointer build. Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16096-d17c-748d-b0a0-e5c42f8248bc
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d761-7778-86e7-15c62f066d85
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Gate: the loop's stack frame is under 16 KB, large per-pass values are
-reused in place rather than moved, and =perf record --call-graph dwarf=
-unwinds the UI thread. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+Allowed paths: =src/tui.rs= (=run_core_loop= and the types it keeps on its
+stack), their tests, =docs/context/measurement.org= (profiling note).
 
-* TODO The event loop's large stack frame and moves should shrink
+Out of scope: the trace batch itself ([[file:../C783/index.org][C783]]);
+changing loop behaviour; splitting the loop into new modules.
+
+Done when:
+- [ ] The loop's stack frame is under 16 KB, checked by disassembling the
+  release binary's prologue (record the command and value).
+- [ ] Large per-pass values live in a reused struct (heap or caller-owned)
+  and are updated in place, not moved each pass.
+- [ ] =perf record --call-graph dwarf= unwinds the UI thread on a profiling
+  build; =docs/context/measurement.org= says so.
+- [ ] All tests pass; no new allocation per pass (C785's loop test, if
+  landed).
+- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
+  (main) against candidate with an A/A null, and recorded under the last task.
+  Compare cycles per key at 30 ms pacing as well as instructions.
+
+Stop and record if: a large local is borrowed across the loop in a way that
+needs restructuring beyond moving it into a struct; describe it.
+
+* TODO Find the large locals
 :PROPERTIES:
-:ID: org:01a16096-d17c-748d-b0a0-e5c389c45f83
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d761-7778-86e7-15c547607698
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Move large locals out of the loop frame and stop moving them per pass.
+List the values that make up the frame (sizes from the type layouts) here.
+
+* TODO Move them out and stop per-pass moves
+:PROPERTIES:
+:ID: org:01a160ac-d761-7778-86e7-15c4cbc7c22f
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+* TODO Unwinding check and measurement
+:PROPERTIES:
+:ID: org:01a160ac-d761-7778-86e7-15c39bc06b5b
+:ADDED: [2026-10-21 Wed 15:55]
+:END:

@@ -10,6 +10,7 @@
 :ID: org:01a16096-d0a1-7141-b950-f64ad31f04fb
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:DEPENDS_ON: C778
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C784 — Interaction timing should not make four system calls per key
 #+date: 2026-10-21
@@ -26,30 +30,58 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a16096-d0a1-7141-b950-f649d41d4af9
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d6e0-74be-a54e-3960e5a1f4ed
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Interaction statistics read the thread CPU clock and =getrusage(RUSAGE_THREAD)=
-at admission and again at completion, plus =sched_getcpu=: four of the UI
-thread's eleven system calls per key (=src/tui/interaction_timing.rs=).
-Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Technique: =strace= counts.
+Interaction statistics read thread usage at admission and again at completion
+(=ThreadUsage::now= in =src/tui/interaction_timing.rs=, called at admission and
+at completion): =clock_gettime(CLOCK_THREAD_CPUTIME_ID)= (not served by the
+vDSO), =getrusage(RUSAGE_THREAD)= and =sched_getcpu=. That is four of the UI
+thread's eleven system calls per key. Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16096-d0a1-7141-b950-f6482d908ef2
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d6e0-74be-a54e-395f857a3b5f
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Gate: a normal motion makes at most one statistics system call; the detailed
-thread usage is still captured for frames over budget or by an explicit
-setting; the statistics view still shows on-CPU, off-CPU and core fields
-where captured. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+Allowed paths: =src/tui/interaction_timing.rs=, the statistics fields it
+fills, their tests, =docs/context/measurement.org=.
 
-* TODO Interaction timing should not make four system calls per key
+Out of scope: removing the on-CPU, off-CPU, switch and core fields from
+records; collector changes ([[file:../C783/index.org][C783]]).
+
+Done when:
+- [ ] A normal interaction makes at most one statistics system call on the
+  UI thread (=sched_getcpu= through the vDSO does not count).
+- [ ] Full thread usage (CPU clock and switch counts at both ends) is still
+  captured when an interaction exceeds a budget threshold, or always when a
+  documented setting asks for it; records say which applied.
+- [ ] The statistics view still shows on-CPU, off-CPU and core for captured
+  records and says when usage was not captured.
+- [ ] Tests cover both paths.
+- [ ] Measured on the [[file:../C778/index.org][C778]] motion workload:
+  system calls per key with =strace -c=, and instructions per key, control
+  against candidate.
+
+Stop and record if: a cheap start reading cannot be paired with a later full
+reading to give correct deltas; propose an alternative.
+
+* TODO Cheap default, full capture for slow interactions
 :PROPERTIES:
-:ID: org:01a16096-d0a1-7141-b950-f647b7618122
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d6e0-74be-a54e-395efc54841d
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Read thread usage once, or only for slow frames.
+* TODO View and tests
+:PROPERTIES:
+:ID: org:01a160ac-d6e0-74be-a54e-395d4fd7872a
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+* TODO Measurement
+:PROPERTIES:
+:ID: org:01a160ac-d6e0-74be-a54e-395c566f7fb9
+:ADDED: [2026-10-21 Wed 15:55]
+:END:

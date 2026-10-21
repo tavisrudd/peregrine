@@ -61,7 +61,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C772/index.org][C772]] — Native viewer prints and exits inside an agent tmux pane.
 - [[file:../C775/index.org][C775]] — Remaining per-use threads in opener, source highlighting and directory search.
 - [[file:../C759/index.org][C759]] — Unchanged windows and panes skip their repaint.
-- [[file:../C778/index.org][C778]] — Interaction records show kept rows; committed motion workload.
 - [[file:../C776/index.org][C776]] — Kept-row frames: tighter paint revision and test gaps.
 - [[file:../C760/index.org][C760]] — Scrolls reuse retained rows.
 - [[file:../C756/index.org][C756]] — Source-view readiness and styling lookups per frame.
@@ -109,6 +108,7 @@ One implementer for the group; each card is its own commit.
 :END:
 
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
+- [[file:../C778/index.org][C778]] — Interaction records show kept rows; committed motion workload.
 - [[file:../C780/index.org][C780]] — UI thread should stay on fast cores, apart from the collector.
 - [[file:../C783/index.org][C783]] — Event trace flush should not move whole batches or wake per key.
 - [[file:../C781/index.org][C781]] — Kept frames should not clear, copy and diff the whole canvas.

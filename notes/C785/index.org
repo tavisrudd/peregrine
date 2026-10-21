@@ -10,6 +10,7 @@
 :ID: org:01a16096-d0dc-762f-89da-07fbe28b3df3
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:DEPENDS_ON: C778
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C785 — The loop pass should skip idle checks and not allocate
 #+date: 2026-10-21
@@ -26,35 +30,79 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a16096-d0dc-762f-89da-07fa28b8c4d4
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d700-723d-a32a-050343c063d9
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-A plain motion pays a long list of per-pass owner checks (15 to 20 per cent of
-UI CPU together; in source views =poll_preparation= and =hold_visible_styling=
-3 to 4 per cent each), the mark-ring file location on every motion (2 to 3 per
-cent), header and frame-layout recomputation (the layout about 25 times per
-key), and two to three allocations per pass to compare the recent-files path
-(=src/tui.rs= around the recent-files update). No allocation test covers the
-loop. Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Techniques: CPU profile and static review.
+For a plain motion the event loop in =src/tui.rs= (=run_core_loop=) pays fixed
+per-pass overhead that does not depend on the motion:
+- a long list of owner checks, about 15 to 20 per cent of UI CPU together; in
+  source views =poll_preparation= (=src/tui/source_view.rs=) and
+  =hold_visible_styling= (=src/tui/frame_state.rs=) cost 3 to 4 per cent each;
+- =mark_ring::file_location= via =current_mark= on every pass (2 to 3 per
+  cent), which builds a whole file mark only so the recent-files block can
+  compare its path (around the =recent_files.last()= comparison), allocating
+  two to three times per pass;
+- the frame layout rebuilt about 25 times per key and the header refreshed
+  every frame.
+No allocation test covers a loop pass. Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16096-d0dc-762f-89da-07f9f7bb9403
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d700-723d-a32a-0502e5f5493d
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Read =docs/context/drawing-and-input.org= and =performance.org=. Gate: idle
-checks run only when a pending-work flag or generation says so; the file
-location is computed when a mark is pushed; the frame layout is computed once
-per pass; a =count_allocations= test around one motion loop pass shows zero.
-Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+Allowed paths: =src/tui.rs= (the loop pass only), =src/tui/mark_ring.rs=,
+=src/tui/source_view.rs= (=poll_preparation= only),
+=src/tui/frame_state.rs= (=hold_visible_styling= only),
+=src/tui/header_line.rs=, their tests, =docs/context/drawing-and-input.org=.
 
-* TODO The loop pass should skip idle checks and not allocate
+Out of scope: source view per-row work ([[file:../C786/index.org][C786]]);
+trace flushing ([[file:../C783/index.org][C783]]); restructuring the loop;
+changing what any check does when it has work.
+
+Done when:
+- [ ] The recent-files update compares a borrowed path and allocates only
+  when the active file changed.
+- [ ] Each owner check that has nothing to do is skipped by a cheap test (a
+  pending flag or generation compare), listed on the card with the signal it
+  uses; checks without such a signal are listed as left alone.
+- [ ] The frame layout is computed once per pass and passed down; the header
+  refresh is skipped when its inputs (enclosing heading, top, theme) are
+  unchanged.
+- [ ] A =count_allocations= test drives one Left/Right loop pass and asserts
+  zero allocations.
+- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
+  (main) against candidate with an A/A null, and recorded under the last task.
+  Target: at least 15 per cent fewer instructions per key.
+
+Stop and record if: a check has no reliable signal for "nothing to do";
+leave it running every pass and list it rather than inventing one.
+
+* TODO Recent files without allocation
 :PROPERTIES:
-:ID: org:01a16096-d0dc-762f-89da-07f84f2aec7c
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d700-723d-a32a-050124dcdb81
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Gate the per-pass checks on pending work, compute layout once, and add a
-loop allocation test.
+* TODO Skip idle owner checks
+:PROPERTIES:
+:ID: org:01a160ac-d700-723d-a32a-0500e537dfb5
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+Work through the checks in loop order; for each, record the signal used or
+why it stays.
+
+* TODO Layout once per pass, header only on change
+:PROPERTIES:
+:ID: org:01a160ac-d700-723d-a32a-04ff990d2f4f
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+* TODO Loop allocation test and measurement
+:PROPERTIES:
+:ID: org:01a160ac-d700-723d-a32a-04fe22a435a8
+:ADDED: [2026-10-21 Wed 15:55]
+:END:

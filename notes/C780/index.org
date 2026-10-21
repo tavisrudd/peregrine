@@ -10,6 +10,7 @@
 :ID: org:01a16096-cf96-735e-a1a0-e83a7e911c3d
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:DEPENDS_ON: C778
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C780 — UI thread should stay on fast cores, apart from the collector
 #+date: 2026-10-21
@@ -26,34 +30,79 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a16096-cf96-735e-a1a0-e839cee5b070
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d660-71fd-a77a-2caa9d7e2e2e
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-On this hybrid host the same motion takes p50 70 µs with the UI thread on a
-fast core and 179 µs on a slow one; unpinned, the scheduler keeps it on one
-class for runs of 40 to 250 keys, which produces the alternating latency
-floors the user sees. When the interaction collector shares the UI thread's
-core, its wakes preempt the frame and add 25 to 65 µs at p50. Evidence:
-the motion cost report on [[file:../C779/index.org][C779]]. The pool's affinity planning in =src/worker/affinity.rs= never places
-the UI thread. Technique: pinning variants.
+On this hybrid host (fast cores 0–3 and 12–15 at 5.16 GHz, slow cores 4–11 and
+16–23 at 3.29 GHz) the same motion takes p50 70 µs with the UI thread on a fast
+core and 179 µs on a slow one. Unpinned, the scheduler keeps the UI thread on
+one class for runs of 40 to 250 keys, which produces the alternating latency
+floors the user sees. Separately, when the interaction collector shares the
+UI thread's core, its wakes preempt the frame and add 25 to 65 µs at p50.
+Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
+
+=src/worker/affinity.rs= already reads the sysfs topology and, under
+=OV_WORKER_AFFINITY=pool=, confines pool threads to the slower cores. Its module
+doc records why the UI thread is never pinned: several viewers would land on
+the same core. This card does not pin to one core; it restricts the UI thread
+to the whole fast set, which keeps that property.
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16096-cf96-735e-a1a0-e8381f518b36
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d660-71fd-a77a-2ca9b7dd52c1
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Read =docs/context/background-work.org= and =performance.org=. Gate: on a host
-that reports more than one maximum core frequency, the UI thread runs on the
-fast set and the collector and workers avoid the UI thread's core, with an
-opt-out setting; single-class hosts are unchanged. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+Allowed paths: =src/worker/affinity.rs=, the UI thread's startup in
+=src/tui/bootstrap.rs=, the collector thread's startup in
+=src/tui/interaction_collector.rs=, their tests, =README.md= (environment
+variables), =docs/context/background-work.org=.
 
-* TODO UI thread should stay on fast cores, apart from the collector
+Out of scope: per-frame or per-key affinity changes; thread priorities or
+nice values; changing pool lanes; single-class hosts.
+
+Done when:
+- [ ] On a host whose cores report more than one maximum frequency, the UI
+  thread's affinity is the set of fastest cores (all of them, SMT siblings
+  included), applied once at startup; on any other host nothing changes.
+- [ ] The collector thread's affinity excludes the fastest cores on such a
+  host, so it never preempts the UI thread; worker pool placement is
+  unchanged unless =OV_WORKER_AFFINITY= says so.
+- [ ] One setting turns this off (an environment variable named like the
+  existing one, documented in =README.md=); the default is on.
+- [ ] Unit tests cover the plan from synthetic topologies: hybrid, uniform,
+  fewer than the minimum cores, unknown frequencies.
+- [ ] Measured with C778's workload unpinned: p50 and p99 for Left/Right on
+  Org at 170 by 48 before and after, and the fraction of keys on fast cores
+  (now visible in records).
+
+Stop and record if: setting the UI thread's affinity fails or is ignored
+under tmux, or measurement shows no p50 gain; do not try alternative
+scheduling APIs without the user's OK.
+
+* TODO Plan the fast set and the collector mask
 :PROPERTIES:
-:ID: org:01a16096-cf96-735e-a1a0-e837bc49b659
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d660-71fd-a77a-2ca80eea9d7b
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Detect core classes, place the UI thread on the fast set and keep the
-collector off its core.
+Extend the existing plan in =affinity.rs= with the fast set; reuse its
+topology reading. Keep the plan pure and testable.
+
+* TODO Apply at startup
+:PROPERTIES:
+:ID: org:01a160ac-d660-71fd-a77a-2ca71cf43800
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+Apply the UI mask on the UI thread before the first frame, and the collector
+mask when the collector thread starts. Log the applied masks once to =*log*=.
+
+* TODO Measure
+:PROPERTIES:
+:ID: org:01a160ac-d660-71fd-a77a-2ca6d3e5618d
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+Unpinned C778 workload, before and after; record the table.

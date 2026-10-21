@@ -26,30 +26,74 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a1605d-b375-764f-a6c5-a7af9c80a72d
-:ADDED: [2026-10-21 Wed 14:28]
+:ID: org:01a160ac-d604-70e9-b280-779778d97ad5
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-An interaction record does not say whether a frame kept the presented body
-rows ([[file:../C755/index.org][C755]]) or painted every row, so a slow
-=forward-char= in the statistics cannot be told apart from a full repaint.
-The character-motion workload that measured C755 is also not committed, so
-the comparison cannot be repeated from Git.
+Every card in [[file:../C779/index.org][C779]]'s group measures against the same
+motion workload, and today it exists only as an uncommitted script. Interaction
+records also cannot show whether a frame kept the presented body rows
+([[file:../C755/index.org][C755]]), so a slow =forward-char= cannot be told apart
+from a full repaint. This card delivers both; it changes no rendering.
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a1605d-b375-764f-a6c5-a7ae8562e106
-:ADDED: [2026-10-21 Wed 14:28]
+:ID: org:01a160ac-d604-70e9-b280-77961e2b44c4
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Gate: each interaction record shows the rows painted and whether body rows were
-kept, in the detail view; =scripts/bench_ab.py= gains a character-motion
-workload that reproduces C755's instructions-per-motion comparison.
+Allowed paths: =scripts/bench_ab.py= (and a helper module beside it if it
+grows past one screen), =src/tui/interaction_timing.rs=,
+=src/tui/interaction_collector.rs=, the interaction statistics view that
+renders a record's detail, =src/tui/frame_present.rs= (only to report row
+counts it already knows), their tests, =docs/context/measurement.org=.
 
-* TODO Interaction records show kept rows; committed motion workload
+Out of scope: any change to what is painted or when; new statistics beyond
+the two fields below; changes to other =bench_ab.py= modes.
+
+Done when:
+- [ ] Each interaction record carries the number of terminal rows written and
+  whether the frame kept body rows; the record detail view shows both, and a
+  test asserts both for a kept Left/Right frame and a full-repaint frame.
+- [ ] =scripts/bench_ab.py --motion= runs Left/Right along one long row and
+  Up/Down inside the viewport (the top row must not change; the run fails if
+  it does) on =docs/context/render.org=, =src/tui.rs= and
+  =*interaction-stats*= (opened with =g i=), at 170 by 48 and 54 by 30, one
+  key per 30 ms, in a private tmux server, with scratch XDG directories.
+- [ ] It reports per workload and arm: user-mode instructions per key on the
+  UI thread (pinned, A/A null included), and from the interaction statistics
+  dump the p10, p50, p90 and p99 latency plus rows written per frame.
+- [ ] A short entry in =docs/context/measurement.org= says how to run it.
+- [ ] A baseline run on main is recorded under the task below.
+
+Stop and record on the card instead of continuing if: the tmux driving cannot
+keep one key per frame (keys coalesce), or per-thread counting cannot isolate
+the UI thread; describe what you saw.
+
+* TODO Rows written and kept rows in interaction records
 :PROPERTIES:
-:ID: org:01a1605d-b375-764f-a6c5-a7ad3164ebc5
-:ADDED: [2026-10-21 Wed 14:28]
+:ID: org:01a160ac-d604-70e9-b280-779520e38e79
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Record kept and painted rows per frame and commit the motion workload.
+The frame path already knows how many rows it wrote and whether it kept body
+rows; carry those two values into the record and its detail view.
+
+* TODO Motion workload in bench_ab
+:PROPERTIES:
+:ID: org:01a160ac-d604-70e9-b280-7794225af8c9
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+Follow the existing =--picker= mode's structure for driving tmux and reading
+the statistics dump. Name the binaries through a symlink called =org-view=,
+because other names run in print mode.
+
+* TODO Baseline on main
+:PROPERTIES:
+:ID: org:01a160ac-d604-70e9-b280-77932a67f72c
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+Run the workload on main and record the table here; C780 to C789 compare
+against it.

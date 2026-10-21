@@ -10,6 +10,7 @@
 :ID: org:01a16096-cfdb-735b-b7e6-d8e381adf1da
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:DEPENDS_ON: C778
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C781 — Kept frames should not clear, copy and diff the whole canvas
 #+date: 2026-10-21
@@ -26,34 +30,77 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a16096-cfdb-735b-b7e6-d8e2777ce241
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d67f-75b3-9832-80afed2dc08f
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Even when a frame keeps its body rows, it blanks the 127.5 KB canvas, copies
-every kept cell back, scans kept rows for clusters and diffs every cell in the
-presenter: about 620 KB of memory traffic and 25 to 32 per cent of UI CPU per
-key at 170 by 48 (=src/tui/canvas.rs= =begin_frame= and
-=keep_presented_body=, the presenter's full-frame dirty rectangle in
-=crates/ov-render/src/surface.rs=). Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Techniques: CPU profile
-and static data review.
+A frame that keeps its body rows still does four whole-screen passes: it
+blanks the canvas (=Canvas::begin_frame= in =src/tui/canvas.rs=), copies every
+kept cell back and scans kept rows for clusters (=keep_presented_body=), and
+the presenter diffs every cell because the frame composer is created with a
+single whole-frame dirty rectangle (=DIRTY_RECTANGLES= in
+=src/tui/presenter.rs=, =FrameComposer= in =crates/ov-render/src/surface.rs=).
+At 170 by 48 that is about 620 KB of memory traffic and 25 to 32 per cent of
+UI CPU per key. Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16096-cfdb-735b-b7e6-d8e1e27090e6
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d67f-75b3-9832-80ae839b16ec
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Read =docs/context/drawing-and-input.org= and =performance.org=. Gate: the
-canvas persists between frames and the composer diffs and commits only the
-rows painted this frame (a per-row bitmap or generation); the full-repaint
-equivalence test still passes; a kept motion touches only the painted rows.
-Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+Allowed paths: =src/tui/canvas.rs=, =src/tui/presenter.rs=,
+=src/tui/frame_present.rs=, =crates/ov-render/src/surface.rs=, their tests,
+=docs/context/drawing-and-input.org=.
 
-* TODO Kept frames should not clear, copy and diff the whole canvas
+Out of scope: the cell-proof map (that is [[file:../C782/index.org][C782]]);
+skipping repaint of other windows or panes ([[file:../C759/index.org][C759]]);
+changing which rows a kept frame paints; any change to the paint record from
+C755.
+
+Done when:
+- [ ] The canvas surface persists between frames; a kept frame does not
+  blank or copy rows it does not paint.
+- [ ] The composer receives the set of rows painted this frame (a bitmap or
+  per-row generation) and diffs and commits only those rows; full frames
+  still diff everything.
+- [ ] The existing full-repaint equivalence test
+  (=cursor_only_frames_keep_body_rows_and_match_a_full_repaint=) passes
+  unchanged, and a new test asserts that a kept Left/Right frame reads and
+  writes only the painted rows (count compared cells or rows).
+- [ ] =warm_kept_body_character_motion_allocates_nothing= still passes.
+- [ ] Resize, theme change, focus resume and a failed write still force a
+  full frame (existing tests, plus one for each that lacks one).
+- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
+  (main) against candidate with an A/A null, and recorded under the last task.
+  The target is at least 60,000 fewer instructions per Left/Right key at
+  170 by 48.
+
+Stop and record if: a persistent canvas needs ownership changes in
+=src/tui/window.rs= or the views; describe the needed change and wait.
+
+* TODO Persistent canvas surface
 :PROPERTIES:
-:ID: org:01a16096-cfdb-735b-b7e6-d8e028602bee
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d67f-75b3-9832-80ad3f74fef4
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Keep the canvas across frames and diff only painted rows.
+Stop clearing and swapping the canvas for kept frames; clear only rows that
+will be painted. Keep the full clear for full frames.
+
+* TODO Row-scoped diff and commit
+:PROPERTIES:
+:ID: org:01a160ac-d67f-75b3-9832-80ac9193abb9
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+Pass painted rows to the composer and limit =diff= and =commit= to them.
+
+* TODO Tests and measurement
+:PROPERTIES:
+:ID: org:01a160ac-d67f-75b3-9832-80ab5541f4bb
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+Add the row-count test, check the forced-full-frame cases, then measure as
+described in C778 and record the result here.

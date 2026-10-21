@@ -10,6 +10,7 @@
 :ID: org:01a16096-d1b5-7665-b0fd-50104fb99ecc
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:DEPENDS_ON: C778
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -19,6 +20,9 @@
 - GROUPS (none) → C779 [2026-10-21 Wed 15:49]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C789 — Interaction statistics chart cells should not stall motion
 #+date: 2026-10-21
@@ -26,31 +30,66 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a16096-d1b5-7665-b0fd-500f672e311a
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d781-7663-b27a-8ddf26ce68dd
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
 In =*interaction-stats*=, landing on a chart cell sends a preview request to
-the worker pool, and while the preview is pending =prepare= returns nothing and
-the loop spins on 1 ms polls until the worker answers. Once a chart preview is
-explicit and visible, the view stops keeping body rows, so every motion
-repaints the whole body. Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Not yet measured on chart rows.
+the worker pool; while the preview is pending, =prepare= in
+=src/tui/frame_present.rs= returns nothing (=inspection_waiting=) and the loop
+spins on 1 ms terminal polls until the worker answers. Once a chart preview
+is explicit and visible, =body_paint= returns no record (=src/tui.rs=), so
+every motion repaints the whole body. Plain prose rows were measured; chart
+rows were not. Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16096-d1b5-7665-b0fd-500e8b57a58f
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d780-738c-b124-fd36a86a8004
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Read =docs/context/navigation-and-pickers.org=. Gate: measure Left/Right
-across a histogram or timeline row first; motion then presents point
-immediately while the preview prepares, and a visible preview no longer
-disables kept rows for rows it does not cover. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+Allowed paths: =src/tui/frame_present.rs=, the interaction statistics view
+and its preview, =src/tui.rs= (=body_paint= opt-out conditions only), their
+tests, =docs/context/navigation-and-pickers.org=.
 
-* TODO Interaction statistics chart cells should not stall motion
+Out of scope: chart rendering itself; preview content; other pickers'
+previews ([[file:../C751/index.org][C751]] covers asynchronous preview
+readiness for them).
+
+Done when:
+- [ ] Measured first: Left/Right across a histogram row and a timeline row at
+  170 by 48 (latency distribution, rows written), recorded here.
+- [ ] Moving onto a chart cell presents point at once; the preview appears in
+  a later frame when ready, with no 1 ms spin.
+- [ ] A visible preview disables kept rows only for rows it covers.
+- [ ] Tests: a pending preview does not block the motion frame; motion with
+  a visible preview keeps the rows it does not cover and matches a full
+  repaint.
+- [ ] Re-measured on the same chart rows.
+
+Stop and record if: the measurement shows chart-row motion within 20 per
+cent of prose-row motion; close the card with the numbers.
+
+* TODO Measure chart-row motion
 :PROPERTIES:
-:ID: org:01a16096-d1b5-7665-b0fd-500d8326952f
-:ADDED: [2026-10-21 Wed 15:30]
+:ID: org:01a160ac-d780-738c-b124-fd35d2204d51
+:ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Measure chart-row motion, then decouple it from preview preparation.
+* TODO Present point without waiting for the preview
+:PROPERTIES:
+:ID: org:01a160ac-d780-738c-b124-fd347cc90fb0
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+* TODO Kept rows with a visible preview
+:PROPERTIES:
+:ID: org:01a160ac-d780-738c-b124-fd33d2ebf95e
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
+
+* TODO Tests and re-measure
+:PROPERTIES:
+:ID: org:01a160ac-d780-738c-b124-fd32ac190c09
+:ADDED: [2026-10-21 Wed 15:55]
+:END:
