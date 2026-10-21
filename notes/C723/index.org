@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C723
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request: core/zoxide-jump took 79.93 ms for record 4829 (M-z), with every phase unknown and all time unattributed; review/profile latency, telemetry and spans.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -14,8 +14,13 @@
 - Card state TODO → STARTED [2026-10-20 Tue 09:48]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
+- Card state STARTED → TODO [2026-10-20 Tue 20:26]
+  Note: Parked; superseded by C737 fresh rebuild (branch c723 kept)
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :END:
 #+title: C723 — Profile zoxide-jump latency and performance discipline
+#+filetags: :parked:
 #+date: 2026-10-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 

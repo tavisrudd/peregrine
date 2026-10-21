@@ -1,0 +1,118 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C737
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-20: rebuild C723's zoxide work on a fresh branch from main after three review rounds found regressions in shared picker code
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
+:ID: org:01a15c7e-cc36-7581-8116-bafe3c6acf4e
+:ADDED: [2026-10-20 Tue 20:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 20:26]
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
+:END:
+#+title: C737 — Fast zoxide menu without shared-picker changes
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15c7e-cc36-7581-8116-bafdcb0f8ed2
+:ADDED: [2026-10-20 Tue 20:26]
+:END:
+
+=M-z= (=core/zoxide-jump=) took 80–88 ms on a cold open. In the user's record 3,
+85 of 87.53 ms were serial filesystem checks: a =metadata= call per ranked
+history entry (46.79 ms) and a =.git= probe per path-tree node, ancestors
+included (38.76 ms), although the default all-directories view only uses
+project facts to colour visible rows.
+
+[[file:../C723/index.org][C723]] built a native zoxide database reader and then a large set of
+viewport-first and retention changes. Three code reviews of that branch (=c723=,
+parked) kept finding regressions in shared code that =x d=, =x f=, =x b=, marks,
+xref and =ov pick= also run: clicks accepted on stale rows during a search, a
+blank window after a projection error, late publication records while discovery
+finishes, per-keystroke allocations, a renamed refresh job, and loading-state
+flashes. This card rebuilds the useful part from current main without those
+shared-code changes. The C723 reports on that branch hold the design reasoning
+and measurements: =notes/C723/report--code-review-*.org= and the "Cold filesystem
+review response" section of its card.
+
+User rules for this card: no flicker, no loading indicators, no blank-screen
+flashes; other pickers must not change behaviour.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15c7e-cc36-7581-8116-bafc8aff1a97
+:ADDED: [2026-10-20 Tue 20:26]
+:END:
+
+Allowed paths: =src/tui/zoxide.rs=, =src/tui/zoxide/=, =src/tui/entry_view/path_tree.rs=,
+startup settings plumbing needed by the zoxide source, README zoxide sections,
+the routed context docs, and tests. Any change to other shared files
+(=src/tui/entry_view.rs=, =src/tui/preview.rs=, =src/tui/frame_present.rs=,
+=src/tui.rs=, =src/tui/overlay.rs=, =src/tui/keymap.rs=, =src/worker.rs=) must be an
+explicit option that only the zoxide menu switches on, and needs a stated reason
+on this card.
+
+Merge gate:
+- Every existing test for non-zoxide pickers passes unmodified; no test is
+  renamed or rewritten to match new behaviour.
+- No loading label, flicker or blank flash at 100 and 54 columns.
+- =M-z= first-open options flush and the existing-check and project-probe
+  counts are recorded before and after with the standing release comparison.
+- Workspace tests, clippy and fmt pass; desktop and phone tmux checks done.
+
+* TODO Port the native database reader
+:PROPERTIES:
+:ID: org:01a15c7e-cc35-737f-a935-9b4ee0685eb2
+:ADDED: [2026-10-20 Tue 20:26]
+:END:
+
+Bring the zoxide-only work from branch =c723= onto main, by hand where commits
+also touched shared files: the binary and text readers with bounded reads,
+frecency ranking, exclusions on both formats, the bounded process fallback,
+startup-captured settings (relative =_ZO_DATA_DIR= against the startup
+directory, absolute without it), the 4,096 best-choice cut-off with its notice,
+initial-failure reporting for =ov pick --zoxide=, and acceptance enforcing
+=_ZO_RESOLVE_SYMLINKS=. Keep the zoxide trace stages. Source commits on =c723=:
+=4ec5f7f1= (database parts), =9c208022=, =4861a0d5=, =1db9b939=, =f7c90efd= (zoxide
+parts), =08687025=, =629b93c9=, =fa7a80f6=.
+
+* TODO Defer project probes
+:PROPERTIES:
+:ID: org:01a15c7f-3f17-70e9-be90-4aabc7aaa7af
+:ADDED: [2026-10-20 Tue 20:26]
+:END:
+
+Stop =PathTree::build= probing =.git= for every node. Projects-only (=M-p=)
+membership still needs complete facts, computed in its existing query job and
+memoized on the snapshot. Default-view row colours need facts for the rows on
+screen and their ancestors; compute those in the existing projection job before
+the rows publish, so colours never change after paint. Output (row text and
+colours) must match main exactly.
+
+* TODO Measure parallel existence checks
+:PROPERTIES:
+:ID: org:01a15c7f-3f17-70e9-be90-4aaadbf86271
+:ADDED: [2026-10-20 Tue 20:26]
+:END:
+
+Compare serial existence checks with two and four pooled workers over
+contiguous ranked ranges, merged in rank order so results match serial exactly.
+Adopt a variant only if it beats the A/A band on naturally cold first opens;
+otherwise keep serial and record the result. Never flush host caches.
+
+* TODO Remeasure and decide on viewport-first preparation
+:PROPERTIES:
+:ID: org:01a15c7f-3f17-70e9-be90-4aa9d0d3309c
+:ADDED: [2026-10-20 Tue 20:26]
+:END:
+
+Measure =M-z= after the tasks above. Only if it is still visibly slow, propose
+viewport-first preparation as zoxide-only options on the entry window, with the
+parity gate above, and stop for review before implementing it.
