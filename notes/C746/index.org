@@ -49,3 +49,55 @@ comparison per the measurement recipe.
 :END:
 
 A flush that writes no changed rows leaves the pacing clock where it was.
+
+Delivered: =present= in =src/tui/frame_present.rs=
+advances =last_frame= only when the presenter's flush reports a change (a
+clear, a cursor move or a written row). An unchanged flush sends only the
+synchronized-update brackets (=ESC [?2026h ESC [?7l … ESC [0m ESC [?7h ESC [?2026l=),
+so pacing, which bounds terminal output, has nothing to bound. Frames are
+byte-identical; only their timing changes. The regression
+=only_a_presentation_that_changes_the_terminal_starts_the_frame_interval= in
+=src/tui/tests/frame_present.rs= checks the bytes of an unchanged flush, that
+it leaves the anchor, and that a changed one advances it, at 100 and 54
+columns.
+
+No busy loop:
+- Unchanged presentations are now unpaced, which is what every frame already
+  is at the default unrestricted rate and at automatic desktop widths. A
+  redraw source that repeated unchanged frames without input, a worker result
+  or an owner deadline would already spin there, so pacing never guarded the
+  loop against one. Owner deadlines (=readiness_deadline=) are absolute
+  times on each owner's own clock, and frame holds wait in their own bounded
+  input polls; changed frames, including every animation step that paints,
+  are still paced.
+- Observed: release control and candidate pinned to one core in tmux at 54
+  columns, CPU ticks over 5 s: idle Markdown viewer, =x d= menu open, menu
+  with a source preview, a source view after a paging burst, and =M-x= open
+  were 0 or 1 tick on both arms.
+
+Outcome at 54 columns (release, =--fps auto=, the C744 =x d= driver; two
+processes per root and arm, four samples each, median):
+
+| Interaction                        | Control  | Candidate |
+|------------------------------------+----------+-----------|
+| =x d= from =README.md=, tree shown | 17.1 ms  | 1.1 ms    |
+| Directory preview after =C-n=      | 34.7 ms  | 17.7 ms   |
+| Source preview after =C-n=         | 17.5 ms  | 17.4 ms   |
+
+The directory preview loses the second paced frame that its unchanged refit
+flush used to start. Every selection move still waits one interval for its
+preview: the selection frame itself changes rows (the marker moves) and
+correctly starts the interval, so the preview lands one frame later. Joining
+selection and preview in one frame is the separate decision recorded in
+[[file:../C751/index.org][C751]]. =C-l= (parent directory) in =notes/= also
+stays at about 17.5 ms for the same reason: its first frame changes rows
+before the discovery result arrives. At 100 columns nothing changes (no
+pacing).
+
+Release comparison (control =e7d55953=, candidate the same tree with this
+change, =scripts/bench_ab.py= with the source scroll harness, six rounds):
+output parity on every document and width; per-copy instruction ratios within
+the null and layout band except the C1 review report at 1.001, which is code
+layout, since =--print= never reaches =present=; scroll harness p50 equal at
+100x30 and 54x30, cold page p95 dominated by background syntax preemption on
+every arm, including the null.

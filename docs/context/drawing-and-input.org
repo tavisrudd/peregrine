@@ -1606,7 +1606,17 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   resize. Explicit configuration, CLI rates and interactive selections remain
   fixed across terminal widths and fast preview runs. All preview placements and
   readiness polling borrow the resolved whole-frame interval. The cadence anchor
-  is the start of drawing for the last successfully presented frame. Drawing
+  is the start of drawing for the last successfully presented frame that
+  changed the terminal (a clear, a cursor move or a written row,
+  =PresentationEvent::Flushed= =changed=). A presentation that changed nothing
+  sends only the synchronized-update brackets and leaves the anchor where it
+  was, so a result that lands just after a key's unchanged flush (the =x d=
+  tree, a selection's preview) draws at once rather than one interval later.
+  Unchanged presentations are thus unpaced, as every frame is at the default
+  unrestricted rate and at automatic desktop widths: a redraw source that
+  repeated unchanged frames without input, a worker result or an owner
+  deadline would spin there already, so pacing never guarded the loop against
+  one. Drawing
   and terminal output consume that interval; they do not precede an additional
   full pacing wait. An overrun adds no catch-up frames. Failed output leaves
   the last successful anchor unchanged. A key, mouse or

@@ -175,6 +175,47 @@ fn successful_present_commits_layout_and_releases_ordinary_press() {
     assert_eq!(output.marks, 1);
 }
 
+/// Pacing bounds terminal output: a presentation that changes nothing on the
+/// terminal leaves the pacing anchor where it was, so a result arriving just
+/// after a key's unchanged flush draws without waiting a frame interval
+/// (C746). A presentation that writes rows starts the interval.
+#[test]
+fn only_a_presentation_that_changes_the_terminal_starts_the_frame_interval() {
+    for width in [100, 54] {
+        let fixture = Fixture::new(&format!("frame-present-pacing-{width}"));
+        let mut session = session(&fixture, width);
+        let mut output = TestOutput::new();
+        present(&mut session, &mut output).unwrap();
+        let first = session
+            .frame
+            .display
+            .last_frame
+            .expect("the first full paint starts the interval");
+
+        let previous = session.frame.display.presenter.last_written();
+        output.bytes.clear();
+        present(&mut session, &mut output).unwrap();
+        assert_eq!(session.frame.display.presenter.last_written().rows, 0);
+        assert_eq!(
+            output.bytes, b"\x1b[?2026h\x1b[?7l\x1b[0m\x1b[?7h\x1b[?2026l",
+            "an unchanged flush sends only the synchronized-update brackets"
+        );
+        assert_eq!(
+            session.frame.display.last_frame,
+            Some(first),
+            "an unchanged flush leaves the anchor (width {width})"
+        );
+        assert_ne!(previous.rows, 0);
+
+        session.frame.echo.notice = Some(("Changed".to_owned(), None));
+        let call_entry = Instant::now();
+        present(&mut session, &mut output).unwrap();
+        assert_ne!(session.frame.display.presenter.last_written().rows, 0);
+        let changed = session.frame.display.last_frame.unwrap();
+        assert!(changed > first && changed >= call_entry);
+    }
+}
+
 #[test]
 fn captured_parked_link_is_consumed_only_after_its_origin_is_presented() {
     for changed in [false, true] {

@@ -534,7 +534,12 @@ pub(super) fn publish(
             frame.display.presenter.last_written(),
         ));
     }
-    frame.display.last_frame = Some(frame_started);
+    // Pacing bounds terminal output. A flush that changed nothing on the
+    // terminal (no clear, cursor or row) sent only the synchronized-update
+    // brackets, so it does not start an interval for the next real frame.
+    if changed_at_flush {
+        frame.display.last_frame = Some(frame_started);
+    }
     let startup_buffers = startup.and_then(|startup| startup.extras.after_present(startup.path));
     super::preparation::prepare_tree_width(navigation, !frame.input.overlay.is_none());
     frame.display.redraw = false;

@@ -588,7 +588,8 @@ pub(super) struct FrameDisplay {
     pub prefix_menu: super::which_key::Menu,
     pub canvas: Canvas,
     pub presenter: ScreenPresenter,
-    /// Start of the last successfully presented frame, including canvas work.
+    /// Start of the last successfully presented frame that changed the
+    /// terminal, including canvas work: the frame pacing anchor.
     pub last_frame: Option<Instant>,
     pub frame_rate: super::frame_rate::FrameRate,
     pub timer: FrameTimer,
