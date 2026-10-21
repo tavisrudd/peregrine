@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C614
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C613 review of c600-rabbits: frame_check.py hard-codes the first body row; finding recorded in c51547f1
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 11:43]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- Card state STARTED → DONE [2026-10-21 Wed 12:19]
+  Note: 8e826f1b
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
@@ -49,10 +53,15 @@ the body origin from the frame (header present or absent). The Rust desktop
 jump case passes on the current binary. Wrapped phone rows are either validated
 against a matching wrapped reference or explicitly reported as unsupported.
 
-* TODO Derive the body origin from the frame
+* DONE Derive the body origin from the frame
 :PROPERTIES:
 :ID: org:01a15013-e83a-7018-a85c-d050cdc5daa1
 :ADDED: [2026-10-18 Sun 10:34]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 12:19] \\
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 
 Each frame gets its body origin from itself. The header face is unfilled, so a
@@ -61,18 +70,28 @@ current-line background, which no header does, or when, given a document
 reference, its text is the document line at the offset every row below it
 agrees on. Fold, narrow and stage runs have no reference and use the
 background sign alone.
-* TODO Wrapped reference rows
+* DONE Wrapped reference rows
 :PROPERTIES:
 :ID: org:01a15013-e83a-7018-a85c-d04f93219e6f
 :ADDED: [2026-10-18 Sun 10:34]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 12:19] \\
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 
 Not validated; reported as unsupported. A wrapped source reference would have to
 reproduce the viewer's break choices, which is not cheap. Frames showing the
 wrap marks are named in an "unsupported" line and skip the offset, header and
 colour checks; current-line checks still run.
-* TODO Record the observer cause on C580
+* DONE Record the observer cause on C580
 :PROPERTIES:
 :ID: org:01a15013-e83a-7018-a85c-d04e3e4c7f33
 :ADDED: [2026-10-18 Sun 10:34]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 12:19] \\
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:

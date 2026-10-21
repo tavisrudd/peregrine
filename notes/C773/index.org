@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C773
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in C614, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a15fe7-6bfe-75d7-83e7-bc3b47e77c90
+:ADDED: [2026-10-21 Wed 12:19]
+:END:
+#+title: C773 — frame_check self-test expects d to toggle drawers
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fe7-6bfe-75d7-83e7-bc3ac90ea30f
+:ADDED: [2026-10-21 Wed 12:19]
+:END:
+
+=python3 -m unittest scripts.frame_check= fails
+=test_outline_actions_match_current_mode_bindings= for the =drawers= action:
+the binding table now maps =d= to =DumpInteractionStats= where the test
+expects =ToggleDrawers=. Found during C614; present before that change.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fe7-6bfe-75d7-83e7-bc39e35e1dde
+:ADDED: [2026-10-21 Wed 12:19]
+:END:
+
+Allowed paths: =scripts/frame_check.py=. Gate: the self-test passes against
+the current keymap, and the outline actions the checker drives use the key
+that is bound to each command now.
+
+* TODO frame_check self-test expects d to toggle drawers
+:PROPERTIES:
+:ID: org:01a15fe7-6bfe-75d7-83e7-bc3838b48bc7
+:ADDED: [2026-10-21 Wed 12:19]
+:END:
+
+Find the current drawer toggle binding and update the checker's action table.
