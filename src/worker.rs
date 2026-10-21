@@ -636,8 +636,11 @@ pub(crate) fn spawn_dedicated(name: &str, work: impl FnOnce() + Send + 'static) 
         .unwrap_or_else(|error| panic!("could not start thread {name}: {error}"));
 }
 
+/// Reads `pipe` to its end on a pool thread named `name`. The reader ends at
+/// end of file, which the run's process-group kill brings at once, or when
+/// the run stops collecting.
 fn spawn_pipe_reader(
-    name: &str,
+    name: &'static str,
     mut pipe: impl Read + Send + 'static,
     maximum: Option<usize>,
     exceeded: Option<Arc<AtomicBool>>,
@@ -645,36 +648,34 @@ fn spawn_pipe_reader(
     // Bound queued chunk metadata as well as bytes. The process loop collects
     // both pipes concurrently, so stderr cannot deadlock a productive child.
     let (send, receive) = mpsc::sync_channel(4);
-    thread::Builder::new()
-        .name(name.to_owned())
-        .spawn(move || {
-            let mut buffer = vec![0; 64 * 1024];
-            let mut remaining = maximum;
-            loop {
-                match pipe.read(&mut buffer) {
-                    Ok(0) => break,
-                    Ok(read) => {
-                        let retained = remaining.map_or(read, |left| left.min(read));
-                        if retained < read {
-                            if let Some(exceeded) = &exceeded {
-                                exceeded.store(true, Ordering::Relaxed);
-                            }
-                        }
-                        if retained != 0 && send.send(buffer[..retained].to_vec()).is_err() {
-                            break;
-                        }
-                        if let Some(left) = &mut remaining {
-                            *left -= retained;
-                        }
-                        if retained < read {
-                            break;
+    try_spawn_named(name, move || {
+        let mut buffer = vec![0; 64 * 1024];
+        let mut remaining = maximum;
+        loop {
+            match pipe.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => {
+                    let retained = remaining.map_or(read, |left| left.min(read));
+                    if retained < read {
+                        if let Some(exceeded) = &exceeded {
+                            exceeded.store(true, Ordering::Relaxed);
                         }
                     }
-                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                    Err(_) => break,
+                    if retained != 0 && send.send(buffer[..retained].to_vec()).is_err() {
+                        break;
+                    }
+                    if let Some(left) = &mut remaining {
+                        *left -= retained;
+                    }
+                    if retained < read {
+                        break;
+                    }
                 }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => break,
             }
-        })?;
+        }
+    })?;
     Ok(receive)
 }
 
@@ -769,12 +770,10 @@ fn run_command_with_bounds(
         )
     });
     if let (Some(input), Some(mut pipe)) = (input, spawned.stdin.take()) {
-        thread::Builder::new()
-            .name("ov-pipe-stdin".to_owned())
-            .spawn(move || {
-                // A child that exits early closes the pipe; that is its answer.
-                let _ = pipe.write_all(&input);
-            })?;
+        try_spawn_named("ov-pipe-stdin", move || {
+            // A child that exits early closes the pipe; that is its answer.
+            let _ = pipe.write_all(&input);
+        })?;
     }
     let stdout = stdout.transpose()?;
     let stderr = stderr.transpose()?;
@@ -1898,6 +1897,34 @@ mod tests {
                 assert!(output.stdout.len() <= 3 && output.stderr.len() <= 3);
             }
         }
+    }
+
+    /// A pipe reader is a named pool job that ends at end of file.
+    #[test]
+    fn pipe_readers_run_as_named_pool_jobs() {
+        struct Probe(Option<mpsc::Sender<(Option<String>, bool)>>);
+        impl Read for Probe {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                let Some(send) = self.0.take() else {
+                    return Ok(0);
+                };
+                let pooled = thread::current().name() == Some("ov-pool");
+                let _ = send.send((current_thread_name(), pooled));
+                buffer[..2].copy_from_slice(b"ok");
+                Ok(2)
+            }
+        }
+        let (send, receive) = mpsc::channel();
+        let chunks = spawn_pipe_reader("ov-pipe-stdout", Probe(Some(send)), None, None).unwrap();
+        let (name, pooled) = receive.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(name.as_deref(), Some("ov-pipe-stdout"));
+        assert!(pooled, "the pipe reader did not run on a pool thread");
+        assert_eq!(chunks.recv_timeout(Duration::from_secs(5)).unwrap(), b"ok");
+        // End of file ends the job and closes its channel.
+        assert_eq!(
+            chunks.recv_timeout(Duration::from_secs(5)),
+            Err(RecvTimeoutError::Disconnected)
+        );
     }
 
     #[test]

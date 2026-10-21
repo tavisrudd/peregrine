@@ -104,6 +104,15 @@ Threads that stay dedicated:
 
 Run the child-process pipe readers as pool tasks; they end at end of file.
 
+Both pipe readers and the standard-input writer of every child process run
+as named pool jobs (=ov-pipe-stdout=, =ov-pipe-stderr=, =ov-pipe-stdin=) through
+=try_spawn_named=, so a ripgrep or Git run reuses parked threads. The bounded
+four-chunk channels, the per-pipe byte caps and the shared exceeded flag are
+unchanged. A reader still blocks until end of file; the run kills the child's
+process group before reaping it, so that comes at once unless a descendant
+left the group and kept the pipe, which ties up one pool thread (the dedicated
+thread it replaced was tied up the same way) while the pool starts others.
+
 * TODO Prewarm the resident threads after the first frame
 :PROPERTIES:
 :ID: org:01a15fe6-8871-733c-a33c-37b476d1a019

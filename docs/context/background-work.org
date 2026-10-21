@@ -81,8 +81,10 @@ session keeps stay dedicated: service jobs (=spawn_service=, including the
 awaited external editor and tmux picker), the LSP connection reader
 (=spawn_dedicated=), each source buffer's syntax thread, the terminal watch
 and the disk log writer. The external opener's waiter (=ov-opener=) is still
-a thread per open, joined by its caller. Pipe readers also keep dedicated
-threads.
+a thread per open, joined by its caller. A child process's pipe readers and
+its standard-input writer are pool jobs too (=ov-pipe-stdout=,
+=ov-pipe-stderr=, =ov-pipe-stdin=); they end at end of file, which the run's
+process-group kill brings at once, and keep their bounded channels.
 =src/worker/affinity.rs= plans an optional pool mask from the sysfs topology
 (=OV_WORKER_AFFINITY=pool=): the slower cores on a heterogeneous host, else all
 but the first physical core, none below four physical cores. It is off by
