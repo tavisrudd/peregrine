@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C769
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Card state TODO → STARTED [2026-10-21 Wed 16:49]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C769 — M-. def search should answer from dumb-jump when LSP is cold/unavailable
 #+date: 2026-10-21
@@ -45,12 +48,53 @@ answers from dumb-jump within a short grace period, and a later LSP answer
 does not replace a landing the user already acted on. Regression test with a
 stalled LSP backend.
 
-* TODO M-. def search should answer from dumb-jump when LSP is cold/unavailable
+Decision (supervisor, 2026-10-21): keep the priority order and add a grace
+period rather than skipping LSP. Once a lower-priority backend has a definite
+answer (=Answer::Found=), wait at most a short grace (a named constant, about
+250 ms) for the higher-priority backends still running, then return the
+lower one and drop the rest (dropping cancels them). A higher-priority
+answer that arrives within the grace still wins. =ask= returns once, so no
+later answer can move a landing. Also: today an error from one backend
+(for example LSP) returns early and hides dumb-jump's answer; an error
+should fall through to the next backend and be reported only when no
+backend answers.
+
+Allowed paths: =src/xref.rs= and its tests, =docs/context/source-view.org=,
+=README.md= only if it describes the search order or budgets.
+
+Out of scope: LSP budgets and ra-multiplex handling in =src/xref/lsp.rs=;
+the browser build; dumb-jump or locals backends themselves; warm-session
+detection.
+
+Done when:
+- [ ] Grace behaviour in =ask=, with the grace as a named constant and a
+  doc comment saying why.
+- [ ] Backend errors fall through as above.
+- [ ] Unit tests with fake backends (a stalled higher-priority one, a fast
+  lower one): the lower answer returns within the grace, not after the
+  stall; a higher answer inside the grace wins; an erroring higher backend
+  does not hide a lower answer; all backends empty still gives the existing
+  result. Tests must fail on main.
+- [ ] Polling stays bounded and cancellable (permit checked each pass); no
+  new thread per backend beyond what exists.
+- [ ] Docs check done; no measurement.
+
+Stop and record if: fake backends cannot be injected into =ask= without a
+change outside the allowed paths; or the grace interacts with the overall
+search deadline in a way the card does not cover. Record and ask.
+
+* TODO Grace period and error fall-through
 :PROPERTIES:
 :ID: org:01a15fd5-4b76-74f4-a0b7-669c0d7b38d5
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
 
-Return the dumb-jump result after a short grace period when LSP has not
-answered, or skip LSP when no warm session exists; decide which with the
-user if the tradeoff is unclear.
+Implement the decision above in =xref::ask=.
+
+* TODO Tests with stalled and failing backends
+:PROPERTIES:
+:ID: org:01a160df-0fc2-7696-ae38-58f14e59a300
+:ADDED: [2026-10-21 Wed 16:49]
+:END:
+
+The unit tests listed under "Done when".

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C766
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Card state TODO → STARTED [2026-10-21 Wed 16:49]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C766 — Same-size resize re-renders the whole document
 #+date: 2026-10-21
@@ -45,9 +48,29 @@ against the layout's body width.
 :END:
 
 Allowed paths: =src/tui/preparation.rs=, the startup projection in
-=src/tui/bootstrap.rs= and their tests. Gate: a same-size resize of a fitted
-document window starts no render job and no thread, with a regression test;
-a real size change still reflows.
+=src/tui/bootstrap.rs=, their tests, and =docs/context/render.org= or
+=docs/context/drawing-and-input.org= where a line becomes untrue.
+
+Out of scope: a same-size shortcut that bypasses the fitted check; reflow,
+renderer or presenter changes; the browser demo's own resize path (it shares
+this code, so the fix covers it); other resize latency.
+
+Done when:
+- [ ] The card records which fitted-state field disagrees after startup (the
+  size itself, or the rendered width against the layout's body width) and why.
+- [ ] The startup projection agrees with the window layout, and the fitted
+  check stays exact.
+- [ ] A regression test fails on main: after startup, a size report at the
+  current size starts no render job (no =ov-view-update= spawn).
+- [ ] A test or existing test shows a real width change still reflows.
+- [ ] Checked in a private tmux server: =welcome.org= at 124×40 then a
+  same-size =\e[48;40;124;0;0t= starts no thread (strace or the job trace),
+  and a resize to 54 columns still reflows; one screenshot opened.
+- [ ] No measurement beyond that check.
+
+Stop and record if: the disagreement comes from the layout, not the startup
+projection (so the fix would land outside the allowed paths); or making the
+projection agree changes what the first frame shows. Record and ask.
 
 * TODO Same-size resize re-renders the whole document
 :PROPERTIES:
@@ -57,4 +80,13 @@ a real size change still reflows.
 
 Find which fitted-state field differs after startup, make the startup
 projection agree with the window layout, and keep the fitted check exact
-rather than adding a same-size shortcut.
+rather than adding a same-size shortcut. Write the finding here first.
+
+* TODO Regression test and terminal check
+:PROPERTIES:
+:ID: org:01a160df-0f9c-77ca-ae91-6bd0e1e215f9
+:ADDED: [2026-10-21 Wed 16:49]
+:END:
+
+Failing-on-main test for the same-size report, the reflow test, then the
+tmux check above.
