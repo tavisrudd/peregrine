@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C761
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15fa6-256c-7654-ac90-b68e2d38e544
+:ADDED: [2026-10-21 Wed 11:08]
+:END:
+#+title: C761 — Pickers prefetch neighbouring previews within a budget
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fa6-256c-7654-ac90-b68dffa65fb0
+:ADDED: [2026-10-21 Wed 11:08]
+:END:
+
+User decision (2026-10-21): prefetch previews with a bounded budget. A
+selection move in a picker loads its preview after the key (2 to 6 ms on the
+worker in the C744 x d report, more for large documents). While the user is
+idle, the picker prepares the previews of the neighbouring candidates (one or
+two above and below the selection), so the next move swaps in a ready preview.
+Entry views already retain snapshots speculatively (=cache_retained_bytes=),
+and the zoxide menu reuses kept previews within one menu (C739). Builds on the
+asynchronous preview path of [[file:../C751/index.org][C751]] and the separate preview interaction
+category of [[file:../C745/index.org][C745]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fa6-256c-7654-ac90-b68cc654d279
+:ADDED: [2026-10-21 Wed 11:08]
+:END:
+
+Shared preview code (=src/tui/preview.rs=, the entry and picker windows), written
+once for =x d=, =x p=, find-file, =M-z= and the buffer switcher; read
+=docs/context/navigation-and-pickers.org=, =docs/context/background-work.org= and
+=performance.org=. Prefetch runs at low priority through =WorkerJob=, is
+cancelled the moment real input needs the worker, and is bounded by a byte
+budget with eviction; reloads, folds, resizes and face changes invalidate
+prepared previews. Acceptance: a selection move onto a prefetched neighbour
+shows its preview in the same frame as the selection; preview interactions
+in the statistics show the hit rate; idle CPU and resident memory stay within
+the budget; release comparison of selection bursts.
+
+* TODO Bounded neighbour preview prefetch
+:PROPERTIES:
+:ID: org:01a15fa6-256c-7654-ac90-b68b65bccb26
+:ADDED: [2026-10-21 Wed 11:08]
+:END:
+
+Prepare neighbouring previews while idle, within a byte budget, and swap them
+in on selection.

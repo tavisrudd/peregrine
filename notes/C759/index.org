@@ -64,3 +64,14 @@ glyph matrices compared row by row), ncurses (per-line =firstchar= and
 (per-pane redraw flags). Within a window that did change, record which rows
 changed and their changed span, so the presenter compares only those rows
 instead of the whole canvas.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a15fa6-3f73-7720-838b-c6161f434c86
+:ADDED: [2026-10-21 Wed 11:08]
+:END:
+
+After [[file:../C759/index.org][C759]] lands: cache each retained row's encoded terminal
+bytes with its cells, so rows re-sent unchanged (after a scroll or an uncovered
+window) copy bytes instead of re-encoding. Small today (encode is 7 to 35 µs
+per frame in C753), worth it only once retained layers exist.
