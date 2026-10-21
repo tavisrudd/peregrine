@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C770
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a15fd5-4bc3-70b4-95e6-23cb70c90603
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+#+title: C770 — Browser build platform differences behind one module
+#+date: 2026-10-21
+#+filetags: :parked:
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fd5-4bc3-70b4-95e6-23caaf5bb688
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+The C728 browser demo branch adds many =cfg(target_os = "wasi",
+target_vendor = "wasmer")= branches across generic code (worker, terminal
+session, presenter, key input, bootstrap, wake, tmux picker text, frontend
+transport, file information fetch), while =src/platform.rs= only re-exports
+imports. Native changes can then break the Wasm build unnoticed: main already
+added unguarded unix-only calls in interaction timing and the zoxide
+database.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fd5-4bc3-70b4-95e6-23c971fd2825
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Agent-proposed architecture; parked until the user promotes it. Gate: process
+spawn, detached and service children, terminal handoff, physical size and
+hangup watch live behind one platform module; generic code has no wasi
+branches; a Wasm build check runs with the code checks.
+
+* TODO Browser build platform differences behind one module
+:PROPERTIES:
+:ID: org:01a15fd5-4bc3-70b4-95e6-23c85d17f0f2
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Collect the platform differences behind one module after the browser branch
+stack lands on main.

@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C767
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a15fd5-4ac0-746b-b0b3-b7a56f66dee6
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+#+title: C767 — Render and helper threads run through the worker pool
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fd5-4ac0-746b-b0b3-b7a4b05b4c2d
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Several jobs start a dedicated thread per job instead of using the
+worker pool: =ov-view-update= in [[file-rev:1de0d36b:src/tui/preparation.rs][preparation.rs]],
+=ov-stage-render= in [[file-rev:1de0d36b:src/tui/bootstrap.rs][bootstrap.rs]] and the LSP helper
+threads. Natively a thread costs little, but in the browser demo every guest
+thread is a new Web Worker, and the C728 review measured about 50–100 ms per
+cold job from that alone.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fd5-4ac0-746b-b0b3-b7a34c8b7ffb
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Read =docs/context/background-work.org= and =performance.org=. Gate: these
+jobs run through =WorkerJob::spawn= with their cancellation intact, no
+per-job =spawn_named= remains for them, and a native control/candidate
+comparison shows no regression. The browser cold-job cost is re-measured after
+the browser branch stack lands.
+
+* TODO Render and helper threads run through the worker pool
+:PROPERTIES:
+:ID: org:01a15fd5-4ac0-746b-b0b3-b7a2a5da6031
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Move each per-job thread onto the worker pool, or record on this card why
+one cannot move.

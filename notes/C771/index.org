@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C771
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a15fd5-4c0c-76f9-8e97-1cf523c9cb40
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+#+title: C771 — Focus gain skips the full repaint when the screen is intact
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fd5-4c0c-76f9-8e97-1cf4087a905c
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Every focus gain forces a full repaint (=src/tui.rs=, the focus handler near
+the repaint request). In the browser demo this doubles the work of the first
+focus after startup. A repaint is needed only when something may have
+overwritten the screen while focus was away.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fd5-4c0c-76f9-8e97-1cf37d297195
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Low priority. Allowed paths: the focus handler and presenter. Gate: a focus
+gain with an intact screen sends no full repaint; a focus gain after the
+terminal was overwritten still repaints; tmux check of both.
+
+* TODO Focus gain skips the full repaint when the screen is intact
+:PROPERTIES:
+:ID: org:01a15fd5-4c0c-76f9-8e97-1cf27b12339d
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Decide when a focus gain can trust the screen and skip the repaint.

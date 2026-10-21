@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C769
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a15fd5-4b76-74f4-a0b7-669f7aaedd0b
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+#+title: C769 — Definition search answers from dumb-jump while LSP is cold
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fd5-4b76-74f4-a0b7-669ea62a1679
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Natively, =xref::ask= in [[file-rev:1de0d36b:src/xref.rs][xref.rs]] starts every definition
+backend at once but reads results in priority order: local definitions, then
+LSP, then dumb-jump. dumb-jump's answer therefore waits out the LSP budgets
+(probe 1 s, initialize 2 s, definition 3 s, all inside the overall search
+deadline) when ra-multiplex has no warm session. The browser build is not
+affected: it rejects ra-multiplex at command admission and the failure is
+cached for 10 s in [[file-rev:1de0d36b:src/xref/lsp.rs][lsp.rs]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fd5-4b76-74f4-a0b7-669d3a450ab2
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Read =docs/context/source-view.org=. Gate: with no warm LSP session, =M-.=
+answers from dumb-jump within a short grace period, and a later LSP answer
+does not replace a landing the user already acted on. Regression test with a
+stalled LSP backend.
+
+* TODO Definition search answers from dumb-jump while LSP is cold
+:PROPERTIES:
+:ID: org:01a15fd5-4b76-74f4-a0b7-669c0d7b38d5
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Return the dumb-jump result after a short grace period when LSP has not
+answered, or skip LSP when no warm session exists; decide which with the
+user if the tradeoff is unclear.

@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C768
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a15fd5-4b15-722d-a196-8be585f02e52
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+#+title: C768 — Interaction readiness waits only on work the event caused
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fd5-4b15-722d-a196-8be4876f838b
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Interaction readiness is one global flag: =ready()= in
+=src/tui/interaction_timing.rs= marks every pending event with the same
+result. When events coalesce into one frame, each one is charged the slowest
+event's wait. In the browser demo, Focus was charged Resize's 110 ms
+re-render although its own repaint was on screen at the first flush, and
+"All interactions" counted the wait twice. The latency view also shows only
+completion, so a fast first response followed by background settlement reads
+as lag.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fd5-4b15-722d-a196-8be3e3e7bfe2
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Allowed paths: =src/tui/interaction_timing.rs=,
+=src/tui/interaction_readiness.rs=, the stats view and their tests. Gate: an
+event waits only on the stages it caused; a coalesced Resize and Focus report
+separate completion times; the latency view shows first response next to
+completion. Regression tests cover the coalesced case.
+
+* TODO Interaction readiness waits only on work the event caused
+:PROPERTIES:
+:ID: org:01a15fd5-4b15-722d-a196-8be23bd335db
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Make readiness per event and show first response next to completion.

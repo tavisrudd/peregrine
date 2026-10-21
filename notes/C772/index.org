@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C772
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a15fd5-4c59-764d-b98e-f3d0c91d7505
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+#+title: C772 — Native viewer prints and exits inside an agent tmux pane
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fd5-4c59-764d-b98e-f3cfb72dba36
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+During the C728 review, the native viewer printed the document and exited in
+the reviewer's private tmux pane unless =--tui= was passed, although the pane
+is a terminal. The cause is unknown. It may silently turn other agents' tmux
+UI checks into print-mode runs.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fd5-4c59-764d-b98e-f3cecf924291
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Gate: reproduce or rule out with the recipe in
+=docs/context/ui-testing.org=; if reproduced, the viewer detects the pane as
+a terminal, with a regression test on the detection.
+
+* TODO Native viewer prints and exits inside an agent tmux pane
+:PROPERTIES:
+:ID: org:01a15fd5-4c59-764d-b98e-f3cd2ad1a608
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Reproduce the non-TTY detection in a private tmux pane and fix it.

@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C766
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a15fd5-4a74-7615-8879-5bdc96923921
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+#+title: C766 — Same-size resize re-renders the whole document
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fd5-4a74-7615-8879-5bdb282f23ae
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+A terminal size report at the window's current size still fails the
+"already fitted" check in [[file-rev:1de0d36b:src/tui/preparation.rs][preparation.rs]] (around
+=spawn_view_update=), so the document is re-rendered in full on a new
+=ov-view-update= thread. The first size report after startup does this both
+natively and in the browser demo. In the browser it is the bulk of the 110 ms
+first Resize in the interaction statistics, because the changed frame is
+already flushed about 1 ms after input and the rest is waiting for that
+render. Native repro: open =welcome.org= at 124×40 and send
+=\e[48;40;124;0;0t=; strace shows the thread start. The review did not find
+which field disagrees after startup: the size itself, or the rendered width
+against the layout's body width.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fd5-4a74-7615-8879-5bda2680004b
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Allowed paths: =src/tui/preparation.rs=, the startup projection in
+=src/tui/bootstrap.rs= and their tests. Gate: a same-size resize of a fitted
+document window starts no render job and no thread, with a regression test;
+a real size change still reflows.
+
+* TODO Same-size resize re-renders the whole document
+:PROPERTIES:
+:ID: org:01a15fd5-4a74-7615-8879-5bd90d6fbc18
+:ADDED: [2026-10-21 Wed 11:59]
+:END:
+
+Find which fitted-state field differs after startup, make the startup
+projection agree with the window layout, and keep the fitted check exact
+rather than adding a same-size shortcut.

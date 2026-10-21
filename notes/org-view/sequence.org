@@ -36,7 +36,8 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-None queued.
+- [[file:../C766/index.org][C766]] — Same-size resize re-renders the whole document.
+- [[file:../C769/index.org][C769]] — Definition search answers from dumb-jump while LSP is cold.
 
 ** 2. Small fixes
 :PROPERTIES:
@@ -55,6 +56,9 @@ One implementer for the group; each card is its own commit.
 - [[file:../C751/index.org][C751]] — Asynchronous preview readiness for x d and other pickers.
 - [[file:../C764/index.org][C764]] — Configurable Esc window, matching tmux.
 - [[file:../C765/index.org][C765]] — Collector and worker threads yield to the UI thread.
+- [[file:../C768/index.org][C768]] — Interaction readiness waits only on work the event caused.
+- [[file:../C767/index.org][C767]] — Render and helper threads run through the worker pool.
+- [[file:../C772/index.org][C772]] — Native viewer prints and exits inside an agent tmux pane.
 - [[file:../C759/index.org][C759]] — Unchanged windows and panes skip their repaint.
 - [[file:../C760/index.org][C760]] — Scrolls reuse retained rows.
 - [[file:../C756/index.org][C756]] — Source-view readiness and styling lookups per frame.
@@ -73,6 +77,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
 - [[file:../C681/index.org][C681]] — Editor waiting-provider test flakes under load.
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
+- [[file:../C771/index.org][C771]] — Focus gain skips the full repaint when the screen is intact.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.
 - [[file:../C694/index.org][C694]] — Stream the statistics dump straight into its file.
 - [[file:../C695/index.org][C695]] — Marks keep a stale snapshot when their key is loaded again before a switch.
