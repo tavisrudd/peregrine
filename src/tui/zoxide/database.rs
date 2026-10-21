@@ -426,6 +426,8 @@ impl Decoded {
             ranked.push(index as u32);
         }
         permit.check()?;
+        // Equal scores keep reverse stored order: a fixed rule of ours. Upstream
+        // sorts unstably, so its order for ties is not reproducible.
         ranked.sort_unstable_by(|left, right| {
             scores[*right as usize]
                 .total_cmp(&scores[*left as usize])

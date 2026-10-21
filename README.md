@@ -2101,10 +2101,11 @@ to show the full label and query.
 #### Zoxide directories
 
 `M-z` or `M-x zoxide-jump` opens ov's searchable directory menu. ov reads the
-zoxide database (`db.zo` version 3 or `db.txt`) itself and ranks it as
-`zoxide query --list` does: frecency, `_ZO_EXCLUDE_DIRS` (by default `$HOME`),
-and only existing directories, following symlinks unless
-`_ZO_RESOLVE_SYMLINKS=1`. The zoxide settings and data directory are captured
+zoxide database (`db.zo` version 3 or `db.txt`) itself. It ranks by zoxide's
+frecency, applies `_ZO_EXCLUDE_DIRS` (by default `$HOME`), and lists only
+existing directories, following symlinks unless `_ZO_RESOLVE_SYMLINKS=1`.
+Directories with equal scores may appear in a different order than in
+`zoxide query --list`, whose order for ties is not fixed. The zoxide settings and data directory are captured
 when ov starts; a relative `_ZO_DATA_DIR` is resolved against ov's startup
 directory. An unknown database version, an unreadable text format, or both
 files at once run `zoxide query --list` instead.
