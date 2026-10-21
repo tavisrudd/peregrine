@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C746
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C744
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 09:54]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state STARTED → DONE [2026-10-21 Wed 10:30]
+  Note: a4ba106a
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -42,10 +46,15 @@ Allowed paths: =src/tui/frame_present.rs= and the pacing code, with
 tree within a few milliseconds of readiness; frames stay byte-identical; release
 comparison per the measurement recipe.
 
-* TODO Empty flushes do not start the frame interval
+* DONE Empty flushes do not start the frame interval
 :PROPERTIES:
 :ID: org:01a15f53-a719-7495-9a6e-fe6a62491c5c
 :ADDED: [2026-10-21 Wed 09:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 10:30] \\
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 
 A flush that writes no changed rows leaves the pacing clock where it was.
