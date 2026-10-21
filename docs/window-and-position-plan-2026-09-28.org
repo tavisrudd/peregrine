@@ -1128,6 +1128,15 @@ Zoom is per window, including when two windows display the same buffer.
   flashes, and other pickers keep their behaviour. Work:
   [[file:../notes/C739/index.org][C739]].
 
+- <<decision-async-preview-interactions>> User direction, 2026-10-21: an
+  asynchronous preview update is a second kind of interaction, separate from
+  the movement, typing or click that triggered it. In =x p=, =x d=, find-file,
+  =M-z= and every other view with a preview pane, the triggering interaction
+  is timed until the view's own update is shown; the preview's update is timed
+  on its own. Preview updates do not count in the key or mouse interaction
+  statistics histograms; they roll up into a separate asynchronous previews
+  category. Work: [[file:../notes/C745/index.org][C745]].
+
 
 ** Compiled startup image
 :PROPERTIES:
