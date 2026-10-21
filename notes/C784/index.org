@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C784
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C779 motion cost profile and data review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a16096-d0a1-7141-b950-f64ad31f04fb
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+#+title: C784 — Interaction timing should not make four system calls per key
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16096-d0a1-7141-b950-f649d41d4af9
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Interaction statistics read the thread CPU clock and =getrusage(RUSAGE_THREAD)=
+at admission and again at completion, plus =sched_getcpu=: four of the UI
+thread's eleven system calls per key (=src/tui/interaction_timing.rs=).
+Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Technique: =strace= counts.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16096-d0a1-7141-b950-f6482d908ef2
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Gate: a normal motion makes at most one statistics system call; the detailed
+thread usage is still captured for frames over budget or by an explicit
+setting; the statistics view still shows on-CPU, off-CPU and core fields
+where captured. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+
+* TODO Interaction timing should not make four system calls per key
+:PROPERTIES:
+:ID: org:01a16096-d0a1-7141-b950-f647b7618122
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Read thread usage once, or only for slow frames.

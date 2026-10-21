@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C781
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C779 motion cost profile and data review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a16096-cfdb-735b-b7e6-d8e381adf1da
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+#+title: C781 — Kept frames should not clear, copy and diff the whole canvas
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16096-cfdb-735b-b7e6-d8e2777ce241
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Even when a frame keeps its body rows, it blanks the 127.5 KB canvas, copies
+every kept cell back, scans kept rows for clusters and diffs every cell in the
+presenter: about 620 KB of memory traffic and 25 to 32 per cent of UI CPU per
+key at 170 by 48 (=src/tui/canvas.rs= =begin_frame= and
+=keep_presented_body=, the presenter's full-frame dirty rectangle in
+=crates/ov-render/src/surface.rs=). Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Techniques: CPU profile
+and static data review.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16096-cfdb-735b-b7e6-d8e1e27090e6
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Read =docs/context/drawing-and-input.org= and =performance.org=. Gate: the
+canvas persists between frames and the composer diffs and commits only the
+rows painted this frame (a per-row bitmap or generation); the full-repaint
+equivalence test still passes; a kept motion touches only the painted rows.
+Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+
+* TODO Kept frames should not clear, copy and diff the whole canvas
+:PROPERTIES:
+:ID: org:01a16096-cfdb-735b-b7e6-d8e028602bee
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Keep the canvas across frames and diff only painted rows.

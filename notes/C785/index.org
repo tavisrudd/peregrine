@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C785
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C779 motion cost profile and data review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a16096-d0dc-762f-89da-07fbe28b3df3
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+#+title: C785 — The loop pass should skip idle checks and not allocate
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16096-d0dc-762f-89da-07fa28b8c4d4
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+A plain motion pays a long list of per-pass owner checks (15 to 20 per cent of
+UI CPU together; in source views =poll_preparation= and =hold_visible_styling=
+3 to 4 per cent each), the mark-ring file location on every motion (2 to 3 per
+cent), header and frame-layout recomputation (the layout about 25 times per
+key), and two to three allocations per pass to compare the recent-files path
+(=src/tui.rs= around the recent-files update). No allocation test covers the
+loop. Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Techniques: CPU profile and static review.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16096-d0dc-762f-89da-07f9f7bb9403
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Read =docs/context/drawing-and-input.org= and =performance.org=. Gate: idle
+checks run only when a pending-work flag or generation says so; the file
+location is computed when a mark is pushed; the frame layout is computed once
+per pass; a =count_allocations= test around one motion loop pass shows zero.
+Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+
+* TODO The loop pass should skip idle checks and not allocate
+:PROPERTIES:
+:ID: org:01a16096-d0dc-762f-89da-07f84f2aec7c
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Gate the per-pass checks on pending work, compute layout once, and add a
+loop allocation test.

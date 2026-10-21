@@ -45,6 +45,13 @@ source views do hundreds of hash lookups per key, the loop allocates on every
 pass, and cross-thread atomics are unpadded. The user suspects scheduling and
 thread handoffs explain much of the variance; the motion profile tests that.
 
+The CPU profile, variance analysis and data review are in
+[[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]]. Its
+main result: every motion already keeps body rows; the spread comes from core
+class and cold caches, and the work per key is dominated by whole-screen
+memory passes and fixed per-pass overhead. Thread handoffs explain little,
+except the collector preempting the frame when it shares the UI thread's core.
+
 The remediation cards below each remove one class of waste. They are members
 of this card's group.
 
@@ -203,3 +210,6 @@ measurement from here.
 
 Track each member card's measured gap against the target band; record what
 remains and why.
+
+Group members to add once =c groups= supports this lane: C759, C765, C776,
+C778, C780, C781, C782, C783, C784, C785, C786, C787, C788, C789.

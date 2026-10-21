@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C788
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C779 motion cost profile and data review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a16096-d17c-748d-b0a0-e5c6d5acb6ef
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+#+title: C788 — The event loop's large stack frame and moves should shrink
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16096-d17c-748d-b0a0-e5c589766ab9
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+=run_core_loop= reserves about 124 KB of stack and moves large values each
+pass (the frame draft and the trace batch). At key-repeat pace the frame's
+memory footprint is out of cache, so the same instructions need about twice
+the cycles of a 4 ms gap. The large frame also breaks DWARF unwinding in
+=perf= (its stack copy is 64 KB), so profiles need a frame-pointer build.
+Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Techniques: pace variants and the profile itself.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16096-d17c-748d-b0a0-e5c42f8248bc
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Gate: the loop's stack frame is under 16 KB, large per-pass values are
+reused in place rather than moved, and =perf record --call-graph dwarf=
+unwinds the UI thread. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+
+* TODO The event loop's large stack frame and moves should shrink
+:PROPERTIES:
+:ID: org:01a16096-d17c-748d-b0a0-e5c389c45f83
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Move large locals out of the loop frame and stop moving them per pass.

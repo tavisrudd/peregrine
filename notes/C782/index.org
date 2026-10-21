@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C782
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C779 motion cost profile and data review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a16096-d01e-71b2-809c-b65593fc139b
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+#+title: C782 — Cell proofs should be compact and rebuilt only for painted rows
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16096-d01e-71b2-809c-b654bf09ef3d
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+The cell-proof map keeps two whole-screen images of 32-byte cells (255 KB
+each). Every frame refills one and copies the kept rows across the full width
+from the other, re-owning each cell through a filter: about 720 KB of traffic
+per key (=src/tui/cell_map.rs= =Image::begin= and =keep_row=). Evidence:
+the motion cost report on [[file:../C779/index.org][C779]]. Technique: static data review, confirmed by the CPU profile.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16096-d01e-71b2-809c-b6538ce52eae
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Read =docs/context/drawing-and-input.org=. Gate: proof cells are at most
+8 bytes or one boundary array per row; one retained proof image is rewritten
+only for painted rows with per-row owners; mouse hit-testing and cursor
+correspondence tests pass. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+
+* TODO Cell proofs should be compact and rebuilt only for painted rows
+:PROPERTIES:
+:ID: org:01a16096-d01e-71b2-809c-b65231ea821e
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Pack proof cells and keep one retained image updated per painted row.

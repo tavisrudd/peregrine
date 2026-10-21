@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C787
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C779 motion cost profile and data review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a16096-d145-7168-a256-691becdbf877
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+#+title: C787 — Shared state touched per key should not churn atomics or share lines
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16096-d145-7168-a256-691a3e088d1b
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Per key, the wake-origin flags take 22 to 33 atomic swaps even when empty
+(=src/wake.rs= =PENDING_ORIGINS=); trace identifier counters take about 10
+atomic increments from several threads (=src/event_trace.rs=); window position
+witnesses clone shared buffer handles 50 to 75 times, with locked
+reference-count updates on data workers also hold. Nothing in =src/= is padded
+to a cache line. Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Technique: static data review; not yet
+measured.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16096-d145-7168-a256-6919d9a10609
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Gate: measure first (cache-miss counters with workers active and settled,
+symbol placement with =nm=); then load before swapping or keep one summary
+mask, hand out trace identifiers in per-thread blocks or pad them, and compare
+witnesses by a generation instead of owned handles. Record which changes
+measured above noise. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+
+* TODO Shared state touched per key should not churn atomics or share lines
+:PROPERTIES:
+:ID: org:01a16096-d145-7168-a256-691860335b9f
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Measure cross-thread sharing, then remove the measured churn.

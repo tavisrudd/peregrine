@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C789
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C779 motion cost profile and data review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a16096-d1b5-7665-b0fd-50104fb99ecc
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+#+title: C789 — Interaction statistics chart cells should not stall motion
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16096-d1b5-7665-b0fd-500f672e311a
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+In =*interaction-stats*=, landing on a chart cell sends a preview request to
+the worker pool, and while the preview is pending =prepare= returns nothing and
+the loop spins on 1 ms polls until the worker answers. Once a chart preview is
+explicit and visible, the view stops keeping body rows, so every motion
+repaints the whole body. Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Not yet measured on chart rows.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16096-d1b5-7665-b0fd-500e8b57a58f
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Read =docs/context/navigation-and-pickers.org=. Gate: measure Left/Right
+across a histogram or timeline row first; motion then presents point
+immediately while the preview prepares, and a visible preview no longer
+disables kept rows for rows it does not cover. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+
+* TODO Interaction statistics chart cells should not stall motion
+:PROPERTIES:
+:ID: org:01a16096-d1b5-7665-b0fd-500d8326952f
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Measure chart-row motion, then decouple it from preview preparation.

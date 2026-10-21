@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C786
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C779 motion cost profile and data review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a16096-d110-7275-98b1-e573d841cd1e
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+#+title: C786 — Source views should not hash and scan every visible row per key
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16096-d110-7275-98b1-e57224cbf0c6
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Before the kept-row skip, each visible row of a source view looks up the
+literal-line and typed caches by SipHash and scans the line twice for
+comment links; readiness walks the viewport three times per pass. That is 300
+to 400 hash lookups per key and about 6 per cent of UI CPU in Rust windows
+(=src/tui/source_view.rs= =prepare_literal_line=, =comment_link_line=,
+=first_viewport_ready=). Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Techniques: static review and CPU
+profile.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16096-d110-7275-98b1-e57183937d7c
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Read =docs/context/source-view.org=. Gate: kept rows are skipped before any
+per-row lookup; caches keyed by line index use a vector or a cheap hasher;
+link candidates come from a per-line bitset in the projection; viewport
+readiness is cached by top, height and cache generation. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+
+* TODO Source views should not hash and scan every visible row per key
+:PROPERTIES:
+:ID: org:01a16096-d110-7275-98b1-e570b3c2b516
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Skip kept rows first, index caches by line, and cache viewport readiness.

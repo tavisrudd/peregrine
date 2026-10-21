@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C780
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C779 motion cost profile and data review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a16096-cf96-735e-a1a0-e83a7e911c3d
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+#+title: C780 — UI thread should stay on fast cores, apart from the collector
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16096-cf96-735e-a1a0-e839cee5b070
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+On this hybrid host the same motion takes p50 70 µs with the UI thread on a
+fast core and 179 µs on a slow one; unpinned, the scheduler keeps it on one
+class for runs of 40 to 250 keys, which produces the alternating latency
+floors the user sees. When the interaction collector shares the UI thread's
+core, its wakes preempt the frame and add 25 to 65 µs at p50. Evidence:
+the motion cost report on [[file:../C779/index.org][C779]]. The pool's affinity planning in =src/worker/affinity.rs= never places
+the UI thread. Technique: pinning variants.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16096-cf96-735e-a1a0-e8381f518b36
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Read =docs/context/background-work.org= and =performance.org=. Gate: on a host
+that reports more than one maximum core frequency, the UI thread runs on the
+fast set and the collector and workers avoid the UI thread's core, with an
+opt-out setting; single-class hosts are unchanged. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+
+* TODO UI thread should stay on fast cores, apart from the collector
+:PROPERTIES:
+:ID: org:01a16096-cf96-735e-a1a0-e837bc49b659
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Detect core classes, place the UI thread on the fast set and keep the
+collector off its core.

@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C783
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C779 motion cost profile and data review, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a16096-d062-73d7-88d2-a758d15b781c
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+#+title: C783 — Event trace flush should not move whole batches or wake per key
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16096-d062-73d7-88d2-a75706f2f326
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+=event_trace::flush_to= swaps the 24.6 KB thread-local batch out before
+checking whether it is empty, twice per loop pass, sends a non-empty batch
+whole through a channel and wakes the collector with a futex: about 7 per cent
+of UI CPU and two collector wakes per key (=src/event_trace.rs=, called from
+=src/tui.rs= at the top of the loop and after the frame). The wake at the top
+of the loop is what preempts the frame when the collector shares the core.
+Evidence: the motion cost report on [[file:../C779/index.org][C779]]. Techniques: CPU profile, static review, =strace=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16096-d062-73d7-88d2-a756b779259f
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Read =docs/context/background-work.org=. Gate: an empty flush copies nothing;
+batches travel as pooled boxes or only their live records; the collector is
+woken at most once per frame, after the write, or when a batch is half full;
+no trace records are lost under the existing tests. Measure on the committed motion workloads ([[file:../C778/index.org][C778]]) with a control/candidate comparison and record the gap closed against C779's target band.
+
+* TODO Event trace flush should not move whole batches or wake per key
+:PROPERTIES:
+:ID: org:01a16096-d062-73d7-88d2-a755c98d52e7
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Check before moving, send boxed batches, and wake the collector once per
+frame after the write.

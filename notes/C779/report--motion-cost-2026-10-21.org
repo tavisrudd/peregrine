@@ -1,0 +1,191 @@
+#+title: Cursor motion cost and variance, 2026-10-21
+
+* Outcome
+:PROPERTIES:
+:ID: org:01a16096-d1d8-704e-9918-a4b9ba692572
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+On main at =60330bf6= (with [[file:index.org][C755]] kept body rows), a
+one-cell motion costs about 380,000 user-mode instructions in an Org window at
+170 by 48, about 650,000 in a Rust window, and about 160,000 to 330,000 at phone
+width. Every Left/Right and Up/Down frame took the kept-rows path: horizontal
+frames wrote no body rows and vertical frames wrote three.
+
+The latency spread comes from where and how warm the UI thread runs, not from
+waiting on other threads:
+- Core class: the same instructions take p50 70 µs with the UI thread pinned to
+  a fast core and 179 µs pinned to a slow core. Unpinned, the scheduler keeps
+  the UI thread on one core class for runs of 40 to 250 keys, which produces the
+  alternating floors the user saw (about 95–135 µs and 175–240 µs).
+- Cold state: at key-repeat pace with a 30 ms gap the same instructions need
+  about twice the cycles of a 4 ms gap (about 0.9 against 1.9 instructions per
+  cycle), because the frame's memory footprint has left the caches.
+- The 0.5 to 3 ms tail is preemption, mostly in the terminal write when tmux
+  wakes on the same core, plus cold slow-core frames.
+- No phase waits on another thread for a plain motion. The interaction
+  collector is woken twice per key; when it shares the UI thread's core it
+  preempts the frame and adds 25 to 65 µs at p50. Unpinned this is rare.
+
+The work per key is dominated by whole-screen memory passes that a kept frame
+does not need, plus fixed per-pass overhead. The target design and optimal
+cost are on [[file:index.org][the design card]].
+
+* Measurement setup
+:PROPERTIES:
+:ID: org:01a16096-d1d8-704e-9918-a4b8c81fb279
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+- Release build with line tables (=retain-bin.sh HEAD --profile profiling=),
+  rustc 1.99.0; CPU profiles from a frame-pointer build of the same revision,
+  because DWARF unwinding fails on the UI thread (=run_core_loop= reserves a
+  stack frame of about 124 KB, larger than perf's stack copy).
+- Host with fast cores 0–3 and 12–15 (5.16 GHz) and slow cores 4–11 and 16–23
+  (3.29 GHz); load average mostly 2 to 6.
+- Private tmux at 170 by 48 and 54 by 30; one key per 30 ms (some runs 4 ms);
+  every key was presented as its own frame.
+- Workloads: Left/Right along one long row and Up/Down inside the viewport, on
+  =docs/context/render.org=, =src/tui.rs= and =*interaction-stats*=; the top
+  row never changed.
+- Phase timings from the viewer's own interaction statistics; instruction and
+  cycle counts from =perf stat= per thread; context switches from
+  =/proc=; system calls from =strace=.
+
+These are single runs under varying load; the ratios between variants are the
+useful result, not the absolute microseconds.
+
+* Variance by placement and pace
+:PROPERTIES:
+:ID: org:01a16096-d1d8-704e-9918-a4b7fe94c610
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Org at 170 by 48, Left/Right, about 300 keys per direction. Times in µs; phase
+columns are medians.
+
+| Placement                     | Pace  | p10/p50/p90/p99   | Dispatch/Task/Ready/Composite | Off-CPU p50 | Kcycles per key |
+|-------------------------------+-------+-------------------+-------------------------------+-------------+-----------------|
+| UI thread only, slow core     | 30 ms | 151/179/226/423   | 43/37/36/45                   |           0 |             539 |
+| UI thread only, fast core     | 30 ms | 42/70/142/222     | 9/12/19/21                    |           0 |             309 |
+| Everything on one fast core   | 30 ms | 82/136/227/407    | 22/41/27/32                   |          15 |             413 |
+| Everything on one fast core   | 4 ms  | 40/52/86/174      | 5/16/12/12                    |           6 |             205 |
+| Unpinned                      | 30 ms | 92/162/282/709    | 35/32/32/43                   |           0 |             489 |
+| Unpinned                      | 4 ms  | 68/84/142/216     | 11/15/24/22                   |           0 |             249 |
+
+Every phase grows together from fast to slow placement, which is the signature
+of slower CPU per instruction rather than waiting.
+
+* Thread hops for one arrow key
+:PROPERTIES:
+:ID: org:01a16096-d1d8-704e-9918-a4b6248eb71f
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+The UI thread does everything for a motion: it polls and reads the terminal
+itself (there is no input reader thread), dispatches, composes, encodes, writes
+and flushes. It makes 11 system calls per key: three polls, one read, one
+write, two thread-CPU clock reads and two =getrusage= calls for interaction
+statistics, and two futex wakes of the collector. The collector drains each
+24.6 KB trace batch and reads =/proc/self/statm= per event. The worker pool and
+file monitor do not run for a plain motion.
+
+The one real cross-thread wait found is in =*interaction-stats*=: landing on a
+chart cell sends a preview request to the worker pool, and the loop spins on
+1 ms polls until it answers. Plain prose rows were measured; chart rows were
+not.
+
+* Where the UI thread's time goes
+:PROPERTIES:
+:ID: org:01a16096-d1d8-704e-9918-a4b5744abf7a
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+Share of UI-thread samples, slow core, Org 170 by 48, Left/Right:
+
+| Bucket                                                          | Share |
+|-----------------------------------------------------------------+-------|
+| Copy kept rows back, scan clusters, re-prove kept cells         | 14%   |
+| Clear the canvas and the cell map every frame                   | 10%   |
+| Paint the leaf (planned rows)                                   | 10%   |
+| Input poll, read and decode                                     | 9%    |
+| Point motion                                                    | 7%    |
+| Large moves in the loop (trace batch, frame draft)              | 7%    |
+| Statistics on the UI thread (event trace, interaction timing)   | 5%    |
+| Keymap, key modes and admission                                 | 5%    |
+| Header, modeline, echo                                          | 4%    |
+| Encode, write and flush                                         | 4%    |
+| Cell-map capture                                                | 3%    |
+| Presenter diff over the full canvas                             | 3%    |
+| Mark-ring file location on every motion                         | 2%    |
+| Rest of the loop pass (many small checks)                       | 15%   |
+
+The allocator is about 0.5%. Rust windows add about 3% for scanning painted
+rows for comment links and about 3% for SipHash in the literal-line cache.
+
+* Data touched per key
+:PROPERTIES:
+:ID: org:01a16096-d1d8-704e-9918-a4b45034025e
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+A static reading of the motion path at 170 by 48 (8,160 cells) found about
+1.4 MB of memory traffic per key over a 0.9 MB footprint, about the size of a
+fast core's L2 cache:
+- The cell-proof map holds two whole-screen images of 32-byte cells (255 KB
+  each). Every frame refills one and copies the kept rows across the full
+  width from the other: about 720 KB per key.
+- The canvas surface (16-byte cells, 127.5 KB) is blanked, kept cells are
+  copied back, and the presenter compares every cell because the whole frame
+  is marked dirty: about 620 KB per key.
+- =event_trace::flush_to= replaces the 24.6 KB thread-local batch before
+  checking whether it is empty, twice per loop pass, and sends a non-empty
+  batch whole through a channel.
+- Source views do 300 to 400 hash lookups and substring scans per key over all
+  visible rows before the kept-row skip, plus three viewport walks for
+  readiness.
+- Each loop pass builds a whole file mark only to compare its path with the
+  recent-files list: two to three allocations per pass. No allocation test
+  covers the loop.
+- Window position witnesses clone shared buffer handles 50 to 75 times per
+  key, which costs locked reference-count updates on data that workers also
+  hold.
+- No shared state in =src/= is padded to a cache line. The wake-origin flags
+  take 22 to 33 atomic swaps per key even when empty; trace identifier
+  counters take about 10 atomic increments per key from several threads.
+- Header, frame layout and readiness are recomputed several times per pass
+  (the frame layout about 25 times per key).
+
+* Floor today and after remediation
+:PROPERTIES:
+:ID: org:01a16096-d1d8-704e-9918-a4b3c7b62c53
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+- Today: about 40 to 55 µs on a warm fast core; about 70 µs on a fast core at
+  key-repeat pace; about 180 µs on a slow core.
+- Keeping the UI thread on fast cores alone would move the typical 130 to
+  200 µs to about 70 µs with today's code.
+- Removing the whole-screen passes, the trace-batch moves, the telemetry
+  system calls and the per-pass checks plausibly brings a motion under 100,000
+  instructions: about 25 to 35 µs warm on a fast core and 40 to 60 µs at key
+  repeat. The first-principles target on the design card is lower still.
+- Preemption by tmux and other processes is outside the viewer's control; less
+  work per frame shrinks the window for it.
+
+* Detection techniques
+:PROPERTIES:
+:ID: org:01a16096-d1d8-704e-9918-a4b2ced29311
+:ADDED: [2026-10-21 Wed 15:30]
+:END:
+
+| Waste found                                  | Technique that found it                      |
+|----------------------------------------------+----------------------------------------------|
+| Whole-screen clears, copies and diff         | CPU profile and static data review           |
+| Trace batch moves and collector wakes        | CPU profile, static review, =strace=         |
+| Core-class and cold-cache variance           | Pinning variants and pace variants           |
+| Collector preemption on a shared core        | Per-thread context switches, pinning         |
+| Telemetry system calls                       | =strace= system call counts                  |
+| Per-pass checks, mark-ring lookup            | CPU profile buckets                          |
+| Loop allocations, reference-count churn      | Static data review                           |
+| Unpadded shared atomics                      | Static data review (not yet measured)        |
