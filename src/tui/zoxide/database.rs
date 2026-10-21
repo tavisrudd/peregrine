@@ -298,8 +298,9 @@ fn compile_excludes(
     }
 }
 
+/// A dangling symlink is absent, as it is to zoxide's own read of the file.
 fn present(path: &Path) -> Result<bool, String> {
-    match fs::symlink_metadata(path) {
+    match fs::metadata(path) {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(format!("Zoxide database presence check failed: {error}")),
@@ -1415,9 +1416,28 @@ mod tests {
         let file = fs::File::create(&database).unwrap();
         file.set_len(DATABASE_BYTES as u64 + 1).unwrap();
         assert!(settings.load(&permit).unwrap_err().contains("byte limit"));
-        fs::remove_file(&database).unwrap();
-        std::os::unix::fs::symlink(fixture.path().join("missing"), &database).unwrap();
-        assert!(settings.load(&permit).unwrap_err().contains("read failed"));
+        assert!(!calls.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_database_links_are_absent() {
+        let fixture = tempfile::tempdir().unwrap();
+        let (settings, calls) = fixture_settings(fixture.path());
+        let permit = WorkerPermit::for_test();
+        let missing = fixture.path().join("missing");
+        std::os::unix::fs::symlink(&missing, fixture.path().join("db.zo")).unwrap();
+        assert_eq!(
+            settings.load(&permit).unwrap_err(),
+            "No zoxide history found"
+        );
+        // A dangling binary link beside a real text database is not ambiguous.
+        fs::write(
+            fixture.path().join("db.txt"),
+            format!("0 1 {}", fixture.path().display()),
+        )
+        .unwrap();
+        assert_eq!(settings.load(&permit).unwrap(), [fixture.path()]);
         assert!(!calls.exists());
     }
 
