@@ -39,11 +39,25 @@ Allowed paths: =src/tui/entry_view.rs= and its context doc. One function owns
 the fallback and both callers use it; status-line and modeline text stay
 identical in =x d=, =x f= and the zoxide menu at 100 and 54 columns.
 
-* TODO One label fallback for modeline and status line
+* DONE One label fallback for modeline and status line
 :PROPERTIES:
 :ID: org:01a15d2c-d770-73e3-abbd-8288a4c06927
 :ADDED: [2026-10-20 Tue 23:36]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 08:08] \\
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:END:
 
 Extract the shared fallback, route both callers through it and add a test
 that the modeline and status-line labels agree.
+
+Outcome: =EntryView::label= and =EntryView::details= are the one fallback for
+the label and the details. =modeline_path= and =modeline_details= wrap them for
+an attached document's chrome; the draw path calls them on the fields directly,
+because it holds the modeline cache mutably while it reads them. The directory
+window chrome test now also checks the drawn status line holds
+=modeline_details=. The label is not compared whole: the status line compacts
+long labels, as the test's temporary path shows at 54 columns. No visible
+change.

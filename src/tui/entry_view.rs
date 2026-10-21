@@ -1674,15 +1674,25 @@ impl EntryWindow {
         self.metadata_path = path;
         self.metadata_revision = self.revision;
     }
+    /// The status-line label: the selection's path, else the root's. The
+    /// entry view's own status line and an attached document's chrome both
+    /// read it.
     pub(super) fn modeline_path(&self) -> &str {
-        if self.selection_label.is_empty() {
-            &self.root_label
-        } else {
-            &self.selection_label
-        }
+        Self::label(&self.selection_label, &self.root_label)
     }
+    /// The status-line details: collection progress while it runs, else the
+    /// selection's metadata.
     pub(super) fn modeline_details(&self) -> &str {
         Self::details(&self.collection_status, &self.metadata_details)
+    }
+    // Field-level forms of the two accessors above, for the draw path, which
+    // holds the modeline cache mutably while it reads them.
+    fn label<'a>(selection: &'a str, root: &'a str) -> &'a str {
+        if selection.is_empty() {
+            root
+        } else {
+            selection
+        }
     }
     fn details<'a>(collection: &'a str, metadata: &'a str) -> &'a str {
         if collection.is_empty() {
@@ -2868,13 +2878,8 @@ impl EntryWindow {
             )?;
         }
         let rect = layout.rects.modeline;
-        let label = if self.selection_label.is_empty() {
-            &self.root_label
-        } else {
-            &self.selection_label
-        };
         let status = self.modeline.text_with_options(
-            label,
+            Self::label(&self.selection_label, &self.root_label),
             self.buffer.mode,
             rect.width,
             super::modeline::ModelineOptions {
@@ -4782,6 +4787,7 @@ mod tests {
                 entries.draw(&mut canvas, layout).unwrap();
                 let status = canvas.row_text(layout.rects.modeline.y);
                 assert!(status.contains("chosen.org"), "{status}");
+                assert!(status.contains(entries.modeline_details()), "{status}");
                 assert!(status.contains(&entries.metadata_details), "{status}");
                 assert!(!entries.metadata_details.is_empty());
                 let cursor = canvas.style_of(&super::super::faces::MINIBUFFER_CURSOR);
