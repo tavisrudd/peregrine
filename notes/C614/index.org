@@ -54,11 +54,23 @@ against a matching wrapped reference or explicitly reported as unsupported.
 :ID: org:01a15013-e83a-7018-a85c-d050cdc5daa1
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
+
+Each frame gets its body origin from itself. The header face is unfilled, so a
+header row has no style to detect. Row zero is body when it carries the
+current-line background, which no header does, or when, given a document
+reference, its text is the document line at the offset every row below it
+agrees on. Fold, narrow and stage runs have no reference and use the
+background sign alone.
 * TODO Wrapped reference rows
 :PROPERTIES:
 :ID: org:01a15013-e83a-7018-a85c-d04f93219e6f
 :ADDED: [2026-10-18 Sun 10:34]
 :END:
+
+Not validated; reported as unsupported. A wrapped source reference would have to
+reproduce the viewer's break choices, which is not cheap. Frames showing the
+wrap marks are named in an "unsupported" line and skip the offset, header and
+colour checks; current-line checks still run.
 * TODO Record the observer cause on C580
 :PROPERTIES:
 :ID: org:01a15013-e83a-7018-a85c-d04e3e4c7f33

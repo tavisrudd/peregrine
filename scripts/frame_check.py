@@ -269,6 +269,14 @@ class Frame:
     rows: list[str]
     fg: list[tuple[str, ...]]
     bg: list[tuple[str, ...]]
+    # The first body row: 1 under a header row, 0 when the frame has none
+    # (`place_body` decides).
+    top: int = 1
+
+    @property
+    def header(self) -> str:
+        """The header row's text; empty when the frame has no header."""
+        return self.rows[0] if self.top else ""
 
 
 @dataclass
@@ -279,6 +287,8 @@ class Report:
     unknown_rows: int = 0
     content_rows: int = 0
     held: int = 0
+    # Frames with wrapped source rows, which the truncating reference cannot place.
+    wrapped: int = 0
 
     def add(self, frame: Frame, kind: str, detail: str) -> None:
         self.findings.append(f"{self.name} frame {frame.index}: {kind}: {detail}")
@@ -570,6 +580,39 @@ class ReferenceRowsTests(unittest.TestCase):
         self.assertEqual(dict(rows), {"a       漢": [0], "second": [1]})
 
 
+class BodyOriginTests(unittest.TestCase):
+    def frame(self, rows: list[str], current: int | None = None) -> Frame:
+        bg = [("default",) * 8 for _ in rows]
+        if current is not None:
+            bg[current] = (next(iter(CURRENT_LINE_BG)),) * 8
+        bg[-2] = (MODELINE_BG,) * 8
+        return Frame(0, 0.0, rows, [("default",) * 8] * len(rows), bg)
+
+    def test_headerless_frame_with_current_line_on_row_zero_has_it_found(self):
+        frame = self.frame(["fn first() {", "    one", "    two", " modeline", "echo"], current=0)
+        place_body(frame, None)
+        self.assertEqual(layout(frame), (0, 3))
+        self.assertEqual(current_rows(frame, *layout(frame)), [0])
+        self.assertEqual(frame.header, "")
+
+    def test_headerless_frame_is_placed_by_the_reference_without_a_current_line(self):
+        reference = {"fn first() {": [0], "    one": [1], "    two": [2]}
+        frame = self.frame(["fn first() {", "    one", "    two", " modeline", "echo"])
+        place_body(frame, reference)
+        self.assertEqual(frame.top, 0)
+
+    def test_header_row_is_not_taken_for_body(self):
+        reference = {"fn first() {": [0], "    one": [1], "    two": [2]}
+        frame = self.frame(["main › first", "    one", "    two", " modeline", "echo"], current=1)
+        place_body(frame, reference)
+        self.assertEqual(layout(frame), (1, 3))
+        self.assertEqual(frame.header, "main › first")
+
+    def test_wrapped_source_rows_are_recognised(self):
+        frame = self.frame(["main", "let a = 1 +    ↩", " ↪2;", "    two", " modeline", "echo"])
+        self.assertEqual(wrapped_rows(frame), [1, 2])
+
+
 class HeaderAnchorTests(unittest.TestCase):
     # Two page keys 50 ms apart: the header follows the top row until the
     # fast-scroll gap after the last key has passed, then point.
@@ -675,7 +718,7 @@ def document_header_mismatches(placed: list[tuple[Frame, tuple, bool]],
     phased = [(frame, (*state, anchor_phase(keys, frame.at)), carried) for frame, state, carried in placed]
     for frame, key, carried in phased:
         if key[-1] is not None:
-            (carried_at if carried else header_at)[key][frame.rows[0]] += 1
+            (carried_at if carried else header_at)[key][frame.header] += 1
     reasons: dict[int, str | None] = {}
     for frame, key, _ in phased:
         reasons[frame.index] = None
@@ -683,8 +726,8 @@ def document_header_mismatches(placed: list[tuple[Frame, tuple, bool]],
             continue
         headers = header_at[key] or carried_at[key]
         usual = headers.most_common(1)[0][0]
-        if len(headers + carried_at[key]) > 1 and frame.rows[0] != usual:
-            reasons[frame.index] = (f"{frame.rows[0].strip()!r}, usually {usual.strip()!r} "
+        if len(headers + carried_at[key]) > 1 and frame.header != usual:
+            reasons[frame.index] = (f"{frame.header.strip()!r}, usually {usual.strip()!r} "
                                     f"at this offset, point and anchor ({key[-1]})")
     return reasons
 
@@ -701,7 +744,7 @@ def held_headers(placed: list[tuple[Frame, bool]], keys: list[float]) -> list[tu
     previous = None
     held_since = None
     for frame, wrong in placed:
-        header = frame.rows[0]
+        header = frame.header
         if not wrong:
             held_since = None
         elif held_since is None and header == previous:
@@ -718,14 +761,69 @@ def held_headers(placed: list[tuple[Frame, bool]], keys: list[float]) -> list[tu
 
 
 def layout(frame: Frame) -> tuple[int, int]:
-    """First and one-past-last content row: below the header, above the modeline."""
+    """First and one-past-last content row: below the header (if the frame has
+    one, see `place_body`), above the modeline."""
     height = len(frame.rows)
     modeline = height - 2
     for y in range(height - 1, 0, -1):
         if Counter(frame.bg[y]).most_common(1)[0][0] == MODELINE_BG:
             modeline = y
             break
-    return 1, modeline
+    return frame.top, modeline
+
+
+def place_body(frame: Frame, reference: dict[str, list[int]] | None = None) -> None:
+    """Set `frame.top` from the frame itself: 0 when row 0 is body, else 1.
+
+    A window at the top of the file draws no header (decision-header-bof), so
+    the body starts on the first terminal row. The header face is unfilled, so
+    its row has no style of its own to find; the frame tells by two signs that
+    a header row cannot show. The current-line background on row 0: no header
+    carries it. Or, given a document reference, row 0 is a document line at
+    the offset every row below it agrees on: a header (a breadcrumb or title)
+    is not the line above the first body row. A blank row 0 with neither sign
+    is read as a header row; it holds nothing to check.
+    """
+    frame.top = 1
+    _, modeline = layout(frame)
+    if any(colour in CURRENT_LINE_BG for colour in frame.bg[0]):
+        frame.top = 0
+    elif reference is not None and frame.rows[0].strip():
+        places = reference.get(frame.rows[0])
+        candidates, _, _, _ = agreeing_offsets(frame, 1, modeline, reference)
+        if places and candidates and any(place in candidates for place in places):
+            frame.top = 0
+
+
+def wrapped_rows(frame: Frame) -> list[int]:
+    """The body rows that continue or end in a source line's wrap (the ↩ and ↪
+    marks the viewer draws)."""
+    first, last = layout(frame)
+    return [y for y in range(first, last)
+            if frame.rows[y].endswith("↩") or frame.rows[y].lstrip().startswith("↪")]
+
+
+def agreeing_offsets(frame: Frame, first: int, last: int, reference: dict[str, list[int]]
+                     ) -> tuple[set[int] | None, list[tuple[int, set[int]]], int, int]:
+    """The offsets every known row in `first..last` agrees on (None when no row
+    is known), each known row's own offsets, and the counts of non-blank rows
+    and of those the reference lacks."""
+    candidates: set[int] | None = None
+    votes = []
+    rows = unknown = 0
+    for y in range(first, last):
+        text = frame.rows[y]
+        if not text.strip():
+            continue
+        rows += 1
+        places = reference.get(text)
+        if not places:
+            unknown += 1
+            continue
+        here = {place - y for place in places}
+        votes.append((y, here))
+        candidates = here if candidates is None else candidates & here
+    return candidates, votes, rows, unknown
 
 
 def offset(frame: Frame, first: int, last: int, reference: dict[str, list[int]], report: Report) -> int | None:
@@ -734,20 +832,10 @@ def offset(frame: Frame, first: int, last: int, reference: dict[str, list[int]],
     Returns None when the rows agree on several offsets (blank or repeated
     lines only). Reports a finding when known rows agree on none.
     """
-    candidates: set[int] | None = None
-    votes = []
-    for y in range(first, last):
-        report.content_rows += 1
-        text = frame.rows[y]
-        if not text.strip():
-            continue
-        places = reference.get(text)
-        if not places:
-            report.unknown_rows += 1
-            continue
-        here = {place - y for place in places}
-        votes.append((y, here))
-        candidates = here if candidates is None else candidates & here
+    candidates, votes, _, unknown = agreeing_offsets(frame, first, last, reference)
+    # Blank rows count as content rows but are never unknown.
+    report.content_rows += last - first
+    report.unknown_rows += unknown
     if candidates is None:
         return None
     if not candidates:
@@ -870,21 +958,30 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         inside = reference_rows(binary, document, reference_width, source, [*jump, "--zoom"])
         outside = {text for text in reference if text.strip() and text not in inside}
     symbols = source_symbols(binary, document) if source else []
+    # Each frame's body origin from the frame itself. A source view wrapped
+    # at this width shows rows the truncating reference does not hold.
+    wrapped_frames = set()
+    for frame in shown:
+        wrapped = source and bool(wrapped_rows(frame))
+        if wrapped:
+            wrapped_frames.add(frame.index)
+        place_body(frame, None if layout_changes or wrapped else reference)
+    report.wrapped = len(wrapped_frames)
     previous_header = None
     colour_at: dict[tuple[int, str], dict[tuple[str, ...], list[int]]] = defaultdict(lambda: defaultdict(list))
     placed = []
     left_symbol: dict[int, str] = {}
     highlighted = False
     for frame in shown:
-        carried = frame.rows[0] == previous_header and scrolling_fast(captured.keys, frame.at)
-        previous_header = frame.rows[0]
+        carried = frame.header == previous_header and scrolling_fast(captured.keys, frame.at)
+        previous_header = frame.header
         first, last = layout(frame)
         if narrow and frame.at > captured.keys[0]:
             stray = [y for y in range(first, last) if frame.rows[y] in outside]
             if stray:
                 report.add(frame, "text outside the narrowing",
                            f"rows {stray[:6]}, first {frame.rows[stray[0]].strip()[:60]!r}")
-        k = None if layout_changes else offset(frame, first, last, reference, report)
+        k = None if layout_changes or frame.index in wrapped_frames else offset(frame, first, last, reference, report)
         current = current_rows(frame, first, last)
         # The current line is drawn from the first move of point on.
         highlighted |= bool(current)
@@ -903,7 +1000,7 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
                 colour_at[(k + y, text)][seen].append(frame.index)
         echo = POSITION.search(frame.rows[-1])
         if source and echo:
-            left = symbol_left(symbols, frame.rows[0], int(echo.group(1)))
+            left = symbol_left(symbols, frame.header, int(echo.group(1)))
             if left:
                 left_symbol[frame.index] = left
         if source and echo and len(current) == 1:
@@ -1057,6 +1154,10 @@ def main() -> int:
                     unknown = report.unknown_rows / max(1, report.content_rows)
                     print(f"{report.name}: {report.frames} frames, {len(report.findings)} findings, "
                           f"{report.held} held headers, {unknown:.0%} rows not in the reference")
+                    if report.wrapped:
+                        print(f"  unsupported: {report.wrapped} frames show wrapped source rows; the source "
+                              "reference truncates lines, so their scroll offset, header and colour "
+                              "checks were skipped (current-line checks still ran)")
                     for finding in report.findings[:40]:
                         print(f"  {finding}")
                     failed |= bool(report.findings)

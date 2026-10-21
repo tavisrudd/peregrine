@@ -206,6 +206,11 @@ outside the warm compositing claim.
   it through =nix shell= with a Python that has pyte; the script's docstring has the command).
   Its default Rust document is =src/tui.rs= at =RUST_BASELINE= (the root before its
   inline tests moved out), written from Git into the run's scratch directory.
+  Each frame's body origin comes from the frame: a window at the top of the file has
+  no header row, so row zero is body when it has the current-line background or is the
+  document line the rows below it agree on. A source view wrapped at the width
+  (rows marked =↩= or =↪=) cannot be placed by the truncating reference; its frames are
+  reported as unsupported and skip the offset, header and colour checks.
   Document references force =CLICOLOR_FORCE=1= for the print child and use
   decorated =--print --pretty= output with SGR removed;
   source references retain source-line clipping. Plain source serialization is

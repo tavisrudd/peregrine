@@ -60,6 +60,14 @@ frames show the expected current-line background, and the control build
 reports the same frames. [[file:../C614/index.org][C614]] fixes the observer.
 The Org fold and staging cases are not explained by this.
 
+Observer cause, fixed in C614: some of the missing-marker reports came from the
+checker's fixed body origin, not from the renderer. A window at the top of the
+file draws no header, so the body starts on terminal row zero, and the
+checker, which skipped that row, saw no current line. The checker now derives
+the body origin from each frame. With it, the desktop Rust jump case reports
+no findings. The Markdown fold case at both widths still reports missing
+markers, so the renderer diagnosis remains open for it.
+
 Start with [[file-rev:6fd569d0:scripts/frame_check.py][the completed-frame observer]] using
 =--only org --runs jumps --widths 100=. Capture and inspect the first rejected
 frame around frame 36 on the generated Org fixture. Compare the marker cell,
