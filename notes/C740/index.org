@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C740
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C739 breakdown: zoxide/x d preview scan reads up to 5,000 entries three levels deep (7.6-18 ms on ~/src); four failed ignore-file stats per directory; ignore matching ~30% CPU
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
+:ID: org:01a15cf9-d9ab-76db-b6a6-c9245cbc1e87
+:ADDED: [2026-10-20 Tue 22:40]
+:END:
+#+title: C740 — Directory preview scan reads far more than one screen
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15cf9-d9ab-76db-b6a6-c92321afd770
+:ADDED: [2026-10-20 Tue 22:40]
+:END:
+
+The directory preview used by =M-z= and =x d= scans up to 5,000 entries three
+levels deep although the pane shows about one screen of rows. Measured on
+[[file:../C739/index.org][C739]]: =~/src= reads 219 directories and 5,000 entries in 7.6–12.5 ms on
+repeat and 14–18 ms in a fresh process; =~/src/org-view= reads 780 directories in
+3.5 ms repeat, 10–12 ms fresh. Each directory read stats four absent names
+(=.git=, =.jj=, =.ignore=, =.gitignore=), about half the syscalls; ignore matching
+is about 30 percent of user CPU. Options are on the C739 card: size the scan to
+the visible rows, detect ignore files from the directory listing, a cheaper
+per-directory ignore path, or reuse results across menu sessions.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15cf9-d9ab-76db-b6a6-c9224a58e4fc
+:ADDED: [2026-10-20 Tue 22:40]
+:END:
+
+Pick the option that keeps preview and =x d= output identical, or ask the user
+before one that changes what the preview shows. Acceptance: release comparison
+of the preview scan and =x d= opening, output parity, no loading states.
+
+* TODO Directory preview scan reads far more than one screen
+:PROPERTIES:
+:ID: org:01a15cf9-d9aa-7072-8a1b-1fa9cedfb261
+:ADDED: [2026-10-20 Tue 22:40]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

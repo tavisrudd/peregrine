@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C741
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C739 discovery, also on main: M-z then 'agentic' RET; x d status line shows permissions and date but no label at 54 cols
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
+:ID: org:01a15cf9-d9f0-729a-9db3-24509bd4fd8d
+:ADDED: [2026-10-20 Tue 22:40]
+:END:
+#+title: C741 — Status-line label blank for some directories
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15cf9-d9f0-729a-9db3-244fe097c2d8
+:ADDED: [2026-10-20 Tue 22:40]
+:END:
+
+Found during [[file:../C739/index.org][C739]] and present on main: the bottom status-line label
+is blank for some selections while permissions and date still show, for
+example =~/src/org-view= in the zoxide menu and =~/src/agentic-workflow= after
+opening it in =x d=. Repro at 54 columns: =M-z=, type =agentic=, =RET=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15cf9-d9f0-729a-9db3-244edd593021
+:ADDED: [2026-10-20 Tue 22:40]
+:END:
+
+Find why the label is empty and fix it in the shared status-line code; check
+=x d=, =x f= and the zoxide menu at 100 and 54 columns.
+
+* TODO Status-line label blank for some directories
+:PROPERTIES:
+:ID: org:01a15cf9-d9f0-729a-9db3-244d0c9c71fa
+:ADDED: [2026-10-20 Tue 22:40]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

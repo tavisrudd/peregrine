@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C739
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User record 2 after C737 (2026-10-20): M-z 17.76 ms; zoxide load 1.24 ms, preview entry-load 14.14 ms holds the interaction
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 21:46]
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
+- Card state STARTED → DONE [2026-10-20 Tue 22:40]
+  Note: Commits da54e1cb..c00242f0; M-z interaction ~5.1 to ~2.1 ms, preview async
   Agent: opus-5.5-medium
   Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :END:
@@ -65,10 +69,15 @@ Merge gate:
 - Release comparison of =M-z= options readiness before and after; =x d= and
   =x f= opening unchanged.
 
-* TODO Asynchronous zoxide preview
+* DONE Asynchronous zoxide preview
 :PROPERTIES:
 :ID: org:01a15cc5-9f9c-747b-9ae9-659af0719153
 :ADDED: [2026-10-20 Tue 21:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 22:40] \\
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :END:
 
 Add a zoxide-only option so the menu publishes its tree without waiting for
@@ -112,10 +121,15 @@ same time; the extra tree frame it parses is the likely cause. =x f=
 --compare-startup=) stayed within their nulls with identical frames and final
 screens.
 
-* TODO Directory preview load breakdown
+* DONE Directory preview load breakdown
 :PROPERTIES:
 :ID: org:01a15cc7-b66e-75e1-ae8d-c6f67464edcc
 :ADDED: [2026-10-20 Tue 21:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 22:40] \\
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :END:
 
 Trace what the 14 ms =entry-load= spends for a large repository root and record
