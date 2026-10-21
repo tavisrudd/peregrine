@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C755
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C753
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 11:44]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- Card state STARTED → DONE [2026-10-21 Wed 14:24]
+  Note: 30de7ca2
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
@@ -43,10 +47,15 @@ current, the frame sends the cursor move plus any changed current-line and
 modeline rows; identical screens; release comparison and an allocation
 regression; about 40 per cent fewer instructions per motion.
 
-* TODO Point moves send only what changed
+* DONE Point moves send only what changed
 :PROPERTIES:
 :ID: org:01a15f84-1fdb-77c2-a9e4-7b7d8a54c43d
 :ADDED: [2026-10-21 Wed 10:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 14:24] \\
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 
 Skip the full repaint and canvas diff for frames where only point moved.
