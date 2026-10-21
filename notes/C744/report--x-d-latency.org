@@ -1,0 +1,429 @@
+#+title: Latency of x d and its preview pane
+#+date: 2026-10-21
+
+* Summary
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b91690eb97e1
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+=x d= itself is fast once frame pacing is set aside: the directory tree is
+ready 1.1 to 2.5 ms after the key on =~/src=, =~/src/org-view= and
+=~/src/org-view/notes=, at both widths, on first and repeat opens. The open
+shows no preview: the root row is selected and the preview pane stays blank
+until the selection moves, so all preview cost lands on the first =C-n= and on
+every later move.
+
+Top findings:
+
+1. At phone width every result waits one extra frame. At 54 columns =--fps
+   auto= paces frames at 60 per second. The key's dispatch flushes a frame that
+   changes nothing, and that empty flush starts the frame interval, so the real
+   tree waits until about 17.5 ms although it was ready at 1.2 to 2.3 ms. The
+   same rule costs a directory preview two paced frames (about 35 ms) and a
+   source preview one (about 17.6 ms) after the selection frame.
+2. The first =C-n= after opening holds the whole frame, the selection
+   included, until the first preview is ready: 2.3 to 2.9 ms for a directory
+   preview, 5.9 to 6.2 ms for a Markdown file (=AGENTS.md=). Later moves show
+   the selection at once (0.3 ms) and keep the old preview until the new one
+   arrives (1.7 to 2.1 ms at 100 columns).
+3. Today's interaction statistics end every =C-n= at the preview's
+   publication, not at the selection frame, because =x d= uses synchronous
+   preview readiness. Under
+   [[file-rev:6f3dc6b4:docs/window-and-position-plan-2026-09-28.org::decision-async-preview-interactions][the asynchronous preview decision]]
+   the key's own figure is 0.3 ms and the preview is a separate interaction.
+   The places to change are listed for [[file:../C745/index.org][C745]] under
+   [[id:org:01a15f50-e8ad-722d-af79-b90c75aeada1][where statistics fold the preview into the key]].
+4. Document previews dominate the preview side. The 27 KB Markdown preview
+   takes 5.2 ms on the preview worker because it converts, parses, renders and
+   indexes the whole file for one screen of rows. Source previews (about
+   0.5 ms worker plus 0.3 to 0.7 ms first syntax chunk) and directory previews
+   (0.3 to 0.9 ms, after [[file:../C743/index.org][C743]]) are already small.
+5. A directory preview costs one more worker round trip and one more frame
+   than it needs: it is prepared at the request's screen geometry and then
+   projected again at the pane's geometry once it is shown.
+6. Tree construction costs only matter on large roots and after the first
+   frame. On =~/src= discovery stops at the 50,000-node limit after 70 to
+   100 ms (60 ms of CPU), and every projection over those facts lays out
+   50,000 nodes in 3 to 4.7 ms: the discovery rerun (invisible) and the first
+   =C-n=, which narrows the tree for the preview pane.
+
+Recommended follow-up cards are at the end, under
+[[id:org:01a15f50-e8ad-722d-af79-b906f71d9a42][recommended cards]].
+
+* Interaction model
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b915df9738c9
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+Following the user decision of 2026-10-21, this report treats =x d= and each
+selection move as the key's own interaction, ending when its view update is
+shown, and each preview update as a separate asynchronous preview
+interaction. The tables report both figures for every move. Where today's
+statistics record differs, the table says so.
+
+#+begin_example
+x d (key)                                                     settled
+|                                                             |
+| UI: dispatch 0.05-0.15 ms, empty flush (rows 0) ............|
+| ov-entry-open worker  [roots][load: root read + prefix scan][assemble][query facts][project][install]
+|                       0.02    0.3-1.5 ms                     0.1        0.01        0.03-0.5  0.05
+|                                    |                                                 |
+|                                    +-> ov-entry-discovery: rest of the tree, 8-12 ms (org-view, notes),
+|                                        70-100 ms (~/src); then entry-query rerun 0.3-7.5 ms (no visible change)
+| UI: tree frame at 1.2-2.7 ms (100 cols) | 17.5 ms at 54 cols: paced behind the empty flush
+| entry-metadata worker: status line facts, 0.05 ms
+|
+C-n (key)                         first move from the root      later moves
+| UI: dispatch, selection         frame held for the preview    selection frame at 0.3 ms
+| entry-projection worker         tree narrows for the pane:    -
+|                                 0.4-1 ms, 3.7 ms on ~/src
+| Preview worker (latest wins)    load the selected target:
+|   directory: entry-load (row-sized scan) 0.3-0.9 + assemble + project + install
+|              -> refit projection at pane geometry on another worker (extra round trip, extra frame)
+|   source:    file read + source view construction 0.3-0.5 -> highlight worker: first syntax chunk 0.3-0.7
+|   Markdown:  whole-file convert + parse + render + row index, 5.2 ms for 27 KB
+| UI: preview frame at 1.5-2.1 ms (100 cols); +1 paced frame (source) or +2 (directory) at 54 cols
+#+end_example
+
+* Method
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b9148cf90ec6
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+- Release viewer retained from =cb9365ce= with =scripts/retain-bin.sh --tests=
+  (rustc 1.99.0), with private faces, a scratch state directory and the
+  isolated =HOME= and Git configuration of the shared PTY test viewer (so no
+  global Git excludes), =--fps auto=, address randomization off, 100x30 and
+  54x30.
+- A scratch driver built on the helpers of
+  [[file-rev:cb9365ce:scripts/interaction_latency_check.py][interaction_latency_check.py]]
+  and [[file-rev:cb9365ce:scripts/zoxide_profile.py][zoxide_profile.py]] opened
+  =README.md= (or =notes/org-view/index.org=), then per sample: =x=, a 60 ms
+  pause, =d=; for =~/src= =C-l= (parent directory), for =notes/= =M-.= then
+  =C-l=; eight =C-n= paced 120 ms apart; ten =C-n= 10 ms apart; =C-g=; and
+  =core/interaction-stats-dump=. Per event it read the trace: statistics
+  record, first changed frame, result publications (tree, discovery, preview),
+  worker tasks, stage spans and frame-pacing waits. Three fresh processes per
+  root and width, four samples each (first open and three repeats), with the
+  filesystem cache warm.
+- Viewer threads were confined to six cores (=taskset -c 12-17=). A first run
+  pinned every thread to one core: there the discovery worker, started during
+  =entry-load=, took the core from the opening worker and stretched
+  =entry-load= from 0.6 to 3.6 ms, and the syntax assets worker stretched a
+  source preview to 5 ms. Those figures measure the pinning, not the viewer,
+  and are not used.
+- CPU cost of the scans: the ignored
+  =directory::profile_harness::scan_from_environment= harness, pinned to one
+  core under =setarch -R=, =perf stat= user-mode counters, per-scan figures by
+  differencing N and 2N scans per process, medians of five rounds.
+- Attribution of the document preview: =perf record= with DWARF call graphs on
+  fifteen =x d= / =C-n= samples, samples of the =ov-preview= thread grouped by
+  symbol.
+- Load average stayed between 0.2 and 0.6. Wall times are application-observed
+  (key ingress to terminal flush); they exclude terminal paint and SSH.
+
+* Tree side
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b913dada9c29
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+** Open latency
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b91288a7ba01
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+Statistics record of the open (key to tree frame), median with the 10th and
+90th percentile in brackets; "ready" is the time the frame was ready before
+frame pacing. =~/src= is opened with =C-l= from =~/src/org-view= and
+=notes/= with =M-.= and =C-l=; both use the same opening path as =x d=.
+
+| Root                   | Cols | First open       | Repeat open      | Ready | Opening worker | Root read | Discovery done  |
+|------------------------+------+------------------+------------------+-------+----------------+-----------+-----------------|
+| =~/src/org-view=       | 100  | 1.86 [1.75–2.21] | 1.50 [0.89–1.70] | 1.46  | 1.0–1.4        | 0.7–1.0   | 11–12 ms        |
+| =~/src/org-view=       | 54   | 17.53            | 17.54            | 1.48  | 1.1–1.5        | 0.7–1.1   | 10 ms worker    |
+| =~/src=                | 100  | 1.32 [0.70–1.36] | 1.17 [0.76–1.48] | 1.12  | 0.65           | 0.3       | 76–88 ms        |
+| =~/src=                | 54   | 17.54            | 17.48            | 1.17  | 0.67           | 0.3       | 70–82 ms worker |
+| =~/src/org-view/notes= | 100  | 2.68 [2.62–3.34] | 2.59 [2.21–2.83] | 2.53  | 1.9–2.1        | 1.3–1.5   | 10–11 ms        |
+| =~/src/org-view/notes= | 54   | 17.43            | 17.62            | 2.30  | 1.9            | 1.2–1.3   | 8 ms worker     |
+
+- The UI thread's own share is small: dispatch takes 0.04 to 0.15 ms, and the
+  rest of the interval is the =entry-open= worker. First and repeat opens
+  differ by less than the spread, so there is no first-use cost in a process
+  worth chasing. [[file:../C644/index.org][C644]] (spans for pre-first-frame
+  and main-thread directory setup) remains the place to name the setup steps;
+  these runs found nothing large there.
+- Inside the opening worker the root read dominates: =notes/= lists 736
+  entries (1.3 ms), =~/src/org-view= about 30 entries plus the
+  first-frame children. The prefix scan, assembly, query facts, projection and
+  installation together take 0.2 to 0.6 ms.
+- At 54 columns every open is about 17.5 ms because of
+  [[id:org:01a15f50-e8ad-722d-af79-b90b86dada61][the empty flush that starts the pacing interval]].
+- Discovery finishes after the first frame and changes nothing visible on an
+  empty query: the first frame's breadth-first plan is exact. On =~/src= it
+  stops at the 50,000-node limit (the prompt then shows =Limited scan=), and
+  its rerun of the query lays out all 50,000 nodes, 3.1 to 4.7 ms of a
+  5 to 7.5 ms =entry-query= job.
+
+** Scan CPU
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b911ccfde040
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+Per scan, from the harness (user-mode instructions; task clock in ms):
+
+| Root                   | Limits | Instructions | Task clock       |
+|------------------------+--------+--------------+------------------|
+| =~/src=                | full   | 515 M        | 59.6 [34.2–62.4] |
+| =~/src/org-view=       | full   | 22.7 M       | 2.45             |
+| =~/src/org-view/notes= | full   | 16.7 M       | 2.53             |
+
+The application's discovery takes longer than the scan alone (8 to 12 ms on
+=org-view= and =notes/=, 70 to 100 ms on =~/src=) because it publishes the
+prefix first, runs on a fresh pool thread and reruns the query at the end.
+
+** First move from the root
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b910ab056139
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+The first =C-n= opens the preview pane, which narrows the tree. Its
+=entry-projection= job reruns the summary layout over all facts: 0.4 to 1 ms
+on =org-view= and =notes/=, 3.7 ms on =~/src= once discovery has completed.
+The frame waits for this job and for the first preview together (next section).
+
+* Preview side
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b90f822da882
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+** Selection moves
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b90ef408c0e6
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+"Key" is the move's own frame (selection shown); "preview" is the frame that
+shows the new preview; "record" is what today's statistics store for the key.
+Moves 2 to 8 are paced 120 ms apart; the first move starts from the root.
+Median and 90th percentile, in ms.
+
+| Root, kind of preview      | Cols | Move  | Key         | Preview     | Record      | Preview worker |
+|----------------------------+------+-------+-------------+-------------+-------------+----------------|
+| =org-view=, Markdown       | 100  | first | 6.15 / 7.21 | 6.15 / 7.21 | 6.15 / 7.21 | 5.20           |
+| =org-view=, Markdown       | 54   | first | 5.88 / 7.12 | 5.88 / 7.12 | 5.88 / 7.12 | 4.85           |
+| =org-view=, source files   | 100  | later | 0.35 / 0.44 | 2.09 / 2.94 | 2.09 / 2.94 | 0.67           |
+| =org-view=, source files   | 54   | later | 0.34 / 0.41 | 17.6 / 18.1 | 17.6 / 18.1 | 0.62           |
+| =~/src=, directories       | 100  | first | 2.84 / 3.02 | 2.84 / 3.02 | 3.85 / 4.06 | 1.34           |
+| =~/src=, directories       | 54   | first | 2.81 / 2.89 | 2.81 / 2.89 | 19.9 / 20.3 | 1.20           |
+| =~/src=, directories       | 100  | later | 0.34 / 0.39 | 1.90 / 3.21 | 1.90 / 3.21 | 1.11           |
+| =~/src=, directories       | 54   | later | 0.30 / 0.36 | 34.7 / 35.3 | 34.7 / 35.3 | 1.04           |
+| =notes/=, card directories | 100  | first | 2.38 / 3.31 | 2.38 / 3.31 | 2.38 / 3.31 | 1.05           |
+| =notes/=, card directories | 54   | first | 2.27 / 2.54 | 2.27 / 2.54 | 2.27 / 2.54 | 0.76           |
+| =notes/=, card directories | 100  | later | 0.31 / 0.38 | 1.74 / 2.78 | 1.74 / 2.78 | 0.88           |
+| =notes/=, card directories | 54   | later | 0.27 / 0.39 | 34.7 / 35.7 | 34.7 / 35.7 | 0.80           |
+
+- First move: the frame, selection included, waits for the first preview,
+  because nothing has been shown yet and synchronous readiness holds the frame
+  for the first candidate. The key's own update therefore costs as much as the
+  preview.
+- Later moves: the selection frame comes at once with the previous preview
+  kept, and the new preview follows in a later frame. At 100 columns that is
+  1.7 to 2.1 ms after the key. At 54 columns it is one paced frame later for a
+  source preview and two for a directory preview; the work was ready at about
+  1.6 ms.
+- Bursts of ten moves 10 ms apart: at 100 columns every move publishes its
+  preview (median 1.5 ms, 90th percentile 2.5 to 3 ms); the latest-wins
+  preview worker cancels nothing that matters at this rate. At 54 columns
+  pacing coalesces the burst and about one move in ten publishes a preview,
+  which is the intended latest-wins behaviour.
+
+** Cost of each kind of preview
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b90da2641aa5
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+- Directory: the row-sized scan from C743 costs, per scan in the harness,
+  0.08 ms (a card directory), 0.14 ms (=agentic-workflow=), 0.48 ms
+  (=org-view= at 28 rows, 0.21 ms at 13) and 2.4 ms (=notes/= at 28 rows,
+  which lists all of its 736 entries for its =unlisted= count). In the application
+  the same =entry-load= takes 0.3 to 0.9 ms; the difference to the hot-loop
+  harness (about 0.4 ms) is not attributed and is probably cold caches on an
+  idle core.
+- Directory preview refit: the preview provider is prepared by
+  =EntryPreparation::prepare= in
+  [[file-rev:cb9365ce:src/tui/entry_view.rs][src/tui/entry_view.rs]] at the
+  request's screen size, with the chrome of a full entry window. When it is
+  shown, =ready_candidate= in [[file-rev:cb9365ce:src/tui/preview.rs][src/tui/preview.rs]]
+  fits it to the pane's body, which differs, and that starts an
+  =entry-projection= job on another worker. The sequence per move is: key
+  frame, an unchanged frame when the provider arrives, the refit job, then the
+  preview frame.
+- Source: file read and source view construction 0.3 to 0.5 ms, then the
+  first syntax chunk 0.3 to 0.7 ms on the highlight worker. The remaining
+  costs and their designs (visible-row tree-sitter windows, one long-lived
+  highlight worker, sending the viewport's syntax demand earlier) are on
+  [[file:../C665/index.org][C665]] and are not repeated here.
+- Markdown and Org: the 27 KB =AGENTS.md= takes 5.2 ms on the preview worker,
+  while =--print= of the whole file costs about 7.5 M instructions (about
+  1.6 ms). The preview worker's samples: Markdown-to-Org conversion 20 %, Org
+  rendering 17 %, allocator 10 %, memory copies and compares 10 %, row
+  indexing and sorting 9 %, Org parsing 8 %, provenance and origins 5 %. All
+  of it runs over the whole file (up to the first 64 KiB section) for one
+  screen of rows.
+
+* Where statistics fold the preview into the key
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b90c75aeada1
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+For [[file:../C745/index.org][C745]]; this study changes none of them.
+
+- =EntryWindow::interaction_pending= and =interaction_task_pending= in
+  [[file-rev:cb9365ce:src/tui/entry_view.rs][src/tui/entry_view.rs]] include
+  =AuxiliaryPreview::interaction_waiting=, which in
+  [[file-rev:cb9365ce:src/tui/preview.rs][src/tui/preview.rs]] returns the
+  preview's =waiting= state under =PreviewReadiness::Synchronous=, the default
+  that =x d=, =x f= and the other pickers use. The key's record therefore stays
+  open until the preview is published: the "record" column above.
+- =AuxiliaryPreview::holding_frame= holds the whole frame while the first
+  candidate loads and nothing has been shown, so on the first move the key's
+  own frame is the preview's frame. Ending the key at its own update needs the
+  asynchronous readiness that the zoxide menu already opts into with
+  =EntryWindow::load_preview_asynchronously=; its empty-pane-until-first-preview
+  behaviour is the one [[file:../C739/index.org][C739]] defined.
+- The preview's =result_publication= record takes its trace context from
+  =Evidence::select_preview= in
+  [[file-rev:cb9365ce:src/tui/entry_view/publication.rs][src/tui/entry_view/publication.rs]],
+  which captures the key's context, and =Evidence::commit= emits it, so it is
+  attributed to the key's event. A
+  separate preview interaction would take its start from that selection and
+  its end from the same commit.
+- The =x d= open itself carries no preview cost (the root is selected and the
+  pane is blank); its record is tree-only, but at 54 columns it includes about
+  16 ms of pacing behind the empty flush.
+
+* Pacing behind an empty flush
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b90b86dada61
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+=publish= in [[file-rev:cb9365ce:src/tui/frame_present.rs][src/tui/frame_present.rs]]
+sets =last_frame= after every successful presentation, including one that
+changed no rows. The event loop in [[file-rev:cb9365ce:src/tui.rs][src/tui.rs]]
+then waits until =last_frame= plus the frame interval before the next frame.
+The first input after a pause clears =last_frame= so that it draws at once,
+but the key's own dispatch flushes an unchanged frame (=rows 0=) within
+0.3 ms, and the result that arrives a millisecond later waits the rest of the
+16.7 ms interval. At 100 columns the interval is unrestricted, so the empty
+flush costs nothing there. At 54 columns this one rule turns every =x d= from
+about 1.5 into 17.5 ms, and gives directory previews a second paced frame
+(their refit arrives after another unchanged frame).
+
+This belongs to the drawing and input area, not to the directory loader, but
+it is the largest single cost of =x d= at phone width.
+
+* Options
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b90a9ca458d1
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+Ranked by expected gain for the user, within each side. "Visible" says
+whether what the screen shows changes, not only when.
+
+** Both sides
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b909e4b17ea6
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+| Option                                                                                                                        | Gain                                                                                                                               | Cost                                                                    | Visible                                                                                                                                |
+|-------------------------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------|
+| An unchanged presentation does not start the frame interval (set =last_frame= only when rows changed)                         | 54 columns: =x d= 17.5 → about 1.5–2.5 ms; directory preview 35 → about 18 ms; also every other asynchronous result at phone width | Small, in the frame loop; =scripts/frame_check.py= and the pacing tests | No: the same frames, earlier                                                                                                           |
+| At paced widths, hold the selection frame for a short grace (a few ms) while its preview load runs, so both land in one frame | 54 columns: source and directory previews about 17.6 / 35 → about 1.5–2 ms                                                         | Moderate: a bounded hold in the shared preview readiness                | Yes: the selection appears up to the grace later; needs a user decision, as it delays the key's own update that the new decision times |
+
+** Preview side
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b90865fea363
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+| Option                                                                                                               | Gain                                                                                                           | Cost                                                                                                      | Visible                                                                                                                                  |
+|----------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------|
+| Asynchronous preview readiness for =x d= (the zoxide opt-in)                                                         | First move: key's own frame 2.3–6.2 ms → about 0.4–1 ms (the tree reprojection only); the preview follows      | Small: the opt-in exists; pairs with C745                                                                 | Yes: before the first preview the pane is empty within the same layout, as C739 decided for =M-z=; confirm that the same holds for =x d= |
+| Prepare a directory preview at the pane's body geometry, so it is not projected again when shown                     | One worker round trip (0.3–0.5 ms) and one frame per directory move; 17 ms at 54 columns until pacing is fixed | Small: the preview request carries the auxiliary body size, or the preparation subtracts the right chrome | No                                                                                                                                       |
+| Bound Markdown and Org previews to the rows the pane shows (convert, parse and render only through the first screen) | =AGENTS.md= preview 5.2 ms → estimated under 1 ms; scales with the screen, not the file                        | Large: render area; the renderer must stop after enough rows and keep rows identical                      | No, if the visible rows stay identical                                                                                                   |
+| Keep preview providers across =x d= sessions, validated by file stamp                                                | Repeat sessions' previews nearly free                                                                          | Moderate; retention and memory bounds                                                                     | Possibly stale until validated; a user decision like C743's second option. Low value while previews are 1–2 ms                           |
+| Source previews: C665's remaining designs                                                                            | About 0.4–1 ms per source move                                                                                 | On C665                                                                                                   | No                                                                                                                                       |
+
+Cancellation of stale preview loads already works (latest-wins worker); the
+burst figures show no backlog, so no option is listed for it.
+
+** Tree side
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b907774850a3
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+| Option                                                                                                                  | Gain                                                                                               | Cost                                                                                                                     | Visible                                           |
+|-------------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------------------------------------------+---------------------------------------------------|
+| Reuse the empty-query summary layout when only the tree width changes (the first move narrows the tree beside the pane) | First move on =~/src= 3.7 ms of worker time removed; 0.4–1 ms elsewhere                            | Moderate: confirm that the empty-query layout depends on height only, not on width (labels truncate, rows do not change) | No                                                |
+| Skip the discovery rerun of an empty query when the first frame's plan was exact                                        | 5–7.5 ms of worker CPU per =~/src= open; no latency gain                                           | Small to moderate                                                                                                        | No                                                |
+| Start the discovery continuation at low priority until the first tree frame is installed                                | Protects =entry-open= on a loaded host (seen as 0.6 → 3.6 ms when they share a core)               | Small                                                                                                                    | No                                                |
+| Keep discovered facts across =x d= sessions (the =OV_DIRECTORY_PREFETCH= retention, or a cache with validation)         | Settled time on =~/src= 70–100 ms → near zero on repeat opens; queries typed early no longer rerun | Large                                                                                                                    | Stale listings until revalidated; a user decision |
+
+* Recommended cards
+:PROPERTIES:
+:ID: org:01a15f50-e8ad-722d-af79-b906f71d9a42
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+In order:
+
+1. Pacing after unchanged flushes: an unchanged presentation does not start
+   the frame interval (drawing and input; check with =scripts/frame_check.py=
+   at 54 columns).
+2. Asynchronous preview readiness for =x d= and the other entry pickers, with
+   C745's separate preview interaction; confirm the empty first pane.
+3. Directory preview prepared at the pane's geometry, removing the refit
+   projection and its frame.
+4. Viewport-bounded Markdown and Org previews (render area).
+5. Width-only tree reprojection without a new summary layout.
+6. Decision card: one frame for selection and preview at paced widths, with a
+   bounded hold.
+7. Measurement: extend =scripts/interaction_latency_check.py= so its
+   directory selection groups run on real roots and report the key frame and
+   the preview publication separately (it refuses custom roots for those
+   groups today, which is why this study used a scratch driver).
+
+Lower value or decision-bound, not recommended now: skipping the no-op
+discovery rerun, low-priority discovery start, and retaining facts or previews
+across sessions.
+
+* Limits
+:PROPERTIES:
+:ID: org:01a15f50-e8ac-777b-ae4a-a49664f35313
+:ADDED: [2026-10-21 Wed 09:35]
+:END:
+
+- Warm filesystem cache only; no cold-cache figures.
+- The PTY viewer's isolated =HOME= drops the user's global Git excludes, so
+  the scans read slightly more than the user's own =ov= would.
+- The preview kinds measured are those the first eight entries of each root
+  offer: one Markdown file and source files in =org-view=, directories in
+  =~/src= and =notes/=. Large Org documents and previews of =notes/= from
+  =org-view= were not traversed.
+- Wall times stop at the terminal flush; terminal paint and SSH delivery are
+  outside them. At 54 columns the viewer's 60 FPS pacing is part of every
+  figure, as it is for the user's phone.

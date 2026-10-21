@@ -52,3 +52,35 @@ Measure release builds on real roots (=~/src=, =~/src/org-view=, a large
 notes directory) at 100 and 54 columns, using interaction statistics, the
 disk log and the directory scan harness; attribute each phase; propose
 options for the tree side and the preview side.
+
+Result: [[file-rev:cb9365ce:notes/C744/report--x-d-latency.org][the x d latency report]]
+(release =cb9365ce=, warm cache, 100x30 and 54x30, statistics dumps and trace
+spans, scan harness under =perf stat=).
+
+Top findings:
+- The tree is ready 1.1 to 2.5 ms after =x d= on =~/src=, =~/src/org-view=
+  and =notes/=, first or repeat open. The open shows no preview (root
+  selected, blank pane); all preview cost lands on selection moves.
+- At 54 columns (60 FPS pacing) the key's own dispatch flushes an unchanged
+  frame, which starts the frame interval, so every =x d= takes about 17.5 ms
+  and previews wait one paced frame (source, 17.6 ms) or two (directory,
+  35 ms) after the selection frame. This is the largest cost at phone width.
+- The first =C-n= holds the whole frame for the first preview: 2.3 to 2.9 ms
+  for a directory, 5.9 to 6.2 ms for a 27 KB Markdown file. Later moves show
+  the selection in 0.3 ms and the preview at 1.7 to 2.1 ms (100 columns).
+- Today's statistics end each =C-n= at the preview's publication
+  (synchronous preview readiness); the code points for C745 are in the
+  report.
+- Markdown and Org previews convert, parse and render the whole file for one
+  screen (5.2 ms); directory previews are prepared at the request's geometry
+  and projected again when shown (one extra worker round trip and frame).
+- On =~/src= discovery stops at the 50,000-node limit after 70 to 100 ms, and
+  each layout over those facts costs 3 to 4.7 ms (the invisible discovery
+  rerun and the first move's narrower tree).
+
+Recommended cards, in order: pacing that ignores unchanged flushes;
+asynchronous preview readiness for =x d= with C745; directory previews
+prepared at the pane's geometry; viewport-bounded Markdown and Org previews;
+width-only tree reprojection without a new layout; a decision on one frame for
+selection and preview at paced widths; real-root selection groups in
+=scripts/interaction_latency_check.py=.
