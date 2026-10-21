@@ -55,3 +55,10 @@ Skip the full repaint and canvas diff for frames where only point moved.
 Design this with [[file:../C759/index.org][C759]] (repaint only windows that
 changed) in mind: cursor-only frames should be the special case of one
 mechanism that keeps an unchanged window's painted cells, not a separate path.
+
+Point motion is not cursor-only when it changes other painted state: the
+current-line marker in the left margin moves between the old and new rows,
+the current-line highlight and the modeline position change with the line,
+and the echo area may show a line indicator too. The frame must repaint each
+of those that changed, and the test must cover a line change and a motion
+within one line.

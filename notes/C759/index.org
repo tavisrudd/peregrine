@@ -52,3 +52,7 @@ and a split-window workload; an allocation regression for the per-frame path.
 
 Skip repainting windows and panes whose painted state is unchanged, sharing
 one mechanism with C755's cursor-only frames.
+
+The unchanged proof must include point-derived painting: the left-margin
+current-line marker, the current-line highlight, the modeline position and any
+echo-area line indicator.
