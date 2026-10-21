@@ -9,6 +9,16 @@
 :SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :ID: org:01a16096-d145-7168-a256-691becdbf877
 :ADDED: [2026-10-21 Wed 15:30]
+:GROUPS: C779
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+- GROUPS (none) → C779 [2026-10-21 Wed 15:49]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C787 — Shared state touched per key should not churn atomics or share lines
 #+date: 2026-10-21

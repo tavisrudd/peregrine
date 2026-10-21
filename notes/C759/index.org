@@ -9,6 +9,16 @@
 :SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :ID: org:01a15f8a-e546-70d8-b268-23320e18b616
 :ADDED: [2026-10-21 Wed 10:38]
+:GROUPS: C779
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+- GROUPS (none) → C779 [2026-10-21 Wed 15:49]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C759 — Unchanged windows and panes skip their repaint
 #+date: 2026-10-21

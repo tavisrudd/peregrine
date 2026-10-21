@@ -10,6 +10,12 @@
 :ID: org:01a1607e-e1ce-7124-be12-35c8c950f1ff
 :ADDED: [2026-10-21 Wed 15:04]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C779 — Cursor motion at first-principles cost
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -210,6 +216,3 @@ measurement from here.
 
 Track each member card's measured gap against the target band; record what
 remains and why.
-
-Group members to add once =c groups= supports this lane: C759, C765, C776,
-C778, C780, C781, C782, C783, C784, C785, C786, C787, C788, C789.

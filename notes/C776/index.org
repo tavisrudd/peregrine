@@ -9,6 +9,16 @@
 :SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :ID: org:01a1605d-b2d4-7720-b000-a5e337bb1ee9
 :ADDED: [2026-10-21 Wed 14:28]
+:GROUPS: C779
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+- GROUPS (none) → C779 [2026-10-21 Wed 15:49]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C776 — Kept-row frames: tighter paint revision and test gaps
 #+date: 2026-10-21
