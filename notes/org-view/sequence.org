@@ -57,7 +57,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C764/index.org][C764]] — Configurable Esc window, matching tmux.
 - [[file:../C765/index.org][C765]] — Collector and worker threads yield to the UI thread.
 - [[file:../C768/index.org][C768]] — Interaction readiness waits only on work the event caused.
-- [[file:../C767/index.org][C767]] — Render and helper threads run through the worker pool.
 - [[file:../C772/index.org][C772]] — Native viewer prints and exits inside an agent tmux pane.
 - [[file:../C759/index.org][C759]] — Unchanged windows and panes skip their repaint.
 - [[file:../C760/index.org][C760]] — Scrolls reuse retained rows.

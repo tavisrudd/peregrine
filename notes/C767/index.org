@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C767
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :ID: org:01a15fd5-4ac0-746b-b0b3-b7a56f66dee6
 :ADDED: [2026-10-21 Wed 11:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 12:18]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 #+title: C767 — Render and helper threads run through the worker pool
 #+date: 2026-10-21
@@ -27,17 +32,37 @@ threads. Natively a thread costs little, but in the browser demo every guest
 thread is a new Web Worker, and the C728 review measured about 50–100 ms per
 cold job from that alone.
 
+Under the Wasmer SDK each guest thread gets a dedicated Web Worker that closes
+when the thread exits, so a parked pool thread is a warm worker and a new
+thread costs a full worker start. The pool in
+[[file-rev:1de0d36b:src/worker/pool.rs][pool.rs]] already reuses its resident threads, but it
+starts them lazily, so the first jobs after startup pay that cost. Two pipe
+reader threads per child process (each ripgrep run) also bypass the pool.
+Long-lived threads such as =ov-tmux-refresh= stay dedicated: they start once.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a15fd5-4ac0-746b-b0b3-b7a34c8b7ffb
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
 
-Read =docs/context/background-work.org= and =performance.org=. Gate: these
-jobs run through =WorkerJob::spawn= with their cancellation intact, no
-per-job =spawn_named= remains for them, and a native control/candidate
-comparison shows no regression. The browser cold-job cost is re-measured after
-the browser branch stack lands.
+Allowed paths: =src/worker.rs=, =src/worker/=, the per-job thread callers
+(=src/tui/preparation.rs=, =src/tui/bootstrap.rs=, =src/tui/mark_picker.rs=,
+=src/xref/lsp.rs=) and their tests, and =docs/context/background-work.org=.
+Read that doc and =performance.org=.
+
+Gate:
+- Every finite per-job thread, including the child-process pipe readers, runs
+  on the pool with cancellation intact; any thread that stays dedicated is
+  named on this card with the reason.
+- The pool starts its resident threads once, after the first frame is
+  presented and off the interaction path; the prewarm count is the existing
+  resident cap, so the browser's reported parallelism keeps it small.
+- Natively, a same-size resize, a search and a definition lookup after startup
+  start no new thread (test or thread-count check), and a control/candidate
+  comparison shows no startup or interaction regression.
+- The browser first-resize cost is re-measured once the browser branch stack
+  lands on main.
 
 * TODO Render and helper threads run through the worker pool
 :PROPERTIES:
@@ -47,3 +72,19 @@ the browser branch stack lands.
 
 Move each per-job thread onto the worker pool, or record on this card why
 one cannot move.
+
+* TODO Pipe readers on the pool
+:PROPERTIES:
+:ID: org:01a15fe6-8871-733c-a33c-37b5d40b14f1
+:ADDED: [2026-10-21 Wed 12:18]
+:END:
+
+Run the child-process pipe readers as pool tasks; they end at end of file.
+
+* TODO Prewarm the resident threads after the first frame
+:PROPERTIES:
+:ID: org:01a15fe6-8871-733c-a33c-37b476d1a019
+:ADDED: [2026-10-21 Wed 12:18]
+:END:
+
+Start each lane's resident threads once, after the first presented frame.
