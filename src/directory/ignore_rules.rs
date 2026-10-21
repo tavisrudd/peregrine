@@ -27,6 +27,9 @@ use std::{
 /// One directory's compiled ignore files.
 struct Frame {
     parent: Option<u32>,
+    /// The directory as spelled when its files were read. Its rules match the
+    /// rest of a path after it, as the crate's matcher stripped its root.
+    directory: Box<[u8]>,
     ignore: Gitignore,
     git_ignore: Gitignore,
     git_exclude: Gitignore,
@@ -228,13 +231,13 @@ impl Rules {
         let mut error = false;
         let ignore = if listed.may_hold(IgnoreName::Ignore) {
             probe.set_file_name(".ignore");
-            load_file(directory, probe, &mut error)
+            load_file(probe, &mut error)
         } else {
             Gitignore::empty()
         };
         let git_ignore = if listed.may_hold(IgnoreName::GitIgnore) {
             probe.set_file_name(".gitignore");
-            load_file(directory, probe, &mut error)
+            load_file(probe, &mut error)
         } else {
             Gitignore::empty()
         };
@@ -243,9 +246,7 @@ impl Rules {
         let git_exclude = match git_type {
             None => Gitignore::empty(),
             Some(file_type) => match git_common_directory(directory, file_type) {
-                Ok(git_directory) => {
-                    load_file(directory, &git_directory.join("info/exclude"), &mut error)
-                }
+                Ok(git_directory) => load_file(&git_directory.join("info/exclude"), &mut error),
                 Err(failed) => {
                     error |= failed;
                     Gitignore::empty()
@@ -263,6 +264,7 @@ impl Rules {
         let inherited = parent.0.map(|index| &self.frames[index as usize]);
         let frame = Frame {
             parent: parent.0,
+            directory: directory.as_os_str().as_bytes().into(),
             ignore,
             git_ignore,
             git_exclude,
@@ -277,13 +279,14 @@ impl Rules {
     }
 }
 
-/// The ignore file at `path` compiled relative to `root`; a missing file is
-/// no rules.
-fn load_file(root: &Path, path: &Path, error: &mut bool) -> Gitignore {
+/// The ignore file at `path`; a missing file is no rules. The rules are
+/// compiled with the root `.`, for which the crate's matcher strips nothing:
+/// the caller matches each path relative to the file's directory itself.
+fn load_file(path: &Path, error: &mut bool) -> Gitignore {
     if !path.exists() {
         return Gitignore::empty();
     }
-    let mut builder = GitignoreBuilder::new(root);
+    let mut builder = GitignoreBuilder::new(".");
     // The builder keeps every well-formed line when others fail to compile, so
     // a malformed glob needs no handling beyond not counting as a read error.
     if let Some(failure) = builder.add(path) {
@@ -343,9 +346,11 @@ fn git_common_directory(directory: &Path, git_type: FileType) -> Result<PathBuf,
 /// The rules that apply to one directory's entries, with reusable path buffers.
 #[derive(Default)]
 pub(super) struct DirectoryMatcher {
-    ignore: Vec<u32>,
-    git_ignore: Vec<u32>,
-    git_exclude: Vec<u32>,
+    /// Frame indexes, nearest first, each with the offset in its entry path
+    /// buffer where the path relative to the frame's directory starts.
+    ignore: Vec<(u32, u32)>,
+    git_ignore: Vec<(u32, u32)>,
+    git_exclude: Vec<(u32, u32)>,
     global: bool,
     uses_canonical: bool,
     local: Vec<u8>,
@@ -384,16 +389,16 @@ impl DirectoryMatcher {
             let current = &rules.frames[index as usize];
             let mut used = false;
             if !current.ignore.is_empty() {
-                self.ignore.push(index);
+                self.ignore.push((index, 0));
                 used = true;
             }
             if any_git && !saw_git {
                 if !current.git_ignore.is_empty() {
-                    self.git_ignore.push(index);
+                    self.git_ignore.push((index, 0));
                     used = true;
                 }
                 if !current.git_exclude.is_empty() {
-                    self.git_exclude.push(index);
+                    self.git_exclude.push((index, 0));
                     used = true;
                 }
             }
@@ -417,6 +422,24 @@ impl DirectoryMatcher {
             }
             set_directory(&mut self.canonical, canonical.as_os_str().as_bytes());
         }
+        let Self {
+            ignore,
+            git_ignore,
+            git_exclude,
+            uses_canonical,
+            local,
+            canonical,
+            ..
+        } = self;
+        for (index, start) in ignore.iter_mut().chain(git_ignore).chain(git_exclude) {
+            let frame = &rules.frames[*index as usize];
+            let base = if frame.above_root && *uses_canonical {
+                &canonical[..]
+            } else {
+                &local[..]
+            };
+            *start = relative_start(base, &frame.directory);
+        }
     }
 
     /// No rule can match: the caller may skip building entry paths.
@@ -437,16 +460,17 @@ impl DirectoryMatcher {
         if self.uses_canonical {
             self.canonical.extend_from_slice(name.as_bytes());
         }
-        let local = Path::new(OsStr::from_bytes(&self.local));
-        let canonical = Path::new(OsStr::from_bytes(&self.canonical));
-        let first = |frames: &[u32], pick: fn(&Frame) -> &Gitignore| -> Verdict {
-            for &index in frames {
+        let local = &self.local[..];
+        let canonical = &self.canonical[..];
+        let first = |frames: &[(u32, u32)], pick: fn(&Frame) -> &Gitignore| -> Verdict {
+            for &(index, start) in frames {
                 let frame = &rules.frames[index as usize];
                 let path = if frame.above_root && self.uses_canonical {
                     canonical
                 } else {
                     local
                 };
+                let path = Path::new(OsStr::from_bytes(&path[start as usize..]));
                 match pick(frame).matched(path, is_dir) {
                     Match::None => {}
                     Match::Ignore(_) => return Verdict::Ignore,
@@ -463,7 +487,10 @@ impl DirectoryMatcher {
             verdict = first(&self.git_exclude, |frame| &frame.git_exclude);
         }
         if verdict == Verdict::None && self.global {
-            verdict = match rules.global.matched(local, is_dir) {
+            verdict = match rules
+                .global
+                .matched(Path::new(OsStr::from_bytes(local)), is_dir)
+            {
                 Match::None => Verdict::None,
                 Match::Ignore(_) => Verdict::Ignore,
                 Match::Whitelist(_) => Verdict::Whitelist,
@@ -475,11 +502,83 @@ impl DirectoryMatcher {
     }
 }
 
+/// Where an entry path below `base` continues after `directory`, following
+/// the crate matcher's root stripping step by step: a leading `./` goes from
+/// both, then the directory and one separator go from the path when it starts
+/// with them, unless the directory is `.`. Done once per directory instead of
+/// once per entry and frame. Every entry path below `base` holds a separator
+/// past this offset, as the crate's file-name exception requires.
+fn relative_start(base: &[u8], directory: &[u8]) -> u32 {
+    let mut start = 0;
+    if base.starts_with(b"./") {
+        start = 2;
+    }
+    let root = directory.strip_prefix(b"./").unwrap_or(directory);
+    if Path::new(OsStr::from_bytes(root)) != Path::new(".") && base[start..].starts_with(root) {
+        start += root.len();
+        start += usize::from(base.get(start) == Some(&b'/'));
+    }
+    u32::try_from(start).expect("directory paths fit u32")
+}
+
 /// `directory` followed by one separator, the spelling `Path::join` gives.
 fn set_directory(buffer: &mut Vec<u8>, directory: &[u8]) {
     buffer.clear();
     buffer.extend_from_slice(directory);
     if !buffer.is_empty() && !buffer.ends_with(b"/") {
         buffer.push(b'/');
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Matching the rest of a path after `relative_start` with rules rooted
+    /// at `.` gives what the crate's own root stripping gave for rules rooted
+    /// at the directory, also for spellings no scan produces.
+    #[test]
+    fn relative_start_matches_the_crate_root_stripping() {
+        let lines = "*.log\n/anchored.org\nsub/deep/*.org\n!keep.log\nonly-dir/\n";
+        let compile = |root: &str| {
+            let mut builder = GitignoreBuilder::new(root);
+            for line in lines.lines() {
+                builder.add_line(None, line).unwrap();
+            }
+            builder.build().unwrap()
+        };
+        let relative = compile(".");
+        let mut checked = 0;
+        for directory in ["/", "/repo", "/repo/", "./repo", ".", "repo", "/re"] {
+            let rooted = compile(directory);
+            for path in [
+                "/repo/anchored.org",
+                "/repo/sub/deep/x.org",
+                "/repo/sub/x.log",
+                "/repo/keep.log",
+                "/repo/only-dir",
+                "/repository/anchored.org",
+                "./repo/anchored.org",
+                "./repo/sub/deep/x.org",
+                "repo/anchored.org",
+                "repo/sub/deep/x.org",
+            ] {
+                let start = relative_start(path.as_bytes(), directory.as_bytes()) as usize;
+                for is_dir in [false, true] {
+                    let expected = rooted.matched(path, is_dir);
+                    let actual = relative.matched(&path[start..], is_dir);
+                    assert_eq!(
+                        (expected.is_ignore(), expected.is_whitelist()),
+                        (actual.is_ignore(), actual.is_whitelist()),
+                        "{directory} {path} {is_dir}"
+                    );
+                    checked += usize::from(!expected.is_none());
+                }
+            }
+        }
+        assert!(
+            checked > 20,
+            "the cases must exercise matching rules: {checked}"
+        );
     }
 }

@@ -1727,7 +1727,10 @@ of =.git=, =.jj=, =.ignore= and =.gitignore= exist: a name a complete listing do
 a listed name (compared without ASCII case) gets the same call the walker made,
 so a dangling =.git= link is still no repository. A larger directory, or a
 first-frame cap that stops the enumeration earlier, probes for every name the
-held entries did not show. Precedence is the =ignore= crate walker's, which
+held entries did not show. Each directory's rules compile with the root =.=
+and match the rest of an entry path after their directory, an offset found
+once per visited directory; the crate's own root stripping compared paths
+component by component for every entry and frame. Precedence is the =ignore= crate walker's, which
 the scanner used to build per directory: =.ignore= files up to the filesystem
 root, then =.gitignore= and the exclude file up to the nearest repository root,
 then the global file, with Git rules only inside a repository; the nearest

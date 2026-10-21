@@ -45,7 +45,7 @@ Pick the option that keeps preview and =x d= output identical, or ask the user
 before one that changes what the preview shows. Acceptance: release comparison
 of the preview scan and =x d= opening, output parity, no loading states.
 
-* TODO Ignore files found from the directory listing
+* TODO Ignore files found from the listing and matched by relative path
 :PROPERTIES:
 :ID: org:01a15cf9-d9aa-7072-8a1b-1fa9cedfb261
 :ADDED: [2026-10-20 Tue 22:40]
@@ -63,6 +63,13 @@ and the walker parity test now covers =.jj= roots, a dangling =.git= link, a
 differently cased name and a directory larger than the window, also under a
 capped first frame.
 
+Ignore matching also no longer strips each frame's root per entry: rules compile
+with the root =.= and match the rest of the entry path after their directory,
+an offset found once per visited directory by the crate's own stripping steps
+(a unit test compares it with directory-rooted rules over awkward spellings).
+The crate's per-call strip compared paths component by component, about 8 per
+cent of user cycles on the =~/src= preview.
+
 Options left out, because they change what is shown or when:
 - Sizing the preview scan to the visible rows (option 1 on [[file:../C739/index.org][C739]]) would cut
   the =~/src= preview most, since its scan stops at the 5,000-node limit, but
@@ -72,18 +79,23 @@ Options left out, because they change what is shown or when:
   opens nearly free but shows stale listings until a rescan; also a user
   decision.
 
-Measurement: retained release test executables, the ignored
+Measurement (control 9b81c149, before both changes; candidate both changes):
+retained release test executables, the ignored
 =directory::profile_harness::scan_from_environment= harness pinned to one core
 under =setarch -R=, per-scan figures from five and ten scans per process
-differenced, medians of six interleaved rounds with an A/A null (null within
-1.6 per cent on instructions and cycles, 3.4 per cent on task clock).
+differenced, medians of six interleaved rounds with an A/A null (null exact on
+instructions, within 1.3 per cent on cycles and 5.3 per cent on task clock).
+Taken alone, the relative-path matching cuts 2 to 5 per cent of instructions;
+cycles move within noise.
 
-| Root, limits              | Statx, one-scan process | Instructions | Task clock     |
-|---------------------------+-------------------------+--------------+----------------|
-| =~/src/org-view=, preview | 3,183 → 59              | −7.9 %       | 3.56 → 2.54 ms |
-| =~/src/org-view=, full    | 3,407 → 60              | −7.1 %       | 4.09 → 3.32 ms |
-| =~/src=, preview          | 931 → 243               | −0.8 %       | 5.73 → 5.47 ms |
-| =~/src=, full             | 13,531 → 406            | −2.3 %       | 65.3 → 59.3 ms |
+| Root, limits              | Statx, one-scan process | Instructions | Cycles | Task clock     |
+|---------------------------+-------------------------+--------------+--------+----------------|
+| =~/src/org-view=, preview | 3,183 → 59              | −9.8 %       | −8.7 % | 3.55 → 2.79 ms |
+| =~/src/org-view=, full    | 3,407 → 60              | −9.6 %       | −7.0 % | 4.00 → 3.29 ms |
+| =~/src=, preview          | 931 → 243               | −4.2 %       | −1.1 % | 5.96 → 5.78 ms |
+| =~/src=, full             | 13,531 → 406            | −6.7 %       | −3.3 % | 66.2 → 59.2 ms |
 
-The =~/src= preview is dominated by user-mode ignore matching over 5,000
-entries in few directories, which the listing change does not touch.
+The =~/src= preview gains least: its scan is user-mode work over 5,000
+entries in few directories (globset literal lookups, the read loop, packing
+and sorting), and it stops at the node limit, so only sizing the scan to the
+visible rows would cut it substantially.
