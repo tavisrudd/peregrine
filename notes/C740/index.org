@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C740
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C739 breakdown: zoxide/x d preview scan reads up to 5,000 entries three levels deep (7.6-18 ms on ~/src); four failed ignore-file stats per directory; ignore matching ~30% CPU
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :ID: org:01a15cf9-d9ab-76db-b6a6-c9245cbc1e87
 :ADDED: [2026-10-20 Tue 22:40]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 23:20]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 #+title: C740 — Directory preview scan reads far more than one screen
 #+date: 2026-10-20

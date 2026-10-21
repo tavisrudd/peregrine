@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C741
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C739 discovery, also on main: M-z then 'agentic' RET; x d status line shows permissions and date but no label at 54 cols
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :ID: org:01a15cf9-d9f0-729a-9db3-24509bd4fd8d
 :ADDED: [2026-10-20 Tue 22:40]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 23:20]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 #+title: C741 — Status-line label blank for some directories
 #+date: 2026-10-20
