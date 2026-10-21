@@ -2807,4 +2807,244 @@ mod tests {
         };
         eprintln!("probe {mode}: output bytes {bytes}");
     }
+
+    /// One key interaction as the interaction timer emits it: semantic
+    /// context, then contiguous UI phase spans tiling origin to end.
+    fn phased_key(
+        aggregate: &mut Aggregate,
+        id: u64,
+        at: Instant,
+        keys: &[crossterm::event::KeyEvent],
+        name: &'static str,
+    ) {
+        let event = EventId(id);
+        let root = Context::root(event);
+        let last = *keys.last().unwrap();
+        let mut chord = [last; 4];
+        chord[..keys.len()].copy_from_slice(keys);
+        aggregate.record(Record::InputKey {
+            id: event,
+            key: last,
+        });
+        aggregate.record(Record::OwnerMode {
+            id: event,
+            mode: crate::command_name::Name::core("interaction-stats-mode"),
+        });
+        aggregate.record(Record::Keymap {
+            id: event,
+            kind: "global",
+            mode: None,
+            sequence_len: keys.len() as u32,
+        });
+        aggregate.record(Record::KeySequence {
+            id: event,
+            offset: 0,
+            len: keys.len() as u8,
+            total: keys.len() as u32,
+            keys: chord,
+        });
+        aggregate.record(Record::Command {
+            context: root,
+            namespace: &["core"],
+            mode: None,
+            name,
+        });
+        aggregate.record(Record::EventStarted {
+            id: event,
+            origin: Origin::Key,
+            at,
+        });
+        aggregate.record(Record::Attribute {
+            context: root,
+            key: "ov.event.id",
+            value: AttributeValue::U64(id),
+        });
+        let mut since = at;
+        for (offset, (phase, micros)) in [
+            (Phase::Queue, 2),
+            (Phase::Dispatch, 5000),
+            (Phase::Task, 30),
+            (Phase::RenderReady, 1),
+            (Phase::Composite, 80),
+            (Phase::Encode, 20),
+            (Phase::Write, 9),
+            (Phase::Task, 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let end = since + Duration::from_micros(micros);
+            aggregate.record(Record::Span {
+                id: event,
+                span: SpanId(id + 1 + offset as u64),
+                trace_id: root.trace_id,
+                kind: SpanKind::Internal,
+                status: Status::Unset,
+                parent: Some(root.span_id),
+                phase,
+                start: since,
+                end,
+                thread: 1,
+            });
+            since = end;
+        }
+        aggregate.record(Record::Milestone {
+            id: event,
+            name: Milestone::Flushed,
+            at: since,
+        });
+        aggregate.record(Record::EventEnded {
+            id: event,
+            class: event_trace::EventClass::Interaction,
+            origin: Origin::Key,
+            outcome: event_trace::Outcome::Presented,
+            started: at,
+            ended: since,
+            first_response: Some(since),
+        });
+    }
+
+    fn detail_text(aggregate: &Aggregate, ordinal: usize) -> String {
+        let permit = WorkerPermit::for_test();
+        let report = aggregate
+            .statistics
+            .report_trace(&aggregate.trace, &permit)
+            .unwrap();
+        let detail = super::super::interaction_details::event_report(
+            &report,
+            aggregate.statistics.recent_events()[ordinal],
+            &permit,
+        )
+        .unwrap();
+        crate::org_node::write_document("", [detail], 4096, crate::org_node::Spacing::Compact)
+            .text
+            .into_owned()
+    }
+
+    #[test]
+    fn phase_spans_outlive_the_raw_trace_ring_for_prefix_and_plain_keys() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
+            span_capacity: 32,
+            recent_capacity: 64,
+            ..Default::default()
+        });
+        let at = Instant::now();
+        let f7 = KeyEvent::new(KeyCode::F(7), KeyModifiers::NONE);
+        let m = KeyEvent::new(KeyCode::Char('m'), KeyModifiers::NONE);
+        let left = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
+        phased_key(&mut aggregate, 100, at, &[f7, m], "consult-buffers");
+        phased_key(
+            &mut aggregate,
+            200,
+            at + Duration::from_millis(10),
+            &[left],
+            "backward-char",
+        );
+        let fresh = detail_text(&aggregate, 1);
+        assert!(fresh.contains("Command: core/backward-char."), "{fresh}");
+        assert!(!fresh.contains("raw trace has expired"), "{fresh}");
+        assert!(fresh.contains("| Frame pacing | not entered |"), "{fresh}");
+        // Later interactions push both events' raw records out of the ring.
+        for id in 0..8 {
+            phased_key(
+                &mut aggregate,
+                1000 + id * 100,
+                at + Duration::from_millis(20 + id * 10),
+                &[left],
+                "backward-char",
+            );
+        }
+        assert!(!aggregate.trace.iter().any(|record| matches!(record,
+            Record::Span { id, .. } | Record::Milestone { id, .. } if id.0 == 100 || id.0 == 200
+        )));
+        for (ordinal, keys, command) in [
+            (0, "<f7> m", "core/consult-buffers"),
+            (1, "<left>", "core/backward-char"),
+        ] {
+            let text = detail_text(&aggregate, ordinal);
+            assert!(text.contains(keys), "{text}");
+            assert!(text.contains(&format!("Command: {command}.")), "{text}");
+            for row in [
+                "| Before UI admission | 0 µs |",
+                "| Queue | 2 µs |",
+                "| Dispatch | 5.00 ms |",
+                "| Task / wait | 30 µs |",
+                "| Render ready | 1 µs |",
+                "| Frame pacing | not entered |",
+                "| Composite | 80 µs |",
+                "| Encode | 20 µs |",
+                "| Write / flush | 9 µs |",
+                "| Unattributed time | 0 µs |",
+            ] {
+                assert!(text.contains(row), "missing {row:?} in {text}");
+            }
+            assert!(!text.contains("unknown"), "{text}");
+            assert!(
+                text.contains("raw trace has expired from the span ring"),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn phase_spans_beyond_the_sample_slots_are_merged_or_counted() {
+        use super::super::interaction_event_context::PHASE_SPANS;
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut aggregate = Aggregate::default();
+        let at = Instant::now();
+        let id = EventId(7);
+        let root = Context::root(id);
+        let key = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
+        aggregate.record(Record::InputKey { id, key });
+        aggregate.record(Record::EventStarted {
+            id,
+            origin: Origin::Key,
+            at,
+        });
+        let mut since = at;
+        // Alternating phases cannot merge into the last slot, so the overflow
+        // is counted instead of silently dropped.
+        let phases = (0..PHASE_SPANS + 3)
+            .map(|index| {
+                if index % 2 == 0 {
+                    Phase::Task
+                } else {
+                    Phase::RenderReady
+                }
+            })
+            .collect::<Vec<_>>();
+        for (index, phase) in phases.into_iter().enumerate() {
+            let end = since + Duration::from_micros(10);
+            aggregate.record(Record::Span {
+                id,
+                span: SpanId(8 + index as u64),
+                trace_id: root.trace_id,
+                kind: SpanKind::Internal,
+                status: Status::Unset,
+                parent: Some(root.span_id),
+                phase,
+                start: since,
+                end,
+                thread: 1,
+            });
+            since = end;
+        }
+        aggregate.record(Record::EventEnded {
+            id,
+            class: event_trace::EventClass::Interaction,
+            origin: Origin::Key,
+            outcome: event_trace::Outcome::Presented,
+            started: at,
+            ended: since,
+            first_response: None,
+        });
+        let text = detail_text(&aggregate, 0);
+        assert!(
+            text.contains("| Phase spans not retained | 3 (30 µs) |"),
+            "{text}"
+        );
+        assert!(text.contains("| Unattributed time | 30 µs |"), "{text}");
+        assert!(text.contains("| Frame pacing | unknown |"), "{text}");
+    }
 }

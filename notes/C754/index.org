@@ -54,3 +54,29 @@ label matches the buffer's name.
 
 Find why records lose their phase intervals and fix it; explain and reduce the
 9 ms switcher open; fix the owner label.
+
+** Phase retention
+:PROPERTIES:
+:ID: org:01a15f8c-d01f-74ca-93bb-6eb61b5b1284
+:ADDED: [2026-10-21 Wed 10:40]
+:END:
+Records lost their phases by age, not by path. Phase spans lived only in the raw
+trace ring (=span-capacity=, 8192 records by default), while each recent sample
+(4096 by default) kept only its command, input and lifecycle bounds. A key
+interaction emits roughly 30 raw records, so only the newest few hundred
+interactions kept spans; older ones still had bounds, so their details showed
+every phase "unknown", "queue not retained" and the whole duration
+unattributed. Nothing is specific to prefix keys, generated buffers or the
+switcher: a fresh =<f7> m= record from =*interaction-stats*= retains every
+phase, and the user's 9.04 ms record had most likely aged out by the time it was
+viewed. The same explains C753's =core/backward-char= records.
+
+Each sample's event context now keeps the event's own UI phase spans (Queue
+through Write) in fixed slots, so the phase table lives as long as the sample.
+Details name what remains unknown: spans beyond the slots (counted, with their
+time), an event that recorded no phase spans, or an expired raw trace (worker
+tasks, milestones and presentation counters). A phase the event never entered
+reads "not entered" when the spans cover the whole event; this is why Frame
+pacing read "unknown" rather than zero when no pacing wait applied. The context
+stride grows by about 350 bytes per sample. Collector-thread work is one more
+match arm per span record; the UI thread is unchanged.

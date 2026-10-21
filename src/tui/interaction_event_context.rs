@@ -1,9 +1,10 @@
-//! Sample-owned semantic evidence, independent of the higher-volume span ring.
+//! Sample-owned semantic evidence and UI phase spans, independent of the
+//! higher-volume span ring.
 //! Capture uses fixed Copy fields; only explicit cold reports rebuild records.
 use crate::command_name::Name;
 use crate::event_trace::{
-    AttributeValue, Context, EventClass, EventId, InputDispositionKind, Origin, Outcome,
-    PointerRegion, Record, ResourceRole, SpanId,
+    AttributeValue, Context, EventClass, EventId, InputDispositionKind, Origin, Outcome, Phase,
+    PointerRegion, Record, ResourceRole, SpanId, SpanKind, Status,
 };
 use crossterm::event::{KeyEvent, MouseEvent};
 use std::{collections::VecDeque, time::Instant};
@@ -47,6 +48,132 @@ struct End {
     first_response: Option<Instant>,
 }
 
+/// UI phase spans kept per event. An ordinary key interaction emits about a
+/// dozen; contiguous spans of one phase merge once the slots are full.
+pub(super) const PHASE_SPANS: usize = 24;
+
+/// The event's own UI phase spans (Queue through Write, children of its root
+/// span), so phase timing lives as long as the sample instead of the raw span
+/// ring. Offsets are nanoseconds from the first retained span's start.
+#[derive(Clone, Copy, Debug)]
+struct PhaseSpans {
+    anchor: Option<Instant>,
+    thread: u32,
+    len: u8,
+    phases: [Phase; PHASE_SPANS],
+    span_offsets: [u32; PHASE_SPANS],
+    starts: [u32; PHASE_SPANS],
+    ends: [u32; PHASE_SPANS],
+    omitted: u32,
+    omitted_ns: u64,
+}
+
+impl Default for PhaseSpans {
+    fn default() -> Self {
+        Self {
+            anchor: None,
+            thread: 0,
+            len: 0,
+            phases: [Phase::Queue; PHASE_SPANS],
+            span_offsets: [0; PHASE_SPANS],
+            starts: [0; PHASE_SPANS],
+            ends: [0; PHASE_SPANS],
+            omitted: 0,
+            omitted_ns: 0,
+        }
+    }
+}
+
+/// The interaction timer's phases tile an event from origin to end on one thread.
+pub(super) fn is_ui_phase(phase: Phase) -> bool {
+    !matches!(phase, Phase::WorkerTask | Phase::Stage)
+}
+
+/// Attribute keys naming UI phase spans the sample could not keep.
+pub(super) const OMITTED_PHASE_SPANS: &str = "ov.phase.omitted_spans";
+pub(super) const OMITTED_PHASE_NS: &str = "ov.phase.omitted_ns";
+
+impl PhaseSpans {
+    fn observe(
+        &mut self,
+        id: EventId,
+        span: SpanId,
+        phase: Phase,
+        start: Instant,
+        end: Instant,
+        thread: u32,
+    ) {
+        let anchor = *self.anchor.get_or_insert(start);
+        if self.len == 0 {
+            self.thread = thread;
+        }
+        let offset = |at: Instant| {
+            at.checked_duration_since(anchor)
+                .and_then(|elapsed| u32::try_from(elapsed.as_nanos()).ok())
+        };
+        let retained = match (offset(start), offset(end), span.0.checked_sub(id.0)) {
+            (Some(start), Some(end), Some(delta)) if start <= end => {
+                u32::try_from(delta).ok().map(|delta| (start, end, delta))
+            }
+            _ => None,
+        };
+        let len = usize::from(self.len);
+        if let Some((start, end, delta)) = retained {
+            if len < PHASE_SPANS {
+                self.phases[len] = phase;
+                self.span_offsets[len] = delta;
+                self.starts[len] = start;
+                self.ends[len] = end;
+                self.len += 1;
+                return;
+            }
+            let last = PHASE_SPANS - 1;
+            if self.phases[last] == phase && self.ends[last] == start {
+                self.ends[last] = end;
+                return;
+            }
+        }
+        self.omitted = self.omitted.saturating_add(1);
+        self.omitted_ns = self.omitted_ns.saturating_add(
+            u64::try_from(end.saturating_duration_since(start).as_nanos()).unwrap_or(u64::MAX),
+        );
+    }
+
+    fn append_records(&self, id: EventId, out: &mut VecDeque<Record>) {
+        let root = Context::root(id);
+        if let Some(anchor) = self.anchor {
+            for slot in 0..usize::from(self.len) {
+                let at = |offset: u32| anchor + std::time::Duration::from_nanos(u64::from(offset));
+                out.push_back(Record::Span {
+                    id,
+                    span: SpanId(id.0 + u64::from(self.span_offsets[slot])),
+                    trace_id: root.trace_id,
+                    kind: SpanKind::Internal,
+                    // The event outcome carries failure; spans keep only timing.
+                    status: Status::Unset,
+                    parent: Some(root.span_id),
+                    phase: self.phases[slot],
+                    start: at(self.starts[slot]),
+                    end: at(self.ends[slot]),
+                    thread: self.thread,
+                });
+            }
+        }
+        if self.omitted != 0 {
+            out.push_back(Record::Attribute {
+                context: root,
+                key: OMITTED_PHASE_SPANS,
+                value: AttributeValue::U64(u64::from(self.omitted)),
+            });
+            out.push_back(Record::Attribute {
+                context: root,
+                key: OMITTED_PHASE_NS,
+                value: AttributeValue::U64(self.omitted_ns),
+            });
+        }
+    }
+}
+
 /// Owned by one exact event's retained sample, never reconstructed from neighbors.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct EventContext {
@@ -67,6 +194,7 @@ pub(super) struct EventContext {
     startup: Option<crate::event_trace::StartupTarget>,
     worker_cause: Option<(Context, Option<crate::event_trace::CommandIdentity>)>,
     root_task: Option<(crate::event_trace::TraceId, &'static str)>,
+    phases: PhaseSpans,
 }
 
 fn resource_index(role: ResourceRole) -> usize {
@@ -93,6 +221,9 @@ pub(super) fn record_event_id(record: Record) -> Option<EventId> {
         | Record::PointerTarget { id, .. }
         | Record::Resource { id, .. }
         | Record::WorkerCause { id, .. } => Some(id),
+        Record::Span {
+            id, phase, parent, ..
+        } if is_ui_phase(phase) && parent == Some(SpanId(id.0)) => Some(id),
         Record::Command { context, .. }
         | Record::CommandTrigger { context, .. }
         | Record::CommandImplementation { context, .. } => Some(context.event_id),
@@ -122,6 +253,15 @@ impl EventContext {
                 key: "ov.task.name",
                 value: AttributeValue::Text(task),
             } => self.root_task = Some((context.trace_id, task)),
+            Record::Span {
+                id,
+                span,
+                phase,
+                start,
+                end,
+                thread,
+                ..
+            } => self.phases.observe(id, span, phase, start, end, thread),
             Record::StartupRequest { target, .. } => self.startup = Some(target),
             Record::EventStarted { origin, at, .. } => {
                 if self.start.is_none_or(|(_, previous)| at < previous) {
@@ -247,8 +387,10 @@ impl EventContext {
         }
     }
 
-    /// Cold reports combine these authoritative identities with retained raw phases.
-    /// Callers exclude raw copies of these variants before appending this projection.
+    /// Cold reports combine these authoritative identities and UI phase spans
+    /// with whatever raw records the span ring still holds (worker tasks,
+    /// milestones, presentations). Callers exclude raw copies of the variants
+    /// [`record_event_id`] routes here before appending this projection.
     pub(super) fn append_records(&self, id: EventId, out: &mut VecDeque<Record>) {
         if let Some(owner) = self.event_id {
             assert_eq!(owner, id, "semantic projection preserves its event owner");
@@ -353,6 +495,7 @@ impl EventContext {
                 value: AttributeValue::Text(task),
             });
         }
+        self.phases.append_records(id, out);
         if let Some(end) = self.end {
             out.push_back(Record::EventEnded {
                 id,
@@ -708,7 +851,8 @@ mod tests {
         assert!(
             // Fixed trigger and owner snapshots preserve exact span context.
             // Slots remain preallocated and reused; no variable routing stack.
-            std::mem::size_of::<EventContext>() <= 1152,
+            // The UI phase spans add about 350 bytes per retained sample.
+            std::mem::size_of::<EventContext>() <= 1536,
             "context stride: {}",
             std::mem::size_of::<EventContext>()
         );

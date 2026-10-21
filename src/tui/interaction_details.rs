@@ -1391,11 +1391,48 @@ fn event_details(
     if let Some(wait) = admission {
         table.push(table_row("Before UI admission", elapsed(wait)));
     }
+    let mut omitted = (0u64, 0u64);
+    let mut raw_retained = false;
+    for (position, record) in records.iter().enumerate() {
+        if position % 256 == 0 {
+            permit.check()?;
+        }
+        if let Record::Attribute {
+            context: owner,
+            key,
+            value: AttributeValue::U64(value),
+        } = **record
+        {
+            if owner.span_id != context.span_id {
+                continue;
+            }
+            match key {
+                super::interaction_event_context::OMITTED_PHASE_SPANS => omitted.0 = value,
+                super::interaction_event_context::OMITTED_PHASE_NS => omitted.1 = value,
+                // Emitted at event start into the raw ring only, never into the
+                // sample's own summary, so it shows whether raw records remain.
+                "ov.event.id" => raw_retained = true,
+                _ => {}
+            }
+        }
+    }
+    // The interaction timer's phases tile the event, so once every span is
+    // retained and nothing is unattributed, an absent phase was never entered.
+    let complete = omitted.0 == 0
+        && bounds.is_some_and(|(start, end)| {
+            let mut covered: Vec<Interval> = phases.iter().flatten().copied().collect();
+            if let Some(wait) = admission {
+                covered.push((start, start + wait));
+            }
+            !covered.is_empty() && union(&mut covered) >= end.saturating_duration_since(start)
+        });
     let mut dominant: Option<(&str, Duration)> = None;
     for ((phase, label), intervals) in PHASES.iter().zip(&mut phases) {
         let value = if intervals.is_empty() {
             if sample.kind == Kind::Startup && matches!(phase, Phase::Queue | Phase::Dispatch) {
                 "—".to_owned()
+            } else if complete {
+                "not entered".to_owned()
             } else {
                 "unknown".to_owned()
             }
@@ -1420,8 +1457,13 @@ fn event_details(
         "UI phase coverage",
         match bounds {
             Some((start, end)) if all_intervals.is_empty() => format!(
-                "No intervals retained / {}",
-                elapsed(end.saturating_duration_since(start))
+                "No intervals retained / {}; {}",
+                elapsed(end.saturating_duration_since(start)),
+                if raw_retained {
+                    "the event recorded no UI phase spans"
+                } else {
+                    "its spans expired from the raw trace ring"
+                }
             ),
             Some((start, end)) => format!(
                 "{} / {}",
@@ -1437,7 +1479,21 @@ fn event_details(
         } else if sample.kind != Kind::Startup {
             table.push(table_row(
                 "Before UI admission",
-                "unknown (queue not retained)",
+                if all_intervals.is_empty() {
+                    "unknown (no phase spans retained)"
+                } else {
+                    "unknown (the event has no Queue phase)"
+                },
+            ));
+        }
+        if omitted.0 != 0 {
+            table.push(table_row(
+                "Phase spans not retained",
+                format!(
+                    "{} ({})",
+                    omitted.0,
+                    elapsed(Duration::from_nanos(omitted.1))
+                ),
             ));
         }
         let accounted = union(&mut all_intervals);
@@ -1468,6 +1524,9 @@ fn event_details(
         ]));
     }
     node.body.push(OrgBlock::Table(table));
+    if !raw_retained && bounds.is_some() {
+        node.body.push(OrgBlock::Paragraph(vec!["This record's raw trace has expired from the span ring: phase times come from the record's own summary, and worker tasks, milestones and presentation counters are no longer available.".into()]));
+    }
     if admission.is_some_and(|wait| !wait.is_zero()) {
         node.body.push(OrgBlock::Paragraph(vec!["Before UI admission is the observed origin-to-first-queue-span gap. It is separate from retained UI phases and does not imply trace loss.".into()]));
     }

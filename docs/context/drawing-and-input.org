@@ -291,8 +291,14 @@ while diagnostics are pending; successful flushes keep their actual timestamps.
 =src/tui/interaction_event_context.rs= owns the fixed semantic context embedded
 in each recent statistics sample. The sample ring is the sole retention owner
 for its command, decoded input, mode, winning map/sequence, latest pointer and
-latest resource snapshot for each role, root task label and normalized lifecycle
-bounds. Only static =ov.task.name= text attributes on that event’s root span
+latest resource snapshot for each role, root task label, normalized lifecycle
+bounds and the event's UI phase spans (Queue through Write, children of the root
+span). The interaction timer's phases tile an event on one thread, so the phase
+table of every retained sample stays exact after the raw ring evicts its spans;
+a fixed number of slots holds them as nanosecond offsets, contiguous spans of
+the last phase merge once the slots fill, and further spans are counted and
+shown as not retained. A phase is reported as not entered only when the spans
+cover the whole event. Only static =ov.task.name= text attributes on that event’s root span
 join sample context; nested task attributes retain their independent span
 horizon and cannot replace the root label. A
 preallocated exact-ID index maps events to live completion ordinals; sample
@@ -308,8 +314,8 @@ capture, batching and transport are unchanged. On an explicit snapshot request,
 the collector projects sample-owned semantic records and retained raw detail
 records into one immutable report input. It replaces raw semantic duplicates
 for retained samples, so table grouping, chart contributors and event details
-share the same identity lifetime. Detailed spans, milestones and links keep
-the independent raw trace horizon; their expiration never reclassifies a known
+share the same identity lifetime. Worker and stage spans, milestones, presentations and links keep
+the independent raw trace horizon, and event details say when it has expired; their expiration never reclassifies a known
 command as Unknown. Worker publications retain a typed initiating context and
 static UI command identity with the same sample lifetime. Generic correlation
 links, including coalescing links, never establish that attribution. Both command

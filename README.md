@@ -1974,6 +1974,8 @@ Detailed ranking uses events with retained bounds and phase evidence; a summary
 counts older results whose traces have expired and shows their slowest latency.
 Durations are elapsed wall time; shared frame phases and worker spans can overlap.
 Worker admission waits and incomplete retained coverage are shown explicitly.
+When the phase spans cover the whole event, a phase it never entered, such as
+Frame pacing without a pacing wait, reads `not entered` rather than unknown.
 Key contributor rows start with the interaction ordinal, Emacs-style key
 sequence and owning major mode, for example `#309 · C-x C-f · core/rust-mode`.
 Event details begin with a compact input and dispatch summary, resource location
@@ -2047,7 +2049,10 @@ recent-capacity = 4096
 retained trace records; `recent-capacity` accepts 64–65536 recent outcome
 samples. Invalid values report a warning and retain that setting's default.
 Old trace records and recent samples are evicted at their bounds; lifetime
-histogram counts remain. Full capture or transport buffers count lost records
+histogram counts remain. Each recent sample keeps its own UI phase spans (Queue
+through Write), so its phase table outlives the trace ring; worker tasks,
+milestones and presentation counters expire with the ring, and event details
+say so. Full capture or transport buffers count lost records
 instead of waiting for the collector. Snapshot preparation includes a bounded
 accepted batch prefix; concurrent publications can fall on either side.
 Reducing `capture-capacity` does not shrink the fixed per-thread batch storage.
