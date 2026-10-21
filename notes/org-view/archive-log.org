@@ -546,6 +546,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-20 Tue 21:28] [[file:../C737/index.org][C737]] — Commits 06e79c05..708e3b93; warm M-z open ~15.5 to ~5 ms; pooled probes kept serial; 4096 truncation left as user decision
 - [2026-10-20 Tue 21:28] [[file:../C738/index.org][C738]] — CANCELLED: Duplicate of C629
 - [2026-10-20 Tue 22:40] [[file:../C739/index.org][C739]] — Commits da54e1cb..c00242f0; M-z interaction ~5.1 to ~2.1 ms, preview async
+- [2026-10-20 Tue 23:36] [[file:../C741/index.org][C741]] — 8abce346
 * meta
 :PROPERTIES:
 :LANE:     org-view

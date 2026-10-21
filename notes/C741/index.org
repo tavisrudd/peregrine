@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C741
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C739 discovery, also on main: M-z then 'agentic' RET; x d status line shows permissions and date but no label at 54 cols
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 23:20]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state STARTED → DONE [2026-10-20 Tue 23:36]
+  Note: 8abce346
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -39,10 +43,15 @@ opening it in =x d=. Repro at 54 columns: =M-z=, type =agentic=, =RET=.
 Find why the label is empty and fix it in the shared status-line code; check
 =x d=, =x f= and the zoxide menu at 100 and 54 columns.
 
-* TODO Label project roots by home-relative path
+* DONE Label project roots by home-relative path
 :PROPERTIES:
 :ID: org:01a15cf9-d9f0-729a-9db3-244d0c9c71fa
 :ADDED: [2026-10-20 Tue 22:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 23:36] \\
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 
 Root cause: =display_path= in =src/paths.rs= labels a path relative to its

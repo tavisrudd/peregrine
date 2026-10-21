@@ -52,6 +52,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
 - [[file:../C629/index.org][C629]] — Link handoff and editor reap tests read the PID file before it is written.
 - [[file:../C644/index.org][C644]] — Break down pre-first-frame and main-thread directory setup.
+- [[file:../C742/index.org][C742]] — One label fallback for the entry-view modeline and status line.
 - [[file:../C667/index.org][C667]] — Share retained document rows with search, highlights and resize.
 - [[file:../C672/index.org][C672]] — Share the syntax capture colour table across source views.
 - [[file:../C673/index.org][C673]] — Directory content check times out at 54 columns.

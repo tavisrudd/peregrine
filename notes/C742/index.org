@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C742
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C741
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15d2c-d770-73e3-abbd-828b4e9157a7
+:ADDED: [2026-10-20 Tue 23:36]
+:END:
+#+title: C742 — Merge duplicated entry-view label fallback
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15d2c-d770-73e3-abbd-828aa61c2dc4
+:ADDED: [2026-10-20 Tue 23:36]
+:END:
+
+Found during C741: =EntryView::modeline_path= and the entry view's draw code in
+=src/tui/entry_view.rs= each repeat the fallback from =selection_label= to
+=root_label=. AGENTS.md asks for one implementation per behaviour.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15d2c-d770-73e3-abbd-8289c010f46a
+:ADDED: [2026-10-20 Tue 23:36]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs= and its context doc. One function owns
+the fallback and both callers use it; status-line and modeline text stay
+identical in =x d=, =x f= and the zoxide menu at 100 and 54 columns.
+
+* TODO One label fallback for modeline and status line
+:PROPERTIES:
+:ID: org:01a15d2c-d770-73e3-abbd-8288a4c06927
+:ADDED: [2026-10-20 Tue 23:36]
+:END:
+
+Extract the shared fallback, route both callers through it and add a test
+that the modeline and status-line labels agree.
