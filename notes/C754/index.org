@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C754
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f7d-26d5-730c-b834-19aa429ff75a
+:ADDED: [2026-10-21 Wed 10:23]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 10:23]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:END:
+#+title: C754 — Buffer switcher from the stats view takes 9 ms unattributed
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f7d-26d5-730c-b834-19a913d90530
+:ADDED: [2026-10-21 Wed 10:23]
+:END:
+
+User report (2026-10-21): opening the buffer switcher (=core/consult-buffers=,
+=<f7> m=) from =*interaction-stats*= took 9.04 ms. The record's detail view
+retained no phase intervals: every phase "unknown", 9.04 ms unattributed and
+"queue not retained", so the statistics cannot say where the time went. The
+record also names its owner at dispatch =*interaction-stats*.org=, while the
+buffer's header shows =*interaction-stats*=. C753 sees the same missing phases
+on =core/backward-char= records; this card owns the phase retention fix.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f7d-26d5-730c-b834-19a88c638481
+:ADDED: [2026-10-21 Wed 10:23]
+:END:
+
+Read =docs/context/drawing-and-input.org=, =docs/context/navigation-and-pickers.org=,
+=docs/context/measurement.org= and =performance.org=. Acceptance: every
+interaction record retains its phase intervals (or says precisely why one is
+unknown), with a regression test; the switcher's cost explained by phase, with a
+fix and release comparison when small, else ranked follow-up cards; the owner
+label matches the buffer's name.
+
+* TODO Buffer switcher cost and phase attribution
+:PROPERTIES:
+:ID: org:01a15f7d-26d5-730c-b834-19a7bcb78491
+:ADDED: [2026-10-21 Wed 10:23]
+:END:
+
+Find why records lose their phase intervals and fix it; explain and reduce the
+9 ms switcher open; fix the owner label.
