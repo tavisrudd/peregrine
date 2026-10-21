@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C767
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 12:18]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- Card state STARTED → WAITING [2026-10-21 Wed 13:21]
+  Note: Browser re-measure waits for the browser branch stack on main; code merged e5cda9ed
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
@@ -64,10 +68,15 @@ Gate:
 - The browser first-resize cost is re-measured once the browser branch stack
   lands on main.
 
-* TODO Render and helper threads run through the worker pool
+* DONE Render and helper threads run through the worker pool
 :PROPERTIES:
 :ID: org:01a15fd5-4ac0-746b-b0b3-b7a2a5da6031
 :ADDED: [2026-10-21 Wed 11:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 13:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 
 Move each per-job thread onto the worker pool, or record on this card why
@@ -96,10 +105,15 @@ Threads that stay dedicated:
 | =ov-opener=                              | Finite, but returns a =JoinHandle= its caller joins; outside this card's paths and off |
 |                                          | the resize, search and lookup paths. Left for a follow-up card.                        |
 
-* TODO Pipe readers on the pool
+* DONE Pipe readers on the pool
 :PROPERTIES:
 :ID: org:01a15fe6-8871-733c-a33c-37b5d40b14f1
 :ADDED: [2026-10-21 Wed 12:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 13:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 
 Run the child-process pipe readers as pool tasks; they end at end of file.
@@ -115,10 +129,15 @@ process group before reaping it, so that comes at once unless a descendant
 left the group and kept the pipe, which ties up one pool thread (the dedicated
 thread it replaced was tied up the same way) while the pool starts others.
 
-* TODO Prewarm the resident threads after the first frame
+* DONE Prewarm the resident threads after the first frame
 :PROPERTIES:
 :ID: org:01a15fe6-8871-733c-a33c-37b476d1a019
 :ADDED: [2026-10-21 Wed 12:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 13:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :END:
 
 Start each lane's resident threads once, after the first presented frame.
@@ -174,3 +193,13 @@ frame, prompt and scan readiness (=--startup-only=) and the find-file picker's
 key, listing and preview latency (=--picker-only=) differ from control by less
 than the A/A null's own spread. Prewarm runs after the first frame, so startup
 was not expected to move.
+
+* TODO Browser first-resize re-measure
+:PROPERTIES:
+:ID: org:01a16020-5cac-7700-bb72-0a98c3c9a4be
+:ADDED: [2026-10-21 Wed 13:21]
+:END:
+
+Once the browser branch stack is on main, compare the first same-size resize and
+focus after startup in the browser demo against the 110 ms reported before this
+card, and record the result here.
