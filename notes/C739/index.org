@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C739
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User record 2 after C737 (2026-10-20): M-z 17.76 ms; zoxide load 1.24 ms, preview entry-load 14.14 ms holds the interaction
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :ID: org:01a15cc5-9f9c-747b-9ae9-659d1681248e
 :ADDED: [2026-10-20 Tue 21:43]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 21:46]
+  Agent: opus-5.5-medium
+  Session-ID: 21fea19b-a8c3-48b8-875a-0a71d82dd881
 :END:
 #+title: C739 — M-z waits on a 14 ms directory preview load
 #+date: 2026-10-20
@@ -27,28 +32,57 @@ of 14.14 ms inside a 14.61 ms preview task, with its directory summary layout at
 +16.6 ms. The interaction completes only when that preview paints, so the
 preview is now the cost of =M-z=, not zoxide.
 
+User decision ([[file-rev:9f272f85:docs/window-and-position-plan-2026-09-28.org::decision-zoxide-async-preview][decision-zoxide-async-preview]]): the preview loads
+asynchronously after the zoxide tree, and =M-z= timing ends at tree rows shown
+plus input ready. [[file:../C723/index.org][C723]] (parked branch =c723=) built this once in
+commits =ba405ff0= and =ae2487ab=, but did it by changing shared entry-window,
+preview and presenter behaviour for every picker; its review reports
+(=notes/C723/report--code-review-*.org= on that branch) list the regressions to
+avoid: clicks on stale rows, false "Loading preview…" labels in synchronous
+pickers, late publication records, renamed tests.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a15cc5-9f9c-747b-9ae9-659b1cc450c8
 :ADDED: [2026-10-20 Tue 21:43]
 :END:
 
-Find what the 14 ms directory =entry-load= spends (listing, ignore rules, git
-status, metadata) for a large repository root such as =~/src/org-view=, and make
-it cheaper in the shared directory loader, so =x d= benefits too. Do not make
-the zoxide menu publish without its preview or add loading states; C723 showed
-that route regresses shared picker code. Acceptance: a traced breakdown of the
-load and a release comparison on the =M-z= and =x d= opening.
+Allowed paths: =src/tui/zoxide.rs= and its modules, and explicit opt-in options
+in =src/tui/entry_view.rs=, =src/tui/entry_view/publication.rs= and
+=src/tui/preview.rs= that only the zoxide menu turns on, with interaction
+timing changes in the readiness code they need. Every other picker (=x d=,
+=x f=, =x b=, marks, xref, the link companion, =ov pick= launcher) keeps its
+current behaviour, timing and statistics records.
 
-* TODO M-z waits on a 14 ms directory preview load
+Merge gate:
+- Every existing test passes unmodified; none is renamed or rewritten.
+- No loading label, flicker or blank flash at 100 and 54 columns. Before the
+  first preview is ready the preview pane stays as plain empty space within the
+  normal layout (no text, no layout change when it fills); on selection
+  changes the previous complete preview stays until its replacement is ready.
+- =M-z= interaction record ends at tree publication and input readiness; the
+  preview has its own span with its real cost.
+- Release comparison of =M-z= options readiness before and after; =x d= and
+  =x f= opening unchanged.
+
+* TODO Asynchronous zoxide preview
 :PROPERTIES:
 :ID: org:01a15cc5-9f9c-747b-9ae9-659af0719153
 :ADDED: [2026-10-20 Tue 21:43]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Add a zoxide-only option so the menu publishes its tree without waiting for
+the selected directory preview, and end the =M-z= interaction at tree
+publication plus input readiness. Keep preview load, paint and pointer
+authority for the exact selected target only; keep a complete previous preview
+during replacement.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Directory preview load breakdown
+:PROPERTIES:
+:ID: org:01a15cc7-b66e-75e1-ae8d-c6f67464edcc
+:ADDED: [2026-10-20 Tue 21:45]
+:END:
+
+Trace what the 14 ms =entry-load= spends for a large repository root and record
+it here; fix it in the shared directory loader only if a cheap, behaviour-
+preserving change exists, otherwise file a card.
