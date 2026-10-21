@@ -19,6 +19,10 @@
   Note: User 2026-10-21: preview may stay empty until ready; never hold tree or menu options
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
 :END:
 #+title: C751 — Asynchronous preview readiness for x d and other pickers
 #+date: 2026-10-21

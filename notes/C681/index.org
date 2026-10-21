@@ -10,6 +10,12 @@
 :ID: org:01a1568d-a76f-773c-8cf7-7ff1568ecb84
 :ADDED: [2026-10-19 Mon 16:44]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C681 — Editor waiting-provider test flakes under load
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

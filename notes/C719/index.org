@@ -10,6 +10,12 @@
 :ID: org:01a15a1b-2f55-7678-86fb-e08984c2b080
 :ADDED: [2026-10-20 Tue 09:18]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C719 — Horizontal end-of-line scroll misses in truncated source views
 #+date: 2026-10-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

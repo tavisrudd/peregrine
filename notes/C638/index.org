@@ -10,6 +10,12 @@
 :ID: org:01a151a2-23d2-7215-bf1c-662ad9b6ce67
 :ADDED: [2026-10-18 Sun 17:49]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C638 — Outline parse of large files without piecewise retries
 #+date: 2026-10-18
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

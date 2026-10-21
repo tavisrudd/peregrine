@@ -10,6 +10,12 @@
 :ID: org:01a15fd5-4c59-764d-b98e-f3d0c91d7505
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C772 — Native viewer prints and exits inside an agent tmux pane
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

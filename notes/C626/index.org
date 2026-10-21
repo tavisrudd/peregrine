@@ -10,6 +10,12 @@
 :ID: org:01a150d2-ef97-74a1-991a-d6c67e14f422
 :ADDED: [2026-10-18 Sun 14:02]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C626 — Mode update failures name the buffer, provider and operation
 #+date: 2026-10-18
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

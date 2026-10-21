@@ -10,6 +10,12 @@
 :ID: org:01a15fd5-4b15-722d-a196-8be585f02e52
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C768 — Interaction readiness waits only on work the event caused
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

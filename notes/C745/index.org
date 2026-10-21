@@ -10,6 +10,12 @@
 :ID: org:01a15f37-51b6-72a1-a18a-c6d11f319baf
 :ADDED: [2026-10-21 Wed 09:07]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C745 — Asynchronous previews as their own interaction category
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID: org:01a15ff7-f0b3-75ff-a9c4-c9fb6653d4f8
 :ADDED: [2026-10-21 Wed 12:37]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C774 — Resized directory preview test flakes under load
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

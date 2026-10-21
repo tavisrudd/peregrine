@@ -10,6 +10,12 @@
 :ID: org:01a151a2-2375-7121-ac92-47e765ee1067
 :ADDED: [2026-10-18 Sun 17:49]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C637 — Tree-sitter colours for the remaining grammar languages
 #+date: 2026-10-18
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

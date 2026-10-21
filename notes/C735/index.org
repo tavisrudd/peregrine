@@ -1,0 +1,154 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C735
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User screenshot: Wasm linear memory grows from 65.1 MiB to 790.3 MiB after 926 records
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:ID: org:01a15bab-6bfd-7701-8cc0-213be115154f
+:ADDED: [2026-10-20 Tue 16:35]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 16:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state STARTED → DONE [2026-10-20 Tue 17:26]
+  Note: WASIX runtime allocator bounds repeated preview capacity; native checks and browser reuse, configuration and theme gates pass
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
+#+title: C735 — Investigate browser guest memory growth during directory navigation
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15bab-6bfd-7701-8cc0-213a01a2e328
+:ADDED: [2026-10-20 Tue 16:35]
+:END:
+
+The screenshots show guest linear capacity climbing from 65.1 MiB to 790.3 MiB
+across 926 records, then 1.84 GiB across 1596 records. The user identifies changing
+previews in the =x d= directory list as the worst offender, amid mixed opens and
+searches. The sampling source measures capacity; determine whether live
+allocations, allocator reuse, preview lifetimes or thread churn drives growth.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15bab-6bfd-7701-8cc0-2139795c5cc3
+:ADDED: [2026-10-20 Tue 16:35]
+:END:
+
+Allowed paths: browser-demo/, src/main.rs, src/alloc_count.rs, src/worker.rs, src/worker/pool.rs,
+README.md, docs/context/browser-demo.org, docs/context/background-work.org,
+docs/context/measurement.org and this card. Reproduce repeated directory preview
+changes and contrast a fixed repeated workload with fresh-data growth. Separate
+live allocations from guest capacity before selecting a fix. An accepted fix
+must make repeated cycles reuse memory, preserve native behavior, and pass the
+applicable correctness, allocation and retained performance comparisons.
+
+* DONE Investigate browser guest memory growth during directory navigation
+:PROPERTIES:
+:ID: org:01a15bab-6bfd-7701-8cc0-2138f065dc53
+:ADDED: [2026-10-20 Tue 16:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 17:26] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
+
+The WASIX build uses the runtime system allocator and skips mimalloc-specific
+collection before pool threads park. Native builds retain mimalloc and their
+existing collection policy. Preview ownership, caching and worker scheduling
+are unchanged. The counting allocator forwards to the selected process allocator.
+
+The branch includes main at =837e4588=, including the directory-memory changes
+on [[file:../C715/index.org][the compressed highlight storage card]]. It also includes the configuration and
+terminal-theme work on [[file:../C736/index.org][the demo configuration card]].
+
+** Capacity evidence
+:PROPERTIES:
+:ID: org:01a15bd6-183d-7312-91cf-b7fb78638a30
+:ADDED: [2026-10-20 Tue 17:21]
+:END:
+The reproduction changes the selected preview in =x d=, matching the user's
+clarification. It filters to =src/tui/=, moves down twenty entries and back up,
+and repeats the same selection cycle. Retained command contexts identify the
+actual menu commands. The separate wheel case selects =src/tui.rs= and verifies
+actual minibuffer preview-scroll commands; that case was already flat.
+
+The retained control uses viewer revision =30887749= with the same seeded
+filesystem and frontend as the candidate. Both guest builds use the pinned
+=wasm32-wasmer-wasi= compiler (=rustc 1.97.1-dev=), release optimization and the
+browser toolchain. The final candidate also passes after Binaryen processing.
+
+| Build                       | Repeated selection changes | Cycle peak capacity       |
+|-----------------------------+----------------------------+---------------------------|
+| mimalloc control            | 120                        | 116, 150, 182 MiB          |
+| Runtime allocator, release  | 400                        | 59 MiB throughout         |
+| Runtime allocator, Binaryen | 120                        | 61 MiB throughout         |
+
+The control adds approximately 32 MiB per forty-key cycle, about 0.8 MiB per
+selection. Replacing only the allocator and its collection hook restores
+capacity reuse while preserving application allocation lifetimes. This places
+the observed growth at the allocator/runtime boundary. Capacity is not a live
+allocation or residency measurement; the statistics keep their existing metric.
+
+The mimalloc control's exit statistics report 210 current thread heaps and 211
+threads after a 120-change run. Its WASI primitives register no thread-exit
+cleanup, which is consistent with poor reuse around transient workers. The
+primitive allocator probe has known zero outstanding application blocks after
+each round and tests ordinary frees, joined/detached threads, cross-thread
+transfer and bulk allocations. Those small controlled cases stay flat, including
+explicit thread cleanup and isolated fresh guest runs. They do not isolate the individual mimalloc path that
+causes the full viewer's growth. The runtime allocator avoids that dependency
+without adding custom preview behavior.
+
+** Validation limits
+:PROPERTIES:
+:ID: org:01a15bd6-183d-7312-91cf-b7fa8a8a183d
+:ADDED: [2026-10-20 Tue 17:21]
+:END:
+Native format, workspace tests and clippy pass with zero warnings. The browser
+checks cover configuration files, the custom theme picker, palette persistence,
+source and note links, folded-document search, narrow repository content search,
+resize and runtime-worker cleanup. Opened desktop and phone screenshots check
+the actual viewer and terminal styling. Narrow preview navigation also passes
+the capacity observer.
+
+An initial runtime-allocator run during native workspace tests had a slower
+observed median, approximately 22 ms against an earlier control near 10 ms.
+A repeat gives 9.1 ms versus 8.8 ms for the control, and the longer 400-change
+run gives 9.4 ms. The final Binaryen run gives 10.7 ms under a different load.
+These process-to-flush wall observations do not establish a speedup, a floor,
+or physical input/display latency. Browser guest instruction counters and the
+full six-order counter comparison are unavailable here; native allocator behavior
+is unchanged. The capacity comparison is the acceptance evidence.
+
+The full browser content-search gate remains blocked by
+[[file:../C731/index.org][the browser path defect]]. An un-postprocessed candidate run also hit its
+missing nested-path error on the narrow repository query; the optimized candidate
+and control subsequently passed that subset. Narrow queries can therefore fail
+intermittently too. The demo documentation records this limitation.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a15bd6-183d-7312-91cf-b7f9ba334e02
+:ADDED: [2026-10-20 Tue 17:21]
+:END:
+The candidate's [[file-rev:cff9d6c9:src/main.rs][allocator selection]] and
+[[file-rev:cff9d6c9:src/worker/pool.rs][pool collection policy]] are the implementation boundary.
+The [[file-rev:cff9d6c9:browser-demo/README.md][browser README]] documents
+[[file-rev:cff9d6c9:browser-demo/memory-check.cjs][the preview memory observer]] with =--rounds=10= and
+=--require-reuse=, plus narrow layout and within-preview wheel variants. It also
+documents the standalone [[file-rev:cff9d6c9:browser-demo/memory-probe/src/main.rs][allocator probe]] and
+[[file-rev:cff9d6c9:browser-demo/memory-probe-check.cjs][its fresh-guest observer]]. Retained local artifacts are not
+required: build the control revision and this change with the committed browser
+tools, serve their modules against the same prepared corpus, and run the observer
+against each server. The observer retains exact commands and optional diagnostic
+JSON; its capacity check allows bounded warm-up while detecting recurrent arena
+growth. The standalone probe is supporting evidence, not a replacement for the
+viewer workload.

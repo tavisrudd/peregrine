@@ -10,6 +10,12 @@
 :ID: org:01a15720-7a2b-7127-aa2d-0e3f36711226
 :ADDED: [2026-10-19 Mon 19:25]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C694 — Stream the statistics dump straight into its file
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID:       org:01a0ec17-74fd-72bd-8645-0c629e2a869e
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C34 — Large print benchmark and residual cost
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE CANCELLED

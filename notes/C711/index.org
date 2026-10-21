@@ -10,6 +10,12 @@
 :ID: org:01a15834-1b26-71bb-8923-889c03ce7637
 :ADDED: [2026-10-20 Tue 00:26]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C711 — Checker scripts share one settle helper
 #+date: 2026-10-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

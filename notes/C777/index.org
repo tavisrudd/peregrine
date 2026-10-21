@@ -10,6 +10,12 @@
 :ID: org:01a1605d-b32e-749d-baac-2c562dbaacf3
 :ADDED: [2026-10-21 Wed 14:28]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C777 — Second z may not widen an Org narrowing
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID: org:01a15678-14b7-7018-8a6d-2b7650109650
 :ADDED: [2026-10-19 Mon 16:21]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C678 — Window restore unfolds a folded heading in shared folds
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

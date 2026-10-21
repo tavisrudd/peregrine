@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C730
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: include this repository src and notes as browser sample data
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:ID: org:01a15b35-e10b-759e-b319-ff864aee74d0
+:ADDED: [2026-10-20 Tue 14:27]
+:END:
+#+title: C730 — Seed browser demo with repository source and notes
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15b35-e10b-759e-b319-ff85f97f4cf7
+:ADDED: [2026-10-20 Tue 14:27]
+:END:
+
+Seed browser demo with repository source and notes
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15b35-e10b-759e-b319-ff848e16b8f6
+:ADDED: [2026-10-20 Tue 14:27]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Seed browser demo with repository source and notes
+:PROPERTIES:
+:ID: org:01a15b35-e10b-759e-b319-ff83de22bc30
+:ADDED: [2026-10-20 Tue 14:27]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

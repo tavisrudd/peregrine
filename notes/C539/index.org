@@ -10,6 +10,12 @@
 :ID: org:01a133c5-b33e-70dd-abd9-b755df860853
 :ADDED: [2026-10-12 Mon 22:39]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C539 — Prepare file-picker project roots on a worker
 #+date: 2026-10-12
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

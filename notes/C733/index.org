@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C733
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   User report during C732 browser demo review; local Chromium does not reproduce
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:ID: org:01a15b66-09ed-7367-8c4e-2bcf0fa45c78
+:ADDED: [2026-10-20 Tue 15:19]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-20 Tue 15:36]
+  Note: User reports delay is not happening now; retain trace findings and wait for a reproducible recurrence
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
+#+title: C733 — Investigate 1.4-second browser resize and focus latency on macOS
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15b66-09ed-7367-8c4e-2bce165b3649
+:ADDED: [2026-10-20 Tue 15:19]
+:END:
+
+The user reports approximately 1.4 seconds for browser-demo resize and focus
+on macOS. The exact browser, document and meaning of focus remain unconfirmed.
+The current Linux Chromium observer does not reproduce the delay.
+
+Measurements observe browser action to guest terminal output, not physical
+display completion. Warm welcome-document resizes delivered output in roughly
+17–23 ms and split-focus output in roughly 4–7 ms. With =src/tui.rs= open,
+warm resize output arrived in roughly 12–15 ms and split-focus output in
+roughly 4–8 ms. Initial reflow/split settlement had additional output near
+85 ms. These observations do not disprove the macOS report.
+
+[[file:../C732/index.org][Browser terminal controls]] also repairs the millisecond guest clock. Do not infer
+real browser paint latency from guest-only interaction statistics.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15b66-09ed-7367-8c4e-2bcd996ff9f4
+:ADDED: [2026-10-20 Tue 15:19]
+:END:
+
+Reproduce the reported macOS browser case, identify whether the delay is
+guest work, worker scheduling, xterm layout, paint or background-tab throttling,
+and compare the same action and document before and after a targeted fix.
+Record browser/version, viewport, document and exact focus action first.
+
+* TODO Investigate 1.4-second browser resize and focus latency on macOS
+:PROPERTIES:
+:ID: org:01a15b66-09ed-7367-8c4e-2bccd8218e9e
+:ADDED: [2026-10-20 Tue 15:19]
+:END:
+
+An optional clarification about split-window focus versus returning to the
+browser tab was sent during the session. No answer was available when this
+report was recorded. Continue from the user’s reproduction context.
+
+The guest trace now separates first response and completed-result latency.
+A cold resize first responded in 3.1 ms but completed in 79 ms; roughly 75 ms
+remained in Task after the changed flush before RenderStateReady. A concurrent
+cold focus event shared that delayed readiness. Warm resizes completed in
+0.36–1.37 ms and warm actual terminal-focus events in 0.3–0.7 ms. Browser
+input-to-output checks for actual focus gained took roughly 3–8 ms. Investigate
+the cold render barrier and its causal ownership before changing dispatch.
+
+An immediate post-start Control-click can dispatch =open-link-other-window=,
+create a split, then coalesce without opening its destination. The captured
+pointer target is correct. Controls tested after startup output settles work.
+This provides another case for the cold readiness/transaction investigation.

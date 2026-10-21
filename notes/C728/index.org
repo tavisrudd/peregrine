@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C728
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: run org-view in a browser tab with Linux and a terminal emulator; create and work the card in a worktree
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:ID: org:01a15a94-a8e0-7691-8761-e35975f210fd
+:ADDED: [2026-10-20 Tue 11:30]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 11:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
+#+title: C728 — Browser Linux demo for org-view
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15a94-a8e0-7691-8761-e3586d4a298d
+:ADDED: [2026-10-20 Tue 11:30]
+:END:
+
+Browser Linux demo for org-view
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15a94-a8e0-7691-8761-e3574a0d0386
+:ADDED: [2026-10-20 Tue 11:30]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Browser Linux demo for org-view
+:PROPERTIES:
+:ID: org:01a15a94-a8e0-7691-8761-e35691731759
+:ADDED: [2026-10-20 Tue 11:30]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

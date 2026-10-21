@@ -10,6 +10,12 @@
 :ID: org:01a15fd5-4c0c-76f9-8e97-1cf523c9cb40
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C771 — Focus gain skips the full repaint when the screen is intact
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

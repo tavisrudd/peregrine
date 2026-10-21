@@ -10,6 +10,12 @@
 :ID: org:01a150af-d68d-77a4-93c7-7c5808a7dca1
 :ADDED: [2026-10-18 Sun 13:24]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C623 — Startup record matches the usable-frame definition
 #+date: 2026-10-18
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

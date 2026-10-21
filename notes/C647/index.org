@@ -10,6 +10,12 @@
 :ID: org:01a152cf-c0d8-70a5-82d4-85398fd6fa31
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C647 — Source --print colours with tree-sitter like the viewer
 #+date: 2026-10-18
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

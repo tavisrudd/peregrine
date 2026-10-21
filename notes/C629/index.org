@@ -10,6 +10,12 @@
 :ID: org:01a1511b-468b-723a-8b4c-514165e17ca3
 :ADDED: [2026-10-18 Sun 15:21]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C629 — Link handoff reap test reads the PID file before it is written
 #+date: 2026-10-18
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

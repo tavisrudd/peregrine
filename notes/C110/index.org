@@ -10,6 +10,12 @@
 :ID:       org:01a0eea9-2bca-7926-ba35-7a181bd146f1
 :ADDED:    [2026-09-29 Tue 12:34]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C110 — Report crossterm dropped SIGWINCH
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE

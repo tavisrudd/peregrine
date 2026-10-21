@@ -71,6 +71,14 @@ c check           # validate cards, links and sequence
 :KIND:     lane-entry
 :ID:       org:01a0eba3-cadc-7023-b0cc-98b29da536bb
 :ADDED:    [2026-09-28 Mon 22:29]
+:SCHEDULING_SCHEMA: 1
+:SEQUENCE_MODE: active
+:END:
+:LOGBOOK:
+- Scheduling schema → 1; sequence retained as context [2026-10-21 Wed 15:32]
+  User: tavis
+- Sequence mode → active [2026-10-21 Wed 15:32]
+  User: tavis
 :END:
 
 This file contains stable routing rules. Change it when the lane boundary or

@@ -10,6 +10,12 @@
 :ID: org:01a129c3-a167-7567-a291-85611c1cfc1e
 :ADDED: [2026-10-11 Sun 00:00]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C516 — Folded point shows on its own heading
 #+date: 2026-10-11
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

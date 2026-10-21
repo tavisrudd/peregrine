@@ -10,6 +10,12 @@
 :ID: org:01a157ed-74a3-72a0-acd8-574b55e9e27f
 :ADDED: [2026-10-19 Mon 23:09]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C702 — Presenter style sequence size
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID: org:01a15f84-2098-7354-8eef-36e3e8dedefe
 :ADDED: [2026-10-21 Wed 10:30]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C757 — Comment link scan cached with prepared rows
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

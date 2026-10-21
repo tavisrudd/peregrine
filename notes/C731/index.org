@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C731
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C730 browser acceptance: broad sample.rs queries report nonexistent notes/C564/src after successful src/main.rs content search
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:ID: org:01a15b38-44fb-7348-9540-0d6f4ff1a936
+:ADDED: [2026-10-20 Tue 14:29]
+:END:
+#+title: C731 — Investigate browser directory paths on repository corpus
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15b38-44fb-7348-9540-0d6e69b55f73
+:ADDED: [2026-10-20 Tue 14:29]
+:END:
+
+The repository corpus seeded by [[file:../C730/index.org][the sample data card]]
+exposes invalid nested paths during directory content search. Direct source and
+notes links work, and =src/main.rs # mod cli= returns the real source match.
+Subsequent =sample.rs # missing-sentinel= or =sample # nebula= queries report
+nonexistent paths such as =./notes/C564/src= or =./notes/C150/src=. The failing
+note directory varies between runs. The source of those paths is unconfirmed.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15b38-44fb-7348-9540-0d6d2c7e6808
+:ADDED: [2026-10-20 Tue 14:29]
+:END:
+
+Investigate the browser filesystem, directory scanner and ripgrep path handling.
+Reproduce with the full src/ and notes/ sample corpus and the committed browser
+acceptance observer. Restore successful empty and matching broad queries without
+filtering away valid repository files. Run the full browser check at both widths.
+
+* TODO Investigate browser directory paths on repository corpus
+:PROPERTIES:
+:ID: org:01a15b38-44fb-7348-9540-0d6c9d068975
+:ADDED: [2026-10-20 Tue 14:29]
+:END:
+
+The small original fixture corpus passed before repository seeding. The
+=--repository-only= observer checks direct opening and narrow content search,
+but does not establish correctness of the broad directory scan. Do not treat
+that subset as a passing full browser gate.

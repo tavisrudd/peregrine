@@ -10,6 +10,12 @@
 :ID: org:01a152cf-c157-74e0-85ad-9e6c8d11be8d
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C649 — Startup heading jumps, zoom and reload reuse the one source parse
 #+date: 2026-10-18
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

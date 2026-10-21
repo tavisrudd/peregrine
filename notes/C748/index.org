@@ -10,6 +10,12 @@
 :ID: org:01a15f53-a7d5-76f8-a2d3-4f5f93ff7874
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C748 — Document previews render only the rows the pane shows
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID: org:01a15f53-a836-713b-9062-30a7d9442858
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C749 — Width-only tree changes reuse the layout
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID: org:01a156c3-e2ac-718d-b102-7f519a57b749
 :ADDED: [2026-10-19 Mon 17:44]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C684 — Tree show waits for an in-flight tree-width render
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

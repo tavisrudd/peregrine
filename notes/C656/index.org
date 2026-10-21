@@ -10,6 +10,12 @@
 :ID: org:01a154ed-9b35-77de-a36b-900c94bbdefe
 :ADDED: [2026-10-19 Mon 09:10]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C656 — Peregrine loading screen for huge files
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

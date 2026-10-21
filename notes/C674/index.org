@@ -10,6 +10,12 @@
 :ID: org:01a15626-6d0f-7354-b2bb-3de4ad52cdfb
 :ADDED: [2026-10-19 Mon 14:52]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C674 — Compacted directory chains lose the file name at narrow widths
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

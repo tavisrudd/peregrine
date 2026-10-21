@@ -10,6 +10,12 @@
 :ID: org:01a15f9a-b1fc-75ac-94c8-1e3382ec0e3f
 :ADDED: [2026-10-21 Wed 10:55]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C760 — Scrolls reuse retained rows
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

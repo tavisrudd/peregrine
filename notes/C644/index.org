@@ -10,6 +10,12 @@
 :ID: org:01a1523b-e6ca-7766-b92a-004df2f3a5c1
 :ADDED: [2026-10-18 Sun 20:36]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C644 — Break down pre-first-frame and main-thread directory setup
 #+date: 2026-10-18
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID: org:01a157a4-d0a2-7356-9efa-b3959d48df17
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C699 — Scroll harness cold-page row check differs between identical arms
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

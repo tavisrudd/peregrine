@@ -10,6 +10,12 @@
 :ID: org:01a15a19-4617-74a4-96b6-d93ae0a49230
 :ADDED: [2026-10-20 Tue 09:16]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C718 — Small per-frame lookup costs
 #+date: 2026-10-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID: org:01a10369-400d-7ae8-a928-8b63bf352fe7
 :ADDED: [2026-10-03 Sat 13:16]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C329 — Explore retained file versions and change views
 #+date: 2026-10-03
 #+TODO: TODO STARTED WAITING | DONE

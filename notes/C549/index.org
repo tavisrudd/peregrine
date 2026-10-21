@@ -10,6 +10,12 @@
 :ID: org:01a137f0-f22e-73cf-9c64-837c355af523
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C549 — Vertical and reverse completion displays
 #+date: 2026-10-13
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

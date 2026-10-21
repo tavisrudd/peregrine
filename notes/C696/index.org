@@ -10,6 +10,12 @@
 :ID: org:01a157a4-cf9b-7038-b780-8fc6d99f1aac
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C696 — Memory soak runs collide on a shared fixture directory
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

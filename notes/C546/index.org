@@ -10,6 +10,12 @@
 :ID: org:01a137f0-efcf-74c5-a19e-8dd7a0d440d0
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C546 — Shared completion list and layered maps
 #+date: 2026-10-13
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

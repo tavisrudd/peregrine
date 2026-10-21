@@ -10,6 +10,12 @@
 :ID: org:01a15626-6cc7-778f-bd6c-e119b63faa07
 :ADDED: [2026-10-19 Mon 14:52]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C673 — Directory content check times out at 54 columns
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

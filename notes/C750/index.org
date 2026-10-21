@@ -10,6 +10,12 @@
 :ID: org:01a15f53-a892-7609-a54a-3ab2f4c5c4fb
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C750 — Latency check drives directory selection on real roots
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

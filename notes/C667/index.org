@@ -10,6 +10,12 @@
 :ID: org:01a155ad-0da5-747c-b90a-130772536bb3
 :ADDED: [2026-10-19 Mon 12:39]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C667 — Share retained document rows with search and resize paths
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID: org:01a15fd5-4a74-7615-8879-5bdc96923921
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C766 — Same-size resize re-renders the whole document
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

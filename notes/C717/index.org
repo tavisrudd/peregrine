@@ -10,6 +10,12 @@
 :ID: org:01a15a19-45df-71c1-b62f-60636e322c8b
 :ADDED: [2026-10-20 Tue 09:16]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C717 — Directory projection walks
 #+date: 2026-10-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

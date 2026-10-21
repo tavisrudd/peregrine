@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C736
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User: install faces.toml and configuration in demo filesystem; allow switching terminal to a light theme
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:ID: org:01a15bba-31e1-723c-9baf-6a9cac85bf31
+:ADDED: [2026-10-20 Tue 16:51]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-20 Tue 16:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state STARTED → DONE [2026-10-20 Tue 17:00]
+  Note: Seeded guest configuration and persistent terminal palettes; browser desktop/phone acceptance and native checks pass
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
+#+title: C736 — Browser demo configuration and terminal themes
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15bba-31e1-723c-9baf-6a9b94024201
+:ADDED: [2026-10-20 Tue 16:51]
+:END:
+
+The browser demo needs the user's face themes and ordinary configuration
+available in its private filesystem, and a light terminal palette selectable
+without restarting the running viewer.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15bba-31e1-723c-9baf-6a9a84112850
+:ADDED: [2026-10-20 Tue 16:51]
+:END:
+
+Allowed paths: browser-demo/ assets, configuration snapshot, preparation and
+acceptance driver; docs/context/browser-demo.org; this card and lane state.
+Gate: guest configuration files are readable, the custom theme picker loads,
+and terminal dark/light switching preserves contents and survives reload at
+desktop and phone widths. Native viewer behavior is unchanged.
+
+* DONE Browser demo configuration and terminal themes
+:PROPERTIES:
+:ID: org:01a15bba-31e1-723c-9baf-6a99dc6a9210
+:ADDED: [2026-10-20 Tue 16:51]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-20 Tue 17:00] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:END:
+
+Install the configuration snapshot in the demo guest and expose a persistent
+terminal palette selector. Verify both palettes and the seeded face themes in
+the browser, including narrow layout and switching while the viewer runs.
+
+The demo installs the user's configuration snapshot in the guest XDG directory.
+The header's Terminal selector changes the xterm palette and page styling while
+the viewer runs, keeps its steady red cursor, and remembers dark/light across
+reloads. Viewer face choices remain available independently through
+=M-x load-theme=.
+
+Browser acceptance verifies all seeded files, the custom theme picker, palette
+switching without screen loss, reload persistence, and reset worker cleanup.
+Opened desktop and phone screenshots confirm the light layout and readable
+terminal. JavaScript/Python syntax checks, monotonic-clock regressions and
+format checks pass. Native workspace tests and clippy pass with zero warnings on the rebased
+branch; the feature changes no Rust code.

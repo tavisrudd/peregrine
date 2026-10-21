@@ -10,6 +10,12 @@
 :ID:       org:01a0ee66-015a-7738-985e-e6b318a3aa3c
 :ADDED:    [2026-09-29 Tue 11:20]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C92 — Buried symbol link disagrees
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE

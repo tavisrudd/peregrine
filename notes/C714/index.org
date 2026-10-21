@@ -10,6 +10,12 @@
 :ID: org:01a15a19-44b5-7702-b38a-7dc51531453e
 :ADDED: [2026-10-20 Tue 09:16]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C714 — Directory query path rebuilding
 #+date: 2026-10-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

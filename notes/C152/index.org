@@ -10,6 +10,12 @@
 :ID:       org:01a0efcf-34d0-7072-9be0-efdab8bf0d99
 :ADDED:    [2026-09-29 Tue 17:55]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C152 — One picker row drawing
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE

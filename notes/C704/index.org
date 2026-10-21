@@ -10,6 +10,12 @@
 :ID: org:01a157ed-7544-774e-afe9-b293d987fc61
 :ADDED: [2026-10-19 Mon 23:09]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C704 — Comment-link check per display row
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

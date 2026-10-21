@@ -10,6 +10,12 @@
 :ID: org:01a152cf-c118-76da-86bf-9d52c7bb30cf
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C648 — Type-at-point highlighter uses the buffer's tree-sitter colours
 #+date: 2026-10-18
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

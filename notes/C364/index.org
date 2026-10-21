@@ -10,6 +10,12 @@
 :ID: org:01a10f10-2589-722d-a798-22d29cdac50e
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C364 — Second complete code review
 #+date: 2026-10-05
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID: org:01a152fb-8c57-7250-a1d2-c193ce3868a4
 :ADDED: [2026-10-19 Mon 00:06]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C651 — Directory mode check expects a slash the 54-column root row cuts off
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

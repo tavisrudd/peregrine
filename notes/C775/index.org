@@ -10,6 +10,12 @@
 :ID: org:01a1601b-ba89-7380-b4f8-fd8a2bb757ce
 :ADDED: [2026-10-21 Wed 13:16]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C775 — Remaining per-use threads in opener, source highlighting and directory search
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

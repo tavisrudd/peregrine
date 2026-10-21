@@ -10,6 +10,12 @@
 :ID: org:01a15834-1b64-711e-b788-4fe58fe9982f
 :ADDED: [2026-10-20 Tue 00:26]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C712 — Wheel over an unfocused tree moves the contents point
 #+date: 2026-10-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

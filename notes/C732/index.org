@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C732
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: install FiraCode Nerd Font in this demo
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+:ID: org:01a15b5b-801e-74f1-9991-d978428ca1ae
+:ADDED: [2026-10-20 Tue 15:08]
+:END:
+#+title: C732 — Use FiraCode Nerd Font in browser terminal
+#+date: 2026-10-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15b5b-801e-74f1-9991-d977754ddf08
+:ADDED: [2026-10-20 Tue 15:08]
+:END:
+
+Use FiraCode Nerd Font in browser terminal
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15b5b-801e-74f1-9991-d97697682f57
+:ADDED: [2026-10-20 Tue 15:08]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Use FiraCode Nerd Font in browser terminal
+:PROPERTIES:
+:ID: org:01a15b5b-801e-74f1-9991-d97586614029
+:ADDED: [2026-10-20 Tue 15:08]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

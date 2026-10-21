@@ -10,6 +10,12 @@
 :ID: org:01a137f0-f15d-747e-84aa-e9740bb5f6e5
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C548 — Completion source narrowing and help
 #+date: 2026-10-13
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

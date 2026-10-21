@@ -10,6 +10,12 @@
 :ID: org:01a15f84-203a-7538-9060-420c060cb175
 :ADDED: [2026-10-21 Wed 10:30]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C756 — Source-view readiness and styling lookups per frame
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

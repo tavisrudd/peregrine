@@ -10,6 +10,12 @@
 :ID: org:01a137f0-f39f-7738-a845-31ff1d1df06c
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C551 — General and project selection multitools
 #+date: 2026-10-13
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

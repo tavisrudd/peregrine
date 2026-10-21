@@ -10,6 +10,12 @@
 :ID: org:01a137f0-f2fd-7192-bdf3-044df8de9319
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C550 — Completion quick jump and exit
 #+date: 2026-10-13
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

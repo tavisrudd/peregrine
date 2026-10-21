@@ -10,6 +10,12 @@
 :ID: org:01a1572f-3ff4-7531-a565-f95f682e50ce
 :ADDED: [2026-10-19 Mon 19:41]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C695 — Marks keep a stale snapshot when their key is loaded again before a switch
 #+date: 2026-10-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

@@ -10,6 +10,12 @@
 :ID: org:01a15a1b-2fa0-7767-a144-b5afd5856474
 :ADDED: [2026-10-20 Tue 09:18]
 :END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-21 Wed 15:32]
+  User: tavis
+- Card state NEXT → TODO [2026-10-21 Wed 15:39]
+  User: tavis
+:END:
 #+title: C720 — Fold marker hidden by truncation ellipsis
 #+date: 2026-10-20
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
