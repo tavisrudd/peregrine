@@ -134,7 +134,7 @@ fn pooled_probe_profile() {
                 .iter()
                 .map(|&id| decoded.path(decoded.records[id as usize]))
                 .filter(|bytes| seen.insert(*bytes))
-                .map(|bytes| PathBuf::from(std::str::from_utf8(bytes).unwrap()))
+                .map(PathBuf::from)
                 .collect();
             let probe: Probe = if settings.resolve_symlinks {
                 existence_link

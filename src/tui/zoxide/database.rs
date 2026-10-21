@@ -180,7 +180,7 @@ impl Settings {
                     event_trace::attribute(
                         "ov.zoxide.decoded_capacity_bytes",
                         AttributeValue::U64(
-                            (decoded.bytes.capacity()
+                            (decoded.text.capacity()
                                 + decoded.records.capacity() * std::mem::size_of::<Record>())
                                 as u64,
                         ),
@@ -408,14 +408,16 @@ const _: () = {
     assert!(std::mem::size_of::<Record>() == 24);
     assert!(std::mem::align_of::<Record>() == 8);
 };
+/// Records index destinations in one UTF-8 arena that decoding validated once:
+/// the text file itself, or the binary file's path bytes copied out of it.
 struct Decoded {
-    bytes: Vec<u8>,
+    text: String,
     records: Vec<Record>,
 }
 impl Decoded {
-    fn path(&self, record: Record) -> &[u8] {
+    fn path(&self, record: Record) -> &str {
         let start = record.path.offset as usize;
-        &self.bytes[start..start + record.path.len as usize]
+        &self.text[start..start + record.path.len as usize]
     }
     fn rank(&self, now: u64, permit: &WorkerPermit) -> Result<Vec<u32>, String> {
         let mut scores = Vec::with_capacity(self.records.len());
@@ -463,8 +465,7 @@ impl Decoded {
         for index in 0..ranked.len() {
             permit.check()?;
             let id = ranked[index];
-            let path = std::str::from_utf8(self.path(self.records[id as usize]))
-                .expect("validated database path");
+            let path = self.path(self.records[id as usize]);
             if patterns.iter().any(|pattern| pattern.matches(path)) {
                 continue;
             }
@@ -494,7 +495,7 @@ impl Decoded {
         let mut probes = 0;
         for id in ranked {
             permit.check()?;
-            let bytes = self.path(self.records[*id as usize]);
+            let bytes = self.path(self.records[*id as usize]).as_bytes();
             if !seen.insert(bytes) {
                 continue;
             }
@@ -529,21 +530,16 @@ impl Decoded {
     }
 }
 
-fn validate_path(bytes: &[u8]) -> Result<(), Error> {
-    let path = std::str::from_utf8(bytes).map_err(|_| incompatible())?;
-    if bytes.contains(&0) || !Path::new(path).is_absolute() {
-        return Err(incompatible());
-    }
-    Ok(())
-}
 fn push_record(
     records: &mut Vec<Record>,
     offset: usize,
-    path: &[u8],
+    path: &str,
     rank: f64,
     epoch: u64,
 ) -> Result<(), Error> {
-    validate_path(path)?;
+    if path.contains('\0') || !Path::new(path).is_absolute() {
+        return Err(incompatible());
+    }
     if records.len() == RECORD_LIMIT {
         return Err(Error::Retry(Reason::RecordLimit));
     }
@@ -564,8 +560,9 @@ fn decode(bytes: Vec<u8>, format: Format, permit: &WorkerPermit) -> Result<Decod
         ));
     }
     let mut records = Vec::new();
-    match format {
+    let text = match format {
         Format::Binary => {
+            let mut text = String::with_capacity(bytes.len());
             let mut cursor = Cursor {
                 bytes: &bytes,
                 offset: 0,
@@ -599,15 +596,18 @@ fn decode(bytes: Vec<u8>, format: Format, permit: &WorkerPermit) -> Result<Decod
                     return Err(incompatible());
                 }
                 let epoch = cursor.u64()?;
-                push_record(&mut records, start, &bytes[start..end], rank, epoch)?;
+                let path = std::str::from_utf8(&bytes[start..end]).map_err(|_| incompatible())?;
+                push_record(&mut records, text.len(), path, rank, epoch)?;
+                text.push_str(path);
             }
             if cursor.offset != bytes.len() {
                 return Err(incompatible());
             }
+            text
         }
         Format::Text => {
             // Syntax follows zoxide c479cc829442f9487170c19ef8b8a73c9a781b0c.
-            let text = std::str::from_utf8(&bytes).map_err(|_| incompatible())?;
+            let text = String::from_utf8(bytes).map_err(|_| incompatible())?;
             let mut offset = 0;
             for raw_line in text.split('\n') {
                 permit.check()?;
@@ -633,16 +633,17 @@ fn decode(bytes: Vec<u8>, format: Format, permit: &WorkerPermit) -> Result<Decod
                     push_record(
                         &mut records,
                         offset + line.len() - path.len(),
-                        path.as_bytes(),
+                        path,
                         rank,
                         epoch,
                     )?;
                 }
                 offset += raw_line.len() + 1;
             }
+            text
         }
-    }
-    Ok(Decoded { bytes, records })
+    };
+    Ok(Decoded { text, records })
 }
 struct Cursor<'a> {
     bytes: &'a [u8],
@@ -718,7 +719,12 @@ mod tests {
             .rank(now, &WorkerPermit::for_test())
             .unwrap()
             .iter()
-            .map(|index| decoded.path(decoded.records[*index as usize]).to_vec())
+            .map(|index| {
+                decoded
+                    .path(decoded.records[*index as usize])
+                    .as_bytes()
+                    .to_vec()
+            })
             .collect()
     }
 
@@ -810,10 +816,10 @@ mod tests {
             &permit,
         )
         .unwrap();
-        assert_eq!(decoded.path(decoded.records[0]), b"/a b\tc  ");
+        assert_eq!(decoded.path(decoded.records[0]), "/a b\tc  ");
         assert_eq!(decoded.records[0].rank, 0.01);
         assert_eq!(decoded.records[1].rank, 9_999_999.99);
-        assert_eq!(decoded.path(decoded.records[1]), b"/last");
+        assert_eq!(decoded.path(decoded.records[1]), "/last");
         for text in ["bad", "1 NaN /x", "1 2", "1 2 ", "-1 2 /x", "1 x /x"] {
             assert!(matches!(
                 decode(text.as_bytes().to_vec(), Format::Text, &permit),
@@ -1305,7 +1311,7 @@ mod tests {
     }
 
     #[test]
-    fn maximum_record_sort_uses_three_bulk_allocations() {
+    fn maximum_record_decode_and_sort_use_four_bulk_allocations() {
         let permit = WorkerPermit::for_test();
         let records: Vec<_> = (0..RECORD_LIMIT)
             .map(|index| ("/fixture", (index % 257) as f64, index as u64))
@@ -1316,9 +1322,9 @@ mod tests {
             let ranked = decoded.rank(1_000_000, &permit).unwrap();
             (decoded, ranked)
         });
-        // One records arena, one score array and one rank-ID array. Sorting
-        // does no allocation, including at the supported record bound.
-        assert_eq!(allocations, 3);
+        // One path arena, one record array, one score array and one rank-ID
+        // array. Sorting does no allocation, including at the record bound.
+        assert_eq!(allocations, 4);
         assert_eq!(ranked.len(), RECORD_LIMIT);
         for pair in ranked.windows(2) {
             let left = decoded.records[pair[0] as usize];
@@ -1557,7 +1563,7 @@ mod tests {
             "records": decoded.records.len(),
             "excluded_records": decoded.records.len() - ranked.len(),
             "choices": paths.len(),
-            "decoded_capacity_bytes": decoded.bytes.capacity() + decoded.records.capacity() * std::mem::size_of::<Record>(),
+            "decoded_capacity_bytes": decoded.text.capacity() + decoded.records.capacity() * std::mem::size_of::<Record>(),
             "rank_ids_capacity_bytes": ranked.capacity() * std::mem::size_of::<u32>(),
             "decode": decode_phase,
             "rank": rank_phase,
