@@ -52,10 +52,11 @@ impl EntrySource for ZoxideSource {
         &self,
         root: &Path,
         policy: EntryPolicy,
+        rows: usize,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
         // Preview reads ordinary directory facts; it never queries or augments choices.
-        crate::directory::DirectorySource.load_preview(root, policy, permit)
+        crate::directory::DirectorySource.load_preview(root, policy, rows, permit)
     }
     fn selection_metadata(&self) -> bool {
         true
@@ -700,13 +701,14 @@ mod tests {
             &self,
             root: &Path,
             policy: EntryPolicy,
+            rows: usize,
             permit: &WorkerPermit,
         ) -> Result<Arc<dyn EntrySnapshot>, String> {
             while !self.open.load(std::sync::atomic::Ordering::SeqCst) {
                 permit.check()?;
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
-            SOURCE.load_preview(root, policy, permit)
+            SOURCE.load_preview(root, policy, rows, permit)
         }
         fn selection_metadata(&self) -> bool {
             true

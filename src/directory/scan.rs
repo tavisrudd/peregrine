@@ -228,38 +228,20 @@ impl Scanner {
         let mut read = 0;
         if !*resolved {
             // Hold back up to one window of entries, never more than the cap
-            // admits (the cap is checked after each entry, so at least one),
-            // and let the listing say which ignore files exist.
+            // admits (the cap is checked after each entry, so at least one).
             let window = cap.map_or(LISTING_WINDOW, |cap| cap.clamp(1, LISTING_WINDOW));
-            let mut listed = ListedNames::unknown();
-            let mut readable = true;
-            held.clear();
-            while held.len() < window {
-                let Some(entry) = entries.next() else {
-                    break;
-                };
-                if permit.cancelled() || held.len() % 64 == 0 {
-                    permit.check()?;
-                }
-                let entry = match entry {
-                    Ok(entry) => {
-                        let name = entry.file_name();
-                        listed.note(&name);
-                        entry.file_type().ok().map(|file_type| (name, file_type))
-                    }
-                    Err(_) => {
-                        readable = false;
-                        None
-                    }
-                };
-                held.push(entry);
-            }
-            if readable && entries.peek().is_none() {
-                listed.set_complete();
-            }
-            *frame = rules.enter(path, *frame, &listed);
+            hold_and_resolve(
+                entries,
+                window,
+                held,
+                rules,
+                matcher,
+                frame,
+                path,
+                &facts.root,
+                permit,
+            )?;
             *resolved = true;
-            matcher.prepare(rules, *frame, path, &facts.root);
             let mut stopped = false;
             // Dropping the drain discards whatever a limit left unmatched.
             for entry in held.drain(..) {
@@ -301,6 +283,96 @@ impl Scanner {
         }
         *slot = None;
         Ok(true)
+    }
+
+    /// Record whether `directory` shows any entry without listing it: an
+    /// empty directory is complete, any other stays pending with no children
+    /// read, and so shows folded. Matching stops at the first shown entry.
+    fn probe(
+        &mut self,
+        directory: usize,
+        frame: FrameRef,
+        permit: &WorkerPermit,
+    ) -> Result<(), String> {
+        let Some(mut visit) = self.begin(directory, frame, permit)? else {
+            return Ok(());
+        };
+        let shown = self.probe_read(&mut visit, permit)?;
+        let Self { facts, .. } = self;
+        let start = facts.nodes.len();
+        facts.nodes[directory].set_children(start..start);
+        facts.nodes[directory].state = if shown {
+            Children::Pending
+        } else if visit.unreadable {
+            facts.unreadable_directories += 1;
+            Children::Unreadable
+        } else {
+            Children::Complete
+        };
+        Ok(())
+    }
+
+    /// Whether the opened directory shows at least one entry.
+    fn probe_read(&mut self, visit: &mut Visit, permit: &WorkerPermit) -> Result<bool, String> {
+        let Self {
+            facts,
+            rules,
+            matcher,
+            path,
+            held,
+            ..
+        } = self;
+        let Some(entries) = visit.entries.as_mut() else {
+            return Ok(false);
+        };
+        let policy = facts.policy;
+        let mut read = 0;
+        if !visit.resolved {
+            hold_and_resolve(
+                entries,
+                LISTING_WINDOW,
+                held,
+                rules,
+                matcher,
+                &mut visit.frame,
+                path,
+                &facts.root,
+                permit,
+            )?;
+            visit.resolved = true;
+            for entry in held.drain(..) {
+                if permit.cancelled() || read % 64 == 0 {
+                    permit.check()?;
+                }
+                read += 1;
+                match entry {
+                    Some((name, file_type)) => {
+                        if classify(policy, rules, matcher, &name, file_type).is_some() {
+                            return Ok(true);
+                        }
+                    }
+                    None => visit.unreadable = true,
+                }
+            }
+        }
+        for entry in entries.by_ref() {
+            if permit.cancelled() || read % 64 == 0 {
+                permit.check()?;
+            }
+            read += 1;
+            match entry
+                .ok()
+                .and_then(|entry| Some((entry.file_name(), entry.file_type().ok()?)))
+            {
+                Some((name, file_type)) => {
+                    if classify(policy, rules, matcher, &name, file_type).is_some() {
+                        return Ok(true);
+                    }
+                }
+                None => visit.unreadable = true,
+            }
+        }
+        Ok(false)
     }
 
     /// Sort and publish one finished enumeration and queue its directories.
@@ -348,6 +420,87 @@ impl Scanner {
 /// One directory entry's name and type.
 type Listed = (std::ffi::OsString, std::fs::FileType);
 
+/// Read up to `window` entries into `held` and let the listing say which
+/// ignore files the directory has, then enter its frame and prepare the
+/// matcher for it.
+#[allow(clippy::too_many_arguments)] // The split borrows of one scanner visit.
+fn hold_and_resolve(
+    entries: &mut std::iter::Peekable<std::fs::ReadDir>,
+    window: usize,
+    held: &mut Vec<Option<Listed>>,
+    rules: &mut Rules,
+    matcher: &mut DirectoryMatcher,
+    frame: &mut FrameRef,
+    path: &Path,
+    root: &Path,
+    permit: &WorkerPermit,
+) -> Result<(), String> {
+    let mut listed = ListedNames::unknown();
+    let mut readable = true;
+    held.clear();
+    while held.len() < window {
+        let Some(entry) = entries.next() else {
+            break;
+        };
+        if permit.cancelled() || held.len().is_multiple_of(64) {
+            permit.check()?;
+        }
+        let entry = match entry {
+            Ok(entry) => {
+                let name = entry.file_name();
+                listed.note(&name);
+                entry.file_type().ok().map(|file_type| (name, file_type))
+            }
+            Err(_) => {
+                readable = false;
+                None
+            }
+        };
+        held.push(entry);
+    }
+    if readable && entries.peek().is_none() {
+        listed.set_complete();
+    }
+    *frame = rules.enter(path, *frame, &listed);
+    matcher.prepare(rules, *frame, path, root);
+    Ok(())
+}
+
+/// The kind of a directory entry the listing shows, or `None` when ignore
+/// rules, the hidden-name policy or the generated-path exclusions hide it.
+fn classify(
+    policy: Policy,
+    rules: &Rules,
+    matcher: &mut DirectoryMatcher,
+    name: &OsStr,
+    file_type: std::fs::FileType,
+) -> Option<EntryKind> {
+    let kind = if file_type.is_symlink() {
+        EntryKind::Symlink
+    } else if file_type.is_dir() {
+        EntryKind::Directory
+    } else if file_type.is_file() {
+        EntryKind::File
+    } else {
+        EntryKind::Other
+    };
+    let shown = match matcher.matched(rules, name, kind == EntryKind::Directory) {
+        Verdict::Ignore => false,
+        Verdict::None => policy.hidden || !name.as_bytes().starts_with(b"."),
+        Verdict::Whitelist => true,
+    };
+    // Generated directories and binary extensions are always excluded,
+    // just as in paths::file_listing_command, even with ignores off.
+    let excluded = if kind == EntryKind::Directory {
+        crate::paths::JUNK_DIRECTORIES
+            .iter()
+            .any(|excluded| name == OsStr::new(excluded))
+    } else {
+        crate::mode::excluded_listing_path(Path::new(name))
+    };
+    (shown && !excluded).then_some(kind)
+}
+
 /// Match one directory entry and record it under `parent` when it is shown;
 /// false when a node or byte limit stops discovery instead. `None` is an
 /// entry the enumeration or its type could not read.
@@ -365,32 +518,9 @@ fn accept(
         return true;
     };
     let name = name.as_os_str();
-    let kind = if file_type.is_symlink() {
-        EntryKind::Symlink
-    } else if file_type.is_dir() {
-        EntryKind::Directory
-    } else if file_type.is_file() {
-        EntryKind::File
-    } else {
-        EntryKind::Other
-    };
-    let shown = match matcher.matched(rules, name, kind == EntryKind::Directory) {
-        Verdict::Ignore => false,
-        Verdict::None => facts.policy.hidden || !name.as_bytes().starts_with(b"."),
-        Verdict::Whitelist => true,
-    };
-    // Generated directories and binary extensions are always excluded,
-    // just as in paths::file_listing_command, even with ignores off.
-    let excluded = if kind == EntryKind::Directory {
-        crate::paths::JUNK_DIRECTORIES
-            .iter()
-            .any(|excluded| name == OsStr::new(excluded))
-    } else {
-        crate::mode::excluded_listing_path(Path::new(name))
-    };
-    if !shown || excluded {
+    let Some(kind) = classify(facts.policy, rules, matcher, name, file_type) else {
         return true;
-    }
+    };
     if facts.nodes.len() >= limits.nodes {
         facts.limit = Some(Limit::Nodes);
         return false;
@@ -426,6 +556,73 @@ pub(super) fn scan(
     permit: &WorkerPermit,
 ) -> Result<Facts, String> {
     Scanner::new(root, policy, limits, permit)?.finish(permit)
+}
+
+/// How many rows fewer than its load height a preview scan also serves.
+pub(super) const PREVIEW_ROW_SLACK: usize = 4;
+
+/// The scan behind a directory preview of `rows` rows: breadth first within
+/// `limits`, like [`scan`], but reading only what an empty-query summary of
+/// that height shows ([`super::summary::PreviewPlan`]). Directories the
+/// summary does not show stay unread, and shown ones that get no child shown
+/// are only probed for one shown entry. The summary's rows at `rows` and at
+/// up to [`PREVIEW_ROW_SLACK`] rows fewer, which covers a window's chrome
+/// below the screen height it is loaded for, equal those of a complete scan
+/// within the same limits; the facts record those heights when anything was
+/// left unread, so a window of another height scans again.
+pub(super) fn scan_preview(
+    root: &Path,
+    policy: Policy,
+    limits: Limits,
+    rows: usize,
+    permit: &WorkerPermit,
+) -> Result<Facts, String> {
+    use super::summary::{PreviewPlan, PreviewRead};
+    let mut scanner = Scanner::new(root, policy, limits, permit)?;
+    scanner.visit_next(permit)?;
+    let rows = rows.max(1);
+    let heights = rows.saturating_sub(PREVIEW_ROW_SLACK).max(1)..=rows;
+    let mut bounded = false;
+    while let Some(&(first, _)) = scanner.queue.front() {
+        if scanner.facts.nodes[first].depth() >= limits.depth {
+            // The depth limit marks the whole frontier, as in a full scan.
+            scanner.visit_next(permit)?;
+            break;
+        }
+        let mut plan = PreviewPlan::level(&scanner.facts, heights.clone(), permit)?;
+        let frontier = std::mem::take(&mut scanner.queue);
+        for (directory, frame) in frontier {
+            match plan.decide(directory) {
+                PreviewRead::Skip => bounded = true,
+                PreviewRead::List => {
+                    // Listing queues the directory's own subdirectories
+                    // behind the rest of the frontier: the next depth.
+                    scanner.queue.push_front((directory, frame));
+                    scanner.visit_next(permit)?;
+                    if scanner.facts.limit.is_some() {
+                        break;
+                    }
+                    plan.listed(&scanner.facts, directory);
+                }
+                PreviewRead::Probe => {
+                    bounded = true;
+                    scanner.probe(directory, frame, permit)?;
+                }
+            }
+        }
+        if scanner.facts.limit.is_some() {
+            break;
+        }
+    }
+    let mut facts = scanner.facts;
+    facts.discovery_complete = true;
+    // A node or byte limit stops wherever this height's reads reached it.
+    bounded |= matches!(facts.limit, Some(Limit::Nodes | Limit::Bytes));
+    if bounded {
+        facts.rows = Some(heights);
+        facts.limit.get_or_insert(Limit::Rows);
+    }
+    Ok(facts)
 }
 
 /// Check once per scan that every value a [`Node`] narrows stays in range.

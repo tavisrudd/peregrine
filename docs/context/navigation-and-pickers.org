@@ -1700,8 +1700,8 @@ or block M-x, input or available-row navigation. Enter with no available target
 waits for discovery and the current query to settle. Refresh cancels it before changing
 policy. Failure is retained in shared buffer state with refresh guidance. The
 match-count notice remains blank for an empty or whitespace-only query and until
-completion. Navigation never displays a scroll notice. Preview loading retains its existing bounded
-complete scan and shared factory.
+completion. Navigation never displays a scroll notice. Preview loading keeps the shared factory
+with its own scan sized to the preview's rows, described with directory previews below.
 
 Discovery is breadth first, preserves raw filename bytes independently of safe
 labels, includes empty directories and does not recursively follow symlinks.
@@ -1756,8 +1756,9 @@ directory.
 
 The test-only directory profiling module samples those existing discovery,
 query and summary methods, and its ignored =scan_from_environment= repeats one
-scan with the preview or the full limits and prints a digest of the facts, the
-parity check for a control and candidate counter comparison; the entry-provider profiling module uses the shared
+scan, complete within the preview limits, sized to a preview's rows or with the
+full limits, and prints a digest of the facts, the parity check for a control
+and candidate counter comparison; the entry-provider profiling module uses the shared
 factory and preview engine. Neither adds instrumentation to the executable.
 The nested-tree measurement recipe is in the measurement context.
 
@@ -1789,8 +1790,38 @@ entry revision and listing policy. Ordinary mark previews still reuse a provider
 across different landing points. The shared entry provider factory prepares both
 opened directory buffers and directory previews; preview presentation uses the
 whole body, with no query, selection marker or nested preview. Directory preview
-scans stop at 5,000 nodes, 8 MiB of logical facts or depth three; directories at
-the depth boundary fold with the same =…= marker. Connected
+scans stay within 5,000 nodes, 8 MiB of logical facts and depth three;
+directories at the depth boundary fold with the same =…= marker.
+
+A directory preview reads only what its rows show (=Facts::scan_preview= in
+=src/directory/scan.rs=, planned by =PreviewPlan= in
+=src/directory/summary.rs=). The empty-query summary never joins rows, so its
+rows depend on the full listing and child count of each directory that gets a
+child shown, and for each shown directory without shown children only on
+whether it shows anything (an empty, complete directory has no folded marker);
+directories it does not show do not reach its rows. The scan is breadth first
+like a complete one, but before each depth it lays out the facts read so far,
+which places every level above exactly. It then lists that depth's shown
+directories in tree order while rows are left, spending each one's first-child
+rows as the layout's first round does; once no row is left it only probes the
+remaining shown ones, matching entries until the first shown one, and skips the
+unshown ones. Which entries a height shows does not grow monotonically with
+the height (one more row can let an earlier directory's two-row child in ahead
+of a later one-row child), so the plan follows each height from the load height
+down to =PREVIEW_ROW_SLACK= rows fewer, which covers the window chrome below
+the screen height the preview is loaded for, and reads the union of what each
+needs. At those heights the rows equal those of a complete scan within the same
+limits, which a test checks at every load height over a fixture of the shapes
+the layout weighs, and the ignored =preview_rows_from_environment= harness
+checks on real roots. Facts that left anything unread record those heights
+(=Facts::rows=, =Limit::Rows=). When a preview window's height leaves them
+(=EntrySnapshot::covers_rows=), on resize either way, the entry window loads the
+preview again for the new height on its refresh slot and holds the preview
+frame until the new rows are installed, so a resized pane never shows a
+cut-short tree; a failed load is not retried until the height changes. The scan
+does not reproduce the complete scan's node limit: a directory past the point
+where breadth-first discovery reached 5,000 nodes was shown folded even when
+empty, and now shows as it is. Connected
 branches and mode-loader icons are prepared with the summary on a worker; theme
 changes invalidate their styled projection. The shared tree painter accepts
 selection presentation options and keeps its ordinary document/source defaults.

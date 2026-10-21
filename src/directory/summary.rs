@@ -694,6 +694,93 @@ impl FirstFramePlan {
     }
 }
 
+/// What a preview scan does with one directory of the depth it reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PreviewRead {
+    /// The summary does not show the directory, so nothing in it matters.
+    Skip,
+    /// The directory may have children shown: read its whole listing.
+    List,
+    /// The directory is shown with none of its children: whether it shows
+    /// anything at all decides its folded marker, so one shown entry is enough.
+    Probe,
+}
+
+/// Which directories an empty-query summary of any height in `heights` needs
+/// read, and how, decided one depth at a time while the preview scan reads
+/// them.
+///
+/// The layout gives each level's shown directories one child in turn in tree
+/// order, the order the scan visits them, and every child costs at least one
+/// row. Laying out the facts read so far before a depth places every level
+/// above it exactly; a directory of that depth reached while rows are left can
+/// get a child, so it is listed and its first child's rows are spent as the
+/// layout's first round would spend them. Once no row is left none can, so
+/// the rest are only probed: an empty directory has no folded marker, any
+/// other one has. Which entries are shown does not grow monotonically with
+/// the height (one more row can let an earlier directory's two-row child in
+/// ahead of a later one-row child), so the plan follows each height of the
+/// range and reads the union of what each needs: the facts then serve a
+/// window of any of those heights, with the rows of a complete scan. Each
+/// height costs one layout per depth, so the range stays narrow.
+pub(super) struct PreviewPlan {
+    /// For each height of the range, the height, its shown entries and the
+    /// rows used.
+    heights: Vec<(usize, Vec<bool>, usize)>,
+}
+
+impl PreviewPlan {
+    /// Lay out the facts read so far, before reading the next depth.
+    pub(super) fn level(
+        facts: &Facts,
+        heights: std::ops::RangeInclusive<usize>,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
+        // The empty query: every entry is retained and matches.
+        let retained = vec![true; facts.len()];
+        let heights = heights
+            .map(|rows| {
+                layout(facts, &retained, &retained, None, rows, permit)
+                    .map(|layout| (rows, layout.visible, layout.used))
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self { heights })
+    }
+
+    pub(super) fn decide(&self, directory: usize) -> PreviewRead {
+        let mut shown = false;
+        for (rows, visible, used) in &self.heights {
+            if visible.get(directory).copied().unwrap_or(false) {
+                if used < rows {
+                    return PreviewRead::List;
+                }
+                shown = true;
+            }
+        }
+        if shown {
+            PreviewRead::Probe
+        } else {
+            PreviewRead::Skip
+        }
+    }
+
+    /// Account for a directory just listed: at each height that shows it,
+    /// its first child's rows, when they fit, as the layout's first round at
+    /// this depth spends them.
+    pub(super) fn listed(&mut self, facts: &Facts, directory: usize) {
+        let children = facts.nodes[directory].children().len();
+        if children == 0 {
+            return;
+        }
+        let cost = 1 + omission_rows(facts, directory, 1, children - 1);
+        for (rows, visible, used) in &mut self.heights {
+            if visible[directory] && used.saturating_add(cost) <= *rows {
+                *used += cost;
+            }
+        }
+    }
+}
+
 /// Whether a shown entry shares its row with its only retained child, as
 /// [`layout`] compacts: a context directory other than the root, with
 /// complete contents, so that a partly read directory never hides that it

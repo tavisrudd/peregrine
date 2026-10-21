@@ -90,10 +90,14 @@ pub(crate) trait EntrySource: Sync {
     fn seed(&self, _root: &Path, _policy: EntryPolicy) -> Option<Arc<dyn EntrySnapshot>> {
         None
     }
+    /// Facts for a preview whose summary shows `rows` rows. A source may
+    /// read only what those rows show; its snapshot then says which heights
+    /// it covers ([`EntrySnapshot::covers_rows`]).
     fn load_preview(
         &self,
         root: &Path,
         policy: EntryPolicy,
+        _rows: usize,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
         self.load(root, policy, permit)
@@ -138,6 +142,12 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
         self.prepare_query(query, options, permit)
     }
     fn discovery_complete(&self) -> bool {
+        true
+    }
+    /// Whether a preview summary of `rows` rows shows from these facts what
+    /// it would show from a complete load; a preview load sized to fewer rows
+    /// does not, and the preview loads again for the taller window.
+    fn covers_rows(&self, _rows: usize) -> bool {
         true
     }
     /// Owned fact-storage capacity; absence disables speculative retention.
@@ -492,6 +502,9 @@ impl EntrySnapshot for crate::directory::Facts {
     }
     fn discovery_complete(&self) -> bool {
         self.discovery_complete
+    }
+    fn covers_rows(&self, rows: usize) -> bool {
+        crate::directory::Facts::covers_rows(self, rows)
     }
     fn cache_retained_bytes(&self) -> Option<usize> {
         self.reusable_retained_bytes()
@@ -1143,6 +1156,9 @@ pub(super) struct EntryWindow {
     refresh: Option<WorkerJob<OwnedSnapshot>>,
     refresh_revision: u64,
     refresh_generation: u64,
+    /// The height of the last preview load started on the refresh slot;
+    /// zero when none was.
+    preview_rows_requested: usize,
     previewing: bool,
     preview_placement: EntryPreviewPlacement,
     refresh_policy: EntryPolicy,
@@ -1273,6 +1289,7 @@ impl EntryWindow {
             refresh: None,
             refresh_revision: 0,
             refresh_generation: 0,
+            preview_rows_requested: 0,
             previewing: true,
             preview_placement: EntryPreviewPlacement::Responsive,
             refresh_policy: policy,
@@ -1907,7 +1924,13 @@ impl EntryWindow {
         changed
     }
     pub(super) fn fit(&mut self, layout: FrameLayout) {
-        if self.adopt_geometry(layout) {
+        let changed = self.adopt_geometry(layout);
+        if self.load_preview_for_height() {
+            // Facts for this height land as a new revision, which schedules
+            // the projection; until then the preview holds its frame.
+            return;
+        }
+        if changed {
             let context = crate::event_trace::current();
             if context.is_none()
                 && (self.job.is_some()
@@ -2278,6 +2301,44 @@ impl EntryWindow {
         self.preview.clear();
         self.select_metadata();
     }
+    /// Load preview facts again when the window shows a height its facts do
+    /// not cover, as the preview's own first load would for this height. The
+    /// current rows stay installed; true while that load is pending. A height
+    /// is requested once: a failed load is not retried until the height
+    /// changes.
+    fn load_preview_for_height(&mut self) -> bool {
+        let rows = self.size.1;
+        if self.presentation != EntryPresentation::Preview
+            || rows == 0
+            || self.snapshot.covers_rows(rows)
+        {
+            return false;
+        }
+        if self.preview_rows_requested == rows {
+            return self.refresh.is_some();
+        }
+        let Some((revision, generation)) = self.buffer.current.try_lock().ok().map(|mut shared| {
+            shared.refresh_generation += 1;
+            (shared.revision, shared.refresh_generation)
+        }) else {
+            return false;
+        };
+        self.refresh_revision = revision;
+        self.refresh_generation = generation;
+        self.preview_rows_requested = rows;
+        let root = self.root().to_owned();
+        let source = self.buffer.source;
+        let policy = self.refresh_policy;
+        self.refresh = Some(WorkerJob::spawn_waking(
+            "entry-preview-rows",
+            move |permit| {
+                source
+                    .load_preview(&root, policy, rows, permit)
+                    .map(OwnedSnapshot::new)
+            },
+        ));
+        true
+    }
     fn refresh(&mut self, policy: EntryPolicy) {
         self.notice_is_error = false;
         self.notice_is_match_count = false;
@@ -2301,6 +2362,7 @@ impl EntryWindow {
         self.refresh_generation = generation;
         self.metadata_job = None;
         self.metadata_path = None;
+        self.preview_rows_requested = 0;
         let root = self.root().to_owned();
         let source = self.buffer.source;
         self.refresh = Some(WorkerJob::spawn_waking("entry-refresh", move |permit| {
@@ -2760,7 +2822,7 @@ impl EntryWindow {
     pub(super) fn holding_preview_frame(&self) -> bool {
         self.preview.holding_frame()
             || (self.presentation == EntryPresentation::Preview
-                && (self.job.is_some() || self.query_job.is_some()))
+                && (self.job.is_some() || self.query_job.is_some() || self.refresh.is_some()))
     }
     pub(super) fn pointer_generation(&self) -> u64 {
         self.pointer_generation
@@ -3038,7 +3100,7 @@ fn prepare_started_entry_provider(
     let load = permit.trace_task("entry-load", || {
         if options.presentation == EntryPresentation::Preview {
             Ok(EntryLoad {
-                snapshot: source.load_preview(root, policy, permit)?,
+                snapshot: source.load_preview(root, policy, budget, permit)?,
                 discovery: None,
             })
         } else if let Some(started) = started {
@@ -7514,6 +7576,84 @@ mod tests {
             )
         );
         assert!(!entries.holding_preview_frame());
+    }
+
+    /// A directory preview scanned for one pane height loads again when its
+    /// pane changes to a height its facts do not cover, holding its frame
+    /// meanwhile, and then shows the rows a preview first loaded at that size
+    /// shows.
+    #[test]
+    fn a_resized_directory_preview_loads_the_rows_it_shows_before_drawing() {
+        let fixture = FileFixture::new("taller-directory-preview");
+        for top in ["alpha", "beta", "gamma"] {
+            // More rows than the tall pane shows, so no height covers all.
+            for sub in 0..15 {
+                let directory = fixture.0.join(top).join(format!("sub{sub}"));
+                std::fs::create_dir_all(&directory).unwrap();
+                std::fs::write(directory.join("leaf.rs"), "fn leaf() {}\n").unwrap();
+                std::fs::write(directory.join("other.rs"), "fn other() {}\n").unwrap();
+            }
+        }
+        let prepare = |height| {
+            prepare_entry_provider(
+                &crate::directory::DirectorySource,
+                &crate::mode::DIRECTORY_MODE,
+                &fixture.0,
+                EntryPolicy::default(),
+                EntryProviderOptions {
+                    presentation: EntryPresentation::Preview,
+                    ..EntryProviderOptions::default()
+                },
+                ScreenSize { width: 80, height },
+                &WorkerPermit::for_test(),
+            )
+            .unwrap()
+            .1
+        };
+        let rows = |buffer: &mut Buffer| -> Vec<String> {
+            let entries = buffer.entry_window().unwrap();
+            entries
+                .projection
+                .rows
+                .iter()
+                .map(|row| ov_text::strip_ansi(&row.text))
+                .collect()
+        };
+        let settle = |buffer: &mut Buffer| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while buffer.geometry_pending() {
+                buffer.poll_geometry(Duration::ZERO);
+                buffer.poll_background(Duration::ZERO);
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let mut tall = prepare(40);
+        let mut short = prepare(6);
+        let mut buffer = prepare(6);
+        // The load height's slack covers the window chrome below it, so the
+        // first projection needs no second load.
+        for prepared in [&mut tall, &mut buffer] {
+            let entries = prepared.entry_window().unwrap();
+            assert!(entries.snapshot.covers_rows(entries.size.1));
+        }
+        assert!(!buffer.entry_window().unwrap().snapshot.covers_rows(40));
+        assert_ne!(rows(&mut buffer), rows(&mut tall));
+        buffer.fit_parked(80, 40);
+        buffer.poll_background(Duration::ZERO);
+        assert!(buffer.entry_window().unwrap().refresh.is_some());
+        assert!(buffer.geometry_pending());
+        settle(&mut buffer);
+        let height = buffer.entry_window().unwrap().size.1;
+        assert!(buffer.entry_window().unwrap().snapshot.covers_rows(height));
+        assert_eq!(rows(&mut buffer), rows(&mut tall));
+        // Shrinking below the covered heights loads for the shorter window.
+        buffer.fit_parked(80, 6);
+        buffer.poll_background(Duration::ZERO);
+        assert!(buffer.entry_window().unwrap().refresh.is_some());
+        settle(&mut buffer);
+        assert_eq!(rows(&mut buffer), rows(&mut short));
+        assert!(buffer.entry_window().unwrap().refresh.is_none());
     }
 
     #[test]

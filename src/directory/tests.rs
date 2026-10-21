@@ -1112,6 +1112,7 @@ fn packed_invalid_names_remain_distinct_when_display_labels_collide() {
         policy: Policy::default(),
         limit: None,
         unreadable_directories: 0,
+        rows: None,
         names: vec![b'b', 0xff, b'b', 0xfe],
         labels: "rootb�b�".to_owned(),
         nodes: vec![Node::new(
@@ -1203,6 +1204,81 @@ fn styled_tree_connectors_and_icons_preserve_unicode_match_offsets() {
         == "βneedle"));
 }
 
+/// Each row's plain text, level and kind: everything a summary shows.
+fn shown_rows(summary: &Summary) -> Vec<(String, usize, RowKind)> {
+    summary
+        .rows
+        .iter()
+        .map(|row| (ov_text::strip_ansi(&row.text), row.depth, row.kind))
+        .collect()
+}
+
+#[test]
+fn preview_scan_sized_to_its_rows_shows_the_complete_preview_rows() {
+    let tree = Tree::new();
+    // Shapes the layout weighs: branches with nested directories, single
+    // children, empty directories (no folded marker), a directory whose own
+    // ignore file hides everything, hidden-only contents, a wide directory
+    // with an `N unlisted` row and depth past the preview limit.
+    for top in ["alpha", "beta", "gamma", "delta"] {
+        for sub in 0..4 {
+            tree.file(&format!("{top}/sub{sub}/leaf{sub}.rs"));
+            tree.file(&format!("{top}/sub{sub}/deeper/x/y.rs"));
+        }
+        tree.file(&format!("{top}/file.org"));
+    }
+    tree.file("single/only/one.rs");
+    fs::create_dir_all(tree.0.join("empty")).unwrap();
+    fs::create_dir_all(tree.0.join("alpha/empty-inner")).unwrap();
+    tree.file("ignored-all/kept.rs");
+    fs::write(tree.0.join("ignored-all/.ignore"), "*\n").unwrap();
+    tree.file("hidden-only/.secret");
+    for entry in 0..12 {
+        tree.file(&format!("wide/w{entry:02}.rs"));
+    }
+    tree.file("root.md");
+    let permit = WorkerPermit::for_test();
+    let complete = Facts::scan(&tree.0, Policy::default(), PREVIEW_LIMITS, &permit).unwrap();
+    for rows in 1..=70 {
+        let sized = Facts::scan_preview(&tree.0, Policy::default(), rows, &permit).unwrap();
+        assert!(sized.covers_rows(rows));
+        assert_eq!(sized.rows.is_some(), !sized.covers_rows(rows + 1));
+        // A window shows that height or a few rows fewer; which entries a
+        // height shows does not grow monotonically with it.
+        for shown in rows.saturating_sub(super::scan::PREVIEW_ROW_SLACK).max(1)..=rows {
+            assert_eq!(
+                shown_rows(&sized.summary("", shown, None, &permit).unwrap()),
+                shown_rows(&complete.summary("", shown, None, &permit).unwrap()),
+                "scanned for {rows} rows, showing {shown}"
+            );
+        }
+    }
+    // The root's entries fill a short preview: its directories are only
+    // probed, so an empty one and one whose ignore file hides all it holds
+    // are complete, and the others are folded without being listed.
+    let short = Facts::scan_preview(&tree.0, Policy::default(), 6, &permit).unwrap();
+    assert!(
+        short.len() * 2 < complete.len(),
+        "{} of {}",
+        short.len(),
+        complete.len()
+    );
+    assert_eq!(short.limit, Some(Limit::Rows));
+    let empty = (1..short.len())
+        .find(|&entry| short.label(entry) == "empty")
+        .unwrap();
+    assert_eq!(short.nodes[empty].state, Children::Complete);
+    let ignored = (1..short.len())
+        .find(|&entry| short.label(entry) == "ignored-all")
+        .unwrap();
+    assert_eq!(short.nodes[ignored].state, Children::Complete);
+    let alpha = (1..short.len())
+        .find(|&entry| short.label(entry) == "alpha")
+        .unwrap();
+    assert_eq!(short.nodes[alpha].state, Children::Pending);
+    assert!(short.nodes[alpha].children().is_empty());
+}
+
 #[test]
 fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
     use crate::tui::entry_view::{EntryPolicy, EntrySource};
@@ -1211,7 +1287,7 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
     tree.file(".hidden.org");
     let permit = WorkerPermit::for_test();
     let snapshot = DirectorySource
-        .load_preview(&tree.0, EntryPolicy::default(), &permit)
+        .load_preview(&tree.0, EntryPolicy::default(), 30, &permit)
         .unwrap();
     let visible = snapshot.prepare("", 30, None, &permit).unwrap();
     assert!(!visible.rows.iter().any(|row| row.text.contains("too-deep")));
@@ -1233,6 +1309,7 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
                 hidden: true,
                 no_ignore: false,
             },
+            30,
             &permit,
         )
         .unwrap();

@@ -116,15 +116,16 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
         &self,
         root: &Path,
         policy: crate::tui::entry_view::EntryPolicy,
+        rows: usize,
         permit: &WorkerPermit,
     ) -> Result<std::sync::Arc<dyn crate::tui::entry_view::EntrySnapshot>, String> {
-        Ok(std::sync::Arc::new(Facts::scan(
+        Ok(std::sync::Arc::new(Facts::scan_preview(
             root,
             Policy {
                 hidden: policy.hidden,
                 no_ignore: policy.no_ignore,
             },
-            PREVIEW_LIMITS,
+            rows,
             permit,
         )?))
     }
@@ -170,6 +171,8 @@ pub(crate) enum Limit {
     Nodes,
     Bytes,
     Depth,
+    /// A preview scan read only what its rows show.
+    Rows,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,6 +276,9 @@ pub(crate) struct Facts {
     policy: Policy,
     pub(crate) limit: Option<Limit>,
     pub(crate) unreadable_directories: usize,
+    /// The summary heights a preview scan was sized to, when it left
+    /// directories unread; a summary of another height needs a new scan.
+    pub(crate) rows: Option<std::ops::RangeInclusive<usize>>,
     nodes: Vec<Node>,
     names: Vec<u8>,
     labels: String,
@@ -313,6 +319,7 @@ impl Facts {
             || self.policy != other.policy
             || self.discovery_complete != other.discovery_complete
             || self.limit != other.limit
+            || self.rows != other.rows
             || self.unreadable_directories != other.unreadable_directories
             || self.nodes.len() != other.nodes.len()
         {
@@ -350,6 +357,7 @@ impl Facts {
             policy,
             limit: None,
             unreadable_directories: 0,
+            rows: None,
             nodes: vec![Node::new(
                 None,
                 0..0,
@@ -370,6 +378,25 @@ impl Facts {
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
         scan::scan(root, policy, limits, permit)
+    }
+
+    /// [`Facts::scan`] with the preview limits, reading only what an
+    /// empty-query summary of `rows` rows, or a few rows fewer, shows.
+    pub(crate) fn scan_preview(
+        root: &Path,
+        policy: Policy,
+        rows: usize,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
+        scan::scan_preview(root, policy, PREVIEW_LIMITS, rows, permit)
+    }
+
+    /// Whether a summary of `rows` rows shows what a complete scan within the
+    /// same limits would show.
+    pub(crate) fn covers_rows(&self, rows: usize) -> bool {
+        self.rows
+            .as_ref()
+            .is_none_or(|scanned| scanned.contains(&rows))
     }
 
     pub(crate) fn len(&self) -> usize {

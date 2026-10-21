@@ -52,10 +52,75 @@ rows, but keep the preview's shape as close to today's as possible.
 Acceptance then: release comparison of the =~/src= preview scan and the agreed
 preview output change checked in tmux at 100 and 54 columns.
 
-* TODO Cheaper large-root preview
+* TODO Preview scan sized to its rows
 :PROPERTIES:
 :ID: org:01a15d55-c700-7185-afda-75c114d1b389
 :ADDED: [2026-10-21 Wed 00:21]
 :END:
 
 Implement the option the user picks in the shared directory loader.
+
+Outcome: the directory preview behind =M-z= and =x d= now reads only what its
+rows show, and its visible rows are unchanged. Text captures of control and
+candidate in tmux matched at every =M-z= and =x d= selection tried, at 100 and
+54 columns, at 30, 20, 60 and 10 rows, and across resizes from 54x20 to 100x60
+and back. The =~/src= preview scan takes 15 to 20 per cent of its former
+instructions and task clock.
+
+Design (=Facts::scan_preview=, =PreviewPlan=; details in the navigation and
+pickers context doc):
+- The empty-query preview never joins rows, so its rows need the full listing
+  of each directory that gets a child shown, and for a shown directory with no
+  shown child only whether it shows anything (the folded marker). Directories
+  the summary does not show do not affect its rows.
+- The scan stays breadth first within the old limits (5,000 nodes, depth
+  three). Before each depth it lays out what it has read so far. It lists that
+  depth's shown directories while rows are left, spending each one's
+  first-child rows as the layout does. Once no row is left it only probes the
+  rest for one shown entry, and it skips the directories that are not shown.
+- Which entries a height shows does not grow with the height: one more row can
+  let an earlier directory's two-row child in ahead of a later one-row child.
+  A scan planned for one height therefore went wrong at a few rows fewer, and
+  the window body is a few rows shorter than the height the preview is loaded
+  for (seen on =/=). The plan therefore follows each height from the load
+  height down to four rows fewer and reads the union of what each needs. A
+  plan over every height up to the load height cost more instructions than the
+  old scan on =~/src/org-view= at 58 rows, so the range stays narrow.
+- Facts that left anything unread record the heights they cover. A preview
+  window whose height leaves that range, on resize either way, loads again for
+  its new height on the entry window's refresh slot. While that load runs it
+  holds the preview frame, so a cut-short tree is never drawn and nothing shows
+  a loading state. A failed load is not retried until the height changes.
+
+Output differences, limited to roots where the old scan hit its 5,000-node
+limit (found on =/= by the ignored =preview_rows_from_environment= harness;
+none on =~/src=, =~/src/org-view=, =~=, =~/src/agentic-workflow=, =notes/=,
+=/nix/store= or a small root at heights from 5 to 80):
+- An empty directory past the point where the old breadth-first scan reached
+  5,000 nodes used to show folded (=rescue-esp-check/ …=). It is now probed and
+  shows as it is, without the marker.
+- A listing that the node limit cut short shows a different =N unlisted=
+  count (953 for 942), because the limit is now reached at another point. Both
+  scans show =? unlisted= there, since the count is incomplete either way.
+
+Measurement: retained release test executables (control b01a6600, candidate
+the working tree on top of it, both rustc 1.99.0), the ignored
+=directory::profile_harness::scan_from_environment= harness. The control ran
+=preview= limits and the candidate =rows:N=. Pinned to one core under
+=setarch -R=, per-scan figures come from five and ten scans per process,
+differenced. Medians of six interleaved rounds with an A/A null: the null was
+exact on instructions and within 5 per cent on cycles and task clock.
+
+| Root, load height     | Nodes read    | Instructions | Cycles | Task clock     |
+|-----------------------+---------------+--------------+--------+----------------|
+| =~/src=, 28 rows      | 5,000 → 39    | −85 %        | −86 %  | 9.31 → 1.40 ms |
+| =~/src=, 58 rows      | 5,000 → 385   | −81 %        | −80 %  | 8.76 → 1.79 ms |
+| =~/src/org-view=, 28  | 1,959 → 792   | −58 %        | −64 %  | 4.80 → 0.84 ms |
+| =~/src/org-view=, 58  | 1,959 → 923   | −51 %        | −56 %  | 4.75 → 1.00 ms |
+| =~=, 28 rows          | 5,000 → 44    | −88 %        | −86 %  | 5.95 → 0.87 ms |
+
+On =~/src/org-view= the remaining instructions are mostly the full listing of
+=notes/=, which the preview shows with a =741 unlisted= count, plus the five
+layouts per depth. The task clock falls further than instructions because
+most of the old scan's directory reads are gone.
+

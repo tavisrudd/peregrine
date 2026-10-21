@@ -389,8 +389,10 @@ fn facts_digest(facts: &Facts) -> u64 {
 /// Repeat one directory scan for an external counter comparison.
 /// Run with `--ignored --exact directory::profile_harness::scan_from_environment --nocapture`
 /// and `OV_DIRECTORY_SCAN_ROOT` (the root), `OV_DIRECTORY_SCAN_REPEAT` (scans
-/// per process) and `OV_DIRECTORY_SCAN_LIMITS`: `preview` for the limits of
-/// the `M-z` and `x d` preview, `full` for the defaults of a directory listing.
+/// per process) and `OV_DIRECTORY_SCAN_LIMITS`: `preview` for a complete scan
+/// within the preview limits (the preview before it was sized to its rows),
+/// `rows:N` for the `M-z` and `x d` preview scan of an `N`-row summary, `full`
+/// for the defaults of a directory listing.
 /// Running the same root at two repeat counts and differencing removes process
 /// startup; the printed digest is the parity check between builds.
 #[test]
@@ -400,21 +402,85 @@ fn scan_from_environment() {
     let repeat = setting("OV_DIRECTORY_SCAN_REPEAT")
         .parse::<usize>()
         .expect("OV_DIRECTORY_SCAN_REPEAT must be an integer");
-    let limits = match setting("OV_DIRECTORY_SCAN_LIMITS").as_str() {
+    let setting_limits = setting("OV_DIRECTORY_SCAN_LIMITS");
+    let rows = setting_limits.strip_prefix("rows:").map(|rows| {
+        rows.parse::<usize>()
+            .expect("OV_DIRECTORY_SCAN_LIMITS rows:N needs an integer height")
+    });
+    let limits = match setting_limits.as_str() {
         "preview" => super::PREVIEW_LIMITS,
         "full" => Limits::default(),
-        other => panic!("OV_DIRECTORY_SCAN_LIMITS must be preview or full, not {other}"),
+        _ if rows.is_some() => super::PREVIEW_LIMITS,
+        other => panic!("OV_DIRECTORY_SCAN_LIMITS must be preview, rows:N or full, not {other}"),
     };
     let permit = WorkerPermit::for_test();
     let mut digest = None;
     for _ in 0..repeat {
-        let facts = Facts::scan(&root, Policy::default(), limits, &permit)
-            .expect("directory scan must complete");
+        let facts = match rows {
+            Some(rows) => Facts::scan_preview(&root, Policy::default(), rows, &permit),
+            None => Facts::scan(&root, Policy::default(), limits, &permit),
+        }
+        .expect("directory scan must complete");
         let next = facts_digest(&facts);
         assert!(digest.is_none_or(|digest| digest == next));
         digest = Some(next);
     }
     println!("OV_DIRECTORY_SCAN_DIGEST={:016x}", digest.unwrap_or(0));
+}
+
+/// Compare a preview scan sized to its rows with a complete scan within the
+/// preview limits, on real roots: for each root in `OV_DIRECTORY_PREVIEW_ROOTS`
+/// (separated by `:`) and each summary height in `OV_DIRECTORY_PREVIEW_ROWS`
+/// (separated by `,`), print both summaries' plain rows at each height the
+/// sized scan serves where they differ, and each scan's node count.
+#[test]
+#[ignore = "diagnostic preview parity; run against chosen directory roots"]
+fn preview_rows_from_environment() {
+    let permit = WorkerPermit::for_test();
+    let heights: Vec<usize> = setting("OV_DIRECTORY_PREVIEW_ROWS")
+        .split(',')
+        .map(|rows| rows.trim().parse().expect("summary heights are integers"))
+        .collect();
+    let plain = |facts: &Facts, rows: usize| -> Vec<String> {
+        facts
+            .summary("", rows, None, &permit)
+            .expect("summary")
+            .rows
+            .iter()
+            .map(|row| ov_text::strip_ansi(&row.text))
+            .collect()
+    };
+    for root in setting("OV_DIRECTORY_PREVIEW_ROOTS").split(':') {
+        let root = std::path::Path::new(root);
+        let complete = Facts::scan(root, Policy::default(), super::PREVIEW_LIMITS, &permit)
+            .expect("complete preview scan");
+        for &rows in &heights {
+            let sized = Facts::scan_preview(root, Policy::default(), rows, &permit)
+                .expect("sized preview scan");
+            // A preview window shows the height its scan is sized to or a few
+            // rows fewer.
+            let mut differing = 0;
+            for shown in rows.saturating_sub(super::scan::PREVIEW_ROW_SLACK).max(1)..=rows {
+                let (before, after) = (plain(&complete, shown), plain(&sized, shown));
+                if before == after {
+                    continue;
+                }
+                differing += 1;
+                println!("  shown={shown}:");
+                for (index, (a, b)) in before.iter().zip(&after).enumerate() {
+                    if a != b {
+                        println!("  row {index}: complete {a:?}\n  row {index}: sized    {b:?}");
+                    }
+                }
+            }
+            println!(
+                "OV_PREVIEW_PARITY root={} rows={rows} nodes={}->{} differing_heights={differing}",
+                root.display(),
+                complete.len(),
+                sized.len(),
+            );
+        }
+    }
 }
 
 #[cfg(test)]
