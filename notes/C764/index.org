@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C764
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C754
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → WAITING [2026-10-21 Wed 11:29]
   Note: User: shorter Esc window, instant Esc in pickers/menus, or keep 10 ms and use C-g?
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state WAITING → TODO [2026-10-21 Wed 11:38]
+  Note: User 2026-10-21: configurable at startup, similar to tmux escape-time
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -40,14 +44,29 @@ keep the window and use =C-g= as the instant cancel.
 :ADDED: [2026-10-21 Wed 11:29]
 :END:
 
-Needs the user's choice between the options above. Then: =src/tui/key_input.rs=
-and the keymap; read =docs/context/drawing-and-input.org=. Acceptance: the chosen
-behaviour, with tests for split Alt sequences and Esc at both widths.
+User decision (2026-10-21): keep the behaviour similar to the user's tmux,
+whose =escape-time= is 10 ms (the tmux 3.6 default), and make the window
+configurable at startup: =[input] escape-time= in =config.toml= (milliseconds,
+tmux's name) and =ov --escape-time MS= for one session, the CLI overriding saved
+configuration as =--fps= does. Default 10 ms.
 
-* TODO Esc window decision
+Under tmux the wait stacks: tmux already waits its =escape-time= and delivers
+an Alt key as one complete sequence, so org-view's own 10 ms on the local pty
+only adds delay (a lone Esc costs about 20 ms in total). Proposed default: 10 ms
+outside tmux, about 1 ms when =TMUX= is set; an explicit setting always wins.
+Confirm this tmux default with the user before landing it.
+
+Allowed paths: =src/tui/key_input.rs= (=ESC_WINDOW=), configuration loading and
+the CLI; read =docs/context/drawing-and-input.org= and =docs/context/file-info-and-external.org=
+for CLI output. README: document the key and flag beside the frame rate
+settings. Acceptance: tests for a split Alt sequence within and past the window,
+a lone Esc at each setting, and the CLI overriding the file; the =Esc wait=
+phase in interaction records matches the setting.
+
+* TODO Configurable Esc window
 :PROPERTIES:
 :ID: org:01a15fb9-4a80-75b0-9856-66f928209152
 :ADDED: [2026-10-21 Wed 11:29]
 :END:
 
-Apply the chosen Esc behaviour.
+Make the Esc window a startup setting with a tmux-aware default.
