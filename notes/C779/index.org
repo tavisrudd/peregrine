@@ -1,0 +1,205 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C779
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-21: optimize cursor movement as the test case for future optimization and waste removal; first-principles design of the data involved and the optimal cost
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a1607e-e1ce-7124-be12-35c8c950f1ff
+:ADDED: [2026-10-21 Wed 15:04]
+:END:
+#+title: C779 — Cursor motion at first-principles cost
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a615e246ca14
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+
+Cursor motion is the pilot for optimization and waste removal in org-view: the
+method, workloads and detection techniques used here become the template for
+later passes. The work is to bring a one-cell motion close to the cost of the
+data it must touch, and to make its latency predictable.
+
+Two cases:
+- Left or Right on the same line, with no scrolling.
+- Up or Down between rows that are already visible, with no scrolling.
+
+On the deployed build with [[file:../C755/index.org][C755]] (cursor-only frames
+keep their body rows), the user measured in a wide terminal:
+
+| Command       | Keys | Min   | p50    | p75    | p95    | p99    | Max    |
+|---------------+------+-------+--------+--------+--------+--------+--------|
+| forward-char  |  400 | 39 µs | 135 µs | 171 µs | 298 µs | 459 µs | 896 µs |
+| backward-char |  526 | 50 µs | 121 µs | 179 µs | 328 µs | 443 µs | 1.0 ms |
+
+C755 measured about 366,000 user-mode instructions per character motion at 100
+by 30. A static review of the data touched per key (2026-10-21) found that
+whole-screen memory sweeps dominate even when rows are kept: about 1.4 MB of
+traffic per key. Event tracing copies a 24.6 KB batch twice per loop pass,
+source views do hundreds of hash lookups per key, the loop allocates on every
+pass, and cross-thread atomics are unpadded. The user suspects scheduling and
+thread handoffs explain much of the variance; the motion profile tests that.
+
+The remediation cards below each remove one class of waste. They are members
+of this card's group.
+
+* Members
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a614768deb28
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+
+#+BEGIN: ov-query :scope ".." :entries files :query "(contains GROUPS $CARD_ID)" :format list :columns "@title,TODO_STATE" :sort "CARD_ID" :limit 100
+#+END:
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a613238bec22
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+
+This card owns the target design, the baseline and the method; code changes
+land on its member cards. Gate: on the committed motion workloads, both cases
+reach the target band below on a fast core, p99 stays within a small multiple
+of p50, and each member card records the gap it closed. Close this card when
+the remaining gap is explained by a named, accepted cost.
+
+* Method
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a612a7fc4be0
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+
+Every member card follows the same loop, so the pilot can be repeated on other
+operations:
+
+1. Measure the baseline on the committed workloads: latency distribution
+   (min, p50, p95, p99, max) from interaction statistics, unpinned as the user
+   runs it, and user-mode instructions per key, pinned.
+2. Remove one class of waste.
+3. Re-measure the same workloads with a control/candidate comparison, and
+   record the gap closed against the target band.
+4. Name the technique that found the waste (CPU profile, static data review,
+   hardware cache counters, thread-hop map, allocation counting), so later
+   passes know which tool catches which kind of waste.
+
+Workloads: Left and Right along one long line, and Up and Down inside the
+viewport, on an Org document, a Rust source file and the
+=*interaction-stats*= buffer, at about 170 columns and at phone width.
+[[file:../C778/index.org][C778]] commits the motion workload.
+
+* Target design
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a611bec03c0b
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+** Left or Right on the same line
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a610aa5cd466
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+
+Only the cursor moves. Text, highlighting, the current-line highlight and the
+header are unchanged; at most one modeline field (the column) changes.
+
+- Reads: the key bytes; one keymap entry (an array indexed by key, not a hash
+  map); the current row's cell-boundary index (about 170 four-byte offsets,
+  about 700 bytes); the point record (byte offset, row, column, preferred
+  column, affinity; under 64 bytes).
+- Writes: the point record, one modeline field, and one interaction timing
+  record in a ring owned by the UI thread.
+- Output: a cursor-position sequence of about 8 bytes plus about 10 to 20
+  bytes for the modeline field.
+- Working set under 2 KB, in L1 after the first key. No allocation, no
+  whole-screen pass, no other thread.
+
+** Up or Down without scrolling
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a60f5b79e5f7
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+
+The cursor changes rows and the current-line highlight moves; the header
+changes only when the cursor enters another heading and the header follows
+point.
+
+- Reads: the keymap entry; the target row's boundary index to place the
+  preferred column; the retained styled content of the two rows whose
+  highlight changes (about 5.4 KB as 16-byte cells, a few hundred bytes as
+  styled runs).
+- Writes: the point record, two bits in a damage mask, the timing record.
+- Output: the two rows with their new background (about 0.5 to 1.5 KB) and
+  the cursor move.
+- Working set about 10 KB, in L1.
+
+** Data model this requires
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a60e8015f366
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+
+1. A retained screen model per visible row: styled content, a cell-to-source
+   boundary index and a content generation. A row is redrawn only when its
+   generation changes, instead of clearing, composing and comparing the whole
+   canvas every frame.
+2. A terminal model with one generation per row. Damage is the set of rows
+   whose generation differs from what the terminal shows (one =u64= for 48
+   rows), not a comparison of every cell.
+3. Cell proofs per row, built only for rows that change (8 bytes per cell or
+   one boundary array per row), shared with mouse hit-testing, instead of two
+   whole-screen proof images rebuilt each frame.
+4. Header and modeline as fields with their own generations, so a column
+   change re-encodes about 10 bytes.
+5. No handoff on the key path: the UI thread reads the terminal itself;
+   statistics go into a UI-thread ring that the collector drains on its own
+   schedule, never woken per key; workers are touched only when the motion
+   needs new work, and then debounced.
+6. No per-row or per-frame work for unchanged state: readiness, header,
+   recent files and buffer identity are checked by comparing generations,
+   without walks, allocations or reference-count traffic.
+
+** Optimal cost
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a60d84c4eece
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+
+First-principles estimates, not measurements:
+
+| Operation         | Instructions per key | In-app time, fast core | Dominated by                    |
+|-------------------+----------------------+------------------------+---------------------------------|
+| Left or Right     | about 2,000–5,000    | about 2–5 µs           | the write system call           |
+| Up or Down        | about 10,000–20,000  | about 5–10 µs          | encoding two rows and the write |
+| Today, Left/Right | about 366,000        | p50 about 130 µs       | whole-screen sweeps, handoffs   |
+
+The floor is about 25 to 50 times below today's median and about 100 times
+below today's instruction count. A slow core costs about 1.6 times more, still
+under 10 µs; pinning matters far less once the work fits in L1. Terminal and
+tmux latency are milliseconds, so the user-visible gain is a flat p99, no
+spikes, and less CPU per key on a phone over SSH. Wake-up from a deep idle
+state (5 to 50 µs) happens before UI admission and is outside the measured
+interval.
+
+* TODO Baseline on the committed workloads
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a60cbba4514e
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+
+Record the baseline distribution and instructions per key for both cases on
+each workload once [[file:../C778/index.org][C778]] lands, and link the
+measurement from here.
+
+* TODO Close the gap through the member cards
+:PROPERTIES:
+:ID: org:01a1607f-4cf6-77de-9d7a-a60ba18485f7
+:ADDED: [2026-10-21 Wed 15:05]
+:END:
+
+Track each member card's measured gap against the target band; record what
+remains and why.
