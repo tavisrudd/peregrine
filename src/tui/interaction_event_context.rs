@@ -205,6 +205,8 @@ struct Usage {
     cpu_ns: u64,
     involuntary: u32,
     voluntary: u32,
+    cpu_start: u32,
+    cpu_end: u32,
 }
 
 fn resource_index(role: ResourceRole) -> usize {
@@ -280,6 +282,8 @@ impl EventContext {
                 cpu_ns,
                 involuntary,
                 voluntary,
+                cpu_start,
+                cpu_end,
                 ..
             } => {
                 self.usage = Some(Usage {
@@ -288,6 +292,8 @@ impl EventContext {
                     cpu_ns,
                     involuntary,
                     voluntary,
+                    cpu_start,
+                    cpu_end,
                 })
             }
             Record::EventStarted { origin, at, .. } => {
@@ -531,6 +537,8 @@ impl EventContext {
                 cpu_ns: usage.cpu_ns,
                 involuntary: usage.involuntary,
                 voluntary: usage.voluntary,
+                cpu_start: usage.cpu_start,
+                cpu_end: usage.cpu_end,
             });
         }
         if let Some(end) = self.end {

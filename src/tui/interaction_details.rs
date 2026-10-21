@@ -672,6 +672,55 @@ fn directory_presentation(
     Ok((!section.body.is_empty()).then_some(section))
 }
 
+/// Each CPU's maximum frequency in kHz from Linux cpufreq, read once by the
+/// first cold report that needs it; empty where cpufreq is absent.
+fn cpu_max_frequencies() -> &'static [Option<u32>] {
+    static TABLE: std::sync::OnceLock<Vec<Option<u32>>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = Vec::new();
+        for cpu in 0..4096 {
+            let directory = format!("/sys/devices/system/cpu/cpu{cpu}");
+            if !std::path::Path::new(&directory).exists() {
+                break;
+            }
+            table.push(
+                std::fs::read_to_string(format!("{directory}/cpufreq/cpuinfo_max_freq"))
+                    .ok()
+                    .and_then(|text| text.trim().parse().ok()),
+            );
+        }
+        table
+    })
+}
+
+/// The maximum frequency of `cpu` in kHz, when cpufreq reports it.
+pub(super) fn cpu_max_khz(cpu: u32) -> Option<u32> {
+    cpu_frequency(cpu_max_frequencies(), cpu)
+}
+
+fn cpu_frequency(table: &[Option<u32>], cpu: u32) -> Option<u32> {
+    table.get(usize::try_from(cpu).ok()?).copied().flatten()
+}
+
+/// `CPU 5 (max 3.30 GHz, slower class)`; the class appears only when the
+/// host's CPUs report different maximum frequencies.
+fn cpu_label(table: &[Option<u32>], cpu: u32) -> String {
+    if cpu == u32::MAX {
+        return "unknown".to_owned();
+    }
+    let Some(khz) = cpu_frequency(table, cpu) else {
+        return cpu.to_string();
+    };
+    let fastest = table.iter().flatten().max().copied().unwrap_or(khz);
+    let mixed = table.iter().flatten().any(|other| *other != khz);
+    let class = match (mixed, khz == fastest) {
+        (false, _) => "",
+        (true, true) => ", faster class",
+        (true, false) => ", slower class",
+    };
+    format!("{cpu} (max {:.2} GHz{class})", f64::from(khz) / 1e6)
+}
+
 /// A retained resource as the user sees it: a buffer whose major mode names it
 /// (such as `*interaction-stats*`) shows that name, as its modeline does;
 /// any other resource shows its path.
@@ -1527,6 +1576,8 @@ fn event_details(
         cpu_ns,
         involuntary,
         voluntary,
+        cpu_start,
+        cpu_end,
         ..
     }) = records
         .iter()
@@ -1550,6 +1601,19 @@ fn event_details(
                 "{}; preempted {involuntary}, blocked {voluntary}",
                 elapsed(wall.saturating_sub(cpu))
             ),
+        ));
+        let frequencies = cpu_max_frequencies();
+        table.push(table_row(
+            "UI thread core",
+            if cpu_start == cpu_end || cpu_start == u32::MAX {
+                cpu_label(frequencies, cpu_end)
+            } else {
+                format!(
+                    "{}, moved from {}",
+                    cpu_label(frequencies, cpu_end),
+                    cpu_label(frequencies, cpu_start)
+                )
+            },
         ));
     }
     let worker_summary = tasks(records, bounds, "Worker", false, permit)?;
@@ -3195,5 +3259,18 @@ mod tests {
         assert_eq!(label("/project/README.md", false), "/project/README.md");
         // A kept suffix is not the whole path, so no mode can name it.
         assert!(label("*log*.org", true).starts_with("…*log*.org"));
+    }
+
+    #[test]
+    fn cpu_labels_name_the_frequency_class_only_on_mixed_hosts() {
+        let mixed = [Some(5_157_895), Some(3_289_474), None];
+        assert_eq!(cpu_label(&mixed, 0), "0 (max 5.16 GHz, faster class)");
+        assert_eq!(cpu_label(&mixed, 1), "1 (max 3.29 GHz, slower class)");
+        assert_eq!(cpu_label(&mixed, 2), "2");
+        assert_eq!(cpu_label(&mixed, 9), "9");
+        assert_eq!(cpu_label(&mixed, u32::MAX), "unknown");
+        let uniform = [Some(4_000_000), Some(4_000_000)];
+        assert_eq!(cpu_label(&uniform, 1), "1 (max 4.00 GHz)");
+        assert_eq!(cpu_label(&[], 1), "1");
     }
 }

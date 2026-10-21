@@ -326,7 +326,10 @@ The interaction timer reads the UI thread's thread CPU clock and =getrusage(RUSA
 admits an event and again at its end (Linux only, only while tracing), and emits
 the difference as a =ThreadUsage= record that the sample keeps; details show it
 as on-CPU time against wall time with context-switch counts, which separates
-descheduling (a busy host, a shared or slow core) from work.
+descheduling (a busy host, a shared or slow core) from work. The same record
+carries =sched_getcpu= at admission and at the end; the cold report labels the
+CPU with its cpufreq maximum, read once from =/sys= on first use, and a faster
+or slower class when the host mixes core types.
 Resource snapshots keep raw path bytes; the cold =resource_label= shows a
 buffer that its major mode names (such as =*interaction-stats*=) by that name,
 the same =MajorMode::buffer_name= the modeline uses.

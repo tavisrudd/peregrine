@@ -1282,11 +1282,16 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             cpu_ns,
             involuntary,
             voluntary,
+            cpu_start,
+            cpu_end,
         } => json!({
             "type": "ui_thread_usage", "event_id": id.0, "since_ns": ns(since),
             "until_ns": ns(until), "cpu_ns": cpu_ns,
             "involuntary_context_switches": involuntary,
             "voluntary_context_switches": voluntary,
+            "cpu_start": (cpu_start != u32::MAX).then_some(cpu_start),
+            "cpu_end": (cpu_end != u32::MAX).then_some(cpu_end),
+            "cpu_end_max_khz": super::interaction_details::cpu_max_khz(cpu_end),
         }),
     }
 }
@@ -3113,6 +3118,8 @@ mod tests {
             cpu_ns: 200_000,
             involuntary: 3,
             voluntary: 0,
+            cpu_start: 4,
+            cpu_end: 3,
         });
         phased_key(&mut aggregate, 100, at, &[m], "consult-buffers");
         let dump: Value = serde_json::from_str(
@@ -3129,6 +3136,8 @@ mod tests {
             .expect("raw usage record in the dump");
         assert_eq!(usage["cpu_ns"], 200_000);
         assert_eq!(usage["involuntary_context_switches"], 3);
+        assert_eq!(usage["cpu_start"], 4);
+        assert_eq!(usage["cpu_end"], 3);
         for id in 0..4 {
             phased_key(
                 &mut aggregate,
@@ -3148,6 +3157,12 @@ mod tests {
             text.contains("| UI thread off CPU | 4.94 ms; preempted 3, blocked 0 |"),
             "{text}"
         );
+        // The frequency class depends on the host; the CPU numbers do not.
+        let core = text
+            .lines()
+            .find(|line| line.starts_with("| UI thread core | 3"))
+            .unwrap_or_else(|| panic!("{text}"));
+        assert!(core.contains(", moved from 4"), "{core}");
         assert!(!detail_text(&aggregate, 1).contains("UI thread on CPU"));
     }
 }

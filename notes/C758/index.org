@@ -47,3 +47,14 @@ show it.
 :END:
 
 Record the CPU with each interaction sample and show it.
+
+Outcome: each interaction's UI thread usage record (added by C754 for CPU time and
+context switches) also carries =sched_getcpu= at admission and at the end, so
+the sample keeps the core it ran on and whether it migrated, with no allocation
+and a fixed field. Event details show =UI thread core=, for example
+=3 (max 3.29 GHz, slower class), moved from 4 (max 5.16 GHz, faster class)=;
+the frequency comes from cpufreq's =cpuinfo_max_freq=, read once from =/sys= by
+the first cold report, and the class appears only on hosts whose CPUs report
+different maxima (here CPUs 0 to 3 and 12 to 15 at 5.16 GHz, the rest at
+3.29 GHz). The dump's =ui_thread_usage= records carry =cpu_start=, =cpu_end= and
+=cpu_end_max_khz=. Off Linux the usage record is not captured.

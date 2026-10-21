@@ -1981,7 +1981,11 @@ Frame pacing without a pacing wait, reads `not entered` rather than unknown.
 On Linux, `UI thread on CPU` gives the UI thread's CPU time from the event's
 admission to its end, and `UI thread off CPU` the rest of that wall time with
 its involuntary (preempted) and voluntary (blocked) context switches; a slow
-phase with little CPU time was waiting for a core, not working.
+phase with little CPU time was waiting for a core, not working. `UI thread core`
+names the CPU the thread ended on, and the one it was admitted on when it moved;
+on hosts whose CPUs report different maximum frequencies it adds the CPU's
+maximum and whether it is in the faster or slower class. The dump carries the
+same fields in its `ui_thread_usage` records.
 Key contributor rows start with the interaction ordinal, Emacs-style key
 sequence and owning major mode, for example `#309 · C-x C-f · core/rust-mode`.
 Event details begin with a compact input and dispatch summary, resource location

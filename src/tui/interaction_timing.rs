@@ -39,6 +39,8 @@ struct ThreadUsage {
     cpu_ns: u64,
     involuntary: u64,
     voluntary: u64,
+    /// `sched_getcpu`; `u32::MAX` when unknown.
+    cpu: u32,
 }
 
 impl ThreadUsage {
@@ -76,6 +78,8 @@ impl ThreadUsage {
                 .saturating_add(clock.tv_nsec.max(0) as u64),
             involuntary: usage.ru_nivcsw.max(0) as u64,
             voluntary: usage.ru_nvcsw.max(0) as u64,
+            // SAFETY: sched_getcpu takes no arguments and only reads.
+            cpu: u32::try_from(unsafe { libc::sched_getcpu() }).unwrap_or(u32::MAX),
         })
     }
 
@@ -94,6 +98,8 @@ impl ThreadUsage {
                 .unwrap_or(u32::MAX),
             voluntary: u32::try_from(self.voluntary.saturating_sub(start.voluntary))
                 .unwrap_or(u32::MAX),
+            cpu_start: start.cpu,
+            cpu_end: self.cpu,
         }
     }
 }
@@ -968,16 +974,18 @@ mod lifecycle_tests {
             cpu_ns: 1_000,
             involuntary: 4,
             voluntary: 9,
+            cpu: 2,
         };
         let ended = ThreadUsage {
             at: start + Duration::from_millis(5),
             cpu_ns: 201_000,
             involuntary: 7,
             voluntary: 9,
+            cpu: 5,
         };
         assert!(matches!(
             ended.record_since(admitted, EventId(3)),
-            Record::ThreadUsage { id: EventId(3), since, until, cpu_ns: 200_000, involuntary: 3, voluntary: 0 }
+            Record::ThreadUsage { id: EventId(3), since, until, cpu_ns: 200_000, involuntary: 3, voluntary: 0, cpu_start: 2, cpu_end: 5 }
                 if since == start && until == start + Duration::from_millis(5)
         ));
         #[cfg(target_os = "linux")]

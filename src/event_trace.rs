@@ -417,6 +417,10 @@ pub(crate) enum Record {
         cpu_ns: u64,
         involuntary: u32,
         voluntary: u32,
+        /// The CPU the thread ran on at admission and at the end
+        /// (`u32::MAX` when unknown); different values mean it migrated.
+        cpu_start: u32,
+        cpu_end: u32,
     },
     EventEnded {
         id: EventId,
