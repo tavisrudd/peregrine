@@ -1158,7 +1158,13 @@ frame (application trace) and to the PTY frame, on private synthetic databases
 in binary, text and fallback formats, at 100 and 54 columns. =--control= and
 =--candidate= rotate six arm orders with an A/A null and assert screen parity;
 it also counts zoxide process launches per open. It reads no user database and
-cannot produce cold filesystem state. The ignored =pooled_probe_profile= test in
+cannot produce cold filesystem state. Its =usable_frame= predicate includes the
+selected preview's listing, so it measures the complete menu; since the zoxide
+preview loads asynchronously, =options_ready= and the event's =initial_content=
+publication mark the tree and the =preview= publication marks the preview. At
+100 columns the observer's =usable_frame= trailed the unchanged application
+preview publication by about 2 ms once the tree frame came first; the extra
+frame the observer parses is the likely cause. The ignored =pooled_probe_profile= test in
 =src/tui/zoxide/probe_profile.rs= times existence and =.git= probe phases at one,
 two or four workers on an explicit database file.
 

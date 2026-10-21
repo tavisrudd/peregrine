@@ -2121,6 +2121,9 @@ Type to filter full paths, including hidden ancestor prefixes. Initial focus
 is the deepest common directory of the matches, or the first matching target
 when they share only the filesystem root. Ancestor rows are navigation targets.
 The focused directory uses the existing directory preview and responsive layout.
+The tree appears as soon as its rows are ready; the preview pane stays empty
+until the focused directory's preview has loaded, and moving focus keeps the
+previous preview until the next one is ready.
 
 | Key                      | Action                                                              |
 | ------------------------ | ------------------------------------------------------------------- |

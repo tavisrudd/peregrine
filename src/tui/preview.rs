@@ -451,11 +451,26 @@ pub(super) fn poll_frame_boundary(runtime: &mut super::frame_state::SessionRunti
     changed
 }
 
+/// Whether an auxiliary preview's loading belongs to its host's interaction.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum PreviewReadiness {
+    /// The host's frame and interaction wait for the selected provider: the
+    /// first candidate holds the last frame, and loading is foreground work.
+    #[default]
+    Synchronous,
+    /// The host publishes without its provider. Before the first candidate is
+    /// complete the pane stays empty; loading is follow-up work that owns no
+    /// frame hold and no interaction barrier. Refits of a shown provider still
+    /// hold, and replacement keeps the previous complete provider.
+    Asynchronous,
+}
+
 /// An auxiliary placement of the shared preview engine. The host remains the
 /// selected provider; target loading, retention and publication belong to Preview.
 pub(super) struct AuxiliaryPreview {
     engine: Box<Preview>,
     suspended: bool,
+    readiness: PreviewReadiness,
 }
 
 impl AuxiliaryPreview {
@@ -469,6 +484,26 @@ impl AuxiliaryPreview {
         Self {
             engine: Box::new(engine),
             suspended: false,
+            readiness: PreviewReadiness::default(),
+        }
+    }
+
+    /// Choose the host's readiness policy; only hosts that opt in change it.
+    pub(super) fn set_readiness(&mut self, readiness: PreviewReadiness) {
+        self.readiness = readiness;
+    }
+
+    pub(super) fn readiness(&self) -> PreviewReadiness {
+        self.readiness
+    }
+
+    /// Loading or refitting that the host's interaction must wait for.
+    /// An asynchronous preview's work is never an interaction barrier; a
+    /// refit still holds the frame through [`Self::holding_frame`].
+    pub(super) fn interaction_waiting(&self) -> bool {
+        match self.readiness {
+            PreviewReadiness::Synchronous => self.waiting(),
+            PreviewReadiness::Asynchronous => false,
         }
     }
 
@@ -628,11 +663,16 @@ impl AuxiliaryPreview {
 
     /// Keep the last complete terminal frame while a displayed provider refits
     /// or the first selected candidate is still being prepared. A new result
-    /// must not publish a blank auxiliary pane before its provider exists.
+    /// must not publish a blank auxiliary pane before its provider exists,
+    /// unless the host chose asynchronous readiness.
     pub(super) fn holding_frame(&self) -> bool {
         match self.engine.auxiliary_shown() {
             Some(_) => !self.engine.auxiliary_ready(),
-            None => self.engine.selected.is_some() && self.engine.waiting(),
+            None => {
+                self.readiness == PreviewReadiness::Synchronous
+                    && self.engine.selected.is_some()
+                    && self.engine.waiting()
+            }
         }
     }
 
@@ -2773,6 +2813,43 @@ mod auxiliary_tests {
         assert!(!preview.holding_frame());
         assert!(preview.ready_for(&selected));
         preview.clear();
+        assert!(!preview.holding_frame());
+    }
+
+    #[test]
+    fn asynchronous_readiness_releases_only_the_first_candidate_hold() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        assert_eq!(preview.readiness(), PreviewReadiness::Synchronous);
+        preview.set_readiness(PreviewReadiness::Asynchronous);
+        let first = target("asynchronous-first");
+        preview.select(first.clone(), 54, 14);
+        // The host publishes an empty pane and its interaction is not held.
+        assert!(preview.waiting());
+        assert!(!preview.holding_frame());
+        assert!(!preview.interaction_waiting());
+        assert!(preview.engine.auxiliary_shown().is_none());
+        settle(&mut preview);
+        assert!(preview.ready_for(&first));
+        // Replacement keeps the complete previous provider without a hold.
+        let second = target("asynchronous-second");
+        preview.select(second.clone(), 54, 14);
+        assert!(!preview.holding_frame());
+        assert!(!preview.interaction_waiting());
+        assert!(preview.displayed_target().unwrap().same(&first));
+        settle(&mut preview);
+        assert!(preview.ready_for(&second));
+        // A refit of the shown provider still holds the last complete frame.
+        preview.resize(40, 12);
+        assert!(preview.holding_frame());
+        assert!(!preview.interaction_waiting());
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!preview.interaction_waiting());
+                assert!(preview.holding_frame());
+            }
+        });
+        assert_eq!(allocations, 0);
+        settle(&mut preview);
         assert!(!preview.holding_frame());
     }
 

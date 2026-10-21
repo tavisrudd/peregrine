@@ -5520,11 +5520,10 @@ fn run_core_loop(
             {
                 continue;
             }
-            if matches!(&runtime.frame.input.overlay, Overlay::Zoxide(menu) if menu.waiting())
-                && !deadline_frame
-                && !key_input::poll(Duration::from_millis(16))?
-            {
-                continue;
+            if let Overlay::Zoxide(menu) = &runtime.frame.input.overlay {
+                if menu.waiting() && !deadline_frame && !key_input::poll(menu.poll_interval())? {
+                    continue;
+                }
             }
             if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
                 if picker.poll_scan() {

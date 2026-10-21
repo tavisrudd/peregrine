@@ -214,6 +214,10 @@ impl Menu {
         )
         .with_initial_query(query);
         entries.show_root_preview();
+        // The tree publishes without waiting for the selected directory's
+        // preview; that load is follow-up work (window plan,
+        // decision-zoxide-async-preview).
+        entries.load_preview_asynchronously();
         let mut menu = Self {
             previous,
             cancel_pick: false,
@@ -260,6 +264,16 @@ impl Menu {
     }
     pub(super) fn interaction_task_pending(&self) -> bool {
         self.validation.is_some() || self.entries.interaction_task_pending()
+    }
+    /// How long the run loop waits for input while the menu has work. A
+    /// preview loading after settled rows uses the preview's own interval,
+    /// so it lands as promptly as a held first preview did.
+    pub(super) fn poll_interval(&self) -> std::time::Duration {
+        if self.validation.is_none() && self.entries.only_asynchronous_preview_pending() {
+            self.entries.poll_interval()
+        } else {
+            std::time::Duration::from_millis(16)
+        }
     }
     pub(super) fn error(&self) -> Option<&str> {
         self.validation_error
@@ -385,6 +399,7 @@ fn null_key() -> KeyEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     #[test]
     fn choices_are_only_zoxide_paths_and_preserve_raw_lookup_spelling() {
         let snapshot = Snapshot::from_output(
@@ -666,6 +681,177 @@ mod tests {
             unreachable!()
         };
         assert_eq!(accepted, root.join("src/two"));
+    }
+
+    /// Previews ordinary directories only after its gate opens.
+    struct GatedPreviewSource {
+        open: std::sync::atomic::AtomicBool,
+    }
+    impl EntrySource for GatedPreviewSource {
+        fn load(
+            &self,
+            root: &Path,
+            policy: EntryPolicy,
+            permit: &WorkerPermit,
+        ) -> Result<Arc<dyn EntrySnapshot>, String> {
+            SOURCE.load(root, policy, permit)
+        }
+        fn load_preview(
+            &self,
+            root: &Path,
+            policy: EntryPolicy,
+            permit: &WorkerPermit,
+        ) -> Result<Arc<dyn EntrySnapshot>, String> {
+            while !self.open.load(std::sync::atomic::Ordering::SeqCst) {
+                permit.check()?;
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            SOURCE.load_preview(root, policy, permit)
+        }
+        fn selection_metadata(&self) -> bool {
+            true
+        }
+    }
+    fn preview_text(menu: &mut Menu, layout: FrameLayout) -> (String, String) {
+        let pair = menu.entries.allocations(layout);
+        let mut canvas = Canvas::new(100, 30);
+        canvas.begin_frame(layout.rects.total.width, layout.rects.total.height);
+        menu.draw(&mut canvas, layout).unwrap();
+        let text = |rect: super::super::canvas::Rect| {
+            (rect.y..rect.y + rect.height)
+                .map(|row| {
+                    canvas
+                        .row_text(row)
+                        .chars()
+                        .skip(rect.x)
+                        .take(rect.width)
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        (text(pair.entries), text(pair.preview))
+    }
+    #[test]
+    fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
+        static GATED: GatedPreviewSource = GatedPreviewSource {
+            open: std::sync::atomic::AtomicBool::new(false),
+        };
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("one/first-child.org", b"* First"),
+            ("two/second-child.org", b"* Second"),
+        ]);
+        let root = fixture.path();
+        let output = format!("{}/one\n{}/two\n", root.display(), root.display());
+        for width in [100, 54] {
+            let snapshot =
+                Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+            let mut synchronous = menu(snapshot, &GATED);
+            let snapshot =
+                Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
+            let mut asynchronous = menu(snapshot, &GATED);
+            asynchronous.entries.load_preview_asynchronously();
+            let layout = asynchronous.layout(ScreenSize { width, height: 30 });
+            for menu in [&mut synchronous, &mut asynchronous] {
+                menu.fit(layout);
+                wait_for(menu, |menu| {
+                    menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
+                });
+                assert!(menu.waiting(), "the gated preview is still loading");
+            }
+            // The default keeps the preview inside the interaction and the frame hold.
+            assert!(synchronous.interaction_pending());
+            assert!(synchronous.interaction_task_pending());
+            assert!(synchronous.entries.holding_preview_frame());
+            assert_eq!(synchronous.poll_interval(), Duration::from_millis(16));
+            // The zoxide option publishes the tree and settles the interaction.
+            assert!(!asynchronous.interaction_pending());
+            assert!(!asynchronous.interaction_task_pending());
+            assert!(!asynchronous.entries.holding_preview_frame());
+            assert_eq!(
+                asynchronous.poll_interval(),
+                asynchronous.entries.poll_interval()
+            );
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..64 {
+                    assert!(!asynchronous.interaction_pending());
+                    assert!(!asynchronous.interaction_task_pending());
+                    assert!(!asynchronous.entries.holding_preview_frame());
+                    asynchronous.poll_interval();
+                    asynchronous.poll();
+                }
+            });
+            assert_eq!(allocations, 0);
+            let before = asynchronous.entries.allocations(layout);
+            assert!(before.preview.width > 0 && before.preview.height > 0);
+            let (rows, preview) = preview_text(&mut asynchronous, layout);
+            assert!(rows.contains("one") && rows.contains("two"), "{rows}");
+            // The pane keeps its ordinary border; nothing is drawn inside it.
+            let border = |c: char| ('\u{2500}'..='\u{257f}').contains(&c);
+            assert!(
+                preview.chars().all(|c| c == ' ' || c == '\n' || border(c)),
+                "an unready preview is plain empty space: {preview:?}"
+            );
+            let frame_of = |text: &str| -> String {
+                text.chars()
+                    .map(|c| if border(c) || c == '\n' { c } else { ' ' })
+                    .collect()
+            };
+            let empty_frame = frame_of(&preview);
+            GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
+            for menu in [&mut synchronous, &mut asynchronous] {
+                let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                while menu.waiting() {
+                    menu.poll();
+                    assert!(std::time::Instant::now() < deadline, "preview did not load");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            let after = asynchronous.entries.allocations(layout);
+            assert_eq!(
+                (before.entries, before.preview),
+                (after.entries, after.preview)
+            );
+            // The shared ancestor is focused first; its preview lists both.
+            assert_eq!(
+                asynchronous
+                    .entries
+                    .selected_target()
+                    .unwrap()
+                    .0
+                    .as_os_str(),
+                root.as_os_str()
+            );
+            let (_, preview) = preview_text(&mut asynchronous, layout);
+            assert!(preview.contains("two"), "{preview}");
+            assert_eq!(
+                frame_of(&preview).lines().next(),
+                empty_frame.lines().next(),
+                "filling the pane does not move its border"
+            );
+            // Moving the selection keeps the complete previous preview until
+            // its replacement is ready, without a frame hold or an interaction.
+            GATED.open.store(false, std::sync::atomic::Ordering::SeqCst);
+            asynchronous.command(Command::MenuNext, null_key());
+            wait_for(&mut asynchronous, |menu| menu.entries.acceptance_ready());
+            assert_eq!(
+                asynchronous.entries.selected_target().unwrap().0,
+                root.join("one")
+            );
+            assert!(asynchronous.waiting());
+            assert!(!asynchronous.interaction_pending());
+            assert!(!asynchronous.entries.holding_preview_frame());
+            let (_, retained) = preview_text(&mut asynchronous, layout);
+            assert_eq!(retained, preview);
+            GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
+            while asynchronous.waiting() {
+                asynchronous.poll();
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let (_, preview) = preview_text(&mut asynchronous, layout);
+            assert!(preview.contains("first-child"), "{preview}");
+            GATED.open.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
     }
 
     #[test]

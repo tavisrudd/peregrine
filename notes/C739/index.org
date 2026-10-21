@@ -77,6 +77,41 @@ publication plus input readiness. Keep preview load, paint and pointer
 authority for the exact selected target only; keep a complete previous preview
 during replacement.
 
+Delivered: =AuxiliaryPreview= has a =PreviewReadiness= option, synchronous by
+default; the zoxide menu alone sets it to asynchronous through
+=EntryWindow::load_preview_asynchronously=. Asynchronous readiness drops the
+frame hold for a first candidate with no shown provider and removes preview
+loading from the entry window's interaction barriers. A shown provider's refit
+still holds the frame, replacement still installs only complete candidates,
+and preview publication evidence still requires the exact selected target.
+The zoxide preview has no pointer actions, so pointer authority is unchanged.
+While only the preview loads, the run loop polls the menu at the preview's
+1 ms interval instead of 16 ms, so the preview lands as promptly as when it
+held the frame. Before it is ready the pane is empty inside its usual border.
+
+The preview's own record: its =Preview= worker task (with =entry-load=) and
+its =Selected preview= publication now appear after command completion in the
+=M-z= event's details.
+
+Release comparison against main (=zoxide_profile.py=, 82 choices, binary
+database, six rotating rounds with an A/A null, screen parity held):
+
+| Width | Arm       | =M-z= event p50 | Rows published | Preview published |
+|-------+-----------+-----------------+----------------+-------------------|
+|   100 | control   | 5.10 ms         | 5.10 ms        | 5.10 ms           |
+|   100 | candidate | 2.11 ms         | 2.11 ms        | 5.17 ms           |
+|    54 | control   | 5.06 ms         | 5.06 ms        | 5.06 ms           |
+|    54 | candidate | 2.09 ms         | 2.09 ms        | 5.06 ms           |
+
+Paired event ratios were 0.42 and 0.41 against nulls of 0.99 and 1.02. The
+synthetic previews are small; with the user's large preview the saving is the
+preview load itself. At 100 columns the PTY observer saw the complete preview
+about 2 ms later than on main although the application published it at the
+same time; the extra tree frame it parses is the likely cause. =x f=
+(=bench_ab.py --picker-only=) and =ov pick DIR= (=pick_cli_check.py
+--compare-startup=) stayed within their nulls with identical frames and final
+screens.
+
 * TODO Directory preview load breakdown
 :PROPERTIES:
 :ID: org:01a15cc7-b66e-75e1-ae8d-c6f67464edcc

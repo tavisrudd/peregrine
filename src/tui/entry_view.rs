@@ -1344,6 +1344,7 @@ impl EntryWindow {
         next.keep_initial_focus = self.keep_initial_focus;
         next.previewing = self.previewing;
         next.show_root_preview = self.show_root_preview;
+        next.preview.set_readiness(self.preview.readiness());
         next.notice_is_error = self.notice_is_error;
         next.notice_is_match_count = self.notice_is_match_count;
         next.notice = self.notice.clone();
@@ -1364,6 +1365,20 @@ impl EntryWindow {
     /// Entry menus may include their own root as an ordinary previewed choice.
     pub(super) fn show_root_preview(&mut self) {
         self.show_root_preview = true;
+    }
+    /// Publish rows without waiting for the selected preview. Loading the
+    /// preview becomes follow-up work outside the interaction; before the
+    /// first preview is complete its pane stays empty within the same layout.
+    pub(super) fn load_preview_asynchronously(&mut self) {
+        self.preview
+            .set_readiness(super::preview::PreviewReadiness::Asynchronous);
+    }
+    /// Only an asynchronous preview is still loading; rows and acceptance are settled.
+    pub(super) fn only_asynchronous_preview_pending(&self) -> bool {
+        self.preview.readiness() == super::preview::PreviewReadiness::Asynchronous
+            && self.preview.waiting()
+            && !self.interaction_pending()
+            && !self.discovery_pending()
     }
     #[cfg(test)]
     pub(super) fn acceptance_ready(&self) -> bool {
@@ -2715,26 +2730,26 @@ impl EntryWindow {
             || self.refresh.is_some()
     }
     /// A foreground query, selection preview or acceptance still lacks its result.
-    /// Progressive discovery, its query rerun over installed rows, and idle
-    /// metadata do not hold an interaction open.
+    /// Progressive discovery, its query rerun over installed rows, idle
+    /// metadata and an asynchronous preview do not hold an interaction open.
     pub(super) fn interaction_pending(&self) -> bool {
         self.foreground_jobs_pending()
             || self.opening_pending
             || self.pending_accept
             || self.accepting
-            || self.preview.waiting()
+            || self.preview.interaction_waiting()
     }
     /// Installing projected rows chooses the selected preview and may start
     /// another load or search. Keep that dependency inside the task barrier
     /// rather than reporting completion before the preview task even exists.
-    /// Discovery, its rerun over installed rows, and idle metadata remain
-    /// outside this foreground boundary.
+    /// Discovery, its rerun over installed rows, idle metadata and an
+    /// asynchronous preview remain outside this foreground boundary.
     pub(super) fn interaction_task_pending(&self) -> bool {
         self.foreground_jobs_pending()
             || self.opening_pending
             || self.pending_accept
             || self.accepting
-            || self.preview.waiting()
+            || self.preview.interaction_waiting()
     }
     pub(super) fn pointer_select(
         &mut self,
