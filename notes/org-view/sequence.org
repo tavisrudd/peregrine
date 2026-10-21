@@ -46,7 +46,6 @@ None queued.
 
 One implementer for the group; each card is its own commit.
 
-- [[file:../C614/index.org][C614]] — Frame check handles headerless and wrapped source views.
 - [[file:../C621/index.org][C621]] — Burst-typed isearch keys attributed to Unknown command.
 - [[file:../C626/index.org][C626]] — Mode update failures name the buffer, provider and operation.
 - [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
