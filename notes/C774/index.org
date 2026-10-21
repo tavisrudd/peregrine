@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C774
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in C773, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a15ff7-f0b3-75ff-a9c4-c9fb6653d4f8
+:ADDED: [2026-10-21 Wed 12:37]
+:END:
+#+title: C774 — Resized directory preview test flakes under load
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15ff7-f0b3-75ff-a9c4-c9fa7b043656
+:ADDED: [2026-10-21 Wed 12:37]
+:END:
+
+=tui::entry_view::tests::a_resized_directory_preview_loads_the_rows_it_shows_before_drawing=
+failed once during a workspace test run while other agents were building, at
+its assertion in =src/tui/entry_view.rs=, and passed on the rerun with no
+change to that area. It is likely timing-dependent, like the waiting-provider
+flake on [[file:../C681/index.org][C681]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15ff7-f0b3-75ff-a9c4-c9f9bf3da79e
+:ADDED: [2026-10-21 Wed 12:37]
+:END:
+
+Allowed paths: the test and the directory preview code it exercises. Gate:
+the test waits on an explicit readiness signal rather than time, and passes
+repeatedly under a concurrent build.
+
+* TODO Resized directory preview test flakes under load
+:PROPERTIES:
+:ID: org:01a15ff7-f0b3-75ff-a9c4-c9f899f86599
+:ADDED: [2026-10-21 Wed 12:37]
+:END:
+
+Find what the test races against and make it wait on that.
