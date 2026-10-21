@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C764
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   C754
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15fb9-4a80-75b0-9856-66fca1478f83
+:ADDED: [2026-10-21 Wed 11:29]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-21 Wed 11:29]
+  Note: User: shorter Esc window, instant Esc in pickers/menus, or keep 10 ms and use C-g?
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:END:
+#+title: C764 — Lone Esc waits 10 ms before acting
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15fb9-4a80-75b0-9856-66fb07d9552d
+:ADDED: [2026-10-21 Wed 11:29]
+:END:
+
+The input decoder waits 10 ms (=ESC_WINDOW= in =src/tui/key_input.rs=) after a
+lone Esc in case Alt-key bytes follow, so Esc to cancel a menu takes about
+10.5 ms against 0.4 ms for =C-g=. [[file:../C754/index.org][C754]] now shows the wait as its own =Esc wait=
+phase. Options: a shorter window (risks splitting =M-key= into Esc then key
+over SSH on a phone); acting on Esc at once in pickers and menus where no Alt
+binding can follow (a split =M-key= there would cancel and type the key); or
+keep the window and use =C-g= as the instant cancel.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15fb9-4a80-75b0-9856-66faacb1e078
+:ADDED: [2026-10-21 Wed 11:29]
+:END:
+
+Needs the user's choice between the options above. Then: =src/tui/key_input.rs=
+and the keymap; read =docs/context/drawing-and-input.org=. Acceptance: the chosen
+behaviour, with tests for split Alt sequences and Esc at both widths.
+
+* TODO Esc window decision
+:PROPERTIES:
+:ID: org:01a15fb9-4a80-75b0-9856-66f928209152
+:ADDED: [2026-10-21 Wed 11:29]
+:END:
+
+Apply the chosen Esc behaviour.

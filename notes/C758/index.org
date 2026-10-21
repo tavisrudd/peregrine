@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C758
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C753
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 10:37]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state STARTED → DONE [2026-10-21 Wed 11:28]
+  Note: b5afd18e
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -40,10 +44,15 @@ Interaction statistics and the collector; acceptance: each sample stores the
 CPU it ran on (=sched_getcpu=, no allocation), and the record detail and dump
 show it.
 
-* TODO CPU number in each sample
+* DONE CPU number in each sample
 :PROPERTIES:
 :ID: org:01a15f84-20fa-77c3-ac83-53a515ec9bd0
 :ADDED: [2026-10-21 Wed 10:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 11:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 
 Record the CPU with each interaction sample and show it.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C754
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 10:23]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state STARTED → DONE [2026-10-21 Wed 11:28]
+  Note: cdcbd52e..2530494a; Esc window decision and thread priority filed
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -46,10 +50,15 @@ unknown), with a regression test; the switcher's cost explained by phase, with a
 fix and release comparison when small, else ranked follow-up cards; the owner
 label matches the buffer's name.
 
-* TODO Buffer switcher cost and phase attribution
+* DONE Buffer switcher cost and phase attribution
 :PROPERTIES:
 :ID: org:01a15f7d-26d5-730c-b834-19a7bcb78491
 :ADDED: [2026-10-21 Wed 10:23]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 11:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 
 Find why records lose their phase intervals and fix it; explain and reduce the
