@@ -59,3 +59,8 @@ decisions" section of the window plan (record this decision with an anchor),
 
 Move =d= into Org mode's keys, drop the other bindings, and update the docs
 and the checker.
+
+Result: =d= now lives in Org mode's own keys. Markdown binds nothing to it,
+and the statistics mode inherits Org's drawer toggle; the dump is
+=M-x interaction-stats-dump= only. The frame checker reads Org's additions for
+=d= and drops the drawers key from Markdown runs.

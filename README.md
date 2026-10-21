@@ -895,7 +895,7 @@ recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED,
 throughout the file: a `--zoom` section or a jump into a large file shows them
 even when the declaring line lies outside it. A
 level-1 heading titled `meta`, `COMMENT` subtrees and `#+` keyword lines are
-hidden until drawers are shown (`d`).
+hidden until drawers are shown (`d` in Org mode).
 
 Three `M-x` commands change how every buffer of the session shows its headings;
 all start off, and `--print` always shows the headings that way. `--tree`
@@ -1449,8 +1449,8 @@ it, and its other lines through its end line are hidden. Point stays on it
 (FOLDED or UNFOLDED in the echo area). Cycling a heading or an item leaves
 these folds as they are; `S-TAB`'s SHOW ALL opens folded blocks and keeps
 folded drawers, as in Org, and `f 0` opens both. A search match inside a
-folded block or drawer opens it. `d` stays the switch for every drawer: with
-drawers shown it hides them all, with drawers hidden it shows them all, and
+folded block or drawer opens it. In Org mode `d` stays the switch for every drawer (Markdown
+and other modes do not bind it): with drawers shown it hides them all, with drawers hidden it shows them all, and
 either way no drawer stays folded. The same switch reveals Org keyword
 lines, top-level `meta` entries and `COMMENT` subtrees. Heading folds remain
 in force: open a folded heading to see its drawers and other metadata.
@@ -2033,8 +2033,8 @@ input, focus, timers, file changes and socket activity, with correlated worker
 phase spans and milestones. Worker result delivery is a notification for its
 initiating event, rather than a new interaction.
 
-Statistics stay in memory until you explicitly run `M-x interaction-stats-dump`,
-or press `d` in the statistics buffer. The dump contains current process data,
+Statistics stay in memory until you explicitly run `M-x interaction-stats-dump`;
+the statistics buffer binds no key to it (`d` there toggles drawers, as in Org mode). The dump contains current process data,
 including retained correlated spans, sample-owned event context and both latency
 observations. Event context shares the recent-sample lifetime; raw detailed spans
 have a separate ring. Context slots and lookup storage are preallocated and

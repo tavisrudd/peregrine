@@ -206,6 +206,19 @@ STAGE_RUNS = [
 ]
 
 
+def without_drawers(runs: list) -> list:
+    """`runs` minus the drawers key, for modes that do not bind it (Markdown)."""
+    kept = []
+    for keys, repeats, interval in runs:
+        if isinstance(keys, tuple):
+            keys = tuple(key for key in keys if key != "drawers")
+            if keys:
+                kept.append((keys, repeats, interval))
+        elif keys != "drawers":
+            kept.append((keys, repeats, interval))
+    return kept
+
+
 def one_at_a_time(runs: list) -> list:
     """`runs` with each burst's keys given one at a time, each settled."""
     return [
@@ -452,6 +465,10 @@ class ReplayActionsTests(unittest.TestCase):
         source = (ROOT / "src/mode.rs").read_text()
         pair = r'\("([^"\n]+)", Command::(\w+)\)'
         bindings = dict(re.findall(pair, source))
+        # `d` is Org mode's own key (ORG_KEYS), unbound in Markdown mode, so
+        # read it from Org's additions to the outline map, not the whole file.
+        org_keys = source.split("const ORG_KEYS:", 1)[1].split("};", 1)[0]
+        bindings["d"] = dict(re.findall(pair, org_keys))["d"]
         # RET is bound in several modes (the directory mode's is MenuAccept),
         # so read the Org outline map the checker drives, not the whole file.
         outline = source.split("static OUTLINE_KEYS:", 1)[1].split("];", 1)[0]
@@ -488,6 +505,19 @@ class ReplayActionsTests(unittest.TestCase):
                 self.assertEqual(KEYS[action], b"\x1bx" + name.encode() + b"\r")
                 self.assertIn(f'Self::{command} => Id::global("{name}")', keymap)
                 self.assertIn(f"Self::{command}", executable)
+
+    def test_markdown_runs_drop_the_unbound_drawers_key(self):
+        source = (ROOT / "src/mode.rs").read_text()
+        outline = source.split("static OUTLINE_KEYS:", 1)[1].split("];", 1)[0]
+        self.assertNotIn('("d",', outline)
+        for runs in (FOLD_RUNS, NARROW_RUNS, STAGE_RUNS):
+            self.assertIn("drawers", "".join(
+                key for keys, _, _ in runs for key in ((keys,) if isinstance(keys, str) else keys)))
+            stripped = without_drawers(runs)
+            self.assertTrue(stripped)
+            self.assertNotIn("drawers", "".join(
+                key for keys, _, _ in stripped for key in ((keys,) if isinstance(keys, str) else keys)))
+        self.assertEqual(without_drawers([(("drawers",), 1, 0.0), ("tab", 1, 0.0)]), [("tab", 1, 0.0)])
 
     def test_fold_recipes_use_entry_commands_and_preserve_burst_order(self):
         self.assertNotEqual(KEYS["fold"], b"\r")
@@ -932,13 +962,17 @@ def dump_capture(dump: Path | None, name: str, captured: Capture, shown: list[Fr
 
 
 def check(name: str, binary: Path, document: Path, width: int, height: int, source: bool,
-          runs: list, dump: Path | None = None, layout_changes: bool = False) -> Report:
+          runs: list, dump: Path | None = None, layout_changes: bool = False,
+          drawers: bool = True) -> Report:
     """Check one run. With `layout_changes` (folds and drawers change which
     rows exist) only the current line is checked: the document reference no
     longer places the rows. The narrow run opens on the heading it narrows to
     and checks every frame after the narrowing key against it."""
     report = Report(name)
     narrow = runs is NARROW_RUNS
+    staged = runs is STAGE_RUNS
+    if not drawers:
+        runs = without_drawers(runs)
     jump = ["--jump", f"line:{narrow_line(document)}"] if narrow else []
     captured = capture(binary, document, width, height, runs, jump)
     shown = frames(captured, width, height, report)
@@ -1023,7 +1057,7 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
     for frame in shown:
         if REFUSED in frame.rows[-1]:
             report.add(frame, "key refused", frame.rows[-1].strip()[:60])
-    if runs is STAGE_RUNS and shown:
+    if staged and shown:
         # The keys given one at a time, each after the one before settled.
         settled_capture = capture(binary, document, width, height, one_at_a_time(runs))
         settled_name = f"{name}-settled"
@@ -1150,7 +1184,8 @@ def main() -> int:
                         # Org and Markdown.
                         continue
                     report = check(f"{kind}@{width}-{run}", binary, document.resolve(), width, args.height,
-                                   source, runs[run], args.dump, run in ("folds", "narrow", "stage"))
+                                   source, runs[run], args.dump, run in ("folds", "narrow", "stage"),
+                                   drawers=kind != "markdown")
                     unknown = report.unknown_rows / max(1, report.content_rows)
                     print(f"{report.name}: {report.frames} frames, {len(report.findings)} findings, "
                           f"{report.held} held headers, {unknown:.0%} rows not in the reference")

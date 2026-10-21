@@ -3165,6 +3165,26 @@ mod tests {
         );
     }
     #[test]
+    fn d_toggles_drawers_in_org_mode_only() {
+        let d = KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE);
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[], &[]);
+        assert_eq!(map.feed(d), Resolution::Command(Command::ToggleDrawers));
+        map.set_modes(&crate::mode::MARKDOWN_MODE, &[], &[]);
+        assert_eq!(map.feed(d), Resolution::Unbound);
+        // The statistics mode binds no `d` itself, so it inherits Org's.
+        map.set_modes(&crate::mode::INTERACTION_STATS_MODE, &[], &[]);
+        assert_eq!(map.feed(d), Resolution::Command(Command::ToggleDrawers));
+        assert!(map
+            .where_is(
+                Scope::Major(crate::mode::INTERACTION_STATS_MODE.name),
+                Command::DumpInteractionStats,
+            )
+            .is_empty());
+        assert!(Command::all().any(|listed| listed == Command::DumpInteractionStats));
+    }
+
+    #[test]
     fn interaction_statistics_uses_global_recenter_and_snapshot_binding() {
         let mut map = Keymap::document_defaults();
         let refresh = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
@@ -5120,13 +5140,15 @@ mod tests {
         ]
         .into_iter()
         .chain(
-            "kjlnhputdbr/"
+            "kjlnhputbr/"
                 .chars()
                 .map(|ch| press(KeyCode::Char(ch), none)),
         );
+        let drawers = press(KeyCode::Char('d'), none);
         for mode in [&ORG_MODE, &MARKDOWN_MODE] {
             map.set_modes(mode, &[], &[]);
-            for key in keys.clone() {
+            // `d` is Org mode's own key; Markdown mode binds none.
+            for key in keys.clone().chain((mode == &ORG_MODE).then_some(drawers)) {
                 let Resolution::Command(_) = map.feed(key) else {
                     panic!("{key:?} is not bound in {mode:?}");
                 };

@@ -120,6 +120,11 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-drawers-org-only>> User direction, 2026-10-21: =d= toggles drawers
+  only in Org mode and has no binding in any other mode, Markdown included.
+  The interaction statistics mode, which derives from Org mode, inherits it;
+  the statistics dump is reached through =M-x interaction-stats-dump= only.
+  [[file:../notes/C773/index.org][Org-only drawer key]] records the implementation.
 - <<decision-command-dispatch-authority>> User direction, 2026-10-15: all
   interactive commands must pass through one explicit dispatcher, including
   keys, pointer actions, =M-x=, extensions, scripting and test injection.

@@ -553,7 +553,6 @@ static OUTLINE_KEYS: &[KeyBinding] = &[
     ("k", Command::NextItem),
     ("j", Command::PreviousItem),
     ("RET", Command::OrgEnter),
-    ("d", Command::ToggleDrawers),
     ("f 0", Command::FoldLevel(0)),
     ("f 1", Command::FoldLevel(1)),
     ("f 2", Command::FoldLevel(2)),
@@ -566,15 +565,16 @@ static OUTLINE_KEYS: &[KeyBinding] = &[
     ("f <down>", Command::FoldFewerLevels),
 ];
 
-/// Org's outline bindings plus its link-preview toggle.
-const ORG_KEYS: [KeyBinding; OUTLINE_KEYS.len() + 1] = {
-    let mut keys = [OUTLINE_KEYS[0]; OUTLINE_KEYS.len() + 1];
+/// Org's outline bindings plus its drawer and link-preview toggles.
+const ORG_KEYS: [KeyBinding; OUTLINE_KEYS.len() + 2] = {
+    let mut keys = [OUTLINE_KEYS[0]; OUTLINE_KEYS.len() + 2];
     let mut index = 0;
     while index < OUTLINE_KEYS.len() {
         keys[index] = OUTLINE_KEYS[index];
         index += 1;
     }
-    keys[OUTLINE_KEYS.len()] = ("x p", Command::OrgLinkPreviewMode);
+    keys[OUTLINE_KEYS.len()] = ("d", Command::ToggleDrawers);
+    keys[OUTLINE_KEYS.len() + 1] = ("x p", Command::OrgLinkPreviewMode);
     keys
 };
 
@@ -1734,7 +1734,6 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
     label: "Interaction statistics",
     parent: Some(&ORG_MODE),
     keys: &[
-        ("d", Command::DumpInteractionStats),
         ("m", Command::StartMemorySampling),
         ("M", Command::StopMemorySampling),
         ("RET", Command::InspectAction),
