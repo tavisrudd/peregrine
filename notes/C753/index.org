@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C753
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f67-8f57-771b-9ee3-3e1657b857cf
+:ADDED: [2026-10-21 Wed 09:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 09:59]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:END:
+#+title: C753 — Character motion slower and more variable than wheel scrolling
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f67-8f57-771b-9ee3-3e15f2f8c022
+:ADDED: [2026-10-21 Wed 09:59]
+:END:
+
+User report (2026-10-21): moving the cursor with =core/forward-char= and
+=core/backward-char= inside a viewport that does not scroll is slower and far
+more variable than mouse wheel scrolling, though these should be the fastest
+interactions. Interaction statistics from a source view (=crates/ov-render/src/scratch.rs=,
+=core/rust-mode=):
+
+| Command              | Count | p50    | p75    | p90    | p95    | p99    | Max    |
+|----------------------+-------+--------+--------+--------+--------+--------+--------|
+| =core/forward-char=  |  1289 | 113 µs | 276 µs | 396 µs | 521 µs | 739 µs | 1.2 ms |
+| =core/backward-char= |  1360 |  91 µs | 204 µs | 285 µs | 352 µs | 426 µs | 545 µs |
+| =core/previous-line= |   139 | 121 µs | 246 µs | 278 µs | 553 µs | 615 µs | 724 µs |
+
+(Column labels follow the =*stats*= table order as pasted; confirm them
+against the stats view.) A 347 µs =backward-char= record's detail view showed
+no retained phase intervals: every phase "unknown" and all 347 µs
+unattributed, so the statistics cannot say where the time goes.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f67-8f57-771b-9ee3-3e14471f8ab4
+:ADDED: [2026-10-21 Wed 09:59]
+:END:
+
+A study first, then fixes on this card only when small and in the motion or
+draw path; larger fixes go on new cards. Read =docs/context/drawing-and-input.org=,
+=docs/context/measurement.org= and =performance.org=. Acceptance: a breakdown of
+char motion against wheel scrolling by phase, the cause of the variance and of
+the missing phase intervals, and either a fix with a release comparison or
+ranked follow-up cards.
+
+* TODO Character motion cost breakdown
+:PROPERTIES:
+:ID: org:01a15f67-8f56-7112-a01b-dc536c31c02e
+:ADDED: [2026-10-21 Wed 09:59]
+:END:
+
+Explain why char motion within a fixed viewport costs more and varies more than
+a wheel scroll, why its records retain no phases, and how to make it the
+fastest interaction.
