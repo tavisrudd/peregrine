@@ -7210,7 +7210,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         end_row: 0,
                         start_byte: offset,
                         end_byte: 0,
-                        indent: current_level + 1,
+                        indent: indent.len(),
                     });
                 }
                 vec![header]

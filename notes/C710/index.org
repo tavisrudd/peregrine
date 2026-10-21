@@ -61,3 +61,10 @@ regression test, and the repository parity tests pass on a file of that shape.
 
 Find which renderer assigns the block's spans differently when no heading
 precedes it, fix the one that is wrong, and add the repro as a parity case.
+
+The reference renderer recorded each code block span's indent as the heading level
+plus one, while the rows it drew (and the fused pass) use the shared body indent,
+which is zero before the first heading. Only the span's indent differed, so rendered
+text matched. The reference now records the indent of the prefix it draws. The
+=code_block_before_the_first_heading_keeps_reference_spans= test compares the spans
+of both renderers on the repro at 100 and 54 columns.

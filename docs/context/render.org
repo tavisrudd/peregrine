@@ -253,7 +253,8 @@ inputs count toward the query byte budget.
   prose share pre-wrap fragment admission through existing Joined scratch.
   Body text indents to its heading's depth plus one through the one shared rule
   =ParagraphLayout::body_indent=; text before the first heading has none, as under
-  Emacs's =org-indent-mode=. A table keeps its two-column gutter for the wrap sigil.
+  Emacs's =org-indent-mode=; a code block's span records the indent actually drawn,
+  so it is zero there too. A table keeps its two-column gutter for the wrap sigil.
   Known body indentation is explicit layout metadata excluded from lease identity;
   admission rejects a prefix that discards visible source content. Source-free
   chrome does not allocate a canonical lease. Fragment scratch is cleared after

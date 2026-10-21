@@ -5762,6 +5762,30 @@ mod tests {
     }
 
     #[test]
+    fn code_block_before_the_first_heading_keeps_reference_spans() {
+        let source = "#+title: T\n\nText.\n\n#+begin_src sh\n# c\nx\n#+end_src\n";
+        let folds = Folds::new();
+        for width in [100, 54] {
+            let expected = render_reference(&input(source, width, true, &folds));
+            let mut fused = Fused::default();
+            fused
+                .render(&input(source, width, true, &folds))
+                .expect("covered");
+            let spans = |blocks: &[crate::render::CodeBlockSpan]| {
+                blocks
+                    .iter()
+                    .map(|b| (b.start_row, b.end_row, b.start_byte, b.end_byte, b.indent))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                spans(&fused.code_blocks),
+                spans(&expected.code_blocks),
+                "width {width}"
+            );
+        }
+    }
+
+    #[test]
     fn centered_rows_keep_complete_proof_and_exact_visible_source_positions() {
         use crate::render::{conversion::Conversion, provenance::Kind};
         let source = "#+begin_center\ntabs:\tend\nUnicode λ界 *bold words* [[https://hidden.example][linked words]] wrapping tail\n\n| First | Second |\n|-------+--------|\n| tableword | other |\n#+end_center\n";
