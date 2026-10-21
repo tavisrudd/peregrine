@@ -1137,6 +1137,12 @@ Zoom is per window, including when two windows display the same buffer.
   statistics histograms; they roll up into a separate asynchronous previews
   category. Work: [[file:../notes/C745/index.org][C745]].
 
+- <<decision-picker-async-preview>> User direction, 2026-10-21: in =x d=,
+  =x p=, find-file and the other pickers, as in =M-z=, the preview pane may
+  stay empty until its preview is ready. The directory tree and the menu's
+  options are never held back waiting for a preview. Work:
+  [[file:../notes/C751/index.org][C751]].
+
 
 ** Compiled startup image
 :PROPERTIES:

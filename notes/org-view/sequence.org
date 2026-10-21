@@ -52,8 +52,8 @@ One implementer for the group; each card is its own commit.
 - [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
 - [[file:../C629/index.org][C629]] — Link handoff and editor reap tests read the PID file before it is written.
 - [[file:../C644/index.org][C644]] — Break down pre-first-frame and main-thread directory setup.
-- [[file:../C746/index.org][C746]] — Paced frames wait after a flush that changed nothing.
 - [[file:../C745/index.org][C745]] — Asynchronous previews as their own interaction category.
+- [[file:../C751/index.org][C751]] — Asynchronous preview readiness for x d and other pickers.
 - [[file:../C747/index.org][C747]] — Directory previews prepared at the pane size.
 - [[file:../C749/index.org][C749]] — Width-only tree changes reuse the layout.
 - [[file:../C750/index.org][C750]] — Latency check drives directory selection on real roots.

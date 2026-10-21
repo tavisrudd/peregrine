@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C751
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C744
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → WAITING [2026-10-21 Wed 09:38]
   Note: User: may the preview pane stay empty until the first preview in x d and other pickers?
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state WAITING → TODO [2026-10-21 Wed 09:54]
+  Note: User 2026-10-21: preview may stay empty until ready; never hold tree or menu options
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -38,9 +42,9 @@ C745, which times previews as their own interactions. Measured in [[file-rev:917
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
 
-Needs the user's OK that the preview pane may stay empty until the first
-preview arrives (the zoxide decision kept other pickers' behaviour). Then:
-shared entry and preview code; acceptance: the key's own frame under 1 ms, no
+User decision (2026-10-21): the preview pane may stay empty until its preview
+is ready; never hold the directory tree or the menu's options for a preview.
+Shared entry and preview code; acceptance: the key's own frame under 1 ms, no
 loading labels or flashes, checked in =x d=, =x p= and find-file.
 
 * TODO Selection frame before its preview
