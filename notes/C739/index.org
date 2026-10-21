@@ -121,3 +121,38 @@ screens.
 Trace what the 14 ms =entry-load= spends for a large repository root and record
 it here; fix it in the shared directory loader only if a cheap, behaviour-
 preserving change exists, otherwise file a card.
+
+Result: no cheap behaviour-preserving fix; the cost and options are below
+for a follow-up card. =entry-load= is =DirectorySource::load_preview=: a
+breadth-first =Facts::scan= limited to 5,000 nodes and depth 3, of which the
+preview shows about one screen of rows.
+
+| Root (initial focus)   | Directories read | Nodes | Stop       | Repeat scan | First scan in process |
+|------------------------+------------------+-------+------------+-------------+-----------------------|
+| =~/src=                |              219 | 5,000 | node limit | 7.6–12.5 ms | 14–18 ms              |
+| =~/src/org-view=       |              780 | 1,951 | depth 3    | 3.5 ms      | 10–12 ms              |
+
+=~/src= is the likely initial focus behind the user's 14 ms record (the
+deepest common directory of the ranked paths). =~/src/org-view= reads every
+=notes/C*= card directory at depth 2 to fill depth 3.
+
+- Kernel: each directory read costs =openat=, =fstat=, two =getdents64=,
+  =close= and four failing =statx= probes for =.git=, =.jj=, =.ignore= and
+  =.gitignore= (about half of the scan's system calls for =~/src/org-view=).
+- User: per-entry ignore matching inside the =ignore= crate (globset literal
+  lookups and =Path= prefix stripping) is about 30 per cent of user cycles;
+  the read loop, packing and sorting take most of the rest.
+- The first scan in a fresh process costs several milliseconds more than
+  repeats, with the filesystem cache warm; the extra was not attributed.
+
+Options for the card, none behaviour-preserving without further work:
+1. Bound the preview scan by what the summary can show (visible rows), not a
+   fixed depth and node limit. This changes preview output where deeper facts
+   drive compaction and folded markers.
+2. Find ignore files in the directory's own listing instead of probing four
+   names per directory. Same rules in principle, but it restructures the read,
+   match and first-frame suspension loop.
+3. Match ignore rules with a precomputed relative path per frame instead of
+   the crate's per-call prefix stripping.
+4. Retain directory preview facts across menu sessions; today kept previews are
+   reused only within one menu.
