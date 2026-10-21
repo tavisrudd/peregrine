@@ -25,6 +25,13 @@ the reviewer's private tmux pane unless =--tui= was passed, although the pane
 is a terminal. The cause is unknown. It may silently turn other agents' tmux
 UI checks into print-mode runs.
 
+Likely cause, found in C767: =is_view_alias= in
+[[file-rev:a048f43d:src/cli.rs][cli.rs]] selects the viewer only when the
+program's file name is =org-view= or =ov=. Retained binaries from
+=scripts/retain-bin.sh= are named =org-view-<rev>=, so they print and exit;
+a symlink named =org-view= gives the viewer. UI checks that run
+=target/debug/org-view= are unaffected.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a15fd5-4c59-764d-b98e-f3cecf924291
@@ -41,4 +48,5 @@ a terminal, with a regression test on the detection.
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
 
-Reproduce the non-TTY detection in a private tmux pane and fix it.
+Confirm the program-name cause, then decide with the user whether other
+program names should open the viewer, or retained binaries get a viewer name.
