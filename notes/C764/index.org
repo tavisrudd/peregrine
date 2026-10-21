@@ -52,9 +52,9 @@ configuration as =--fps= does. Default 10 ms.
 
 Under tmux the wait stacks: tmux already waits its =escape-time= and delivers
 an Alt key as one complete sequence, so org-view's own 10 ms on the local pty
-only adds delay (a lone Esc costs about 20 ms in total). Proposed default: 10 ms
-outside tmux, about 1 ms when =TMUX= is set; an explicit setting always wins.
-Confirm this tmux default with the user before landing it.
+only adds delay (a lone Esc costs about 20 ms in total). Default (user
+confirmed 2026-10-21): 10 ms outside tmux, about 1 ms when =TMUX= is set; an
+explicit setting always wins.
 
 Allowed paths: =src/tui/key_input.rs= (=ESC_WINDOW=), configuration loading and
 the CLI; read =docs/context/drawing-and-input.org= and =docs/context/file-info-and-external.org=
