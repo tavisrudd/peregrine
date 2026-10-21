@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C743
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C740
 :CREATED_BY: opus-5.5-medium
@@ -17,6 +17,10 @@
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 - Card state WAITING → STARTED [2026-10-21 Wed 08:02]
   Note: User 2026-10-21: option 1, size the scan to the visible rows while keeping the preview's shape as close as possible
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state STARTED → DONE [2026-10-21 Wed 09:02]
+  Note: f4c3c9e8
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -52,10 +56,15 @@ rows, but keep the preview's shape as close to today's as possible.
 Acceptance then: release comparison of the =~/src= preview scan and the agreed
 preview output change checked in tmux at 100 and 54 columns.
 
-* TODO Preview scan sized to its rows
+* DONE Preview scan sized to its rows
 :PROPERTIES:
 :ID: org:01a15d55-c700-7185-afda-75c114d1b389
 :ADDED: [2026-10-21 Wed 00:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 09:02] \\
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 
 Implement the option the user picks in the shared directory loader.

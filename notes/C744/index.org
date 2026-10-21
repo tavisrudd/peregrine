@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C744
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f33-58bc-77e4-aa8c-54ccfff0bcce
+:ADDED: [2026-10-21 Wed 09:02]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 09:02]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:END:
+#+title: C744 — Latency of x d and its preview pane
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f33-58bc-77e4-aa8c-54cb714d13d7
+:ADDED: [2026-10-21 Wed 09:02]
+:END:
+
+User request (2026-10-21): study what opening =x d= costs, with the latency of
+its preview pane measured apart from the latency of building its directory
+tree, then find how to speed up both. The asynchronous zoxide preview (C739),
+the listing-based ignore probes (C740) and the row-sized preview scan (C743)
+are the recent work on the same loader and may suggest approaches.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f33-58bc-77e4-aa8c-54ca0629373b
+:ADDED: [2026-10-21 Wed 09:02]
+:END:
+
+A study card: measure and report, change no code. Deliverable is a breakdown
+of =x d= first-frame and settled latency into tree construction and preview
+pane, each split into its phases, with ranked options to speed each side up and
+their expected gains and costs. Follow-up implementation goes on new cards.
+
+* TODO Tree and preview latency breakdown
+:PROPERTIES:
+:ID: org:01a15f33-58bc-77e4-aa8c-54c970918292
+:ADDED: [2026-10-21 Wed 09:02]
+:END:
+
+Measure release builds on real roots (=~/src=, =~/src/org-view=, a large
+notes directory) at 100 and 54 columns, using interaction statistics, the
+disk log and the directory scan harness; attribute each phase; propose
+options for the tree side and the preview side.
