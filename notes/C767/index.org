@@ -105,8 +105,10 @@ Threads that stay dedicated:
 Run the child-process pipe readers as pool tasks; they end at end of file.
 
 Both pipe readers and the standard-input writer of every child process run
-as named pool jobs (=ov-pipe-stdout=, =ov-pipe-stderr=, =ov-pipe-stdin=) through
-=try_spawn_named=, so a ripgrep or Git run reuses parked threads. The bounded
+as named jobs of the pool's I/O lane (=ov-pipe-stdout=, =ov-pipe-stderr=,
+=ov-pipe-stdin=), so a ripgrep or Git run reuses parked threads. The I/O lane
+parks its own threads (see the prewarm task), so these waits never take a
+thread a job could reuse. The bounded
 four-chunk channels, the per-pipe byte caps and the shared exceeded flag are
 unchanged. A reader still blocks until end of file; the run kills the child's
 process group before reaping it, so that comes at once unless a descendant
@@ -120,3 +122,55 @@ thread it replaced was tied up the same way) while the pool starts others.
 :END:
 
 Start each lane's resident threads once, after the first presented frame.
+
+=pool::prewarm= runs once, from the first successful presentation
+(=DeferredExtras::after_present=, which also admits the extra command-line
+files). The UI thread submits one job, which takes a parked thread when one
+exists; that job starts each lane's missing resident threads, parked, so the
+UI thread starts at most one thread and no interaction waits for them. The
+count is each lane's resident cap, and threads busy with jobs count toward
+it, so a repeat starts nothing.
+
+The first thread-count check showed a definition lookup still starting a
+thread: it runs a search job and three backend jobs at once, beside the two
+ripgrep pipe readers and the visible-file monitor, which holds a pool thread
+for its whole fifteen-second subscription and renews it. On a host whose
+normal lane parks four threads, that is seven jobs for four threads. Work
+that waits on I/O or a timer now runs on a third lane, the I/O lane, with
+three parked threads: both pipe readers, the standard-input writer and
+=spawn_observer= jobs (the file monitor). The normal lane's resident cap is
+unchanged, so the browser's small reported parallelism still keeps the
+prewarm small (normal cap plus one low and three I/O threads).
+
+Thread starts after startup, counted with =strace -f -e trace=clone,clone3,prctl=
+on the debug build at 100 by 30 in a private tmux server, settled for 1.5
+seconds after each step. Child processes and ripgrep's own threads are
+excluded.
+
+| Step (after startup)                       | Control (9ff35f9a)                     | Candidate                     |
+|--------------------------------------------+----------------------------------------+-------------------------------|
+| Same-size resize (=SIGWINCH=), =README.md= | 3 (=ov-view-update=, 2 code blocks)    | 0                             |
+| Same-size resize, =src/worker.rs=          | 0                                      | 0                             |
+| Isearch, =README.md=                       | 3 (incremental search, 2 code blocks)  | 0                             |
+| Isearch, =src/worker.rs=                   | 3 (incremental search, 2 pipe readers) | 0                             |
+| =M-.= in =src/worker.rs=, first and second | 2 to 3 (pool overflow, pipe readers)   | 0                             |
+| Directory content search, first query      | 27 to 35 (pool overflow, pipe readers) | 7 (6 pool overflow, 1 syntax) |
+| Directory content search, query edit       | 21 to 23                               | 3 to 7                        |
+
+A directory content search starts about sixteen ripgrep runs per query, each
+a job with two pipe readers, which exceeds the parked threads of both lanes;
+a thread started beyond the resident cap exits after its job, by design, to
+bound resident memory. Its source preview starts a syntax thread
+(=ov-highlight-source=), which stays dedicated (see the first task). The
+directory search therefore still starts threads per query, far fewer than
+before.
+
+A control/candidate comparison against 9ff35f9a (=scripts/bench_ab.py=, six
+interleaved rounds with an A/A null, core 19, release builds of one rustc)
+shows no regression. Print instruction ratios stay within 0.9995 to 1.0002 of
+control on every corpus document at both widths, beside nulls of the same
+size, with output parity; source scroll frame medians match. Startup's first
+frame, prompt and scan readiness (=--startup-only=) and the find-file picker's
+key, listing and preview latency (=--picker-only=) differ from control by less
+than the A/A null's own spread. Prewarm runs after the first frame, so startup
+was not expected to move.

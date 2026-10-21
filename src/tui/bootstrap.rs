@@ -358,10 +358,15 @@ impl<'a> DeferredExtras<'a> {
         Self(Some(files))
     }
 
+    /// The first call also starts the worker pool's resident threads, parked:
+    /// the first frame is out, and later work finds a warm thread.
     pub(super) fn after_present(
         &mut self,
         start_path: &Path,
     ) -> Option<navigation::StartupBuffers> {
+        if self.0.is_some() {
+            crate::worker::prewarm();
+        }
         self.take_ready()
             .map(|files| navigation::StartupBuffers::start(files, start_path))
     }

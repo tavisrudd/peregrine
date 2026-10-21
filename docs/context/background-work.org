@@ -62,15 +62,24 @@ style through the same buffer readiness path.
 =src/worker/pool.rs= runs finite =WorkerJob= work (every spawn variant but the
 service ones) on reused threads. A job takes a parked thread or, when none is
 parked, a new one at once, so a job blocked on a child process never delays
-another; up to four threads of the normal lane (fewer on small hosts) and one
-of the low-priority lane park between jobs, and a thread started beyond them
-exits after its job. A parked thread first returns its allocator heap's free
+another; up to four threads of the normal lane (fewer on small hosts), one
+of the low-priority lane and three of the I/O lane park between jobs, and a
+thread started beyond them exits after its job. A parked thread first returns its allocator heap's free
 pages (=mi_collect=), since mimalloc purges only while a thread allocates.
 While a job runs, =prctl= (=pthread_setname_np= on macOS) gives the thread the
 job's =ov-…= name, and =current_thread_name= gives panic reports the same name.
 A job's panic is caught and published as today; the thread stays in the pool.
 Low-lane threads lower their nice value once; a normal thread whose nice value
 a job changed exits, because it cannot raise it back without privilege.
+The pool starts its resident threads lazily, and =pool::prewarm= also starts
+them once, parked, after the first frame is presented (=DeferredExtras::after_present=
+in =src/tui/bootstrap.rs=): the UI thread submits one job, which takes a parked
+thread when one exists, and that job starts the missing resident threads of
+every lane, so the UI thread starts at most one thread and no interaction waits
+for it. Threads running jobs count toward the resident cap, so a repeat starts
+nothing. Natively a thread start is cheap; in the browser build every thread
+is a Web Worker whose start costs tens of milliseconds, and a parked thread is
+a warm worker.
 =spawn_named= runs finite detached work (view updates, background document
 stages, mark views, code-block highlighting, LSP document closing, the tmux
 refresh after a resume) as a pool job under its own =ov-…= name. A
@@ -82,9 +91,14 @@ awaited external editor and tmux picker), the LSP connection reader
 (=spawn_dedicated=), each source buffer's syntax thread, the terminal watch
 and the disk log writer. The external opener's waiter (=ov-opener=) is still
 a thread per open, joined by its caller. A child process's pipe readers and
-its standard-input writer are pool jobs too (=ov-pipe-stdout=,
+its standard-input writer are jobs of the pool's I/O lane (=ov-pipe-stdout=,
 =ov-pipe-stderr=, =ov-pipe-stdin=); they end at end of file, which the run's
-process-group kill brings at once, and keep their bounded channels.
+process-group kill brings at once, and keep their bounded channels. The I/O
+lane also runs =spawn_observer= jobs (the visible-file monitor, which renews
+every fifteen seconds and otherwise sleeps between checks). It parks its own
+threads, so these waits never take a thread a job could reuse: a definition
+lookup's search job, its three backend jobs and the ripgrep readers fit the
+parked threads at once.
 =src/worker/affinity.rs= plans an optional pool mask from the sysfs topology
 (=OV_WORKER_AFFINITY=pool=): the slower cores on a heterogeneous host, else all
 but the first physical core, none below four physical cores. It is off by

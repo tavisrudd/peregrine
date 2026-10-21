@@ -19,8 +19,8 @@ use std::{
 mod affinity;
 mod pool;
 mod terminal_session;
-pub(crate) use pool::current_thread_name;
 use pool::Lane;
+pub(crate) use pool::{current_thread_name, prewarm};
 pub(crate) use terminal_session::{ReleasedTerminal, TerminalReclaim, TerminalSnapshot};
 
 /// How long a job may run before its permit reports the deadline.
@@ -617,8 +617,16 @@ pub(crate) fn try_spawn_named(
     name: &'static str,
     work: impl FnOnce() + Send + 'static,
 ) -> io::Result<()> {
+    submit_named(Lane::Normal, name, work)
+}
+
+fn submit_named(
+    lane: Lane,
+    name: &'static str,
+    work: impl FnOnce() + Send + 'static,
+) -> io::Result<()> {
     pool::submit(
-        Lane::Normal,
+        lane,
         Box::new(move || {
             let _name = pool::job_name(pool::JobTag::Thread(name));
             work();
@@ -636,7 +644,7 @@ pub(crate) fn spawn_dedicated(name: &str, work: impl FnOnce() + Send + 'static) 
         .unwrap_or_else(|error| panic!("could not start thread {name}: {error}"));
 }
 
-/// Reads `pipe` to its end on a pool thread named `name`. The reader ends at
+/// Reads `pipe` to its end on an I/O-lane pool thread named `name`. The reader ends at
 /// end of file, which the run's process-group kill brings at once, or when
 /// the run stops collecting.
 fn spawn_pipe_reader(
@@ -648,7 +656,7 @@ fn spawn_pipe_reader(
     // Bound queued chunk metadata as well as bytes. The process loop collects
     // both pipes concurrently, so stderr cannot deadlock a productive child.
     let (send, receive) = mpsc::sync_channel(4);
-    try_spawn_named(name, move || {
+    submit_named(Lane::Io, name, move || {
         let mut buffer = vec![0; 64 * 1024];
         let mut remaining = maximum;
         loop {
@@ -770,7 +778,7 @@ fn run_command_with_bounds(
         )
     });
     if let (Some(input), Some(mut pipe)) = (input, spawned.stdin.take()) {
-        try_spawn_named("ov-pipe-stdin", move || {
+        submit_named(Lane::Io, "ov-pipe-stdin", move || {
             // A child that exits early closes the pipe; that is its answer.
             let _ = pipe.write_all(&input);
         })?;
@@ -1026,7 +1034,8 @@ impl<T: Send + 'static> WorkerJob<T> {
     }
 
     /// A bounded subscription publishes its own typed events, not one span for
-    /// its entire lifetime or a duplicate generic worker completion.
+    /// its entire lifetime or a duplicate generic worker completion. It waits
+    /// on a timer for most of its life, so it runs on the I/O lane.
     pub(crate) fn spawn_observer(
         label: &'static str,
         limit: Duration,
@@ -1037,7 +1046,7 @@ impl<T: Send + 'static> WorkerJob<T> {
             JobControl::new(limit),
             None,
             false,
-            Some(Lane::Normal),
+            Some(Lane::Io),
             work,
         )
     }

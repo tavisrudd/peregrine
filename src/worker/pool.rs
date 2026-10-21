@@ -19,12 +19,20 @@
 //! [`current_thread_name`]. `OV_WORKER_AFFINITY=pool` confines pool threads
 //! to the cores [`super::affinity`] plans for them; the UI thread is never
 //! pinned.
+//!
+//! [`prewarm`] starts each lane's resident threads parked once the first
+//! frame is out, so later jobs find a warm thread instead of starting one.
+//! Natively a thread start is cheap; in a browser host each thread is a
+//! Web Worker whose start costs tens of milliseconds.
 
 use std::{
     cell::Cell,
     io,
     panic::{catch_unwind, AssertUnwindSafe},
-    sync::{Arc, Condvar, Mutex, OnceLock, PoisonError},
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Condvar, Mutex, OnceLock, PoisonError,
+    },
     thread,
 };
 
@@ -42,6 +50,12 @@ pub(crate) enum Lane {
     Normal,
     /// Lowered CPU priority, for work no frame waits for.
     Low,
+    /// Work that waits on I/O or a timer rather than the CPU: the pipe
+    /// readers and writer beside every child process and bounded observers
+    /// such as the visible-file monitor. Such waits can last the whole
+    /// session, so they park apart from the job lanes and never take a
+    /// thread a job could reuse.
+    Io,
 }
 
 /// One pool thread's mailbox: the submitter puts a task in it after taking
@@ -61,6 +75,8 @@ struct LanePool {
     lane: Lane,
     state: Mutex<LaneState>,
     resident_cap: usize,
+    /// Threads this lane has started, for tests that check reuse.
+    started: AtomicUsize,
 }
 
 impl LanePool {
@@ -72,6 +88,7 @@ impl LanePool {
                 resident: 0,
             }),
             resident_cap,
+            started: AtomicUsize::new(0),
         }
     }
 }
@@ -116,20 +133,62 @@ pub(super) fn resident(lane: Lane, parallelism: usize) -> usize {
     match lane {
         Lane::Normal => (parallelism / 2).saturating_sub(1).clamp(2, 4),
         Lane::Low => 1,
+        // One child process's standard output and standard error, and the
+        // visible-file monitor.
+        Lane::Io => 3,
     }
 }
 
 fn lane(lane: Lane) -> &'static LanePool {
     static NORMAL: OnceLock<LanePool> = OnceLock::new();
     static LOW: OnceLock<LanePool> = OnceLock::new();
+    static IO: OnceLock<LanePool> = OnceLock::new();
     let cell = match lane {
         Lane::Normal => &NORMAL,
         Lane::Low => &LOW,
+        Lane::Io => &IO,
     };
     cell.get_or_init(|| {
         let parallelism = thread::available_parallelism().map_or(2, usize::from);
         LanePool::new(lane, resident(lane, parallelism))
     })
+}
+
+/// Starts the resident threads of every lane that are not running yet,
+/// parked idle, once per process. The UI thread hands the work to one pool
+/// job (an idle thread when one is parked), so it starts at most one thread
+/// itself; the job starts the rest.
+pub(crate) fn prewarm() {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let _ = submit(
+        Lane::Normal,
+        Box::new(|| {
+            let _name = job_name(JobTag::Thread("ov-pool-prewarm"));
+            fill(lane(Lane::Normal));
+            fill(lane(Lane::Low));
+            fill(lane(Lane::Io));
+        }),
+    );
+}
+
+/// Starts parked threads until `pool` has its resident count. Threads that
+/// are running jobs count, so a repeat call starts nothing.
+fn fill(pool: &'static LanePool) {
+    loop {
+        {
+            let mut state = pool.state.lock().unwrap_or_else(PoisonError::into_inner);
+            if state.resident >= pool.resident_cap {
+                return;
+            }
+            state.resident += 1;
+        }
+        if start_thread(pool, true, None).is_err() {
+            return;
+        }
+    }
 }
 
 /// Runs `task` on an idle thread of `lane`, or on a new one. Fails only when
@@ -151,19 +210,33 @@ fn submit_to(pool: &'static LanePool, task: Task) -> io::Result<()> {
         state.resident += 1;
     }
     drop(state);
-    let spawned = thread::Builder::new()
-        .name(IDLE_NAME.to_owned())
-        .spawn(move || run_thread(pool, resident, task));
-    if spawned.is_err() && resident {
-        pool.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .resident -= 1;
-    }
-    spawned.map(drop)
+    start_thread(pool, resident, Some(task))
 }
 
-fn run_thread(pool: &'static LanePool, resident: bool, first: Task) {
+/// Starts a pool thread that runs `first`, or parks at once without one. A
+/// resident thread was already counted; a failed start uncounts it.
+fn start_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) -> io::Result<()> {
+    let spawned = thread::Builder::new()
+        .name(IDLE_NAME.to_owned())
+        .spawn(move || run_thread(pool, resident, first));
+    match spawned {
+        Ok(_) => {
+            pool.started.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        }
+        Err(error) => {
+            if resident {
+                pool.state
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .resident -= 1;
+            }
+            Err(error)
+        }
+    }
+}
+
+fn run_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) {
     super::affinity::apply_to_pool_thread();
     if pool.lane == Lane::Low {
         set_nice(LOW_NICE);
@@ -173,7 +246,10 @@ fn run_thread(pool: &'static LanePool, resident: bool, first: Task) {
         task: Mutex::new(None),
         ready: Condvar::new(),
     });
-    let mut task = first;
+    let mut task = match first {
+        Some(task) => task,
+        None => next_task(pool, &slot),
+    };
     loop {
         // The job publishes its own result and panic report; a panic that
         // escapes it (in a wake-up, say) leaves nothing of the job behind,
@@ -327,15 +403,76 @@ mod tests {
     /// A pool of its own with one resident thread, so parallel tests cannot
     /// take its thread.
     fn private_pool() -> &'static LanePool {
-        Box::leak(Box::new(LanePool::new(Lane::Normal, 1)))
+        private_pool_of(Lane::Normal, 1)
+    }
+
+    fn private_pool_of(lane: Lane, resident_cap: usize) -> &'static LanePool {
+        Box::leak(Box::new(LanePool::new(lane, resident_cap)))
     }
 
     fn wait_parked(pool: &LanePool) {
+        wait_idle(pool, 1);
+    }
+
+    /// Waits until at least `count` threads of `pool` are parked.
+    fn wait_idle(pool: &LanePool, count: usize) {
         let deadline = Instant::now() + Duration::from_secs(5);
-        while pool.state.lock().unwrap().idle.is_empty() {
-            assert!(Instant::now() < deadline, "the pool thread never parked");
+        while pool.state.lock().unwrap().idle.len() < count {
+            assert!(Instant::now() < deadline, "the pool threads never parked");
             thread::yield_now();
         }
+    }
+
+    #[test]
+    fn prewarming_parks_the_resident_threads_for_later_jobs() {
+        let pool = private_pool_of(Lane::Normal, 3);
+        fill(pool);
+        wait_idle(pool, 3);
+        assert_eq!(pool.started.load(Ordering::Relaxed), 3);
+        assert_eq!(pool.state.lock().unwrap().resident, 3);
+        // Filling again starts nothing.
+        fill(pool);
+        assert_eq!(pool.started.load(Ordering::Relaxed), 3);
+        // Three jobs at once all run on prewarmed threads.
+        let (release, blocked) = mpsc::channel::<()>();
+        let blocked = Arc::new(Mutex::new(blocked));
+        let (send, ran) = mpsc::channel();
+        for _ in 0..3 {
+            let blocked = Arc::clone(&blocked);
+            let send = send.clone();
+            submit_to(
+                pool,
+                Box::new(move || {
+                    let _ = send.send(());
+                    let _ = blocked.lock().unwrap().recv_timeout(Duration::from_secs(5));
+                }),
+            )
+            .unwrap();
+            ran.recv_timeout(Duration::from_secs(5)).unwrap();
+        }
+        assert_eq!(pool.started.load(Ordering::Relaxed), 3);
+        drop(release);
+        wait_idle(pool, 3);
+    }
+
+    #[test]
+    fn prewarmed_low_threads_lower_their_priority_before_parking() {
+        let pool = private_pool_of(Lane::Low, 1);
+        fill(pool);
+        wait_idle(pool, 1);
+        let (send, receive) = mpsc::channel();
+        submit_to(
+            pool,
+            Box::new(move || {
+                let _ = send.send(nice());
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            receive.recv_timeout(Duration::from_secs(5)).unwrap(),
+            LOW_NICE
+        );
+        assert_eq!(pool.started.load(Ordering::Relaxed), 1);
     }
 
     #[test]
