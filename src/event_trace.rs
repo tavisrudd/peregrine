@@ -407,6 +407,17 @@ pub(crate) enum Record {
         bytes: [u8; 64],
         truncated: bool,
     },
+    /// The UI thread's own usage from an event's admission to its end: CPU
+    /// time and context switches. Wall time beyond the CPU time is time the
+    /// thread was descheduled or blocked, not work.
+    ThreadUsage {
+        id: EventId,
+        since: Instant,
+        until: Instant,
+        cpu_ns: u64,
+        involuntary: u32,
+        voluntary: u32,
+    },
     EventEnded {
         id: EventId,
         class: EventClass,

@@ -114,3 +114,40 @@ Reducing it is a user decision; behaviour is unchanged. The options:
   follow (pickers, menus): instant cancel there, but a split =M-key= in a picker
   would cancel the picker and type the key.
 - Keep the window and teach =C-g= as the instant cancel.
+
+** Switcher cost
+:PROPERTIES:
+:ID: org:01a15faf-23b9-75b3-9cb7-62eff4d77f06
+:ADDED: [2026-10-21 Wed 11:17]
+:END:
+Release-profile measurements in a private tmux session (=src/tui.rs=, README,
+=performance.org=, the C1 report and =src/producer.rs= open, 2700 records in the
+statistics, 100 and 230 columns). Medians over 15 to 80 opens of =<f7> m= each:
+
+| Opened from              | Total  | Dispatch | Task  | Composite | Encode | Write |
+|--------------------------+--------+----------+-------+-----------+--------+-------|
+| =*interaction-stats*=    | 123 µs | 60 µs    | 8 µs  | 37 µs     | 10 µs  | 6 µs  |
+| Org (the C1 report)      | 190 µs | 105 µs   | 11 µs | 47 µs     | 18 µs  | 7 µs  |
+| Rust (=src/producer.rs=) | 256 µs | 163 µs   | 25 µs | 40 µs     | 10 µs  | 6 µs  |
+
+The open is synchronous main-thread work inside Dispatch (session buffer list,
+candidate labels, root policy and viewport fit); it publishes no preview
+(the selection starts on the current buffer) and starts no worker, so the
+async-preview decisions (C745, C751) would remove nothing from these records.
+Queue and Frame pacing are zero.
+
+The user's 5.07 ms and 9.04 ms records are not this work. With every viewer
+thread pinned to one core, single opens took 2.0 ms and 4.95 ms, all of it
+Dispatch on the UI thread, with no worker or stage inside; unpinned, 89 opens
+stayed under 0.6 ms. Wall time well above the work is the UI thread waiting for
+a core (another thread or process running, or a migration to a slower core),
+which phase spans cannot show. Details therefore now carry the UI thread's own
+CPU time from admission to completion, from the thread CPU clock, with its
+involuntary (preempted) and voluntary (blocked) context switches, kept with the
+sample. A slow record with little CPU time and preemptions is a scheduling
+delay; one with CPU time close to wall time is work to profile. The capture
+costs two short system calls per interaction (well under 1 µs each, against
+interactions of 100 µs and more), only while tracing; no release comparison was
+run for it.
+
+No switcher speedup is warranted by these numbers; follow-ups below.

@@ -845,6 +845,7 @@ impl<'a> TraceIndex<'a> {
                 | Record::InputDisposition { id, .. }
                 | Record::InputMouse { id, .. }
                 | Record::PointerTarget { id, .. }
+                | Record::ThreadUsage { id, .. }
                 | Record::WorkerCause { id, .. } => id,
                 Record::Attribute { context, .. }
                 | Record::CommandTrigger { context, .. }
@@ -1517,6 +1518,37 @@ fn event_details(
             elapsed(
                 end.saturating_duration_since(start)
                     .saturating_sub(accounted),
+            ),
+        ));
+    }
+    if let Some(Record::ThreadUsage {
+        since,
+        until,
+        cpu_ns,
+        involuntary,
+        voluntary,
+        ..
+    }) = records
+        .iter()
+        .rev()
+        .find(|record| matches!(record, Record::ThreadUsage { .. }))
+        .map(|record| **record)
+    {
+        let wall = until.saturating_duration_since(since);
+        let cpu = Duration::from_nanos(cpu_ns);
+        table.push(table_row(
+            "UI thread on CPU",
+            format!(
+                "{} of {} from admission",
+                elapsed(cpu.min(wall)),
+                elapsed(wall)
+            ),
+        ));
+        table.push(table_row(
+            "UI thread off CPU",
+            format!(
+                "{}; preempted {involuntary}, blocked {voluntary}",
+                elapsed(wall.saturating_sub(cpu))
             ),
         ));
     }

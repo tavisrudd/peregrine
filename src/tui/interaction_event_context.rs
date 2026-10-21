@@ -195,6 +195,16 @@ pub(super) struct EventContext {
     worker_cause: Option<(Context, Option<crate::event_trace::CommandIdentity>)>,
     root_task: Option<(crate::event_trace::TraceId, &'static str)>,
     phases: PhaseSpans,
+    usage: Option<Usage>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Usage {
+    since: Instant,
+    until: Instant,
+    cpu_ns: u64,
+    involuntary: u32,
+    voluntary: u32,
 }
 
 fn resource_index(role: ResourceRole) -> usize {
@@ -220,6 +230,7 @@ pub(super) fn record_event_id(record: Record) -> Option<EventId> {
         | Record::KeySequence { id, .. }
         | Record::PointerTarget { id, .. }
         | Record::Resource { id, .. }
+        | Record::ThreadUsage { id, .. }
         | Record::WorkerCause { id, .. } => Some(id),
         Record::Span {
             id, phase, parent, ..
@@ -263,6 +274,22 @@ impl EventContext {
                 ..
             } => self.phases.observe(id, span, phase, start, end, thread),
             Record::StartupRequest { target, .. } => self.startup = Some(target),
+            Record::ThreadUsage {
+                since,
+                until,
+                cpu_ns,
+                involuntary,
+                voluntary,
+                ..
+            } => {
+                self.usage = Some(Usage {
+                    since,
+                    until,
+                    cpu_ns,
+                    involuntary,
+                    voluntary,
+                })
+            }
             Record::EventStarted { origin, at, .. } => {
                 if self.start.is_none_or(|(_, previous)| at < previous) {
                     self.start = Some((origin, at));
@@ -496,6 +523,16 @@ impl EventContext {
             });
         }
         self.phases.append_records(id, out);
+        if let Some(usage) = self.usage {
+            out.push_back(Record::ThreadUsage {
+                id,
+                since: usage.since,
+                until: usage.until,
+                cpu_ns: usage.cpu_ns,
+                involuntary: usage.involuntary,
+                voluntary: usage.voluntary,
+            });
+        }
         if let Some(end) = self.end {
             out.push_back(Record::EventEnded {
                 id,
@@ -851,8 +888,9 @@ mod tests {
         assert!(
             // Fixed trigger and owner snapshots preserve exact span context.
             // Slots remain preallocated and reused; no variable routing stack.
-            // The UI phase spans add about 350 bytes per retained sample.
-            std::mem::size_of::<EventContext>() <= 1536,
+            // The UI phase spans add about 350 bytes per retained sample and
+            // the UI thread usage about 50.
+            std::mem::size_of::<EventContext>() <= 1600,
             "context stride: {}",
             std::mem::size_of::<EventContext>()
         );

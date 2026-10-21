@@ -1978,6 +1978,10 @@ Durations are elapsed wall time; shared frame phases and worker spans can overla
 Worker admission waits and incomplete retained coverage are shown explicitly.
 When the phase spans cover the whole event, a phase it never entered, such as
 Frame pacing without a pacing wait, reads `not entered` rather than unknown.
+On Linux, `UI thread on CPU` gives the UI thread's CPU time from the event's
+admission to its end, and `UI thread off CPU` the rest of that wall time with
+its involuntary (preempted) and voluntary (blocked) context switches; a slow
+phase with little CPU time was waiting for a core, not working.
 Key contributor rows start with the interaction ordinal, Emacs-style key
 sequence and owning major mode, for example `#309 · C-x C-f · core/rust-mode`.
 Event details begin with a compact input and dispatch summary, resource location

@@ -1275,6 +1275,19 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             "outcome": outcome_kind(outcome), "start_ns": ns(started), "end_ns": ns(ended),
             "first_response_ns": first_response.map(ns),
         }),
+        Record::ThreadUsage {
+            id,
+            since,
+            until,
+            cpu_ns,
+            involuntary,
+            voluntary,
+        } => json!({
+            "type": "ui_thread_usage", "event_id": id.0, "since_ns": ns(since),
+            "until_ns": ns(until), "cpu_ns": cpu_ns,
+            "involuntary_context_switches": involuntary,
+            "voluntary_context_switches": voluntary,
+        }),
     }
 }
 
@@ -3080,5 +3093,61 @@ mod tests {
         assert!(text.contains("| Unattributed time | 0 µs |"), "{text}");
         phased_key(&mut aggregate, 50, Instant::now(), &[esc], "menu-cancel");
         assert!(!detail_text(&aggregate, 1).contains("Esc wait"));
+    }
+
+    #[test]
+    fn ui_thread_usage_separates_work_from_descheduled_time() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
+            span_capacity: 32,
+            recent_capacity: 64,
+            ..Default::default()
+        });
+        let at = Instant::now();
+        let m = KeyEvent::new(KeyCode::Char('m'), KeyModifiers::NONE);
+        // The usage record precedes the end, as the interaction timer emits it.
+        aggregate.record(Record::ThreadUsage {
+            id: EventId(100),
+            since: at + Duration::from_micros(2),
+            until: at + Duration::from_micros(5142),
+            cpu_ns: 200_000,
+            involuntary: 3,
+            voluntary: 0,
+        });
+        phased_key(&mut aggregate, 100, at, &[m], "consult-buffers");
+        let dump: Value = serde_json::from_str(
+            &aggregate
+                .dump(at, UNIX_EPOCH, 0, &WorkerPermit::for_test())
+                .unwrap(),
+        )
+        .unwrap();
+        let usage = dump["trace"]["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|record| record["type"] == "ui_thread_usage")
+            .expect("raw usage record in the dump");
+        assert_eq!(usage["cpu_ns"], 200_000);
+        assert_eq!(usage["involuntary_context_switches"], 3);
+        for id in 0..4 {
+            phased_key(
+                &mut aggregate,
+                1000 + id * 100,
+                at + Duration::from_millis(10 + id * 10),
+                &[m],
+                "consult-buffers",
+            );
+        }
+        // Kept with the sample after the raw ring has dropped it.
+        let text = detail_text(&aggregate, 0);
+        assert!(
+            text.contains("| UI thread on CPU | 200 µs of 5.14 ms from admission |"),
+            "{text}"
+        );
+        assert!(
+            text.contains("| UI thread off CPU | 4.94 ms; preempted 3, blocked 0 |"),
+            "{text}"
+        );
+        assert!(!detail_text(&aggregate, 1).contains("UI thread on CPU"));
     }
 }

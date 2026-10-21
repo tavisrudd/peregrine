@@ -28,6 +28,74 @@ struct Observation {
     render_ready: bool,
     started_recorded: bool,
     class: trace::EventClass,
+    /// The UI thread's usage when the event was admitted.
+    usage: Option<ThreadUsage>,
+}
+
+/// The calling thread's CPU time and context switches at `at`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ThreadUsage {
+    at: Instant,
+    cpu_ns: u64,
+    involuntary: u64,
+    voluntary: u64,
+}
+
+impl ThreadUsage {
+    /// The thread's CPU clock and `getrusage` switch counts; `None` where
+    /// per-thread usage is unavailable or tracing is off.
+    fn now() -> Option<Self> {
+        if !trace::enabled() {
+            return None;
+        }
+        Self::read()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn read() -> Option<Self> {
+        // getrusage's thread CPU times are tick-scaled estimates, too coarse
+        // for sub-millisecond events; the thread CPU clock is exact.
+        let mut clock = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: the pointer is valid for the duration of the call.
+        if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut clock) } != 0 {
+            return None;
+        }
+        // SAFETY: `rusage` is plain data; getrusage fills it or fails.
+        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+        // SAFETY: the pointer is valid for the duration of the call.
+        if unsafe { libc::getrusage(libc::RUSAGE_THREAD, &mut usage) } != 0 {
+            return None;
+        }
+        Some(Self {
+            at: Instant::now(),
+            cpu_ns: (clock.tv_sec.max(0) as u64)
+                .saturating_mul(1_000_000_000)
+                .saturating_add(clock.tv_nsec.max(0) as u64),
+            involuntary: usage.ru_nivcsw.max(0) as u64,
+            voluntary: usage.ru_nvcsw.max(0) as u64,
+        })
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn read() -> Option<Self> {
+        None
+    }
+
+    fn record_since(self, start: Self, id: EventId) -> Record {
+        Record::ThreadUsage {
+            id,
+            since: start.at,
+            until: self.at,
+            cpu_ns: self.cpu_ns.saturating_sub(start.cpu_ns),
+            involuntary: u32::try_from(self.involuntary.saturating_sub(start.involuntary))
+                .unwrap_or(u32::MAX),
+            voluntary: u32::try_from(self.voluntary.saturating_sub(start.voluntary))
+                .unwrap_or(u32::MAX),
+        }
+    }
 }
 
 pub(super) struct Tracker {
@@ -167,6 +235,7 @@ impl Tracker {
                 render_ready: false,
                 started_recorded: prestarted,
                 class,
+                usage: ThreadUsage::now(),
             },
         );
         true
@@ -710,6 +779,11 @@ impl Tracker {
                 self.last_terminal_phase = Some(final_phase);
             }
             trace::emit(final_phase);
+            if let Some(start) = value.usage {
+                if let Some(end) = ThreadUsage::now() {
+                    trace::emit(end.record_since(start, EventId(id)));
+                }
+            }
             trace::emit(Record::EventEnded {
                 class: value.class,
                 id: EventId(id),
@@ -884,6 +958,39 @@ mod lifecycle_tests {
         assert_eq!(tracker.statistics.count(Kind::Timer, Outcome::Presented), 1);
         assert_eq!(tracker.statistics.count(Kind::Timer, Outcome::Coalesced), 0);
         assert_eq!(trace::RECORD_BYTES, 96);
+    }
+
+    #[test]
+    fn thread_usage_reports_the_delta_since_admission() {
+        let start = Instant::now();
+        let admitted = ThreadUsage {
+            at: start,
+            cpu_ns: 1_000,
+            involuntary: 4,
+            voluntary: 9,
+        };
+        let ended = ThreadUsage {
+            at: start + Duration::from_millis(5),
+            cpu_ns: 201_000,
+            involuntary: 7,
+            voluntary: 9,
+        };
+        assert!(matches!(
+            ended.record_since(admitted, EventId(3)),
+            Record::ThreadUsage { id: EventId(3), since, until, cpu_ns: 200_000, involuntary: 3, voluntary: 0 }
+                if since == start && until == start + Duration::from_millis(5)
+        ));
+        #[cfg(target_os = "linux")]
+        {
+            let first = ThreadUsage::read().unwrap();
+            let mut spin = 0u64;
+            for value in 0..200_000u64 {
+                spin = spin.wrapping_add(std::hint::black_box(value));
+            }
+            std::hint::black_box(spin);
+            let second = ThreadUsage::read().unwrap();
+            assert!(second.cpu_ns >= first.cpu_ns && second.at >= first.at);
+        }
     }
 
     #[test]
