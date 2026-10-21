@@ -56,6 +56,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C751/index.org][C751]] — Asynchronous preview readiness for x d and other pickers.
 - [[file:../C755/index.org][C755]] — Cursor-only frames skip the full repaint.
 - [[file:../C759/index.org][C759]] — Unchanged windows and panes skip their repaint.
+- [[file:../C760/index.org][C760]] — Scrolls reuse retained rows.
 - [[file:../C756/index.org][C756]] — Source-view readiness and styling lookups per frame.
 - [[file:../C757/index.org][C757]] — Comment link scan cached with prepared rows.
 - [[file:../C747/index.org][C747]] — Directory previews prepared at the pane size.

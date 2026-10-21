@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C760
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f9a-b1fc-75ac-94c8-1e3382ec0e3f
+:ADDED: [2026-10-21 Wed 10:55]
+:END:
+#+title: C760 — Scrolls reuse retained rows
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f9a-b1fc-75ac-94c8-1e3299d942e9
+:ADDED: [2026-10-21 Wed 10:55]
+:END:
+
+A scroll by a few lines repaints and diffs every row of the window, though most
+rows only move. Emacs (=try_window_reusing_current_matrix=, =scrolling_window=),
+Vim and ncurses (line hashing) instead shift the retained rows and paint only
+the newly exposed ones; ncurses and Emacs also use the terminal's scroll region
+(DECSTBM with scroll up or down, or insert and delete line) so moved rows cost
+no output. Over SSH on a phone the output saving may matter more than the CPU.
+Builds on the per-window retained cells of [[file:../C759/index.org][C759]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f9a-b1fc-75ac-94c8-1e3188d02cf7
+:ADDED: [2026-10-21 Wed 10:55]
+:END:
+
+Canvas, presenter and window draw; read =docs/context/drawing-and-input.org=
+and =performance.org=. Two steps, measured separately: shifting retained canvas
+rows (CPU), then terminal scroll regions (bytes), the second only where every
+supported terminal and tmux handle it correctly, with a fallback to row
+writes. Acceptance: identical screens; release comparison with the scroll
+harness, including bytes written per scroll at 100 and 54 columns.
+
+* TODO Shift retained rows on scroll
+:PROPERTIES:
+:ID: org:01a15f9a-b1fc-75ac-94c8-1e30ebdad91e
+:ADDED: [2026-10-21 Wed 10:55]
+:END:
+
+Reuse retained rows on small scrolls, then send them with terminal scroll
+regions where safe.

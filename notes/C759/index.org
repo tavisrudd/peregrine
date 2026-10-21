@@ -56,3 +56,11 @@ one mechanism with C755's cursor-only frames.
 The unchanged proof must include point-derived painting: the left-margin
 current-line marker, the current-line highlight, the modeline position and any
 echo-area line indicator.
+
+Prior art to follow: Emacs redisplay (per-window modification counters skip
+unchanged windows; =try_cursor_movement= is C755's case; desired and current
+glyph matrices compared row by row), ncurses (per-line =firstchar= and
+=lastchar= dirty spans, so =doupdate= compares only touched spans) and tmux
+(per-pane redraw flags). Within a window that did change, record which rows
+changed and their changed span, so the presenter compares only those rows
+instead of the whole canvas.
