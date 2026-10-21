@@ -68,7 +68,11 @@ pub(crate) fn display_path(path: &Path) -> String {
             || (candidate.join("notes").is_dir() && candidate.join("AGENTS.md").is_file())
     }) {
         if let Ok(relative) = absolute.strip_prefix(root) {
-            return ov_text::sanitize_label_owned(relative.display().to_string());
+            // The project root itself has an empty relative path; label it by
+            // its home-relative path rather than with a blank.
+            if !relative.as_os_str().is_empty() {
+                return ov_text::sanitize_label_owned(relative.display().to_string());
+            }
         }
     }
     display_home_path(&absolute)
@@ -451,6 +455,16 @@ fn sort_preferred(root: &Path, files: &mut [PathBuf]) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn project_root_display_path_is_not_blank() {
+        let root = std::env::temp_dir().join(format!("ov-root-label-{}", std::process::id()));
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        let name = root.file_name().unwrap().to_str().unwrap();
+        assert!(super::display_path(&root).ends_with(name));
+        assert_eq!(super::display_path(&root.join("sub")), "sub");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
     #[test]
     fn directory_path_labels_prove_visible_project_components() {
         let home = Some(std::path::Path::new("/home/test"));

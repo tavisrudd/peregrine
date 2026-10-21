@@ -39,15 +39,17 @@ opening it in =x d=. Repro at 54 columns: =M-z=, type =agentic=, =RET=.
 Find why the label is empty and fix it in the shared status-line code; check
 =x d=, =x f= and the zoxide menu at 100 and 54 columns.
 
-* TODO Status-line label blank for some directories
+* TODO Label project roots by home-relative path
 :PROPERTIES:
 :ID: org:01a15cf9-d9f0-729a-9db3-244d0c9c71fa
 :ADDED: [2026-10-20 Tue 22:40]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
-
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Root cause: =display_path= in =src/paths.rs= labels a path relative to its
+enclosing git or notes root. For the root directory itself the relative path is
+empty, so the entry view's selection label and the modeline label were blank,
+leaving only the icon, permissions and date. This was independent of width and
+of the metadata job. =display_path= now falls back to the home-relative path
+when the relative path is empty, so every consumer shares the fix. Covered by
+=project_root_display_path_is_not_blank=. Checked in tmux at 100 and 54 columns
+in the zoxide menu, =x d= and =x f=.
