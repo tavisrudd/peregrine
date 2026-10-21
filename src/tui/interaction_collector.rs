@@ -1649,6 +1649,73 @@ mod tests {
     }
 
     #[test]
+    fn late_selected_preview_publication_stays_with_its_completed_interaction() {
+        use crate::event_trace::{PublicationReason, PublicationStage};
+        let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
+            span_capacity: 64,
+            recent_capacity: 8,
+            ..Default::default()
+        });
+        let at = Instant::now();
+        let id = EventId(1);
+        let publication = |stage, reason, serial, elapsed| Record::ResultPublication {
+            context: Context::root(id),
+            stage,
+            reason,
+            generation: 1,
+            frame: 0,
+            serial,
+            at: at + Duration::from_millis(elapsed),
+        };
+        aggregate.record(Record::EventStarted {
+            id,
+            origin: Origin::Key,
+            at,
+        });
+        aggregate.record(publication(
+            PublicationStage::InitialContent,
+            PublicationReason::Open,
+            1,
+            2,
+        ));
+        aggregate.record(Record::EventEnded {
+            id,
+            class: event_trace::EventClass::Interaction,
+            origin: Origin::Key,
+            outcome: event_trace::Outcome::Presented,
+            started: at,
+            ended: at + Duration::from_millis(2),
+            first_response: None,
+        });
+        // The asynchronous preview publishes after its command completed.
+        aggregate.record(publication(
+            PublicationStage::Preview,
+            PublicationReason::Selection,
+            2,
+            15,
+        ));
+        let events = aggregate.statistics.recent_events();
+        assert_eq!(events.len(), 1, "no phantom interaction");
+        assert_eq!(events[0].event_id, Some(id));
+        assert_eq!(events[0].elapsed_us, 2_000);
+        assert_eq!(aggregate.statistics.count(Kind::Key, Outcome::Presented), 1);
+        let permit = WorkerPermit::for_test();
+        let report = aggregate
+            .statistics
+            .report_trace(&aggregate.trace, &permit)
+            .unwrap();
+        assert!(report.iter().any(|record| matches!(
+            record,
+            Record::ResultPublication {
+                context,
+                stage: PublicationStage::Preview,
+                serial: 2,
+                ..
+            } if context.event_id == id
+        )));
+    }
+
+    #[test]
     fn full_semantic_ingestion_and_repeated_ring_reuse_allocate_nothing() {
         let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
             span_capacity: 256,

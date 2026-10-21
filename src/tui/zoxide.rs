@@ -944,6 +944,162 @@ mod tests {
     }
 
     #[test]
+    fn asynchronous_enter_validates_and_accepts_while_the_first_preview_loads() {
+        static GATED: GatedPreviewSource = GatedPreviewSource {
+            open: std::sync::atomic::AtomicBool::new(false),
+        };
+        let (fixture, snapshot) = gated_fixture(
+            &[("one/first.org", b"* One"), ("two/second.org", b"* Two")],
+            &["one", "two"],
+        );
+        let mut menu = asynchronous_menu(snapshot, &GATED);
+        menu.fit(menu.layout(ScreenSize {
+            width: 54,
+            height: 30,
+        }));
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        // A failed validation keeps the menu while the preview still loads.
+        menu.command(Command::MenuNext, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        let one = fixture.path().join("one");
+        assert_eq!(menu.entries.selected_target().unwrap().0, one);
+        std::fs::rename(&one, fixture.path().join("moved")).unwrap();
+        menu.command(Command::MenuAccept, null_key());
+        assert!(menu.interaction_pending(), "validation is foreground work");
+        wait_for(&mut menu, |menu| menu.validation_error.is_some());
+        assert!(matches!(menu.take_action(), Action::Keep));
+        assert!(menu.waiting(), "the gated preview is still loading");
+        assert!(!menu.interaction_pending());
+        // Enter before the query's rows exist is deferred, then accepted.
+        menu.command_text(Command::EntrySelfInsert, "two");
+        menu.command(Command::MenuAccept, null_key());
+        wait_for(&mut menu, |menu| {
+            matches!(menu.ready, Action::Accept { .. })
+        });
+        let Action::Accept { root: accepted, .. } = menu.take_action() else {
+            unreachable!()
+        };
+        assert_eq!(accepted, fixture.path().join("two"));
+        assert!(menu.waiting(), "the gated preview is still loading");
+        assert!(!menu.interaction_pending());
+        GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
+        settle_preview(&mut menu);
+        assert!(!menu.interaction_pending());
+    }
+
+    #[test]
+    fn asynchronous_projects_toggle_settles_without_the_preview() {
+        static GATED: GatedPreviewSource = GatedPreviewSource {
+            open: std::sync::atomic::AtomicBool::new(false),
+        };
+        let (fixture, snapshot) = gated_fixture(
+            &[
+                ("plain/file.org", b"* Plain"),
+                ("project/.git/config", b""),
+                ("project/file.org", b"* Project"),
+            ],
+            &["plain", "project"],
+        );
+        let mut menu = asynchronous_menu(snapshot, &GATED);
+        menu.fit(menu.layout(ScreenSize {
+            width: 100,
+            height: 30,
+        }));
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        menu.command(Command::ZoxideProjects, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert!(menu.entries.projects_only());
+        assert_eq!(
+            menu.entries.selected_target().unwrap().0,
+            fixture.path().join("project")
+        );
+        assert!(menu.waiting());
+        assert!(!menu.interaction_pending());
+        assert!(!menu.interaction_task_pending());
+        assert!(!menu.entries.holding_preview_frame());
+        menu.command(Command::ZoxideProjects, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert!(!menu.entries.projects_only());
+        GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
+        settle_preview(&mut menu);
+    }
+
+    #[test]
+    fn late_selected_preview_publication_keeps_its_cause_and_exact_target() {
+        use crate::event_trace::{context_guard, new_event_id, Context};
+        static GATED: GatedPreviewSource = GatedPreviewSource {
+            open: std::sync::atomic::AtomicBool::new(false),
+        };
+        let (_fixture, snapshot) = gated_fixture(
+            &[("one/first.org", b"* One"), ("two/second.org", b"* Two")],
+            &["one", "two"],
+        );
+        let host_path = std::env::temp_dir().join("c739-zoxide-host.org");
+        let nav = Navigation::new(
+            super::super::App::new("* Host\n", &host_path, 100, 30),
+            None,
+            false,
+            host_path,
+        );
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let jump = Context::root(new_event_id());
+        let mut menu = {
+            let _context = context_guard(jump);
+            asynchronous_menu(snapshot, &GATED)
+        };
+        let layout = menu.layout(ScreenSize {
+            width: 100,
+            height: 30,
+        });
+        menu.fit(layout);
+        wait_for(&mut menu, |menu| {
+            menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
+        });
+        let mut serial = 0;
+        let mut flush = |menu: &mut Menu| {
+            serial += 1;
+            let mut canvas = Canvas::new(100, 30);
+            canvas.begin_frame(100, 30);
+            menu.draw(&mut canvas, layout).unwrap();
+            menu.entries.stage_preview_paint(owner, layout);
+            menu.entries
+                .commit_preview_paint(Some(serial), std::time::Instant::now());
+        };
+        // Rows publish first; the preview record stays pending under M-z.
+        flush(&mut menu);
+        assert_eq!(menu.entries.pending_preview_publication(), Some(jump));
+        GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
+        settle_preview(&mut menu);
+        flush(&mut menu);
+        assert_eq!(
+            menu.entries.pending_preview_publication(),
+            None,
+            "the late preview publishes under the completed M-z cause"
+        );
+        // A retained previous preview never publishes for a new selection.
+        GATED.open.store(false, std::sync::atomic::Ordering::SeqCst);
+        let step = Context::root(new_event_id());
+        {
+            let _context = context_guard(step);
+            menu.command(Command::MenuNext, null_key());
+        }
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert!(menu.waiting());
+        flush(&mut menu);
+        assert_eq!(menu.entries.pending_preview_publication(), Some(step));
+        GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
+        settle_preview(&mut menu);
+        flush(&mut menu);
+        assert_eq!(menu.entries.pending_preview_publication(), None);
+    }
+
+    #[test]
     fn idle_menu_poll_allocates_nothing() {
         let mut menu = menu(Snapshot::empty("/origin".into()), &SOURCE);
         menu.poll();

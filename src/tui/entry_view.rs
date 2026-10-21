@@ -1396,6 +1396,14 @@ impl EntryWindow {
     pub(super) fn preview_load_started_for_test(&self) -> Option<std::time::Instant> {
         self.preview.load_started_for_test()
     }
+    /// The context a pending selected-preview publication will carry.
+    #[cfg(test)]
+    pub(super) fn pending_preview_publication(&self) -> Option<crate::event_trace::Context> {
+        self.publication
+            .preview_pending()
+            .then(|| self.publication.preview_context())
+            .flatten()
+    }
     #[cfg(test)]
     pub(super) fn acceptance_ready(&self) -> bool {
         self.job.is_none()
