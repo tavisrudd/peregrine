@@ -45,15 +45,45 @@ Pick the option that keeps preview and =x d= output identical, or ask the user
 before one that changes what the preview shows. Acceptance: release comparison
 of the preview scan and =x d= opening, output parity, no loading states.
 
-* TODO Directory preview scan reads far more than one screen
+* TODO Ignore files found from the directory listing
 :PROPERTIES:
 :ID: org:01a15cf9-d9aa-7072-8a1b-1fa9cedfb261
 :ADDED: [2026-10-20 Tue 22:40]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Outcome: the scanner behind the preview, =x d= and every directory listing no
+longer probes =.git=, =.jj=, =.ignore= and =.gitignore= in each directory. A
+visit holds back up to the first frame's per-directory entry cap and lets the
+listing say which of those names exist; only listed names (compared without
+ASCII case) are probed, with the same call as before, and a directory larger
+than the window or stopped earlier by a first-frame cap probes every name it
+has not shown. Preview and =x d= output are unchanged: a scan digest matches
+the control on =~/src= and =~/src/org-view= at both preview and full limits,
+and the walker parity test now covers =.jj= roots, a dangling =.git= link, a
+differently cased name and a directory larger than the window, also under a
+capped first frame.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Options left out, because they change what is shown or when:
+- Sizing the preview scan to the visible rows (option 1 on [[file:../C739/index.org][C739]]) would cut
+  the =~/src= preview most, since its scan stops at the 5,000-node limit, but
+  deeper facts drive compaction and folded markers, so preview output changes.
+  It needs a user decision.
+- Retaining preview facts across menu sessions (option 4) would make repeat
+  opens nearly free but shows stale listings until a rescan; also a user
+  decision.
+
+Measurement: retained release test executables, the ignored
+=directory::profile_harness::scan_from_environment= harness pinned to one core
+under =setarch -R=, per-scan figures from five and ten scans per process
+differenced, medians of six interleaved rounds with an A/A null (null within
+1.6 per cent on instructions and cycles, 3.4 per cent on task clock).
+
+| Root, limits              | Statx, one-scan process | Instructions | Task clock     |
+|---------------------------+-------------------------+--------------+----------------|
+| =~/src/org-view=, preview | 3,183 → 59              | −7.9 %       | 3.56 → 2.54 ms |
+| =~/src/org-view=, full    | 3,407 → 60              | −7.1 %       | 4.09 → 3.32 ms |
+| =~/src=, preview          | 931 → 243               | −0.8 %       | 5.73 → 5.47 ms |
+| =~/src=, full             | 13,531 → 406            | −2.3 %       | 65.3 → 59.3 ms |
+
+The =~/src= preview is dominated by user-mode ignore matching over 5,000
+entries in few directories, which the listing change does not touch.

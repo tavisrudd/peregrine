@@ -9,7 +9,9 @@
 //! that matches decides. The global file and the directories above the scan
 //! root are read once when the scan starts; each visited directory adds only
 //! its own ignore files, as one frame linked to the nearest ancestor frame.
-//! Directories without ignore files or a repository add no frame.
+//! Directories without ignore files or a repository add no frame. The scanner
+//! passes what the directory's own listing showed, so names it proves absent
+//! cost no probe.
 use ignore::{
     gitignore::{Gitignore, GitignoreBuilder},
     Match,
@@ -45,6 +47,73 @@ struct Frame {
 /// The nearest ancestor frame of a directory, or none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct FrameRef(Option<u32>);
+
+/// The names a directory's ignore rules come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum IgnoreName {
+    Git,
+    Jj,
+    Ignore,
+    GitIgnore,
+}
+
+impl IgnoreName {
+    const ALL: [Self; 4] = [Self::Git, Self::Jj, Self::Ignore, Self::GitIgnore];
+
+    fn spelling(self) -> &'static [u8] {
+        match self {
+            Self::Git => b".git",
+            Self::Jj => b".jj",
+            Self::Ignore => b".ignore",
+            Self::GitIgnore => b".gitignore",
+        }
+    }
+
+    fn bit(self) -> u8 {
+        1 << self as u8
+    }
+}
+
+/// Which ignore names one directory enumeration showed. Only a complete
+/// enumeration proves a name absent; names are compared without ASCII case,
+/// so a case-insensitive filesystem that would answer a probe for `.git`
+/// with `.GIT` is still probed.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct ListedNames {
+    seen: u8,
+    complete: bool,
+}
+
+impl ListedNames {
+    /// Nothing is known: every name is probed.
+    pub(super) fn unknown() -> Self {
+        Self::default()
+    }
+
+    /// Note one listed entry's name.
+    pub(super) fn note(&mut self, name: &OsStr) {
+        let name = name.as_bytes();
+        // Every ignore name starts with a dot and is at most ten bytes long.
+        if name.len() > 10 || !name.starts_with(b".") {
+            return;
+        }
+        for candidate in IgnoreName::ALL {
+            if name.eq_ignore_ascii_case(candidate.spelling()) {
+                self.seen |= candidate.bit();
+            }
+        }
+    }
+
+    /// The enumeration ended without an unreadable entry, so every name it
+    /// did not show is absent.
+    pub(super) fn set_complete(&mut self) {
+        self.complete = true;
+    }
+
+    fn may_hold(&self, name: IgnoreName) -> bool {
+        !self.complete || self.seen & name.bit() != 0
+    }
+}
 
 pub(super) struct Rules {
     enabled: bool,
@@ -83,7 +152,7 @@ impl Rules {
         let ancestors: Vec<&Path> = canonical.ancestors().skip(1).collect();
         let mut parent = FrameRef(None);
         for ancestor in ancestors.into_iter().rev() {
-            parent = rules.push_frame(ancestor, parent, true);
+            parent = rules.push_frame(ancestor, parent, true, &ListedNames::unknown());
         }
         rules.root_frame = parent;
         let above_root_rules = rules.frames.iter().any(|frame| {
@@ -109,30 +178,66 @@ impl Rules {
             .is_some_and(|index| self.frames[index as usize].error_below)
     }
 
+    /// Whether visits read ignore files at all; without, a directory's frame
+    /// is the one it inherits.
+    pub(super) fn enabled(&self) -> bool {
+        self.enabled
+    }
+
     /// Read `directory`'s own ignore files below the frame it inherits; the
-    /// returned frame is what its children inherit.
-    pub(super) fn enter(&mut self, directory: &Path, inherited: FrameRef) -> FrameRef {
+    /// returned frame is what its children inherit. `listed` is what the
+    /// directory's own enumeration showed: a name it proves absent is not
+    /// probed, so a directory without ignore files costs no extra calls.
+    pub(super) fn enter(
+        &mut self,
+        directory: &Path,
+        inherited: FrameRef,
+        listed: &ListedNames,
+    ) -> FrameRef {
         if !self.enabled {
             return inherited;
         }
-        self.push_frame(directory, inherited, false)
+        self.push_frame(directory, inherited, false, listed)
     }
 
-    fn push_frame(&mut self, directory: &Path, parent: FrameRef, above_root: bool) -> FrameRef {
-        // One reused probe path: a directory without ignore files costs its
-        // stats and no allocation once the buffer is warm.
+    fn push_frame(
+        &mut self,
+        directory: &Path,
+        parent: FrameRef,
+        above_root: bool,
+        listed: &ListedNames,
+    ) -> FrameRef {
+        // One reused probe path: a directory without ignore files costs no
+        // allocation once the buffer is warm. Each probe is the same call the
+        // walker made, so a listed name resolves exactly as it did there
+        // (a dangling `.git` link is still no repository).
         let probe = &mut self.probe;
         probe.as_mut_os_string().clear();
+        // Room for the longest probe name, so a skipped probe leaves the
+        // buffer as warm for the next, deeper directory as a made one.
+        probe.reserve(directory.as_os_str().len() + "/.gitignore".len());
         probe.push(directory);
         probe.push(".git");
-        let git_type = probe.metadata().ok().map(|metadata| metadata.file_type());
+        let git_type = if listed.may_hold(IgnoreName::Git) {
+            probe.metadata().ok().map(|metadata| metadata.file_type())
+        } else {
+            None
+        };
         probe.set_file_name(".jj");
-        let has_git = git_type.is_some() || probe.exists();
+        let has_git = git_type.is_some() || (listed.may_hold(IgnoreName::Jj) && probe.exists());
         let mut error = false;
-        probe.set_file_name(".ignore");
-        let ignore = load_file(directory, probe, &mut error);
-        probe.set_file_name(".gitignore");
-        let git_ignore = load_file(directory, probe, &mut error);
+        let ignore = if listed.may_hold(IgnoreName::Ignore) {
+            probe.set_file_name(".ignore");
+            load_file(directory, probe, &mut error)
+        } else {
+            Gitignore::empty()
+        };
+        let git_ignore = if listed.may_hold(IgnoreName::GitIgnore) {
+            probe.set_file_name(".gitignore");
+            load_file(directory, probe, &mut error)
+        } else {
+            Gitignore::empty()
+        };
         // Without `.git` there is no exclude file to stat; a `.git` file names
         // the real directory through its common directory.
         let git_exclude = match git_type {

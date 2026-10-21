@@ -1721,7 +1721,13 @@ global Git excludes file and every directory above the scan root when the
 scanner is created, then each visited directory's own =.ignore=, =.gitignore=
 and =.git/info/exclude= as one frame linked to the nearest ancestor frame;
 directories without ignore files or a repository add no frame. A visit is one
-=read_dir= plus those files. Precedence is the =ignore= crate walker's, which
+=read_dir= plus those files. It holds back up to the first frame's
+per-directory entry cap before matching them, so the listing itself says which
+of =.git=, =.jj=, =.ignore= and =.gitignore= exist: a name a complete listing does not show is not probed, and
+a listed name (compared without ASCII case) gets the same call the walker made,
+so a dangling =.git= link is still no repository. A larger directory, or a
+first-frame cap that stops the enumeration earlier, probes for every name the
+held entries did not show. Precedence is the =ignore= crate walker's, which
 the scanner used to build per directory: =.ignore= files up to the filesystem
 root, then =.gitignore= and the exclude file up to the nearest repository root,
 then the global file, with Git rules only inside a repository; the nearest
@@ -1730,8 +1736,10 @@ ignore file that cannot be read in an ancestor still counts each directory below
 it as unreadable, as the walker reported it. A malformed glob is not such an
 error: as in Git, that line is skipped silently (the walker marked everything
 below it unreadable), and the file's other rules still apply. A test keeps that walker as the parity
-reference over nested ignore files, negations, hidden names, a nested repository
-and rules above the scan root; an ignored test runs it on a real checkout.
+reference over nested ignore files, negations, hidden names, a nested repository,
+=.jj= roots, a dangling =.git= link, a directory larger than the held window
+(also under a first-frame cap) and rules above the scan root; an ignored test
+runs it on a real checkout.
 
 Visits reuse one path buffer for the directory and one for ignore-file
 probes, so a directory without ignore files allocates only the standard
@@ -1744,7 +1752,9 @@ internals behind the global excludes file), once per scan rather than per
 directory.
 
 The test-only directory profiling module samples those existing discovery,
-query and summary methods; the entry-provider profiling module uses the shared
+query and summary methods, and its ignored =scan_from_environment= repeats one
+scan with the preview or the full limits and prints a digest of the facts, the
+parity check for a control and candidate counter comparison; the entry-provider profiling module uses the shared
 factory and preview engine. Neither adds instrumentation to the executable.
 The nested-tree measurement recipe is in the measurement context.
 

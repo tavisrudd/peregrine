@@ -1,4 +1,4 @@
-use super::ignore_rules::{DirectoryMatcher, FrameRef, Rules, Verdict};
+use super::ignore_rules::{DirectoryMatcher, FrameRef, ListedNames, Rules, Verdict};
 use super::{Children, EntryKind, Facts, Limit, Limits, Node, Policy};
 use crate::worker::WorkerPermit;
 use std::{collections::VecDeque, ffi::OsStr, ops::Range, os::unix::ffi::OsStrExt, path::Path};
@@ -7,6 +7,12 @@ use std::{collections::VecDeque, ffi::OsStr, ops::Range, os::unix::ffi::OsStrExt
 /// one directory. A larger directory stays unlisted until the background scan
 /// resumes its enumeration where the partial scan stopped.
 pub(super) const FIRST_FRAME_DIRECTORY_ENTRIES: usize = 1024;
+
+/// A visit holds at most this many entries back before matching them, to
+/// learn from the listing itself which ignore files the directory has. A
+/// directory that does not end within it probes for the names it has not
+/// shown yet.
+const LISTING_WINDOW: usize = FIRST_FRAME_DIRECTORY_ENTRIES;
 
 /// Mutable discovery state is moved between workers without rescanning parents.
 /// Ignore rules are compiled once per scan: the global and parent rules on
@@ -22,12 +28,16 @@ struct Scanner {
     suspended: Option<(Visit, Tail)>,
     /// The visited directory's path, reused across visits.
     path: std::path::PathBuf,
+    /// Entries read before the visit's ignore rules are known, reused.
+    held: Vec<Option<Listed>>,
 }
 
 /// One directory enumeration in progress.
 struct Visit {
     parent: usize,
+    /// The inherited frame until `resolved`, then the directory's own.
     frame: FrameRef,
+    resolved: bool,
     start: usize,
     unreadable: bool,
     entries: Option<std::iter::Peekable<std::fs::ReadDir>>,
@@ -77,6 +87,7 @@ impl Scanner {
             matcher: DirectoryMatcher::default(),
             suspended: None,
             path: std::path::PathBuf::new(),
+            held: Vec::new(),
         })
     }
 
@@ -163,8 +174,6 @@ impl Scanner {
         // Errors in an ancestor's ignore files were reported on every visit
         // below them by the walker this replaces.
         let mut unreadable = rules.inherited_error(frame);
-        let frame = rules.enter(path, frame);
-        matcher.prepare(rules, frame, path, &facts.root);
         let entries = match std::fs::read_dir(&*path) {
             Ok(entries) => Some(entries.peekable()),
             Err(_) => {
@@ -172,9 +181,16 @@ impl Scanner {
                 None
             }
         };
+        // Without ignore rules, or without entries whose matching they could
+        // decide, the directory's frame is the inherited one.
+        let resolved = !rules.enabled() || entries.is_none();
+        if resolved {
+            matcher.prepare(rules, frame, path, &facts.root);
+        }
         Ok(Some(Visit {
             parent,
             frame,
+            resolved,
             start: facts.nodes.len(),
             unreadable,
             entries,
@@ -194,14 +210,76 @@ impl Scanner {
             limits,
             rules,
             matcher,
+            path,
+            held,
             ..
         } = self;
-        let policy = facts.policy;
-        let parent = visit.parent;
-        let Some(entries) = visit.entries.as_mut() else {
+        let Visit {
+            parent,
+            frame,
+            resolved,
+            unreadable,
+            entries: slot,
+            ..
+        } = visit;
+        let Some(entries) = slot.as_mut() else {
             return Ok(true);
         };
         let mut read = 0;
+        if !*resolved {
+            // Hold back up to one window of entries, never more than the cap
+            // admits (the cap is checked after each entry, so at least one),
+            // and let the listing say which ignore files exist.
+            let window = cap.map_or(LISTING_WINDOW, |cap| cap.clamp(1, LISTING_WINDOW));
+            let mut listed = ListedNames::unknown();
+            let mut readable = true;
+            held.clear();
+            while held.len() < window {
+                let Some(entry) = entries.next() else {
+                    break;
+                };
+                if permit.cancelled() || held.len() % 64 == 0 {
+                    permit.check()?;
+                }
+                let entry = match entry {
+                    Ok(entry) => {
+                        let name = entry.file_name();
+                        listed.note(&name);
+                        entry.file_type().ok().map(|file_type| (name, file_type))
+                    }
+                    Err(_) => {
+                        readable = false;
+                        None
+                    }
+                };
+                held.push(entry);
+            }
+            if readable && entries.peek().is_none() {
+                listed.set_complete();
+            }
+            *frame = rules.enter(path, *frame, &listed);
+            *resolved = true;
+            matcher.prepare(rules, *frame, path, &facts.root);
+            let mut stopped = false;
+            // Dropping the drain discards whatever a limit left unmatched.
+            for entry in held.drain(..) {
+                if permit.cancelled() || read % 64 == 0 {
+                    permit.check()?;
+                }
+                read += 1;
+                if !accept(facts, *limits, rules, matcher, *parent, unreadable, entry) {
+                    stopped = true;
+                    break;
+                }
+            }
+            if stopped {
+                *slot = None;
+                return Ok(true);
+            }
+            if cap.is_some_and(|cap| read >= cap) && entries.peek().is_some() {
+                return Ok(false);
+            }
+        }
         while let Some(entry) = entries.next() {
             // Cancellation is one atomic load; the deadline needs the clock,
             // so it is read once per 64 entries.
@@ -209,74 +287,11 @@ impl Scanner {
                 permit.check()?;
             }
             read += 1;
-            let accepted = match entry {
-                Err(_) => {
-                    visit.unreadable = true;
-                    None
-                }
-                Ok(entry) => match entry.file_type() {
-                    Err(_) => {
-                        visit.unreadable = true;
-                        None
-                    }
-                    Ok(file_type) => Some((entry, file_type)),
-                },
-            };
-            if let Some((entry, file_type)) = accepted {
-                let name = entry.file_name();
-                let name = name.as_os_str();
-                let kind = if file_type.is_symlink() {
-                    EntryKind::Symlink
-                } else if file_type.is_dir() {
-                    EntryKind::Directory
-                } else if file_type.is_file() {
-                    EntryKind::File
-                } else {
-                    EntryKind::Other
-                };
-                let shown = match matcher.matched(rules, name, kind == EntryKind::Directory) {
-                    Verdict::Ignore => false,
-                    Verdict::None => policy.hidden || !name.as_bytes().starts_with(b"."),
-                    Verdict::Whitelist => true,
-                };
-                // Generated directories and binary extensions are always excluded,
-                // just as in paths::file_listing_command, even with ignores off.
-                let excluded = if kind == EntryKind::Directory {
-                    crate::paths::JUNK_DIRECTORIES
-                        .iter()
-                        .any(|excluded| name == OsStr::new(excluded))
-                } else {
-                    crate::mode::excluded_listing_path(Path::new(name))
-                };
-                if shown && !excluded {
-                    if facts.nodes.len() >= limits.nodes {
-                        facts.limit = Some(Limit::Nodes);
-                        visit.entries = None;
-                        break;
-                    }
-                    let used = facts.names.len()
-                        + facts.labels.len()
-                        + (facts.nodes.len() + 1) * std::mem::size_of::<Node>();
-                    let Some((name, label)) = pack_name(
-                        &mut facts.names,
-                        &mut facts.labels,
-                        name,
-                        limits.bytes.saturating_sub(used),
-                    ) else {
-                        facts.limit = Some(Limit::Bytes);
-                        visit.entries = None;
-                        break;
-                    };
-                    let state = if kind == EntryKind::Directory {
-                        Children::Pending
-                    } else {
-                        Children::Complete
-                    };
-                    let depth = facts.nodes[parent].depth() + 1;
-                    facts
-                        .nodes
-                        .push(Node::new(Some(parent), name, label, kind, state, depth));
-                }
+            let entry = entry
+                .ok()
+                .and_then(|entry| Some((entry.file_name(), entry.file_type().ok()?)));
+            if !accept(facts, *limits, rules, matcher, *parent, unreadable, entry) {
+                break;
             }
             // Peeking reads the next entry only to learn whether one is left;
             // it stays in the iterator for the resumed enumeration.
@@ -284,7 +299,7 @@ impl Scanner {
                 return Ok(false);
             }
         }
-        visit.entries = None;
+        *slot = None;
         Ok(true)
     }
 
@@ -328,6 +343,80 @@ impl Scanner {
         self.facts.discovery_complete = true;
         Ok(self.facts)
     }
+}
+
+/// One directory entry's name and type.
+type Listed = (std::ffi::OsString, std::fs::FileType);
+
+/// Match one directory entry and record it under `parent` when it is shown;
+/// false when a node or byte limit stops discovery instead. `None` is an
+/// entry the enumeration or its type could not read.
+fn accept(
+    facts: &mut Facts,
+    limits: Limits,
+    rules: &Rules,
+    matcher: &mut DirectoryMatcher,
+    parent: usize,
+    unreadable: &mut bool,
+    entry: Option<Listed>,
+) -> bool {
+    let Some((name, file_type)) = entry else {
+        *unreadable = true;
+        return true;
+    };
+    let name = name.as_os_str();
+    let kind = if file_type.is_symlink() {
+        EntryKind::Symlink
+    } else if file_type.is_dir() {
+        EntryKind::Directory
+    } else if file_type.is_file() {
+        EntryKind::File
+    } else {
+        EntryKind::Other
+    };
+    let shown = match matcher.matched(rules, name, kind == EntryKind::Directory) {
+        Verdict::Ignore => false,
+        Verdict::None => facts.policy.hidden || !name.as_bytes().starts_with(b"."),
+        Verdict::Whitelist => true,
+    };
+    // Generated directories and binary extensions are always excluded,
+    // just as in paths::file_listing_command, even with ignores off.
+    let excluded = if kind == EntryKind::Directory {
+        crate::paths::JUNK_DIRECTORIES
+            .iter()
+            .any(|excluded| name == OsStr::new(excluded))
+    } else {
+        crate::mode::excluded_listing_path(Path::new(name))
+    };
+    if !shown || excluded {
+        return true;
+    }
+    if facts.nodes.len() >= limits.nodes {
+        facts.limit = Some(Limit::Nodes);
+        return false;
+    }
+    let used = facts.names.len()
+        + facts.labels.len()
+        + (facts.nodes.len() + 1) * std::mem::size_of::<Node>();
+    let Some((name, label)) = pack_name(
+        &mut facts.names,
+        &mut facts.labels,
+        name,
+        limits.bytes.saturating_sub(used),
+    ) else {
+        facts.limit = Some(Limit::Bytes);
+        return false;
+    };
+    let state = if kind == EntryKind::Directory {
+        Children::Pending
+    } else {
+        Children::Complete
+    };
+    let depth = facts.nodes[parent].depth() + 1;
+    facts
+        .nodes
+        .push(Node::new(Some(parent), name, label, kind, state, depth));
+    true
 }
 
 pub(super) fn scan(
@@ -805,6 +894,96 @@ mod tests {
                 );
             }
             assert_eq!(facts.unreadable_directories, 0, "{listed:?}");
+        }
+    }
+
+    /// Ignore files and repository markers found through the directory's own
+    /// listing give the walker's results: `.jj` roots, a dangling `.git` link
+    /// that is no repository, a differently cased name that is no ignore file,
+    /// nested `.ignore` over `.gitignore`, and a directory larger than the
+    /// listing window, also when a capped first frame suspends it.
+    #[test]
+    fn listed_ignore_files_match_the_per_directory_walker() {
+        let tree = super::super::tests::Tree::new();
+        let write = |path: &str, text: &str| {
+            let path = tree.0.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        std::fs::create_dir_all(tree.0.join("jj/.jj")).unwrap();
+        write("jj/.gitignore", "*.log\n");
+        write("jj/sub/.ignore", "!keep.log\n");
+        write("jj/sub/.GITIGNORE", "*.org\n");
+        for file in ["jj/a.org", "jj/a.log", "jj/sub/keep.log", "jj/sub/drop.log"] {
+            write(file, "text");
+        }
+        write("jj/sub/x.org", "text");
+        write("plain/.gitignore", "*.org\n");
+        write("plain/p.org", "text");
+        std::os::unix::fs::symlink(tree.0.join("missing"), tree.0.join("plain/.git")).unwrap();
+        std::fs::create_dir_all(tree.0.join("git/.git")).unwrap();
+        for index in 0..LISTING_WINDOW + 40 {
+            write(&format!("git/wide/w-{index:04}.org"), "text");
+        }
+        write("git/wide/.gitignore", "w-1*.org\n");
+        write("git/wide/deeper/.ignore", "*.md\n");
+        write("git/wide/deeper/d.md", "text");
+        write("git/wide/deeper/d.org", "text");
+        let permit = WorkerPermit::for_test();
+        for (hidden, no_ignore) in [(false, false), (true, false), (false, true)] {
+            let policy = Policy { hidden, no_ignore };
+            let expected = walker_scan(&tree.0, policy, Limits::default());
+            let actual = scan(&tree.0, policy, Limits::default(), &permit).unwrap();
+            assert_eq!(paths(&actual), paths(&expected), "{policy:?}");
+            assert!(
+                actual.same_discovery(&expected, &permit).unwrap(),
+                "{policy:?}"
+            );
+        }
+        let listed = paths(&scan(&tree.0, Policy::default(), Limits::default(), &permit).unwrap());
+        for shown in ["jj/a.org", "jj/sub/keep.log", "jj/sub/x.org", "plain/p.org"] {
+            assert!(listed.iter().any(|path| path == shown), "{shown}");
+        }
+        for hidden in ["jj/a.log", "jj/sub/drop.log", "git/wide/w-1000.org"] {
+            assert!(!listed.iter().any(|path| path == hidden), "{hidden}");
+        }
+        assert!(listed.iter().any(|path| path == "git/wide/w-0999.org"));
+        assert!(listed.iter().any(|path| path == "git/wide/deeper/d.org"));
+        assert!(!listed.iter().any(|path| path == "git/wide/deeper/d.md"));
+        // A cap below the wide directory's size suspends its enumeration
+        // before the listing shows whether `.gitignore` is in it.
+        let root = tree.0.join("git");
+        let full = walker_scan(&root, Policy::default(), Limits::default());
+        for cap in [1, 5, LISTING_WINDOW, LISTING_WINDOW + 40] {
+            let load =
+                start_navigation_capped(&root, Policy::default(), Limits::default(), cap, &permit)
+                    .unwrap()
+                    .finish(30, &permit)
+                    .unwrap();
+            assert!(wait(load).same_entries(&full, &permit).unwrap(), "{cap}");
+            let mut scanner = Scanner::new(
+                &root.join("wide"),
+                Policy::default(),
+                Limits::default(),
+                &permit,
+            )
+            .unwrap();
+            let entries = std::fs::read_dir(root.join("wide")).unwrap().count();
+            assert_eq!(
+                scanner.visit_next_capped(Some(cap), &permit).unwrap(),
+                if cap < entries {
+                    Step::Suspended
+                } else {
+                    Step::Visited
+                },
+                "{cap}"
+            );
+            let expected = walker_scan(&root.join("wide"), Policy::default(), Limits::default());
+            assert!(scanner
+                .finish(&permit)
+                .unwrap()
+                .same_discovery(&expected, &permit)
+                .unwrap());
         }
     }
 
