@@ -673,7 +673,9 @@ database (=src/tui/zoxide/database.rs=): a bounded descriptor read, decode,
 frecency ranking, exclusions and a serial existence check per distinct ranked
 path, stopping one path past the choice limit. Unsupported, incompatible or
 ambiguous databases run the bounded =zoxide query --list= process fallback with
-the captured environment. Source settings are captured once at session startup.
+the captured environment. Session startup captures only the raw environment
+values and working directory; the first loading worker derives the data
+directory, home fallback and compiled exclusions from them once.
 Each step is a worker trace stage (=WorkerPermit::trace_stage=) named
 =zoxide-database-*= or =zoxide-process-fallback=; =zoxide-path-tree= covers
 tree construction with its Git marker probes. The menu owns a separate cancellable

@@ -7,6 +7,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
@@ -37,94 +38,64 @@ const ENVIRONMENT: [&str; 12] = [
     "PATHEXT",
 ];
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The zoxide source policy. Startup captures only raw environment values and
+/// the working directory; the policy derived from them (data directory, home
+/// fallback, compiled exclusions) is built once on the first loading worker.
 pub(in crate::tui) struct Settings {
-    data_dir: Option<PathBuf>,
-    startup_root: Option<PathBuf>,
-    home: Option<PathBuf>,
-    resolve_symlinks: bool,
-    exclude: Result<Vec<Pattern>, String>,
     environment: [Option<OsString>; ENVIRONMENT.len()],
+    startup_root: Option<PathBuf>,
     executable: OsString,
+    policy: OnceLock<Policy>,
+}
+struct Policy {
+    data_dir: Option<PathBuf>,
+    exclude: Result<Vec<Pattern>, String>,
 }
 
 impl Settings {
     pub(in crate::tui) fn capture() -> Self {
-        let environment = std::array::from_fn(|index| std::env::var_os(ENVIRONMENT[index]));
-        // dirs also resolves the platform account home when HOME is absent.
-        Self::from_environment_with_home(environment, dirs::home_dir())
-    }
-
-    #[cfg(test)]
-    fn from_environment(environment: [Option<OsString>; ENVIRONMENT.len()]) -> Self {
-        Self::from_environment_with_home(environment, None)
-    }
-
-    fn from_environment_with_home(
-        environment: [Option<OsString>; ENVIRONMENT.len()],
-        fallback_home: Option<PathBuf>,
-    ) -> Self {
-        let home = environment[5]
-            .as_ref()
-            .filter(|value| !value.is_empty())
-            .or_else(|| cfg!(windows).then_some(environment[8].as_ref()).flatten())
-            .map(PathBuf::from)
-            .or(fallback_home);
-        let data_dir = environment[0].as_ref().map(PathBuf::from).or_else(|| {
-            #[cfg(target_os = "macos")]
-            let local = home
-                .as_ref()
-                .map(|home| home.join("Library/Application Support"));
-            #[cfg(windows)]
-            let local = environment[7].as_ref().map(PathBuf::from);
-            #[cfg(all(unix, not(target_os = "macos")))]
-            let local = environment[6]
-                .as_ref()
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
-                .or_else(|| home.as_ref().map(|home| home.join(".local/share")));
-            #[cfg(not(any(unix, windows)))]
-            let local: Option<PathBuf> = None;
-            local.map(|directory| directory.join("zoxide"))
-        });
-        let resolve_symlinks = environment[1].as_deref().is_some_and(|value| value == "1");
-        let exclude = compile_excludes(environment[3].as_deref(), home.as_deref());
         Self {
-            data_dir,
+            environment: std::array::from_fn(|index| std::env::var_os(ENVIRONMENT[index])),
             startup_root: std::env::current_dir().ok(),
-            home,
-            resolve_symlinks,
-            exclude,
-            environment,
             executable: "zoxide".into(),
+            policy: OnceLock::new(),
         }
     }
 
-    pub(super) fn resolve_symlinks(&self) -> bool {
-        self.resolve_symlinks
+    fn policy(&self) -> &Policy {
+        self.policy
+            .get_or_init(|| Policy::derive(&self.environment, dirs::home_dir))
     }
 
-    #[cfg(test)]
-    fn home(&self) -> Option<&Path> {
-        self.home.as_deref()
+    /// Read from the raw capture, so acceptance on the UI thread derives nothing.
+    pub(super) fn resolve_symlinks(&self) -> bool {
+        self.environment[1]
+            .as_deref()
+            .is_some_and(|value| value == "1")
     }
 
     #[cfg(test)]
     fn empty() -> Self {
         Self {
-            data_dir: None,
-            startup_root: None,
-            home: None,
-            resolve_symlinks: false,
-            exclude: Ok(Vec::new()),
             environment: std::array::from_fn(|_| None),
+            startup_root: None,
             executable: "zoxide".into(),
+            policy: OnceLock::from(Policy {
+                data_dir: None,
+                exclude: Ok(Vec::new()),
+            }),
         }
     }
 
+    #[cfg(test)]
+    fn policy_mut(&mut self) -> &mut Policy {
+        self.policy();
+        self.policy.get_mut().expect("initialized policy")
+    }
     pub(in crate::tui) fn load(&self, permit: &WorkerPermit) -> Result<Vec<PathBuf>, String> {
         permit.check()?;
-        let data_dir = self
+        let policy = self.policy();
+        let data_dir = policy
             .data_dir
             .as_ref()
             .ok_or("Zoxide data directory unavailable; set _ZO_DATA_DIR")?;
@@ -152,7 +123,7 @@ impl Settings {
         // The pinned text reader assumes an absolute data directory; zoxide
         // itself resolves a relative one from the captured startup directory.
         if matches!(format, Format::Text)
-            && !self
+            && !policy
                 .data_dir
                 .as_ref()
                 .is_some_and(|path| path.is_absolute())
@@ -201,7 +172,7 @@ impl Settings {
             }
             (Err(error), None) => return Err(error),
         };
-        let exclude = self.exclude.as_ref().map_err(Clone::clone)?.as_slice();
+        let exclude = policy.exclude.as_ref().map_err(Clone::clone)?.as_slice();
         let mut ranked =
             permit.trace_stage("zoxide-database-rank", || decoded.rank(now, permit))?;
         if !exclude.is_empty() {
@@ -210,7 +181,7 @@ impl Settings {
             })?;
         }
         permit.trace_stage("zoxide-database-existence", || {
-            decoded.eligible(&ranked, self.resolve_symlinks, permit)
+            decoded.eligible(&ranked, self.resolve_symlinks(), permit)
         })
     }
 
@@ -226,11 +197,8 @@ impl Settings {
             command.args(["query", "--list"]);
             // Relative legacy data paths use their captured startup base.
             // Absolute paths do not depend on the continued existence of that cwd.
-            if self
-                .data_dir
-                .as_ref()
-                .is_some_and(|path| path.is_relative())
-            {
+            let data_dir = self.policy().data_dir.as_ref();
+            if data_dir.is_some_and(|path| path.is_relative()) {
                 command.current_dir(
                     self.startup_root
                         .as_deref()
@@ -246,7 +214,7 @@ impl Settings {
             }
             // Native and process readers share the captured data-directory setting.
             // Navigation changes no process cwd; absolute paths need no chdir.
-            if let Some(data_dir) = &self.data_dir {
+            if let Some(data_dir) = data_dir {
                 command.env("_ZO_DATA_DIR", data_dir);
             }
             let result = (|| {
@@ -274,6 +242,49 @@ impl Settings {
             })
         })
     }
+}
+
+impl Policy {
+    /// `account_home` resolves the account's home directory when HOME is unset.
+    fn derive(
+        environment: &[Option<OsString>; ENVIRONMENT.len()],
+        account_home: impl FnOnce() -> Option<PathBuf>,
+    ) -> Self {
+        let home = home(environment, account_home);
+        let data_dir = environment[0].as_ref().map(PathBuf::from).or_else(|| {
+            #[cfg(target_os = "macos")]
+            let local = home
+                .as_ref()
+                .map(|home| home.join("Library/Application Support"));
+            #[cfg(windows)]
+            let local = environment[7].as_ref().map(PathBuf::from);
+            #[cfg(all(unix, not(target_os = "macos")))]
+            let local = environment[6]
+                .as_ref()
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .or_else(|| home.as_ref().map(|home| home.join(".local/share")));
+            #[cfg(not(any(unix, windows)))]
+            let local: Option<PathBuf> = None;
+            local.map(|directory| directory.join("zoxide"))
+        });
+        Self {
+            data_dir,
+            exclude: compile_excludes(environment[3].as_deref(), home.as_deref()),
+        }
+    }
+}
+
+fn home(
+    environment: &[Option<OsString>; ENVIRONMENT.len()],
+    account_home: impl FnOnce() -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    environment[5]
+        .as_ref()
+        .filter(|value| !value.is_empty())
+        .or_else(|| cfg!(windows).then_some(environment[8].as_ref()).flatten())
+        .map(PathBuf::from)
+        .or_else(account_home)
 }
 
 fn compile_excludes(
@@ -942,7 +953,7 @@ mod tests {
         fs::write(&executable, "#!/bin/sh\nprintf 'call\\n' >> \"$_ZO_DATA_DIR/calls\"\nprintf '/from-process\\n/from-process\\n/from-process/./raw\\n'\n").unwrap();
         fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
         let mut settings = Settings::empty();
-        settings.data_dir = Some(dir.to_owned());
+        settings.policy_mut().data_dir = Some(dir.to_owned());
         settings.startup_root = Some(dir.to_owned());
         settings.executable = executable.into_os_string();
         (settings, calls)
@@ -1065,7 +1076,7 @@ mod tests {
             assert_eq!(settings.load(&permit).unwrap().len(), 2);
         }
         assert_eq!(fs::read_to_string(calls).unwrap(), "call\ncall\n");
-        settings.data_dir = Some("relative".into());
+        settings.policy_mut().data_dir = Some("relative".into());
         settings.startup_root = None;
         assert!(settings
             .load(&permit)
@@ -1073,68 +1084,92 @@ mod tests {
             .contains("relative _ZO_DATA_DIR"));
     }
 
+    fn environment(pairs: &[(&str, &str)]) -> [Option<OsString>; ENVIRONMENT.len()] {
+        ENVIRONMENT.map(|key| {
+            pairs
+                .iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, value)| OsString::from(value))
+        })
+    }
+
     #[test]
     fn startup_source_policy_is_explicit_and_uses_platform_data_defaults() {
-        let settings = Settings::from_environment(ENVIRONMENT.map(|key| {
-            match key {
-                "HOME" => Some("/home/fixture"),
-                "USERPROFILE" => Some("C:\\Users\\fixture"),
-                "XDG_DATA_HOME" => Some("/data/local"),
-                "LOCALAPPDATA" => Some("C:\\Data"),
-                "_ZO_RESOLVE_SYMLINKS" => Some("1"),
-                "PATH" => Some("/captured/path"),
-                _ => None,
-            }
-            .map(OsString::from)
-        }));
-        assert_eq!(settings.home(), Some(Path::new("/home/fixture")));
-        assert!(settings.resolve_symlinks);
+        let captured = environment(&[
+            ("HOME", "/home/fixture"),
+            ("USERPROFILE", "C:\\Users\\fixture"),
+            ("XDG_DATA_HOME", "/data/local"),
+            ("LOCALAPPDATA", "C:\\Data"),
+            ("_ZO_RESOLVE_SYMLINKS", "1"),
+            ("PATH", "/captured/path"),
+        ]);
+        let unused = || panic!("HOME is set; the account home is not consulted");
         assert_eq!(
-            settings.environment[9].as_deref(),
-            Some(std::ffi::OsStr::new("/captured/path"))
+            home(&captured, unused),
+            Some(PathBuf::from("/home/fixture"))
         );
+        let policy = Policy::derive(&captured, unused);
         #[cfg(all(unix, not(target_os = "macos")))]
-        assert_eq!(settings.data_dir, Some(PathBuf::from("/data/local/zoxide")));
+        assert_eq!(policy.data_dir, Some(PathBuf::from("/data/local/zoxide")));
         #[cfg(target_os = "macos")]
         assert_eq!(
-            settings.data_dir,
+            policy.data_dir,
             Some(PathBuf::from(
                 "/home/fixture/Library/Application Support/zoxide"
             ))
         );
-        let settings = Settings::from_environment(ENVIRONMENT.map(|key| match key {
-            "HOME" => Some("/home/fixture".into()),
-            "XDG_DATA_HOME" => Some("relative-ignored".into()),
-            "_ZO_DATA_DIR" => Some("relative-explicit".into()),
-            _ => None,
-        }));
-        assert_eq!(settings.data_dir, Some(PathBuf::from("relative-explicit")));
-        assert!(!settings.resolve_symlinks);
+        let mut settings = Settings::empty();
+        settings.environment = captured;
+        assert!(settings.resolve_symlinks());
+        let captured = environment(&[
+            ("HOME", "/home/fixture"),
+            ("XDG_DATA_HOME", "relative-ignored"),
+            ("_ZO_DATA_DIR", "relative-explicit"),
+        ]);
+        assert_eq!(
+            Policy::derive(&captured, unused).data_dir,
+            Some(PathBuf::from("relative-explicit"))
+        );
+        settings.environment = captured.clone();
+        assert!(!settings.resolve_symlinks());
         #[cfg(all(unix, not(target_os = "macos")))]
         {
-            let mut environment = settings.environment;
-            environment[0] = None;
+            let mut captured = captured;
+            captured[0] = None;
             assert_eq!(
-                Settings::from_environment(environment).data_dir,
+                Policy::derive(&captured, unused).data_dir,
                 Some(PathBuf::from("/home/fixture/.local/share/zoxide"))
             );
         }
     }
 
     #[test]
-    fn account_home_fallback_is_captured_without_changing_process_environment() {
-        let settings = Settings::from_environment_with_home(
-            std::array::from_fn(|_| None),
-            Some(PathBuf::from("/account/home")),
-        );
-        assert_eq!(settings.home(), Some(Path::new("/account/home")));
-        assert!(settings.environment[5].is_none());
-        assert!(settings.exclude.unwrap()[0].matches("/account/home"));
-        #[cfg(all(unix, not(target_os = "macos")))]
+    fn startup_capture_defers_policy_to_the_loading_worker() {
+        let settings = Settings::capture();
+        assert!(settings.policy.get().is_none());
         assert_eq!(
-            settings.data_dir,
-            Some(PathBuf::from("/account/home/.local/share/zoxide"))
+            settings.environment[9],
+            std::env::var_os("PATH"),
+            "raw values are captured as they were at startup"
         );
+    }
+
+    #[test]
+    fn account_home_fallback_applies_when_home_is_unset_or_empty() {
+        for captured in [environment(&[]), environment(&[("HOME", "")])] {
+            let account = || Some(PathBuf::from("/account/home"));
+            assert_eq!(
+                home(&captured, account),
+                Some(PathBuf::from("/account/home"))
+            );
+            let policy = Policy::derive(&captured, account);
+            assert!(policy.exclude.unwrap()[0].matches("/account/home"));
+            #[cfg(all(unix, not(target_os = "macos")))]
+            assert_eq!(
+                policy.data_dir,
+                Some(PathBuf::from("/account/home/.local/share/zoxide"))
+            );
+        }
     }
 
     #[test]
@@ -1205,8 +1240,7 @@ mod tests {
         let outside = fixture.path().join("outside");
         fs::create_dir_all(&child).unwrap();
         fs::create_dir(&outside).unwrap();
-        settings.home = Some(home.clone());
-        settings.exclude = compile_excludes(None, settings.home());
+        settings.policy_mut().exclude = compile_excludes(None, Some(&home));
         let records = [
             (home.to_str().unwrap(), 1.0, 0),
             (child.to_str().unwrap(), 1.0, 0),
@@ -1229,7 +1263,7 @@ mod tests {
             Pattern::escape(outside.to_str().unwrap()),
         ])
         .unwrap();
-        settings.exclude = compile_excludes(Some(&raw), settings.home());
+        settings.policy_mut().exclude = compile_excludes(Some(&raw), Some(&home));
         // An explicit list replaces the default home exclusion.
         assert_eq!(
             settings.load(&permit).unwrap().as_slice(),
@@ -1241,7 +1275,7 @@ mod tests {
             settings.load(&permit).unwrap().as_slice(),
             std::slice::from_ref(&home)
         );
-        settings.exclude = compile_excludes(None, settings.home());
+        settings.policy_mut().exclude = compile_excludes(None, Some(&home));
         assert_eq!(settings.load(&permit).unwrap(), [outside, child]);
         assert!(!calls.exists());
     }
@@ -1251,12 +1285,9 @@ mod tests {
     fn invalid_exclusion_settings_fail_both_native_formats() {
         let fixture = tempfile::tempdir().unwrap();
         let (mut settings, calls) = fixture_settings(fixture.path());
-        let captured = Settings::from_environment(ENVIRONMENT.map(|key| match key {
-            "_ZO_EXCLUDE_DIRS" => Some("[invalid".into()),
-            _ => None,
-        }));
+        let captured = Policy::derive(&environment(&[("_ZO_EXCLUDE_DIRS", "[invalid")]), || None);
         assert!(captured.exclude.is_err());
-        settings.exclude = captured.exclude;
+        settings.policy_mut().exclude = captured.exclude;
         let text_file = fixture.path().join("db.txt");
         fs::write(&text_file, format!("0 1 {}", fixture.path().display())).unwrap();
         let permit = WorkerPermit::for_test();
@@ -1287,7 +1318,7 @@ mod tests {
     fn relative_text_directory_falls_back_in_startup_while_binary_reads_natively() {
         let fixture = tempfile::tempdir().unwrap();
         let (mut settings, _) = fixture_settings(fixture.path());
-        settings.data_dir = Some("data".into());
+        settings.policy_mut().data_dir = Some("data".into());
         settings.startup_root = Some(fixture.path().to_owned());
         let data = fixture.path().join("data");
         fs::create_dir(&data).unwrap();
@@ -1402,7 +1433,7 @@ mod tests {
         let data = fixture.path().join("data");
         fs::create_dir(&data).unwrap();
         let (mut settings, calls) = fixture_settings(&data);
-        settings.data_dir = Some("data".into());
+        settings.policy_mut().data_dir = Some("data".into());
         settings.startup_root = Some(fixture.path().to_owned());
         let root = fixture.path().join("browsed/subdirectory");
         fs::create_dir_all(&root).unwrap();
@@ -1516,6 +1547,7 @@ mod tests {
         let bytes = read(&path, &permit).expect("profile database must be a bounded regular file");
         let byte_count = bytes.len();
         let patterns = settings
+            .policy()
             .exclude
             .as_ref()
             .expect("valid exclusion settings")
@@ -1534,7 +1566,7 @@ mod tests {
             Some(phase)
         };
         let (paths, eligible_phase) =
-            sample(|| decoded.eligible(&ranked, settings.resolve_symlinks, &permit));
+            sample(|| decoded.eligible(&ranked, settings.resolve_symlinks(), &permit));
         let paths = paths.expect("profile eligibility must complete within choice bounds");
         if let Some(output) = output {
             assert!(

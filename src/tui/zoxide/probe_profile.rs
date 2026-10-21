@@ -124,9 +124,13 @@ fn pooled_probe_profile() {
             .unwrap()
             .as_secs();
         let mut ranked = decoded.rank(now, permit)?;
-        decoded.exclude(&mut ranked, settings.exclude.as_ref().unwrap(), permit)?;
+        decoded.exclude(
+            &mut ranked,
+            settings.policy().exclude.as_ref().unwrap(),
+            permit,
+        )?;
         let (paths, probe): (Vec<PathBuf>, Probe) = if phase == "project" {
-            let eligible = decoded.eligible(&ranked, settings.resolve_symlinks, permit)?;
+            let eligible = decoded.eligible(&ranked, settings.resolve_symlinks(), permit)?;
             (tree_nodes(&eligible), project_marker)
         } else {
             let mut seen = HashSet::new();
@@ -136,7 +140,7 @@ fn pooled_probe_profile() {
                 .filter(|bytes| seen.insert(*bytes))
                 .map(PathBuf::from)
                 .collect();
-            let probe: Probe = if settings.resolve_symlinks {
+            let probe: Probe = if settings.resolve_symlinks() {
                 existence_link
             } else {
                 existence_follow
