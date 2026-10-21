@@ -8,7 +8,7 @@ use std::{
     process::{Child, Command, ExitStatus, Stdio},
     rc::Rc,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{fence, AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
         Arc, Mutex, PoisonError,
     },
@@ -1207,6 +1207,11 @@ struct Serial {
 impl Serial {
     /// Makes sure a drain will take a request just sent.
     fn schedule(self: &Arc<Self>) {
+        // The request's channel send is a release, not a SeqCst store: this
+        // fence and the drain's fence after clearing `running` make the two
+        // orders total, so either this swap sees the flag cleared or the
+        // drain's last look sees the request.
+        fence(Ordering::SeqCst);
         if self.running.swap(true, Ordering::SeqCst) {
             // The drain running clears the flag before its last look at the
             // channel, so it sees this request.
@@ -1217,6 +1222,7 @@ impl Serial {
             Lane::Normal,
             Box::new(move || {
                 let _name = pool::job_name(pool::JobTag::Label(serial.label));
+                let _unwinding = ClearOnPanic(&serial.running);
                 let mut drain = serial.drain.lock().unwrap_or_else(PoisonError::into_inner);
                 drain(&serial.running);
             }),
@@ -1225,6 +1231,19 @@ impl Serial {
             // The request waits for the next one; its owner's poll reports
             // the deadline.
             self.running.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
+/// Clears a drain's `running` flag when a panic outside the guarded work
+/// (a wake-up, the trace scope) unwinds the drain, so the next request
+/// schedules a new one instead of waiting for its deadline.
+struct ClearOnPanic<'a>(&'a AtomicBool);
+
+impl Drop for ClearOnPanic<'_> {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            self.0.store(false, Ordering::SeqCst);
         }
     }
 }
@@ -1273,6 +1292,8 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                 Err(TryRecvError::Disconnected) => return,
                 Err(TryRecvError::Empty) => {
                     running.store(false, Ordering::SeqCst);
+                    // Pairs with the fence in `schedule` (see there).
+                    fence(Ordering::SeqCst);
                     // A request sent before the store saw the flag set and
                     // left it to this drain.
                     match receive_requests.try_recv() {
@@ -2471,6 +2492,36 @@ mod tests {
             assert!(Instant::now() < deadline, "the idle worker kept its thread");
             thread::yield_now();
         }
+    }
+
+    /// A panic after the guarded work, here in the wake-up, ends that drain
+    /// but leaves the worker able to run the next request at once.
+    #[test]
+    fn a_panic_outside_the_work_does_not_stall_later_requests() {
+        static PANICKED: AtomicBool = AtomicBool::new(false);
+        fn notify() {
+            if !PANICKED.swap(true, Ordering::SeqCst) {
+                panic!("latest notify test panic");
+            }
+        }
+        let mut worker =
+            LatestWorker::spawn_notifying("Notify panic test", Some(notify), |_, value: u32| {
+                Ok(value)
+            });
+        worker.request(1);
+        assert_eq!(next_latest(&mut worker), Latest::Current(Ok(1)));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !PANICKED.load(Ordering::SeqCst) || worker.serial.running.load(Ordering::SeqCst) {
+            assert!(
+                Instant::now() < deadline,
+                "the panicked drain kept its flag"
+            );
+            thread::yield_now();
+        }
+        let started = Instant::now();
+        worker.request(2);
+        assert_eq!(next_latest(&mut worker), Latest::Current(Ok(2)));
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 
     #[test]

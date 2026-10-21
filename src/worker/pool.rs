@@ -9,10 +9,12 @@
 //! burst's worth of threads would multiply resident memory. Reuse keeps a
 //! thread's caches and allocator heap warm.
 //!
-//! Two lanes keep CPU priority per thread: the low lane's threads lower their
+//! Three lanes keep their threads apart. The low lane's threads lower their
 //! nice value once when they start and run only jobs that asked for it. A
 //! normal thread whose priority a job changed anyway cannot raise it back
-//! without privilege, so it leaves the pool after that job.
+//! without privilege, so it leaves the pool after that job. The I/O lane
+//! runs work that waits on a pipe or a timer, so such waits never take a
+//! thread a job could reuse.
 //!
 //! While a job runs, the thread carries the job's name (`ov-…`, see
 //! [`super::thread_name`]) for `top -H`; panic reports read it through
@@ -134,7 +136,8 @@ pub(super) fn resident(lane: Lane, parallelism: usize) -> usize {
         Lane::Normal => (parallelism / 2).saturating_sub(1).clamp(2, 4),
         Lane::Low => 1,
         // One child process's standard output and standard error, and the
-        // visible-file monitor.
+        // visible-file monitor. A run that also feeds standard input while
+        // the monitor is live starts one overflow thread, which never waits.
         Lane::Io => 3,
     }
 }
