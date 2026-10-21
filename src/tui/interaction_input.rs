@@ -26,6 +26,9 @@ pub(super) struct InputEvent {
     pub event: Event,
     pub stamp: Option<Stamp>,
     cursor_publication: Option<CursorPublication>,
+    /// When a lone Esc's wait for the rest of an Alt key ended; its event
+    /// starts with that wait as its own phase rather than as queueing.
+    pub escape_wait: Option<Instant>,
 }
 
 impl InputEvent {
@@ -34,6 +37,7 @@ impl InputEvent {
             event,
             stamp: None,
             cursor_publication: None,
+            escape_wait: None,
         }
     }
     /// A genuinely observed cause gets one process-wide identity at ingress.
@@ -46,6 +50,7 @@ impl InputEvent {
                 started,
             }),
             cursor_publication: Some(CursorPublication(())),
+            escape_wait: None,
         }
     }
     pub(super) fn with_stamp(event: Event, stamp: Option<Stamp>) -> Self {
@@ -53,6 +58,7 @@ impl InputEvent {
             event,
             stamp,
             cursor_publication: None,
+            escape_wait: None,
         }
     }
     /// Put back an existing ingress permit when an unexecuted event is queued.
@@ -62,6 +68,10 @@ impl InputEvent {
     }
     pub(super) fn take_cursor_publication(&mut self) -> Option<CursorPublication> {
         self.cursor_publication.take()
+    }
+    pub(super) fn after_escape_wait(mut self, until: Instant) -> Self {
+        self.escape_wait = Some(until);
+        self
     }
     pub(super) fn into_parts(self) -> (Event, Option<Stamp>) {
         (self.event, self.stamp)

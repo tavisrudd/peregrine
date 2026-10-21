@@ -1098,7 +1098,9 @@ wake. Tree-only views and viewport previews always answer with point.
   sequence between frames (never inside one), and refuses text whose base64
   form is longer than =CLIPBOARD_LIMIT= (64 KiB).
 - =src/tui/key_input.rs=: the one =poll= and =read= of terminal input, which fold an
-  ESC before a key (or =ESC ESC [ C=) into the key with Alt; every wait in the
+  ESC before a key (or =ESC ESC [ C=) into the key with Alt; a lone Esc carries
+  the end of its =ESC_WINDOW= wait, which the interaction timer records as an
+  =EscapeWait= phase ahead of Queue; every wait in the
   event loop goes through it, never =crossterm::event= directly. It also ends the
   viewer, as a quit, when input ends for good (=InputEnded=: terminal hangup or fatal
   signal). Crossterm's =use-dev-tty= feature selects its level-triggered Unix

@@ -753,7 +753,8 @@ const MAX_EVENTS: usize = 8;
 const MAX_LINKS: usize = 8;
 const MAX_TASKS: usize = 4;
 const MAX_STAGES: usize = 16;
-const PHASES: [(Phase, &str); 8] = [
+const PHASES: [(Phase, &str); 9] = [
+    (Phase::EscapeWait, "Esc wait"),
     (Phase::Queue, "Queue"),
     (Phase::Dispatch, "Dispatch"),
     (Phase::Task, "Task / wait"),
@@ -1393,7 +1394,9 @@ fn event_details(
         index
             .first_ui
             .get(&id)
-            .filter(|(_, phase)| *phase == Phase::Queue && index.starts.contains(&id))
+            .filter(|(_, phase)| {
+                matches!(phase, Phase::EscapeWait | Phase::Queue) && index.starts.contains(&id)
+            })
             .map(|(first, _)| first.saturating_duration_since(start))
     });
     if let Some(wait) = admission {
@@ -1436,6 +1439,10 @@ fn event_details(
         });
     let mut dominant: Option<(&str, Duration)> = None;
     for ((phase, label), intervals) in PHASES.iter().zip(&mut phases) {
+        // Only a lone Esc waits in the decoder; other events omit the row.
+        if *phase == Phase::EscapeWait && intervals.is_empty() {
+            continue;
+        }
         let value = if intervals.is_empty() {
             if sample.kind == Kind::Startup && matches!(phase, Phase::Queue | Phase::Dispatch) {
                 "—".to_owned()

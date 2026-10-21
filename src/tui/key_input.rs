@@ -393,9 +393,16 @@ impl Decoder {
                 observed
             }
         };
+        let mut escape_wait = None;
         let decoded = match press(&first.event) {
             Some(key) if key.code == KeyCode::Esc && key.modifiers.is_empty() => {
-                self.fold_alt(first, source)?
+                let decoded = self.fold_alt(first, source)?;
+                // Still a lone Esc: the window, or the next unrelated event,
+                // decided it, and the time until now is the decoder's wait.
+                if press(&decoded.event).is_some_and(|key| key.code == KeyCode::Esc) {
+                    escape_wait = Some(Instant::now());
+                }
+                decoded
             }
             _ => first,
         };
@@ -415,9 +422,12 @@ impl Decoder {
             Event::Resize(..) => Some(Kind::Resize),
             Event::Paste(_) => Some(Kind::Paste),
         };
-        Ok(match kind {
-            Some(kind) => InputEvent::observed(decoded.event, kind, decoded.started),
-            None => InputEvent::synthetic(decoded.event),
+        Ok(match (kind, escape_wait) {
+            (Some(kind), Some(until)) => {
+                InputEvent::observed(decoded.event, kind, decoded.started).after_escape_wait(until)
+            }
+            (Some(kind), None) => InputEvent::observed(decoded.event, kind, decoded.started),
+            (None, _) => InputEvent::synthetic(decoded.event),
         })
     }
 
@@ -855,6 +865,20 @@ mod tests {
     #[test]
     fn a_lone_esc_stays_esc() {
         assert_eq!(decode(vec![esc()]), vec![esc()]);
+    }
+
+    #[test]
+    fn only_a_lone_esc_reports_its_decoder_wait() {
+        let observed = |input: Vec<Event>| {
+            let mut source = Script(input.into());
+            let before = Instant::now();
+            let event = Decoder::default().read_observed(&mut source).unwrap();
+            (event.escape_wait, before)
+        };
+        let (wait, before) = observed(vec![esc()]);
+        assert!(wait.is_some_and(|until| until >= before));
+        assert_eq!(observed(vec![esc(), ch('x')]).0, None);
+        assert_eq!(observed(vec![ch('x')]).0, None);
     }
 
     #[test]

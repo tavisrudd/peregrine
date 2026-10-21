@@ -43,6 +43,8 @@ pub(super) struct Tracker {
     pub statistics: super::interaction_statistics::Statistics,
     #[cfg(test)]
     last_terminal_phase: Option<Record>,
+    #[cfg(test)]
+    closed_phases: Vec<(Phase, Instant, Instant)>,
 }
 
 impl Default for Tracker {
@@ -60,6 +62,9 @@ impl Default for Tracker {
             statistics: super::interaction_statistics::Statistics::default(),
             #[cfg(test)]
             last_terminal_phase: None,
+            // Preallocated and capped so allocation regressions stay exact.
+            #[cfg(test)]
+            closed_phases: Vec::with_capacity(16),
         }
     }
 }
@@ -118,7 +123,14 @@ impl Tracker {
                 mouse,
             });
         }
-        self.insert(stamp, event_group(&input.event, stamp.kind), false)
+        let inserted = self.insert(stamp, event_group(&input.event, stamp.kind), false);
+        if let Some(until) = input.escape_wait.filter(|until| *until >= stamp.started) {
+            if let Some(value) = self.observed.get_mut(&stamp.id) {
+                value.phase = Phase::EscapeWait;
+            }
+            self.transition(stamp.id, Phase::Queue, until);
+        }
+        inserted
     }
 
     fn insert(&mut self, stamp: &Stamp, group: usize, prestarted: bool) -> bool {
@@ -650,6 +662,11 @@ impl Tracker {
         if value.phase == phase {
             return;
         }
+        #[cfg(test)]
+        if self.closed_phases.len() < self.closed_phases.capacity() {
+            self.closed_phases
+                .push((value.phase, value.phase_since, now));
+        }
         trace::emit(Record::Span {
             id: EventId(id),
             span: trace::new_span_id(),
@@ -867,6 +884,26 @@ mod lifecycle_tests {
         assert_eq!(tracker.statistics.count(Kind::Timer, Outcome::Presented), 1);
         assert_eq!(tracker.statistics.count(Kind::Timer, Outcome::Coalesced), 0);
         assert_eq!(trace::RECORD_BYTES, 96);
+    }
+
+    #[test]
+    fn a_lone_esc_starts_with_its_decoder_wait_as_its_own_phase() {
+        let mut tracker = Tracker::default();
+        let start = Instant::now();
+        let waited = start + Duration::from_millis(10);
+        let dispatch = waited + Duration::from_micros(5);
+        tracker.enter(key(1, start).after_escape_wait(waited), dispatch);
+        assert_eq!(
+            tracker.closed_phases,
+            vec![
+                (Phase::EscapeWait, start, waited),
+                (Phase::Queue, waited, dispatch)
+            ]
+        );
+        tracker.enter(key(2, dispatch), dispatch);
+        assert!(!tracker.closed_phases[2..]
+            .iter()
+            .any(|(phase, ..)| *phase == Phase::EscapeWait));
     }
 
     #[test]

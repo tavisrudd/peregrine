@@ -62,6 +62,9 @@ pub(crate) enum Outcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Phase {
+    /// A lone Esc waiting out the decoder's window for the rest of an Alt
+    /// key, before the event reaches the UI queue.
+    EscapeWait,
     Queue,
     Dispatch,
     Task,

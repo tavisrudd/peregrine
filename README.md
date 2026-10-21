@@ -962,7 +962,8 @@ with the kitty keyboard protocol are ignored.
 
 Terminals that send Alt as an ESC before the key work as Alt: an `ESC`
 followed by a key within 10 ms is that key with Alt, and `ESC ESC [ C` is
-`M-<right>` (Emacs's ESC prefix). A lone `ESC` stays `ESC` and acts 10 ms late.
+`M-<right>` (Emacs's ESC prefix). A lone `ESC` stays `ESC` and acts 10 ms late;
+its interaction statistics show that wait as its own `Esc wait` phase.
 
 When the terminal closes (`SIGHUP`) or the viewer gets `SIGTERM`, it restores
 the terminal, kills the child processes it started, and exits by that signal.

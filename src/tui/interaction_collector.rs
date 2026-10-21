@@ -2817,6 +2817,28 @@ mod tests {
         keys: &[crossterm::event::KeyEvent],
         name: &'static str,
     ) {
+        phased_key_with(aggregate, id, at, keys, name, &KEY_PHASES);
+    }
+
+    const KEY_PHASES: [(Phase, u64); 8] = [
+        (Phase::Queue, 2),
+        (Phase::Dispatch, 5000),
+        (Phase::Task, 30),
+        (Phase::RenderReady, 1),
+        (Phase::Composite, 80),
+        (Phase::Encode, 20),
+        (Phase::Write, 9),
+        (Phase::Task, 0),
+    ];
+
+    fn phased_key_with(
+        aggregate: &mut Aggregate,
+        id: u64,
+        at: Instant,
+        keys: &[crossterm::event::KeyEvent],
+        name: &'static str,
+        phases: &[(Phase, u64)],
+    ) {
         let event = EventId(id);
         let root = Context::root(event);
         let last = *keys.last().unwrap();
@@ -2860,19 +2882,7 @@ mod tests {
             value: AttributeValue::U64(id),
         });
         let mut since = at;
-        for (offset, (phase, micros)) in [
-            (Phase::Queue, 2),
-            (Phase::Dispatch, 5000),
-            (Phase::Task, 30),
-            (Phase::RenderReady, 1),
-            (Phase::Composite, 80),
-            (Phase::Encode, 20),
-            (Phase::Write, 9),
-            (Phase::Task, 0),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        for (offset, &(phase, micros)) in phases.iter().enumerate() {
             let end = since + Duration::from_micros(micros);
             aggregate.record(Record::Span {
                 id: event,
@@ -3046,5 +3056,29 @@ mod tests {
         );
         assert!(text.contains("| Unattributed time | 30 µs |"), "{text}");
         assert!(text.contains("| Frame pacing | unknown |"), "{text}");
+    }
+
+    #[test]
+    fn a_lone_esc_detail_names_its_decoder_wait() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut aggregate = Aggregate::default();
+        let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+        let mut phases = vec![(Phase::EscapeWait, 10_000)];
+        phases.extend_from_slice(&KEY_PHASES);
+        phased_key_with(
+            &mut aggregate,
+            5,
+            Instant::now(),
+            &[esc],
+            "menu-cancel",
+            &phases,
+        );
+        let text = detail_text(&aggregate, 0);
+        assert!(text.contains("| Esc wait | 10.00 ms |"), "{text}");
+        assert!(text.contains("| Queue | 2 µs |"), "{text}");
+        assert!(text.contains("| Before UI admission | 0 µs |"), "{text}");
+        assert!(text.contains("| Unattributed time | 0 µs |"), "{text}");
+        phased_key(&mut aggregate, 50, Instant::now(), &[esc], "menu-cancel");
+        assert!(!detail_text(&aggregate, 1).contains("Esc wait"));
     }
 }

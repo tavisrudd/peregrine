@@ -91,3 +91,26 @@ buffer's path is the virtual =*interaction-stats*.org=. Event details and the
 dump now label a resource through the major mode's buffer name, the same name
 the modeline shows, so the owner reads =*interaction-stats*= (and =*log*=,
 =*files*= likewise); file paths and truncated suffixes are unchanged.
+
+** Esc latency
+:PROPERTIES:
+:ID: org:01a15f93-80c1-708a-bca8-dfe348be7bd9
+:ADDED: [2026-10-21 Wed 10:47]
+:END:
+A lone Esc (=core/menu-cancel= in the buffer switcher, 10.55 ms, of which
+10.08 ms Queue) waits in the input decoder for the rest of an Alt key: Alt
+arrives as =ESC= then the key, and =ESC_WINDOW= in =src/tui/key_input.rs= is
+10 ms. The event's origin is the Esc's ingress, so the wait was booked as
+Queue; =C-g= on the same menu takes 0.38 ms. The decoder now passes the end of
+that wait with the event, and the timer records it as its own =Esc wait= phase
+ahead of Queue, so details show the cause instead of a long queue.
+
+Reducing it is a user decision; behaviour is unchanged. The options:
+- Shorter window (Emacs and Vim default to about 0 to 25 ms; tmux 10 ms, or 500
+  ms before 3.2): any value saves its own reduction on every lone Esc, but over
+  SSH on a phone the bytes of one Alt key can arrive in separate packets, and a
+  split sequence then reads as Esc plus a plain key (=M-x= becomes Esc, =x=).
+- Act on Esc at once where the active keymap binds Esc and no Alt binding could
+  follow (pickers, menus): instant cancel there, but a split =M-key= in a picker
+  would cancel the picker and type the key.
+- Keep the window and teach =C-g= as the instant cancel.
