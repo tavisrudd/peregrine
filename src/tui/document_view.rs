@@ -154,6 +154,9 @@ pub(super) struct App {
     /// styled with; a theme swap renders them again (see `restyle`).
     pub(super) theme_generation: u64,
     pub(super) highlighted_code: Vec<Option<CodeHighlightCache>>,
+    /// Changes whenever highlighted code rows are installed or released, so
+    /// a frame never keeps rows painted from older highlighting (C755).
+    pub(super) paint_revision: u64,
     pub(super) full_view: RenderOutput,
     pub(super) full_plain_lines: Vec<String>,
     /// The rows of `full_plain_lines` the last reveal's query matched.
@@ -504,6 +507,7 @@ impl App {
             tree_width: TreeWidthRender::Waiting,
             fallback_unreported: false,
             theme_generation: faces::generation(),
+            paint_revision: 0,
             highlighted_code: Vec::new(),
             full_view: RenderOutput::default(),
             full_plain_lines: Vec::new(),

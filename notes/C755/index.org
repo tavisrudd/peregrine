@@ -51,6 +51,118 @@ regression; about 40 per cent fewer instructions per motion.
 
 Skip the full repaint and canvas diff for frames where only point moved.
 
+** Result
+:PROPERTIES:
+:ID: org:01a1602d-5739-735b-8566-17dbcab3a3e4
+:ADDED: [2026-10-21 Wed 13:35]
+:END:
+
+Delivered: a frame where only point moved paints just point's rows of the
+selected window and keeps every other body row from the presenter's accepted
+image. A character motion in a source view costs about 44 per cent fewer
+user-mode instructions at 100×30 and 54×30 and 39 per cent fewer at 200×50.
+Every test frame is checked against a full repaint of the same state. Org,
+Markdown, generated and source windows all use the one mechanism.
+
+| Size   | Control instr/key | Candidate instr/key | Ratio | A/A null |
+|--------+-------------------+---------------------+-------+----------|
+| 100×30 |           659,396 |             366,157 | 0.555 |    1.000 |
+| 54×30  |           569,851 |             320,210 | 0.562 |    1.000 |
+| 200×50 |         1,118,017 |             681,079 | 0.609 |    1.000 |
+
+Control =627128ea= and candidate =627128ea= plus this change, both release
+builds retained by =scripts/retain-bin.sh= with rustc 1.99.0. The workload is
+=crates/ov-render/src/scratch.rs= in =core/rust-mode=, as in
+[[file:../C753/index.org][C753]]: <right>/<left> pairs, each key waiting for its
+frame, perf user-mode counts of the whole process, 150 and 300 pairs
+differenced to remove startup and highlighting, six rounds rotating control,
+candidate and an A/A null, pinned to one core with address randomization off.
+Instruction ratios ranged 0.553–0.569 at 100×30; cycle ratios were noisy
+under a shared load (load average 2–10) and settle nothing. The PTY driver
+was a scratch script; a committed character-motion workload belongs in
+=scripts/bench_ab.py= (follow-up).
+
+Full frames are unchanged: =scripts/bench_ab.py= on the same arms shows
+=--print= output parity and instruction ratios within the control's own
+layout spread (0.9995–1.0011), and the =source_scroll_harness= arrow, page
+and wheel frame times at 100×30 and 54×30 equal the control's.
+
+Limits and open points:
+- Other windows, the tree companion, the header, modeline and echo row are
+  still painted every frame; [[file:../C759/index.org][C759]] extends the record to every leaf.
+- The presenter still diffs the whole canvas (about 2 per cent of a motion).
+- A source view's frame after newly prepared lines (the first frame after a
+  scroll) records the paint it ended with, so the motion after a scroll
+  keeps its body; a frame that kept rows while a row's styling changed is
+  composed again in full.
+- Source views keep rows while background highlighting is pending
+  elsewhere: only installs that touch visible rows change the revision.
+
+** Design
+:PROPERTIES:
+:ID: org:01a1602d-5739-735b-8566-17da8eb49627
+:ADDED: [2026-10-21 Wed 13:35]
+:END:
+
+A window keeps its presented body cells when a typed record of everything
+that decides them, apart from point, equals the record of the last
+successfully presented frame. Only the rows that depend on point are painted
+again; every other row comes back from the presenter's accepted image.
+
+#+begin_example
+compose:  begin_frame (blank) ─ frame permit ─ draw_windows
+            draw_windows: request_cursor ─ view.body_paint() ─ canvas.plan_body()
+                          record == accepted record → keep all rows but point's
+            view row loop: paints only rows CanvasRegion::paints admits
+            draw_windows: view.body_paint() again ─ canvas.end_body_paint()
+            other windows, overlays, prefix menu, echo: drawn as always
+          kept rows under a changed paint → compose again in full
+publish:  presenter.keep_presented_body(canvas)  ← accepted cells + proofs
+          present (diff, encode, write)          ← unchanged rows send nothing
+          positions.completed()                  ← record becomes accepted
+#+end_example
+
+- The predicate is a value, not a flag. =cell_map::BodyPaint= carries the
+  window's =Witness= (window, buffer snapshot, body rectangle, top,
+  projection generation, fold generation, narrowing scope), the hovered
+  link and view revisions. =Canvas::plan_body= adds the leaf's
+  =FrameLayout=, the face generation and the canvas colour and cluster
+  generation into a =PaintRecord=, compared as a whole; any difference
+  repaints every row.
+- Views opt in through =WindowPaint::body_paint=, whose default is =None=,
+  so every window kind uses one mechanism and an unsupported view is always
+  repainted. Document and source windows answer =None= while a pulse,
+  search, picker, preview, stand-in stage, link inspection, reshaping job or
+  pending block highlighting could change their rows. Their
+  =paint_revision= changes whenever styling or projection installs for
+  visible rows.
+- =frame_present= lets the window record only when no overlay, menu, ghost
+  frame or prefix menu draws over its body, and lets it keep rows only when
+  the presenter also holds an accepted image of the canvas's size and
+  identities. A body covered by the echo, prompt, candidate or link preview
+  rows records nothing.
+- Painted rows are the old and new point rows and the cursor request row,
+  which carry the current-line marker and highlight. The header, modeline
+  and echo row are outside the kept body and painted every frame, so their
+  point-derived content is always current. Link hits of kept rows are still
+  collected.
+- The record lives in the cell map's pending image and is accepted with it
+  by =PresentedCells::completed= after a successful write; =failed= revokes
+  it. A frame that records none (an overlay, a directory, a failed write)
+  leaves no base for the next frame.
+- Kept cells are copied after the whole frame is drawn, so their final
+  value is the presented one; cell proofs are copied only for the same
+  witness.
+- Correctness: =frame_present::verify_presented= composes the same state
+  again in full and asserts the terminal image, cluster rows, cursor and
+  accepted proofs are equal. The tests run it after every frame of character,
+  word and line motion, across wrapped rows and with the current-line
+  highlight appearing, in Org and source windows at both widths and beside
+  a split, plus negative cases (scrolling, a hovered link, an overlay).
+- Extension for per-window damage ([[file:../C759/index.org][C759]]): the record names its window
+  through the witness; a bounded list of records, one per visible leaf, lets
+  an unchanged other window keep its whole rectangle by the same comparison.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a15f8b-0c02-764c-9aae-d9cb32eb53c7

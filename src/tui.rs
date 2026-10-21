@@ -668,6 +668,50 @@ impl window::WindowPaint for App {
     ) -> io::Result<()> {
         self.draw_leaf(canvas, layout, now)
     }
+    fn body_paint(
+        &self,
+        layout: window::FrameLayout,
+        buffer: Option<buffer_store::BufferId>,
+        now: Instant,
+    ) -> Option<(cell_map::BodyPaint, Option<usize>)> {
+        // Rows that a pulse, search, picker, preview, link inspection or
+        // pending highlighting may change are painted every frame.
+        if self.entries.is_some()
+            || self.viewport_preview.is_some()
+            || self.picker_rows.is_some()
+            || self.pending_view.is_some()
+            || self.search().is_some()
+            || self.tree_search().is_some()
+            || self
+                .link_flash
+                .as_ref()
+                .is_some_and(|pulse| !pulse.finished(now))
+            || self
+                .link_preview
+                .as_ref()
+                .is_some_and(|preview| preview.action_selection().is_some())
+            || self.waiting_for_code_highlighting()
+        {
+            return None;
+        }
+        let point_row = self
+            .cursor
+            .checked_sub(layout.content_top(self.top))
+            .filter(|row| *row < layout.rects.body.height);
+        let paint = cell_map::BodyPaint {
+            witness: self.position_witness(buffer?, layout),
+            hover: self.hovered_link,
+            revisions: [
+                self.paint_revision,
+                self.theme_generation,
+                self.outline_generation,
+                u64::from(self.show_drawers),
+                0,
+                0,
+            ],
+        };
+        Some((paint, point_row))
+    }
 }
 
 impl buffer::PickerPanel for App {

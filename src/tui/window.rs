@@ -570,14 +570,14 @@ impl TreeShare {
 /// Menu geometry is independent of the buffer it previews. A future menu
 /// command may request a side window; the layout policy can reserve columns
 /// and return the same prompt/candidate rectangles, or adapt the bottom panel.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct PanelRects {
     pub prompt: Rect,
     pub candidates: Rect,
     pub modeline: Rect,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct FrameLayout {
     pub frame: FrameId,
     pub window: WindowId,
@@ -1227,6 +1227,20 @@ pub(super) trait WindowPaint {
         layout: FrameLayout,
         now: Instant,
     ) -> io::Result<()>;
+    /// Everything that decides this contents leaf's body cells apart from
+    /// point, with point's body row, so a frame where only point moved paints
+    /// just point's rows (C755). `None`, the default, repaints every row: a
+    /// view answers it whenever it cannot vouch for its rows (a pulse,
+    /// search, picker, preview or pending background styling is showing, or
+    /// there is no presented `buffer`).
+    fn body_paint(
+        &self,
+        _layout: FrameLayout,
+        _buffer: Option<super::buffer_store::BufferId>,
+        _now: Instant,
+    ) -> Option<(super::cell_map::BodyPaint, Option<usize>)> {
+        None
+    }
 }
 
 pub(super) fn draw_windows(
@@ -1269,7 +1283,19 @@ pub(super) fn draw_windows(
     let modeline = layout.rects.modeline;
     let band = super::canvas::Patch::face(&faces::MODELINE_BAR);
     canvas.region(modeline).patch(0, 0, modeline.width, band);
+    // The selected contents leaf may keep its presented body rows when only
+    // point moved; its painter then paints just the planned rows.
+    let planned = layout.active && !layout.tree;
+    if planned {
+        canvas.plan_body(
+            layout,
+            view.body_paint(layout, canvas.positions.buffer, now),
+        );
+    }
     view.paint_leaf(canvas, layout, now)?;
+    if planned {
+        canvas.end_body_paint(view.body_paint(layout, canvas.positions.buffer, now));
+    }
     if layout.tree {
         draw_companion_header(canvas, layout.rects.header, companion_focused);
     }

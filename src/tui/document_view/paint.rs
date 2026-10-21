@@ -121,6 +121,10 @@ impl App {
                         break;
                     }
                     let y = screen_row + body_start;
+                    // A kept row retains its presented cells and proofs.
+                    if !canvas.paints(y) {
+                        continue;
+                    }
                     // The source line of this screen row, from the preview while
                     // one is shown: the main view's rows are stale then.
                     let row_source_line = match &self.viewport_preview {

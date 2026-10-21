@@ -57,6 +57,45 @@ pub(super) struct Witness {
     pub folds: u64,
     pub scope: Option<usize>,
 }
+/// Everything that decided one window's body cells apart from point, as a
+/// value. A frame keeps the body cells it last presented only when this and
+/// the frame's own inputs equal that frame's record; any difference repaints
+/// the whole body.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct BodyPaint {
+    /// Window, buffer snapshot, body rectangle, top, projection, folds and
+    /// narrowing scope.
+    pub witness: Witness,
+    /// The link under the pointer, as (window row, first column, end column).
+    pub hover: Option<(usize, usize, usize)>,
+    /// View-owned revisions of the rest of what its rows show: installed
+    /// background styling and display settings outside the witness.
+    pub revisions: [u64; 6],
+}
+
+/// One frame's body paint, recorded with the cells it describes and
+/// accepted with them.
+#[derive(Clone)]
+pub(super) struct PaintRecord {
+    pub paint: BodyPaint,
+    pub layout: super::window::FrameLayout,
+    /// Face generation the rows were painted in.
+    pub theme: u64,
+    /// Canvas colour and cluster identity generation of the painted cells.
+    pub generation: u64,
+    /// Point's frame row, painted again by the next frame that keeps the body.
+    pub point_row: Option<usize>,
+}
+impl PaintRecord {
+    /// Whether `other` paints the same body cells, wherever point is.
+    pub(super) fn same_cells(&self, other: &Self) -> bool {
+        self.paint == other.paint
+            && self.layout == other.layout
+            && self.theme == other.theme
+            && self.generation == other.generation
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Hit {
     pub byte: usize,
@@ -97,6 +136,16 @@ impl PointInput {
         false
     }
 }
+/// One pending cell proof with its owner, as tests compare them.
+#[cfg(test)]
+#[derive(PartialEq)]
+pub(super) struct Proof {
+    owner: Option<Witness>,
+    motion: Hit,
+    mouse: Option<Hit>,
+    word: bool,
+}
+
 #[derive(Clone, Copy)]
 struct Cell {
     owner: usize,
@@ -118,6 +167,8 @@ struct Image {
     owners: Vec<Witness>,
     cursor: Option<(usize, usize)>,
     cursor_hit: Option<Hit>,
+    /// The selected window's body paint for these cells, when it has one.
+    paint: Option<PaintRecord>,
 }
 impl Image {
     fn begin(&mut self, width: usize, height: usize) {
@@ -127,6 +178,7 @@ impl Image {
         self.owners.clear();
         self.cursor = None;
         self.cursor_hit = None;
+        self.paint = None;
     }
     fn erase(&mut self, row: usize, columns: Range<usize>) {
         let start = row.saturating_mul(self.width);
@@ -237,6 +289,87 @@ impl PresentedCells {
         }
     }
 
+    /// Record the body paint of the frame being drawn; it is accepted only
+    /// with a successful presentation.
+    pub fn record_paint(&mut self, record: Option<PaintRecord>) {
+        self.pending.paint = record;
+    }
+    pub fn pending_paint(&self) -> Option<&PaintRecord> {
+        self.pending.paint.as_ref()
+    }
+    /// Describe the pending cells by the paint their painter ended with.
+    pub fn update_paint(&mut self, paint: BodyPaint) {
+        if let Some(record) = &mut self.pending.paint {
+            record.paint = paint;
+        }
+    }
+    /// Every pending or accepted cell's proof with its owner, for comparing
+    /// two compositions of one frame.
+    #[cfg(test)]
+    pub fn proofs(&self, accepted: bool) -> Vec<Option<Proof>> {
+        let image = if accepted {
+            &self.accepted
+        } else {
+            &self.pending
+        };
+        image
+            .cells
+            .iter()
+            .map(|cell| {
+                cell.map(|cell| Proof {
+                    owner: image.owners.get(cell.owner).cloned(),
+                    motion: cell.motion_hit,
+                    mouse: cell.mouse_hit,
+                    word: cell.word,
+                })
+            })
+            .collect()
+    }
+    /// The accepted record, when it paints the same body cells as `record`
+    /// and the accepted cells still prove its window.
+    pub fn reusable(&self, record: &PaintRecord) -> Option<&PaintRecord> {
+        self.accepted.paint.as_ref().filter(|accepted| {
+            self.known
+                && self.accepted.width == self.pending.width
+                && accepted.same_cells(record)
+                && self
+                    .accepted
+                    .owners
+                    .iter()
+                    .any(|owner| owner == &record.paint.witness)
+        })
+    }
+    /// Carry the accepted proofs of `witness` on `row` into the pending image,
+    /// for a row whose presented cells the frame keeps.
+    pub fn keep_row(&mut self, witness: &Witness, row: usize) {
+        let Some(accepted) = self
+            .accepted
+            .owners
+            .iter()
+            .position(|owner| owner == witness)
+        else {
+            return;
+        };
+        let owner = self.owner(witness);
+        let width = self.pending.width;
+        let start = row.saturating_mul(width);
+        let (Some(from), Some(to)) = (
+            self.accepted.cells.get(start..start + width),
+            self.pending.cells.get_mut(start..start + width),
+        ) else {
+            return;
+        };
+        for (to, from) in to.iter_mut().zip(from) {
+            if let Some(cell) = from.filter(|cell| cell.owner == accepted) {
+                *to = Some(Cell { owner, ..cell });
+            }
+        }
+    }
+    /// The accepted image's cursor and its point.
+    #[cfg(test)]
+    pub fn accepted_cursor_point(&self) -> (Option<(usize, usize)>, Option<Hit>) {
+        (self.accepted.cursor, self.accepted.cursor_hit)
+    }
     pub fn record_cursor(&mut self, cursor: Option<(usize, usize)>, hit: Option<Hit>) {
         self.pending.cursor = cursor;
         self.pending.cursor_hit = hit;

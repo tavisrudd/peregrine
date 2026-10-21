@@ -259,6 +259,50 @@ pub(super) struct Canvas {
     plain: String,
     columns: Vec<CharColumns>,
     remap: Vec<u16>,
+    /// Which rows of the selected window's body this frame paints.
+    body: BodyDamage,
+}
+
+/// One composed frame, compared by tests of kept body rows.
+#[cfg(test)]
+pub(super) struct FrameImage {
+    pub(super) cells: Vec<StyledCell>,
+    pub(super) clusters: Vec<bool>,
+    pub(super) cursor: Option<(usize, usize)>,
+    pub(super) cursor_point: Option<super::cell_map::Hit>,
+    pub(super) proofs: Vec<Option<super::cell_map::Proof>>,
+}
+
+/// The selected window's body rows a frame keeps from the presented image
+/// instead of painting them (C755). Planned once per frame from the
+/// window's [`super::cell_map::PaintRecord`]; reset by `begin_frame`.
+#[derive(Clone, Copy, Default)]
+struct BodyDamage {
+    /// Nothing outside the window draws over its body this frame, so its
+    /// cells are a record's to describe.
+    permitted: bool,
+    /// The presenter holds an accepted image of this canvas's size and
+    /// identities, so kept rows can be filled from it.
+    presented: bool,
+    kept: Option<KeptBody>,
+    /// The window's own painter is running: only it skips kept rows.
+    painting: bool,
+    /// The window's paint changed while it painted, so kept rows would mix
+    /// two states; the frame must be composed again in full.
+    broken: bool,
+}
+
+#[derive(Clone, Copy)]
+struct KeptBody {
+    body: Rect,
+    /// Frame rows painted again: point's old and new rows and the cursor's.
+    painted: [Option<usize>; 3],
+}
+
+impl KeptBody {
+    fn paints(&self, y: usize) -> bool {
+        self.painted.contains(&Some(y))
+    }
 }
 
 /// Cell compositing shared by full frames and clipped window regions.
@@ -350,6 +394,20 @@ pub(super) struct Rect {
     pub height: usize,
 }
 
+impl Rect {
+    /// Whether the two rectangles share a cell.
+    pub(super) fn intersects(self, other: Self) -> bool {
+        self.width > 0
+            && self.height > 0
+            && other.width > 0
+            && other.height > 0
+            && self.x < other.x.saturating_add(other.width)
+            && other.x < self.x.saturating_add(self.width)
+            && self.y < other.y.saturating_add(other.height)
+            && other.y < self.y.saturating_add(self.height)
+    }
+}
+
 /// The most background swaps one [`CanvasRegion::remap_backgrounds`] takes.
 pub(super) const REMAPS: usize = 4;
 
@@ -365,6 +423,13 @@ pub(super) struct CanvasRegion<'a> {
 impl CanvasRegion<'_> {
     pub(super) fn width(&self) -> usize {
         self.rect.width
+    }
+    /// Whether this frame paints local row `y`: false only for a selected
+    /// window's body row that keeps its presented cells
+    /// ([`Canvas::plan_body`]). A painter skips such a row's cells and cell
+    /// proofs, never its other effects.
+    pub(super) fn paints(&self, y: usize) -> bool {
+        self.canvas.paints_row(self.rect, self.rect.y + y)
     }
     pub(super) fn height(&self) -> usize {
         self.rect.height
@@ -675,6 +740,7 @@ impl Canvas {
             plain: String::new(),
             columns: Vec::new(),
             remap: Vec::new(),
+            body: BodyDamage::default(),
         };
         canvas.begin_frame(width, height);
         canvas
@@ -701,6 +767,7 @@ impl Canvas {
     /// only when the size changes.
     pub(super) fn begin_frame(&mut self, width: usize, height: usize) {
         self.positions.begin(width, height);
+        self.body = BodyDamage::default();
         self.cursor = None;
         self.cursor_request = None;
         self.cursor_point = None;
@@ -735,6 +802,202 @@ impl Canvas {
 
     pub(super) fn height(&self) -> usize {
         self.surface.height()
+    }
+
+    /// Nothing outside the selected window draws over its body this frame,
+    /// so the window records its body paint; with `presented`, the presenter
+    /// holds the accepted image these cells' identities belong to, so the
+    /// frame may also keep presented body rows.
+    pub(super) fn permit_kept_body(&mut self, presented: bool) {
+        self.body.permitted = true;
+        self.body.presented = presented;
+    }
+
+    /// Plan the selected window's body before its painter runs. `paint` is
+    /// the window's [`super::cell_map::BodyPaint`] and point's body row, or
+    /// `None` when the window cannot vouch for its rows. When the record
+    /// equals the accepted frame's, rows other than point's old and new rows
+    /// and the cursor's row keep their presented cells; anything else paints
+    /// every row. The record is accepted with this frame's cells.
+    pub(super) fn plan_body(
+        &mut self,
+        layout: super::window::FrameLayout,
+        paint: Option<(super::cell_map::BodyPaint, Option<usize>)>,
+    ) {
+        self.body.kept = None;
+        self.body.painting = false;
+        self.positions.record_paint(None);
+        // A frame whose other layers may cover the body leaves no record.
+        let Some((paint, point_row)) = paint.filter(|_| self.body.permitted) else {
+            return;
+        };
+        let body = layout.rects.body;
+        let record = super::cell_map::PaintRecord {
+            paint,
+            layout,
+            theme: super::faces::generation(),
+            generation: self.generation(),
+            point_row: point_row.map(|row| body.y + row),
+        };
+        // Frame rows drawn after the window (echo, prompt, candidates,
+        // prefix menu, link preview) must not cover the kept body.
+        let covered = [
+            Some(layout.echo),
+            Some(layout.panel.prompt),
+            Some(layout.panel.candidates),
+            layout.prefix_menu,
+            layout.link_preview,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|rect| rect.intersects(body));
+        if covered || body.width == 0 {
+            return;
+        }
+        if let Some(accepted) = self
+            .positions
+            .reusable(&record)
+            .filter(|_| self.body.presented)
+        {
+            self.body.kept = Some(KeptBody {
+                body,
+                painted: [
+                    accepted.point_row,
+                    record.point_row,
+                    self.cursor_request.as_ref().map(|request| request.row),
+                ],
+            });
+            self.body.painting = true;
+        }
+        self.positions.record_paint(Some(record));
+    }
+
+    /// The selected window's painter finished; `paint` is its body paint
+    /// now. A painter may prepare each row it paints (a source line styled
+    /// on first display), so a frame that painted every row records the
+    /// paint it ended with. A frame that kept rows under a paint that then
+    /// changed must be composed again in full, and one that can no longer
+    /// vouch for its rows leaves no record.
+    pub(super) fn end_body_paint(
+        &mut self,
+        paint: Option<(super::cell_map::BodyPaint, Option<usize>)>,
+    ) {
+        self.body.painting = false;
+        let Some(record) = self.positions.pending_paint() else {
+            return;
+        };
+        match paint {
+            Some((paint, _)) if paint == record.paint => {}
+            Some((paint, _)) if self.body.kept.is_none() => {
+                self.positions.update_paint(paint);
+            }
+            _ => {
+                self.positions.record_paint(None);
+                self.body.broken |= self.body.kept.is_some();
+            }
+        }
+    }
+
+    /// Whether this frame kept rows under a paint that changed while it
+    /// was drawn; see [`Canvas::end_body_paint`].
+    pub(super) fn kept_body_broken(&self) -> bool {
+        self.body.broken
+    }
+
+    /// Whether this frame keeps any presented body rows.
+    #[cfg(test)]
+    pub(super) fn keeps_body(&self) -> bool {
+        self.body.kept.is_some()
+    }
+
+    /// The composed frame's cells, cluster rows, cursor and pending cell
+    /// proofs, to compare a frame that kept rows with a full repaint.
+    #[cfg(test)]
+    pub(super) fn image(&self) -> FrameImage {
+        FrameImage {
+            cells: self.surface.cells().to_vec(),
+            clusters: self.cluster_rows.clone(),
+            cursor: self.cursor,
+            cursor_point: self.cursor_point,
+            proofs: self.positions.proofs(false),
+        }
+    }
+
+    /// Assert this canvas's frame equals `other`, naming the first
+    /// difference with its row as the terminal would receive it.
+    #[cfg(test)]
+    pub(super) fn assert_image(&self, other: &FrameImage, context: &str) {
+        let width = self.width().max(1);
+        let image = self.image();
+        if let Some(index) = (0..image.cells.len().max(other.cells.len()))
+            .find(|index| image.cells.get(*index) != other.cells.get(*index))
+        {
+            let y = index / width;
+            panic!(
+                "{context}: cell ({}, {y}) differs: {:?} != {:?}\nrow now: {:?}",
+                index % width,
+                image.cells.get(index),
+                other.cells.get(index),
+                self.row_ansi(y)
+            );
+        }
+        assert_eq!(image.clusters, other.clusters, "{context}: cluster rows");
+        assert_eq!(image.cursor, other.cursor, "{context}: cursor");
+        assert_eq!(
+            image.cursor_point, other.cursor_point,
+            "{context}: cursor point"
+        );
+        if let Some(index) = (0..image.proofs.len().max(other.proofs.len()))
+            .find(|index| image.proofs.get(*index) != other.proofs.get(*index))
+        {
+            panic!(
+                "{context}: cell proof ({}, {}) differs",
+                index % width,
+                index / width
+            );
+        }
+    }
+
+    /// Whether a painter drawing `rect` paints frame row `y` this frame.
+    fn paints_row(&self, rect: Rect, y: usize) -> bool {
+        match self.body.kept {
+            Some(kept) if self.body.painting && kept.body == rect => kept.paints(y),
+            _ => true,
+        }
+    }
+
+    /// Copy the kept body rows back from the presented image, with their
+    /// cell proofs, once every layer of the frame is drawn. `presented`
+    /// returns one row of the presenter's accepted image.
+    pub(super) fn keep_presented_body<'a>(
+        &mut self,
+        presented: impl Fn(usize) -> &'a [StyledCell],
+    ) {
+        let Some(kept) = self.body.kept else {
+            return;
+        };
+        let Some(witness) = self
+            .positions
+            .pending_paint()
+            .map(|record| record.paint.witness.clone())
+        else {
+            return;
+        };
+        let body = kept.body;
+        let columns = body.x..body.x + body.width;
+        for y in body.y..(body.y + body.height).min(self.height()) {
+            if kept.paints(y) {
+                continue;
+            }
+            let Some(cells) = presented(y).get(columns.clone()) else {
+                continue;
+            };
+            if cells.iter().any(|cell| cell.flags & CLUSTER != 0) {
+                self.cluster_rows[y] = true;
+            }
+            self.row_mut(y)[columns.clone()].copy_from_slice(cells);
+            self.positions.keep_row(&witness, y);
+        }
     }
 
     pub(super) fn cursor(&self) -> Option<(usize, usize)> {

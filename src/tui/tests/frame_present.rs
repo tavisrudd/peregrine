@@ -429,3 +429,244 @@ fn warm_arrow_key_dispatch_and_scrolling_presentation_allocate_nothing() {
         }
     }
 }
+
+/// Publish the next frame as the event loop does, then compose the same
+/// state again repainting every row and check that the terminal image, cursor
+/// and accepted cell proofs equal it. Returns whether the frame kept the
+/// selected window's body rows, and what it wrote.
+fn publish_checked(
+    session: &mut SessionRuntime,
+    context: &str,
+) -> (bool, super::super::presenter::Written) {
+    let draft = frame_present::prepare(session, false, false)
+        .unwrap()
+        .unwrap_or_else(|| panic!("{context}: the frame publishes"));
+    let kept = session.frame.display.canvas.keeps_body();
+    let mut output = TestOutput::new();
+    frame_present::publish(
+        PresentFacets {
+            navigation: &mut session.navigation,
+            frame: &mut session.frame,
+            messages: &mut session.messages,
+        },
+        &mut output,
+        draft,
+        None,
+    )
+    .unwrap();
+    let written = session.frame.display.presenter.last_written();
+    frame_present::verify_presented(session, context).unwrap();
+    (kept, written)
+}
+
+/// Background highlighting installs rows whenever it finishes; settle it so
+/// the frames under test see only the changes they make.
+fn settle_highlighting(session: &mut SessionRuntime) {
+    if let Some(view) = session.navigation.source_view.as_mut() {
+        view.wait_until("settled source highlighting", |view| !view.waiting());
+    }
+}
+
+fn window_top(session: &SessionRuntime) -> usize {
+    session
+        .navigation
+        .position_witness(session.navigation.window().frame_layout())
+        .map_or(usize::MAX, |witness| witness.top)
+}
+
+/// A long-line Rust fixture whose rows wrap at desktop and phone widths.
+fn wrapped_fixture(fixture: &Fixture) -> std::path::PathBuf {
+    let path = fixture.path("wrapped.rs");
+    let mut source = String::from("fn wrapped() {\n");
+    for row in 0..60 {
+        if row % 3 == 0 {
+            source.push_str(&format!(
+                "    let long_{row} = \"{}\";\n",
+                "wrapped words go past the edge ".repeat(5)
+            ));
+        } else {
+            source.push_str(&format!("    short_{row}();\n"));
+        }
+    }
+    source.push_str("}\n");
+    fs::write(&path, source).unwrap();
+    path
+}
+
+/// C755: a frame where only point moved keeps the selected window's
+/// presented body rows and paints just point's rows, and every such frame
+/// shows exactly what a full repaint would: character, word and line motion,
+/// across wrapped rows, with the current-line highlight appearing on the
+/// first motion, in Org and source windows at desktop and phone widths and
+/// beside a split.
+#[test]
+fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
+    use ViewCommand::*;
+    let motions = [
+        ForwardChar,
+        ForwardChar,
+        ForwardWord,
+        ForwardChar,
+        BackwardChar,
+        LineDown,
+        ForwardWord,
+        LineDown,
+        LineDown,
+        LineUp,
+        BackwardWord,
+        LineDown,
+    ];
+    for (name, split) in [("org", false), ("source", false), ("wrapped", false), ("org", true)] {
+        for width in [100, 54] {
+            let fixture = Fixture::new(&format!("kept-body-{name}-{split}-{width}"));
+            let mut session = match name {
+                "org" => session(&fixture, width),
+                "source" => rust_session(&fixture, width),
+                _ => rust_session_from_path(&fixture, width, wrapped_fixture(&fixture)),
+            };
+            settle_highlighting(&mut session);
+            if split {
+                // Side by side where the frame is wide enough, else stacked.
+                let split = if width >= 100 {
+                    SplitWindowRight
+                } else {
+                    SplitWindowBelow
+                };
+                assert_eq!(session.run_window_command(split), WindowChange::Refit);
+                refit(&mut session);
+            }
+            let context = format!("{name} split={split} width={width}");
+            let (kept, _) = publish_checked(&mut session, &format!("{context} first frame"));
+            assert!(!kept, "{context}: the first frame paints every row");
+            let (kept, written) = publish_checked(&mut session, &format!("{context} unchanged"));
+            assert!(kept, "{context}: an unchanged frame keeps its body");
+            assert_eq!(written.rows, 0, "{context}: an unchanged frame writes no row");
+            let mut kept_frames = 0;
+            for (step, command) in motions.into_iter().enumerate() {
+                let top = window_top(&session);
+                run_cursor_fixture(&mut session, command, None);
+                let context = format!("{context} step {step} {command:?}");
+                let (kept, written) = publish_checked(&mut session, &context);
+                if window_top(&session) == top {
+                    assert!(kept, "{context}: point moved within the viewport");
+                    kept_frames += 1;
+                    // Point's old and new rows, the header, the modeline and
+                    // the echo row are all a motion can change.
+                    assert!(written.rows <= 5, "{context}: wrote {} rows", written.rows);
+                } else {
+                    assert!(!kept, "{context}: a scrolled frame paints every row");
+                }
+            }
+            assert!(kept_frames > motions.len() / 2, "{context}: {kept_frames} kept");
+        }
+    }
+}
+
+/// C755: anything besides point that changes what the body shows paints
+/// every row: scrolling, a hovered link, an overlay over the window and the
+/// first frame after it closes.
+#[test]
+fn frames_that_change_more_than_point_paint_every_row() {
+    for width in [100, 54] {
+        let fixture = Fixture::new(&format!("kept-body-negative-{width}"));
+        for source in [false, true] {
+            let mut session = cursor_test_session(&fixture, width, source);
+            settle_highlighting(&mut session);
+            let context = format!("source={source} width={width}");
+            publish_checked(&mut session, &context);
+            assert!(publish_checked(&mut session, &context).0);
+
+            // Scrolling moves every row.
+            let mut scrolled = false;
+            for _ in 0..40 {
+                let top = window_top(&session);
+                run_cursor_fixture(&mut session, ViewCommand::LineDown, None);
+                let (kept, _) = publish_checked(&mut session, &context);
+                if window_top(&session) != top {
+                    assert!(!kept, "{context}: a scrolled frame paints every row");
+                    scrolled = true;
+                    break;
+                }
+                assert!(kept, "{context}: point moved within the viewport");
+            }
+            assert!(scrolled, "{context}: line motion scrolled the window");
+
+            // An overlay draws over the body: neither its frames nor the
+            // first frame after it closes keep rows.
+            session.frame.input.overlay =
+                Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None));
+            assert!(!publish_checked(&mut session, &context).0);
+            session.frame.input.overlay = Overlay::None;
+            assert!(!publish_checked(&mut session, &context).0);
+            assert!(publish_checked(&mut session, &context).0);
+
+            if !source {
+                // A hovered link repaints its row, wherever it is.
+                session.navigation.app.hovered_link = Some((session.navigation.app.top, 0, 3));
+                assert!(!publish_checked(&mut session, &context).0, "{context}: hover");
+                assert!(publish_checked(&mut session, &context).0);
+                session.navigation.app.hovered_link = None;
+                assert!(!publish_checked(&mut session, &context).0, "{context}: unhover");
+            }
+        }
+    }
+}
+
+/// C755: warm character motion that keeps the body allocates nothing:
+/// dispatch, the kept composition, restoring kept rows and their proofs, and
+/// presentation.
+#[test]
+fn warm_kept_body_character_motion_allocates_nothing() {
+    let fixture = Fixture::new("kept-body-alloc");
+    for source in [false, true] {
+        for width in [100, 54] {
+            let mut session = cursor_test_session(&fixture, width, source);
+            if let Some(view) = session.navigation.source_view.as_mut() {
+                view.wait_until("full source cache", |view| view.is_fully_cached());
+            }
+            let mut output = TestOutput::new();
+            let mut step = |session: &mut SessionRuntime, forward: bool| {
+                run_cursor_fixture(
+                    session,
+                    if forward {
+                        ViewCommand::ForwardChar
+                    } else {
+                        ViewCommand::BackwardChar
+                    },
+                    None,
+                );
+                output.bytes.clear();
+                let draft = frame_present::prepare(session, false, false)
+                    .unwrap()
+                    .expect("the frame publishes");
+                let kept = session.frame.display.canvas.keeps_body();
+                frame_present::publish(
+                    PresentFacets {
+                        navigation: &mut session.navigation,
+                        frame: &mut session.frame,
+                        messages: &mut session.messages,
+                    },
+                    &mut output,
+                    draft,
+                    None,
+                )
+                .unwrap();
+                kept
+            };
+            for forward in [true, true, true, false, false, false] {
+                step(&mut session, forward);
+            }
+            let mut allocations = Vec::new();
+            for forward in [true, false, true, false, true, false, true, false] {
+                let (kept, counted) =
+                    crate::alloc_count::count_allocations(|| step(&mut session, forward));
+                assert!(kept, "character motion keeps the body (source: {source})");
+                allocations.push(counted);
+            }
+            assert!(
+                allocations.iter().all(|count| *count == 0),
+                "kept character motion (source: {source}, width {width}): {allocations:?}"
+            );
+        }
+    }
+}

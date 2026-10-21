@@ -41,12 +41,17 @@ impl App {
             .as_mut()
             .is_some_and(ViewportPreview::poll_code_highlighting);
         let search = self.poll_search_work();
-        current || preview || search
+        let changed = current || preview || search;
+        if changed {
+            self.paint_revision = self.paint_revision.wrapping_add(1);
+        }
+        changed
     }
 
     /// Drop highlighted code blocks and the whole-document render of a
     /// buffer the window left; drawing it again rebuilds what is on screen.
     pub(in crate::tui) fn release_code_highlighting(&mut self) {
+        self.paint_revision = self.paint_revision.wrapping_add(1);
         self.highlighted_code
             .iter_mut()
             .for_each(|cache| *cache = None);

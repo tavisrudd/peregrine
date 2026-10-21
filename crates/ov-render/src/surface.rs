@@ -142,6 +142,17 @@ impl FrameComposer {
         &self.back[y * self.width..(y + 1) * self.width]
     }
 
+    /// Whether a frame has been committed, so `presented_row` holds it.
+    pub fn presented(&self) -> bool {
+        self.initialized
+    }
+
+    /// Row `y` of the last committed image: what the terminal shows after a
+    /// successful write, independent of whether its physical state is known.
+    pub fn presented_row(&self, y: usize) -> &[StyledCell] {
+        &self.front[y * self.width..(y + 1) * self.width]
+    }
+
     /// Stage `window`, a surface the size of the whole frame, by exchanging
     /// its cells with the staged image instead of copying them. `window`
     /// then holds the cells of an earlier frame, which the caller repaints

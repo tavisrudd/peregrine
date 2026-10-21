@@ -226,10 +226,49 @@ pub(super) fn present(
     )
 }
 
+/// Compose one frame. The selected window may keep its presented body rows
+/// (C755); a frame whose window changed its paint while drawing is composed
+/// again in full, so kept rows never mix two states.
 fn compose(
     facets: PresentFacets<'_>,
     ghosting: bool,
     menu_active: bool,
+) -> io::Result<Draft<Composing>> {
+    let PresentFacets {
+        navigation,
+        frame,
+        messages,
+    } = facets;
+    let draft = compose_once(
+        PresentFacets {
+            navigation,
+            frame,
+            messages,
+        },
+        ghosting,
+        menu_active,
+        true,
+    )?;
+    if !frame.display.canvas.kept_body_broken() {
+        return Ok(draft);
+    }
+    compose_once(
+        PresentFacets {
+            navigation,
+            frame,
+            messages,
+        },
+        ghosting,
+        menu_active,
+        false,
+    )
+}
+
+fn compose_once(
+    facets: PresentFacets<'_>,
+    ghosting: bool,
+    menu_active: bool,
+    keep_body: bool,
 ) -> io::Result<Draft<Composing>> {
     // Anchor cadence before canvas work and transport, so their elapsed time
     // belongs to this interval rather than delaying the next one again.
@@ -282,6 +321,17 @@ fn compose(
             .as_ref()
             .and_then(|identity| identity.runtime())
             .map(|runtime| runtime.buffer);
+    }
+    // Only the selected window and the frame rows it does not cover are
+    // drawn over its body when no overlay, menu or ghost frame is up.
+    if keep_body
+        && !ghosting
+        && !menu_active
+        && frame.input.overlay.is_none()
+        && layout.prefix_menu.is_none()
+    {
+        let presented = frame.display.presenter.keeps_image(&frame.display.canvas);
+        frame.display.canvas.permit_kept_body(presented);
     }
     if let Overlay::FileInfo(info) = &mut frame.input.overlay {
         // The page covers every window.
@@ -403,6 +453,38 @@ fn compose(
     })
 }
 
+/// Check the last presented frame (C755): compose the same state again,
+/// repainting every row, and assert the terminal image, cluster rows, cursor
+/// and accepted cell proofs equal that full repaint. A frame that kept body
+/// rows therefore shows exactly what a full repaint would.
+#[cfg(test)]
+pub(super) fn verify_presented(
+    runtime: &mut frame_state::SessionRuntime,
+    context: &str,
+) -> io::Result<()> {
+    let presented = runtime
+        .frame
+        .display
+        .presenter
+        .presented_image(&runtime.frame.display.canvas);
+    compose_once(
+        PresentFacets {
+            navigation: &mut runtime.navigation,
+            frame: &mut runtime.frame,
+            messages: &mut runtime.messages,
+        },
+        false,
+        false,
+        false,
+    )?;
+    runtime
+        .frame
+        .display
+        .canvas
+        .assert_image(&presented, context);
+    Ok(())
+}
+
 pub(super) fn publish(
     facets: PresentFacets<'_>,
     output: &mut impl FrameOutput,
@@ -421,6 +503,11 @@ pub(super) fn publish(
         cause: _cause,
         stage: _,
     } = draft;
+    // Kept body rows take their accepted cells once every layer is drawn.
+    frame
+        .display
+        .presenter
+        .keep_presented_body(&mut frame.display.canvas);
     if output.region_changed() {
         frame.display.presenter.invalidate();
     }

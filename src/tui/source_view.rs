@@ -1819,6 +1819,9 @@ pub(super) struct SourceView {
     projection_wrapped: bool,
     projection_options: super::line_layout::WrapOptions,
     projection_generation: u64,
+    /// Changes whenever rows' installed styling or projection changes, so a
+    /// frame never keeps rows painted from older styling (C755).
+    paint_revision: u64,
     horizontal_offset: usize,
     horizontal_hold: Option<super::cell_map::Hit>,
     horizontal_rows: Vec<Option<line_layout::HorizontalRow>>,
@@ -2032,6 +2035,7 @@ impl SourceView {
     /// Drop highlighted rows; dropping the buffer closes the channel and
     /// releases both the parked worker and its bounded checkpoints.
     pub(super) fn suspend_highlighting(&mut self) {
+        self.paint_changed();
         self.literal_style_job = None;
         self.highlighting = false;
         if self.worker_setup.demand == HighlightDemand::FullCache {
@@ -2056,6 +2060,7 @@ impl SourceView {
     /// Wake the existing worker for a view shown again and request its rows.
     pub(super) fn resume_highlighting(&mut self) -> bool {
         if !self.highlighting {
+            self.paint_changed();
             self.highlighting = true;
             self.pending.clear();
             self.pending_visible.clear();
@@ -2082,6 +2087,7 @@ impl SourceView {
             return false;
         }
         self.theme_generation = generation;
+        self.paint_changed();
         self.literal_style_job = None;
         self.literal_styled.fill(false);
         let syntax = syntax_colours(self.worker_setup.highlight);
@@ -2619,6 +2625,7 @@ impl SourceView {
             projection_wrapped: true,
             projection_options: super::line_layout::WrapOptions::default(),
             projection_generation: 0,
+            paint_revision: 0,
             horizontal_offset: 0,
             horizontal_hold: None,
             horizontal_rows: Vec::new(),
@@ -3306,6 +3313,7 @@ impl SourceView {
     }
 
     fn adopt_projection(&mut self, prepared: Arc<LiteralProjection>) {
+        self.paint_changed();
         let layout = reload::capture_layout(self);
         let rows = self.viewport();
         // Rows above a partial projection's window are estimates, so the
@@ -3439,6 +3447,7 @@ impl SourceView {
         };
         // Highlighting changes faces, never source geometry.
         if prepared.rows.len() == self.literal_lines[index].rows.len() {
+            self.paint_changed();
             self.literal_lines.set(index, prepared);
             self.literal_styled[index] = true;
             self.literal_versions[index] = self.literal_versions[index].wrapping_add(1);
@@ -5460,6 +5469,16 @@ impl SourceView {
         typed: Option<Arc<SyntaxChunk>>,
         reset: bool,
     ) {
+        // Rows offscreen are painted afresh when they scroll into view.
+        let first = self.frame_layout().content_top(self.top);
+        let end = (first + self.viewport()).min(self.visible.len);
+        if (first..end).any(|row| {
+            self.visible
+                .line_at(row)
+                .is_some_and(|line| (line - 1) / CHUNK == chunk)
+        }) {
+            self.paint_changed();
+        }
         if let Some(offsets) = visible {
             let complete = self.cache.contains_key(&chunk) && !self.partial.contains_key(&chunk);
             let ready = self.partial.entry(chunk).or_insert([complete; CHUNK]);
@@ -5493,7 +5512,11 @@ impl SourceView {
 
     pub(super) fn poll(&mut self) -> bool {
         let changed = self.poll_preparation();
-        self.poll_search_work() || changed
+        let changed = self.poll_search_work() || changed;
+        if changed {
+            self.paint_changed();
+        }
+        changed
     }
 
     // Style admission can collect geometry and syntax, but cannot install a
@@ -5549,6 +5572,7 @@ impl SourceView {
                             self.cache.insert(chunk, Arc::new(rows));
                             self.partial.remove(&chunk);
                         }
+                        self.paint_changed();
                         changed = true;
                     }
                     // No exact rows can follow; plain or approximate rows stay.
@@ -5692,7 +5716,16 @@ impl SourceView {
                 .retain(|chunk| self.cache.contains_key(chunk));
         }
         self.prepare_visible_large_styles();
+        if changed {
+            self.paint_changed();
+        }
         changed
+    }
+
+    /// Rows painted before now may differ from rows painted after: no
+    /// frame keeps body rows across this change.
+    fn paint_changed(&mut self) {
+        self.paint_revision = self.paint_revision.wrapping_add(1);
     }
 
     pub(super) fn waiting(&self) -> bool {
@@ -6533,6 +6566,11 @@ impl SourceView {
                     } else {
                         self.visible_links.extend(links.hits(local_row, 0));
                     }
+                }
+                // A kept row retains its presented cells and proofs; its link
+                // hits above still belong to this frame.
+                if !canvas.paints(screen_row) {
+                    continue;
                 }
                 let chunk = index / CHUNK;
                 let offset = index % CHUNK;
@@ -7791,6 +7829,45 @@ impl super::window::WindowPaint for SourceView {
         now: Instant,
     ) -> io::Result<()> {
         self.draw_leaf(canvas, layout, now)
+    }
+    fn body_paint(
+        &self,
+        layout: FrameLayout,
+        buffer: Option<super::buffer_store::BufferId>,
+        now: Instant,
+    ) -> Option<(super::cell_map::BodyPaint, Option<usize>)> {
+        // Rows that a pulse, search, picker or reshaping job may change are
+        // painted every frame. Installed highlighting changes the revision.
+        if self.tree_only()
+            || self.external_picker_rows.is_some()
+            || self.picker.is_some()
+            || self.mode.search().is_some()
+            || self
+                .link_flash
+                .as_ref()
+                .is_some_and(|pulse| !pulse.finished(now))
+            || self.projection_job.is_some()
+            || self.literal_style_job.is_some()
+        {
+            return None;
+        }
+        let point_row = self
+            .visible_row()
+            .checked_sub(layout.content_top(self.top))
+            .filter(|row| *row < layout.rects.body.height);
+        let paint = super::cell_map::BodyPaint {
+            witness: self.position_witness(buffer?, layout),
+            hover: self.hovered_link,
+            revisions: [
+                self.paint_revision,
+                self.highlight_epoch as u64,
+                u64::from(self.highlighting),
+                self.theme_generation,
+                self.outline_generation,
+                self.projection_width as u64 | u64::from(self.truncated()) << 63,
+            ],
+        };
+        Some((paint, point_row))
     }
 }
 

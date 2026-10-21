@@ -16,7 +16,7 @@ use super::{
     WindowRects, HEADER_ROWS,
 };
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::tui) enum CandidateCapacity {
     LineMatches,
     HalfFrame,
@@ -25,7 +25,7 @@ pub(in crate::tui) enum CandidateCapacity {
     Exact(usize),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::tui) struct PanelSpace {
     pub active: bool,
     pub capacity: CandidateCapacity,

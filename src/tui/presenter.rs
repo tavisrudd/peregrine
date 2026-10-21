@@ -362,6 +362,44 @@ impl ScreenPresenter {
         self.written
     }
 
+    /// Whether the accepted image can supply cells of `canvas`'s next frame:
+    /// a committed image of its size whose colour and cluster identities
+    /// are still the canvas's.
+    pub(super) fn keeps_image(&self, canvas: &Canvas) -> bool {
+        self.composer.as_ref().is_some_and(|composer| {
+            composer.presented()
+                && composer.size() == (canvas.width(), canvas.height())
+                && self.id_generation == canvas.generation()
+        })
+    }
+
+    /// Fill the body rows `canvas` keeps from the accepted image
+    /// ([`Canvas::keep_presented_body`]), before the frame is staged.
+    pub(super) fn keep_presented_body(&self, canvas: &mut Canvas) {
+        if let Some(composer) = self.composer.as_ref().filter(|_| self.keeps_image(canvas)) {
+            canvas.keep_presented_body(|row| composer.presented_row(row));
+        }
+    }
+
+    /// The accepted terminal image with `canvas`'s accepted cell proofs, as
+    /// tests compare it with a full repaint.
+    #[cfg(test)]
+    pub(super) fn presented_image(&self, canvas: &Canvas) -> super::canvas::FrameImage {
+        let composer = self.composer.as_ref().expect("a frame was presented");
+        let (width, height) = composer.size();
+        let (cursor, cursor_point) = canvas.positions.accepted_cursor_point();
+        assert_eq!(cursor, self.cursor, "accepted cursor");
+        super::canvas::FrameImage {
+            cells: (0..height)
+                .flat_map(|row| composer.presented_row(row)[..width].iter().copied())
+                .collect(),
+            clusters: self.front_clusters.clone(),
+            cursor,
+            cursor_point,
+            proofs: canvas.positions.proofs(true),
+        }
+    }
+
     pub(super) fn set_region(&mut self, origin: usize, inline: bool) {
         if self.origin != origin || self.inline != inline {
             self.origin = origin;

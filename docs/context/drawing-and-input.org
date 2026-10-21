@@ -1614,6 +1614,35 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   bounded mapping and storage are parked on
   [[file:../../notes/C359/index.org][the bounded position-map card]].
 
+- Kept body rows: a frame where only point moved paints just point's rows
+  of the selected window and keeps every other body row from the presenter's
+  accepted image. The selected contents leaf answers
+  =WindowPaint::body_paint= with a =cell_map::BodyPaint= value (its
+  =Witness=, the hovered link and view revisions of installed styling) and
+  point's body row, or =None= whenever it cannot vouch for its rows (pulse,
+  search, picker, preview, link inspection, reshaping jobs or pending block
+  highlighting). =window::draw_windows= hands it to =Canvas::plan_body=,
+  which adds the leaf's =FrameLayout=, the face generation and the canvas
+  colour and cluster generation into a =PaintRecord=. When that record
+  equals the accepted frame's, the painter skips every body row except the
+  old and new point rows and the cursor request row (=CanvasRegion::paints=);
+  skipped rows still collect their link hits. After every layer is drawn,
+  =ScreenPresenter::keep_presented_body= copies the kept cells and the
+  accepted cell proofs of the same witness back before staging. The record
+  lives in the pending cell-map image and is accepted only with a
+  successful write. =frame_present= permits a record only when no overlay,
+  menu, ghost frame or prefix menu draws over the body, and a body covered
+  by the echo, prompt, candidates or link preview rows records none. A
+  painter that changes its paint while drawing updates the record after a
+  full paint and forces a full recompose when it kept rows. Source views
+  advance =paint_revision= whenever styling or projection installs for
+  visible rows; documents advance theirs when block highlighting installs.
+  =frame_present::verify_presented= compares each test frame's terminal
+  image, cursor and proofs with a full repaint of the same state. A
+  character motion costs about 45 per cent fewer instructions
+  ([[file:../../notes/C755/index.org][C755]]); other windows are still
+  painted every frame ([[file:../../notes/C759/index.org][C759]]).
+
 - =src/tui/frame_rate.rs= owns the shared =FrameRate= policy. =FrameDisplay=
   retains the frame-local selection, initialized from =[display] frame-rate=.
   =core/set-frame-rate= opens a =ChoiceList= of the =FpsPolicy= values
@@ -1716,6 +1745,9 @@ definitions-only project index offers =M-.= without advertising =M-k=.
     asks for nothing while
     every chunk near the screen is highlighted, and the source view keeps
     its modeline the same way.
+  - =warm_kept_body_character_motion_allocates_nothing=: character motion
+    in Org and source windows at 100×30 and 54×30 whose frames keep their
+    body rows, including restoring kept cells and proofs.
   - Trees: =warm_document_tree_redraw_does_not_allocate= and
     =warm_source_tree_redraw_does_not_allocate= cover the shared tree draw
     and presenter at 100×30 and 54×30, including selection movement. Visible
