@@ -265,14 +265,14 @@ impl Menu {
     pub(super) fn interaction_task_pending(&self) -> bool {
         self.validation.is_some() || self.entries.interaction_task_pending()
     }
-    /// How long the run loop waits for input while the menu has work. A
-    /// preview loading after settled rows uses the preview's own interval,
-    /// so it lands as promptly as a held first preview did.
+    /// How long the run loop waits for input while the menu has work:
+    /// validation uses the ordinary work interval, everything else follows
+    /// the entry window's policy.
     pub(super) fn poll_interval(&self) -> std::time::Duration {
-        if self.validation.is_none() && self.entries.only_asynchronous_preview_pending() {
-            self.entries.poll_interval()
+        if self.validation.is_some() {
+            entry_view::ENTRY_WORK_POLL
         } else {
-            std::time::Duration::from_millis(16)
+            self.entries.poll_interval()
         }
     }
     pub(super) fn error(&self) -> Option<&str> {
@@ -763,7 +763,6 @@ mod tests {
             assert!(synchronous.interaction_pending());
             assert!(synchronous.interaction_task_pending());
             assert!(synchronous.entries.holding_preview_frame());
-            assert_eq!(synchronous.poll_interval(), Duration::from_millis(16));
             // The zoxide option publishes the tree and settles the interaction.
             assert!(!asynchronous.interaction_pending());
             assert!(!asynchronous.interaction_task_pending());
@@ -852,6 +851,96 @@ mod tests {
             assert!(preview.contains("first-child"), "{preview}");
             GATED.open.store(false, std::sync::atomic::Ordering::SeqCst);
         }
+    }
+
+    /// The production configuration: `Menu::new` loads previews asynchronously.
+    fn asynchronous_menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
+        let mut menu = menu(snapshot, source);
+        menu.entries.load_preview_asynchronously();
+        menu
+    }
+    fn gated_fixture(
+        files: &[(&str, &[u8])],
+        choices: &[&str],
+    ) -> (crate::test_fixtures::FixtureDir, Snapshot) {
+        let fixture = crate::test_fixtures::FixtureDir::new(files);
+        let output: String = choices
+            .iter()
+            .map(|choice| format!("{}/{choice}\n", fixture.path().display()))
+            .collect();
+        let snapshot =
+            Snapshot::from_output(fixture.path(), output.as_bytes(), &WorkerPermit::for_test())
+                .unwrap();
+        (fixture, snapshot)
+    }
+    fn settle_preview(menu: &mut Menu) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while menu.waiting() {
+            menu.poll();
+            assert!(std::time::Instant::now() < deadline, "preview did not load");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    const SHORT: Duration = Duration::from_millis(1);
+
+    #[test]
+    fn asynchronous_poll_interval_is_short_only_within_the_preview_grace() {
+        static GATED: GatedPreviewSource = GatedPreviewSource {
+            open: std::sync::atomic::AtomicBool::new(false),
+        };
+        let (fixture, snapshot) = gated_fixture(
+            &[("one/first.org", b"* One"), ("two/second.org", b"* Two")],
+            &["one", "two"],
+        );
+        let mut menu = asynchronous_menu(snapshot, &GATED);
+        menu.fit(menu.layout(ScreenSize {
+            width: 100,
+            height: 30,
+        }));
+        wait_for(&mut menu, |menu| {
+            menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
+        });
+        assert!(menu.waiting());
+        let started = menu.entries.preview_load_started_for_test().unwrap();
+        assert_eq!(menu.entries.asynchronous_poll_interval(started), SHORT);
+        assert_eq!(
+            menu.entries.asynchronous_poll_interval(
+                started + super::super::preview::ASYNCHRONOUS_POLL_GRACE
+            ),
+            entry_view::ENTRY_WORK_POLL,
+            "a load outlasting its grace stops waking the loop every millisecond"
+        );
+        // Progressive discovery keeps the ordinary work interval.
+        let discovery = menu.entries.hold_discovery_for_test(true);
+        assert_eq!(
+            menu.entries.asynchronous_poll_interval(started),
+            entry_view::ENTRY_WORK_POLL
+        );
+        menu.entries.hold_discovery_for_test(false);
+        drop(discovery);
+        assert_eq!(menu.entries.asynchronous_poll_interval(started), SHORT);
+        // Validation keeps the ordinary work interval.
+        menu.command(Command::MenuNext, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert_eq!(
+            menu.entries.selected_target().unwrap().0,
+            fixture.path().join("one")
+        );
+        menu.command(Command::MenuAccept, null_key());
+        assert!(menu.validation.is_some());
+        assert_eq!(menu.poll_interval(), entry_view::ENTRY_WORK_POLL);
+        wait_for(&mut menu, |menu| {
+            matches!(menu.ready, Action::Accept { .. })
+        });
+        assert!(menu.waiting(), "acceptance does not wait for the preview");
+        GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
+        settle_preview(&mut menu);
+        assert!(menu.entries.preview_load_started_for_test().is_none());
+        assert_eq!(
+            menu.entries.asynchronous_poll_interval(started),
+            entry_view::ENTRY_WORK_POLL
+        );
+        assert_eq!(menu.poll_interval(), entry_view::ENTRY_WORK_POLL);
     }
 
     #[test]

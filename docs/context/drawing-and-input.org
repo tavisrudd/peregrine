@@ -1782,9 +1782,10 @@ the existing window hold path, including parked visible directory windows. The
 entry controller delegates readiness to the preview engine; it owns no second
 readiness gate. Pending auxiliary loads use the shared preview poll interval.
 =PreviewReadiness::Asynchronous=, set only by the zoxide menu, drops the hold
-for a first candidate with no shown provider and removes preview loading from
-its host's interaction barrier; a shown provider's refit still holds. The
-default synchronous readiness keeps both.
+for the host's first candidate until a provider has been shown, and removes
+preview loading from its host's interaction barrier. After a clear, the next
+candidate holds as in synchronous hosts, and a shown provider's refit still
+holds. The default synchronous readiness keeps both.
 
 * Directory window input and modeline
 :PROPERTIES:

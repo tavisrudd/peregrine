@@ -2031,11 +2031,15 @@ asynchronous preview option (window plan, =decision-zoxide-async-preview=): the
 tree publishes without the selected preview, and =M-z= and its query and
 movement keys complete at that publication. Preview loading is follow-up work:
 its worker task and =Selected preview= publication record appear after command
-completion in interaction details. Before the first preview is complete the
-auxiliary pane is empty inside its usual border; replacement keeps the previous
-complete preview until the new one is ready. While only that preview loads, the
-run loop polls at the preview's interval rather than the menu's 16 ms. Other
-entry hosts keep synchronous readiness. A generic preview option permits
+completion in interaction details. Before the menu's first preview is
+complete the auxiliary pane is empty inside its usual border; after a preview
+has been shown, a cleared pane holds the last frame for its next candidate as
+other hosts do, and replacement keeps the previous complete preview until the
+new one is ready. The entry window chooses the menu's poll interval: the
+preview's 1 ms interval only within a 50 ms grace after the selected load
+starts and while rows, discovery and validation are quiet, otherwise the
+ordinary 16 ms work interval. Attached windows and every other entry host keep
+synchronous readiness. A generic preview option permits
 a listed cwd to show its preview instead of treating it as a protected root.
 Ranked paths feed the shared =entry_view/path_tree= immutable tree. Children
 retain first-appearance order, so repeated branches coalesce without sorting.

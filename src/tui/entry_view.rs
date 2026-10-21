@@ -34,6 +34,10 @@ use std::{
     time::Duration,
 };
 
+/// How often an entry host with outstanding row or acceptance work polls for
+/// input while it waits.
+pub(super) const ENTRY_WORK_POLL: Duration = Duration::from_millis(16);
+
 pub(crate) mod path_tree;
 mod selection;
 use super::selection::{SelectionSession, SelectionSnapshot};
@@ -1344,7 +1348,6 @@ impl EntryWindow {
         next.keep_initial_focus = self.keep_initial_focus;
         next.previewing = self.previewing;
         next.show_root_preview = self.show_root_preview;
-        next.preview.set_readiness(self.preview.readiness());
         next.notice_is_error = self.notice_is_error;
         next.notice_is_match_count = self.notice_is_match_count;
         next.notice = self.notice.clone();
@@ -1373,12 +1376,25 @@ impl EntryWindow {
         self.preview
             .set_readiness(super::preview::PreviewReadiness::Asynchronous);
     }
-    /// Only an asynchronous preview is still loading; rows and acceptance are settled.
-    pub(super) fn only_asynchronous_preview_pending(&self) -> bool {
-        self.preview.readiness() == super::preview::PreviewReadiness::Asynchronous
-            && self.preview.waiting()
-            && !self.interaction_pending()
-            && !self.discovery_pending()
+    #[cfg(test)]
+    pub(super) fn preview_readiness(&self) -> super::preview::PreviewReadiness {
+        self.preview.readiness()
+    }
+    /// Hold progressive discovery open, or end it without a result.
+    #[cfg(test)]
+    pub(super) fn hold_discovery_for_test(&mut self, held: bool) -> Option<impl Sized> {
+        let mut shared = self.buffer.current.lock().unwrap();
+        if !held {
+            shared.discovery = None;
+            return None;
+        }
+        let (discovery, sender) = WorkerJob::expired_for_test();
+        shared.discovery = Some(discovery);
+        Some(sender)
+    }
+    #[cfg(test)]
+    pub(super) fn preview_load_started_for_test(&self) -> Option<std::time::Instant> {
+        self.preview.load_started_for_test()
     }
     #[cfg(test)]
     pub(super) fn acceptance_ready(&self) -> bool {
@@ -2593,7 +2609,30 @@ impl EntryWindow {
             .map_or(true, |shared| shared.discovery.is_some())
     }
     pub(super) fn poll_interval(&self) -> Duration {
-        self.preview.poll_interval()
+        match self.preview.readiness() {
+            super::preview::PreviewReadiness::Synchronous => self.preview.poll_interval(),
+            super::preview::PreviewReadiness::Asynchronous => {
+                self.asynchronous_poll_interval(std::time::Instant::now())
+            }
+        }
+    }
+    /// An asynchronous preview is collected at the preview's interval only
+    /// during its short grace and only once rows and discovery are quiet;
+    /// everything else uses the ordinary 16 ms work interval.
+    pub(super) fn asynchronous_poll_interval(&self, now: std::time::Instant) -> Duration {
+        // A contended lock reads as no discovery: within the bounded grace
+        // that costs at most a few extra wakes, never a 16 ms preview delay.
+        let discovery = self
+            .buffer
+            .current
+            .try_lock()
+            .is_ok_and(|shared| shared.discovery.is_some());
+        let rows = self.job.is_some() || self.query_job.is_some() || self.refresh.is_some();
+        if !rows && !discovery && self.preview.in_asynchronous_poll_grace(now) {
+            self.preview.poll_interval()
+        } else {
+            ENTRY_WORK_POLL
+        }
     }
     #[cfg(test)]
     pub(super) fn preview_top_for_test(&self) -> isize {
@@ -3926,6 +3965,27 @@ mod tests {
         });
         assert_eq!(allocations, 0);
         drop((discovery_sender, metadata_sender));
+    }
+    #[test]
+    fn asynchronous_preview_readiness_stays_with_its_own_window() {
+        use super::super::preview::PreviewReadiness;
+        let fixture = FileFixture::new("asynchronous-readiness");
+        let layout = App::new("* Owner\n", &fixture.0.join("owner.org"), 100, 30).frame_layout();
+        let mut entries = fixture.entries();
+        assert_eq!(entries.preview_readiness(), PreviewReadiness::Synchronous);
+        entries.load_preview_asynchronously();
+        assert_eq!(entries.preview_readiness(), PreviewReadiness::Asynchronous);
+        // Attached and handed-over windows get the default readiness.
+        assert_eq!(
+            entries.attached().preview_readiness(),
+            PreviewReadiness::Synchronous
+        );
+        entries.fit(layout);
+        settle(&mut entries);
+        assert_eq!(
+            entries.asynchronous_poll_interval(Instant::now()),
+            ENTRY_WORK_POLL
+        );
     }
     #[test]
     fn query_preview_geometry_keeps_its_request_context_through_poll_and_flush() {

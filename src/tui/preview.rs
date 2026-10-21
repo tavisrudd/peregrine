@@ -458,12 +458,19 @@ pub(super) enum PreviewReadiness {
     /// first candidate holds the last frame, and loading is foreground work.
     #[default]
     Synchronous,
-    /// The host publishes without its provider. Before the first candidate is
-    /// complete the pane stays empty; loading is follow-up work that owns no
-    /// frame hold and no interaction barrier. Refits of a shown provider still
-    /// hold, and replacement keeps the previous complete provider.
+    /// The host publishes without its provider. Before the host's first
+    /// candidate is complete the pane stays empty; loading is follow-up work
+    /// that owns no interaction barrier. After a provider has been shown, a
+    /// cleared pane holds for its next candidate as synchronous hosts do,
+    /// refits of a shown provider hold, and replacement keeps the previous
+    /// complete provider.
     Asynchronous,
 }
+
+/// How long an asynchronous host polls at the preview interval after a load
+/// starts. A load that outlasts it (a slow or hung mount) is collected at the
+/// host's ordinary work interval instead of waking the loop every millisecond.
+pub(super) const ASYNCHRONOUS_POLL_GRACE: Duration = Duration::from_millis(50);
 
 /// An auxiliary placement of the shared preview engine. The host remains the
 /// selected provider; target loading, retention and publication belong to Preview.
@@ -471,6 +478,11 @@ pub(super) struct AuxiliaryPreview {
     engine: Box<Preview>,
     suspended: bool,
     readiness: PreviewReadiness,
+    /// Asynchronous hosts only: no provider has been shown since the option
+    /// was set, so the empty pane may publish.
+    first_fill: bool,
+    /// Asynchronous hosts only: when the selected candidate's load started.
+    load_started: Option<Instant>,
 }
 
 impl AuxiliaryPreview {
@@ -485,12 +497,47 @@ impl AuxiliaryPreview {
             engine: Box::new(engine),
             suspended: false,
             readiness: PreviewReadiness::default(),
+            first_fill: false,
+            load_started: None,
         }
     }
 
     /// Choose the host's readiness policy; only hosts that opt in change it.
     pub(super) fn set_readiness(&mut self, readiness: PreviewReadiness) {
         self.readiness = readiness;
+        self.first_fill =
+            readiness == PreviewReadiness::Asynchronous && self.engine.auxiliary_shown().is_none();
+        self.load_started = None;
+    }
+
+    /// An asynchronous load started within [`ASYNCHRONOUS_POLL_GRACE`] of `now`
+    /// and is still pending.
+    pub(super) fn in_asynchronous_poll_grace(&self, now: Instant) -> bool {
+        self.engine.waiting()
+            && self.load_started.is_some_and(|started| {
+                now.saturating_duration_since(started) < ASYNCHRONOUS_POLL_GRACE
+            })
+    }
+
+    #[cfg(test)]
+    pub(super) fn load_started_for_test(&self) -> Option<Instant> {
+        self.load_started
+    }
+
+    /// Asynchronous bookkeeping after selection or collection: a shown
+    /// provider ends the first fill, and a settled load ends its grace.
+    fn observe_asynchronous(&mut self, selection_changed: bool) {
+        if self.readiness != PreviewReadiness::Asynchronous {
+            return;
+        }
+        if self.engine.auxiliary_shown().is_some() {
+            self.first_fill = false;
+        }
+        if !self.engine.waiting() {
+            self.load_started = None;
+        } else if selection_changed || self.load_started.is_none() {
+            self.load_started = Some(Instant::now());
+        }
     }
 
     pub(super) fn readiness(&self) -> PreviewReadiness {
@@ -616,7 +663,10 @@ impl AuxiliaryPreview {
             }
         }
         self.resize(width, height);
+        let changed =
+            self.readiness == PreviewReadiness::Asynchronous && !self.engine.is_selected(&target);
         self.engine.select_inner(target, None);
+        self.observe_asynchronous(changed);
     }
 
     pub(super) fn resize(&mut self, width: usize, height: usize) {
@@ -641,7 +691,9 @@ impl AuxiliaryPreview {
     }
 
     pub(super) fn poll(&mut self) -> bool {
-        self.engine.poll_inner(None).is_some()
+        let changed = self.engine.poll_inner(None).is_some();
+        self.observe_asynchronous(false);
+        changed
     }
 
     pub(super) fn ready_for(&self, target: &Target) -> bool {
@@ -668,11 +720,7 @@ impl AuxiliaryPreview {
     pub(super) fn holding_frame(&self) -> bool {
         match self.engine.auxiliary_shown() {
             Some(_) => !self.engine.auxiliary_ready(),
-            None => {
-                self.readiness == PreviewReadiness::Synchronous
-                    && self.engine.selected.is_some()
-                    && self.engine.waiting()
-            }
+            None => !self.first_fill && self.engine.selected.is_some() && self.engine.waiting(),
         }
     }
 
@@ -933,6 +981,7 @@ impl AuxiliaryPreview {
         self.engine.kept.clear();
         self.engine.error = None;
         self.engine.pending_accept = false;
+        self.load_started = None;
         if let Placement::Auxiliary { shown, .. } = &mut self.engine.placement {
             *shown = None;
         }
@@ -2851,6 +2900,43 @@ mod auxiliary_tests {
         assert_eq!(allocations, 0);
         settle(&mut preview);
         assert!(!preview.holding_frame());
+    }
+
+    #[test]
+    fn asynchronous_clear_holds_the_next_candidate_like_a_synchronous_host() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.set_readiness(PreviewReadiness::Asynchronous);
+        let first = target("asynchronous-clear-first");
+        preview.select(first.clone(), 54, 14);
+        assert!(
+            !preview.holding_frame(),
+            "the host's first pane may be empty"
+        );
+        let started = preview
+            .load_started
+            .expect("a pending load starts its grace");
+        assert!(preview.in_asynchronous_poll_grace(started));
+        assert!(!preview.in_asynchronous_poll_grace(started + ASYNCHRONOUS_POLL_GRACE));
+        settle(&mut preview);
+        assert!(preview.ready_for(&first));
+        assert!(preview.load_started.is_none());
+        assert!(!preview.in_asynchronous_poll_grace(started));
+        // An error or retry clears the pane; its next candidate must not
+        // publish an empty pane where the last complete frame was shown.
+        preview.clear();
+        let second = target("asynchronous-clear-second");
+        preview.select(second.clone(), 54, 14);
+        assert!(preview.holding_frame());
+        assert!(!preview.interaction_waiting());
+        settle(&mut preview);
+        assert!(!preview.holding_frame());
+        assert!(preview.ready_for(&second));
+        // A synchronous preview never starts the asynchronous grace.
+        let mut synchronous = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        synchronous.select(target("synchronous-no-grace"), 54, 14);
+        assert!(synchronous.load_started.is_none());
+        assert!(synchronous.holding_frame());
+        settle(&mut synchronous);
     }
 
     #[test]
