@@ -334,7 +334,9 @@ impl Session {
             let writer = Arc::clone(&writer);
             let pending = Arc::clone(&pending);
             let alive = Arc::clone(&alive);
-            crate::worker::spawn_named("ov-lsp-reader", move || {
+            // The reader lives as long as the connection, so it keeps a
+            // thread of its own rather than holding a pool thread.
+            crate::worker::spawn_dedicated("ov-lsp-reader", move || {
                 read_messages(BufReader::new(reader), &writer, &pending);
                 alive.store(false, Ordering::Relaxed);
                 // Waiting requests see their channel close.

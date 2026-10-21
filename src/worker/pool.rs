@@ -63,19 +63,50 @@ struct LanePool {
     resident_cap: usize,
 }
 
+impl LanePool {
+    const fn new(lane: Lane, resident_cap: usize) -> Self {
+        Self {
+            lane,
+            state: Mutex::new(LaneState {
+                idle: Vec::new(),
+                resident: 0,
+            }),
+            resident_cap,
+        }
+    }
+}
+
+/// What a pool thread running a job is called.
+#[derive(Clone, Copy)]
+pub(super) enum JobTag {
+    /// A job label, named by [`super::thread_name`].
+    Label(&'static str),
+    /// A thread name already in `ov-…` form.
+    Thread(&'static str),
+}
+
+impl JobTag {
+    fn name(self) -> String {
+        match self {
+            Self::Label(label) => super::thread_name(label),
+            Self::Thread(name) => name.to_owned(),
+        }
+    }
+}
+
 thread_local! {
-    /// The label of the job a pool thread is running.
-    static JOB_LABEL: Cell<Option<&'static str>> = const { Cell::new(None) };
+    /// The tag of the job a pool thread is running.
+    static JOB_TAG: Cell<Option<JobTag>> = const { Cell::new(None) };
 }
 
 /// The calling thread's name for reports: the running pooled job's name,
 /// else the thread's own.
 pub(crate) fn current_thread_name() -> Option<String> {
-    JOB_LABEL
+    JOB_TAG
         .try_with(Cell::get)
         .ok()
         .flatten()
-        .map(super::thread_name)
+        .map(JobTag::name)
         .or_else(|| thread::current().name().map(str::to_owned))
 }
 
@@ -97,14 +128,7 @@ fn lane(lane: Lane) -> &'static LanePool {
     };
     cell.get_or_init(|| {
         let parallelism = thread::available_parallelism().map_or(2, usize::from);
-        LanePool {
-            lane,
-            state: Mutex::new(LaneState {
-                idle: Vec::new(),
-                resident: 0,
-            }),
-            resident_cap: resident(lane, parallelism),
-        }
+        LanePool::new(lane, resident(lane, parallelism))
     })
 }
 
@@ -191,11 +215,14 @@ fn next_task(pool: &LanePool, slot: &Arc<Slot>) -> Task {
     }
 }
 
-/// Marks the calling pool thread as running `label` until the returned guard
-/// drops, so `top -H` and panic reports name the job.
-pub(super) fn job_name(label: &'static str) -> JobName {
-    JOB_LABEL.with(|current| current.set(Some(label)));
-    set_os_thread_name(&super::thread_name(label));
+/// Marks the calling pool thread as running the job `tag` names until the
+/// returned guard drops, so `top -H` and panic reports name the job.
+pub(super) fn job_name(tag: JobTag) -> JobName {
+    JOB_TAG.with(|current| current.set(Some(tag)));
+    match tag {
+        JobTag::Label(label) => set_os_thread_name(&super::thread_name(label)),
+        JobTag::Thread(name) => set_os_thread_name(name),
+    }
     JobName
 }
 
@@ -203,7 +230,7 @@ pub(super) struct JobName;
 
 impl Drop for JobName {
     fn drop(&mut self) {
-        JOB_LABEL.with(|current| current.set(None));
+        JOB_TAG.with(|current| current.set(None));
         set_os_thread_name(IDLE_NAME);
     }
 }
@@ -300,14 +327,7 @@ mod tests {
     /// A pool of its own with one resident thread, so parallel tests cannot
     /// take its thread.
     fn private_pool() -> &'static LanePool {
-        Box::leak(Box::new(LanePool {
-            lane: Lane::Normal,
-            state: Mutex::new(LaneState {
-                idle: Vec::new(),
-                resident: 0,
-            }),
-            resident_cap: 1,
-        }))
+        Box::leak(Box::new(LanePool::new(Lane::Normal, 1)))
     }
 
     fn wait_parked(pool: &LanePool) {

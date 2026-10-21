@@ -12,7 +12,6 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Arc, Once, OnceLock,
 };
-use std::thread;
 use syntect::{
     easy::HighlightLines,
     highlighting::{Color, Theme, ThemeSet},
@@ -1023,44 +1022,42 @@ impl CodeHighlightCache {
             let width = self.render_width;
             let syntax = self.syntax;
             let cancelled = Arc::clone(&self.cancelled);
-            let started = thread::Builder::new()
-                .name("ov-highlight-block".to_owned())
-                .spawn(move || {
-                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        let mut block = CodeBlock::with_syntax(
-                            &kind,
-                            &label,
-                            Some(&qualifier),
-                            width,
-                            true,
-                            syntax,
-                        );
-                        let mut rows = vec![format!("{indent}{}", block.border(true, true))];
-                        let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
-                        let mut next_byte = header_len;
-                        while next_byte < raw.len() && !cancelled.load(Ordering::Relaxed) {
-                            let rest = &raw[next_byte..];
-                            let raw_len = rest.find('\n').map_or(rest.len(), |index| index + 1);
-                            let line = rest[..raw_len].trim_end_matches(['\r', '\n']);
-                            if line.trim().eq_ignore_ascii_case(&block.end_marker) {
-                                rows.push(format!("{indent}{}", block.border(false, true)));
-                            } else {
-                                rows.extend(
-                                    block
-                                        .content(line, true, None)
-                                        .into_iter()
-                                        .map(|visual| format!("{indent}{visual}")),
-                                );
-                            }
-                            next_byte += raw_len;
+            let started = crate::worker::try_spawn_named("ov-highlight-block", move || {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let mut block = CodeBlock::with_syntax(
+                        &kind,
+                        &label,
+                        Some(&qualifier),
+                        width,
+                        true,
+                        syntax,
+                    );
+                    let mut rows = vec![format!("{indent}{}", block.border(true, true))];
+                    let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
+                    let mut next_byte = header_len;
+                    while next_byte < raw.len() && !cancelled.load(Ordering::Relaxed) {
+                        let rest = &raw[next_byte..];
+                        let raw_len = rest.find('\n').map_or(rest.len(), |index| index + 1);
+                        let line = rest[..raw_len].trim_end_matches(['\r', '\n']);
+                        if line.trim().eq_ignore_ascii_case(&block.end_marker) {
+                            rows.push(format!("{indent}{}", block.border(false, true)));
+                        } else {
+                            rows.extend(
+                                block
+                                    .content(line, true, None)
+                                    .into_iter()
+                                    .map(|visual| format!("{indent}{visual}")),
+                            );
                         }
-                        rows
-                    }))
-                    .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
-                    if !cancelled.load(Ordering::Relaxed) {
-                        let _ = tx.send(result);
+                        next_byte += raw_len;
                     }
-                });
+                    rows
+                }))
+                .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
+                if !cancelled.load(Ordering::Relaxed) {
+                    let _ = tx.send(result);
+                }
+            });
             if started.is_ok() {
                 self.result = Some(rx);
             } else {
@@ -1129,7 +1126,7 @@ mod tests {
     }
 
     /// The block's content row from the background cache, which highlights
-    /// on its own thread.
+    /// on a pool thread.
     fn cached_row() -> String {
         let span = CodeBlockSpan {
             start_row: 0,

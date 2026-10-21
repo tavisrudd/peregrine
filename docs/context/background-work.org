@@ -71,7 +71,18 @@ job's =ov-…= name, and =current_thread_name= gives panic reports the same name
 A job's panic is caught and published as today; the thread stays in the pool.
 Low-lane threads lower their nice value once; a normal thread whose nice value
 a job changed exits, because it cannot raise it back without privilege.
-Services, =LatestWorker=, pipe readers and =spawn_named= keep dedicated threads.
+=spawn_named= runs finite detached work (view updates, background document
+stages, mark views, code-block highlighting, LSP document closing, the tmux
+refresh after a resume) as a pool job under its own =ov-…= name. A
+=LatestWorker= holds no thread while idle: a request that finds no drain
+running submits one pool job, which takes the waiting requests until none is
+left and returns its thread. Threads that live as long as something the
+session keeps stay dedicated: service jobs (=spawn_service=, including the
+awaited external editor and tmux picker), the LSP connection reader
+(=spawn_dedicated=), each source buffer's syntax thread, the terminal watch
+and the disk log writer. The external opener's waiter (=ov-opener=) is still
+a thread per open, joined by its caller. Pipe readers also keep dedicated
+threads.
 =src/worker/affinity.rs= plans an optional pool mask from the sysfs topology
 (=OV_WORKER_AFFINITY=pool=): the slower cores on a heterogeneous host, else all
 but the first physical core, none below four physical cores. It is off by

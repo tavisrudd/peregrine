@@ -602,9 +602,34 @@ pub(crate) fn thread_name(label: &str) -> String {
     name
 }
 
-/// Starts a detached background thread named `name` (`ov-…`). Every thread
-/// the viewer starts has a name, so panic reports and `top -H` identify it.
-pub(crate) fn spawn_named(name: &str, work: impl FnOnce() + Send + 'static) {
+/// Runs finite detached `work` on a pool thread, which carries the name
+/// `name` (`ov-…`) while it runs. Every thread the viewer starts has a name,
+/// so panic reports and `top -H` identify it. Work with a result or a
+/// cancellation token uses [`WorkerJob`] instead.
+pub(crate) fn spawn_named(name: &'static str, work: impl FnOnce() + Send + 'static) {
+    try_spawn_named(name, work)
+        .unwrap_or_else(|error| panic!("could not start thread {name}: {error}"));
+}
+
+/// [`spawn_named`] for a caller that falls back when no thread can start;
+/// `work` is then dropped unrun.
+pub(crate) fn try_spawn_named(
+    name: &'static str,
+    work: impl FnOnce() + Send + 'static,
+) -> io::Result<()> {
+    pool::submit(
+        Lane::Normal,
+        Box::new(move || {
+            let _name = pool::job_name(pool::JobTag::Thread(name));
+            work();
+        }),
+    )
+}
+
+/// Starts a thread of its own named `name` (`ov-…`), for work that lives as
+/// long as something the session keeps, such as the reader of a language
+/// server connection. A pool thread would stay taken for that whole time.
+pub(crate) fn spawn_dedicated(name: &str, work: impl FnOnce() + Send + 'static) {
     thread::Builder::new()
         .name(name.to_owned())
         .spawn(work)
@@ -1032,7 +1057,7 @@ impl<T: Send + 'static> WorkerJob<T> {
         let (send, mut result) = mpsc::channel();
         let trace = TraceCapture::capture();
         let job = move || {
-            let _name = lane.map(|_| pool::job_name(label));
+            let _name = lane.map(|_| pool::job_name(pool::JobTag::Label(label)));
             let permit = WorkerPermit::from_control(worker_control);
             let mut scope = trace.install(trace_task, label);
             let result = with_job(&permit.control, || run_guarded(label, || work(&permit)));
@@ -1128,16 +1153,20 @@ impl<T> Drop for WorkerJob<T> {
 /// A request and the job control that cancels it.
 type Request<R> = (Arc<JobControl>, R, TraceCapture);
 
-/// One named worker thread for requests where the latest one matters most,
-/// such as the preview of the selected picker candidate. The worker runs
-/// one request at a time and always takes the newest one waiting, so
-/// requests a newer one replaced before they started never run. A newer
-/// request cancels the one running, which stops at its next check of the
-/// cancellation token; a result that was already finished is still
-/// delivered, marked stale, for the caller to show or drop. There is no
-/// debounce and no grace period.
+/// A serial worker for requests where the latest one matters most, such as
+/// the preview of the selected picker candidate. The worker runs one request
+/// at a time and always takes the newest one waiting, so requests a newer
+/// one replaced before they started never run. A newer request cancels the
+/// one running, which stops at its next check of the cancellation token; a
+/// result that was already finished is still delivered, marked stale, for
+/// the caller to show or drop. There is no debounce and no grace period.
+///
+/// The worker holds no thread while idle: a request with no drain running
+/// submits one to the pool, which takes the waiting requests until none is
+/// left and returns its thread.
 pub(crate) struct LatestWorker<R, T> {
     requests: Sender<Request<R>>,
+    serial: Arc<Serial>,
     results: Receiver<(u64, Result<T, String>)>,
     /// The generation the worker last started, which tests wait on.
     #[cfg(test)]
@@ -1153,6 +1182,43 @@ pub(crate) struct LatestWorker<R, T> {
     /// a newer one.
     delivered: u64,
     label: &'static str,
+}
+
+/// Takes and runs a [`LatestWorker`]'s waiting requests.
+type Drain = Box<dyn FnMut(&AtomicBool) + Send>;
+
+/// The drain of a [`LatestWorker`]: at most one runs at a time, under the
+/// mutex, and `running` says one is scheduled or running.
+struct Serial {
+    running: AtomicBool,
+    label: &'static str,
+    /// Runs the waiting requests; it clears `running` before it returns.
+    drain: Mutex<Drain>,
+}
+
+impl Serial {
+    /// Makes sure a drain will take a request just sent.
+    fn schedule(self: &Arc<Self>) {
+        if self.running.swap(true, Ordering::SeqCst) {
+            // The drain running clears the flag before its last look at the
+            // channel, so it sees this request.
+            return;
+        }
+        let serial = Arc::clone(self);
+        let submitted = pool::submit(
+            Lane::Normal,
+            Box::new(move || {
+                let _name = pool::job_name(pool::JobTag::Label(serial.label));
+                let mut drain = serial.drain.lock().unwrap_or_else(PoisonError::into_inner);
+                drain(&serial.running);
+            }),
+        );
+        if submitted.is_err() {
+            // The request waits for the next one; its owner's poll reports
+            // the deadline.
+            self.running.store(false, Ordering::SeqCst);
+        }
+    }
 }
 
 /// A result from [`LatestWorker::poll`].
@@ -1193,40 +1259,56 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         let worker_started = Arc::clone(&started);
         let finished = Arc::new(AtomicU64::new(0));
         let worker_finished = Arc::clone(&finished);
-        // A failed spawn drops both channel ends, and `poll` reports it.
-        let _ = thread::Builder::new()
-            .name(thread_name(label))
-            .spawn(move || {
-                while let Ok(mut next) = receive_requests.recv() {
-                    while let Ok(newer) = receive_requests.try_recv() {
-                        next = newer;
+        let drain = move |running: &AtomicBool| loop {
+            let mut next = match receive_requests.try_recv() {
+                Ok(next) => next,
+                Err(TryRecvError::Disconnected) => return,
+                Err(TryRecvError::Empty) => {
+                    running.store(false, Ordering::SeqCst);
+                    // A request sent before the store saw the flag set and
+                    // left it to this drain.
+                    match receive_requests.try_recv() {
+                        Ok(next) => {
+                            running.store(true, Ordering::SeqCst);
+                            next
+                        }
+                        Err(_) => return,
                     }
-                    let (control, request, trace) = next;
-                    // Publish the start (tests wait on it), then skip a
-                    // request cancelled while it waited.
-                    worker_started.store(control.generation, Ordering::SeqCst);
-                    if control.cancelled.load(Ordering::SeqCst) {
-                        continue;
-                    }
-                    let permit = WorkerPermit::from_control(Arc::clone(&control));
-                    let mut scope = trace.install(true, label);
-                    let result =
-                        with_job(&control, || run_guarded(label, || work(&permit, request)));
-                    scope.result(&result);
-                    let published = send_results.send((control.generation, result)).is_ok();
-                    if let (true, Some(notify)) = (published, notify) {
-                        notify();
-                    }
-                    drop(scope);
-                    crate::event_trace::flush();
-                    if !published {
-                        return;
-                    }
-                    worker_finished.store(control.generation, Ordering::SeqCst);
                 }
-            });
+            };
+            while let Ok(newer) = receive_requests.try_recv() {
+                next = newer;
+            }
+            let (control, request, trace) = next;
+            // Publish the start (tests wait on it), then skip a request
+            // cancelled while it waited.
+            worker_started.store(control.generation, Ordering::SeqCst);
+            if control.cancelled.load(Ordering::SeqCst) {
+                continue;
+            }
+            let permit = WorkerPermit::from_control(Arc::clone(&control));
+            let mut scope = trace.install(true, label);
+            let result = with_job(&control, || run_guarded(label, || work(&permit, request)));
+            scope.result(&result);
+            let published = send_results.send((control.generation, result)).is_ok();
+            if let (true, Some(notify)) = (published, notify) {
+                notify();
+            }
+            drop(scope);
+            crate::event_trace::flush();
+            if !published {
+                // The owner is gone; nothing more can be asked.
+                return;
+            }
+            worker_finished.store(control.generation, Ordering::SeqCst);
+        };
         Self {
             requests,
+            serial: Arc::new(Serial {
+                running: AtomicBool::new(false),
+                label,
+                drain: Mutex::new(Box::new(drain)),
+            }),
             results,
             #[cfg(test)]
             started,
@@ -1261,6 +1343,7 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         let _ = self
             .requests
             .send((Arc::clone(&control), request, TraceCapture::capture()));
+        self.serial.schedule();
         self.current = Some(control);
         generation
     }
@@ -1671,6 +1754,22 @@ mod tests {
             Some("ov-project-scan")
         );
         assert_eq!(thread_name("Source open (x)"), "ov-source-open-x-");
+        // Detached work runs on a pool thread that carries its name.
+        let (send, receive) = mpsc::channel();
+        spawn_named("ov-named-test", move || {
+            let comm = std::fs::read_to_string("/proc/thread-self/comm").unwrap_or_default();
+            let _ = send.send((
+                current_thread_name(),
+                thread::current().name() == Some("ov-pool"),
+                comm,
+            ));
+        });
+        let (name, pooled, comm) = receive.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(name.as_deref(), Some("ov-named-test"));
+        assert!(pooled, "detached work did not run on a pool thread");
+        if cfg!(target_os = "linux") {
+            assert_eq!(comm.trim_end(), "ov-named-test");
+        }
     }
 
     fn process_exists(pid: u32) -> bool {
@@ -1855,7 +1954,8 @@ mod tests {
         assert_eq!(wait_for(&job).unwrap(), Ended::Cancelled);
     }
     /// Every background thread is named `ov-…`: production code starts
-    /// threads only through a named builder, `spawn_named` or `WorkerJob`.
+    /// threads only through a named builder, `spawn_named`, `spawn_dedicated`
+    /// or `WorkerJob`.
     /// Checks the source of every crate in the workspace: no bare
     /// `thread::spawn`, no `spawn` imported bare, no scoped threads, and a
     /// `.name(` between every `thread::Builder::new()` and its `.spawn(`.
@@ -1927,7 +2027,7 @@ mod tests {
             if let Err(error) = named_thread_constructors(production) {
                 panic!("{file}: {error}");
             }
-            for marker in [".name(\"", "spawn_named(\""] {
+            for marker in [".name(\"", "spawn_named(\"", "spawn_dedicated(\""] {
                 for (start, _) in production.match_indices(marker) {
                     let rest = &production[start + marker.len()..];
                     names.push(rest[..rest.find('"').unwrap()].to_owned());
@@ -2037,7 +2137,7 @@ mod tests {
         let counted = Arc::clone(&runs);
         let mut worker = LatestWorker::spawn("Latest test", move |permit, value: u32| {
             counted.fetch_add(1, Ordering::Relaxed);
-            assert_eq!(thread::current().name(), Some("ov-latest-test"));
+            assert_eq!(current_thread_name().as_deref(), Some("ov-latest-test"));
             permit.check()?;
             thread::sleep(Duration::from_millis(5));
             Ok(value * 2)
@@ -2307,6 +2407,36 @@ mod tests {
         assert_eq!(next_latest(&mut worker), Latest::Current(Ok(7)));
         assert!(started.elapsed() < Duration::from_secs(1));
     }
+
+    /// Requests sent while a drain is finishing are never left behind, and an
+    /// idle worker holds no pool thread.
+    #[test]
+    fn latest_worker_drains_on_the_pool_and_returns_its_thread() {
+        let mut worker = LatestWorker::spawn("Drain test", |_, value: u32| Ok(value));
+        for value in 0..500 {
+            worker.request(value);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                match worker.poll() {
+                    Some(Latest::Current(result)) => {
+                        assert_eq!(result, Ok(value));
+                        break;
+                    }
+                    Some(Latest::Stale(_)) => panic!("one request at a time cannot be stale"),
+                    None => {
+                        assert!(Instant::now() < deadline, "request {value} was never run");
+                        thread::yield_now();
+                    }
+                }
+            }
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while worker.serial.running.load(Ordering::SeqCst) {
+            assert!(Instant::now() < deadline, "the idle worker kept its thread");
+            thread::yield_now();
+        }
+    }
+
     #[test]
     fn latest_completion_notification_follows_result_publication() {
         static NOTIFICATIONS: AtomicU64 = AtomicU64::new(0);

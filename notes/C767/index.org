@@ -73,6 +73,29 @@ Gate:
 Move each per-job thread onto the worker pool, or record on this card why
 one cannot move.
 
+Finite per-job threads now run on the pool. =spawn_named= submits a pool job
+that carries its =ov-…= name while it runs, so =ov-view-update=,
+=ov-stage-render=, =ov-mark-view=, =ov-lsp-close= and =ov-tmux-refresh= reuse
+pool threads without caller changes. Code-block highlighting
+(=ov-highlight-block= in =src/render/code.rs=) started one thread per block on
+every document relayout, a same-size resize included; it is a finite job the
+gate covers, so it moved too, through =try_spawn_named=. A =LatestWorker=
+(picker preview, incremental search) no longer keeps a thread for its owner's
+life: a request that finds no drain running submits one pool job, which takes
+the waiting requests until none is left and returns its thread.
+
+Threads that stay dedicated:
+
+| Thread                                   | Why it stays dedicated                                                                 |
+|------------------------------------------+----------------------------------------------------------------------------------------|
+| =ov-lsp-reader= (=spawn_dedicated=)      | Reads one server connection for its whole life; starts once per server session.        |
+| Service jobs (=spawn_service=)           | Frontend socket, interaction collector, tmux picker: they live for the session.        |
+| Awaited editor (=spawn_service_waking=)  | Waits on a person for an unbounded time; a pool thread would stay taken.               |
+| =ov-highlight-source=                    | One per source buffer for the buffer's life, holding thread-affine parser state.       |
+| =ov-terminal-watch=, =ov-disk-log=       | Start once per session.                                                                |
+| =ov-opener=                              | Finite, but returns a =JoinHandle= its caller joins; outside this card's paths and off |
+|                                          | the resize, search and lookup paths. Left for a follow-up card.                        |
+
 * TODO Pipe readers on the pool
 :PROPERTIES:
 :ID: org:01a15fe6-8871-733c-a33c-37b5d40b14f1
