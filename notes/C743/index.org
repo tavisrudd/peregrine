@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C743
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   C740
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15d55-c700-7185-afda-75c4f8ee8079
+:ADDED: [2026-10-21 Wed 00:21]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-21 Wed 00:21]
+  Note: User: size preview scan to visible rows, keep facts across menus, or neither?
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:END:
+#+title: C743 — Directory preview scan sized to the screen or reused across menus
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15d55-c700-7185-afda-75c336e11838
+:ADDED: [2026-10-21 Wed 00:21]
+:END:
+
+After C740 the =~/src= preview still costs about 5.8 ms per scan, nearly all
+user-mode work over 5,000 nodes (globset lookups, the read loop, packing and
+sorting), while the pane shows about one screen. The two remaining options from
+the C739 breakdown both change what the user sees:
+
+1. Size the preview scan to the visible rows instead of the fixed depth and
+   node limit. Deeper facts drive compaction and the folded markers, so the
+   preview's shape would change.
+2. Keep preview facts across menu sessions. Repeat opens become nearly free,
+   but a listing is stale until a rescan.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15d55-c700-7185-afda-75c2033ce986
+:ADDED: [2026-10-21 Wed 00:21]
+:END:
+
+Needs the user's choice between the options above (or neither) before work.
+Acceptance then: release comparison of the =~/src= preview scan and the agreed
+preview output change checked in tmux at 100 and 54 columns.
+
+* TODO Cheaper large-root preview
+:PROPERTIES:
+:ID: org:01a15d55-c700-7185-afda-75c114d1b389
+:ADDED: [2026-10-21 Wed 00:21]
+:END:
+
+Implement the option the user picks in the shared directory loader.

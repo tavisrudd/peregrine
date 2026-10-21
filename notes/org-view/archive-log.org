@@ -547,6 +547,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-20 Tue 21:28] [[file:../C738/index.org][C738]] — CANCELLED: Duplicate of C629
 - [2026-10-20 Tue 22:40] [[file:../C739/index.org][C739]] — Commits da54e1cb..c00242f0; M-z interaction ~5.1 to ~2.1 ms, preview async
 - [2026-10-20 Tue 23:36] [[file:../C741/index.org][C741]] — 8abce346
+- [2026-10-21 Wed 00:21] [[file:../C740/index.org][C740]] — f689fab6 848c1cf4 9da4ab67; options 1 and 4 need a user decision
 * meta
 :PROPERTIES:
 :LANE:     org-view

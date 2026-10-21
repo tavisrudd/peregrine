@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C740
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C739 breakdown: zoxide/x d preview scan reads up to 5,000 entries three levels deep (7.6-18 ms on ~/src); four failed ignore-file stats per directory; ignore matching ~30% CPU
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-20 Tue 23:20]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state STARTED → DONE [2026-10-21 Wed 00:21]
+  Note: f689fab6 848c1cf4 9da4ab67; options 1 and 4 need a user decision
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -45,10 +49,15 @@ Pick the option that keeps preview and =x d= output identical, or ask the user
 before one that changes what the preview shows. Acceptance: release comparison
 of the preview scan and =x d= opening, output parity, no loading states.
 
-* TODO Ignore files found from the listing and matched by relative path
+* DONE Ignore files found from the listing and matched by relative path
 :PROPERTIES:
 :ID: org:01a15cf9-d9aa-7072-8a1b-1fa9cedfb261
 :ADDED: [2026-10-20 Tue 22:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 00:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 
 Outcome: the scanner behind the preview, =x d= and every directory listing no
