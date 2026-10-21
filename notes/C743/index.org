@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C743
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C740
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → WAITING [2026-10-21 Wed 00:21]
   Note: User: size preview scan to visible rows, keep facts across menus, or neither?
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state WAITING → STARTED [2026-10-21 Wed 08:02]
+  Note: User 2026-10-21: option 1, size the scan to the visible rows while keeping the preview's shape as close as possible
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -43,7 +47,8 @@ the C739 breakdown both change what the user sees:
 :ADDED: [2026-10-21 Wed 00:21]
 :END:
 
-Needs the user's choice between the options above (or neither) before work.
+User decision (2026-10-21): take option 1, sizing the scan to the visible
+rows, but keep the preview's shape as close to today's as possible.
 Acceptance then: release comparison of the =~/src= preview scan and the agreed
 preview output change checked in tmux at 100 and 54 columns.
 

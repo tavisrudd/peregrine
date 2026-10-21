@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C742
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C741
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :ID: org:01a15d2c-d770-73e3-abbd-828b4e9157a7
 :ADDED: [2026-10-20 Tue 23:36]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 08:02]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 #+title: C742 — Merge duplicated entry-view label fallback
 #+date: 2026-10-20
