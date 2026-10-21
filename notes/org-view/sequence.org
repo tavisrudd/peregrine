@@ -104,6 +104,7 @@ One implementer for the group; each card is its own commit.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C790/index.org][C790]] — Integrate the browser demo stack.
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
 - [[file:../C778/index.org][C778]] — Interaction records show kept rows; committed motion workload.
 - [[file:../C780/index.org][C780]] — UI thread should stay on fast cores, apart from the collector.

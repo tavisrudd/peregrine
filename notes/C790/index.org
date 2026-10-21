@@ -1,0 +1,159 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C790
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-21: integration plan for the rebased browser demo branches C728 to C736
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a160ba-a64c-733d-8981-f3a8e727901d
+:ADDED: [2026-10-21 Wed 16:10]
+:END:
+#+title: C790 — Integrate the browser demo stack
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a160bb-2324-7617-9afd-5cc3fa1e188e
+:ADDED: [2026-10-21 Wed 16:10]
+:END:
+
+The browser demo runs org-view and ripgrep as Wasm in a browser Linux guest
+(Wasmer SDK, xterm). Its work sits on one linear stack of branches, rebased
+on main at =a9563dcc=, each containing the one before:
+
+| Branch | Card                                                                        | Card state | Commits over main |
+|--------+-----------------------------------------------------------------------------+------------+-------------------|
+| c728   | [[file:../C728/index.org][C728]] Browser Linux demo                         | STARTED    |                 2 |
+| c730   | [[file:../C730/index.org][C730]] Repository source and notes as sample data | TODO       |                 4 |
+| c732   | [[file:../C732/index.org][C732]] FiraCode Nerd Font in the terminal         | TODO       |                 6 |
+| c734   | [[file:../C734/index.org][C734]] Wasm memory in interaction statistics      | TODO       |                13 |
+| c736   | [[file:../C736/index.org][C736]] Demo configuration and terminal themes     | DONE       |                14 |
+| c735   | [[file:../C735/index.org][C735]] Guest memory growth (allocator switch)     | DONE       |                16 |
+
+The c734 range also carries the commits of [[file:../C733/index.org][C733]] (resize
+and focus latency, WAITING). The tip, c735 at =8182b558=, holds everything:
+about 108 files, a third of it under =browser-demo/=, plus =src/= platform
+adapters and the vendored crossterm event source. Native =make test= passes
+at the tip on 2026-10-21.
+
+Known review findings ([[file:../C728/index.org][C728]] review, 2026-10-21):
+- Medium: browser platform differences are spread across generic code as
+  =cfg(target_os = "wasi", target_vendor = "wasmer")= branches instead of one
+  platform module. Recorded on [[file:../C770/index.org][C770]] (parked).
+- Low: the browser ripgrep argument filter misses some value-taking options;
+  the shared ANSI parser turns =CSI 48;…t= into a resize natively too; the
+  first commit mixes the crossterm refactor, adapters, tooling and a large
+  lockfile.
+
+Main has moved since the stack was written. What it adds that the browser
+build has not been tested against:
+- the worker pool with prewarmed resident threads and an I/O lane
+  ([[file:../C767/index.org][C767]]), which changes how many Web Workers start and when;
+- cursor-only frames that keep body rows ([[file:../C755/index.org][C755]]);
+- thread CPU and core sampling in interaction timing (Linux-only, guarded)
+  and the native zoxide database (unix-guarded with fallbacks).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a160bb-2324-7617-9afd-5cc28b5f6b76
+:ADDED: [2026-10-21 Wed 16:10]
+:END:
+
+This card integrates the stack onto main as it is; it does not redesign the
+platform layer (C770) or fix the open browser defects (C731, C733).
+
+Gate:
+- [ ] The Wasm build succeeds at the stack tip and the committed browser
+  checks pass at desktop and phone width.
+- [ ] Native =make test= passes on the exact tree that lands.
+- [ ] Main fast-forwards to the verified tip, and main is deployed.
+- [ ] C728, C730, C732 and C734 are closed against acceptance written from
+  their recorded closeouts; C733 and C731 stay open with current notes.
+- [ ] The six worktrees and branches are removed after the merge.
+- [ ] Follow-ups are cards: C770 stays parked with the review items added;
+  C767's browser re-measure and C735's allocator question are recorded.
+
+Stop and ask the user if: the Wasm build fails on code main added (fixing it
+means new platform adapters, which may belong on C770), or a browser check
+fails for a reason not already recorded on C731 or C733.
+
+* TODO Verify the tip
+:PROPERTIES:
+:ID: org:01a160bb-2324-7617-9afd-5cc1590b3863
+:ADDED: [2026-10-21 Wed 16:10]
+:END:
+
+1. Build the browser assets at the tip with =python3 browser-demo/build.py=
+   from the c735 worktree (pinned toolchain; outputs stay under
+   =~/.cache/org-view/=). If it fails, record the failing code and stop.
+2. Serve and run the committed browser checks at desktop and phone width:
+   =browser-demo/check.cjs= and =browser-demo/memory-check.cjs= per
+   =browser-demo/README.md=. Known failures on C731 (broad repository content
+   search) are expected; anything else stops the integration.
+3. Native =make test= at the tip (passed on 2026-10-21 at =8182b558=; rerun
+   if the tip moves).
+4. Open the demo once by hand (or headless with a screenshot): startup,
+   resize, a link, =x d= directory previews, the theme selector, interaction
+   statistics with the memory line.
+
+* TODO Check interactions with today's main
+:PROPERTIES:
+:ID: org:01a160bb-2324-7617-9afd-5cc0ac9e6097
+:ADDED: [2026-10-21 Wed 16:10]
+:END:
+
+In the browser build, measure once and record here:
+- Web Workers created at startup and after the first resize, now that the
+  pool prewarms resident threads after the first frame (C767). The first
+  resize should no longer pay a worker start; record the first Resize and
+  Focus latency against the 110 ms reported before C767, and close C767's
+  re-measure task with it.
+- Guest memory over the C735 directory-preview cycle with the pool reusing
+  threads. If it stays flat, record whether the runtime allocator is still
+  needed or mimalloc could return; that is a follow-up card, not this one.
+- Cursor motion keeps body rows in the browser as natively (C755): one
+  Left/Right burst with the statistics view showing rows written, if C778 has
+  landed; otherwise a capture comparison.
+
+* TODO Merge and deploy
+:PROPERTIES:
+:ID: org:01a160bb-2324-7617-9afd-5cbf98f550b9
+:ADDED: [2026-10-21 Wed 16:10]
+:END:
+
+1. Fast-forward main to the verified tip (the stack has no commits behind
+   main). If main moved meanwhile, rebase the tip, rerun native =make test=
+   and the browser checks, then fast-forward.
+2. =make deploy=.
+
+* TODO Close the stack's cards
+:PROPERTIES:
+:ID: org:01a160bb-2324-7617-9afd-5cbeeb69bffa
+:ADDED: [2026-10-21 Wed 16:10]
+:END:
+
+For each card with no written gate (C728, C730, C732, C734), write the
+acceptance from its closeout commit and its card notes into its Scope and gate,
+mark its task done and run =c set ID done --note COMMIT=. C735 and C736 are
+already DONE. C733 stays WAITING on the user's macOS reproduction; add the
+post-integration first-resize number. C731 stays TODO with the check result
+from the first task.
+
+* TODO Clean up and file follow-ups
+:PROPERTIES:
+:ID: org:01a160bb-2324-7617-9afd-5cbd1dacdd35
+:ADDED: [2026-10-21 Wed 16:10]
+:END:
+
+1. Remove the worktrees =.claude/worktrees/c728=, =c730=, =c732=, =c734=,
+   =c736= and =c735= and their branches, after checking each has no
+   uncommitted work.
+2. Stop any demo server left from earlier sessions (for example
+   =browser-demo/serve.py= on port 18728) once its owner is done.
+3. Add the review's low items (ripgrep option filter, native =CSI 48= resize,
+   commit hygiene note) to C770 or a new small card; keep C770 parked.
+4. File a card for the allocator question if the memory check above shows
+   flat growth with pool reuse.
