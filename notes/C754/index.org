@@ -151,3 +151,20 @@ interactions of 100 µs and more), only while tracing; no release comparison was
 run for it.
 
 No switcher speedup is warranted by these numbers; follow-ups below.
+
+** Follow-ups
+:PROPERTIES:
+:ID: org:01a15fb0-d25a-721f-a337-19f572c41f62
+:ADDED: [2026-10-21 Wed 11:19]
+:END:
+- Esc window: a user decision among the options under Esc latency; until then
+  =C-g= is the instant cancel.
+- Background threads yielding to the UI thread: with the viewer pinned to one
+  core, every =core/menu-cancel= showed two involuntary context switches, from
+  the collector and worker threads waking during the event. Running the
+  collector and workers at a lower scheduling priority (=nice= or
+  =SCHED_BATCH=) would keep the UI thread on its core when the host is busy;
+  the gain is the scheduling delay the new usage rows report, up to a
+  scheduler slice (several milliseconds) per affected interaction.
+- The CPU each sample ran on (C758) completes the usage rows: preemption and a
+  slow core both read as off-CPU or slow work.
