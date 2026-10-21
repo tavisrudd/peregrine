@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C773
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in C614, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -10,7 +10,12 @@
 :ID: org:01a15fe7-6bfe-75d7-83e7-bc3b47e77c90
 :ADDED: [2026-10-21 Wed 12:19]
 :END:
-#+title: C773 — frame_check self-test expects d to toggle drawers
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 12:22]
+  Agent: opus-5.5-medium
+  Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:END:
+#+title: C773 — d should toggle drawers only in Org mode
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -20,10 +25,16 @@
 :ADDED: [2026-10-21 Wed 12:19]
 :END:
 
-=python3 -m unittest scripts.frame_check= fails
-=test_outline_actions_match_current_mode_bindings= for the =drawers= action:
-the binding table now maps =d= to =DumpInteractionStats= where the test
-expects =ToggleDrawers=. Found during C614; present before that change.
+User decision (2026-10-21): =d= toggles drawers only in Org mode and has no
+binding in any other mode. Today =d= sits in the shared outline keys in
+[[file-rev:b778afa8:src/mode.rs][mode.rs]], so Markdown mode gets it too, and
+the interaction statistics mode rebinds it to =DumpInteractionStats=. The
+statistics mode derives from Org mode, so without its own binding it inherits
+the drawer toggle; the dump stays on =M-x interaction-stats-dump=.
+
+The =frame_check.py= self-test
+=test_outline_actions_match_current_mode_bindings= fails today because it reads
+every binding in the file and the statistics mode's =d= wins. Found in C614.
 
 * Scope and gate
 :PROPERTIES:
@@ -31,14 +42,20 @@ expects =ToggleDrawers=. Found during C614; present before that change.
 :ADDED: [2026-10-21 Wed 12:19]
 :END:
 
-Allowed paths: =scripts/frame_check.py=. Gate: the self-test passes against
-the current keymap, and the outline actions the checker drives use the key
-that is bound to each command now.
+Allowed paths: =src/mode.rs=, =src/tui/help.rs=, =README.md=, the "User
+decisions" section of the window plan (record this decision with an anchor),
+=scripts/frame_check.py= and their tests. Gate:
+- =d= is bound in Org mode's own keys, not the shared outline keys; Markdown
+  and the statistics mode bind nothing to it themselves, with keymap tests.
+- README and =*help*= describe =d= as Org-only and the dump as =M-x= only.
+- The checker's self-test reads Org mode's bindings and passes; checker
+  recipes no longer send =d= to Markdown runs.
 
-* TODO frame_check self-test expects d to toggle drawers
+* TODO d should toggle drawers only in Org mode
 :PROPERTIES:
 :ID: org:01a15fe7-6bfe-75d7-83e7-bc3838b48bc7
 :ADDED: [2026-10-21 Wed 12:19]
 :END:
 
-Find the current drawer toggle binding and update the checker's action table.
+Move =d= into Org mode's keys, drop the other bindings, and update the docs
+and the checker.
