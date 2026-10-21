@@ -322,6 +322,9 @@ links, including coalescing links, never establish that attribution. Both comman
 grouping and event details prefer a direct command when present and otherwise
 use the typed publication cause. Origin and command table partitions have
 separate headers and equal indentation, because command groups span all origins.
+Resource snapshots keep raw path bytes; the cold =resource_label= shows a
+buffer that its major mode names (such as =*interaction-stats*=) by that name,
+the same =MajorMode::buffer_name= the modeline uses.
 Dumps expose compact context separately from the unchanged raw trace and include
 its memory budget. The dump streams: =Aggregate::dump= writes the report through
 serde into one output buffer, serializing the raw trace, retained context records

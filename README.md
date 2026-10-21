@@ -1964,7 +1964,8 @@ command or task names, timer reasons, event IDs, phase timing and milestones.
 Resource evidence shows the latest retained owner path at dispatch, requested buffer destination,
 and validated adopted destination
 when their initiating context is available. These are separate event snapshots,
-not an atomic part of the command name. Long paths retain a marked 64-byte
+not an atomic part of the command name. A buffer whose mode names it, such as
+`*interaction-stats*` or `*log*`, shows that name instead of its path. Long paths retain a marked 64-byte
 suffix and their original length; absent evidence stays unavailable.
 Requested destinations describe intent even when loading fails or is cancelled;
 they do not imply that the buffer was displayed.

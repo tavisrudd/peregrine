@@ -80,3 +80,14 @@ reads "not entered" when the spans cover the whole event; this is why Frame
 pacing read "unknown" rather than zero when no pacing wait applied. The context
 stride grows by about 350 bytes per sample. Collector-thread work is one more
 match arm per span record; the UI thread is unchanged.
+
+** Owner label
+:PROPERTIES:
+:ID: org:01a15f8d-fb49-7663-944e-738a14173cb5
+:ADDED: [2026-10-21 Wed 10:41]
+:END:
+Resource snapshots keep the buffer's raw path bytes, and the generated statistics
+buffer's path is the virtual =*interaction-stats*.org=. Event details and the
+dump now label a resource through the major mode's buffer name, the same name
+the modeline shows, so the owner reads =*interaction-stats*= (and =*log*=,
+=*files*= likewise); file paths and truncated suffixes are unchanged.

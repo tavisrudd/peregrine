@@ -672,9 +672,17 @@ fn directory_presentation(
     Ok((!section.body.is_empty()).then_some(section))
 }
 
+/// A retained resource as the user sees it: a buffer whose major mode names it
+/// (such as `*interaction-stats*`) shows that name, as its modeline does;
+/// any other resource shows its path.
 pub(super) fn resource_label(original_len: u64, bytes: &[u8; 64], truncated: bool) -> String {
     let bytes = &bytes[..original_len.min(64) as usize];
     let display = match std::str::from_utf8(bytes) {
+        Ok(text) if !truncated => {
+            let path = std::path::Path::new(text);
+            let name = crate::mode::mode_for(path).buffer_name(path);
+            ov_text::sanitize_label(name.as_deref().unwrap_or(text)).into_owned()
+        }
         Ok(text) => ov_text::sanitize_label(text).into_owned(),
         Err(_) => bytes
             .iter()
@@ -3131,5 +3139,22 @@ mod tests {
                 .iter()
                 .any(|row| row.faces.iter().any(|span| span.face == face)));
         }
+    }
+
+    #[test]
+    fn resource_labels_use_the_buffer_name_a_mode_gives_its_path() {
+        let label = |path: &str, truncated: bool| {
+            let mut bytes = [0; 64];
+            bytes[..path.len()].copy_from_slice(path.as_bytes());
+            resource_label(path.len() as u64, &bytes, truncated)
+        };
+        assert_eq!(
+            label(crate::mode::INTERACTION_STATS_PATH, false),
+            "*interaction-stats*"
+        );
+        assert_eq!(label(crate::mode::LOG_PATH, false), "*log*");
+        assert_eq!(label("/project/README.md", false), "/project/README.md");
+        // A kept suffix is not the whole path, so no mode can name it.
+        assert!(label("*log*.org", true).starts_with("…*log*.org"));
     }
 }
