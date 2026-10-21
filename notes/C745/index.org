@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C745
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f37-51b6-72a1-a18a-c6d11f319baf
+:ADDED: [2026-10-21 Wed 09:07]
+:END:
+#+title: C745 — Asynchronous previews as their own interaction category
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f37-51b6-72a1-a18a-c6d0bc1019b9
+:ADDED: [2026-10-21 Wed 09:07]
+:END:
+
+User decision
+[[file-rev:6f3dc6b4:docs/window-and-position-plan-2026-09-28.org::decision-async-preview-interactions][async preview interactions]]
+(2026-10-21): a preview pane's asynchronous update is its own kind of
+interaction. The key, mouse or typing interaction that triggers it is timed
+until its view update is shown; the preview update is timed separately and
+rolls up into an asynchronous previews category, never into the key or mouse
+histograms. Applies to =x p=, =x d=, find-file, =M-z= and every preview pane.
+The zoxide menu already ends its command timing at the tree (C739); C744's
+latency study measures the same split for =x d=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f37-51b6-72a1-a18a-c6cf5ed046db
+:ADDED: [2026-10-21 Wed 09:07]
+:END:
+
+Interaction statistics, the collector and each preview pane's timing hook,
+written once in the shared preview behaviour. Acceptance: in =*stats*= and the
+dumped statistics, key and mouse histograms exclude preview loads; an
+asynchronous previews category shows them, with the triggering command named;
+checked by moving the selection in =x p=, =x d=, find-file and =M-z=.
+
+* TODO Separate preview interaction category
+:PROPERTIES:
+:ID: org:01a15f37-51b6-72a1-a18a-c6cebf54c198
+:ADDED: [2026-10-21 Wed 09:07]
+:END:
+
+Give asynchronous preview updates their own interaction category, end each
+triggering interaction at its view update, and show the category in the
+statistics views and dump.
