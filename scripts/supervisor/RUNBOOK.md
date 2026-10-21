@@ -1,0 +1,135 @@
+# Supervisor runbook (org-view)
+
+How the Claude Code supervisor runs Codex workers on org-view cards. The
+workers follow `PROTOCOL.md` in this directory; this file is the supervisor's
+side. Tavis has spare Codex quota but does not run Codex unsupervised: it is
+productive but widens scope, over-measures and needs review before anything
+lands. The supervisor assigns, reviews, lands, deploys and cleans up.
+
+## Files
+
+- Tracked, in `scripts/supervisor/`: `PROTOCOL.md` (the worker contract),
+  `RUNBOOK.md` (this file), `send.sh` and `status.sh`.
+- Runtime, untracked, in `~/.cache/org-view/supervisor/`:
+  - `mailbox.log`: one line per worker report (format in `PROTOCOL.md`).
+  - `panes.txt`: `codex-1=%ID codex-2=%ID ...` on one line.
+  - `msg-*.txt`, `assign-*.txt`: messages written before sending.
+- Worker worktrees: `~/.cache/org-view/worktrees/codex-<n>`, one per worker,
+  each with its own `target/`.
+
+## Setup (once per worker)
+
+1. `mkdir -p ~/.cache/org-view/supervisor ~/.cache/org-view/tmp` and create
+   an empty `mailbox.log`.
+2. `git worktree add ~/.cache/org-view/worktrees/codex-<n> -b codex/codex-<n>/C<ID> main`
+   from `~/src/org-view`.
+3. In Tavis's tmux, a window `org-view:codex` with one pane per worker, cwd
+   the worker's worktree, running `codex --yolo` (Tavis's default model and
+   effort; add `-c model_reasoning_effort=high` for a design card). Record
+   the pane IDs in `panes.txt`.
+4. Give each worker its own measurement core for counter runs (slow cores
+   17, 18 and 19 for workers 1 to 3; the UI-facing fast cores stay free).
+
+## Choosing and preparing cards
+
+- Order comes from `c next` and `notes/org-view/sequence.org`; group cards
+  (for example C779's members) come in their listed order and respect
+  `c deps`.
+- WIP cap: three started cards, at most one design card (lane rules in
+  `notes/org-view/rules.org`). Close out started cards before starting new
+  ones.
+- Before assigning, make sure the card is fit for Codex: "Allowed paths",
+  "Out of scope", a "Done when" checklist with tests and the one measurement
+  it needs, "Stop and record if" conditions, and small ordered TODO tasks
+  (the C779 group cards are the model). Refine it on `main` first if not.
+
+## Assigning
+
+1. On `main`: `c set <ID> started`, then commit the card file, the `next/`
+   removal and the `active/<ID>` link (stage those paths explicitly, never
+   `notes/org-view` as a whole), and `c worktree assign <ID> --path WT`.
+2. In the worker's worktree, after its previous branch landed:
+   `git -C WT switch -c codex/codex-<n>/C<ID> main`.
+3. Write the assignment to `assign-codex-<n>.txt` and send it with
+   `scripts/supervisor/send.sh PANE FILE`. It names: the worker, the protocol
+   path (`~/src/org-view/scripts/supervisor/PROTOCOL.md`, read in full
+   first), the worktree and branch, the measurement core, the card, the exact
+   tasks to work (and the ones not to start), and a reminder that the card's
+   stop rules are binding and reports go through the mailbox.
+
+## Monitoring
+
+- Watch the mailbox with the Monitor tool:
+  `tail -n0 -F ~/.cache/org-view/supervisor/mailbox.log 2>/dev/null | grep --line-buffered -E 'worker='`
+  at the maximum timeout; re-arm on every expiry and run `status.sh` then.
+- `status.sh` is one line per worker (pane alive, BUSY or IDLE, branch
+  ahead and behind, dirty files, last mailbox line) plus dirty card notes on
+  main, running builds and host load. `-v` adds recent activity. Capture a
+  pane (`tmux capture-pane -p -t PANE -S -60`) only to answer a specific
+  question.
+- Keep monitoring cheap: act on mailbox events, keep replies to Tavis short.
+- A message pasted into a busy Codex pane waits until its turn ends; for an
+  urgent stop send `tmux send-keys -t PANE Escape` first.
+- Builds queue on the host-wide lock in `scripts/guarded-cargo`; several
+  workers building at once is slow, not dangerous.
+
+## Handling reports
+
+- `question`: read the question in the card, decide if it is within the
+  card's scope and the recorded user decisions; otherwise bring it to Tavis
+  with a recommendation. Answer in the pane.
+- `blocked`: read `scratch.org`, fix the environment or reassign.
+- `budget-spent`: accept the finite result; decide whether the card closes,
+  goes WAITING with a note, or gets a new, narrower card.
+- `measure`: run `status.sh`, check `ps` for outside load and that no other
+  wall-time run or heavy build is active, then give the go-ahead for exactly
+  the run the card names. One wall-time run on the host at a time.
+- `ready`: review, then land or send one numbered fix round.
+
+## Reviewing
+
+Before landing, and before any wall-time run that depends on new code:
+- Spawn a read-only review agent on the branch with the review brief (the
+  memory note `review-brief`): correctness, tests that fail on broken code,
+  the `AGENTS.md` architecture rules (no per-mode branching, one
+  implementation per behaviour), `performance.org` (no allocation or
+  per-row branching in hot loops, bounded and cancellable background work),
+  docs updated, the card's scope respected.
+- For UI-visible changes, open at least one of the worker's screenshots
+  yourself, or take one.
+- Check the card's "Done when" items against the evidence, not the
+  worker's summary.
+- Send defects back as one numbered fix round in the pane or as a
+  `** Review feedback <date>` heading under the task.
+
+## Landing
+
+1. On `main` in `~/src/org-view`: `git merge --ff-only codex/codex-<n>/C<ID>`
+   (workers rebase before reporting `ready`). If main moved, ask the worker
+   to rebase and rerun checks rather than merging.
+2. If commits were cherry-picked instead, run `ov fix-org-links notes/C<ID>`
+   so revision links point at the landed commits.
+3. Run `make test` on main when several branches landed since the last run.
+4. Commit the card's notes on main: run `c check`, then `c todo` for
+   finished tasks the worker did not mark, then `c set <ID> done --note
+   <commits>` at a verified gate, and commit the card and lane files.
+5. `make deploy` (standing authorization in `AGENTS.md`).
+6. Delete the landed branch; switch the worker to its next card on a fresh
+   branch.
+7. File every follow-up the worker or reviewer found as a card with
+   `c new`, ranked in `sequence.org`.
+
+## Cleanup
+
+At card close: review the worker's `Cache artifacts` list in `scratch.org`,
+make sure its temporary directories are gone, delete retained binaries that
+no later card needs (by literal path list with `--one-file-system`), and
+remove `scratch.org` if it holds nothing a later reader needs. Worktrees stay
+for the next card; remove a worker's worktree only when the worker is retired.
+
+## Decisions from Tavis
+
+- Value bugs fixed and code landed over benchmark evidence; measurement is a
+  regression guard and the card's one named comparison.
+- Land reviewed work to `main` without asking; never push.
+- Bring Tavis only real decisions, each with a recommendation.

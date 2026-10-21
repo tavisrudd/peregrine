@@ -192,6 +192,10 @@ outside the warm compositing claim.
   built by different compilers (the Nix package's rustc included) as evidence for a
   change; records made before the pin name rustc 1.93.1 and stay valid only against
   their own controls.
+- =scripts/supervisor/=: the contract for supervised Codex workers (=PROTOCOL.md=),
+  the supervisor's runbook (=RUNBOOK.md=), and =send.sh= and =status.sh= for
+  messaging worker panes and checking them; runtime files live in
+  =~/.cache/org-view/supervisor/=.
 - =scripts/guarded-cargo=: runs cargo under the host-wide build lock, =choom= and a job cap.
   Parallel worktrees use distinct cache targets for correctness builds, such as
   =CARGO_TARGET_DIR=$HOME/.cache/org-view/target-C306=. Serialization alone does

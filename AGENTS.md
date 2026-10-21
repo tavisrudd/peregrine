@@ -163,6 +163,11 @@ cache ownership, and how to measure. Repo mechanics it does not cover:
 
 ## Workflow rules
 
+A Codex worker supervised by a Claude Code session follows
+`scripts/supervisor/PROTOCOL.md`, which overrides the `go` loop's card-state,
+commit and deploy permissions below; the supervisor follows
+`scripts/supervisor/RUNBOOK.md`.
+
 ### 1. Starting a session: `go`
 
 A session that starts with a bare `go` runs this loop without asking:

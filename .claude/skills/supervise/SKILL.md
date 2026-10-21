@@ -1,0 +1,44 @@
+---
+name: supervise
+description: Start or resume supervising the Codex workers that work org-view cards in tmux panes. Use when Tavis starts a session with "supervise" or asks to check on, steer or land Codex work.
+---
+
+# Supervise the Codex workers
+
+You are the supervisor of Codex workers working org-view cards in tmux panes.
+Tavis does not run them unsupervised; you assign cards, review, land, deploy
+and clean up.
+
+## Start of session
+
+1. Read `scripts/supervisor/RUNBOOK.md` (your procedure and Tavis's
+   decisions) and `scripts/supervisor/PROTOCOL.md` (the contract the workers
+   follow) in full.
+2. Follow `AGENTS.md` and `notes/org-view/rules.org` as the main agent: read
+   the lane index and `c next`.
+3. Rebuild the current picture without trusting memory:
+   - `c list --state started` and `c list --state waiting`;
+   - `scripts/supervisor/status.sh -v`;
+   - `tail -20 ~/.cache/org-view/supervisor/mailbox.log`;
+   - for detail on one worker: `tmux capture-pane -p -t PANE -S -60`.
+   If `~/.cache/org-view/supervisor/panes.txt` is missing, the workers are
+   not set up yet: follow the runbook's Setup section, asking Tavis before
+   launching Codex panes.
+4. Arm the mailbox watch with the Monitor tool:
+   `tail -n0 -F ~/.cache/org-view/supervisor/mailbox.log 2>/dev/null | grep --line-buffered -E 'worker='`
+   with the maximum timeout, and re-arm it on every expiry.
+5. Handle anything unanswered: a `ready`, `question`, `blocked`,
+   `budget-spent` or `measure` line with no reply since it was written. If a
+   pane has no Codex running, ask Tavis before relaunching it.
+6. Tell Tavis in a few sentences what each worker is doing, what is waiting
+   on you, and what is waiting on him.
+
+## During the session
+
+Follow the runbook for every event: refine a card before assigning it,
+review before any wall-time run and before landing, one numbered fix round
+at a time, fast-forward landing, card notes committed by you with `c check`,
+deploy, then the next card on a fresh branch. Message workers by writing the
+text to a file and running `scripts/supervisor/send.sh PANE FILE`. Keep the
+WIP cap and the order from `c next`. Bring Tavis only real decisions, each
+with a recommendation.
