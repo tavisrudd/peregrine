@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C755
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C753
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f84-1fdb-77c2-a9e4-7b80d6081bff
+:ADDED: [2026-10-21 Wed 10:30]
+:END:
+#+title: C755 — Cursor-only frames skip the full repaint
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f84-1fdb-77c2-a9e4-7b7f181c7027
+:ADDED: [2026-10-21 Wed 10:30]
+:END:
+
+Every frame repaints the whole source view into a cleared canvas, captures cell
+positions and diffs the full canvas, even when only the terminal cursor moves:
+about 35 per cent of a character motion's cycles, growing with window size.
+The motion itself is about 5 per cent. Measured on [[file:../C753/index.org][C753]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f84-1fdb-77c2-a9e4-7b7e8ab00577
+:ADDED: [2026-10-21 Wed 10:30]
+:END:
+
+Allowed paths: =src/tui/frame_present.rs=, the presenter, the cell map and the
+source view's draw; read =docs/context/drawing-and-input.org= and
+=performance.org=. Acceptance: when only point moves and the cell map is
+current, the frame sends the cursor move plus any changed current-line and
+modeline rows; identical screens; release comparison and an allocation
+regression; about 40 per cent fewer instructions per motion.
+
+* TODO Point moves send only what changed
+:PROPERTIES:
+:ID: org:01a15f84-1fdb-77c2-a9e4-7b7d8a54c43d
+:ADDED: [2026-10-21 Wed 10:30]
+:END:
+
+Skip the full repaint and canvas diff for frames where only point moved.

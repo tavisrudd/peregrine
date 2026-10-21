@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C753
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 09:59]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state STARTED → DONE [2026-10-21 Wed 10:30]
+  Note: 6b36ac4a; follow-ups filed
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
@@ -55,10 +59,15 @@ char motion against wheel scrolling by phase, the cause of the variance and of
 the missing phase intervals, and either a fix with a release comparison or
 ranked follow-up cards.
 
-* TODO Character motion cost breakdown
+* DONE Character motion cost breakdown
 :PROPERTIES:
 :ID: org:01a15f67-8f56-7112-a01b-dc536c31c02e
 :ADDED: [2026-10-21 Wed 09:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 10:30] \\
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 
 Explain why char motion within a fixed viewport costs more and varies more than

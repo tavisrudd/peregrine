@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C758
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C753
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+:ID: org:01a15f84-20fa-77c3-ac83-53a884324f97
+:ADDED: [2026-10-21 Wed 10:30]
+:END:
+#+title: C758 — Interaction samples record their CPU
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a15f84-20fa-77c3-ac83-53a7a2f5f554
+:ADDED: [2026-10-21 Wed 10:30]
+:END:
+
+On this host the UI thread migrates between fast Zen 5 and slower Zen 5c cores;
+the same key takes a median 147 µs on one and 275 µs on the other, and a key
+after an idle gap meets a cold core. Without the CPU in each sample, that shows
+up as code variance in the statistics. Measured on [[file:../C753/index.org][C753]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a15f84-20fa-77c3-ac83-53a6ea01c02d
+:ADDED: [2026-10-21 Wed 10:30]
+:END:
+
+Interaction statistics and the collector; acceptance: each sample stores the
+CPU it ran on (=sched_getcpu=, no allocation), and the record detail and dump
+show it.
+
+* TODO CPU number in each sample
+:PROPERTIES:
+:ID: org:01a15f84-20fa-77c3-ac83-53a515ec9bd0
+:ADDED: [2026-10-21 Wed 10:30]
+:END:
+
+Record the CPU with each interaction sample and show it.
