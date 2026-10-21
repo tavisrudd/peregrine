@@ -386,6 +386,7 @@ pub(super) fn initialize<'a>(
         Some(telemetry) => telemetry,
         None => Telemetry::start()?,
     };
+    super::zoxide::capture_startup_settings();
     let editor_provider =
         external::editor::Provider::capture(|name| std::env::var(name).ok(), config.editor);
     super::key_input::prepare();

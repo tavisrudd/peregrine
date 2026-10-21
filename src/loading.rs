@@ -104,7 +104,8 @@ fn read_raw_checked(file: &mut fs::File, permit: &WorkerPermit) -> io::Result<Ve
     read_raw_checked_bounded(file, permit, None)
 }
 
-fn read_raw_checked_bounded(
+/// Read bytes from an already validated descriptor without imposing pathname authority.
+pub(crate) fn read_raw_checked_bounded(
     file: &mut fs::File,
     permit: &WorkerPermit,
     maximum: Option<usize>,

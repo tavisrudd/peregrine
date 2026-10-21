@@ -83,6 +83,35 @@ initial-failure reporting for =ov pick --zoxide=, and acceptance enforcing
 =4ec5f7f1= (database parts), =9c208022=, =4861a0d5=, =1db9b939=, =f7c90efd= (zoxide
 parts), =08687025=, =629b93c9=, =fa7a80f6=.
 
+Delivered: =src/tui/zoxide/database.rs= reads =db.zo= version 3 and =db.txt=
+natively with the C723 bounds, ranking, exclusions, serial existence checks and
+process fallback, and Enter validates with the captured =_ZO_RESOLVE_SYMLINKS=
+rule (=validate_destination=). On the user's database (82 choices) the native
+order equals =zoxide query --list= exactly, and =M-z= open, typing, =M-p=,
+=C-g= and Enter screens match =main= byte for byte, colours included, at 100
+and 54 columns.
+
+Design choices that keep shared code unchanged:
+- Settings live in a =OnceLock= inside the existing static zoxide source and are
+  captured by one call at session startup (=bootstrap.rs=). C723 instead turned
+  the shared =&'static dyn EntrySource= into an owned/static enum and added
+  =EntryChrome= to =entry_view.rs=; neither is needed. Labels keep =main='s home
+  display rule.
+- Shared-file edits are additive and used only by zoxide: =WorkerPermit::trace_stage=
+  in =src/worker.rs= (the zoxide trace stages) and =read_raw_checked_bounded=
+  made =pub(crate)= in =src/loading.rs=.
+- More than 4,096 eligible choices remains =main='s explicit error, so its
+  existing test stays unmodified. Keeping the top 4,096 with a notice (C723's
+  choice) is an open user decision.
+- =fa7a80f6= is not ported: it fixed an exit introduced by C723's
+  close-on-failure. On =main= and here the failed menu stays open and shows the
+  error ("No zoxide history found" for a missing database) until =C-g=.
+- =scripts/zoxide_check.py= gives its fixture an unsupported =db.zo= so choices
+  still come from its stub through the fallback, and adds missing and empty
+  native database cases. Its =x f= step now runs =find-project-file=, since =x f=
+  opens directory mode; its 54-column standalone pending-acceptance step fails
+  the same way on =main=.
+
 * TODO Defer project probes
 :PROPERTIES:
 :ID: org:01a15c7f-3f17-70e9-be90-4aabc7aaa7af

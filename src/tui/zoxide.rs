@@ -1,4 +1,5 @@
-//! Noninteractive zoxide facts presented by the shared generated-entry controller.
+//! Native zoxide facts presented by the shared generated-entry controller.
+mod database;
 use super::canvas::Canvas;
 use super::entry_view::{
     self, EntryPolicy, EntryProjection, EntryQuery, EntrySearchOptions, EntrySnapshot, EntrySource,
@@ -15,17 +16,28 @@ use super::window::{
 use super::ScreenSize;
 use crate::worker::{WorkerJob, WorkerPermit};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use std::collections::HashSet;
+use database::{Settings, CHOICE_LIMIT};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, OnceLock};
 
-const OUTPUT_BYTES: usize = 8 * 1024 * 1024;
-const CHOICE_LIMIT: usize = 4096;
-const PROCESS_LIMIT: Duration = Duration::from_secs(5);
-static SOURCE: ZoxideSource = ZoxideSource;
+static SOURCE: ZoxideSource = ZoxideSource {
+    settings: OnceLock::new(),
+};
 
-struct ZoxideSource;
+/// Capture the zoxide source policy (environment and startup directory) once,
+/// when the session starts; later menus never observe a changed policy.
+pub(super) fn capture_startup_settings() {
+    SOURCE.settings();
+}
+
+struct ZoxideSource {
+    settings: OnceLock<Settings>,
+}
+impl ZoxideSource {
+    fn settings(&self) -> &Settings {
+        self.settings.get_or_init(Settings::capture)
+    }
+}
 impl EntrySource for ZoxideSource {
     fn load(
         &self,
@@ -33,26 +45,8 @@ impl EntrySource for ZoxideSource {
         _policy: EntryPolicy,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
-        let mut command = std::process::Command::new("zoxide");
-        command.args(["query", "--list"]).current_dir(root);
-        let output = permit
-            .run_bounded(&mut command, PROCESS_LIMIT, OUTPUT_BYTES, 16 * 1024)
-            .map_err(|error| format!("Zoxide query failed: {error}"))?;
-        if !output.success() {
-            let message = ov_text::sanitize_label_owned(
-                String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            );
-            return Err(if message.is_empty() {
-                "Zoxide query failed or exceeded its limit".to_owned()
-            } else {
-                format!("Zoxide query failed: {message}")
-            });
-        }
-        Ok(Arc::new(Snapshot::from_output(
-            root,
-            &output.stdout,
-            permit,
-        )?))
+        let paths = self.settings().load(permit)?;
+        Ok(Arc::new(Snapshot::from_paths(root, paths, permit)?))
     }
     fn load_preview(
         &self,
@@ -79,43 +73,21 @@ impl Snapshot {
             tree: entry_view::path_tree::PathTree::default(),
         }
     }
-    fn from_output(root: &Path, output: &[u8], permit: &WorkerPermit) -> Result<Self, String> {
-        let mut snapshot = Self::empty(root.to_owned());
-        let mut seen = HashSet::new();
-        let mut paths = Vec::new();
-        for bytes in output
-            .split(|byte| *byte == b'\n')
-            .filter(|bytes| !bytes.is_empty())
-        {
-            permit.check()?;
-            if bytes.contains(&0) {
-                return Err("Zoxide returned a NUL in a directory path".to_owned());
-            }
-            #[cfg(unix)]
-            let path = {
-                use std::os::unix::ffi::OsStringExt;
-                PathBuf::from(std::ffi::OsString::from_vec(bytes.to_vec()))
-            };
-            #[cfg(not(unix))]
-            let path = PathBuf::from(
-                std::str::from_utf8(bytes).map_err(|_| "Zoxide returned a non-UTF-8 path")?,
-            );
-            if !path.is_absolute() {
-                return Err("Zoxide returned a relative directory path".to_owned());
-            }
-            if !seen.insert(path.as_os_str().to_owned()) {
-                continue;
-            }
-            if paths.len() == CHOICE_LIMIT {
-                return Err("Zoxide returned too many directory choices".to_owned());
-            }
-            paths.push(path);
-        }
+    /// Ranked, deduplicated history in zoxide order; the shared tree owns grouping.
+    fn from_paths(root: &Path, paths: Vec<PathBuf>, permit: &WorkerPermit) -> Result<Self, String> {
         if paths.is_empty() {
             return Err("Zoxide returned no directories".to_owned());
         }
+        if paths.len() > CHOICE_LIMIT {
+            return Err("Zoxide returned too many directory choices".to_owned());
+        }
+        let mut snapshot = Self::empty(root.to_owned());
         snapshot.tree = entry_view::path_tree::PathTree::from_paths(paths, permit)?;
         Ok(snapshot)
+    }
+    #[cfg(test)]
+    fn from_output(root: &Path, output: &[u8], permit: &WorkerPermit) -> Result<Self, String> {
+        Self::from_paths(root, database::ordered_output(output, permit)?, permit)
     }
 }
 impl Snapshot {
@@ -330,23 +302,10 @@ impl Menu {
             self.validation_error = Some("No zoxide directory selected".to_owned());
             return;
         };
+        let resolve_symlinks = SOURCE.settings().resolve_symlinks();
         self.validation = Some(WorkerJob::spawn_waking(
             "zoxide-destination",
-            move |permit| {
-                permit.check()?;
-                let metadata = std::fs::metadata(&root)
-                    .map_err(|error| format!("Directory unavailable: {error}"))?;
-                if !metadata.is_dir() {
-                    return Err("Selected zoxide path is not a directory".to_owned());
-                }
-                let mut policy =
-                    RootPolicy::resolve(&root.join("*zoxide-origin*"), None, |path| {
-                        crate::document::project_root_with_permit(path, permit)
-                    })?;
-                policy.invocation_directory = root.clone();
-                permit.check()?;
-                Ok(Destination { root, policy })
-            },
+            move |permit| validate_destination(root, resolve_symlinks, permit),
         ));
     }
     pub(super) fn command(&mut self, command: Command, key: KeyEvent) -> Action {
@@ -387,6 +346,34 @@ impl Menu {
             prompt
         })
     }
+}
+/// Validate an accepted target with the captured `_ZO_RESOLVE_SYMLINKS` policy,
+/// the same rule that admitted ranked history, then prepare its root policy.
+fn validate_destination(
+    root: PathBuf,
+    resolve_symlinks: bool,
+    permit: &WorkerPermit,
+) -> Result<Destination, String> {
+    permit.trace_stage("zoxide-destination-validation", || {
+        let metadata = if resolve_symlinks {
+            std::fs::symlink_metadata(&root)
+        } else {
+            std::fs::metadata(&root)
+        }
+        .map_err(|error| format!("Directory unavailable: {error}"))?;
+        if !metadata.is_dir() {
+            return Err("Selected zoxide path is not a directory".to_owned());
+        }
+        Ok(())
+    })?;
+    let mut policy = permit.trace_stage("zoxide-destination-project", || {
+        RootPolicy::resolve(&root.join("*zoxide-origin*"), None, |path| {
+            crate::document::project_root_with_permit(path, permit)
+        })
+    })?;
+    policy.invocation_directory = root.clone();
+    permit.check()?;
+    Ok(Destination { root, policy })
 }
 fn null_key() -> KeyEvent {
     KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)
@@ -709,6 +696,34 @@ mod tests {
         assert_eq!(menu.error(), Some("Zoxide fixture query failed"));
         assert!(matches!(menu.take_action(), Action::Keep));
         assert!(menu.entries.selected_target().is_none());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn acceptance_enforces_the_captured_symlink_policy() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("real/file.org", b"* Real")]);
+        let real = fixture.path().join("real");
+        let link = fixture.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let permit = WorkerPermit::for_test();
+        let followed = validate_destination(link.clone(), false, &permit).unwrap();
+        assert_eq!(followed.root, link);
+        assert_eq!(followed.policy.invocation_directory, link);
+        assert_eq!(
+            validate_destination(link.clone(), true, &permit).err(),
+            Some("Selected zoxide path is not a directory".to_owned())
+        );
+        assert_eq!(
+            validate_destination(real.clone(), true, &permit)
+                .unwrap()
+                .root,
+            real
+        );
+        assert!(
+            validate_destination(fixture.path().join("missing"), false, &permit)
+                .err()
+                .unwrap()
+                .starts_with("Directory unavailable")
+        );
     }
     #[test]
     fn same_directory_has_a_shared_preview_and_validated_fresh_root_policy() {

@@ -126,7 +126,13 @@ def fixture(root: Path) -> tuple[Path, Path, Path, dict[str, str], Path]:
         "    sys.exit(status)\n"
         "sys.stdout.buffer.write(open(os.environ['OV_ZOXIDE_CHOICES'],'rb').read())\n")
     stub.chmod(0o700)
+    data_dir = root / "zoxide-data"
+    data_dir.mkdir()
+    # An unsupported binary version routes choices through the process fallback,
+    # so the stub above stays the source of every choice list.
+    (data_dir / "db.zo").write_bytes((999).to_bytes(4, "little"))
     environment = {
+        "_ZO_DATA_DIR": str(data_dir),
         "PATH": f"{stub_dir}{os.pathsep}{os.environ.get('PATH', '')}",
         "OV_ZOXIDE_CHOICES": str(choice_file),
         "OV_ZOXIDE_CALLS": str(log_file),
@@ -223,7 +229,9 @@ def file_menu(binary: Path, start: Path, width: int, scratch: Path,
     with Viewer(binary, [start], width, scratch, cwd=start.parent,
                 extra_env=environment) as view:
         view.wait_text("ZOXIDE_ORIGIN_BODY")
-        view.send(b"xf")
+        # x f opens the shared directory mode; the flat project-file picker
+        # has its own suspension path under the zoxide menu.
+        view.execute("find-project-file")
         view.wait_text("Find file")
         view.send(b"ALPHA")
         view.wait_text("ALPHA_ONE_BODY")
@@ -269,10 +277,16 @@ def errors(binary: Path, start: Path, width: int, scratch: Path,
         command = shutil.which(name)
         if command is not None:
             (missing_tools / name).symlink_to(command)
+    empty_native = scratch / "empty-native"
+    empty_native.mkdir()
+    (empty_native / "db.zo").write_bytes((3).to_bytes(4, "little") + bytes(8))
+    fallback_failed = "Zoxide fallback (UnsupportedFormat) failed"
     cases = (
-        ("failed", {"OV_ZOXIDE_STATUS": "7"}, "STUB_QUERY_FAILURE"),
+        ("no-db", {"_ZO_DATA_DIR": str(scratch / "absent-db")}, "No zoxide history found"),
+        ("native-empty", {"_ZO_DATA_DIR": str(empty_native)}, "Zoxide returned no directories"),
+        ("failed", {"OV_ZOXIDE_STATUS": "7"}, fallback_failed),
         ("empty", {"OV_ZOXIDE_CHOICES": str(empty)}, "Zoxide returned no directories"),
-        ("missing", {"PATH": str(missing_tools)}, "Zoxide query failed"),
+        ("missing", {"PATH": str(missing_tools)}, fallback_failed),
     )
     for name, override, expected in cases:
         case = scratch / name

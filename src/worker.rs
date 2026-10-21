@@ -212,6 +212,26 @@ impl WorkerPermit {
         result
     }
 
+    /// Measure one step within this worker without claiming another worker task.
+    /// Stage spans preserve nesting and remain visible in detailed phase reports.
+    pub(crate) fn trace_stage<T>(
+        &self,
+        label: &'static str,
+        work: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.check()?;
+        let mut stage = crate::event_trace::stage(label);
+        let result = work();
+        if let Some(stage) = &mut stage {
+            stage.set_status(if result.is_ok() {
+                crate::event_trace::Status::Ok
+            } else {
+                crate::event_trace::Status::Error
+            });
+        }
+        result
+    }
+
     /// Runs `command` to completion, or until `limit`, the job's deadline or
     /// its cancellation, whichever comes first. The child is killed and
     /// reaped in every case.

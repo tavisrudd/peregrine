@@ -659,7 +659,9 @@ shellcheck shell/bash-completion.bash
 :END:
 
 [[file-rev:f549b00c:scripts/zoxide_check.py][scripts/zoxide_check.py]] drives the native menu at desktop and phone widths
-with an isolated zoxide executable and database output. It verifies that only
+with an isolated zoxide executable and database output. Its fixture database
+has an unsupported version, so choices come through the process fallback; the
+error cases also cover a missing and an empty native database. It verifies that only
 =query --list= is invoked, directory preview contents remain outside the
 choices, and acceptance changes the exact directory within the originating
 interface. Source, directory and file-picker cancellation retain their query,

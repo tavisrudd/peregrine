@@ -41,7 +41,7 @@ such as a directory content search cancelled by a new query or `ESC`.
 | `xdg-open` (`open` macOS) | Opening `http` and `https` links after the confirmation window                                | The echo area reports the error           |
 | `emacsclient`             | Alt-click links, and the default `M-RET` editor                                               | The echo area reports the error           |
 | `OV_EDITOR` and fallbacks | `M-RET`                                                                                       | The echo area reports the error           |
-| `zoxide`                  | Directory choices for `M-z`                                                                   | The menu reports the error                |
+| `zoxide`                  | `M-z` choices when ov cannot read the zoxide database itself                                  | The menu reports the error                |
 | `tmux`                    | Refreshing tmux clients on focus and `C-l` inside tmux                                        | Nothing; the refresh is skipped           |
 
 ## Use
@@ -2100,11 +2100,19 @@ to show the full label and query.
 
 #### Zoxide directories
 
-`M-z` or `M-x zoxide-jump` opens ov's searchable directory menu. Ranked paths
-come from `zoxide query --list`. Shared folders collapse into one tree; sibling
-branches follow their first appearance in the ranking. Git project roots are
-amber, directories inside projects use normal foreground, and ancestors and
-connectors are muted. Names have no folder icons or gutter numbers.
+`M-z` or `M-x zoxide-jump` opens ov's searchable directory menu. ov reads the
+zoxide database (`db.zo` version 3 or `db.txt`) itself and ranks it as
+`zoxide query --list` does: frecency, `_ZO_EXCLUDE_DIRS` (by default `$HOME`),
+and only existing directories, following symlinks unless
+`_ZO_RESOLVE_SYMLINKS=1`. The zoxide settings and data directory are captured
+when ov starts; a relative `_ZO_DATA_DIR` is resolved against ov's startup
+directory. An unknown database version, an unreadable text format, or both
+files at once run `zoxide query --list` instead.
+
+Shared folders collapse into one tree; sibling branches follow their first
+appearance in the ranking. Git project roots are amber, directories inside
+projects use normal foreground, and ancestors and connectors are muted. Names
+have no folder icons or gutter numbers.
 
 Type to filter full paths, including hidden ancestor prefixes. Initial focus
 is the deepest common directory of the matches, or the first matching target
@@ -2125,8 +2133,9 @@ Physical children shown in a leaf's preview do not make it a shared stem. Query
 edits or navigation reset the second-Enter sequence; there is no timeout.
 Projects-only filtering preserves the query and scope, matches project-root
 paths, and retains ordinary ancestors as unselectable context. Empty results
-keep the query and ignore Enter. Unavailable destinations report an error and
-keep the menu open. Long labels clip only their display, preserving exact targets.
+keep the query and ignore Enter. Enter checks the chosen directory again with
+the same symlink rule; unavailable destinations report an error and keep the
+menu open. A missing database reports "No zoxide history found". Long labels clip only their display, preserving exact targets.
 
 In `x d`, `x f` or `ov pick`, choosing a directory starts a fresh empty search in that
 same interface at the chosen directory. From another buffer, it opens `x d`
