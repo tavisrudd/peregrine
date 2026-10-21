@@ -58,6 +58,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C765/index.org][C765]] — Collector and worker threads yield to the UI thread.
 - [[file:../C768/index.org][C768]] — Interaction readiness waits only on work the event caused.
 - [[file:../C772/index.org][C772]] — Native viewer prints and exits inside an agent tmux pane.
+- [[file:../C775/index.org][C775]] — Remaining per-use threads in opener, source highlighting and directory search.
 - [[file:../C759/index.org][C759]] — Unchanged windows and panes skip their repaint.
 - [[file:../C760/index.org][C760]] — Scrolls reuse retained rows.
 - [[file:../C756/index.org][C756]] — Source-view readiness and styling lookups per frame.

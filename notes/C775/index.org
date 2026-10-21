@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C775
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovery in C767, 2026-10-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+:ID: org:01a1601b-ba89-7380-b4f8-fd8a2bb757ce
+:ADDED: [2026-10-21 Wed 13:16]
+:END:
+#+title: C775 — Remaining per-use threads in opener, source highlighting and directory search
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1601b-ba89-7380-b4f8-fd892ad8ce5c
+:ADDED: [2026-10-21 Wed 13:16]
+:END:
+
+After [[file:../C767/index.org][C767]] moved finite jobs onto the worker pool
+and prewarmed it, three paths still start a new thread per use, each a new Web
+Worker (about 50–100 ms) in the browser build:
+- =ov-opener= in =src/tui/external.rs= starts a thread per external open and
+  returns a handle its caller joins.
+- Each source buffer and each source preview starts a dedicated
+  =ov-highlight-source= syntax thread that holds parser state for the buffer's
+  life.
+- A directory content search runs about 16 ripgrep processes per query, more
+  than the pool keeps parked, so a first query starts about 7 threads and an
+  edited query 3 to 7; overflow threads exit after their job to bound memory.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1601b-ba89-7380-b4f8-fd88336d2690
+:ADDED: [2026-10-21 Wed 13:16]
+:END:
+
+Read =docs/context/background-work.org= and =performance.org=. Gate: an
+external open and a source preview start no new thread natively; directory
+search thread starts per query are bounded by a stated cap, or the card records
+why that search keeps its fan-out; no native regression in a control/candidate
+comparison.
+
+* TODO Remaining per-use threads in opener, source highlighting and directory search
+:PROPERTIES:
+:ID: org:01a1601b-ba89-7380-b4f8-fd87e8a65fc9
+:ADDED: [2026-10-21 Wed 13:16]
+:END:
+
+Move the opener onto the pool, decide how source highlighting can share pool
+threads without losing parser state, and bound directory search fan-out.
