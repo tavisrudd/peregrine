@@ -29,7 +29,9 @@ WASIX uses aborting panics, so worker panic recovery is unavailable in this buil
 * Build and transport
 The browser build generates an isolated manifest from the main manifest and
 reuses the original source paths. Its lockfile and checksum-verified WASIX
-dependency overrides are separate from native resolution. Toolchain archives and
+dependency overrides are separate from native resolution. Builds require the
+committed browser lockfile to match the generated manifest; refresh it when
+main adds a dependency, while preserving existing pins. Toolchain archives and
 npm dependencies are pinned; generated files remain outside the repository.
 The dependency preparation helper applies explicit browser-only patches to
 clircle, same-file and walkdir, and retains upstream cc for C grammar compilation.

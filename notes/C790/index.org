@@ -2,13 +2,32 @@
 :PROPERTIES:
 :CARD_ID:  C790
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-21: integration plan for the rebased browser demo branches C728 to C736
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :ID: org:01a160ba-a64c-733d-8981-f3a8e727901d
 :ADDED: [2026-10-21 Wed 16:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 16:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state STARTED → WAITING [2026-10-21 Wed 16:13]
+  Note: Pinned Wasm build stops before compilation: browser lockfile lacks C737 glob dependency; approve lockfile refresh and retry under the explicit build-failure gate.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state WAITING → TODO [2026-10-21 Wed 16:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state TODO → STARTED [2026-10-21 Wed 16:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state STARTED → WAITING [2026-10-21 Wed 16:24]
+  Note: Wasm build and native checks pass; new Alt-z regression from native database policy bypassing the browser synthetic index. Approve a bounded browser routing fix before integration.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 #+title: C790 — Integrate the browser demo stack
 #+date: 2026-10-21
@@ -20,8 +39,8 @@
 :ADDED: [2026-10-21 Wed 16:10]
 :END:
 
-The browser demo runs org-view and ripgrep as Wasm in a browser Linux guest
-(Wasmer SDK, xterm). Its work sits on one linear stack of branches, rebased
+The browser demo runs org-view and ripgrep as Wasm directly in the browser
+(Wasmer SDK, xterm), without a Linux kernel or CPU emulator. Its work sits on one linear stack of branches, rebased
 on main at =a9563dcc=, each containing the one before:
 
 | Branch | Card                                                                        | Card state | Commits over main |
@@ -98,6 +117,36 @@ fails for a reason not already recorded on C731 or C733.
 4. Open the demo once by hand (or headless with a screenshot): startup,
    resize, a link, =x d= directory previews, the theme selector, interaction
    statistics with the memory line.
+
+The initial pinned build stopped before compilation because the isolated
+browser lockfile omitted =glob 0.3.3=, which the main manifest gained through
+[[file:../C737/index.org][the native zoxide card]]. The user approved refreshing that
+lockfile and retrying on 2026-10-21. The refresh adds only that dependency;
+existing pinned versions remain unchanged.
+
+The complete pinned release Wasm build, including Binaryen processing, passes
+with the refreshed lockfile. Native =make test= passes on the combined code:
+formatting, workspace tests and warnings-denied clippy. The browser clock
+regressions pass too. Browser acceptance confirms loaded fonts, terminal palette
+persistence at desktop and phone sizes, startup, Control-click splitting and
+Meta outline commands before reaching a new zoxide failure.
+
+The committed full browser check stops at Alt-z: the menu reports
+=Zoxide data directory unavailable; set _ZO_DATA_DIR= instead of seeded choices.
+The failure screenshot confirms the message. The main zoxide database policy
+uses Unix/Windows guards for its default data directory; WASIX is neither, so
+it rejects the request before the browser's =zoxide query --list= command
+adapter can run. Even an explicit data directory would still need a supported
+database source rather than only the existing synthetic =demo-dirs.txt= index.
+
+This is a new integration regression, distinct from the missing nested paths
+on [[file:../C731/index.org][the content-search card]] and the cold latency on
+[[file:../C733/index.org][the resize and focus card]]. No merge, deployment,
+card closeout or worktree removal has occurred. The remaining browser matrix,
+worker re-measure and allocator-cycle measurements have not been accepted.
+The next bounded fix is an explicit browser platform route to the existing
+synthetic directory-index adapter, preserving native database policy and the
+shared menu. User approval is required by this card's new-browser-failure gate.
 
 * TODO Check interactions with today's main
 :PROPERTIES:

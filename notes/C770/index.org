@@ -25,9 +25,10 @@ The C728 browser demo branch adds many =cfg(target_os = "wasi",
 target_vendor = "wasmer")= branches across generic code (worker, terminal
 session, presenter, key input, bootstrap, wake, tmux picker text, frontend
 transport, file information fetch), while =src/platform.rs= only re-exports
-imports. Native changes can then break the Wasm build unnoticed: main already
-added unguarded unix-only calls in interaction timing and the zoxide
-database.
+imports. Native changes can then break the Wasm build unnoticed without a cross-build
+gate. Current thread CPU sampling is Linux-only, and the zoxide database
+uses Unix guards with fallbacks; integration must still verify their combined
+Wasm build.
 
 * Scope and gate
 :PROPERTIES:
@@ -48,3 +49,23 @@ branches; a Wasm build check runs with the code checks.
 
 Collect the platform differences behind one module after the browser branch
 stack lands on main.
+
+The integration review on [[file:../C790/index.org][the browser stack card]] also
+retains these bounded follow-ups:
+
+- [[file-rev:7881ae73:src/worker/wasix_command.rs][Browser ripgrep admission]]
+  recognizes only a subset of value-taking options. Complete that classification
+  so option values are not mistaken for prohibited helper switches.
+- [[file-rev:7881ae73:vendor/crossterm/src/event/sys/parse.rs][The shared ANSI decoder]]
+  accepts =CSI 48= resize reports in native builds too. Decide whether to keep
+  this native behavior or limit its admission to the browser transport, with
+  native and browser decoding coverage.
+- Future platform changes should separate shared-library extraction, platform
+  adapters and browser tooling into coherent reviewable commits. The existing
+  initial browser commit retains all three plus its isolated lockfile; this is
+  a reviewability limitation, not a reason to rewrite integrated history.
+
+The browser lockfile must follow main-manifest dependency changes. The first
+integration build stopped before compilation because the native zoxide work
+added =glob= without adding it to the isolated Wasm lockfile. This is distinct
+from a compiler failure requiring another platform adapter.
