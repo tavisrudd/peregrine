@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C767
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,13 @@
   Note: Browser re-measure waits for the browser branch stack on main; code merged e5cda9ed
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- Card state WAITING → TODO [2026-10-21 Wed 16:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state TODO → DONE [2026-10-21 Wed 16:36]
+  Note: Browser re-measure recorded by C790 on integrated 49401f40.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 #+title: C767 — Render and helper threads run through the worker pool
 #+date: 2026-10-21
@@ -194,12 +201,25 @@ key, listing and preview latency (=--picker-only=) differ from control by less
 than the A/A null's own spread. Prewarm runs after the first frame, so startup
 was not expected to move.
 
-* TODO Browser first-resize re-measure
+* DONE Browser first-resize re-measure
 :PROPERTIES:
 :ID: org:01a16020-5cac-7700-bb72-0a98c3c9a4be
 :ADDED: [2026-10-21 Wed 13:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 16:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 
 Once the browser branch stack is on main, compare the first same-size resize and
 focus after startup in the browser demo against the 110 ms reported before this
 card, and record the result here.
+
+[[file:../C790/index.org][Browser integration]] verifies the pooled code after
+prewarming. Seven runtime workers exist at terminal readiness, rising to eleven
+as resident threads settle. A subsequent same-size resize starts no additional
+worker. The first presented activation resize completes in 3.69 ms and focus
+in 3.565 ms; the later same-size resize has no changed frame and settles in
+2.56 ms. These single-run guest-clock observations do not reproduce the earlier
+110 ms barrier and do not establish physical browser input-to-paint latency.

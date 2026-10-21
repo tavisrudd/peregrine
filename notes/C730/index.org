@@ -18,6 +18,14 @@
   Note: ec9da034 adds repository samples; narrow browser checks pass; broad-search defect tracked on C731
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state DONE → STARTED [2026-10-21 Wed 16:35]
+  Note: Reconcile imported branch closeout with primary lane links after integration.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state STARTED → DONE [2026-10-21 Wed 16:35]
+  Note: Integrated 49401f40; repository acceptance passes and C731 remains open.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 #+title: C730 — Seed browser demo with repository source and notes
 #+date: 2026-10-20
@@ -43,6 +51,12 @@ and this card. Include tracked regular UTF-8 files under src/ and notes/ with
 their relative paths; omit symlink aliases. Verify actual repository browsing
 and narrow ripgrep search in the browser; run and report the full acceptance
 check, recording any separate browser runtime defects.
+
+Integration acceptance is recorded on [[file:../C790/index.org][the integration
+card]] at main revision =49401f40=: the shared Wasm viewer and native checks
+pass, with the intermittent corpus-path issue and macOS reproduction left open.
+The user accepts the browser M-z synthetic-index regression without a fix in
+this integration. These limits qualify the earlier browser closeout evidence.
 
 * DONE Seed browser demo with repository source and notes
 :PROPERTIES:

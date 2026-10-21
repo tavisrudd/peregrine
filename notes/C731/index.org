@@ -48,3 +48,9 @@ The small original fixture corpus passed before repository seeding. The
 =--repository-only= observer checks direct opening and narrow content search,
 but does not establish correctness of the broad directory scan. Do not treat
 that subset as a passing full browser gate.
+
+[[file:../C790/index.org][Integration validation]] passes the narrow repository
+query and subsequent empty and matching broad sample queries on the pooled-worker
+build. The full observer omits only the separately accepted M-z segment. A
+single passing run does not resolve the previously intermittent missing-path
+failure; retain the existing reproduction and keep this investigation open.

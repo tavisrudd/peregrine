@@ -69,6 +69,13 @@ The branch includes main at =837e4588=, including the directory-memory changes
 on [[file:../C715/index.org][the compressed highlight storage card]]. It also includes the configuration and
 terminal-theme work on [[file:../C736/index.org][the demo configuration card]].
 
+[[file:../C790/index.org][Integration with pooled preview workers]] retains
+capacity reuse with the runtime allocator at desktop and phone widths.
+[[file:../C791/index.org][The allocator follow-up]] owns the separate question
+of whether mimalloc could now return with thread reuse. No allocator change
+is part of integration, and flat runtime-allocator capacity does not answer
+that comparison.
+
 ** Capacity evidence
 :PROPERTIES:
 :ID: org:01a15bd6-183d-7312-91cf-b7fb78638a30

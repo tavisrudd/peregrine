@@ -18,6 +18,14 @@
   Note: c999556a samples and labels guest linear memory; native and browser checks pass
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state DONE → STARTED [2026-10-21 Wed 16:35]
+  Note: Reconcile imported branch closeout with primary lane links after integration.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state STARTED → DONE [2026-10-21 Wed 16:35]
+  Note: Integrated 49401f40; memory statistics verified on both platforms.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 #+title: C734 — Sample and label Wasm linear memory in interaction statistics
 #+date: 2026-10-20
@@ -47,6 +55,12 @@ Wasm linear-memory pages through the existing collector without allocations.
 Label the metric and export it as memory, without calling it process RSS.
 Preserve native resident sampling and verify record, idle, details and dump
 behavior, including actual browser statistics at desktop and phone width.
+
+Integration acceptance is recorded on [[file:../C790/index.org][the integration
+card]] at main revision =49401f40=: the shared Wasm viewer and native checks
+pass, with the intermittent corpus-path issue and macOS reproduction left open.
+The user accepts the browser M-z synthetic-index regression without a fix in
+this integration. These limits qualify the earlier browser closeout evidence.
 
 * DONE Sample and label Wasm linear memory in interaction statistics
 :PROPERTIES:

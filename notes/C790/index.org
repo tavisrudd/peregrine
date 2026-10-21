@@ -2,13 +2,16 @@
 :PROPERTIES:
 :CARD_ID:  C790
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-21: integration plan for the rebased browser demo branches C728 to C736
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :ID: org:01a160ba-a64c-733d-8981-f3a8e727901d
 :ADDED: [2026-10-21 Wed 16:10]
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 16:30]--[2026-10-21 Wed 16:41] => 0:11
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 16:12]
@@ -28,6 +31,22 @@
   Note: Wasm build and native checks pass; new Alt-z regression from native database policy bypassing the browser synthetic index. Approve a bounded browser routing fix before integration.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state WAITING → TODO [2026-10-21 Wed 16:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state TODO → STARTED [2026-10-21 Wed 16:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Clock-in [2026-10-21 Wed 16:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Clock-out [2026-10-21 Wed 16:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state STARTED → DONE [2026-10-21 Wed 16:41]
+  Note: Integrated and deployed 49401f40; browser/native checks pass with accepted M-z omission; six worktrees removed; C791 records allocator follow-up.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 #+title: C790 — Integrate the browser demo stack
 #+date: 2026-10-21
@@ -39,24 +58,22 @@
 :ADDED: [2026-10-21 Wed 16:10]
 :END:
 
-The browser demo runs org-view and ripgrep as Wasm directly in the browser
-(Wasmer SDK, xterm), without a Linux kernel or CPU emulator. Its work sits on one linear stack of branches, rebased
-on main at =a9563dcc=, each containing the one before:
+The browser demo stack is integrated on main at =49401f40=. It runs the
+shared org-view executable and real ripgrep as Wasm directly in the browser
+through Wasmer SDK and xterm, without a Linux kernel or CPU emulator.
+The six requested worktrees and branches are removed after clean-tree and
+patch-equivalence checks. The verified committed main revision =49401f40= is deployed.
 
-| Branch | Card                                                                        | Card state | Commits over main |
-|--------+-----------------------------------------------------------------------------+------------+-------------------|
-| c728   | [[file:../C728/index.org][C728]] Browser Linux demo                         | STARTED    |                 2 |
-| c730   | [[file:../C730/index.org][C730]] Repository source and notes as sample data | TODO       |                 4 |
-| c732   | [[file:../C732/index.org][C732]] FiraCode Nerd Font in the terminal         | TODO       |                 6 |
-| c734   | [[file:../C734/index.org][C734]] Wasm memory in interaction statistics      | TODO       |                13 |
-| c736   | [[file:../C736/index.org][C736]] Demo configuration and terminal themes     | DONE       |                14 |
-| c735   | [[file:../C735/index.org][C735]] Guest memory growth (allocator switch)     | DONE       |                16 |
-
-The c734 range also carries the commits of [[file:../C733/index.org][C733]] (resize
-and focus latency, WAITING). The tip, c735 at =8182b558=, holds everything:
-about 108 files, a third of it under =browser-demo/=, plus =src/= platform
-adapters and the vendored crossterm event source. Native =make test= passes
-at the tip on 2026-10-21.
+The stack includes [[file:../C728/index.org][the platform port]],
+[[file:../C730/index.org][repository samples]],
+[[file:../C732/index.org][terminal appearance and controls]],
+[[file:../C734/index.org][Wasm memory statistics]],
+[[file:../C736/index.org][demo configuration and terminal palettes]], and
+[[file:../C735/index.org][the runtime allocator selection]].
+[[file:../C733/index.org][The cold-activation work]] is included while its
+macOS reproduction remains waiting. [[file:../C731/index.org][The intermittent
+corpus-path investigation]] remains open. The user accepts the browser M-z
+failure as a recorded limitation and excludes its fix from this integration.
 
 Known review findings ([[file:../C728/index.org][C728]] review, 2026-10-21):
 - Medium: browser platform differences are spread across generic code as
@@ -67,13 +84,11 @@ Known review findings ([[file:../C728/index.org][C728]] review, 2026-10-21):
   first commit mixes the crossterm refactor, adapters, tooling and a large
   lockfile.
 
-Main has moved since the stack was written. What it adds that the browser
-build has not been tested against:
-- the worker pool with prewarmed resident threads and an I/O lane
-  ([[file:../C767/index.org][C767]]), which changes how many Web Workers start and when;
-- cursor-only frames that keep body rows ([[file:../C755/index.org][C755]]);
-- thread CPU and core sampling in interaction timing (Linux-only, guarded)
-  and the native zoxide database (unix-guarded with fallbacks).
+Validation covers the current worker pool and prewarming from
+[[file:../C767/index.org][the pooled-thread card]], the cursor-only presenter
+from [[file:../C755/index.org][cursor-only frames]], and the combined native
+CPU-sampling and zoxide database code. The browser's M-z regression is recorded
+below; no platform redesign or menu-specific implementation is added here.
 
 * Scope and gate
 :PROPERTIES:
@@ -85,24 +100,31 @@ This card integrates the stack onto main as it is; it does not redesign the
 platform layer (C770) or fix the open browser defects (C731, C733).
 
 Gate:
-- [ ] The Wasm build succeeds at the stack tip and the committed browser
-  checks pass at desktop and phone width.
-- [ ] Native =make test= passes on the exact tree that lands.
-- [ ] Main fast-forwards to the verified tip, and main is deployed.
-- [ ] C728, C730, C732 and C734 are closed against acceptance written from
+- [X] The pinned Wasm build succeeds and browser acceptance passes at desktop
+  and phone width with the user-accepted M-z segment omitted.
+- [X] Native =make test= passes on the source tree that lands.
+- [X] Main fast-forwards to the verified tip, and that committed revision is deployed.
+- [X] C728, C730, C732 and C734 are closed against acceptance written from
   their recorded closeouts; C733 and C731 stay open with current notes.
-- [ ] The six worktrees and branches are removed after the merge.
-- [ ] Follow-ups are cards: C770 stays parked with the review items added;
+- [X] The six worktrees and branches are removed after the merge.
+- [X] Follow-ups are cards: C770 stays parked with the review items added;
   C767's browser re-measure and C735's allocator question are recorded.
 
 Stop and ask the user if: the Wasm build fails on code main added (fixing it
 means new platform adapters, which may belong on C770), or a browser check
-fails for a reason not already recorded on C731 or C733.
+fails for a reason not already recorded on C731 or C733. The user accepted
+the M-z synthetic-index regression on 2026-10-21; record it without fixing it
+and continue integration.
 
-* TODO Verify the tip
+* DONE Verify the tip
 :PROPERTIES:
 :ID: org:01a160bb-2324-7617-9afd-5cc1590b3863
 :ADDED: [2026-10-21 Wed 16:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 16:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 
 1. Build the browser assets at the tip with =python3 browser-demo/build.py=
@@ -111,7 +133,8 @@ fails for a reason not already recorded on C731 or C733.
 2. Serve and run the committed browser checks at desktop and phone width:
    =browser-demo/check.cjs= and =browser-demo/memory-check.cjs= per
    =browser-demo/README.md=. Known failures on C731 (broad repository content
-   search) are expected; anything else stops the integration.
+   search) are expected. The user also accepts the M-z regression as a recorded
+   omission; other new failures stop the integration.
 3. Native =make test= at the tip (passed on 2026-10-21 at =8182b558=; rerun
    if the tip moves).
 4. Open the demo once by hand (or headless with a screenshot): startup,
@@ -139,19 +162,34 @@ it rejects the request before the browser's =zoxide query --list= command
 adapter can run. Even an explicit data directory would still need a supported
 database source rather than only the existing synthetic =demo-dirs.txt= index.
 
-This is a new integration regression, distinct from the missing nested paths
-on [[file:../C731/index.org][the content-search card]] and the cold latency on
-[[file:../C733/index.org][the resize and focus card]]. No merge, deployment,
-card closeout or worktree removal has occurred. The remaining browser matrix,
-worker re-measure and allocator-cycle measurements have not been accepted.
-The next bounded fix is an explicit browser platform route to the existing
-synthetic directory-index adapter, preserving native database policy and the
-shared menu. User approval is required by this card's new-browser-failure gate.
+The user explicitly accepted this M-z regression for integration on
+2026-10-21 and requested that its fix remain out of scope. Retain the failure
+on this card and continue the other gates. Browser acceptance may omit that
+menu segment while reporting the omission; it must not claim the full check
+passes. The known content-search and cold-latency limitations remain on
+[[file:../C731/index.org][the content-search card]] and
+[[file:../C733/index.org][the resize and focus card]].
 
-* TODO Check interactions with today's main
+The committed memory and theme checks pass, including per-record and idle
+Wasm samples, schema-2 diagnostic export, details, custom viewer theme choices,
+palette persistence and worker cleanup. The remaining full browser flow passes
+at 100 and 54 columns using a disposable observer copy that omits only the
+accepted M-z segment. Narrow repository and broad empty/matching sample searches
+pass in this run; that does not close the intermittent path investigation.
+Opened screenshots confirm actual desktop and phone preview, statistics and
+terminal appearance. Native checks use Rust 1.99; the pinned cross-build emits
+its existing toolchain/dependency warnings and completes compilation and
+Binaryen processing. This is not a warning-free cross-build claim.
+
+* DONE Check interactions with today's main
 :PROPERTIES:
 :ID: org:01a160bb-2324-7617-9afd-5cc0ac9e6097
 :ADDED: [2026-10-21 Wed 16:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 16:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 
 In the browser build, measure once and record here:
@@ -167,10 +205,35 @@ In the browser build, measure once and record here:
   Left/Right burst with the statistics view showing rows written, if C778 has
   landed; otherwise a capture comparison.
 
-* TODO Merge and deploy
+The combined browser build passes fixed preview-cycle capacity checks with the
+runtime allocator and current pooled workers. Desktop peaks settle at 77,184
+KiB after warming and remain flat through ten forty-key cycles; phone peaks
+remain at 66,560 KiB through three cycles. These are guest linear capacity,
+not live allocation or browser residency. [[file:../C791/index.org][The allocator
+follow-up]] owns a fresh mimalloc comparison; integration changes no allocator.
+
+The browser starts seven workers by terminal readiness and eleven after pool
+prewarming settles. The next same-size resize leaves both cumulative and live
+counts at eleven. Activation's first presented resize completes in 3.69 ms,
+with first response in 1.68 ms; focus completes in 3.565 ms, with first response
+in 1.555 ms. A later same-size resize has no changed frame and settles in
+2.56 ms; later focus completes in 1.43 ms. These are single-run guest-clock
+observations, not a counter comparison or physical display latency. They do
+not reproduce the earlier 110 ms cold barrier or resolve the macOS report.
+
+Six alternating Right/Left keys retain identical screen text and emit six
+42-byte cursor/control-only frames, with no body row text. This checks the
+browser path through the existing cursor-only presenter without a new UI path.
+
+* DONE Merge and deploy
 :PROPERTIES:
 :ID: org:01a160bb-2324-7617-9afd-5cbf98f550b9
 :ADDED: [2026-10-21 Wed 16:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 16:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 
 1. Fast-forward main to the verified tip (the stack has no commits behind
@@ -178,10 +241,21 @@ In the browser build, measure once and record here:
    and the browser checks, then fast-forward.
 2. =make deploy=.
 
-* TODO Close the stack's cards
+Main fast-forwards to =49401f40= and =make deploy= succeeds for that
+committed revision. Subsequent supervisor documentation and this closeout do
+not change the verified application sources. Native tests and clippy, the
+pinned Wasm build, browser acceptance with the accepted M-z omission, and
+preview memory checks supply the integration evidence.
+
+* DONE Close the stack's cards
 :PROPERTIES:
 :ID: org:01a160bb-2324-7617-9afd-5cbeeb69bffa
 :ADDED: [2026-10-21 Wed 16:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 16:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 
 For each card with no written gate (C728, C730, C732, C734), write the
@@ -191,10 +265,15 @@ already DONE. C733 stays WAITING on the user's macOS reproduction; add the
 post-integration first-resize number. C731 stays TODO with the check result
 from the first task.
 
-* TODO Clean up and file follow-ups
+* DONE Clean up and file follow-ups
 :PROPERTIES:
 :ID: org:01a160bb-2324-7617-9afd-5cbd1dacdd35
 :ADDED: [2026-10-21 Wed 16:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 16:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 
 1. Remove the worktrees =.claude/worktrees/c728=, =c730=, =c732=, =c734=,

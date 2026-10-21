@@ -124,3 +124,8 @@ exchange. If the user focused the terminal during loading, the host explicitly
 reports that focus after the guest’s first frame instead of relying on another
 DOM focus event. Both the early-focus acceptance case and the ordinary repository
 acceptance pass; activation retains guest trace records and does not reset timings.
+
+[[file:../C790/index.org][Integration with pooled workers]] observes a first
+presented resize at 3.69 ms and focus at 3.565 ms in Linux Chromium. Worker
+count stays at eleven through the subsequent same-size resize. This does not
+resolve the unconfirmed macOS reproduction; the user hold remains in force.

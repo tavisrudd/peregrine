@@ -18,6 +18,14 @@
   Note: 5af37125 delivers browser controls, Kitty appearance, seeded directories, revision-link samples and submillisecond clocks; C733 retains cold latency investigation
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state DONE → STARTED [2026-10-21 Wed 16:35]
+  Note: Reconcile imported branch closeout with primary lane links after integration.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state STARTED → DONE [2026-10-21 Wed 16:35]
+  Note: Integrated 49401f40; browser controls verified with M-z limitation accepted.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 #+title: C732 — Browser terminal appearance and controls
 #+date: 2026-10-20
@@ -47,6 +55,12 @@ directory index, source, notes, narrow view and Reset in real Chromium. Measure
 the reported resize and split-focus delay; record any unreproduced case.
 Replace the guest’s millisecond monotonic clock with the browser’s genuine
 high-resolution monotonic clock while retaining realtime and error behavior.
+
+Integration acceptance is recorded on [[file:../C790/index.org][the integration
+card]] at main revision =49401f40=: the shared Wasm viewer and native checks
+pass, with the intermittent corpus-path issue and macOS reproduction left open.
+The user accepts the browser M-z synthetic-index regression without a fix in
+this integration. These limits qualify the earlier browser closeout evidence.
 
 * DONE Browser terminal controls
 :PROPERTIES:

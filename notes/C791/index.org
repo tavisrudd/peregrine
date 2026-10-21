@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C791
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C790 integration: fixed preview cycles reuse capacity after C767; C735 allocator choice needs an isolated comparison
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+:ID: org:01a160cf-4b8d-749e-92ce-c1d89f5b5848
+:ADDED: [2026-10-21 Wed 16:32]
+:END:
+#+title: C791 — Recheck the Wasm allocator with pooled preview workers
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a160cf-4b8d-749e-92ce-c1d74155efb2
+:ADDED: [2026-10-21 Wed 16:32]
+:END:
+
+[[file:../C790/index.org][Browser stack integration]] repeats the fixed directory
+preview workload after [[file:../C767/index.org][worker pooling and prewarming]].
+The runtime allocator reuses guest linear capacity: desktop cycle peaks settle
+at 77,184 KiB after warming and remain flat through ten forty-key cycles.
+[[file:../C735/index.org][The allocator investigation]] originally observed growth
+with transient mimalloc workers. Pool reuse changes that context but does not
+prove mimalloc now reuses capacity. Keep the runtime allocator until a fresh
+comparison establishes a reason to change it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a160cf-4b8d-749e-92ce-c1d6f97d6d4a
+:ADDED: [2026-10-21 Wed 16:32]
+:END:
+
+Allowed paths: browser-demo/ allocator probes and observers, the allocator
+selection in src/main.rs and src/alloc_count.rs, the collection hook in
+src/worker/pool.rs, affected context docs and this card. Compare fresh browser
+guests using runtime allocation and mimalloc on the same pooled-worker code,
+corpus and fixed preview cycle. Measure outstanding application allocations,
+guest capacity and interaction timing separately. Preserve native mimalloc.
+Accept an allocator change only with repeated capacity reuse and no material
+interaction regression; retain the current allocator if evidence is inconclusive.
+
+* TODO Recheck the Wasm allocator with pooled preview workers
+:PROPERTIES:
+:ID: org:01a160cf-4b8d-749e-92ce-c1d531a62649
+:ADDED: [2026-10-21 Wed 16:32]
+:END:
+
+Run one controlled allocator comparison with the committed browser tools.
+Separate initial warming from recurring cycle growth and preserve the isolated
+native allocator branch. Record whether thread reuse changes the original
+allocator attribution; do not broaden this task into preview-cache redesign.

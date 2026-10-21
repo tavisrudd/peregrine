@@ -25,6 +25,14 @@
   Note: 5e245a4c: direct Wasm browser demo and native parity verified
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
+- Card state DONE → STARTED [2026-10-21 Wed 16:35]
+  Note: Reconcile imported branch closeout with primary lane links after integration.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
+- Card state STARTED → DONE [2026-10-21 Wed 16:35]
+  Note: Integrated 49401f40; C790 records verification and accepted limitations.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :END:
 #+title: C728 — Browser demo with direct Wasm
 #+date: 2026-10-20
@@ -65,6 +73,12 @@ search, source highlighting, pointer input and resizing. Record asset size,
 startup and interaction observations with their limits. If a runtime lacks an
 essential operation, retain the concrete probe and a precise compatibility
 assessment rather than substituting emulation or declaring the gate passed.
+
+Integration acceptance is recorded on [[file:../C790/index.org][the integration
+card]] at main revision =49401f40=: the shared Wasm viewer and native checks
+pass, with the intermittent corpus-path issue and macOS reproduction left open.
+The user accepts the browser M-z synthetic-index regression without a fix in
+this integration. These limits qualify the earlier browser closeout evidence.
 
 * DONE Runtime compatibility probe
 :PROPERTIES:

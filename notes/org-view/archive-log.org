@@ -559,6 +559,12 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-21 Wed 12:19] [[file:../C614/index.org][C614]] — 8e826f1b
 - [2026-10-21 Wed 12:37] [[file:../C773/index.org][C773]] — ef85eb54
 - [2026-10-21 Wed 14:24] [[file:../C755/index.org][C755]] — 30de7ca2
+- [2026-10-21 Wed 16:35] [[file:../C728/index.org][C728]] — Integrated 49401f40; C790 records verification and accepted limitations.
+- [2026-10-21 Wed 16:35] [[file:../C730/index.org][C730]] — Integrated 49401f40; repository acceptance passes and C731 remains open.
+- [2026-10-21 Wed 16:35] [[file:../C732/index.org][C732]] — Integrated 49401f40; browser controls verified with M-z limitation accepted.
+- [2026-10-21 Wed 16:35] [[file:../C734/index.org][C734]] — Integrated 49401f40; memory statistics verified on both platforms.
+- [2026-10-21 Wed 16:36] [[file:../C767/index.org][C767]] — Browser re-measure recorded by C790 on integrated 49401f40.
+- [2026-10-21 Wed 16:41] [[file:../C790/index.org][C790]] — Integrated and deployed 49401f40; browser/native checks pass with accepted M-z omission; six worktrees removed; C791 records allocator follow-up.
 * meta
 :PROPERTIES:
 :LANE:     org-view
