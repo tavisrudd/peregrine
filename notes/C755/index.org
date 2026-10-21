@@ -47,6 +47,10 @@ regression; about 40 per cent fewer instructions per motion.
 Skip the full repaint and canvas diff for frames where only point moved.
 
 * COMMENT grooming
+:PROPERTIES:
+:ID: org:01a15f8b-0c02-764c-9aae-d9cb32eb53c7
+:ADDED: [2026-10-21 Wed 10:38]
+:END:
 
 Design this with [[file:../C759/index.org][C759]] (repaint only windows that
 changed) in mind: cursor-only frames should be the special case of one
