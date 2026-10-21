@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C758
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C753
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :ID: org:01a15f84-20fa-77c3-ac83-53a884324f97
 :ADDED: [2026-10-21 Wed 10:30]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 10:37]
+  Agent: opus-5.5-medium
+  Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :END:
 #+title: C758 — Interaction samples record their CPU
 #+date: 2026-10-21
