@@ -5113,17 +5113,12 @@ fn run_core_loop(
                 | Overlay::CommandPalette(_)
                 | Overlay::Choice(_)
         ) {
-            let active = file_location(
+            mark_ring::remember_file(
+                &mut recent_files,
                 &runtime.navigation.app,
                 runtime.navigation.source_view.as_ref(),
                 &runtime.navigation.current_path,
-                runtime.navigation.current_revision.as_deref(),
-            )
-            .path;
-            if recent_files.last() != Some(&active) {
-                recent_files.retain(|path| *path != active);
-                recent_files.push(active);
-            }
+            );
         }
         // Pacing may admit input; successful presentation alone commits replay.
         let mut early_event = None;

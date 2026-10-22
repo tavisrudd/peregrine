@@ -1549,6 +1549,13 @@ definitions-only project index offers =M-.= without advertising =M-k=.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+The loop updates recent files from a borrowed location path. It preserves
+physical/member origin selection through the same path resolver as file marks,
+without constructing mark coordinates or cloning an unchanged path. Only a
+new active file allocates its recent-files path; existing entries are promoted
+without duplicating their order.
+
+
 - A rendered Org anchor sigil has its own document pointer-map target. An
   unmodified left click resolves to =core/org-anchor-backlinks=; Ctrl-click
   retains =core/open-link-other-window=. The named backlinks command uses the
