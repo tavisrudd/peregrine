@@ -54,11 +54,108 @@ Refine into allowed paths, done-when and stop rules before dispatch; C760's
 vetted refinement (tasks "Terminal capability gate" and "Transactional scroll
 output") is the starting point.
 
-* TODO Terminal scroll regions for retained-row scrolls
+Refinement (vetted). Current behaviour: This remains a gated follow-up to
+[[file:../C760/index.org][C760]], whose canvas overlap work is pending.
+ScreenPresenter::present_observed (lines 480–539) stages output, discards
+pending state on error and commits the composer and cell authority only after
+write_frame succeeds:
+[[file-rev:fbe7c45e:src/tui/presenter.rs][presentation transaction]].
+write_frame (lines 560–663) emits ordinary changed-row writes; it has no
+scroll-margin or moved-row encoding. FrameComposer::diff, discard_pending and
+commit (lines 337–399) retain the last completed image:
+[[file-rev:fbe7c45e:crates/ov-render/src/surface.rs][FrameComposer]].
+The source scroll harness (lines 149–185) calls view.draw and presenter.present
+directly, so C760 must first prove that it reaches live retained-row admission:
+[[file-rev:fbe7c45e:src/tui/source_view/scroll_harness.rs][scroll loop]].
+Duplicate search found terminal scroll output on this card and its parent;
+C759's broader surface reuse is separate.
+
+Allowed paths: After C760 lands and the matrix is agreed: =src/tui/presenter.rs=,
+=src/tui/canvas.rs=, =src/tui/cell_map.rs=, =src/tui/frame_present.rs=,
+=crates/ov-render/src/surface.rs=, existing presenter/frame tests,
+=src/tui/source_view/scroll_harness.rs=, =browser-demo/check.cjs= for terminal
+compatibility only, and the drawing, measurement and browser context docs.
+Canvas/cell-map changes only carry C760's validated scroll intent.
+
+Out of scope: Canvas overlap discovery, partial-width scrolling, new terminal vendors or
+dependencies, per-mode scrolling, broadened peer-window reuse, inline output
+scrolling and any assumption that TERM alone proves support.
+
+Done when:
+- [ ] C760 has landed; its live-path overlap proof and harness reuse assertions
+  remain prerequisites.
+- [ ] Tavis agrees the supported matrix and capability source. Recommended
+  candidates are direct kitty, private tmux and the browser's xterm path;
+  unproved or unknown transports retain row writes.
+- [ ] A regression failing on main proves up/down terminal movement for a
+  validated full-width body region, with fewer emitted bytes and the same
+  virtual screen, cursor, styles and source proofs as row writes.
+- [ ] Scroll intent, shifted diff baseline and exposed/effect-damaged rows stay
+  pending until complete successful flush. Accepted images and cell authority
+  never advance early.
+- [ ] Injected short writes and flush failures at scroll setup, movement and
+  completion force recovery with reset margins, known cursor state and a full
+  repaint before accepted authority returns.
+- [ ] Headers, modelines, echo, other windows and terminal state after quit
+  remain correct. Side-by-side, covered, resized, stale-witness and inline cases
+  exercise ordinary-write fallback.
+- [ ] Real-terminal checks at 100 and 54 columns cover agreed matrix entries,
+  both scroll directions, splits, resize and quit, with screen/cursor checks and
+  opened screenshots.
+- [ ] One named comparison, terminal-scroll bytes A/B, compares the candidate
+  with landed C760 using source_scroll_harness at 100 and 54 columns, an A/A
+  null and output parity. Report bytes per scroll separately from CPU work and
+  verify eligible scrolling actually occurred.
+- [ ] Warm-path allocation coverage and standard code/docs checks pass.
+  Unsupported terminal entries remain explicit fallbacks.
+
+Stop and record if: The terminal matrix is undecided, C760 is unavailable, the harness cannot
+exercise live admission, a region can move a neighbor, a single output failure
+leaves margins unknown after recovery, or screen/proof parity fails. Do not
+bypass a dependency or enable an unproved transport.
+
+Supervisor decision (2026-10-21): waits for C760. Bring the terminal matrix and capability signal to Tavis when C760 lands; unknown transports keep row writes.
+
+* TODO Capability decision
 :PROPERTIES:
 :ID: org:01a160fc-d00d-71db-a99d-d6d162b025bd
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
 
-Agree the terminal matrix with the user, then the capability gate,
-transactional scroll output and the byte comparison.
+Agree matrix, explicit capability ownership and fallback tests before terminal encoding.
+
+* TODO Pending scroll transaction
+:PROPERTIES:
+:ID: org:01a16189-8982-70da-903d-02d392558882
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Carry the generic validated scroll intent into staged diff calculation without changing the accepted front image.
+
+* TODO Output and recovery
+:PROPERTIES:
+:ID: org:01a16189-8982-70da-903d-02d2f13f7256
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Encode margins, movement, exposed damage and margin/cursor restoration; add partial-output recovery tests.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a16189-8982-70da-903d-02d17436198e
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Check the matrix in real terminals, run the single comparison and update current behavior docs.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16183-6207-72c6-a59c-0ce8546e45dc
+:ADDED: [2026-10-21 Wed 19:49]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a16189-8982-70da-903d-02d0caf93a3a
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+Vetted by the supervisor and merged into the card body.

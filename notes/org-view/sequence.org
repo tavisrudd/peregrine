@@ -61,6 +61,7 @@ cards in flight. C778 comes first: every other member depends on it.
 :END:
 
 - [[file:../C812/index.org][C812]] — Typing in overlay pickers is attributed to Unknown.
+- [[file:../C817/index.org][C817]] — Cursor-only frame repaint-parity test flakes at 54 columns.
 
 
 ** 2. Small fixes
@@ -101,6 +102,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
 - [[file:../C681/index.org][C681]] — Editor waiting-provider test flakes under load.
 - [[file:../C809/index.org][C809]] — Worker test latest_worker_takes_the_newest_waiting_request flakes in full runs.
+- [[file:../C816/index.org][C816]] — Link preview zero-allocation test flakes in full workspace runs.
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C771/index.org][C771]] — Focus gain skips the full repaint when the screen is intact.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.
@@ -148,14 +150,19 @@ One implementer for the group; each card is its own commit.
 - [[file:../C810/index.org][C810]] — Overlay map stack, vertico mode and directory binding layers on the shared completion list.
 - [[file:../C152/index.org][C152]] — One picker row drawing.
 - [[file:../C547/index.org][C547]] — Shared candidate adapters.
-- [[file:../C813/index.org][C813]] — Candidate adapters for buffers, marks, xrefs and source symbols.
+- [[file:../C813/index.org][C813]] — Mark candidate adapter on the shared completion list.
+- [[file:../C818/index.org][C818]] — Buffer candidate adapter on the shared completion list.
+- [[file:../C819/index.org][C819]] — Xref and source-symbol candidate adapters.
 - [[file:../C548/index.org][C548]] — Completion source narrowing and help.
-- [[file:../C814/index.org][C814]] — Completion narrowing adapters for files, directories and structural symbols.
+- [[file:../C814/index.org][C814]] — File narrowing metadata on the shared completion list.
+- [[file:../C820/index.org][C820]] — Directory membership bridge for completion narrowing.
+- [[file:../C821/index.org][C821]] — Structural symbol kinds for completion narrowing.
 - [[file:../C549/index.org][C549]] — Vertical and reverse completion displays.
 - [[file:../C550/index.org][C550]] — Completion quick jump and exit.
 - [[file:../C539/index.org][C539]] — Worker-prepared project roots.
 - [[file:../C551/index.org][C551]] — General and project selection multitools.
-- [[file:../C815/index.org][C815]] — Project sources and x P enumeration for the selection multitool.
+- [[file:../C815/index.org][C815]] — Project Files and Root sources in the general multitool.
+- [[file:../C822/index.org][C822]] — Generated-buffer project association and x P.
 - [[file:../C552/index.org][C552]] — Completion buffer and temporary window lifecycle.
 - [[file:../C329/index.org][C329]] — Retained file versions and change views.
 - [[file:../C516/index.org][C516]] — Folded point shows on its own heading.

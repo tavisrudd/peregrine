@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C800
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C769 review (2026-10-21); predates C769
 :CREATED_BY: opus-5.5-medium
@@ -24,9 +24,27 @@
 - Card state TODO → STARTED [2026-10-21 Wed 19:21]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- Clock-in [2026-10-21 Wed 19:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 19:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-21 Wed 19:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 19:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-21 Wed 19:52]
+  Note: Landed c0a497d2
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:15]--[2026-10-21 Wed 18:17] => 0:02
+CLOCK: [2026-10-21 Wed 19:21]--[2026-10-21 Wed 19:42] => 0:21
+CLOCK: [2026-10-21 Wed 19:45]--[2026-10-21 Wed 19:51] => 0:06
 :END:
 #+title: C800 — M-. still waits out a cold language server when dumb-jump finds only mentions
 #+date: 2026-10-21
@@ -87,25 +105,25 @@ updates, late replacement of an accepted jump, changing reference-search
 priority, and startup/indexing policy.
 
 Done when:
-- [ ] Supervisor selects the mentions bound before implementation. Recommend 250
+- [X] Supervisor selects the mentions bound before implementation. Recommend 250
   ms from observation of the first nonempty mentions answer, using one named
   shared policy constant.
-- [ ] A deterministic regression fails on the final C769 base: a higher-priority
+- [X] A deterministic regression fails on the final C769 base: a higher-priority
   backend remains gated while a lower backend supplies mentions; advancing an
   injected policy clock to the mentions horizon returns those mentions and
   cancels remaining jobs, without waiting through LSP budgets.
-- [ ] Any nonempty definite answer observed within that horizon wins over
+- [X] Any nonempty definite answer observed within that horizon wins over
   mentions. Preserve declared backend order among definite answers and among
   mention fallbacks, without restarting or extending an already-running
   usable-answer horizon. Empty answers and errors do not start it.
-- [ ] Cover definite answers before/at/after the selected boundary,
+- [X] Cover definite answers before/at/after the selected boundary,
   all-pass/error-only results, parent cancellation, job cancellation
   acknowledgement and no late answer replacing a completed result. Tests use
   controlled publication/clock advancement, never longer sleeps.
-- [ ] Existing C769 definition grace and reference-priority tests pass unchanged
+- [X] Existing C769 definition grace and reference-priority tests pass unchanged
   or with an explicitly documented policy refinement. Reference searches keep
   their reviewed behavior.
-- [ ] At 100 and 54 columns, private-terminal checks with opened screenshots
+- [X] At 100 and 54 columns, private-terminal checks with opened screenshots
   show mentions with a stalled language-server stub and correct source
   landing/return. The LSP module and source context state the exact arbitration
   contract; no separate latency measurement is needed.
@@ -117,29 +135,129 @@ work. Record the exact priority/deadline case before changing policy.
 
 Decisions (supervisor, 2026-10-21): the bound is the same 250 ms grace as C769, counted from the first usable mentions result and never extended; a definite answer inside it still wins, and any remaining priority grace is capped at that same horizon. Definition searches only; reference searches keep waiting in priority order. Depends on C769.
 
-* TODO Bound and base decision
+* DONE Bound and base decision
 :PROPERTIES:
 :ID: org:01a16121-d840-77c3-a1fc-b9eae6a24720
 :ADDED: [2026-10-21 Wed 18:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 19:23] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 Obtain supervisor agreement and read the final C769 arbitration before adding mentions policy.
 
-* TODO Shared usable-answer horizon
+** Landed base and bound
+:PROPERTIES:
+:ID: org:01a1616b-8e55-74f1-b3f2-d96c105c4953
+:ADDED: [2026-10-21 Wed 19:23]
+:END:
+The assigned base is =917e5ee6=. Its landed controller has the reviewed
+=Search::grace= distinction: definitions use =BACKEND_GRACE= (250 ms), while
+references wait in backend order. Mentions do not yet start the deadline.
+This matches the mechanism in the refinement, with the final C769
+reference-policy correction already required by the supervisor's decision.
+
+The supervisor selected the same 250 ms bound for the first observed usable
+mentions result. A later definite answer can win within that horizon but
+cannot restart or extend it. The implementation will keep the existing
+single polling controller and its owned cancellable jobs.
+
+* DONE Shared usable-answer horizon
 :PROPERTIES:
 :ID: org:01a1612f-c2df-72b5-923a-befbc888439e
 :ADDED: [2026-10-21 Wed 18:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 19:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 make nonempty mentions start the agreed definition-search horizon while retaining definite precedence and one-shot completion.
 
-* TODO Deterministic arbitration coverage
+** Admission regression
+:PROPERTIES:
+:ID: org:01a16171-42e1-7432-9ad9-4604103b855e
+:ADDED: [2026-10-21 Wed 19:29]
+:END:
+The existing policy fails with a gated higher-priority backend and a lower
+nonempty mentions answer. Advancing the injected policy clock by 250 ms
+exhausts the test script because the controller continues waiting. The clock
+seam leaves the production policy unchanged for that baseline run.
+
+The shared loop now admits nonempty definitions and mentions through one
+horizon-start rule. It keeps the first horizon, accepts observations at its
+boundary, and excludes later observations before selecting a result. Owned
+jobs remain with the same controller and are dropped when it completes.
+The regression now passes: the mentions result returns at the injected
+horizon and the remaining gated job acknowledges cancellation.
+
+* DONE Deterministic arbitration coverage
 :PROPERTIES:
 :ID: org:01a1612f-c2df-72b5-923a-befa6aa4aedb
 :ADDED: [2026-10-21 Wed 18:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 19:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 gate fake backends around the boundary, verify cancellation/reference behavior, then inspect both terminal widths and update the contract.
+
+** Arbitration coverage
+:PROPERTIES:
+:ID: org:01a16175-610e-71b8-8830-029c237b9009
+:ADDED: [2026-10-21 Wed 19:34]
+:END:
+Controlled publication and policy time cover definite answers just before,
+at and after the horizon, priority within definite and mentions results,
+and a later definite answer capped by the first mentions horizon. Empty
+answers and errors do not start it. Existing C769 tests pass unchanged,
+including the unbounded reference-priority contract.
+
+Cancellation checks acknowledge stopped owned jobs. Parent cancellation
+ends the shared controller, and a cancelled backend cannot publish a later
+answer into the completed result. Fake blocking backends use owned service
+jobs, avoiding finite-pool starvation when tests run concurrently. Publication
+is acknowledged before policy time advances; no sleep selects a winner.
+
+The policy refinement rejects answers observed after the horizon, including
+those first polled on a later pass. The boundary itself remains inclusive.
+This makes the supervisor's fixed horizon exact in the shared controller.
+
+Private-terminal checks at 100 and 54 columns used a language-server stub
+that accepted initialization but never answered it. Both widths showed the
+mentions chooser, opened the selected source occurrence, and restored the
+original source location on return. Opened screenshots confirmed the chooser,
+landing highlight and return point. Stub processes stopped with their viewer.
+The module and source-context contracts describe the shared fixed horizon.
+These are functional checks; no separate latency measurement was performed.
+
+Delivered in =c0a497d2= on the current main base =fbe7c45e=.
+The [[file-rev:c0a497d2:src/xref.rs][shared controller and regression tests]]
+keep the first usable-answer horizon and unchanged reference priority. The
+[[file-rev:c0a497d2:src/xref/lsp.rs][LSP contract]] and
+[[file-rev:c0a497d2:docs/context/source-view.org][source context]] state that policy.
+
+Formatting, full workspace tests, clippy for all targets with warnings denied,
+and the documentation search pass after rebasing and refreshing the corpus.
+No test failed in the final workspace run. Selected xref tests also pass with
+serial and parallel execution.
+
+The authoritative card evidence is outside the hidden grooming subtree.
+Its updated text was copied into the generated C800 corpus snapshot for
+validation, leaving the worktree's stale card copy untouched. All plain-text
+corpus preservation checks pass with that evidence included.
+
+Two unrelated tests failed in earlier parallel workspace runs:
+=cursor_only_frames_keep_body_rows_and_match_a_full_repaint= failed the
+unchanged source-frame assertion at 54 columns, and
+=unchanged_selection_and_companion_paint_allocate_nothing= counted two
+allocations instead of zero. Each passed its single isolated retry, and both
+passed in the final full workspace run. No flake-tracking card was identified.
 
 * COMMENT grooming
 :PROPERTIES:

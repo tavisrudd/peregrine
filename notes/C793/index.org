@@ -10,6 +10,17 @@
 :ID: org:01a160fc-d0a2-724f-ae7f-62e78a414140
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 19:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:45]--[2026-10-21 Wed 19:48] => 0:03
+:END:
 #+title: C793 — Shared syntax-session owner for source highlighting threads
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -44,10 +55,99 @@ Allowed paths when promoted: =src/tui/source_view/service.rs=,
 =docs/context/background-work.org=. No unsafe Send or Sync. No per-mode
 scheduler.
 
-* TODO Shared syntax-session owner for source highlighting threads
+Refinement (vetted). Current behaviour: SourceService::start (lines 70–84) starts one dedicated syntax thread per
+interpretation; attach shares that service across windows:
+[[file-rev:fbe7c45e:src/tui/source_view/service.rs][SourceService]].
+spawn_highlight_worker (lines 878–892) launches that thread.
+highlight_worker_notifying (line 1228 onward) retains Colourer and Inbox through
+its blocking loop. SourceView::suspend (around line 2033) parks the thread to
+retain parser state:
+[[file-rev:fbe7c45e:src/tui/source_view.rs][syntax lifetime]].
+ChunkHighlighter (line 231 onward) retains borrowed assets, parser checkpoints
+and exact/approximate cursors:
+[[file-rev:fbe7c45e:src/tui/source_view/highlight.rs][checkpoints]].
+The finite-job pool starts another thread when none is idle; an indefinitely
+blocked syntax actor would still occupy one thread:
+[[file-rev:fbe7c45e:src/worker/pool.rs][pool policy]].
+This persistent-actor follow-up belongs here, separate from
+[[file:../C775/index.org][C775]].
+The browser startup estimate is historical motivation, not a current
+measurement.
+
+Allowed paths: This design-only slice edits this card. Future implementation paths remain those
+in Scope and gate; no source change belongs to this task.
+
+Out of scope: Implementation, finite-job pool policy changes, parser migration across threads,
+unsafe Send/Sync, per-mode scheduling, cache eviction changes and benchmark
+work.
+
+Done when:
+- [ ] Compare one session-owned syntax thread with a small fixed set of owners
+  and recommend one using explicit isolation and fairness tradeoffs.
+- [ ] A typed ownership sketch places interpretation identity, immutable assets,
+  thread-affine parser/checkpoints, subscriptions, outline/colour delivery and
+  per-window epochs on named owners.
+- [ ] Define resumable parsing units, expensive setup and single-line bounds,
+  scheduling fairness, coalescing and starvation handling.
+- [ ] Account separately for checkpoints, source bytes, ready/provisional chunks
+  and idle sessions; specify admission and teardown limits.
+- [ ] Define cancellation, theme replacement, preview disposal, owner panic and
+  shutdown transitions. Dropping one window cannot revoke another's demand.
+- [ ] Specify future deterministic regressions for two interpretations
+  progressing on one owner, checkpoint reuse, stale epochs and cancellation. The
+  reuse assertion must fail on main's dedicated-thread implementation.
+- [ ] Specify future UI acceptance for independent windows and previews at 100
+  and 54 columns with opened screenshots. This design task requires no runtime
+  test or measurement.
+- [ ] Obtain Tavis's ownership decision before any implementation starts.
+
+Stop and record if: Parser state cannot remain on its creating owner, bounded turns require a parser
+API change, or safe lifetime ownership needs unsafe code. Record the obstacle
+and a smaller design question; do not substitute one occupied pool job per
+session.
+
+Supervisor decision (2026-10-21): design task only; the one-owner versus fixed-owner choice goes to Tavis with the review package before any implementation.
+
+* TODO Ownership inventory
 :PROPERTIES:
 :ID: org:01a160fc-d0a2-724f-ae7f-62e46d7218f8
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
 
-Write the ownership design for the user's review before any code.
+Identify movable setup versus thread-affine initialized state and existing result admission.
+
+* TODO Owner alternatives
+:PROPERTIES:
+:ID: org:01a16189-895f-74ff-af8b-997478e8e53c
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Recommend one session-scoped owner only if bounded turns are feasible; compare a fixed-owner alternative for isolation.
+
+* TODO Transition review
+:PROPERTIES:
+:ID: org:01a16189-895f-74ff-af8b-99730f553dd2
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Specify demand, cancellation, retheme, panic, shutdown, turn bounds and retention bounds.
+
+* TODO Review package
+:PROPERTIES:
+:ID: org:01a16189-895f-74ff-af8b-9972da46822b
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Present the recommendation and a bounded implementation split with future regression gates.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16182-9f9f-72dc-a10b-00ea1b6c1f75
+:ADDED: [2026-10-21 Wed 19:48]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a16189-895f-74ff-af8b-9971aef06d51
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+Vetted by the supervisor and merged into the card body.

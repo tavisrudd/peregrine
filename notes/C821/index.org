@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C821
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C814 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16189-19af-72c4-a41f-8df48678fb47
+:ADDED: [2026-10-21 Wed 19:55]
+:DEPENDS_ON: C814
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C814 [2026-10-21 Wed 19:55]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C821 — Structural symbol kinds for completion narrowing
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16189-19af-72c4-a41f-8df3fda2a102
+:ADDED: [2026-10-21 Wed 19:55]
+:END:
+
+[[file:../C814/index.org][C814]] leaves structural-symbol narrowing for
+later: modes do not yet supply typed structural kinds for their symbols.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16189-19af-72c4-a41f-8df29afe3c8c
+:ADDED: [2026-10-21 Wed 19:55]
+:END:
+
+Depends on C814. Modes supply typed kinds through a capability with explicit
+unsupported defaults; generic narrowing never branches on the mode. Refine into
+the Codex-ready format after the candidate adapters land.
+
+* TODO Structural symbol kinds for completion narrowing
+:PROPERTIES:
+:ID: org:01a16189-19af-72c4-a41f-8df1a0e2377d
+:ADDED: [2026-10-21 Wed 19:55]
+:END:
+
+Refine and implement the structural-kind producer and narrowing consumer.

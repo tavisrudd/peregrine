@@ -16,7 +16,7 @@
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
-#+title: C813 — Candidate adapters for buffers, marks, xrefs and source symbols
+#+title: C813 — Mark candidate adapter on the shared completion list
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -43,11 +43,119 @@ Providers supply facts and validated intents; Navigation mutations and scan
 jobs stay with their owners; the one shared controller owns list behaviour.
 Refine each slice before dispatch.
 
-* TODO Candidate adapters for buffers, marks, xrefs and source symbols
+Refinement (vetted). Current behaviour: The merged parent
+[[file:../C547/index.org][C547]]
+limits its implementation to project-file/find-file adaptation. This card's
+explicit marks-first rule is appropriate; migrating all remaining families
+together would combine distinct identity contracts.
+MarkPicker (lines 91–124) owns query, cursor, matches and selection alongside
+provider-owned candidates, source labels, eligibility and Preview:
+[[file-rev:fbe7c45e:src/tui/mark_picker.rs][MarkPicker]].
+refresh (1151–1185) builds its own matcher and reverse-order matches. draw
+(1188–1298) builds another matcher and composes rows. poll_labels (1089–1125)
+installs worker facts and preserves selection by candidate index.
+handle_in (804–895) defers Enter while the exact selected target is loading,
+restores on cancellation and promotes the accepted saved mark. target (899–915)
+supplies Landing::Mark and retained generated text.
+drop_repeated_marks (1320–1335) deduplicates only equal path, revision and saved
+location; label equality is not identity.
+No CompletionList module exists at this revision. C546/C152/C547 are
+prerequisites, not delivered APIs. Duplicate search also found
+[[file:../C548/index.org][C548]]
+waiting for this mark adapter and
+[[file:../C808/index.org][C808]]
+covering retained query migration.
+
+Allowed paths: For the first slice: =src/tui/mark_picker.rs=; landed completion modules for
+small generic fact/option extensions; =src/tui/overlay.rs= and =src/tui.rs= only
+at existing effect routing; focused mark-picker tests; README.md and
+navigation/picker context. Use C152's existing shared row interface.
+
+Out of scope: Buffer, xref and symbol adapters; C548 narrowing/prefix/help; ring storage or
+dedup policy changes; registry redesign; source loading, Preview scheduling and
+EntryWindow behavior. Later families need separate bounded refinements before
+dispatch.
+
+Done when:
+- [ ] C546/C152/C547 interfaces are landed. A regression failing on main counts
+  matcher compilation through actual mark refresh/draw, then proves retained
+  matching with no draw-time compilation.
+- [ ] One completion controller owns editing, matching, selection, paging,
+  visible range and shared row projection. Remove the mark picker's duplicate
+  list loops rather than merely wrapping them.
+- [ ] The adapter supplies stable saved-mark identity, plain match/annotation
+  facts, prepared styled row facts, reverse-ring order and
+  membership/eligibility. Distinct locations, revisions and colliding sanitized
+  labels remain distinct candidates.
+- [ ] Preserve local/global ring rules, hidden metadata eligibility,
+  generated-buffer visibility, query reset behavior and single-file/revision
+  location formatting. Membership comes from owner facts, never label parsing.
+- [ ] Label-worker publication preserves the selected identity when still
+  eligible and withholds unknown eligibility after failure. A gated producer
+  tests delayed labels, selected-item exclusion, closure and stale publication
+  without sleeps.
+- [ ] Enter accepts the captured selected mark through existing Preview and
+  Navigation authority, promotes the same saved mark and restores ordinary
+  history/folds. Gated preview tests cover early Enter, failed preview,
+  supersession and cancellation; no-op endpoints preserve pending acceptance.
+- [ ] Warm draw uses the landed matcher/row contract with an allocation
+  regression; source loading and color preparation remain with their existing
+  owners.
+- [ ] Private-terminal checks at 100 and 54 columns cover both rings, duplicate
+  labels, unloaded/historical marks, generated local marks, query editing,
+  mouse/page selection, delayed labels, preview acceptance and cancel, with
+  opened screenshots.
+- [ ] One named comparison, mark-adapter A/B, uses the retained affected-picker
+  protocol with an A/A null and output parity. Standard code/docs checks pass.
+
+Stop and record if: The landed controller cannot retain saved-location identity or pending Enter,
+C152 cannot represent existing location/context rows, mark membership needs a
+new registry authority, or a per-mark picker controller is proposed. Record the
+missing shared capability before implementation; do not migrate another
+candidate family as a workaround.
+
+Supervisor decision (2026-10-21): accept the split. This card is the mark adapter only; buffers moved to C818, xrefs and source symbols to C819.
+
+* TODO Mark contract
 :PROPERTIES:
 :ID: org:01a16172-bd1f-77b9-a6f5-918b7808cd45
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
-Refine and implement the mark adapter first, then buffers, xrefs and
-symbols.
+Freeze stable identity, eligibility, ordering, row facts and acceptance intent with baseline-failing compilation and identity tests.
+
+* TODO Provider adapter
+:PROPERTIES:
+:ID: org:01a16189-89b1-726c-b62a-1237721d3945
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Lend prepared mark facts to the landed controller while retaining source-label jobs and Preview ownership.
+
+* TODO Shared delegation
+:PROPERTIES:
+:ID: org:01a16189-89b1-726c-b62a-12367f85e2bf
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Remove local list state and matching/selection/painting loops; route controller intents to existing mark effects.
+
+* TODO Acceptance and handoff
+:PROPERTIES:
+:ID: org:01a16189-89b1-726c-b62a-1235de77bd12
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Verify deterministic lifecycle, allocation, UI and comparison gates; expose membership facts for C548 and separately refine each remaining family.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16185-b8a1-70d3-a4d9-74bcca10e6ad
+:ADDED: [2026-10-21 Wed 19:51]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a16189-89b1-726c-b62a-12341ed0e2cf
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+Vetted by the supervisor and merged into the card body.

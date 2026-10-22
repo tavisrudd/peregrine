@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C822
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C815 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16189-1a15-770e-bf90-a4d88631eb3a
+:ADDED: [2026-10-21 Wed 19:55]
+:DEPENDS_ON: C815
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C815 [2026-10-21 Wed 19:55]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C822 — Generated-buffer project association and x P
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16189-1a15-770e-bf90-a4d7e639b76d
+:ADDED: [2026-10-21 Wed 19:55]
+:END:
+
+[[file:../C815/index.org][C815]] adds Project Files and Root enumeration to
+the general =x B= multitool. Filtering by project and the =x P= multitool also
+need generated buffers to state their project explicitly.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16189-1a15-770e-bf90-a4d637fe86ee
+:ADDED: [2026-10-21 Wed 19:55]
+:END:
+
+Depends on C815. Use =NavigationContext.project_root= where present and
+unsupported defaults elsewhere; never infer a project from a generated buffer's
+name; omit unassociated generated buffers, keep C387's order, and report No
+project without changing the invoking window. Refine into the Codex-ready format
+after C815 lands.
+
+* TODO Generated-buffer project association and x P
+:PROPERTIES:
+:ID: org:01a16189-1a15-770e-bf90-a4d5e962b91f
+:ADDED: [2026-10-21 Wed 19:55]
+:END:
+
+Refine and implement explicit project association and =x P=.

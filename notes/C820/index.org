@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C820
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C814 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16189-1964-7666-b950-610e2c3e12e1
+:ADDED: [2026-10-21 Wed 19:55]
+:DEPENDS_ON: C814
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C814 [2026-10-21 Wed 19:55]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C820 — Directory membership bridge for completion narrowing
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16189-1964-7666-b950-610d2bf24902
+:ADDED: [2026-10-21 Wed 19:55]
+:END:
+
+[[file:../C814/index.org][C814]] delivers file-only narrowing metadata.
+Directory candidates come from =EntryWindow=, which owns discovery, the tree
+and collection, so mixing them into the shared narrowing needs a bridge that
+keeps those authorities.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16189-1964-7666-b950-610c8207cf55
+:ADDED: [2026-10-21 Wed 19:55]
+:END:
+
+Depends on C814. Reuse C548's one filter, prefix and help contract; never
+invent directory candidates. Refine into the Codex-ready format after the
+candidate adapters land.
+
+* TODO Directory membership bridge for completion narrowing
+:PROPERTIES:
+:ID: org:01a16189-1964-7666-b950-610bf55582e3
+:ADDED: [2026-10-21 Wed 19:55]
+:END:
+
+Refine and implement the directory membership bridge.

@@ -16,7 +16,7 @@
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
-#+title: C815 — Project sources and x P enumeration for the selection multitool
+#+title: C815 — Project Files and Root sources in the general multitool
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -45,11 +45,125 @@ through the existing tracked/untracked or directory providers, and require
 explicit project association for generated buffers; never guess it from a
 path or name. Refine into the Codex-ready format before dispatch.
 
-* TODO Project sources and x P enumeration for the selection multitool
+Refinement (vetted). Current behaviour: The merged parent
+[[file:../C551/index.org][C551]]
+delivers general Buffer File/Non-file/Recent composition only. It reserves
+project sources and the project command for this follow-up.
+RootPolicy::resolve (lines 13–36) already prioritizes authoritative
+NavigationContext, then frontend roots, then supplied local discovery:
+[[file-rev:fbe7c45e:src/tui/root_policy.rs][root precedence]].
+DirectorySource::navigation_roots (49–61) supplies permit-aware discovery:
+[[file-rev:fbe7c45e:src/directory.rs][worker root facts]].
+FilePicker::scan_project (1370 onward) uses rg_files or a controller list:
+[[file-rev:fbe7c45e:src/tui/file_picker.rs][file scan]].
+file_listing_command (31–52) uses ripgrep ignore/hidden/binary policy.
+git_tracked (411–438) checks specific duplicate-ID candidates; it is neither the
+required tracked-plus-untracked enumeration nor a provider for completion:
+[[file-rev:fbe7c45e:src/paths.rs][listing policies]].
+BufferEntry (69–78) has key, optional BufferId, origin and shown window, but no
+project association:
+[[file-rev:fbe7c45e:src/tui/navigation/buffer_list.rs][buffer snapshot]].
+live_buffers (598–626) is canonical-only; C551 must settle identity coverage
+first:
+[[file-rev:fbe7c45e:src/tui/buffer_store.rs][live applicability]].
+NavigationContext (136–139) can explicitly supply a project root; a generated
+buffer's display name cannot:
+[[file-rev:fbe7c45e:src/resource.rs][navigation metadata]].
+Duplicate search found C551 and C539 as the intended owners; C387's chosen
+buffer order is already settled.
+
+Allowed paths: First slice: landed =src/tui/completion/providers/= for Project Files/Root facts
+and composition; =src/tui/file_picker.rs= and =src/paths.rs= only for a shared
+permit-required listing-policy seam; =src/tui/root_policy.rs= only to consume
+C539's prepared facts; existing overlay/effect routing for root acceptance;
+focused provider tests; README.md and navigation/background context.
+
+Out of scope: The x P command and generated-buffer association storage in this first slice;
+changing buffer order, indirect-buffer reconciliation, new
+registries/history/scanners, Preview scheduling, recursive directory UI
+migration and changes to existing find-file ignore policy.
+
+Done when:
+- [ ] C551 and C539 are landed. A failing-main provider regression captures the
+  invoking window/root before preview and adds Project Files/Root memberships to
+  general x B composition.
+- [ ] Capture WindowRef, invocation/resource identity and immutable RootPolicy
+  before any preview replacement. All enumeration generations retain that scope;
+  preview navigation never changes it.
+- [ ] Git enumeration uses the approved tracked/untracked policy through an
+  existing bounded WorkerJob/permit path. Fixture coverage includes tracked
+  files matching ignore rules, ordinary untracked files, ignored untracked
+  files, unusual path bytes and duplicate records.
+- [ ] Non-Git projects reuse bounded directory discovery and its ignore policy.
+  Do not substitute ripgrep for Git semantics or change ordinary find-file
+  policy. Unsupported remote capabilities expose no fabricated local source.
+- [ ] A Project Root candidate invokes existing directory opening after
+  restoring the completion origin. A general command without project scope still
+  offers buffers/recent and exposes no unsupported project source.
+- [ ] Merge enumerated resources through C551's identity contract, preserving
+  memberships and preferring an applicable canonical BufferId. Distinct indirect
+  IDs and historical ResourceKeys remain distinct; narrowing never changes
+  acceptance policy.
+- [ ] Gate-driven tests cover root/owner replacement, late success/error,
+  cancellation and early Enter; stale work cannot change focus, scope or echo.
+  Failed acceptance leaves the list usable.
+- [ ] Private-terminal checks at 100 and 54 columns cover Git/non-Git/no-project
+  cases, source narrowing, overlap, delayed enumeration, root acceptance and
+  cancel, with opened screenshots.
+- [ ] New warm polling/drawing loops have allocation coverage. One named
+  comparison, project-source A/B, uses the retained affected-picker protocol
+  with an A/A null and declared intended UI differences.
+- [ ] Standard checks and docs pass; x P remains explicitly unfinished until the
+  association follow-up is reviewed.
+
+Stop and record if: C551 lacks canonical/indirect identity proof, C539 still probes roots on UI, the
+approved Git policy cannot use the shared worker/listing seam without
+duplicating a scanner, or provider bounds silently truncate useful results
+without a notice. Stop if generated project membership requires a guessed
+path/name or an unreviewed registry extension.
+
+Supervisor decision (2026-10-21): accept the split. This card is Project Files and Root enumeration in general x B; generated-buffer association and x P moved to C822.
+
+* TODO Scope and listing contract
 :PROPERTIES:
 :ID: org:01a1617d-56ca-728b-ac97-3d09867f893c
 :ADDED: [2026-10-21 Wed 19:42]
 :END:
 
-Refine, then implement project association, root capture and Git and non-Git
-enumeration on C551's shared composition.
+Capture invoking root facts and add deterministic Git/non-Git, overlap and stale-generation regressions.
+
+* TODO Shared enumeration seam
+:PROPERTIES:
+:ID: org:01a16189-89e7-7594-a06e-24a3cf020bc2
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Add the explicit project listing policy to the existing worker/provider boundary without altering ordinary find-file behavior.
+
+* TODO Project composition
+:PROPERTIES:
+:ID: org:01a16189-89e7-7594-a06e-24a2dd6fe58b
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Supply Files/Root facts through C551 and reuse its identity merge, narrowing, Preview and acceptance effects.
+
+* TODO Acceptance and next slice
+:PROPERTIES:
+:ID: org:01a16189-89e7-7594-a06e-24a17649831f
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Verify UI, allocations and the single comparison; separately refine project association plus x P against the landed composition.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16188-1b48-764c-a727-5232cd769ccc
+:ADDED: [2026-10-21 Wed 19:54]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a16189-89e7-7594-a06e-24a0d885526c
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+Vetted by the supervisor and merged into the card body.

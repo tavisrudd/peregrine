@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C817
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Observed on a C800 workspace run (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16185-e56c-7026-be74-d5677a1872c3
+:ADDED: [2026-10-21 Wed 19:52]
+:END:
+#+title: C817 — Cursor-only frame repaint-parity test flakes at 54 columns
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16185-e56c-7026-be74-d56637a07932
+:ADDED: [2026-10-21 Wed 19:52]
+:END:
+
+=cursor_only_frames_keep_body_rows_and_match_a_full_repaint= in
+=src/tui/tests/frame_present.rs= failed its unchanged source-frame assertion at
+54 columns once in a full parallel workspace run on
+[[file:../C800/index.org][C800]], then passed in isolation and in the next full
+run. The cursor-motion group ([[file:../C779/index.org][C779]],
+[[file:../C781/index.org][C781]]) relies on this test as its repaint-parity
+guard, so a flake there hides or fakes regressions.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16185-e56c-7026-be74-d565c750cbab
+:ADDED: [2026-10-21 Wed 19:52]
+:END:
+
+Allowed paths: the test and its fixture helpers. Gate: the cause is shown
+(likely timing: a background stage publishing between the two frames), the
+test waits on explicit readiness rather than time, and it passes repeatedly in
+full workspace runs. Production drawing changes need supervisor approval.
+
+* TODO Cursor-only frame repaint-parity test flakes at 54 columns
+:PROPERTIES:
+:ID: org:01a16185-e56c-7026-be74-d564f0fe78cf
+:ADDED: [2026-10-21 Wed 19:52]
+:END:
+
+Find what differs between the two frames when it fails and make the fixture
+wait on that readiness explicitly.

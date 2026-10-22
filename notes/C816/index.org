@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C816
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Observed on C484, C769 and C800 workspace runs (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16185-e535-7457-9a5e-b5a3bb9e87e7
+:ADDED: [2026-10-21 Wed 19:52]
+:END:
+#+title: C816 — Link preview zero-allocation test flakes in full workspace runs
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16185-e535-7457-9a5e-b5a2f63f709e
+:ADDED: [2026-10-21 Wed 19:52]
+:END:
+
+=tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing=
+in =src/tui/link_preview.rs= counted one or two allocations against an expected
+zero in full parallel workspace runs on [[file:../C484/index.org][C484]],
+[[file:../C769/index.org][C769]] and [[file:../C800/index.org][C800]]. Each
+time it passed in isolation and in the next full run. A likely cause is that
+the allocation counter also sees allocations from another test's thread, or
+lazy one-time initialisation on the measured path.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16185-e535-7457-9a5e-b5a1d06b960c
+:ADDED: [2026-10-21 Wed 19:52]
+:END:
+
+Allowed paths: the test, the =count_allocations= helper it uses, and the code
+on its measured path only if a real allocation is found. Gate: the test fails
+only on a real allocation on the measured path (show the cause), and passes
+repeatedly in full workspace runs. Do not raise the threshold or skip the test.
+
+* TODO Link preview zero-allocation test flakes in full workspace runs
+:PROPERTIES:
+:ID: org:01a16185-e535-7457-9a5e-b5a0a8ba0ec3
+:ADDED: [2026-10-21 Wed 19:52]
+:END:
+
+Find whether the counted allocations come from the measured path, another
+thread, or first-use initialisation; fix the test or the path accordingly.

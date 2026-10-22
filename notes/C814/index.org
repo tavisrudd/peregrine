@@ -16,7 +16,7 @@
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
-#+title: C814 — Completion narrowing adapters for files, directories and structural symbols
+#+title: C814 — File narrowing metadata on the shared completion list
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -43,10 +43,105 @@ Depends on C548. Providers supply membership facts; the one completion
 session owns filtering, prefix recovery and help; no per-picker source
 switches or label parsing for kinds. Refine before dispatch.
 
-* TODO Completion narrowing adapters for files, directories and structural symbols
+Refinement (vetted). Current behaviour: The merged parent
+[[file:../C548/index.org][C548]]
+owns the shared SourceId filter, prefix transaction and help, with marks first.
+This follow-up must only supply facts to that behavior.
+FilePicker::scan_project (line 1370 onward) obtains files through rg_files or a
+controller list; it does not enumerate directory candidates:
+[[file-rev:fbe7c45e:src/tui/file_picker.rs][file enumeration]].
+Directories do exist in the separate entry provider. EntryKind (180–185) records
+Directory/File/Symlink/Other:
+[[file-rev:fbe7c45e:src/directory.rs][EntryKind]].
+EntryRow (432–443) retains a typed path/directory target, and directory
+projection (around 752–811) resolves those facts from the provider. EntrySource
+(54 onward) and EntryWindow retain discovery and tree authority:
+[[file-rev:fbe7c45e:src/tui/entry_view.rs][entry facts]].
+Symbol (29–48) has names, label spans and scope but no structural kind;
+declaration_labels (520–584) still has the parser node when it constructs the
+symbol:
+[[file-rev:fbe7c45e:src/source_outline.rs][Symbol facts]].
+Parsing a styled keyword to recover kind would violate the generic-interface
+rules.
+Duplicate search found C548's explicit split and
+[[file:../C813/index.org][C813]]
+for candidate adaptation. Neither supplies symbol kinds or moves EntryWindow
+into completion.
+
+Allowed paths: First slice: =src/tui/file_picker.rs= for file membership facts through its
+landed adapter; landed completion modules for a small provider metadata
+capability; focused completion/file-picker tests; README.md and
+navigation/picker context. No EntryWindow or parser change belongs to this
+slice.
+
+Out of scope: Structural-symbol extraction, directory discovery, synthesizing directories from
+file paths, EntryWindow controller migration, root navigation, new query grammar
+and another prefix/help implementation.
+
+Done when:
+- [ ] C548 and the file adapter are landed. A regression failing on main
+  verifies explicit Files membership through provider metadata, stable candidate
+  identity and unchanged matching options.
+- [ ] A file-only provider exposes only its real membership. Default < remains
+  literal with a singleton map; help does not advertise Directories or
+  unsupported sources.
+- [ ] Membership refresh follows the provider's snapshot/request identity,
+  preserves a surviving selected identity and cannot retarget pending
+  acceptance. A gated scan test verifies supersession and closure without
+  sleeps.
+- [ ] Source metadata changes reuse the retained matcher and C548 filter/help.
+  No filesystem stat, label parsing or root mutation occurs during filtering or
+  drawing.
+- [ ] Private-terminal checks at 100 and 54 columns verify literal <, generated
+  help, query retention, scan publication and preview accept/cancel, with opened
+  screenshots.
+- [ ] Warm filtering/drawing retains allocation bounds. One named comparison,
+  file-membership A/B, uses the affected-picker retained protocol with an A/A
+  null and output parity.
+- [ ] The remaining mixed-directory bridge and structural-kind work have
+  separate approved scopes before dispatch; this first slice does not claim
+  their completion.
+
+Stop and record if: The landed file provider really contains directories, its source map is not a
+singleton, or its metadata cannot reach C548 without new per-picker filtering.
+Reassess using that actual contract. Stop if directory narrowing requires
+changing discovery/tree/collection ownership, or symbol membership is inferred
+from labels.
+
+Supervisor decision (2026-10-21): accept the split and land the file-only metadata slice on its own. The directory bridge moved to C820 and structural symbol kinds to C821.
+
+* TODO File facts contract
 :PROPERTIES:
 :ID: org:01a16172-bd61-72f2-984f-23a4a1646e4a
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
-Refine the file and directory adapter, then the structural-symbol adapter.
+Verify the landed candidate universe and add singleton membership, literal-prefix and unsupported-help regressions.
+
+* TODO Metadata adapter
+:PROPERTIES:
+:ID: org:01a16189-89c8-7522-a743-46e2c7a8bb7d
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Supply existing file facts through the generic completion provider contract, preserving scan and acceptance ownership.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a16189-89c8-7522-a743-46e164aeb5c5
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+
+Check stale publication, UI and allocation behavior and the single affected comparison.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16186-cb14-709d-ad3d-6ae58bf3bfa4
+:ADDED: [2026-10-21 Wed 19:53]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a16189-89c8-7522-a743-46e057ec52f7
+:ADDED: [2026-10-21 Wed 19:56]
+:END:
+Vetted by the supervisor and merged into the card body.
