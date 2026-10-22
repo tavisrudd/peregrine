@@ -100,7 +100,8 @@ kernel rejecting that advice receives =MADV_WILLNEED= instead. The fallback
 is only readahead and cannot promise populated page-table entries. No pages
 are locked; reclamation can evict them later. The UI does no mapping walk,
 filesystem read, population or completion wait, and no per-key check is added.
-The job's trace records its mapped byte count and whether fallback was used.
+The statistics resident-memory line includes these populated clean text pages;
+instances of the same executable share their file-backed pages.
 macOS and browser/WASI builds leave executable residency to their platform.
 
 =spawn_named= runs finite detached work (view updates, background document
