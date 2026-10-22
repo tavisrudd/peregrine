@@ -67,13 +67,20 @@ to the supervisor, not to you.
        scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 
    and the docs check in `AGENTS.md` (search the docs for every name you add,
-   rename or remove). Never commit after a failing run.
+   rename or remove). Never commit after a failing run. The renderer's
+   corpus tests read a copy of every `.org` file that `build.rs` takes only
+   when it reruns (on a change under `src/` or `crates/`), so after a rebase
+   run `touch build.rs` before the tests, or they check stale notes.
 5. Mark a task heading done with
    `c --root ~/src/org-view todo ~/src/org-view/notes/C<ID>/index.org <HEADING-ID> DONE`
    only when its "Done when" items hold. Never run `c set`; card state
    belongs to the supervisor.
 6. If the card is wrong, ambiguous, or needs a decision from Tavis, stop and
    report `question` instead of guessing.
+7. Org you write in cards must pass those corpus tests: wrap prose at 80
+   columns or less, indent continuation lines of a `- [ ]` item by exactly
+   two spaces, and keep bracket notation such as `argv[0]` inside
+   `=verbatim=`.
 
 ## Code rules you will trip on
 
