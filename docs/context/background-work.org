@@ -315,9 +315,11 @@ projection receiver -> provenance check -> compact window capture
   Evicted values retire on a worker through their own =Retired= wrappers.
 - =src/tui/preparation.rs=: existing =spawn_view_update= snapshots App and sends
   a prepared App from the =ov-view-update= thread, which adopts the buffer's
-  retained render of the same key or renders and retains one. =fit_shown_document=
-  and =fit_active_view= first try =adopt_retained_render= on the UI thread and
-  start no stage when it hits. =spawn_tree_width_render= is one quiet
+  retained render of the same key or renders and retains one. =fit_document=,
+  shared by document resize events, =fit_shown_document= and the document branch
+  of =fit_active_view=, keeps a projection that fits exactly. Changed geometry
+  first tries =adopt_retained_render= on the UI thread and starts no stage when
+  it hits. =spawn_tree_width_render= is one quiet
   =WorkerJob= that renders a settled window's rows at its tree-shown body width
   into the same retained renders; it runs on the pool's low-priority lane
   (=WorkerJob::spawn_low_priority=, nice 10), starts only after a frame of the loaded window
@@ -325,8 +327,8 @@ projection receiver -> provenance check -> compact window capture
   (the renderer pass itself still runs to its end, then retains nothing).
   =stage_view_change= and
   =run_search_stage= retain pending/fold/landing and supersession/input-priority
-  order. =fit_shown_document= and =fit_active_view= preserve restyle, companion
-  synchronization and resize/stage guards. After replacing a provisional document
+  order. =fit_document= owns the resize/stage guards; =fit_active_view= retains
+  restyle and companion synchronization. After replacing a provisional document
   with the canonical preparation and section bases, the producer binds its
   copied-byte map to that preparation before publication. The window-owned slot
   prepares transfer through =WorkerJob::spawn_waking= before guarded publication.

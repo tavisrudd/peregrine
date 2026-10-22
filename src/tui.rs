@@ -227,9 +227,9 @@ use outline_tree::{
 };
 use overlay::{command_overlay, Overlay};
 use position_notice::{NoticeFade, PositionData, PositionNotice};
-use preparation::{
-    fit_active_view, fit_shown_document, run_search_stage, spawn_view_update, stage_view_change,
-};
+#[cfg(test)]
+use preparation::spawn_view_update;
+use preparation::{fit_active_view, fit_shown_document, run_search_stage, stage_view_change};
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, UiOutput};
 use resize_events::{coalesce_ready_resizes, resize_on_size_change};
 #[cfg(test)]
@@ -8756,13 +8756,14 @@ fn run_core_loop(
                     }
                 };
                 runtime.frame.display.requested = size;
-                runtime.navigation.app.record_resize(
-                    runtime.frame.display.requested.width,
-                    runtime.frame.display.requested.height,
-                );
-                if runtime.navigation.app.loading.is_none() && runtime.navigation.stage_rx.is_none()
+                let can_prepare = runtime.navigation.app.loading.is_none()
+                    && runtime.navigation.stage_rx.is_none();
+                if preparation::fit_document(
+                    &mut runtime.navigation.app,
+                    &mut runtime.navigation.stage_rx,
+                    size,
+                ) && can_prepare
                 {
-                    runtime.navigation.stage_rx = Some(spawn_view_update(&runtime.navigation.app));
                     runtime.frame.input.burst = 0;
                 }
                 runtime.frame.display.redraw = true;

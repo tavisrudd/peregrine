@@ -114,18 +114,34 @@ pub(super) fn prepare_tree_width(nav: &mut Navigation, overlay: bool) {
     nav.app.prepare_tree_width();
 }
 
+/// Whether the installed document projection exactly fits the requested window.
+pub(super) fn document_fitted(app: &App, screen: ScreenSize) -> bool {
+    (app.width, app.height) == (screen.width, screen.height)
+        && app.rendered_width == app.layout_for_size(screen).rects.body.width
+}
+
+/// Fit document rows using the same geometry admission for returns and resizes.
+/// Real changes record their geometry before retaining or preparing new rows.
+pub(super) fn fit_document(
+    app: &mut App,
+    stage_rx: &mut Option<StageSlot>,
+    screen: ScreenSize,
+) -> bool {
+    if document_fitted(app, screen) {
+        return false;
+    }
+    app.record_resize(screen.width, screen.height);
+    if app.loading.is_none() && stage_rx.is_none() && !app.adopt_retained_render() {
+        *stage_rx = Some(spawn_view_update(app));
+    }
+    true
+}
+
 /// Render the document on screen again when it was prepared at another
 /// terminal size, as a resize does.
 pub(super) fn fit_shown_document(nav: &mut Navigation, screen: ScreenSize) {
-    if nav.source_view.is_some()
-        || ((nav.app.width, nav.app.height) == (screen.width, screen.height)
-            && nav.app.rendered_width == nav.app.layout_for_size(screen).rects.body.width)
-    {
-        return;
-    }
-    nav.app.record_resize(screen.width, screen.height);
-    if nav.app.loading.is_none() && nav.stage_rx.is_none() && !nav.app.adopt_retained_render() {
-        nav.stage_rx = Some(spawn_view_update(&nav.app));
+    if nav.source_view.is_none() {
+        fit_document(&mut nav.app, &mut nav.stage_rx, screen);
     }
 }
 
@@ -272,22 +288,32 @@ pub(super) fn fit_active_view(
     window::CompanionView::pointer_window(app, None);
     window::synchronize_companion(app);
     let restyled = app.restyle();
-    let requested = app.layout_for_size(screen).rects.body.width;
-    if (app.width, app.height) == (screen.width, screen.height) && app.rendered_width == requested {
-        return restyled;
-    }
-    app.record_resize(screen.width, screen.height);
-    // A geometry this buffer rendered before adopts its retained rows at
-    // once; otherwise the worker renders, and retains, the new geometry.
-    if app.loading.is_none() && stage_rx.is_none() && !app.adopt_retained_render() {
-        *stage_rx = Some(spawn_view_update(app));
-    }
-    true
+    fit_document(app, stage_rx, screen) || restyled
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn document_fit_checks_body_width_even_at_the_same_terminal_size() {
+        let path = Path::new("fit-body.org");
+        let mut app = App::new("* Heading\nbody\n", path, 124, 40);
+        let screen = ScreenSize {
+            width: 124,
+            height: 40,
+        };
+        assert!(document_fitted(&app, screen));
+        // Summoning the tree changes the body allocation at this same size.
+        window::CompanionView::ensure_companion(&mut app);
+        window::CompanionView::companion_mut(&mut app)
+            .unwrap()
+            .shown = true;
+        assert!(!document_fitted(&app, screen));
+        let mut stage = None;
+        assert!(fit_document(&mut app, &mut stage, screen));
+        assert!(stage.is_some());
+    }
 
     #[test]
     fn an_overlay_or_a_stage_in_flight_starts_no_tree_width_render() {

@@ -55,3 +55,168 @@ fn hidden_views_fit_the_screen_when_they_return() {
     assert!(stage_rx.is_none());
     std::fs::remove_file(path).unwrap();
 }
+
+/// Exercise the actual resize arm in an isolated process with a real terminal.
+/// The child queues input so no timing assumption is needed to reach the arm.
+#[cfg(unix)]
+#[test]
+fn startup_same_size_report_keeps_the_event_loop_projection() {
+    use crate::tui::{bootstrap, interaction_input::InputEvent, presenter, run_core_loop};
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+
+    const CHILD: &str = "OV_TEST_SAME_SIZE_RESIZE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        use std::io::Read;
+        use std::os::fd::{AsRawFd, FromRawFd};
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        let mut master = -1;
+        let mut slave = -1;
+        let size = libc::winsize {
+            ws_row: 40,
+            ws_col: 124,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        };
+        // SAFETY: descriptor outputs and winsize point to valid storage;
+        // null name/termios request the system defaults for this private PTY.
+        assert_eq!(
+            unsafe {
+                libc::openpty(
+                    &mut master,
+                    &mut slave,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    &size,
+                )
+            },
+            0
+        );
+        // SAFETY: openpty returned fresh descriptors, each owned exactly once.
+        let (mut master, slave) = unsafe {
+            (
+                std::fs::File::from_raw_fd(master),
+                std::fs::File::from_raw_fd(slave),
+            )
+        };
+        // SAFETY: fcntl only changes this fixture's master descriptor. Reads
+        // must not block the deadline, and the child must not inherit it.
+        unsafe {
+            let flags = libc::fcntl(master.as_raw_fd(), libc::F_GETFL);
+            assert!(flags >= 0);
+            assert_eq!(
+                libc::fcntl(master.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK),
+                0
+            );
+            assert_eq!(
+                libc::fcntl(master.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC),
+                0
+            );
+        }
+        struct Child(std::process::Child);
+        impl Drop for Child {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "tui::tests::navigation_fit::startup_same_size_report_keeps_the_event_loop_projection",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("XDG_CONFIG_HOME", "/dev/null/ov-test-config")
+            .env("XDG_STATE_HOME", "/dev/null/ov-test-state")
+            .env_remove("TMUX")
+            .env_remove("TMUX_PANE")
+            .stdin(Stdio::from(slave.try_clone().unwrap()))
+            .stdout(Stdio::from(slave.try_clone().unwrap()))
+            .stderr(Stdio::from(slave));
+        let mut child = Child(command.spawn().unwrap());
+        drop(command);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut bytes = [0; 4096];
+        let mut output = Vec::new();
+        let status = loop {
+            match master.read(&mut bytes) {
+                Ok(length) => output.extend_from_slice(&bytes[..length]),
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(error) if error.raw_os_error() == Some(libc::EIO) => {}
+                other => panic!("fixture terminal read failed: {other:?}"),
+            }
+            if let Some(status) = child.0.try_wait().unwrap() {
+                break status;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "resize event-loop child did not finish"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        };
+        while let Ok(length) = master.read(&mut bytes) {
+            if length == 0 {
+                break;
+            }
+            output.extend_from_slice(&bytes[..length]);
+        }
+        let text = ov_text::strip_ansi(&String::from_utf8_lossy(&output));
+        assert!(status.success(), "{text}");
+        assert!(text.contains("1 passed"), "child test did not pass: {text}");
+        return;
+    }
+
+    // SAFETY: this branch runs only in the fresh child process. Its private
+    // slave PTY becomes its controlling terminal; no user terminal is touched.
+    unsafe {
+        assert!(libc::setsid() > 0);
+        assert_eq!(libc::ioctl(libc::STDIN_FILENO, libc::TIOCSCTTY, 0), 0);
+    }
+
+    let path = Path::new("browser-demo/examples/welcome.org");
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        include_str!("../../../browser-demo/examples/welcome.org"),
+        path,
+    );
+    let mut output = presenter::UiOutput::stdout();
+    let guard = presenter::TerminalGuard::new(&output).unwrap();
+    let mut initialized = bootstrap::initialize(
+        &source,
+        path,
+        None,
+        false,
+        bootstrap::Startup::default(),
+        &mut output,
+    )
+    .unwrap();
+    let app = &initialized.runtime.navigation.app;
+    assert_eq!((app.width, app.height), (124, 40));
+    assert_eq!(app.rendered_width, 124);
+    assert_eq!(app.frame_layout().rects.body.width, 124);
+    let projection = app.view.clone();
+    initialized.runtime.frame.input.deferred_event =
+        Some(InputEvent::synthetic(Event::Resize(124, 40)));
+    initialized
+        .runtime
+        .frame
+        .input
+        .typeahead
+        .push_back(InputEvent::synthetic(Event::Key(KeyEvent::new(
+            KeyCode::Char('-'),
+            KeyModifiers::ALT,
+        ))));
+    run_core_loop(&source, None, &mut output, &mut initialized).unwrap();
+    guard.finish().unwrap();
+    assert!(
+        initialized.runtime.navigation.stage_rx.is_none(),
+        "same-size report started a render job"
+    );
+    assert!(
+        std::sync::Arc::ptr_eq(&projection, &initialized.runtime.navigation.app.view),
+        "same-size report replaced the startup projection"
+    );
+}

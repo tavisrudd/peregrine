@@ -1146,11 +1146,18 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/fatal_signal.rs=: =SIGHUP= and =SIGTERM= handlers that record the
   signal and wake the loop, which returns like a quit (terminal restored, child
   groups killed) before the process exits by the signal.
-- =src/tui/preparation.rs=: unchanged whole-App snapshots, view-update worker
+- =src/tui/preparation.rs=: whole-App snapshots, view-update worker
   construction, staged fold/search requests and shown/active-view fitting.
   App/Navigation retain every state field and receiver; snapshot order, thread
   name, channel payload, companion synchronization and restyle/resize guards
-  stay unchanged. Parent aliases retain sibling/test caller paths.
+  remain owned by the same paths. Parent aliases retain sibling/test caller paths.
+  Document resize events, shown-document returns and active-view fitting use
+  =fit_document=. Its shared =document_fitted= predicate requires both exact
+  window dimensions and the rendered body width requested by current layout.
+  An unchanged size report therefore starts no view-update job when the
+  projection fits; changed body allocation at the same size still refits.
+  Real changes record window geometry before adopting retained rows or
+  preparing a replacement on the existing worker.
 - =src/tui/visibility_dispatch.rs=: named depth/cycle commands, visibility
   staging waits and waiting-command consumption. Delegated actions retain their
   command identity and optional original key instead of translating names into
