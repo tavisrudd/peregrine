@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C869
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C867 ranked waste 4: CPU-dominated tail keys with no switch
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a16505-2fca-77eb-af22-779a6b35224f
 :ADDED: [2026-10-22 Thu 12:10]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 12:11]--[2026-10-22 Thu 12:18] => 0:07
+CLOCK: [2026-10-22 Thu 12:21]--[2026-10-22 Thu 12:55] => 0:34
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 12:10]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 12:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 12:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 12:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 12:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 12:57]
+  Note: Report report--cpu-variance-2026-10-22.org; tail is higher CPI, follow-ups C873 C874
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -50,22 +70,76 @@ Allowed paths: this card and its report; source changes only for a
 measurement hook the supervisor approves.
 
 Done when:
-- [ ] For the slowest one percent against median keys: whether the extra
+- [X] For the slowest one percent against median keys: whether the extra
   time is more instructions (a code path), more cycles per instruction
   (cache or frequency), or interrupts, with the numbers.
-- [ ] Each cause mapped to an existing card or proposed as a new one.
+- [X] Each cause mapped to an existing card or proposed as a new one.
 
 Stop and record if: per-key counter attribution needs instrumentation
 in the viewer; propose the hook first.
 
-* TODO Per-key counter pairing
+* DONE Per-key counter pairing
 :PROPERTIES:
 :ID: org:01a16505-6d16-7326-896d-76a8fec2920d
 :ADDED: [2026-10-22 Thu 12:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 12:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-* TODO Tail cause breakdown
+All 9,600 keys have paired, unmultiplexed hardware counts without a viewer
+hook. Full capture's existing CPU-clock entries supply exactly two perf
+group snapshots per key. The twenty-four 400-key cohorts completed in
+464.3 seconds, with valid terminal and presentation evidence and no trace
+loss. Completion was reported immediately through the requested mailbox
+line so the supervisor could release the hold. No source or system
+configuration changed.
+
+Counter mappings, fixed-core placement, observer costs and reproduction are
+recorded in the
+[[id:org:01a16521-66e5-7068-9976-9390a21c5b2e][pairing method]].
+Core 20 is a slow-class CPU; absolute latency is not compared with C867's
+production fast-core runs. The two miss-counter families observe separate
+keys, and only four observations define each cohort's slowest one percent.
+
+* DONE Tail cause breakdown
 :PROPERTIES:
 :ID: org:01a16505-6d16-7326-896d-76a7bf7cf972
 :ADDED: [2026-10-22 Thu 12:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 12:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+
+The
+[[id:org:01a16521-66e5-7068-9976-939150655ea3][report]]
+finds that 23 of 24 cohort tails have higher user cycles per instruction,
+1.49 to 3.87 times their median band, while instruction count stays within
+-0.14% to +3.84%. Miss counts change far less. Thirty of the 96 tail keys
+have no recorded switch or interrupt and still reach 687.7 microseconds.
+Frequency explains one notable narrow Stats tail rather than the general
+pattern. The overall maximum additionally has a large non-user cycle
+residual and a long composition phase. This trace cannot attribute the
+residual to faults, interrupts or a kernel function.
+
+The
+[[id:org:01a16521-66e5-7068-9976-938c4e93ad1d][ranked handoff]]
+keeps footprint/moves on [[file:../C788/index.org][C788]],
+sharing on [[file:../C787/index.org][C787]] and runnable
+terminal-worker gaps on [[file:../C870/index.org][C870]].
+It proposes investigations of service time, SMT interference and non-user
+cycles for the supervisor to file. No individual memory operation,
+idle state or shared line is established as the cause. The report gives
+per-case p99, precision limits and a whole-key counter decomposition; it
+does not assign unmeasured per-phase instruction counts.
+
+
+The notes-only branch is rebased onto main 163cad41. Formatting, the full
+workspace tests, all-target workspace Clippy with warnings denied, and card
+validation pass. The report renders successfully. No implementation commit
+is needed; card and report changes are left for the supervisor's notes
+commit.

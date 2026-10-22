@@ -1,0 +1,400 @@
+#+title: Per-key motion CPU variance, 2026-10-22
+
+* Outcome
+:PROPERTIES:
+:ID: org:01a16521-66e5-7068-9976-939150655ea3
+:ADDED: [2026-10-22 Thu 12:40]
+:END:
+
+The tail mostly executes the same user instructions more slowly. In 23 of
+24 cohorts, the slowest one percent has higher user cycles per instruction
+than the middle ten percent, by 1.49 to 3.87 times. Whole-key instruction
+ratios stay between 0.9987 and 1.0384. Miss counts do not grow proportionally:
+L2 misses change by at most 2.1%, branch misses by 6.9%, and either TLB
+counter by 3.8%. This establishes a variable execution cost, but does not
+identify the latency of a particular load, cache level, or shared line.
+
+Frequency contributes in some cohorts rather than explaining the general
+pattern. Average active frequency is higher in 16 of the 24 tail groups.
+The exception with lower tail CPI is narrow Stats Left/Right: its active
+frequency estimate falls from 2.17 to 1.55 GHz, accounting arithmetically for
+about 80 microseconds while improved user CPI offsets about 30 microseconds.
+
+Interrupts and preemption add real cost without explaining the clean tail.
+Of 96 tail keys, 30 have no recorded IRQ, NMI, or switch away from the UI.
+The clean wide Org maximum is 532.3 microseconds with 134,952 instructions,
+CPI 8.70 and 2.36 GHz; its median band has 134,945 instructions and CPI 3.04.
+The clean wide Stats maximum is 687.7 microseconds with 129,203 instructions,
+CPI 10.70, no additional body rows, and no observed scheduler or interrupt
+interval. These are observations on fixed core 20, not estimates of the
+production fast-core p99.
+
+The remaining cause to investigate is the cost of executing the same hot
+path after an idle gap, including memory service time and SMT interference.
+A separate maximum has both a large non-user-cycle residual and a long
+composition phase. Neither can be assigned to a particular source operation
+with these events.
+The recommendations below preserve those limits rather than treating a
+stable miss count as proof that memory is uninvolved.
+
+* Boundary and pairing
+:PROPERTIES:
+:ID: org:01a16521-66e5-7068-9976-9390a21c5b2e
+:ADDED: [2026-10-22 Thu 12:40]
+:END:
+
+The clean release revision is 1202417c5262, Rust 1.99.0. It contains
+[[file:../C782/index.org][C782]] and
+[[file:../C785/index.org][C785]].
+The executable SHA-256 is:
+
+#+begin_example
+225542fe8f1d13c994169a8c62e3e28db6996755fc6a1e46958af150630bd1a6
+#+end_example
+
+Collection took 464.3 seconds including cohort setup and counter checks,
+inside the approved 570-second window. Other workers held builds, and no
+rustc process was present at launch or at the periodic collection checks.
+There are twelve motion cases, each run once for each of two counter
+families: Org, Rust and Stats, Left/Right and Up/Down, 170 by 48 and 54 by 30.
+Each cohort sends 400 keys at 30 ms deadlines. Maximum submission lateness
+is 2.80 ms. There is no slower retry, default-mode comparison, or extra
+latency round in this collection.
+
+The UI is pinned to CPU 20, a Zen 5c logical CPU with a maximum frequency
+label of 3,289,474 kHz. The driver and private tmux server run on CPU 21.
+The viewer inherits only CPU 20, so its services also inherit that mask;
+the trace distinguishes any actual competition in a key. This deliberately
+fixed placement differs from C867's production fast-mask placement, where
+the collector runs away from the UI. CPU 8 is CPU 20's SMT sibling and was
+not traced. A build hold is not proof that the sibling, firmware, or every
+other system service is idle.
+
+The workload and terminal guards are the committed
+[[file-rev:1202417c:scripts/bench_motion.py][motion helper]].
+Org SHA-256:
+
+#+begin_example
+8c8f099b045dce99fcc919afebcb8452780ece104b4eb235fa3081167399139d
+#+end_example
+
+Rust SHA-256:
+
+#+begin_example
+e3b855d6338eb9eb3cd5b7c6d6c698075b0f1fd06fe0c7dc2eef9bc912c77c8d
+#+end_example
+
+Stats point remains beside Lost trace records, away from charts. Every one
+of the 9,600 keys has an ordered input, its own changed presentation and a
+completed result. Replayed terminal frames retain the viewport; Stats never
+opens a chart detail pane. Left/Right writes zero body rows; Up/Down writes
+two to four. No trace transport drop or perf LOST/LOST_SAMPLES record occurs.
+
+Full interaction usage supplies exactly two thread CPU-clock syscall
+entries per key. A perf tracepoint group snapshots cumulative counters at
+these existing entries; no viewer hook or source change was needed. Each
+cohort has exactly 800 snapshots. Group read values are subtracted in
+admission/completion order and joined to the dump's ordered event IDs.
+Running and enabled times match for every snapshot, and all grouped
+counters are available. No counter scaling or multiplexed result is used.
+
+Both families count instructions:u, cycles:u, total cycles and task-clock.
+The cache family adds cache-misses:u and branch-misses:u. The TLB family
+adds dTLB-load-misses:u and iTLB-load-misses:u. These are separate keys in
+sequential cohorts, not simultaneous measurements of all four miss types.
+The hardware demand is five events per family; the NMI watchdog stays on.
+Family order alternates between cases.
+
+Perf's cache-misses mapping on this host is raw CPU event 0x64, unit mask
+0x09: the installed event description names combined instruction/data
+requests that miss in L2. It is not an LLC-miss measurement. Branch misses
+map to retired mispredicted branches, event 0xc3. The TLB values are Linux's
+generic read-miss events, not a measured page-walk duration or a separation
+of translation-cache levels. The local perf event list and evlist metadata
+supply these definitions.
+
+The active-frequency estimate is total cycles divided by task-clock
+nanoseconds, expressed in GHz. Both count while the measured task is
+scheduled, including interrupt time in that interval. This is an interval
+estimate, not a sampled maximum-frequency label or APERF/MPERF reading.
+User CPI divides user cycles by user instructions. Total minus user cycles
+is called the non-user residual below; it includes capture/tracing and
+interrupt execution and is not an exclusive kernel function profile.
+
+Two concurrent recorders use CLOCK_MONOTONIC: the UI-only counter group and
+CPU-20 scheduler/idle/IRQ/syscall trace. Root timestamps are aligned using
+the UI read exit, paired CPU-clock entries and write exits. The intersection
+of all event bounds yields epoch intervals 0.912 to 2.364 microseconds wide.
+Per-key IRQ and switch classification uses the actual paired counter
+entry interval, requiring no estimated epoch. Phase boundaries use its
+midpoint. IRQ durations are the union of nested hard/soft/vector intervals;
+NMI duration is recorded separately. Runnable and sleeping switches are
+classified by sched_switch's outgoing state.
+
+Full capture adds four statistics syscalls per key, and grouped reads plus
+tracing add further observer work. The paired interval begins after event
+admission and ends after the completion timestamp; it is slightly wider
+than the displayed root wall interval. Task-clock also includes interrupt
+time that the thread CPU clock may exclude. Neither metric is substituted
+for the other. The collection is suitable for within-cohort mechanism
+comparisons; its absolute latency is not the uninstrumented product cost.
+
+* Case distributions
+:PROPERTIES:
+:ID: org:01a16521-66e5-7068-9976-938f6d659381
+:ADDED: [2026-10-22 Thu 12:40]
+:END:
+
+C denotes cache/branch counters and T denotes TLB counters. LR is
+Left/Right; UD is Up/Down. Times are root wall microseconds. The p99 is the
+396th ordered observation out of 400. Each tail comparison uses the four
+slowest keys; the median band is ordered observations 181 through 220.
+
+The I and CPI columns are tail/band instruction and user-CPI ratios. F is
+the ratio of aggregate active frequency, total cycles divided by task time.
+Ratios use cohort means or totals, not the mean of individual ratios.
+
+| Case         | Family | p50   | p99   | Max   | I     | CPI   | F     |
+|--------------+--------+-------+-------+-------+-------+-------+-------|
+| Org 170 LR   | C      | 193.5 | 466.4 | 532.3 | 1.000 | 2.604 | 0.992 |
+| Org 170 LR   | T      | 129.5 | 435.3 | 459.9 | 1.000 | 3.802 | 1.061 |
+| Org 170 UD   | C      | 222.6 | 528.5 | 607.3 | 1.000 | 2.589 | 1.062 |
+| Org 170 UD   | T      | 215.7 | 378.9 | 548.9 | 1.000 | 1.954 | 0.882 |
+| Rust 170 LR  | C      | 192.2 | 500.8 | 555.0 | 1.000 | 2.714 | 1.010 |
+| Rust 170 LR  | T      | 211.7 | 302.1 | 403.4 | 1.000 | 1.676 | 1.026 |
+| Rust 170 UD  | C      | 188.3 | 466.4 | 570.6 | 1.001 | 3.444 | 1.252 |
+| Rust 170 UD  | T      | 137.6 | 386.8 | 637.2 | 1.003 | 3.339 | 0.932 |
+| Stats 170 LR | C      | 214.1 | 536.1 | 603.1 | 1.000 | 3.372 | 1.221 |
+| Stats 170 LR | T      | 212.5 | 326.1 | 687.7 | 1.000 | 2.666 | 1.044 |
+| Stats 170 UD | C      | 228.6 | 634.6 | 739.5 | 1.026 | 3.511 | 1.202 |
+| Stats 170 UD | T      | 237.3 | 546.9 | 776.3 | 1.019 | 2.307 | 0.995 |
+| Org 54 LR    | C      | 188.0 | 526.6 | 600.6 | 1.000 | 2.490 | 0.918 |
+| Org 54 LR    | T      | 186.2 | 531.9 | 594.4 | 1.000 | 2.851 | 1.070 |
+| Org 54 UD    | C      | 206.4 | 520.8 | 536.6 | 0.999 | 2.607 | 1.007 |
+| Org 54 UD    | T      | 189.6 | 568.8 | 717.7 | 1.000 | 3.875 | 1.221 |
+| Rust 54 LR   | C      | 187.0 | 545.5 | 580.8 | 1.000 | 2.395 | 0.842 |
+| Rust 54 LR   | T      | 191.9 | 520.4 | 600.0 | 1.000 | 3.292 | 1.134 |
+| Rust 54 UD   | C      | 224.4 | 559.0 | 586.9 | 1.001 | 3.071 | 1.180 |
+| Rust 54 UD   | T      | 212.1 | 550.8 | 637.0 | 0.999 | 2.473 | 0.918 |
+| Stats 54 LR  | C      | 200.9 | 264.8 | 309.0 | 1.000 | 0.835 | 0.712 |
+| Stats 54 LR  | T      | 227.8 | 301.4 | 516.0 | 1.000 | 1.491 | 1.014 |
+| Stats 54 UD  | C      | 218.9 | 552.5 | 728.6 | 1.038 | 3.071 | 1.155 |
+| Stats 54 UD  | T      | 230.7 | 453.1 | 536.2 | 1.008 | 2.405 | 1.053 |
+
+Left/Right instruction ratios differ from one by at most 0.022%. Stats
+Up/Down accounts for the larger instruction increases, up to 3.84%; its
+alternating directions do different work. These are measured additional
+instructions, but their arithmetic contribution is small relative to the
+CPI and non-user terms. No phase-specific code path is inferred from the
+whole-key counter alone.
+
+Four observations per tail do not precisely estimate a population p99 or
+establish differences between counter families. Even under independent,
+identically distributed sampling, a conservative two-sided 95% p99 interval
+spans order statistics 392 through 400; its actual binomial coverage is
+96.1%. Time correlation can make that assurance weaker. For wide Org C,
+this interval is 324.5 to 532.3 microseconds. The cross-case pattern is
+stronger evidence than any isolated four-key ratio; there is no causal
+claim from the sequential C/T difference.
+
+* Tail decomposition
+:PROPERTIES:
+:ID: org:01a16521-66e5-7068-9976-938e6f98f293
+:ADDED: [2026-10-22 Thu 12:40]
+:END:
+
+This arithmetic decomposition uses group means. Write scheduled time as
+(I times CPI plus non-user cycles) divided by active frequency. Starting
+with the median band, replace instruction count, then CPI, then non-user
+cycles, then frequency with the tail values. The terms sum to the measured
+task-clock difference. They are a bookkeeping identity with an arbitrary
+replacement order, not independently randomized causal effects. IRQ time
+already contributes to the non-user term and is not added again.
+
+All numbers below are microseconds. The I term is extra instructions; K is
+the non-user cycle residual. Negative F means the tail's higher frequency
+offsets some extra work.
+
+| Case           | Band  | Tail  | Extra | I    | CPI   | K     | F     |
+|----------------+-------+-------+-------+------+-------+-------+-------|
+| Org 170 LR C   | 195.7 | 508.6 | 313.0 | 0.0  | 279.9 | 29.1  | 4.0   |
+| Org 170 LR T   | 133.5 | 457.3 | 323.9 | -0.0 | 333.4 | 18.2  | -27.7 |
+| Org 54 UD C    | 207.8 | 520.2 | 312.5 | -0.1 | 299.8 | 16.4  | -3.6  |
+| Stats 170 LR T | 213.6 | 538.2 | 324.6 | 0.0  | 317.3 | 30.7  | -23.5 |
+| Stats 54 LR C  | 202.6 | 276.9 | 74.3  | 0.0  | -30.0 | 24.4  | 79.8  |
+| Stats 170 UD T | 244.8 | 642.8 | 397.9 | 4.1  | 281.7 | 108.9 | 3.2   |
+
+For wide Org C the extra 313.0 microseconds comprise 279.9 from higher
+user CPI, 29.1 from additional non-user cycles and 4.0 from lower frequency;
+extra instructions are negligible. Mean L2 misses are 6,125 versus 6,149,
+and branch misses 1,483 versus 1,484. Its T cohort independently has 145.5
+versus 149.5 data-TLB misses and 207.7 versus 215.0 instruction-TLB misses,
+while user CPI grows 3.80 times. These counters do not show enough extra
+misses to explain the elapsed-time ratio by miss count alone. The latency
+per miss, memory-level parallelism, instruction delivery and SMT competition
+remain unresolved.
+
+For narrow Org UD C, all four tail keys have no IRQ, NMI or switch away.
+Mean instructions actually fall from 138,774 to 138,692; L2 misses fall
+from 6,073 to 6,062. Nevertheless user CPI rises from 2.89 to 7.54 and
+scheduled time from 207.8 to 520.2 microseconds. This is particularly clear
+evidence that extra retired instructions or additional misses are not
+necessary for the tail.
+
+* Phase and interruption evidence
+:PROPERTIES:
+:ID: org:01a16521-66e5-7068-9976-938dcd65bd57
+:ADDED: [2026-10-22 Thu 12:40]
+:END:
+
+The following wall-phase means compare the same median band and tail for
+wide Org C. They are not per-phase hardware counts: the counter snapshots
+bracket the whole interaction only.
+
+| Phase       | Band us | Tail us |
+|-------------+---------+---------|
+| Queue       | 3.2     | 8.3     |
+| Dispatch    | 69.9    | 178.6   |
+| Task        | 33.0    | 90.1    |
+| RenderReady | 3.8     | 8.4     |
+| Composite   | 57.9    | 159.0   |
+| Encode      | 7.8     | 23.1    |
+| Write       | 17.9    | 35.2    |
+
+The clean wide Org maximum, event 2648 in C, spends 193.8 microseconds in
+dispatch and 166.6 in composition. It writes zero body rows. The clean wide
+Stats maximum, event 2205 in T, spends 317.1 in dispatch, 159.7 in task and
+118.3 in composition. There is no observed blocking handoff causing either
+key. Whole-key counters cannot prove which particular phase or instruction
+incurs the extra stalls.
+
+Only eight of the 96 tail keys switch away, all runnable, behind
+kworker/20:0 or kworker/20:2. No tail has a sleeping switch. Their largest
+runnable gap is 47.58 microseconds. Sixty-six tail keys overlap a recorded
+interrupt; the maximum union duration is 45.69 microseconds. All observed
+tail IRQ names are local timer or softirq. No tail contains a recorded NMI
+handler; one NMI occurs elsewhere in the full collection. Absence of that
+tracepoint does not rule out firmware SMI or unrecorded hardware effects.
+The 30 completely clean tail keys still reach 687.7 microseconds.
+
+The overall maximum is a different kind of outlier: wide Stats UD T,
+event 827, 776.3 microseconds. It retires 188,955 instructions with CPI 2.05
+and spends 602.4 microseconds in composition. Total cycles are 1,187,594,
+of which 800,222 are outside the user-cycle counter. At its 1.52 GHz average,
+that residual corresponds arithmetically to 526.9 microseconds, while the
+recorded timer/softirq union is only 24.0 microseconds. No switch away or
+NMI handler is recorded. The available trace cannot attribute the remaining
+non-user residual: faults and kernel stacks were not collected. It would
+be incorrect to label all 602 microseconds as user-mode composition work,
+or to call this a cache-miss-count result.
+
+The latest idle exit before admission is from C3 for 929 of 960 median-band
+keys and 88 of 96 tail keys. The remaining band has thirty C2 exits and one
+C1 exit; the remaining tail has eight C2 exits. The latest-exit-to-admission
+median is 130.7 microseconds for the median band and 242.0 for the tail.
+That interval also contains input/loop work before counter admission; it is
+not measured hardware wake latency. C3 is common in both groups, and these
+observations do not identify an idle state as the cause. There is no idle
+state, governor or scheduler-policy intervention in this experiment.
+
+* Ranked handoff
+:PROPERTIES:
+:ID: org:01a16521-66e5-7068-9976-938c4e93ad1d
+:ADDED: [2026-10-22 Thu 12:40]
+:END:
+
+1. Keep the remaining large loop working set and moves on
+   [[file:../C788/index.org][C788]].
+   Stable instructions and near-stable L2 miss counts with much higher CPI
+   make footprint and memory-service cost worth testing. This collection
+   does not prove the large stack causes a specific slow key or predict a
+   saving from C788. Its existing paced-cycle comparison is the relevant
+   next check.
+2. Proposed follow-up: isolate variable service time at a fixed instruction
+   path after idle. Pair these counters with SMT-sibling scheduler activity
+   and supported latency/stall or memory-controller observations; compare
+   only explicitly approved controls. A fixed-core user-CPI effect remains
+   after all observed switches and interrupts are excluded. Frequency alone
+   does not explain it, and this trace cannot distinguish memory latency,
+   instruction delivery, SMT competition or unobserved hardware effects.
+3. Proposed follow-up: attribute non-user outliers with long composition
+   phases. Capture page-fault/exception events and bounded kernel samples
+   around the
+   retained root/phase boundaries. Event 827 provides the concrete trigger
+   and size. Do not assume a page fault or a viewer allocation from the
+   residual alone.
+4. Runnable terminal-worker gaps remain with
+   [[file:../C870/index.org][C870]].
+   The eight measured gaps are tens of microseconds, smaller than the
+   dominant clean CPI tail. This does not justify changing global worker
+   affinity or terminal scheduling.
+5. Keep shared-state ownership on
+   [[file:../C787/index.org][C787]].
+   L2 misses are not coherence or false-sharing measurements. The stable
+   counts neither prove nor disprove that card's atomics hypothesis.
+
+There is no new viewer behavior, scheduling API, or production fix in this
+report. The supervisor owns any new cards.
+
+* Reproduction
+:PROPERTIES:
+:ID: org:01a16521-66e5-7068-9976-938b88459342
+:ADDED: [2026-10-22 Thu 12:40]
+:END:
+
+Use committed revision 1202417c5262 and the committed motion helper above.
+Retain its release with the following command; retain output supplies the
+binary name without requiring this session's cache artifacts.
+
+#+begin_src sh
+# Rebuild the measured revision through the guarded retention script.
+CARGO_BUILD_JOBS=6 scripts/retain-bin.sh 1202417c5262
+#+end_src
+
+Run the helper's Viewer setup, prepare, start_sender, dump,
+settle_after_dump and begin_frames sequence, using a fresh private tmux
+socket and XDG root per cohort. Pin the viewer to 20 and the driver to 21;
+set OV_INTERACTION_USAGE=full before launch. Use all SIZES, SURFACES and
+DIRECTIONS constants, with 400 keys. Stats preparation must retain its
+non-chart anchor. Attach the following UI-only counter recorder disabled,
+using a pipe/ack control pair as in the helper's Counter class:
+
+#+begin_src sh
+# UI_TID is the verified viewer main thread; READ and ACK are inherited FDs.
+perf record --clockid mono -m 256 --running-time --no-inherit \
+  -t "$UI_TID" --delay=-1 --control "fd:$READ,$ACK" -o pmu.data \
+  -e '{syscalls:sys_enter_clock_gettime,instructions:u,cycles:u,cycles,task-clock,cache-misses:u,branch-misses:u}:S'
+# For the second family, replace the last two events with these TLB events.
+# dTLB-load-misses:u,iTLB-load-misses:u
+#+end_src
+
+Start a second disabled recorder on CPU 20, with the same clock and pipe/ack
+control. Events are sched_switch, sched_wakeup, power:cpu_idle, IRQ and
+softirq entry/exit, irq_vectors:*_entry and *_exit, and nmi:nmi_handler.
+Add syscalls:sys_enter_read, sys_exit_read, sys_enter_write, sys_exit_write,
+each filtered to common_pid equal to UI_TID. Enable both with acknowledged
+commands, call send_motion on 200 alternating pairs, disable both and stop
+with SIGINT so the perf headers finish. Then drain the sender, finish and
+replay frames, dump and call evidence. Preserve the dump before Viewer.close
+cleans its private diagnostic files. Never broaden a missing counter,
+scale multiplexing, change pace, or ignore failed frame evidence.
+
+Decode outside the quiet collection:
+
+#+begin_src sh
+# Group read IDs/values and enabled/running time are visible in raw decoding.
+perf script -D -i pmu.data
+# Nanosecond tracepoint timestamps join the paired clock entries to phases.
+perf script --ns -i trace.data -F tid,cpu,time,event,trace
+# Check mappings on the target CPU instead of assuming LLC semantics.
+perf evlist -v -i pmu.data
+perf list --details l2_cache_req_stat.ic_dc_miss_in_l2
+#+end_src
+
+Subtract successive admission/completion group values, verify exactly 800
+CLOCK_THREAD_CPUTIME_ID entries and join the 400 pairs to ordered input
+IDs. Reject trace loss and unequal running/enabled time. Reconstruct switch
+intervals and union nested IRQ intervals inside each pair. Read dump phase
+spans from the UI's actual trace-thread ID; worker registration can make
+that ID different across launches. Use the definitions above for the
+median band, tail set, ratios, frequency estimate and decomposition.

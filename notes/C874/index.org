@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C874
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C869 ranked handoff 3: non-user residual with long composition phases
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1652f-baa9-7030-8045-6fe92292c753
+:ADDED: [2026-10-22 Thu 12:56]
+:END:
+#+title: C874 — Kernel time in long-composition outliers
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16530-2771-7104-a990-efec5e1d4fc9
+:ADDED: [2026-10-22 Thu 12:56]
+:END:
+
+In [[file:../C869/report--cpu-variance-2026-10-22.org][the C869 CPU variance report]], one maximum has a large non-user cycle residual and a long
+composition phase (event 827 is the concrete trigger). The probes could not
+say whether it is a page fault, an exception, kernel work or something else.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16530-2771-7104-a990-efebc5f35f06
+:ADDED: [2026-10-22 Thu 12:56]
+:END:
+
+Capture page-fault and exception events and bounded kernel samples around
+the retained root and phase boundaries for long-composition outliers on
+the C778 motion workload (tracing and kernel samples are available until
+reboot). Under ten minutes of measurement. Do not assume a page fault or an
+allocation from the residual alone.
+
+Allowed paths: this card and its notes.
+
+Done when:
+- [ ] The kernel or fault activity inside slow composition phases,
+  attributed with evidence, or a statement of what remains unknown.
+- [ ] Each cause mapped to an existing card or proposed as a new one.
+
+* TODO Fault and kernel capture
+:PROPERTIES:
+:ID: org:01a16530-2771-7104-a990-efead2d6d44d
+:ADDED: [2026-10-22 Thu 12:56]
+:END:
+
+* TODO Attribution
+:PROPERTIES:
+:ID: org:01a16530-2771-7104-a990-efe90e9210a8
+:ADDED: [2026-10-22 Thu 12:56]
+:END:

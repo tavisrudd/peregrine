@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C873
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C869 ranked handoff 2: same instructions at 1.5-3.9x CPI after idle gaps; host C3 exit latency 350 us
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1652f-ba43-702f-9cbe-7427a50e7b7c
+:ADDED: [2026-10-22 Thu 12:56]
+:END:
+#+title: C873 — Motion tail after idle: deep C-state exit and cold caches
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16530-2761-73a3-b556-53a4aaa12f6c
+:ADDED: [2026-10-22 Thu 12:56]
+:END:
+
+In [[file:../C869/report--cpu-variance-2026-10-22.org][the C869 CPU variance report]], the slowest one percent of cursor keys run the same user
+instructions (ratios 0.999 to 1.04) at 1.5 to 3.9 times the median keys'
+cycles per instruction, with L2, branch and TLB miss counts nearly
+unchanged and frequency explaining only some cohorts. Keys arrive about
+30 ms apart. This host's idle states are POLL (0 µs exit), C1 (1 µs), C2
+(18 µs) and C3 (350 µs); on AMD the deepest core state flushes the core's
+L1 and L2, so a key after an idle gap may run on a cold core. The clean
+maxima (532 µs Org, 688 µs Stats) fit that.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16530-2761-73a3-b556-53a35407bfdc
+:ADDED: [2026-10-22 Thu 12:56]
+:END:
+
+An experiment, then a recommendation. Tavis runs the root commands: disable
+C3 on the UI's fast cores (0-3, 12-15) for the measurement and enable it
+again afterwards. Compare C3 enabled against disabled with the same binary
+and the C778 motion workload at fixed 30 ms pacing, quiet host, interleaved,
+p50 and p99 with confidence intervals plus CPI per key, under ten minutes.
+Then recommend: a per-core resume-latency limit
+(=power/pm_qos_resume_latency_us=) on the UI cores, another system setting,
+a viewer-side change (for example keeping the UI core warm while input is
+expected), or nothing; with the battery cost stated. No system change
+without Tavis.
+
+Allowed paths: this card and its notes.
+
+Done when:
+- [ ] The comparison with numbers, stating how much of the tail the deep
+  state explains.
+- [ ] A recommendation for Tavis with its power trade-off.
+
+* TODO C3 comparison
+:PROPERTIES:
+:ID: org:01a16530-2761-73a3-b556-53a217f6cc7f
+:ADDED: [2026-10-22 Thu 12:56]
+:END:
+
+* TODO Recommendation
+:PROPERTIES:
+:ID: org:01a16530-2761-73a3-b556-53a11d8b7ae0
+:ADDED: [2026-10-22 Thu 12:56]
+:END:

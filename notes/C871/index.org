@@ -2,17 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C871
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: examine the diffing algorithm and make it as cheap as possible, avoiding per-cell checks (quadtree, per-row checksums, etc.)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1651a-3d51-741c-9a89-53004401f31c
 :ADDED: [2026-10-22 Thu 12:33]
-:DEPENDS_ON: C759
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C759 [2026-10-22 Thu 12:33]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- DEPENDS_ON C759 → (none) [2026-10-22 Thu 12:57]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Card state TODO → STARTED [2026-10-22 Thu 12:57]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -118,7 +123,8 @@ glyph safety, failed writes forcing a full image, partial writes).
 Allowed paths: =crates/ov-render/src/surface.rs=, =crates/ov-render/src/cell.rs=,
 =src/tui/presenter.rs=, =src/tui/frame_present.rs= (diff and staging only),
 their tests and benchmarks, =docs/context/drawing-and-input.org=.
-Depends on C759's damage spans.
+Depends on C759's damage spans for the implementation; the design note and
+baseline start before C759 lands (supervisor decision, 2026-10-22).
 
 Done when:
 - [ ] Design note with measured baseline, approved by Tavis.

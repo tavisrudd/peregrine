@@ -41,10 +41,11 @@ The user selected the cursor-motion pilot group (2026-10-21) to follow the
 cards in flight. C778 comes first: every other member depends on it.
 
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
-- [[file:../C871/index.org][C871]] — Cheapest frame diff without per-cell checks.
+- [[file:../C873/index.org][C873]] — Motion tail after idle: deep C-state exit and cold caches.
 - [[file:../C872/index.org][C872]] — Release build for the host CPU level.
 - [[file:../C787/index.org][C787]] — Shared state touched per key should not churn atomics or share lines.
 - [[file:../C870/index.org][C870]] — Terminal output kernel worker on the UI core.
+- [[file:../C874/index.org][C874]] — Kernel time in long-composition outliers.
 - [[file:../C789/index.org][C789]] — Interaction statistics chart cells should not stall motion.
 - [[file:../C866/index.org][C866]] — Environment is read only at startup.
 - [[file:../C776/index.org][C776]] — Kept-row frames: tighter paint revision and test gaps.
