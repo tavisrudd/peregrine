@@ -10,11 +10,20 @@
 :ID: org:01a15fa7-b277-76ab-bba4-f72a48eba9a9
 :ADDED: [2026-10-21 Wed 11:09]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:25]--[2026-10-21 Wed 17:26] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C763 — Directory menus prepare the parent and selected trees
 #+date: 2026-10-21
@@ -49,11 +58,104 @@ changes. Acceptance: =C-l= and =RET= into a prepared directory show the new tree
 within one frame; release comparison of rerooting on =~/src= and
 =~/src/org-view=; idle CPU and memory within the budget.
 
-* TODO Parent and selected directory trees ready
+Refinement (2026-10-21, vetted). Current behaviour: At main =d0367de5=, the existing experiment is not active inside a directory
+window: [[file-rev:d0367de5:src/tui/navigation.rs][entry_prefetch_key and
+after_entry_present, lines 1620–1664]] reject app.entries and prepare one
+project provider from an ordinary origin after a successful frame.
+[[file-rev:d0367de5:src/tui/entry_view/speculative.rs][Key and SpeculativeOpen,
+lines 8–14 and 32–114]] hold one owner/geometry/theme ticket, not two roots.
+[[file-rev:d0367de5:src/tui/entry_view.rs][prepare_speculative_project and
+prepare_project_provider, lines 3247–3308 and 3315–3341]] bound retained
+payload and perform a fresh policy-aware scan plus exact facts comparison
+before adopting cached rows. The C582 experiment notes explicitly retain that
+cost; root mtimes alone do not validate ignore-file or external-exclude edits.
+
+The two menu paths are not equivalent. Ordinary EntryParent returns a filesystem
+root action, but the narrows_directories branch restores in-memory scope
+([[file-rev:d0367de5:src/tui/entry_view.rs][command, lines 2533–2553]]).
+[[file-rev:d0367de5:src/tui/zoxide.rs][Menu::command and accept, lines 318–342]]
+validate and accept a destination; they do not reroot the zoxide tree as x d
+does. Thus prefetching a filesystem parent tree does not accelerate M-z's
+ordinary C-l. No runtime or performance claim is made by this refinement.
+
+Recommended split:
+Bound this card to parent/selected-child preparation for ordinary directory
+rerooting. Treat M-z destination-opening reuse as a separate integration after
+its intended command is confirmed; in-memory zoxide scope navigation needs no
+filesystem prefetch. Do not mix this with [[file:../C761/index.org][C761]]'s
+neighbour preview cache.
+
+Allowed paths: =src/tui/entry_view.rs=, =src/tui/entry_view/speculative.rs=,
+=src/tui/navigation.rs= (existing speculative ownership/admission),
+=docs/context/navigation-and-pickers.org=,
+=docs/context/background-work.org= and this card. Tests stay inline.
+No directory scanner or zoxide change without a separate demonstrated need.
+
+Out of scope: Changing ignore semantics, skipping freshness validation, replacing the scanner,
+a second speculative mechanism, source preview prefetch, and new global caches.
+Do not enable the startup experiment globally as a substitute for reroot support.
+
+Done when:
+- [ ] A failing-on-main test prepares an ordinary directory's parent or selected
+  child while idle and consumes the matching ready product on C-l/RET. A pending
+  product is cancelled without waiting; ordinary loading remains the fallback.
+- [ ] One typed speculative owner includes target root, origin runtime/window,
+  policy, selection generation, dimensions and faces; at most the approved
+  parent/child budget is retained and stale/oversized products are retired.
+- [ ] Fresh scan/exact-comparison tests cover directory, ignore/exclude changes,
+  symlinks, cancellation and partial discovery. Foreground admission reuses rows
+  only after that proof; metadata/discovery obtain fresh ordinary ownership.
+- [ ] A ready hit needs only one final publication after validation, with no
+  redundant row preparation. If ingress-to-first-frame is still required,
+  stop until an approved invalidation/snapshot policy makes it achievable.
+- [ ] Private-terminal x d parent/child checks at 100 and 54 columns inspect
+  query reset, cancellation and changed-directory behavior in opened screenshots.
+- [ ] One named comparison, directory-reroot A/B, follows the retained
+  interleaved/A-A recipe on ~/src and ~/src/org-view with output parity,
+  explicitly separating validation from saved row preparation. Quiet-host
+  approval precedes wall timing. Retained payload and finite idle work obey
+  the chosen budget; standard code/docs checks pass.
+
+Stop and record if: The literal one-frame gate requires skipping the fresh facts proof; all savings
+remain dominated by validation; root/policy accounting needs unapproved scanner
+changes; or M-z is still described as filesystem parent rerooting. Do not weaken
+freshness or introduce a second per-view prefetch implementation.
+
+Decisions (supervisor, 2026-10-21): directory-only slice (x d's C-l parent and RET selected directory); M-z is excluded because its C-l restores an in-memory scope. Fresh, policy-aware validation runs before a prepared tree is shown, so "within one frame" includes that check; showing a possibly stale tree would be a new product decision. Budget: one in-flight prefetch job, sharing the existing accounted-capacity limits across parent and child.
+
+* TODO Scope/freshness decision
 :PROPERTIES:
 :ID: org:01a15fa7-b277-76ab-bba4-f727a9be2ad9
 :ADDED: [2026-10-21 Wed 11:09]
 :END:
 
-Prepare the parent and the selected directory's trees while idle, building on
-C582's experiment.
+Approve the directory-only slice and clarify the publication gate before coding or increasing speculative state.
+
+* TODO Root-target tickets
+:PROPERTIES:
+:ID: org:01a16102-b142-74ec-908f-2d3af3ae9372
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+extend the existing owner to budget parent/child products and consume them through the existing validated loader.
+
+* TODO Reroot acceptance
+:PROPERTIES:
+:ID: org:01a16102-b142-74ec-908f-2d3968272a3f
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+verify stale facts, cancellation and one final publication, then run the single comparison and record the actual remaining cost.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16100-4cbb-77ee-ae0f-7c6149944057
+:ADDED: [2026-10-21 Wed 17:26]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16102-b142-74ec-908f-2d386f05146c
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

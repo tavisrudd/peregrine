@@ -10,11 +10,20 @@
 :ID: org:01a15f84-2098-7354-8eef-36e3e8dedefe
 :ADDED: [2026-10-21 Wed 10:30]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:24]--[2026-10-21 Wed 17:24] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C757 — Comment link scan cached with prepared rows
 #+date: 2026-10-21
@@ -38,10 +47,91 @@ about 2 per cent of a character motion. Measured on [[file:../C753/index.org][C7
 Source view row preparation; acceptance: the result is computed once per
 prepared row; identical link hover and output; release comparison.
 
-* TODO Comment link results kept per row
+Refinement (2026-10-21, vetted). Current behaviour: The redundant scan remains at main =d0367de5=.
+[[file-rev:d0367de5:src/tui/source_view.rs][comment_link_line, lines 4188–4203]]
+calls buffer.may_hold_link before consulting cached CommentLinks. That method
+at [[file-rev:d0367de5:src/tui/source_view/interpretation.rs][lines 37–46]]
+slices the line and runs the two memmem searches in source_view.rs lines
+242–244. Thus cached positives still pay the scan; plain negative lines have
+no entry and pay it repeatedly. draw_leaf calls this before even skipping
+retained rows (source_view.rs lines 6525–6576).
+[[file-rev:d0367de5:src/tui/source_view/projection.rs][ProjectionLinks, lines 92–125,
+and prepared projection loop, lines 244–265]] already retain parsed link
+facts but store only nonempty results. Distinguish a prepared negative from
+an unprepared line rather than building a second link parser/cache.
+The context doc's "raw candidate-line index" wording is not implemented by
+SourceInterpretation::may_hold_link and should be corrected with this change.
+No fresh profile was run; the historical 2-percent estimate predates C755.
+
+Allowed paths: =src/tui/source_view.rs=, =src/tui/source_view/projection.rs=,
+=src/tui/source_view/interpretation.rs=,
+=src/tui/source_view/scroll_harness.rs=,
+=docs/context/source-view.org= and this card; existing inline tests only.
+
+Out of scope: Changing link grammar, activation, syntax workers, source projections' visible
+text or proof rules, and [[file:../C756/index.org][C756]]'s styling cache work.
+No new process-global cache or per-language implementation.
+
+Done when:
+- [ ] A failing-on-main counted-scan regression revisits positive, plain
+  negative and candidate-but-not-link rows; repeated draws/hover lookup of
+  already prepared rows perform no further candidate scans or parsing.
+- [ ] Existing projection link facts carry explicit prepared misses as well
+  as hits, scoped to immutable resource/interpretation and prepared row coverage.
+  Partial projections do not turn an unprepared line into a false negative.
+- [ ] Reload, mode change, reflow and suspend/adoption cannot reuse facts for
+  different source text or comment-link capability. Retained metadata remains
+  bounded by its prepared-row owner, without a second unbounded negative map.
+- [ ] Existing styled output, link hit columns, hover and Enter behavior match
+  for wrapped/truncated Unicode, described links, bare URLs and Fundamental.
+  Warm repeated lookup/drawing allocates nothing.
+- [ ] Private-terminal checks at 100 and 54 columns inspect hover, selection,
+  source wrapping and mode toggle with opened screenshots and opener stubs.
+- [ ] One named comparison, source_scroll_harness A/B, follows the retained
+  interleaved/A-A recipe with output parity at both widths; record a small
+  or null gain as such. Quiet-host approval precedes wall-time portions.
+  Standard code/docs checks pass.
+
+Stop and record if: The scan is already absent on prepared rows; retaining misses needs a new
+whole-file scan or unbounded cache; source correspondence changes; or the
+comparison cannot distinguish improvement from its null. Do not rewrite link
+parsing or broaden this into the source cache migration.
+
+Decision (supervisor, 2026-10-21): this card absorbs [[file:../C704/index.org][C704]] (cancelled as a duplicate): the same =may_hold_link= scan repeated for every display row of a wrapped line. Also done when: a timed wrapped draw of a =large_line_*= fixture shows per-frame cost no longer grows with the rows covering one line, linked rows probe the link map once, and the =linked_rows_*= allocation tests stay green.
+
+* TODO Prepared-result regression
 :PROPERTIES:
 :ID: org:01a15f84-2098-7354-8eef-36e04fda0924
 :ADDED: [2026-10-21 Wed 10:30]
 :END:
 
-Cache the comment link scan with each prepared row.
+count scans across repeated hit/miss lookups and pin partial-projection and mode-capability distinctions.
+
+* TODO Existing-fact reuse
+:PROPERTIES:
+:ID: org:01a16102-7b4d-7456-b6e6-605da48ecaeb
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+consult retained facts first and preserve prepared negative coverage in the same projection owner.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a16102-7b4d-7456-b6e6-605cf0464b8c
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+verify hits/output/allocation, terminal behavior and the single comparison; correct the context doc's index description.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160fe-de68-71f7-a866-263401804433
+:ADDED: [2026-10-21 Wed 17:24]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16102-7b4d-7456-b6e6-605b900e8014
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

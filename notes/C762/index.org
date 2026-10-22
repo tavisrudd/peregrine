@@ -10,11 +10,20 @@
 :ID: org:01a15fa7-b209-7603-a16a-164e3e78316d
 :ADDED: [2026-10-21 Wed 11:09]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:26]--[2026-10-21 Wed 17:27] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C762 — Views prepare the pages above and below while idle
 #+date: 2026-10-21
@@ -49,10 +58,107 @@ burst after idle shows without a preparation wait at 100 and 54 columns in
 large Org, Markdown and source files; idle CPU and memory within the budget;
 release comparison with the scroll harness.
 
-* TODO Adjacent pages ready before paging
+Refinement (2026-10-21, vetted). Current behaviour: The statement that Org/Markdown do not prefetch adjacent work is stale at main
+=d0367de5=. [[file-rev:d0367de5:src/tui/document_view/highlighting.rs][prefetch_code_row,
+lines 115–148]] visits nearby code rows during idle, directionally up to two
+viewports ahead and a quarter behind. The runner calls it only with no ready
+input at [[file-rev:d0367de5:src/tui.rs][lines 5729–5735]]. A visited row
+can start an entire code-block job through highlighted_code_line (highlighting.rs
+lines 10–29), so a row radius is not a byte budget.
+[[file-rev:d0367de5:src/tui/document_view/projection.rs][reflow_with_projection,
+lines 695–723, and render_rows, line 862]] retain the rendered document/section,
+not just one page. Ordinary adjacent layout/wrapping is already present.
+[[file-rev:d0367de5:src/tui/source_view.rs][request_visible_with_demand,
+lines 5253–5303]] requests visible plus nearby chunks; lines 3283–3306 also
+prepare a bounded partial literal window, ordinarily with a four-viewport
+margin. Source syntax requests and a universal byte-budgeted idle policy are
+not equivalent, but these paths should be reused rather than duplicated.
+No runtime reproduction established a missing adjacent-layout wait here.
+
+Recommended split:
+First bound and unify the existing adjacent-styling demand under one window
+policy, with cold-page evidence. A new bounded page-layout renderer or changed
+whole-document projection architecture is a separate design/implementation job
+and should not be added to this card merely because its Context assumes it
+is missing.
+
+Allowed paths: =src/tui/buffer.rs= (small generic idle-preparation capability),
+=src/tui/document_view/highlighting.rs=, =src/tui/source_view.rs=,
+=src/tui/frame_state.rs= and =src/tui.rs= (one existing idle admission path),
+=src/tui/source_view/scroll_harness.rs=,
+=docs/context/render.org=, =docs/context/source-view.org=,
+=docs/context/background-work.org= and this card.
+Existing inline tests only. Renderer/code-block job internals require a scope
+review if their retained cost cannot be accounted through existing facts.
+
+Out of scope: Another layout cache, whole-file reflow redesign, syntax-session scheduling,
+neighbour buffer previews ([[file:../C761/index.org][C761]]), speculative disk
+reload, and an unconditional guarantee for a page larger than the byte budget.
+Do not keep both the old idle loop and a new competing page-prefetch loop.
+
+Done when:
+- [ ] A bounded cold-page regression first identifies the preparation still
+  missing after idle; already rendered layout is not counted as new work.
+- [ ] A failing-on-main admission test proves speculative adjacent styling
+  respects an explicit accounted-byte/work budget, stops after its finite
+  page set, and yields/cancels on new foreground demand without UI waiting.
+- [ ] One shared window policy chooses the page ranges and budget; document
+  and source adapters answer preparation/cost facts through capabilities.
+  Visible work retains priority and existing workers/checkpoints are reused.
+- [ ] A prepared in-budget page paints after paging with no new styling wait;
+  over-budget or unsupported work follows the normal readiness path and is
+  reported as a limitation. Fold/width/theme/resource generations reject stale
+  preparation and retirement does not evict a displayed provider.
+- [ ] Org, Markdown and source fixtures cover both directions, rapid reversal,
+  long code blocks and cancellation. Private-terminal checks at 100 and 54
+  columns include opened screenshots and unchanged source/cursor proof.
+- [ ] Warm policy checks allocate nothing. One named comparison,
+  adjacent-page A/B, uses the retained interleaved/A-A scroll-harness recipe
+  plus its document-page cohort, with output parity and separate idle/prepared
+  hit counts. Obtain quiet-host approval for timing; do not add a second
+  renderer benchmark study. Standard code/docs checks pass.
+
+Stop and record if: The asserted wait is not reproduced; the needed work is already prepared;
+accounting requires changing the whole-block highlighter or source service;
+budgeted admission cannot satisfy the literal all-large-files gate; or mode
+adapters would acquire their own scheduling loops. Propose a separate job
+instead of widening into a page renderer or bypassing styling readiness.
+
+Decisions (supervisor, 2026-10-21): this card is limited to one shared, byte-budgeted window policy for adjacent styling admission over the existing document and source demand paths. Budget: 8 MB accounted per window as a named constant; pages beyond it keep ordinary readiness. A demonstrated missing-layout wait gets its own card.
+
+* TODO Existing-demand baseline
 :PROPERTIES:
 :ID: org:01a15fa7-b208-7076-aabc-4b939a92326a
 :ADDED: [2026-10-21 Wed 11:09]
 :END:
 
-Prepare one page above and below the viewport while idle, within a budget.
+Identify the remaining cold-page wait and its cost unit, correcting the claim that document prefetch/layout is absent.
+
+* TODO Shared bounded admission
+:PROPERTIES:
+:ID: org:01a16102-b152-7003-b93d-5530ea52fa9e
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+consolidate idle range/budget policy over the existing preparation capabilities, with explicit unsupported fallback.
+
+* TODO Page acceptance
+:PROPERTIES:
+:ID: org:01a16102-b152-7003-b93d-552f5c663151
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+verify cancellation/freshness and ready in-budget pages, then run the single comparison and document limits.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16101-2387-7780-9742-1a7afefa8553
+:ADDED: [2026-10-21 Wed 17:27]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16102-b152-7003-b93d-552ea6b4825f
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

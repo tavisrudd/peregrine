@@ -86,7 +86,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C717/index.org][C717]] — Directory projection walks: stop at marked ancestors, descend for the selected path.
 - [[file:../C714/index.org][C714]] — Directory query path rebuilding per keystroke.
 - [[file:../C718/index.org][C718]] — Small per-frame lookup costs in the matcher, palette and source rows.
-- [[file:../C704/index.org][C704]] — Comment-link check rescans the whole line per display row.
 - [[file:../C721/index.org][C721]] — Tree search label follow-ups: first keystroke off the UI thread, reflow carry, source trees.
 - [[file:../C702/index.org][C702]] — Presenter style sequences and per-row style resets.
 - [[file:../C709/index.org][C709]] — Hover-selected link preview loads have no trace owner.

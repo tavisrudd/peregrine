@@ -9,12 +9,25 @@
 :SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :ID: org:01a15fa6-256c-7654-ac90-b68e2d38e544
 :ADDED: [2026-10-21 Wed 11:08]
+:DEPENDS_ON: C751
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:24]--[2026-10-21 Wed 17:25] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C751 [2026-10-21 Wed 17:28]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C761 — Pickers prefetch neighbouring previews within a budget
 #+date: 2026-10-21
@@ -53,11 +66,107 @@ shows its preview in the same frame as the selection; preview interactions
 in the statistics show the hit rate; idle CPU and resident memory stay within
 the budget; release comparison of selection bursts.
 
-* TODO Bounded neighbour preview prefetch
+Refinement (2026-10-21, vetted). Current behaviour: At main =d0367de5=,
+[[file-rev:d0367de5:src/tui/preview.rs][Preview::select_inner and put_away,
+lines 1552–1600 and 1801–1829]] reuse up to =KEPT_LOADS= (four, line 1012)
+previously selected buffers. This is count-bounded backward reuse, not
+neighbour prefetch or byte-budgeted speculative preparation.
+[[file-rev:d0367de5:src/tui/entry_view.rs][prepare_speculative_project,
+lines 3247–3308]] budgets a separate provisional directory opening;
+[[file-rev:d0367de5:src/tui/entry_view/speculative.rs][SpeculativeOpen::take_ready]]
+consumes its single session ticket. Neither budgets arbitrary document/source
+preview providers or supplies neighbouring candidates.
+[[file-rev:d0367de5:src/tui/link_preview.rs][Companion::new and selection/poll,
+lines 97–112 and 209–234]] supplies a single resolved link target; x p has no
+picker candidate sequence. Its neighbour-discovery policy is a separate job.
+[[file:../C751/index.org][C751]] readiness and
+[[file:../C745/index.org][C745]] preview-event telemetry are unresolved dependencies.
+
+Recommended split:
+Keep this card as the shared bounded prefetch engine with one entry-window
+integration proving x d/M-z reuse. Put remaining picker adapters and x p link
+neighbour discovery into a follow-up after that contract exists. Do not dispatch
+one implementation covering new accounting, all host discovery and telemetry.
+The existing all-surface gate needs supervisor revision before the split lands.
+
+Allowed paths: =src/tui/preview.rs=, =src/tui/buffer.rs= (generic optional retention accounting),
+=src/tui/entry_view.rs= (neighbour-target adapter),
+=src/tui/frame_state.rs= (existing idle/admission boundary only),
+=src/tui/tests/frame_present.rs=,
+=docs/context/navigation-and-pickers.org=,
+=docs/context/background-work.org= and this card.
+Do not change C745's collector/statistics before its event contract lands.
+
+Out of scope: x p neighbour discovery, all remaining host adapters, changing foreground
+loading/readiness, a second loader or preview cache, global speculative workers,
+and treating retained-byte accounting as total RSS or peak worker memory.
+
+Done when:
+- [ ] Approved dependencies and split are recorded, including an explicit
+  byte cap and candidate radius. Unsupported size accounting declines prefetch.
+- [ ] A failing-on-main gated test prepares an entry neighbour during idle,
+  then selects it and paints its complete preview in the selection's first
+  frame without starting another foreground load.
+- [ ] One shared low-priority WorkerJob at a time uses the existing preview
+  loading/preparation path. Real input revokes speculative work immediately
+  without waiting for it; late results cannot adopt or evict active providers.
+- [ ] Generic accounting covers retained provider capacity and eviction;
+  pending and ready speculation are bounded. Reload/resource, folds, dimensions,
+  faces and owner generations invalidate admission. Oversized results are
+  rejected and retired through existing ownership paths.
+- [ ] No more idle work is admitted after the finite neighbour set is exhausted.
+  Tests cover cancellation, stale result, eviction, oversize/unknown cost,
+  resize/retheme and cache hit/miss without unbounded retry or polling loops.
+- [ ] Hit/miss facts connect to C745's agreed preview event without creating
+  input samples for idle speculation; defer that integration if C745 is absent.
+- [ ] Private-terminal x d/M-z checks at 100 and 54 columns show unchanged
+  input and complete previews, with opened screenshots. Warm bookkeeping
+  allocates nothing outside explicitly budgeted preparation.
+- [ ] One named comparison, neighbour-selection bursts A/B, uses the retained
+  interleaved/A-A recipe, output parity and approved quiet-host wall timing.
+  Record accounted retained bytes, peak-memory limitations and finite idle-work
+  counts. Standard code/docs checks pass.
+
+Stop and record if: The preview budget cannot be accounted generically; cancellation needs blocking
+UI; a hit still needs fresh unbounded preparation; cache freshness requires
+file I/O on UI; dependencies are absent; or the requested all-surface gate
+cannot be narrowed. Do not implement per-host caches or duplicate loaders.
+
+Decisions (supervisor, 2026-10-21): the split is approved: the shared engine plus the entry-view adapter first; other hosts and the definition of x p's neighbouring links come later. One candidate on each side of the selection. Budget: 16 MB of accounted retained preview bytes as a named constant, with eviction; it is a retention budget, not an RSS guarantee. Depends on C751; the statistics hit rate waits on C745.
+
+* TODO Contract and budget
 :PROPERTIES:
 :ID: org:01a15fa6-256c-7654-ac90-b68b65bccb26
 :ADDED: [2026-10-21 Wed 11:08]
 :END:
 
-Prepare neighbouring previews while idle, within a byte budget, and swap them
-in on selection.
+Approve the split, dependencies, accounting and invalidation key; add bounded cancellation/eviction regression fixtures.
+
+* TODO Shared prefetch
+:PROPERTIES:
+:ID: org:01a16102-b133-73c1-889c-a071a03b8f8e
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+admit one idle neighbour job through Preview and reuse its ready candidate through ordinary selected-target publication.
+
+* TODO Entry acceptance
+:PROPERTIES:
+:ID: org:01a16102-b133-73c1-889c-a0700ef7f802
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+supply adjacent entry targets, verify the first-frame hit and finite idle behavior, then run the single comparison and document it.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160ff-99cc-76d2-a80b-4df53f953606
+:ADDED: [2026-10-21 Wed 17:25]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16102-b133-73c1-889c-a06fecdd7ba4
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

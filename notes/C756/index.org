@@ -10,11 +10,20 @@
 :ID: org:01a15f84-203a-7538-9060-420c060cb175
 :ADDED: [2026-10-21 Wed 10:30]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:23]--[2026-10-21 Wed 17:24] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C756 — Source-view readiness and styling lookups per frame
 #+date: 2026-10-21
@@ -40,11 +49,89 @@ Source view draw and styling; read =docs/context/source-view.org= and
 =performance.org=. Acceptance: a per-frame ready flag or index-keyed storage;
 identical output; release comparison with the scroll harness.
 
-* TODO Cheaper per-frame readiness and style lookups
+Refinement (2026-10-21, vetted). Current behaviour: At main =d0367de5=,
+[[file-rev:d0367de5:src/tui/source_view.rs][row_styled, chunk_styled and
+first_viewport_ready, lines 5230–5242 and 5341–5355]] repeatedly query
+window-local cache/partial maps while walking displayed rows. Wrapped rows
+can refer to the same physical source line. =visible_rows_styled= (lines
+7570–7583) collects preparation, requests demand and calls that scan.
+[[file-rev:d0367de5:src/tui/source_view/line_layout.rs][literal_style_ready,
+lines 36–45]] may perform another cache lookup.
+[[file-rev:d0367de5:src/tui/source_view.rs][draw_leaf, lines 6578–6591]]
+looks up ANSI, coverage and typed syntax by chunk for each painted row.
+The C753 percentage is historical: C755 now skips much ordinary character
+painting, so do not promise a fresh 10-percent gain without comparison.
+
+Allowed paths: =src/tui/source_view.rs=, =src/tui/source_view/line_layout.rs=,
+=src/tui/source_view/scroll_harness.rs=,
+=docs/context/source-view.org= and this card; tests stay in these modules.
+
+Out of scope: Shared SourceService storage, worker scheduling, dense whole-file arrays,
+comment-link caching ([[file:../C757/index.org][C757]]), and draw/retained-row
+redesign. Pick one bounded viewport lookup improvement; do not also migrate
+all source caches to new storage on this card.
+
+Done when:
+- [ ] A failing-on-main counted-lookup regression demonstrates redundant work
+  for wrapped/repeated source lines or adjacent rows in one chunk, then shows
+  readiness/style facts reused for that bounded viewport operation.
+- [ ] The shared SourceView path computes reusable viewport/chunk facts once
+  per stable draw/readiness operation. No cached ready flag survives a poll,
+  cache/epoch change, viewport/width change or literal-style installation
+  without an explicit validated key. Cache absence, partial and approximate
+  coverage keep their distinct semantics.
+- [ ] Output and source proofs match for cold, partial and exact syntax,
+  wrapped/truncated long lines, theme replacement and attached peer windows.
+  A new style result between calls cannot leave readiness stale.
+- [ ] New warm viewport loops allocate nothing and retain bounded storage.
+  Standard code/docs checks pass.
+- [ ] Private-terminal source checks at 100 and 54 columns cover scrolling,
+  wrapping, theme changes and preview readiness, with opened screenshots.
+- [ ] One named comparison, source_scroll_harness A/B, uses the retained
+  control and interleaved A/A recipe at both widths, with identical output
+  and source-hit proof. Record present-day cost and limitations, not the old
+  profile percentage. Quiet-host approval precedes frame-time runs.
+
+Stop and record if: Invalidation needs shared worker/cache redesign; new storage scales with the
+whole file; the old readiness profile is no longer material; or two bounded
+approaches fail to improve beyond the comparison null. Do not add mode branches
+or skip preparation polling merely to make a ready flag appear stable.
+
+Decision (supervisor, 2026-10-21): one bounded viewport lookup improvement only; a shared or whole-file indexed cache is deferred unless the comparison shows it is still needed.
+
+* TODO Lookup baseline
 :PROPERTIES:
 :ID: org:01a15f84-203a-7538-9060-42091055159b
 :ADDED: [2026-10-21 Wed 10:30]
 :END:
 
-Replace per-row readiness polling and hashed style lookups with per-frame or
-indexed state.
+isolate repeated visible-line/chunk lookups with a bounded regression and state the facts that invalidate reuse.
+
+* TODO Viewport reuse
+:PROPERTIES:
+:ID: org:01a16102-7b2c-7123-918c-8cdd34e550b9
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+deduplicate those lookups in the existing SourceView capability; retain partial/exact/literal readiness semantics.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a16102-7b2c-7123-918c-8cdca0086652
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+verify output, allocation, terminal behavior and the single scroll comparison, then document the delivered scope.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160fe-487d-76f6-b7c3-0b53f3b9036e
+:ADDED: [2026-10-21 Wed 17:23]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16102-7b2c-7123-918c-8cdba108b993
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

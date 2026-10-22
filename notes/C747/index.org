@@ -10,11 +10,20 @@
 :ID: org:01a15f53-a776-751f-a50d-dc225f34a217
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:27]--[2026-10-21 Wed 17:28] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C747 — Directory previews prepared at the pane size
 #+date: 2026-10-21
@@ -40,10 +49,96 @@ Allowed paths: the entry preview preparation in =src/tui/entry_view.rs= and
 =src/tui/preview.rs=. Acceptance: one preparation per directory preview, same
 rendered rows, release comparison of selection moves in =x d=.
 
-* TODO One preparation at the pane's size
+Refinement (2026-10-21, vetted). Current behaviour: The "full screen size" description is stale in main =d0367de5=, but a
+first-projection chrome mismatch remains supported by the code.
+[[file-rev:d0367de5:src/tui/preview.rs][AuxiliaryPreview::select_in and resize,
+lines 609–616 and 672–693]] derive fit width/height from the pane allocation,
+including its reserved prompt allowance. =Preview::size/select_inner= (lines
+1619–1624 and 1588–1599) pass those dimensions in Request, which also carries
+PickerRows (lines 250–255).
+[[file-rev:d0367de5:src/tui/entry_view.rs][EntryPreparation::prepare,
+lines 3052–3070]] forwards request.width/height but ignores request.picker.
+=assemble_entry_provider= (lines 3404–3450) and
+=prepare_loaded_entry_provider= (lines 3129–3182) compute geometry and the
+first entry-project before preview chrome is installed.
+Only later does [[file-rev:d0367de5:src/tui/preview.rs][prepare_candidate and
+ready_candidate, lines 360–390]] call set_picker. That setter controls the
+header/panel policy ([[file-rev:d0367de5:src/tui.rs][PickerPanel for App,
+lines 718–726]]). =EntryWindow::fit= then schedules a new projection on a
+changed allocation (entry_view.rs lines 1926–1940). This supports a targeted
+geometry-ordering regression; no fresh run established an extra frame for
+every selection, so do not retain that blanket performance claim.
+
+Allowed paths: =src/tui/entry_view.rs=, =src/tui/preview.rs= and their inline tests;
+=docs/context/navigation-and-pickers.org= and this card for the delivered
+geometry contract. No navigation, renderer or directory scanner changes.
+
+Out of scope: [[file:../C751/index.org][C751]]'s async readiness, speculative prefetch,
+changing pane allocation/chrome, suppressing legitimate resize preparation,
+and separate directory-specific preview logic outside the shared entry factory.
+
+Done when:
+- [ ] A failing-on-main probe entry source records the first projection's
+  dimensions through EntryPreparation and the ordinary preview pipeline;
+  they equal the final allocated content body after request.picker is applied.
+- [ ] The entry provider factory accepts the existing preview presentation
+  input before its first geometry/query/projection preparation. Navigation
+  callers retain their default geometry without a preview-only forked loader.
+- [ ] With unchanged pane geometry, first preparation/adoption produces no
+  redundant entry-projection/query job. A real width/height change still
+  prepares the new allocation and retains previous complete rows until ready.
+- [ ] Tests cover beside/above pane placement, reserved prompt/header/modeline
+  rows, tiny panes, empty directories, cancellation and resize during load.
+  Rendered rows and selected-target/source proof match the final-layout oracle.
+- [ ] Private-terminal x d directory selection at 100 and 54 columns includes
+  first load, replacement and resize, with opened screenshots and unchanged
+  row/pointer behavior. Warm geometry checks allocate nothing new.
+- [ ] One named comparison, x-d selection A/B, uses the retained interleaved
+  control/A-A recipe and output parity, separating first projection from genuine
+  resize work. Obtain quiet-host approval for timing. Standard code/docs checks
+  pass; describe the measured remaining cost without promising an extra frame
+  was removed if the regression does not demonstrate one.
+
+Stop and record if: The baseline first projection already matches final chrome; extra work comes
+only from genuine resize or height-dependent snapshot growth; fixing it needs
+new unapproved allocation APIs; or a special per-directory loader seems necessary.
+Do not skip final readiness/geometry validation to force one-job accounting.
+
+Decision (supervisor, 2026-10-21): the pane width and height transfer is already correct; scope is the initial presentation geometry (=Request.picker= before the first entry projection).
+
+* TODO Geometry-order regression
 :PROPERTIES:
 :ID: org:01a15f53-a776-751f-a50d-dc1f7a0b1670
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
 
-Pass the preview pane's size to the directory preview's first preparation.
+Instrument the existing entry factory fixture and compare initial projection bounds with the final preview allocation.
+
+* TODO Initial presentation input
+:PROPERTIES:
+:ID: org:01a16102-b161-76a9-a60e-0628793b803b
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+carry request.picker through the shared entry provider options and apply it before geometry/projecting, preserving defaults.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a16102-b161-76a9-a60e-06275f095c7f
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+check unchanged-size adoption versus true resize, inspect the terminal and run the single comparison, then document the corrected cause.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16102-0529-7696-b3a9-3ffd6689a5a7
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16102-b161-76a9-a60e-062654a73400
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
