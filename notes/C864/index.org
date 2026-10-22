@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C864
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a16222-f179-75b2-a131-a2b3974169fe
+:ADDED: [2026-10-21 Wed 22:43]
+:END:
+#+title: C864 — Statistics snapshot formatting without cancellation checks
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16223-8915-7576-8ee7-0c44020cd129
+:ADDED: [2026-10-21 Wed 22:44]
+:END:
+
+When the interaction statistics view asks for a snapshot, the trace
+collector builds the report trace and slow-interaction details with permit
+checks, then calls =Statistics::snapshot_details= with no permit. That
+phase groups and sorts samples, rebuilds rolling percentile windows per
+chart column, builds typed rows and serializes the Org projection over up
+to the configured recent-sample capacity (as many as 65,536 samples).
+Cancelling the collector during it waits for the whole phase, and the
+single collector drains no trace batches meanwhile, so a large snapshot can
+add trace loss. The work is finite and only runs on request, which is why
+this is a small fix; it still breaks frame and input invariant 4 and the
+AGENTS.md rule that long loops poll the permit. No delay or loss was
+measured.
+
+Code: [[file-rev:206fe05f:src/tui/interaction_collector.rs][collect, the snapshot request]],
+[[file-rev:206fe05f:src/tui/interaction_statistics.rs][snapshot_details]].
+Verified by reading at 206fe05f. Current main changed the collector's
+startup (CPU placement) but not this branch.
+[[file:../C694/index.org][C694]] owns the dump request;
+[[file:../C789/index.org][C789]] the chart preview stall in the view.
+Source: [[id:org:01a1621f-6f7a-7716-aa2d-9eb14b067afe][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16223-8915-7576-8ee7-0c43f50c2d40
+:ADDED: [2026-10-21 Wed 22:44]
+:END:
+
+Allowed paths: =src/tui/interaction_statistics.rs=, the snapshot branch in
+=src/tui/interaction_collector.rs=, their tests,
+=docs/context/background-work.org= and this card.
+
+Out of scope: the dump (C694), chart previews (C789), report content.
+
+Done when:
+- [ ] A bounded-work test that fails on main cancels the collector after
+  the first chart column of a full-ring snapshot and requires no later
+  column, row group or reply to be built.
+- [ ] Snapshot output is unchanged when not cancelled (existing statistics
+  tests pass).
+
+Stop and record if: a single sort over the sample ring is the dominant
+unit; state its bound here instead of splitting it.
+
+* TODO Permit through snapshot construction
+:PROPERTIES:
+:ID: org:01a16223-8915-7576-8ee7-0c4279d22317
+:ADDED: [2026-10-21 Wed 22:44]
+:END:
+
+Pass the permit into =snapshot_details= and its group and plot builders,
+checking between sample batches, chart columns and row groups.

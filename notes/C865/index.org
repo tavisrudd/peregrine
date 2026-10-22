@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C865
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a16222-f1b5-7177-8146-56d539ff54c9
+:ADDED: [2026-10-21 Wed 22:43]
+:END:
+#+title: C865 — Disk log writer open and join without a bound
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16223-8924-71ad-8121-a3881176d894
+:ADDED: [2026-10-21 Wed 22:44]
+:END:
+
+The opt-in disk log runs its writer on a dedicated thread (=ov-disk-log=)
+with no permit or deadline, and =DiskLog::drop= closes the queue and then
+joins that thread with no bound. The writer opens =org-view.jsonl= with a
+plain blocking append open. If that path is a FIFO, the open blocks until
+a reader appears, the writer never sees the closed queue, and quitting the
+viewer hangs for good. A slow filesystem with records queued also
+lengthens the quit. This breaks the AGENTS.md rule that background work
+runs through =WorkerJob= with cancellation, and invariant 1 (teardown is
+foreground work). Logging is off by default and a FIFO at the log path is
+unusual, so this is a rare path.
+
+Code: [[file-rev:206fe05f:src/tui/disk_log.rs][DiskLog::start_with, Drop and write_all]].
+Verified by reading at 206fe05f; current main has not changed this file.
+Rotation across processes in the same writer is
+[[file:../C851/index.org][C851]]; land this after it or with it, so the
+reopen logic is written once.
+Source: [[id:org:01a1621f-6f79-7140-a5c5-cef6c3d1df06][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16223-8924-71ad-8121-a387cbc01cbd
+:ADDED: [2026-10-21 Wed 22:44]
+:END:
+
+Allowed paths: =src/tui/disk_log.rs= and its tests,
+=docs/context/background-work.org= and this card.
+
+Out of scope: rotation (C851), record content, the queue limit.
+
+Done when:
+- [ ] A regression that fails on main makes the log path a FIFO, logs a
+  record and drops the logger, and requires the drop to return within a
+  stated bound with the failure reported once.
+- [ ] Dropping with a held writer waits at most a stated drain bound and
+  counts the records it gave up.
+
+Stop and record if: a bounded drain needs the writer moved onto the worker
+pool; record the choice before moving it.
+
+* TODO Bounded writer teardown
+:PROPERTIES:
+:ID: org:01a16223-8924-71ad-8121-a386d4cc4092
+:ADDED: [2026-10-21 Wed 22:44]
+:END:
+
+Open the log with a nonblocking regular-file check, and replace the
+unbounded join with a drain acknowledged within a deadline.

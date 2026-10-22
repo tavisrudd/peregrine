@@ -1,0 +1,1175 @@
+#+title: Performance standards sweep — October 2026
+
+* Summary
+:PROPERTIES:
+:ID: org:01a16206-9d67-7456-a764-c8f93604dcb4
+:ADDED: [2026-10-21 Wed 22:12]
+:END:
+The first priorities are filesystem work on the input thread, synchronous
+fold planning before worker admission, and listing prerequisites that escape
+read and cancellation bounds. These can defeat responsiveness independently
+of the ordinary cursor-motion costs already owned by
+[[file:notes/C779/index.org][C779 and its linked group]].
+
+The cross-area order below ranks the rule violation and input scaling visible
+in code. It does not rank measured latency or predict elapsed-time savings.
+
+1. =[#A]=
+   [[id:org:01a16219-0709-7713-bb36-e77bfa5512b8][File-link classification canonicalizes on input]].
+   An ordinary file link can perform two filesystem canonicalizations before
+   submitting its resolution job. Tracking:
+   [[file:notes/C861/index.org][C861]].
+2. =[#A]=
+   [[id:org:01a16206-9d66-71e8-9ac7-8d105171462e][Fold planning scans source before staging]].
+   TAB, depth and global-cycle planning can revisit hidden source and whole
+   subtrees on UI before deciding to stage rendering. Tracking:
+   [[file:notes/C854/index.org][C854]].
+3. =[#A]=
+   [[id:org:01a16219-0709-7713-bb36-e77af59708ce][Listing sidecars bypass bounded cancellable reads]].
+   Ignore and include text can retain workers in unbounded reads or parsing
+   despite bounded directory discovery. Tracking:
+   [[file:notes/C862/index.org][C862]].
+4. =[#B]=
+   [[id:org:01a16211-0373-7738-ac02-725561c17cfd][Partial syntax construction during UI polling]].
+   Partial publication causes copying, merging and row reconstruction on UI,
+   rather than admission of a prepared immutable result. Tracking:
+   [[file:notes/C857/index.org][C857]].
+5. =[#B]=
+   [[id:org:01a16214-f185-725b-8b56-3b8e9ad3abad][Valid-link recovery repeats whole-line span passes]].
+   A line containing many valid links causes quadratic span examinations in
+   both renderer paths. Tracking:
+   [[file:notes/C860/index.org][C860]].
+6. =[#B]=
+   [[id:org:01a1621f-6f7a-7716-aa2d-9eb265a95d01][Socket framing rescans an accumulating record]].
+   Fragmented large provider records repeatedly rescan their entire known
+   incomplete prefix on the shared transport pump.
+7. =[#B]=
+   [[id:org:01a16206-9d66-71e8-9ac7-8d0f6f7153db][Document pulses copy their label each frame]].
+   An active landing pulse allocates in its document adapter on every draw;
+   the existing allocation guards miss that owner path. Tracking:
+   [[file:notes/C855/index.org][C855]].
+
+Lower priority =[#C]= proposals concern
+[[id:org:01a16206-9d66-71e8-9ac7-8d0e84aaedfc][deep breadcrumb fitting]],
+[[id:org:01a16206-9d66-71e8-9ac7-8d0d6e421345][unowned tmux refresh jobs]],
+[[id:org:01a16211-0373-7738-ac02-7254f858cbaf][retained styled source overlays]],
+[[id:org:01a16211-0373-7738-ac02-7253e5c00f8a][lexical nesting parent search]],
+[[id:org:01a16214-f185-725b-8b56-3b8d989053e5][the leaf-paint allocation guard]],
+[[id:org:01a1621f-6f7a-7716-aa2d-9eb14b067afe][statistics preparation cancellation]],
+and
+[[id:org:01a1621f-6f79-7140-a5c5-cef6c3d1df06][optional disk-log teardown]].
+Their inputs, limits and confirmation gates are stated with each finding.
+The tmux, overlay and nesting findings have tracking cards
+[[file:notes/C856/index.org][C856]],
+[[file:notes/C858/index.org][C858]] and
+[[file:notes/C859/index.org][C859]].
+
+All source evidence is for =206fe05f=. Each area records the production paths
+read, existing card descriptions that remain accurate or need qualification,
+and coverage limits. Existing open work and C364 findings are linked rather
+than presented as new discoveries. No builds, tests, benchmarks, profilers,
+load generators or runtime measurements were run; proposed regression tests
+are recommendations. Costs describe operations visible in code, and practical
+latency or memory impact remains unmeasured.
+
+* Event loop, drawing and input
+:PROPERTIES:
+:ID: org:01a16206-9d67-7456-a764-c8f8765fb622
+:ADDED: [2026-10-21 Wed 22:12]
+:END:
+The complete-frame transaction retains a useful successful-flush boundary:
+failed output admits neither its pointer proof nor its image. Warm ordinary
+paint helpers have allocation coverage, but that coverage does not establish
+an allocation-free loop or cover every animated document frame. The largest
+ordinary cursor costs already have owners in the linked motion group.
+
+** Coverage
+:PROPERTIES:
+:ID: org:01a16206-9d67-7456-a764-c8f780749d23
+:ADDED: [2026-10-21 Wed 22:12]
+:END:
+Read the complete =run_core_loop= dispatch and polling flow in
+[[file-rev:206fe05f:src/tui.rs][run_core_loop]],
+including the early readiness checks, input-priority stage admission, pacing,
+frame holds, result collection, named dispatch and mouse routes. Traced
+[[file-rev:206fe05f:src/tui/frame_present.rs][prepare, compose_once and publish]],
+[[file-rev:206fe05f:src/tui/frame_state.rs][FrameInput and SessionRuntime]],
+[[file-rev:206fe05f:src/tui/presenter.rs][present_observed and write_frame]],
+and
+[[file-rev:206fe05f:src/tui/canvas.rs][Canvas decoding, storage and effects]].
+Read the hot command-resolution paths in
+[[file-rev:206fe05f:src/tui/keymap.rs][Keymap]],
+the projection/cursor engine in
+[[file-rev:206fe05f:src/tui/cursor_dispatch.rs][run_projection]] and
+[[file-rev:206fe05f:src/tui/cursor_motion.rs][move_cursor_with_reveal]],
+and its
+[[file-rev:206fe05f:src/tui/cell_map.rs][KeyboardCells]] queries.
+Followed shared
+[[file-rev:206fe05f:src/tui/window.rs][draw_windows]],
+[[file-rev:206fe05f:src/tui/header_line.rs][HeaderLine]],
+[[file-rev:206fe05f:src/tui/modeline.rs][ModelineCache]],
+[[file-rev:206fe05f:src/tui/frame_echo.rs][FrameEcho]],
+[[file-rev:206fe05f:src/tui/point_information.rs][Controller::poll]],
+[[file-rev:206fe05f:src/tui/input_orchestration.rs][input waits and burst handling]],
+[[file-rev:206fe05f:src/tui/key_input.rs][Decoder]],
+and document
+[[file-rev:206fe05f:src/tui/document_view/paint.rs][draw_leaf]],
+[[file-rev:206fe05f:src/tui/document_view/chrome.rs][header and modeline adapters]]
+and
+[[file-rev:206fe05f:src/tui/document_view/position.rs][point and mark queries]].
+Allocation coverage was read in
+[[file-rev:206fe05f:src/tui/alloc_regression.rs][allocation regressions]],
+[[file-rev:206fe05f:src/tui/tests/link_pulse.rs][pulse regressions]],
+and the focused inline frame, header, canvas and presenter tests.
+
+** Existing work
+:PROPERTIES:
+:ID: org:01a16206-9d67-7456-a764-c8f609265307
+:ADDED: [2026-10-21 Wed 22:12]
+:END:
+These cards still describe costs present at the reviewed revision; they are
+references, not new findings:
+
+- [[file:notes/C781/index.org][C781]] and
+  [[file:notes/C782/index.org][C782]] own full-surface cell and proof passes.
+- [[file:notes/C759/index.org][C759]] owns repainting unchanged peers and panes.
+- [[file:notes/C783/index.org][C783]] owns trace-batch copies and notifications.
+- [[file:notes/C784/index.org][C784]] owns per-key usage-system-call overhead.
+- [[file:notes/C785/index.org][C785]] owns idle checks, recent-file marks,
+  repeated frame layout and unchanged-header refresh.
+- [[file:notes/C786/index.org][C786]] owns source row hashes and readiness scans.
+- [[file:notes/C787/index.org][C787]] owns hot shared-state atomic traffic.
+- [[file:notes/C788/index.org][C788]] owns the runner's large stack/move cost.
+- [[file:notes/C789/index.org][C789]] owns chart-cell style work on motion.
+- [[file:notes/C776/index.org][C776]] owns kept-row revision, repeated compose
+  side effects and equivalence gaps.
+- [[file:notes/C778/index.org][C778]] supplies the shared workload and
+  instrumentation gate; [[file:notes/C779/index.org][C779]] retains the pilot.
+- [[file:notes/C780/index.org][C780]] and
+  [[file:notes/C765/index.org][C765]] own placement and scheduling competition.
+- [[file:notes/C760/index.org][C760]] owns scroll reuse;
+  [[file:notes/C702/index.org][C702]] owns verbose terminal style encoding;
+  [[file:notes/C801/index.org][C801]] owns palette hashing.
+- [[file:notes/C165/index.org][C165]] still owns synchronous document restyling
+  after theme changes; [[file:notes/C601/index.org][C601]] owns the broader
+  preparation capability and cold-work regression guard.
+- [[file:notes/C172/index.org][C172]] and
+  [[file:notes/C808/index.org][C808]] own warm matcher/prompt preparation.
+- [[file:notes/C569/index.org][C569]] owns terminal backpressure and the
+  documented unbounded source-point/preparation boundaries;
+  [[file:notes/C384/index.org][C384]] owns synchronous split reflow.
+- [[file:notes/C415/index.org][C415]] still covers runtime environment reads,
+  including the tmux refresh helper. The process lifetime below is separate.
+
+The text-selector width defect is already in
+[[id:org:01a161f5-0978-7433-9aac-7cbda3b6b3bf][the drawing section of the C364 report]]
+and [[file:notes/C843/index.org][C843]]. Its geometry defect is not repeated
+as a performance finding here.
+
+** [#A] Fold planning scans source before staging
+:PROPERTIES:
+:ID: org:01a16206-9d66-71e8-9ac7-8d105171462e
+:ADDED: [2026-10-21 Wed 22:12]
+:END:
+- Where:
+  [[file-rev:206fe05f:src/tui/visibility_dispatch.rs][run_org_cycle and run_fold_depth]],
+  lines 94–145;
+  [[file-rev:206fe05f:src/tui.rs][App::cycle_at_point, cycle_entries and narrowed_levels]],
+  lines 1700–1717 and 1762–1872;
+  [[file-rev:206fe05f:src/mode.rs][Elements::element_at and list_items]],
+  lines 605–627;
+  [[file-rev:206fe05f:src/org_scan.rs][element_at, ListItemArena::scan and entry_shows_text]],
+  lines 903–982, 1182–1215 and 1222–1239.
+- Problem with the input and the cost: press TAB on a list item late in a
+  large section, or on a root whose many descendants contain blank or
+  metadata-only bodies. The UI calls =element_at= from the section's start
+  to point. For an item, it then scans the item's whole descendant extent
+  into a fresh arena and copies the entries into another vector. For a
+  heading, =cycle_entries= visits every descendant and calls the structural
+  body scanner for each section; metadata-only bodies force complete scans.
+  Depth and global-cycle commands also construct whole-outline vectors and
+  fold plans on UI. Only after this preparation does =staged_fold_change=
+  decide whether rendering belongs on a worker. A small visible viewport
+  therefore does not bound work before input handling returns; each repeat
+  rediscovers facts of the same immutable document. This is distinct from
+  the source-view fold-merge debt already listed on C569.
+- Rule:
+  [[file-rev:206fe05f:performance.org][Frame and input invariants 1, 2, 4 and 5]]:
+  input must stay responsive; parsing belongs off UI; hidden content must
+  have near-zero frame cost; the warm path reuses prepared data.
+- Fix: prepare element, item-extent and section-body facts with the document
+  on its worker. Make the mode answer those facts through indexed queries.
+  Run any remaining subtree-sized fold planning under the existing worker
+  generation and cancellation boundary, with bounded UI admission. Add a
+  structural regression that grows hidden section/subtree size while holding
+  the viewport fixed and counts UI source visits before worker submission.
+  Share the ownership guard with
+  [[file:notes/C601/index.org][C601]], rather than adding a feature scheduler.
+- Confidence: confirmed by reading the synchronous call order and loops.
+  Existing large-fold tests assert no immediate full reflow; that assertion
+  does not count planning scans before staging. No latency is claimed.
+- Card: [[file:../C854/index.org][C854]]
+
+** [#B] Document pulses copy their label each frame
+:PROPERTIES:
+:ID: org:01a16206-9d66-71e8-9ac7-8d0f6f7153db
+:ADDED: [2026-10-21 Wed 22:12]
+:END:
+- Where:
+  [[file-rev:206fe05f:src/tui/document_view/paint.rs][App::draw_leaf]],
+  lines 65–69;
+  [[file-rev:206fe05f:src/tui/pulse.rs][LinkPulse]], lines 12–23;
+  [[file-rev:206fe05f:src/tui/tests/link_pulse.rs][shared_painter_uses_the_callers_cell_span_and_under_color_without_allocation]];
+  [[file-rev:206fe05f:src/tui/alloc_regression.rs][warm_document_redraw_does_not_allocate]].
+- Problem with the input and the cost: follow an ID, heading or phrase link
+  whose landing pulse has a nonempty needle. Every document leaf draw
+  clones the active =LinkPulse= before its row loop. Its owned =String=
+  allocates and copies the entire needle once per draw, including when the
+  landing row is offscreen; the copy dies at the end of the draw. Animation
+  deadlines repeatedly take that path while the pulse lives. The shared
+  compositor allocation tests borrow a pulse directly, while the ordinary
+  document draw allocation fixture has no active pulse, so neither test
+  exercises the allocating adapter.
+- Rule:
+  [[file-rev:206fe05f:performance.org][Frame and input invariant 5 and data-layout reuse]]:
+  warm drawing must not allocate, and per-frame changes need allocation
+  coverage through the actual owner path.
+- Fix: borrow the immutable pulse fields alongside the other disjoint view
+  fields, or retain a shared immutable label prepared when the pulse starts.
+  Keep the existing shared pulse painter. Add a warmed full document draw
+  allocation regression with a nonempty active pulse at a controlled clock,
+  including a frame where its target row is outside the viewport.
+- Confidence: confirmed by reading. Deriving =Clone= for a nonempty owned
+  =String= allocates; the draw calls it unconditionally for an active pulse.
+  The precise total frame allocation count remains unmeasured.
+- Card: [[file:../C855/index.org][C855]]
+
+** [#C] Breadcrumb fitting repeatedly shifts the middle
+:PROPERTIES:
+:ID: org:01a16206-9d66-71e8-9ac7-8d0e84aaedfc
+:ADDED: [2026-10-21 Wed 22:12]
+:END:
+- Where:
+  [[file-rev:206fe05f:src/tui/window/responsive/fitting.rs][ResponsivePolicy::fit_header]],
+  lines 65–102;
+  [[file-rev:206fe05f:src/tui/header_line.rs][layout and HeaderItems::remove]],
+  lines 530–569.
+- Problem with the input and the cost: display an enclosing chain of D
+  short headings at fixed phone width. After narrowing the middle labels,
+  the fitter removes almost all middle entries one at a time. Each loop
+  recomputes the width by summing every retained entry, then =Vec::remove(1)=
+  shifts the remaining entries. Both operations sum to quadratic work in D
+  for one header layout. Width, theme, hover or breadcrumb changes rerun the
+  fitter on UI even with already warm storage. C785's unchanged-header
+  cache avoids redundant refreshes; it does not change this fitting loop.
+- Rule:
+  [[file-rev:206fe05f:performance.org][Frame and input invariants 1 and 5, and sequential data access]]:
+  redraw work must fit the interaction budget and avoid unnecessary repeated
+  passes over data that a bounded visible result discards.
+- Fix: keep a running total and choose the retained suffix in one pass, then
+  compact retained entries once. Preserve the first/current-label policy and
+  narrow-width output. Add an operation-count test for D and 2D with fixed
+  viewport width; the existing deep-header test checks output, not scaling.
+- Confidence: confirmed by reading the sum and vector-removal loops. The
+  practical latency threshold for real outlines requires later measurement;
+  none was inferred here.
+- Disposition: rejected by supervisor vetting: quadratic only in heading
+  nesting depth, which is small in real outlines; no allocation and no
+  per-frame run.
+
+** [#C] Tmux refresh jobs have no owned deadline
+:PROPERTIES:
+:ID: org:01a16206-9d66-71e8-9ac7-8d0d6e421345
+:ADDED: [2026-10-21 Wed 22:12]
+:END:
+- Where:
+  [[file-rev:206fe05f:src/tui/presenter.rs][refresh_tmux_clients]],
+  lines 702–737;
+  [[file-rev:206fe05f:src/tui.rs][run_core_loop focus/manual refresh handling]],
+  lines 6065–6125;
+  [[file-rev:206fe05f:src/worker.rs][spawn_named and submit_named]],
+  lines 643–669.
+- Problem with the input and the cost: in tmux, a focus-gained event or
+  manual refresh submits a detached normal-pool closure. It calls raw
+  =Command::output= for =list-clients= and raw =Command::status= for each
+  client. No =WorkerJob= owns it, no permit cancels it, and no deadline
+  bounds either child wait. A stalled helper retains its worker; repeated
+  focus or refresh events admit more independent jobs, and the pool starts
+  overflow threads when no idle thread remains. Session teardown has no job
+  handle through which to cancel these helpers. This is a process-lifetime
+  issue, separate from [[file:notes/C771/index.org][C771]]'s repaint policy
+  and C415's environment-setting migration.
+- Rule:
+  [[file-rev:206fe05f:AGENTS.md][Performance rules: owned WorkerJob and WorkerPermit process execution]];
+  [[file-rev:206fe05f:performance.org][Frame and input invariants 2 and 4]]:
+  workers need deadlines and stale work must be cancelled.
+- Fix: retain one coalescing session-owned refresh job, run both commands
+  through its permit with an explicit deadline, and retire it on shutdown.
+  Keep tmux-client recovery behavior and the native focus policy. Cover a
+  stalled helper and repeated refresh requests with a bounded job/process
+  count and cancellation/reaping assertions.
+- Confidence: confirmed by reading for missing job ownership, permit and
+  deadline. Pool reuse already exists; this is not a per-use thread-start
+  finding. Actual helper stalls were not exercised.
+- Card: [[file:../C856/index.org][C856]]
+
+** Coverage limits
+:PROPERTIES:
+:ID: org:01a16209-1369-7320-804e-cc4a60258717
+:ADDED: [2026-10-21 Wed 22:15]
+:END:
+The review followed production call paths and selected allocation/operation
+assertions; it did not execute them. Large command-name and binding tables
+were inspected for their resolution mechanics, rather than rereading every
+static command description. Source-specific projection and syntax work is
+reviewed in the next area. The detached document-stage producer discovered
+while following adoption is carried into the background-work area for its
+full lifecycle trace. No elapsed-time threshold was inferred from code.
+
+* Source views and highlighting
+:PROPERTIES:
+:ID: org:01a16211-0373-7738-ac02-725869e2e82e
+:ADDED: [2026-10-21 Wed 22:24]
+:END:
+Source interpretation shares resource bytes, outline work, syntax service and
+width-keyed geometry across attached windows. Demand and syntax epochs reject
+old results, and visible work precedes optional full-file warming. The main
+remaining risks are UI-side result construction and retention beyond the
+window whose paint caused it. Existing cards own the broader actor,
+projection-layout and readiness work below.
+
+** Coverage
+:PROPERTIES:
+:ID: org:01a16211-0373-7738-ac02-72572269d685
+:ADDED: [2026-10-21 Wed 22:24]
+:END:
+Traced source creation, attachment, projection, folding, visible demand,
+syntax publication, polling, readiness and leaf painting in
+[[file-rev:206fe05f:src/tui/source_view.rs][SourceView and highlight_worker_notifying]].
+Read the shared interpretation and service ownership in
+[[file-rev:206fe05f:src/tui/source_view/interpretation.rs][SourceInterpretation]],
+[[file-rev:206fe05f:src/tui/source_view/service.rs][SourceService and SourceDemand]],
+and
+[[file-rev:206fe05f:src/tui/source_view/visibility.rs][SourceVisibility]].
+Followed geometry and large-line styling through
+[[file-rev:206fe05f:src/tui/source_view/projection.rs][LiteralProjection and ProjectionLines]]
+and
+[[file-rev:206fe05f:src/tui/source_view/line_layout.rs][literal styling and horizontal rows]].
+Read source search production and reload capture/admission in
+[[file-rev:206fe05f:src/tui/source_view/search_work.rs][Corpus and Capture]] and
+[[file-rev:206fe05f:src/tui/source_view/reload.rs][State]].
+Traced checkpoint replay, approximate and exact syntax, whole-tree parsing,
+style conversion and typed merging in
+[[file-rev:206fe05f:src/tui/source_view/highlight.rs][ChunkHighlighter and parse_whole]],
+[[file-rev:206fe05f:src/tui/source_view/highlight/ts_colour.rs][TreeColourer and ColourRuns]],
+and
+[[file-rev:206fe05f:src/tui/source_view/typed_syntax.rs][SyntaxChunk and TypedChunkBuilder]].
+Read the generated matcher's runtime, dispatch and predicates in
+[[file-rev:206fe05f:src/ts_highlight.rs][TreeSitterColour::captures]],
+[[file-rev:206fe05f:src/ts_highlight/runtime.rs][run, children_match_by and Re]],
+and
+[[file-rev:206fe05f:src/ts_highlight/rust.rs][visit and generated predicate tables]].
+Read outline parsing, piece planning, tag collection and data/Elisp traversal:
+[[file-rev:206fe05f:src/source_outline.rs][Grammar and source target resolution]],
+[[file-rev:206fe05f:src/source_outline/bounded.rs][symbols and plan]],
+[[file-rev:206fe05f:src/source_outline/nesting.rs][Nesting and rust]],
+[[file-rev:206fe05f:src/source_outline/tags.rs][build_symbols]],
+[[file-rev:206fe05f:src/source_outline/data.rs][json and toml]],
+and
+[[file-rev:206fe05f:src/source_outline/elisp.rs][outline and visit]].
+Read relevant inline allocation, partial-coverage, shared-service, cache,
+cancellation and wake tests. Test-only matcher generators and historical
+colouring spikes were used as context, not treated as runtime work.
+
+** Existing work
+:PROPERTIES:
+:ID: org:01a16211-0373-7738-ac02-7256e43090af
+:ADDED: [2026-10-21 Wed 22:24]
+:END:
+The following descriptions remain accurate, with the qualifications stated:
+
+- [[file:notes/C756/index.org][C756]] owns repeated viewport/chunk probes;
+  [[file:notes/C757/index.org][C757]] owns repeated comment-link preparation.
+  The former explicitly excludes shared service storage.
+- [[file:notes/C786/index.org][C786]] owns row hashes and readiness scans;
+  [[file:notes/C787/index.org][C787]] owns repeated shared-state atomics.
+- [[file:notes/C617/index.org][C617]] owns packed retained rows and column
+  hints. Current geometry still has per-line and per-row allocations; the
+  card's historical figures are not measurements of this revision.
+- [[file:notes/C618/index.org][C618]] owns viewport-proportional cold opens.
+  The current bounded literal window still creates whole-file count,
+  readiness and version vectors and rebuilds visibility on adoption; its
+  completed early steps do not remove those residual costs.
+- [[file:notes/C569/index.org][C569]] owns source fold merging, projection
+  preparation and unbounded source-prefix point/mark conversions.
+- [[file:notes/C291/index.org][C291]] owns outline cancellation. The whole
+  tree-sitter parse now has a progress cancellation callback, but piece
+  parsing, outline walkers and =prepare_outline= still lack bounded checks.
+  The card's remaining traversal/preparation gate still applies.
+- [[file:notes/C793/index.org][C793]] owns the persistent syntax actor's
+  thread, fairness and cancellation design. It is a design-only card and
+  explicitly excludes cache eviction changes. A dedicated syntax thread is
+  therefore linked here rather than reported as a new per-use thread bug.
+- [[file:notes/C649/index.org][C649]] and
+  [[file:notes/C807/index.org][C807]] own duplicate structural parsing;
+  [[file:notes/C672/index.org][C672]] owns shared capture-colour tables.
+- [[file:notes/C289/index.org][C289]] owns TOML parent lookup complexity.
+  [[file:notes/C290/index.org][C290]] describes qualified-name growth, but
+  its uncapped JSON depth example is stale: JSON now caps listed depth at
+  =JSON_MAX_DEPTH=. That does not supply cancellation to its traversal.
+- [[file:notes/C601/index.org][C601]] owns preparation guards, including
+  backend cold setup and eager allocation. Existing warm draw tests do not
+  demonstrate zero cold syntax or Unicode projection allocation.
+
+The C364 source findings already cover
+[[id:org:01a161ef-7721-77f7-a456-ed9f8c6765ab][terminal outline failure]],
+[[id:org:01a161ef-7721-77f7-a456-ed9e9499b2c9][failed reflow completion]],
+[[id:org:01a161ef-7721-77f7-a456-ed9df70bf88b][quadratic bare comment-link searches]],
+and
+[[id:org:01a161ef-7720-722d-837c-6d65416e5f24][recursive Elisp grouping]].
+These have owners
+[[file:notes/C839/index.org][C839]],
+[[file:notes/C840/index.org][C840]],
+[[file:notes/C841/index.org][C841]] and
+[[file:notes/C842/index.org][C842]] respectively.
+
+** [#B] Partial syntax construction during UI polling
+:PROPERTIES:
+:ID: org:01a16211-0373-7738-ac02-725561c17cfd
+:ADDED: [2026-10-21 Wed 22:24]
+:END:
+- Where ::
+  [[file-rev:206fe05f:src/tui/source_view/service.rs][SourceDemand::poll, SourceService::ingest and merge]],
+  [[file-rev:206fe05f:src/tui/source_view/typed_syntax.rs][SyntaxChunk::merge_rows]],
+  and
+  [[file-rev:206fe05f:src/tui/source_view.rs][poll_preparation and store_chunk_rows]].
+- Problem with the input and the cost :: A source preview requests only
+  visible offsets. Scrolling within an already partially prepared chunk
+  delivers another partial result. UI polling merges it with previous
+  coverage: cloning the previous =Arc= before =Arc::make_mut= forces a deep
+  copy of its row strings, then replacement strings are copied. Typed merge
+  allocates another builder and reconstructs the chunk's row/run/face
+  arenas, testing =offsets.contains= for every row. Window installation then
+  copies the merged partial row strings into its local cache. The poll cap
+  limits result count, not payload bytes or style runs; long styled rows and
+  several waiting windows amplify the copy cost. Ordinary complete chunks
+  bypass this merge, so this is a partial-readiness path, not every source
+  frame.
+- Rule broken ::
+  [[file-rev:206fe05f:performance.org][Frame and input invariants 2 and 5]]:
+  highlighting preparation belongs off the UI thread; prepared immutable
+  results should be adopted without repeated allocation and reconstruction.
+- Fix :: Have the syntax owner publish merged immutable payloads and compact
+  coverage facts, or share independently owned immutable rows. Keep window
+  admission a reference/identity operation. Add a regression through service
+  polling and window installation with successive partial results, including
+  multiple attached windows; count copied bytes/runs and allocations rather
+  than testing only the merge helper's output. Coordinate ownership with
+  [[file:notes/C793/index.org][C793]] without widening its design-only task.
+- Confidence :: High for the forced copies and UI call chain. Their current
+  latency share is unmeasured; no elapsed-time claim is made.
+- Card: [[file:../C857/index.org][C857]]
+
+** [#C] Styled source overlays have no eviction
+:PROPERTIES:
+:ID: org:01a16211-0373-7738-ac02-7254f858cbaf
+:ADDED: [2026-10-21 Wed 22:24]
+:END:
+- Where ::
+  [[file-rev:206fe05f:src/tui/source_view/projection.rs][ProjectionLines::set and get]],
+  [[file-rev:206fe05f:src/tui/source_view.rs][prepare_literal_line and poll_preparation]],
+  and
+  [[file-rev:206fe05f:src/tui/source_view/line_layout.rs][poll_literal_style]].
+- Problem with the input and the cost :: Visit many non-ASCII source rows at
+  one unchanged width and theme after the complete geometry arrives. Such
+  rows use ANSI styling rather than typed ASCII runs. Each visited line
+  installs a separately owned styled =LiteralLine= in the window's =styled=
+  map. Syntax chunk pruning evicts ANSI and typed chunks outside the demand
+  neighborhood, but does not remove these styled overlays. Only replacing
+  the projection or dropping the window clears the map. Its retained text,
+  rows and proof geometry therefore grow with all visited lines, separately
+  for each attached window, although the immutable base already owns the
+  geometry. This is additional retention, not a claim that the base
+  projection itself is viewport-bounded.
+- Rule broken ::
+  [[file-rev:206fe05f:performance.org][Data layout and cache ownership]]:
+  use bounded offscreen prefetch (invariant 4), reuse immutable facts and
+  retain one packed render cache instead of a forest of row strings.
+- Fix :: Give styled overlays an explicit byte/row budget and eviction tied
+  to a bounded viewport margin, or separate styles from shared geometry.
+  Reset styled readiness consistently when an overlay is evicted. A
+  many-viewport Unicode traversal should assert bounded overlay retention
+  and output/proof parity on return. Coordinate the representation with
+  [[file:notes/C617/index.org][C617]]; packing alone does not define eviction.
+- Confidence :: High for retention until projection replacement. Practical
+  memory impact depends on file content and visited extent and is unmeasured.
+- Card: [[file:../C858/index.org][C858]]
+
+** [#C] Lexical parent search multiplies delimiter depth
+:PROPERTIES:
+:ID: org:01a16211-0373-7738-ac02-7253e5c00f8a
+:ADDED: [2026-10-21 Wed 22:24]
+:END:
+- Where ::
+  [[file-rev:206fe05f:src/source_outline/nesting.rs][rust, brace-opener branch]],
+  called by
+  [[file-rev:206fe05f:src/source_outline/bounded.rs][symbols]].
+- Problem with the input and the cost :: A balanced Rust expression can put
+  many sibling empty blocks inside deeply nested parentheses, as a tuple of
+  blocks. Each brace opener obtains its parent with
+  =open.iter().rev().find_map=. The same enclosing parentheses are scanned
+  for every sibling block. With P such parentheses and B sibling blocks,
+  this costs O(P times B) examinations although the input has O(P + B)
+  delimiters. Bounded structural resolution runs this whole-source lexical
+  scan before choosing its parse ranges; a small target does not bound it.
+- Rule broken ::
+  [[file-rev:206fe05f:performance.org][Mandate: dense records and sequential access]]
+  and invariant 4's bounded background units: retain the current scope fact
+  instead of repeatedly searching an unchanged prefix of the delimiter
+  stack. This complexity issue is separate from
+  [[file:notes/C291/index.org][C291]] adding cancellation checks.
+- Fix :: Carry the nearest enclosing brace alongside delimiter stack state,
+  restoring it on close, or keep a separate brace-index stack. Preserve the
+  current unbalanced-input fallback. Count parent-search operations for
+  independently increasing P and B in a lexical regression.
+- Confidence :: High for the O(P times B) loop count. This needs unusual
+  nesting; no real-file latency or parser acceptance threshold was measured.
+- Card: [[file:../C859/index.org][C859]]
+
+** Coverage limits
+:PROPERTIES:
+:ID: org:01a16211-0372-71dc-b4b9-a9474066eae0
+:ADDED: [2026-10-21 Wed 22:24]
+:END:
+The production ownership, projection, demand and drawing paths were traced;
+not every command adapter or test fixture was read line by line. The generated
+Rust matcher was checked through its kind dispatch, sibling tests, runtime
+walk and predicate tables. No runtime allocation or scaling assertions were
+executed. The overlay finding is about an explicit missing retention bound;
+it does not assign a memory number to that bound.
+
+* Renderer and documents
+:PROPERTIES:
+:ID: org:01a16214-f185-725b-8b56-3b91d3877b9f
+:ADDED: [2026-10-21 Wed 22:28]
+:END:
+The retained fused path has reusable arenas, indexed row queries and useful
+allocation guards. Reference fallback still reparses and reconstructs output;
+canonical facts and conversion leases are only a partial migration. Most
+large renderer costs already have explicit owners. A separate repeated-span
+cost remains even for valid links, and leaf paint tests leave an enforcement
+gap despite the current loop itself using caller-owned storage.
+
+** Coverage
+:PROPERTIES:
+:ID: org:01a16214-f185-725b-8b56-3b909d139d2e
+:ADDED: [2026-10-21 Wed 22:28]
+:END:
+Read renderer dispatch, reference structural classification, inline recovery,
+paragraph word/wrap loops, output indexing and appearance mapping in
+[[file-rev:206fe05f:src/render.rs][RendererImpl::render, classified_line_spans, WrapArena and RenderOutput]].
+Traced fused request refusal, line/element traversal, folds, scope scanning,
+inline reconstruction and table arenas in
+[[file-rev:206fe05f:src/render/fused.rs][FusedImpl::render and inline_append]].
+Read table measurement, fitting, cell wrapping and row assembly in
+[[file-rev:206fe05f:src/render/table.rs][table_layouts, fit_table_widths and cell writers]],
+and block production/cache ownership in
+[[file-rev:206fe05f:src/render/code.rs][CodeBlock and CodeHighlightCache]].
+Followed producer-run composition and indexed translation in
+[[file-rev:206fe05f:src/render/provenance.rs][compose_one and index_segment]],
+and conversion admission, canonical interning and layout replay in
+[[file-rev:206fe05f:src/render/conversion.rs][Conversion, Facts, Joined and Layout]].
+The position-query prototype in
+[[file-rev:206fe05f:src/render/conversion/positions.rs][position indexes]]
+and
+[[file-rev:206fe05f:src/render/recipe_queries.rs][differential recipe queries]]
+remains test-only; its costs were not attributed to production frames.
+Read canonical document identity, lazy facts, literal slicing and Markdown
+projection through
+[[file-rev:206fe05f:src/document.rs][OutlineDocument and markdown_projection]].
+Read shared scanner, element/list/fold queries, startup visibility and block
+ranges in
+[[file-rev:206fe05f:src/org_scan.rs][OrgLines, ListItemArena and fold_hides]],
+and copy-on-write fold mutation, cycling and projections in
+[[file-rev:206fe05f:src/folds.rs][Folds]].
+Read the leaf text sanitation/escape implementation in
+[[file-rev:206fe05f:crates/ov-text/src/lib.rs][escape_end and sanitation]],
+and leaf cell layout, overlays, scratch, theme and frame composition in
+[[file-rev:206fe05f:crates/ov-render/src/cell.rs][cell records]],
+[[file-rev:206fe05f:crates/ov-render/src/overlay.rs][PaintPlan]],
+[[file-rev:206fe05f:crates/ov-render/src/scratch.rs][PaintScratch]],
+[[file-rev:206fe05f:crates/ov-render/src/theme.rs][ThemePalette]],
+and
+[[file-rev:206fe05f:crates/ov-render/src/surface.rs][FrameComposer and DiffRuns]].
+Also followed the worker-only backlink consumer of inline classification in
+[[file-rev:206fe05f:src/render/backlinks.rs][backlinks]].
+
+** Existing work
+:PROPERTIES:
+:ID: org:01a16214-f185-725b-8b56-3b8f2b4f2c98
+:ADDED: [2026-10-21 Wed 22:28]
+:END:
+These remain the owners of observed costs, with current-state qualifications:
+
+- [[file:notes/C218/index.org][C218]] owns remaining renderer/raw lookup
+  migration to canonical structure. Fused body folds still call
+  =subtree_end= for each displayed folded heading; nested body folds can
+  repeatedly traverse descendant bytes. The retained fact owner exists,
+  but these renderer lookups have not migrated.
+- [[file:notes/C219/index.org][C219]] owns repeated classification/conversion,
+  failed fused attempts and color-only relayout. Conversion still precedes
+  interning, and fallback still constructs a fresh reference output. Its
+  distinction between preparation identity and raw resource identity is
+  accurate.
+- [[file:notes/C359/index.org][C359]] owns whole-projection correspondence
+  storage, indexing, cancellation and eventual removal of old maps.
+- [[file:notes/C106/index.org][C106]] owns renderer cancellation. Neither
+  renderer entry carries a permit through its line/object loops. A permit
+  check around the render cannot cancel those loops internally.
+- [[file:notes/C366/index.org][C366]] owns the block highlight job's custom
+  receiver/cancellation and missing standard deadline. It now uses the
+  finite pool, so the old dedicated-thread wording alone is stale.
+  [[file:notes/C82/index.org][C82]] accurately owns whole-block publication
+  holding a visible prefix. [[file:notes/C59/index.org][C59]] owns typed
+  block styles replacing their ANSI bridge.
+- [[file:notes/C287/index.org][C287]] accurately owns repeated unmatched
+  block lookahead in the shared Org scanner. Its checked variant polls
+  cancellation, but repeats the same failed suffix searches.
+- [[file:notes/C34/index.org][C34]] retains the reference-pass, per-line
+  strings, duplicate table-cell conversion, Markdown projection-copy and
+  print-assembly profiling candidates formerly on the cancelled
+  [[file:notes/C209/index.org][C209]]. The fused path avoids several of
+  those costs; the reference path still exhibits them.
+- [[file:notes/C212/index.org][C212]] records the earlier marker masking and
+  indexed recursive inline fix. Its completed task does not establish
+  linear valid-link recovery; the new finding below concerns that separate
+  post-processing loop.
+- [[file:notes/C292/index.org][C292]] records full cache-slot polling and was
+  cancelled as not worth its cost. The loop remains; this review does not
+  reopen that decision or call it new work.
+- [[file:notes/C601/index.org][C601]] owns preparation guards and cold
+  allocation bounds. Markdown adaptation still makes whole-input line and
+  edit collections; warm fused allocation tests do not cover that path.
+
+The renderer findings in C364 already cover
+[[id:org:01a161da-4d01-7754-8049-0ca624fbb4d0][quadratic URL suffix trimming]],
+[[id:org:01a161dc-9701-7471-891f-896612273312][quadratic drawer date lookahead]],
+and
+[[id:org:01a161e0-82d9-7297-9afd-403a2a88bccf][recursive math nesting]].
+They are not repeated here. The earlier text-selector finding remains linked
+in the drawing section.
+
+** [#B] Valid-link recovery repeats whole-line span passes
+:PROPERTIES:
+:ID: org:01a16214-f185-725b-8b56-3b8e9ad3abad
+:ADDED: [2026-10-21 Wed 22:28]
+:END:
+- Where ::
+  [[file-rev:206fe05f:src/render.rs][classified_line_spans and bare_urls]],
+  and
+  [[file-rev:206fe05f:src/render/fused.rs][inline_append and bare_urls_in]].
+- Problem with the input and the cost :: Put M ordinary valid bracket links
+  on one physical line. Both paths begin with that line's parsed spans.
+  For each recovered bracket link, an =any= pass checks blockers across the
+  complete line span set, then =retain= traverses the set to replace its
+  overlapping span. Replacing an already recognized link keeps roughly M
+  spans live, so M links cause O(M squared) span examinations even without
+  broken syntax. The bare-URL helpers similarly run a complete blocker scan
+  for each URL candidate on a span-rich line. This work repeats during
+  relayout and reference table-cell conversion; backlinks also use the
+  shared classification helper. Warm arena reuse removes allocation, not
+  these repeated examinations. This differs from C364's repeated suffix
+  trimming inside =bare_url_len=.
+- Rule broken ::
+  [[file-rev:206fe05f:performance.org][Mandate: sequential access and explicit preparation phases]],
+  plus invariant 4's bounded offscreen work. Existing spans are ordered;
+  reconstructing each line should not repeatedly search every unrelated
+  span. Cancellation around a whole render does not bound this inner loop.
+- Fix :: Merge recovered links with ordered classification in one shared
+  forward pass, keeping only active containing/blocking spans. Preserve the
+  existing nested emphasis, code/literal blockers and bracket precedence.
+  Add counted span-visit regressions for valid repeated links, mixed URLs
+  and blockers at M and 2M, through both render paths and backlink use.
+  Coordinate retained facts with [[file:notes/C219/index.org][C219]]; a
+  revision cache must not conceal superlinear initial construction.
+- Confidence :: High for the bracket-link O(M squared) passes and repeated
+  URL blocker scans. No runtime ratio or elapsed-time claim was measured.
+- Card: [[file:../C860/index.org][C860]]
+
+** [#C] Leaf paint lacks an allocation guard
+:PROPERTIES:
+:ID: org:01a16214-f185-725b-8b56-3b8d989053e5
+:ADDED: [2026-10-21 Wed 22:28]
+:END:
+- Where ::
+  [[file-rev:206fe05f:crates/ov-render/src/scratch.rs][warm_paint_reuses_preallocated_storage]],
+  [[file-rev:206fe05f:crates/ov-render/src/overlay.rs][PaintPlan::paint]],
+  and
+  [[file-rev:206fe05f:crates/ov-render/src/surface.rs][FrameComposer and DiffRuns tests]].
+- Problem with the input and the cost :: The scratch test compares the
+  returned output pointer and retained capacities. A temporary allocation
+  inside overlay painting would leave both unchanged and still pass. The
+  leaf crate has no allocation-counting regression for its paint and diff
+  loops. The live presenter's allocation guard exercises composition, but
+  does not call the separate =PaintPlan= overlay painter. Current source
+  uses caller-owned arrays and no allocator in that paint loop; the defect
+  is that the stated warm-allocation contract is not enforced for it.
+- Rule broken ::
+  [[file-rev:206fe05f:performance.org][Frame and input invariant 5]]
+  and the AGENTS.md allocation-regression requirement for per-row/frame
+  loops. Capacity/pointer stability is not an allocation observation.
+- Fix :: Add an allocation-counting test at the workspace boundary that
+  repeatedly exercises prepared nonempty overlay layers, clipped ranges and
+  reusable scratch. Keep setup outside the counted region. Ensure an
+  intentional temporary allocation inside painting fails the assertion;
+  retain existing pointer and semantic checks.
+- Confidence :: High for the missing guard and its blind spot. No present
+  allocation regression is alleged in the leaf paint implementation.
+- Disposition: rejected by supervisor vetting: =PaintPlan= and
+  =PaintScratch= have no live caller; the guard belongs with the change
+  that puts them on the redraw path.
+
+** Coverage limits
+:PROPERTIES:
+:ID: org:01a16214-f185-725b-8b56-3b8c81449d63
+:ADDED: [2026-10-21 Wed 22:28]
+:END:
+The review followed production entry points and the scaling-sensitive
+scanner, wrapping, table, conversion and indexing loops. It did not read
+every grammar fixture or every test-only recipe implementation line by line.
+Leaf data structures were inspected directly; no allocator instrument,
+renderer benchmark or output-parity run was executed.
+
+* Navigation, pickers and preview
+:PROPERTIES:
+:ID: org:01a16219-0709-7713-bb36-e77ef1ecb725
+:ADDED: [2026-10-21 Wed 22:32]
+:END:
+The shared preview engine has explicit target identity, a small retained-load
+cache and generation-checked publication. Entry queries and geometry already
+run on workers and retire bulk results there. Large legacy picker work has
+existing owners. Two remaining boundaries bypass the intended protection:
+local file-link classification can touch the filesystem before its worker,
+and listing sidecars can consume unlimited input or strand a cancelled job.
+
+** Coverage
+:PROPERTIES:
+:ID: org:01a16219-0709-7713-bb36-e77d478d10ed
+:ADDED: [2026-10-21 Wed 22:32]
+:END:
+Traced buffer reuse, switching, buried providers, history release and startup
+reservation in
+[[file-rev:206fe05f:src/tui/navigation.rs][Navigation, BufferList and StartupBuffers]].
+Read attachment/reuse, reload captures and result admission through
+[[file-rev:206fe05f:src/tui/navigation/windows.rs][attached window ownership]],
+[[file-rev:206fe05f:src/tui/navigation/reload.rs][ReloadGuard and CapturedWindow]],
+[[file-rev:206fe05f:src/tui/navigation/readiness.rs][poll_visit and collection]],
+and
+[[file-rev:206fe05f:src/tui/navigation/buffer_list.rs][buffer_list]].
+Traced target selection, pending/superseded candidates, four-load retention,
+readiness, auxiliary geometry and publication in
+[[file-rev:206fe05f:src/tui/preview.rs][Preview, ready_candidate and AuxiliaryPreview]].
+Read file scan preparation, result merge, filtering, root changes and drawing in
+[[file-rev:206fe05f:src/tui/file_picker.rs][FilePicker]],
+and disposal in
+[[file-rev:206fe05f:src/tui/file_picker/release.rs][retire and Ticket]].
+Read mark preparation, filtering, duplicate removal and draw caching in
+[[file-rev:206fe05f:src/tui/mark_picker.rs][MarkPicker and load_mark_sources]].
+Followed entry query/projection scheduling, generation admission and preview
+selection in
+[[file-rev:206fe05f:src/tui/entry_view.rs][EntryWindow and ProjectionRequest]],
+and native search preparation/painting through
+[[file-rev:206fe05f:src/tui/search_worker.rs][SearchCache and SearchWork]] and
+[[file-rev:206fe05f:src/tui/search_ui.rs][SearchSession, SourceHighlights and result painters]].
+Read directory discovery, ignore ownership, query facts, summaries and bounded
+content search in
+[[file-rev:206fe05f:src/directory/scan.rs][Scanner and navigation/preview scans]],
+[[file-rev:206fe05f:src/directory/ignore_rules.rs][Rules and DirectoryMatcher]],
+[[file-rev:206fe05f:src/directory/query.rs][prepare_query_view and Scratch]],
+[[file-rev:206fe05f:src/directory/summary.rs][project, layout and preview plans]],
+and
+[[file-rev:206fe05f:src/directory/content.rs][search_with_limits, verify_paths and prefilter]].
+Followed link facts into guarded resolution in
+[[file-rev:206fe05f:src/tui/link_activation.rs][document_facts and execution]],
+[[file-rev:206fe05f:src/tui/link_transaction.rs][OriginGuard and admit]],
+[[file-rev:206fe05f:src/tui/link_resolution.rs][resolve_file, local_target and related_map]],
+and
+[[file-rev:206fe05f:src/target_selection.rs][internal_link and raw target queries]].
+
+** Existing work
+:PROPERTIES:
+:ID: org:01a16219-0709-7713-bb36-e77c37fc0ee6
+:ADDED: [2026-10-21 Wed 22:32]
+:END:
+These cards still own the observed costs; they are not new findings:
+
+- [[file:notes/C111/index.org][C111]] owns file-picker packed storage and
+  refilter locality. Filtering still visits ranked indices through separate
+  label allocations. [[file:notes/C664/index.org][C664]] owns shared query
+  reuse/narrowing; [[file:notes/C172/index.org][C172]] and
+  [[file:notes/C808/index.org][C808]] own repeated matcher/prompt work.
+- [[file:notes/C547/index.org][C547]] owns existing picker adapters moving to
+  the shared list controller; [[file:notes/C152/index.org][C152]] owns shared
+  row formatting. Those gates do not already move root discovery to workers.
+- [[file:notes/C539/index.org][C539]] accurately owns synchronous initial
+  project/root/related-map discovery and seeded candidate validation.
+- [[file:notes/C569/index.org][C569]] accurately owns buried-buffer metadata
+  probes, survey writes, generated construction, source-prefix conversions,
+  selected-word completion and UI preparation authority. Buffer reuse still
+  calls =modified_now= before launching its preparation worker.
+- [[file:notes/C218/index.org][C218]] owns remaining raw heading/property
+  consumers. Local ID/heading/anchor queries still scan captured text rather
+  than consistently consuming canonical facts.
+- [[file:notes/C344/index.org][C344]] delivered worker file resolution and
+  guarded completion. Its resolver does use permits and coherent bounded
+  sidecar reads. The pre-classification canonicalization below remains
+  outside that worker and is not covered by its completed gate.
+- [[file:notes/C463/index.org][C463]] and
+  [[file:notes/C697/index.org][C697]] own generic retirement consolidation.
+  File-picker final-listing release already moves storage and scan ownership
+  to a worker; it is not a new synchronous close defect.
+- [[file:notes/C775/index.org][C775]] owns finite-job concurrency and process
+  bounds. Content prefilter batches are serial and bounded in arguments and
+  captured bytes; those bounds do not include every child-process allocation.
+- [[file:notes/C343/index.org][C343]] owns uncapped command capture. Project
+  file discovery still uses the uncapped runner, while directory content
+  search uses its bounded variant.
+- [[file:notes/C106/index.org][C106]],
+  [[file:notes/C366/index.org][C366]] and
+  [[file:notes/C82/index.org][C82]] retain document/preview render and block
+  cancellation/readiness debt described in the renderer section.
+
+C364 already reports
+[[id:org:01a161fa-f1ee-701a-b31f-443b1d858e4c][same-buffer preview visibility leakage]],
+[[id:org:01a161fa-f1ee-701a-b31f-443ac7c0795d][passive events cancelling reloads]],
+[[id:org:01a161fa-f1ee-701a-b31f-44397e7c77c4][startup reservation bounds]],
+[[id:org:01a161fa-f1ee-701a-b31f-4438fead2391][mark-label mode selection]],
+and
+[[id:org:01a161fa-f1ee-701a-b31f-4437f5570c99][mark-label cancellation]].
+The last item has [[file:notes/C848/index.org][C848]] as its owner. Their
+correctness, retention and cancellation cases are not repeated here.
+
+** [#A] File-link classification canonicalizes on input
+:PROPERTIES:
+:ID: org:01a16219-0709-7713-bb36-e77bfa5512b8
+:ADDED: [2026-10-21 Wed 22:32]
+:END:
+- Where ::
+  [[file-rev:206fe05f:src/tui/link_activation.rs][document_facts]],
+  calling
+  [[file-rev:206fe05f:src/target_selection.rs][internal_link, file-target branch]].
+- Problem with the input and the cost :: Activate an ordinary document
+  =file:other.org::selector= link with a physical origin and no authored
+  base override. Before constructing the worker resolution action,
+  =document_facts= calls =internal_link=. Its same-file test canonicalizes
+  both the candidate and current document paths. The two filesystem calls
+  therefore run in key/click dispatch, including when the result merely
+  proves the link points elsewhere and a worker follows afterward. Slow
+  storage, symlink resolution or a network mount can block input there with
+  no owning worker deadline. Pure same-document selectors do not need those
+  probes, and authored-base targets already use the worker path.
+- Rule broken ::
+  [[file-rev:206fe05f:performance.org][Frame and input invariants 1 and 2]]:
+  filesystem and link resolution may not block the UI thread.
+- Fix :: Keep only already-proved lexical/prepared-local facts in input
+  classification. Send filesystem equivalence checks through the existing
+  permit-owned link transaction and its captured-snapshot local-target
+  result. Preserve same-file retained bytes and the full origin guard. Add a
+  regression at the real activation boundary that records the executing
+  thread or holds equivalence resolution on an acknowledged worker gate
+  while ordinary input continues. Do not merely test =resolve_file= alone.
+- Confidence :: High for the direct UI call chain and both filesystem calls.
+  No filesystem delay or elapsed-time behavior was measured.
+- Card: [[file:../C861/index.org][C861]]
+
+** [#A] Listing sidecars bypass bounded cancellable reads
+:PROPERTIES:
+:ID: org:01a16219-0709-7713-bb36-e77af59708ce
+:ADDED: [2026-10-21 Wed 22:32]
+:END:
+- Where ::
+  [[file-rev:206fe05f:src/directory/ignore_rules.rs][Rules::load, load_file and git_common_directory]],
+  called by
+  [[file-rev:206fe05f:src/directory/scan.rs][Scanner::new and begin]],
+  and
+  [[file-rev:206fe05f:src/tui/file_picker.rs][include_listing]].
+- Problem with the input and the cost :: A directory scan hands an existing
+  =.ignore= or =.gitignore= directly to =GitignoreBuilder::add=, with no
+  regular-descriptor check, byte limit or permit in that API chain. The
+  locked ignore reader uses ordinary =File::open= and buffered lines; a
+  named pipe can strand the worker before any subsequent cancellation check,
+  and a growing or enormous rule file has no scan-owned read/compile budget.
+  Global rule loading has the same unbounded library boundary. Worktree
+  =commondir= reads use an unbounded first-line read. The project picker's
+  =.fzfxinclude= uses =read_to_string= and then uncancelled per-line path
+  normalization/probing: its earlier =is_file= test does not validate the
+  opened descriptor against replacement. Dropping these jobs or expiring
+  their permits cannot interrupt those reads. Directory node/byte limits and
+  the project scan process deadline do not bound sidecar input.
+- Rule broken ::
+  [[file-rev:206fe05f:performance.org][Frame and input invariant 4]]
+  and the
+  [[file-rev:206fe05f:AGENTS.md][WorkerJob cooperative-cancellation requirement]]:
+  obsolete background work must stop in bounded units. Discovery payload
+  limits cannot silently exclude an unlimited prerequisite read.
+- Fix :: Load sidecar text through the existing coherent, nonblocking,
+  regular-file bounded reader under the same permit. Define explicit
+  per-file and aggregate rule/include budgets, check between parsed rules
+  and include paths, and bound compilation input. Preserve ignore precedence
+  and malformed-glob policy. Gate FIFO rejection, descriptor replacement,
+  growth, oversized lines and cancellation before scan publication. Reuse
+  the regular-reader seam already used by =related_map=; do not add a second
+  blocking sidecar helper.
+- Confidence :: High for repository call sites and the locked reader's
+  blocking open/line loop. No FIFO experiment, memory measurement or runtime
+  deadline test was executed.
+- Card: [[file:../C862/index.org][C862]]
+
+** Coverage limits
+:PROPERTIES:
+:ID: org:01a16219-0708-77eb-94d9-a4db48dd9638
+:ADDED: [2026-10-21 Wed 22:32]
+:END:
+Read the paths that prepare/admit data and the loops that filter, project,
+paint and dispose it. This was not a full xref-backend, every navigation
+command or every fixture audit. The ignore reader was checked against the
+locally available dependency matching
+[[file-rev:206fe05f:Cargo.lock][the locked ignore version]];
+no dependency was built or changed. No picker timing, filesystem blocking
+experiment or allocation test was run.
+
+* Background work, statistics and providers
+:PROPERTIES:
+:ID: org:01a1621f-6f7a-7716-aa2d-9eb55a71848f
+:ADDED: [2026-10-21 Wed 22:39]
+:END:
+Finite jobs use shared permits, native child groups and a reused pool.
+Controller operations have deadlines independently of their service lifetime,
+and ordinary telemetry ingestion has fixed storage with allocation coverage.
+Known queue, process-output and export-buffer costs have existing owners.
+New issues concern repeated framing work and cancellation/teardown holes in
+otherwise background-owned services.
+
+** Coverage
+:PROPERTIES:
+:ID: org:01a1621f-6f7a-7716-aa2d-9eb4e32e7c6d
+:ADDED: [2026-10-21 Wed 22:39]
+:END:
+Read permit/control lifetime, owned child cleanup, concurrent pipe draining,
+bounded/unbounded capture, job publication and latest-request scheduling in
+[[file-rev:206fe05f:src/worker.rs][WorkerPermit, run_command_with_bounds, WorkerJob and LatestWorker]].
+Read pool admission, resident/overflow lifetime, prewarming and page release in
+[[file-rev:206fe05f:src/worker/pool.rs][submit_to and run_thread]],
+and optional worker placement in
+[[file-rev:206fe05f:src/worker/affinity.rs][apply_to_pool_thread]].
+Checked the terminal handoff ownership and worker child adapter boundaries in
+[[file-rev:206fe05f:src/worker/terminal_session.rs][ReleasedTerminal and Session]],
+[[file-rev:206fe05f:src/worker/wasix_child.rs][OwnedChild]],
+and
+[[file-rev:206fe05f:src/worker/wasix_command.rs][prepare]].
+Followed startup/open/resize jobs, detached document producers and staged
+admission in
+[[file-rev:206fe05f:src/tui/async_open.rs][OpenJob and prepared source jobs]],
+[[file-rev:206fe05f:src/tui/bootstrap.rs][initial and staged render producers]],
+[[file-rev:206fe05f:src/tui/preparation.rs][spawn_view_update and spawn_tree_width_render]],
+and
+[[file-rev:206fe05f:src/tui/preparation/geometry.rs][StageSlot]].
+Read subscriptions, renewal, deduplication and observation adoption in
+[[file-rev:206fe05f:src/tui/file_monitor.rs][FileMonitor, watch and scan]].
+Read collector transport/ingestion, matched starts/ends, report construction
+and serialization in
+[[file-rev:206fe05f:src/tui/interaction_collector.rs][Collector, Aggregate and collect]],
+statistics recording, indexing, grouping and plot construction in
+[[file-rev:206fe05f:src/tui/interaction_statistics.rs][Statistics and TimelinePlot]],
+and explicit file export in
+[[file-rev:206fe05f:src/tui/interaction_dump.rs][Controller::request]].
+Read optional diagnostic serialization, queueing, writer and teardown in
+[[file-rev:206fe05f:src/tui/disk_log.rs][DiskLog and write_all]].
+Traced provider registration/routing, socket framing, operations, snapshot
+admission and UI adaptation through
+[[file-rev:206fe05f:src/frontend.rs][resource routing]],
+[[file-rev:206fe05f:src/frontend/protocol.rs][configuration and address validation]],
+[[file-rev:206fe05f:src/frontend/transport.rs][Client, read_with_context and pump]],
+and
+[[file-rev:206fe05f:src/tui/frontend.rs][Service]].
+Read coherent regular-descriptor loading and bounded chunk reads in
+[[file-rev:206fe05f:src/loading.rs][read_file_snapshot_after and read_raw_checked_bounded]],
+Git/delta process and conversion paths in
+[[file-rev:206fe05f:src/git_resource.rs][file_bytes, show_commit and colorize_with_delta]],
+and initial load/preparation plus source/document stdout routes in
+[[file-rev:206fe05f:src/cli.rs][initial resource/document jobs and output dispatch]].
+
+** Existing work
+:PROPERTIES:
+:ID: org:01a1621f-6f7a-7716-aa2d-9eb344fd3e18
+:ADDED: [2026-10-21 Wed 22:39]
+:END:
+These costs remain present and owned:
+
+- [[file:notes/C775/index.org][C775]] accurately distinguishes serial directory
+  batches, finite pool reuse and overlapping pipe retirement. The resident
+  cap bounds parked threads, not simultaneous active jobs. Its opener
+  production caller drops the waiter handle; the old caller-joins wording
+  describes a test. [[file:notes/C793/index.org][C793]] owns persistent syntax
+  sessions separately.
+- [[file:notes/C780/index.org][C780]] and
+  [[file:notes/C765/index.org][C765]] own worker/UI scheduling competition;
+  [[file:notes/C783/index.org][C783]],
+  [[file:notes/C784/index.org][C784]] and
+  [[file:notes/C787/index.org][C787]] own trace transport, usage calls and
+  shared atomic traffic. Those motion-group descriptions still apply.
+- [[file:notes/C343/index.org][C343]] owns output-size bounds. Pipe channels
+  now have four slots and stderr is drained concurrently, so an old claim
+  that the pipe transport itself is unbounded is stale. Uncapped callers
+  still accumulate complete stdout/stderr vectors, including Git and project
+  discovery. The bounded variant enforces caps before enqueueing.
+- [[file:notes/C569/index.org][C569]] owns the unbounded latest-request/result
+  queues and the typed nonblocking preparation boundary. Latest-wins
+  semantics do not by themselves bound queued payload ownership or UI drain
+  work.
+- [[file:notes/C106/index.org][C106]] owns cancellable document rendering.
+  Its current batch description needs the producer lifetime made explicit:
+  =spawn_view_update= and initial/mark render producers still use detached
+  pooled closures, with no retained permit-bearing producer handle. The
+  downstream =StageSlot= owns transfer preparation, not cancellation of that
+  earlier rendering. Adding checks only to the transfer job cannot stop it.
+- [[file:notes/C366/index.org][C366]] owns the analogous custom block job;
+  [[file:notes/C291/index.org][C291]] owns source outline traversal checks.
+- [[file:notes/C694/index.org][C694]] accurately owns dump-to-file streaming,
+  no-clobber publication and per-request cancellation. A full JSON string
+  still crosses collector reply and writer request. Statistics/context
+  scratch also scales with retained data, as its refined gate now states;
+  removal of output buffering alone cannot establish constant total heap.
+- [[file:notes/C827/index.org][C827]] accurately owns oversized controller
+  snapshot insertion and alias double accounting. Its corresponding
+  [[id:org:01a161d2-2a34-7375-bb6f-e86f1dff5d81][C364 finding]]
+  is not duplicated here. The resource key cap and pending-read protection
+  are implemented separately from that byte-budget hole.
+- [[file:notes/C415/index.org][C415]] owns late environment settings reads,
+  including the pool-affinity lazy initializer and previously linked tmux
+  helper. [[file:notes/C34/index.org][C34]] retains CLI print assembly/copy
+  profiling candidates; ordinary print still materializes its final output.
+
+C364 already owns
+[[id:org:01a161ff-5de8-70cd-8ec2-59d7f513906b][concurrent disk-log rotation]],
+now on [[file:notes/C851/index.org][C851]], and
+[[id:org:01a161ff-5de8-70cd-8ec2-59d6974f41f8][the Unicode search-harness slice]],
+now on [[file:notes/C852/index.org][C852]]. The browser test's
+[[id:org:01a16200-f251-7401-936e-217b9c08ae12][same-sample memory comparison]]
+is on [[file:notes/C853/index.org][C853]]. No runtime harness or measurement
+was executed as part of this review.
+
+** [#B] Socket framing rescans an accumulating record
+:PROPERTIES:
+:ID: org:01a1621f-6f7a-7716-aa2d-9eb265a95d01
+:ADDED: [2026-10-21 Wed 22:39]
+:END:
+- Where ::
+  [[file-rev:206fe05f:src/frontend/transport.rs][pump, successful socket-read branch]].
+- Problem with the input and the cost :: Deliver a large valid JSONL reply
+  in fragments with no newline until the last fragment. After every read,
+  =pump= calls =memchr= over the entire accumulated =input= vector, including
+  the prefix whose lack of a newline was established on the previous read.
+  For L bytes arriving in K-byte fragments, searched bytes grow as
+  K + 2K + ... + L, or O(L squared / K). The fixed read buffer is 8 KiB,
+  and smaller fragments can require still more searches. Negotiated record
+  limits cap storage, not linear framing work; this runs for ordinary large
+  =fs.read= responses and the initial-resource record. It occupies the same
+  pump that must service outgoing requests and other replies. A newline
+  cursor is absent despite reusable input storage.
+- Rule broken ::
+  [[file-rev:206fe05f:performance.org][Mandate: sequential access and explicit work ownership]],
+  and invariant 4's bounded background work. Each newly arrived byte should
+  be scanned once rather than repeatedly revisiting the incomplete prefix.
+- Fix :: Retain the first unsearched offset, search only newly appended
+  bytes, and compact consumed prefixes once per bounded input turn. Reset
+  offsets consistently across complete records and errors. Add counted-byte
+  regressions for a large valid fragmented record, several records per
+  read, oversize records and cancellation; compare L and 2L without timing.
+- Confidence :: High for repeated prefix scanning and its arithmetic cost.
+  No socket throughput, resource latency or wall-time ratio was measured.
+- Card: [[file:../C863/index.org][C863]]
+
+** [#C] Frozen statistics projection lacks cancellation units
+:PROPERTIES:
+:ID: org:01a1621f-6f7a-7716-aa2d-9eb14b067afe
+:ADDED: [2026-10-21 Wed 22:39]
+:END:
+- Where ::
+  [[file-rev:206fe05f:src/tui/interaction_collector.rs][collect, Snapshot request branch]],
+  calling
+  [[file-rev:206fe05f:src/tui/interaction_statistics.rs][snapshot_details, distribution_groups and TimelinePlot::new]].
+- Problem with the input and the cost :: Request a snapshot with a full
+  retained recent-sample ring. The collector's earlier context/detail walks
+  poll their permit, then call statistics formatting with no permit or
+  cancellation callback. That phase collects/sorts group vectors, copies
+  memberships, rebuilds and sorts rolling percentile windows per chart
+  column, constructs typed rows and serializes an Org projection. Configured
+  recent capacity can reach 65,536 samples. If the collector is cancelled
+  during this phase, it runs the complete phase before its next outer check;
+  the single collector also stops draining trace batches throughout it.
+  This is explicit cold report preparation, not ordinary telemetry capture
+  or a warm-frame allocation claim.
+- Rule broken ::
+  [[file-rev:206fe05f:performance.org][Frame and input invariant 4]]
+  and the
+  [[file-rev:206fe05f:AGENTS.md][bounded WorkerPermit cancellation rule]]:
+  background loops must poll in bounded units, even with a retained-data cap.
+- Fix :: Carry worker authority through report/group/plot construction,
+  checking between sample batches, chart columns and emitted row groups.
+  Bound uninterrupted sorting units or document their explicit finite
+  limits. A deterministic preparation gate should cancel an in-progress
+  large snapshot and prove later phases and reply publication are skipped.
+  Keep capture suppression and the existing collector owner; this needs no
+  parallel report service. Dump request ownership remains on
+  [[file:notes/C694/index.org][C694]].
+- Confidence :: High for the missing cancellation path. Whether this
+  materially delays shutdown or increases trace loss at current defaults
+  is unmeasured and needs a cancellation/ingestion counter regression.
+- Card: [[file:../C864/index.org][C864]]
+
+** [#C] Optional disk logger joins an uncancellable writer
+:PROPERTIES:
+:ID: org:01a1621f-6f79-7140-a5c5-cef6c3d1df06
+:ADDED: [2026-10-21 Wed 22:39]
+:END:
+- Where ::
+  [[file-rev:206fe05f:src/tui/disk_log.rs][DiskLog::start_with, Drop and write_all]].
+- Problem with the input and the cost :: Enable disk logging and let its
+  writer block opening or appending the state-directory log. The writer is
+  a raw dedicated thread with no permit/deadline. =DiskLog::drop= closes the
+  queue and then calls =JoinHandle::join= without a bound. For example, an
+  existing FIFO at the log pathname can block the ordinary append open;
+  the writer never returns to observe the closed channel, and quitting
+  waits for it indefinitely. A slow regular filesystem or a large queued
+  backlog can also lengthen that final wait. The 256-record queue limits
+  queued record count, not write completion or teardown time.
+- Rule broken ::
+  [[file-rev:206fe05f:AGENTS.md][Background work through WorkerJob and WorkerPermit]]
+  and
+  [[file-rev:206fe05f:performance.org][Frame and input invariants 1, 2 and 4]]:
+  asynchronous writes must not turn into an unbounded foreground wait at
+  disposal. This is separate from C364's multi-process rotation defect.
+- Fix :: Require a regular nonblocking descriptor and give the service an
+  explicit bounded shutdown/drain policy through the shared worker owner.
+  Retain failure/loss accounting and state the finite durability policy;
+  dropping a worker handle alone cannot interrupt a blocking file write.
+  Gate FIFO rejection and held-writer teardown, and ensure viewer teardown
+  never joins an unacknowledged writer indefinitely. Coordinate file
+  ownership with [[file:notes/C851/index.org][C851]] without redoing rotation.
+- Confidence :: High for the raw blocking open and unconditional join.
+  No FIFO, slow-storage or shutdown experiment was run. Logging is optional,
+  so this is ranked as a rare-path issue.
+- Card: [[file:../C865/index.org][C865]]
+
+** Coverage limits
+:PROPERTIES:
+:ID: org:01a1621f-6f79-7140-a5c5-cef5ac7e1e1d
+:ADDED: [2026-10-21 Wed 22:39]
+:END:
+The review followed native job/process ownership and the listed service hot
+paths, plus WASIX process admission/ownership. It did not audit every terminal
+job-control syscall, every backend implementation or all browser platform
+adapters. Cancellation and shutdown limitations above are static findings,
+not observed delays. The collector's existing allocation regressions were read,
+including repeated ring reuse; none was executed.

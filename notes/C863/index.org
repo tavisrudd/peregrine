@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C863
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a16222-f134-7005-9d17-34ab4e1d1727
+:ADDED: [2026-10-21 Wed 22:43]
+:END:
+#+title: C863 — Socket record framing rescans the accumulated input
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16223-8905-74f2-9fb7-7439c38cba48
+:ADDED: [2026-10-21 Wed 22:44]
+:END:
+
+The frontend socket service (=pump=, on its own service worker) reads at
+most 8 KiB per read, appends it to =input=, and then runs =memchr= for a
+newline over the whole of =input=. A record that arrives in many reads,
+such as a large =fs.read= reply or the initial resource, is rescanned from
+its start after every read: for L bytes in K-byte reads that is about
+L squared over 2K bytes searched. Records may be up to 32 MiB; a 4 MiB
+reply already costs about 1 GiB of =memchr=, on the order of 100 ms, and a
+32 MiB one several seconds, during which the same pump cannot service other
+requests or replies. Each complete record also =drain=s it from the front
+of =input=, shifting the remainder. This breaks the mandate's
+sequential-access rule: each byte should be scanned once.
+
+Code: [[file-rev:206fe05f:src/frontend/transport.rs][pump, the socket read branch]].
+Verified by reading at 206fe05f; current main has not changed this path.
+The figures are a Fermi estimate, not a measurement.
+Source: [[id:org:01a1621f-6f7a-7716-aa2d-9eb265a95d01][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16223-8905-74f2-9fb7-7438179a6eb1
+:ADDED: [2026-10-21 Wed 22:44]
+:END:
+
+Allowed paths: =src/frontend/transport.rs= and its tests,
+=docs/context/resource-providers.org= and this card.
+
+Out of scope: record limits and the protocol, controller cache admission
+(C827), JSON parsing cost.
+
+Done when:
+- [ ] A scaling test that fails on main feeds one valid record of L and 2L
+  bytes in 8 KiB fragments and counts bytes searched for newlines,
+  requiring linear growth.
+- [ ] Several records in one read and an oversized record still behave as
+  now; consumed bytes are compacted once per read, not per record.
+- [ ] Opening a multi-megabyte file through a socket provider shows no
+  framing stall (UI check at 100 and 54 columns with a test provider).
+
+Stop and record if: the provider client depends on =input= being
+compacted after every record; record the dependency.
+
+* TODO Newline search from the last unsearched byte
+:PROPERTIES:
+:ID: org:01a16223-8905-74f2-9fb7-743790f6cf7e
+:ADDED: [2026-10-21 Wed 22:44]
+:END:
+
+Keep the offset already searched and the start of the current record,
+search only new bytes, and compact consumed records once per read.

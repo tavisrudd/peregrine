@@ -580,6 +580,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-21 Wed 20:28] [[file:../C811/index.org][C811]] — Landed 5a06a093
 - [2026-10-21 Wed 21:11] [[file:../C824/index.org][C824]] — Report in notes/C824/report--state-of-the-art.org
 - [2026-10-21 Wed 22:16] [[file:../C364/index.org][C364]] — Report notes/C364/report--bug-hunt-2026-10.org; findings filed as C825-C827, C829-C848, C851-C853
+- [2026-10-21 Wed 22:51] [[file:../C849/index.org][C849]] — Report notes/C849/report--perf-sweep-2026-10.org; findings filed as C854-C865
 * meta
 :PROPERTIES:
 :LANE:     org-view
