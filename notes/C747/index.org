@@ -37,7 +37,8 @@ CLOCK: [2026-10-21 Wed 17:27]--[2026-10-21 Wed 17:28] => 0:01
 
 A directory preview in =x d= is prepared at the full screen size, then laid out
 again for the pane once shown: an extra worker job and an extra frame per
-selection move. Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+selection move. Measured in
+[[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
 
 * Scope and gate
 :PROPERTIES:
@@ -51,20 +52,18 @@ rendered rows, release comparison of selection moves in =x d=.
 
 Refinement (2026-10-21, vetted). Current behaviour: The "full screen size" description is stale in main =d0367de5=, but a
 first-projection chrome mismatch remains supported by the code.
-[[file-rev:d0367de5:src/tui/preview.rs][AuxiliaryPreview::select_in and resize,
-lines 609–616 and 672–693]] derive fit width/height from the pane allocation,
+[[file-rev:d0367de5:src/tui/preview.rs][AuxiliaryPreview::select_in and resize, lines 609–616 and 672–693]] derive fit width/height from the pane allocation,
 including its reserved prompt allowance. =Preview::size/select_inner= (lines
 1619–1624 and 1588–1599) pass those dimensions in Request, which also carries
 PickerRows (lines 250–255).
-[[file-rev:d0367de5:src/tui/entry_view.rs][EntryPreparation::prepare,
-lines 3052–3070]] forwards request.width/height but ignores request.picker.
+[[file-rev:d0367de5:src/tui/entry_view.rs][EntryPreparation::prepare, lines 3052–3070]] forwards request.width/height but ignores request.picker.
 =assemble_entry_provider= (lines 3404–3450) and
 =prepare_loaded_entry_provider= (lines 3129–3182) compute geometry and the
 first entry-project before preview chrome is installed.
-Only later does [[file-rev:d0367de5:src/tui/preview.rs][prepare_candidate and
-ready_candidate, lines 360–390]] call set_picker. That setter controls the
-header/panel policy ([[file-rev:d0367de5:src/tui.rs][PickerPanel for App,
-lines 718–726]]). =EntryWindow::fit= then schedules a new projection on a
+Only later does
+[[file-rev:d0367de5:src/tui/preview.rs][prepare_candidate and ready_candidate, lines 360–390]] call set_picker. That setter controls the
+header/panel policy (
+[[file-rev:d0367de5:src/tui.rs][PickerPanel for App, lines 718–726]]). =EntryWindow::fit= then schedules a new projection on a
 changed allocation (entry_view.rs lines 1926–1940). This supports a targeted
 geometry-ordering regression; no fresh run established an extra frame for
 every selection, so do not retain that blanket performance claim.
@@ -73,7 +72,8 @@ Allowed paths: =src/tui/entry_view.rs=, =src/tui/preview.rs= and their inline te
 =docs/context/navigation-and-pickers.org= and this card for the delivered
 geometry contract. No navigation, renderer or directory scanner changes.
 
-Out of scope: [[file:../C751/index.org][C751]]'s async readiness, speculative prefetch,
+Out of scope:
+[[file:../C751/index.org][C751]]'s async readiness, speculative prefetch,
 changing pane allocation/chrome, suppressing legitimate resize preparation,
 and separate directory-specific preview logic outside the shared entry factory.
 

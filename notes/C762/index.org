@@ -59,17 +59,15 @@ large Org, Markdown and source files; idle CPU and memory within the budget;
 release comparison with the scroll harness.
 
 Refinement (2026-10-21, vetted). Current behaviour: The statement that Org/Markdown do not prefetch adjacent work is stale at main
-=d0367de5=. [[file-rev:d0367de5:src/tui/document_view/highlighting.rs][prefetch_code_row,
-lines 115–148]] visits nearby code rows during idle, directionally up to two
+=d0367de5=.
+[[file-rev:d0367de5:src/tui/document_view/highlighting.rs][prefetch_code_row, lines 115–148]] visits nearby code rows during idle, directionally up to two
 viewports ahead and a quarter behind. The runner calls it only with no ready
 input at [[file-rev:d0367de5:src/tui.rs][lines 5729–5735]]. A visited row
 can start an entire code-block job through highlighted_code_line (highlighting.rs
 lines 10–29), so a row radius is not a byte budget.
-[[file-rev:d0367de5:src/tui/document_view/projection.rs][reflow_with_projection,
-lines 695–723, and render_rows, line 862]] retain the rendered document/section,
+[[file-rev:d0367de5:src/tui/document_view/projection.rs][reflow_with_projection, lines 695–723, and render_rows, line 862]] retain the rendered document/section,
 not just one page. Ordinary adjacent layout/wrapping is already present.
-[[file-rev:d0367de5:src/tui/source_view.rs][request_visible_with_demand,
-lines 5253–5303]] requests visible plus nearby chunks; lines 3283–3306 also
+[[file-rev:d0367de5:src/tui/source_view.rs][request_visible_with_demand, lines 5253–5303]] requests visible plus nearby chunks; lines 3283–3306 also
 prepare a bounded partial literal window, ordinarily with a four-viewport
 margin. Source syntax requests and a universal byte-budgeted idle policy are
 not equivalent, but these paths should be reused rather than duplicated.

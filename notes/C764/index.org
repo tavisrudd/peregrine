@@ -45,7 +45,8 @@ CLOCK: [2026-10-21 Wed 17:14]--[2026-10-21 Wed 17:15] => 0:01
 
 The input decoder waits 10 ms (=ESC_WINDOW= in =src/tui/key_input.rs=) after a
 lone Esc in case Alt-key bytes follow, so Esc to cancel a menu takes about
-10.5 ms against 0.4 ms for =C-g=. [[file:../C754/index.org][C754]] now shows the wait as its own =Esc wait=
+10.5 ms against 0.4 ms for =C-g=.
+[[file:../C754/index.org][C754]] now shows the wait as its own =Esc wait=
 phase. Options: a shorter window (risks splitting =M-key= into Esc then key
 over SSH on a phone); acting on Esc at once in pickers and menus where no Alt
 binding can follow (a split =M-key= there would cancel and type the key); or
@@ -77,8 +78,7 @@ a lone Esc at each setting, and the CLI overriding the file; the =Esc wait=
 phase in interaction records matches the setting.
 
 Refinement (2026-10-21, vetted). Current behaviour: Main =ab222c7d= still hardcodes 10 ms.
-[[file-rev:ab222c7d:src/tui/key_input.rs][ESC_WINDOW and Decoder::next_within_window,
-lines 32 and 484–492]] pass that constant to Source::poll whenever the
+[[file-rev:ab222c7d:src/tui/key_input.rs][ESC_WINDOW and Decoder::next_within_window, lines 32 and 484–492]] pass that constant to Source::poll whenever the
 decoder needs another Alt-sequence constituent. =fold_alt= (lines 442–482)
 can request lookahead twice for an ESC-prefixed arrow; preserve that existing
 grammar rather than replacing it with per-menu Escape handling.
@@ -88,11 +88,10 @@ early, so a recorded duration need not equal the configured maximum.
 The existing =Source= trait makes requested timeouts testable without sleeping.
 
 [[file-rev:ab222c7d:src/tui/config.rs][Config and parse, lines 42–70 and 122–151]]
-have no input setting/table. [[file-rev:ab222c7d:src/cli.rs][Cli and PickCli,
-lines 158–160 and 230–232]] carry fps but no escape-time. The matching
+have no input setting/table.
+[[file-rev:ab222c7d:src/cli.rs][Cli and PickCli, lines 158–160 and 230–232]] carry fps but no escape-time. The matching
 startup transfer passes through
-[[file-rev:ab222c7d:src/tui/bootstrap.rs][DocumentStartup, Startup, run_frontend,
-run_directory_launcher, run_source and initialize]]; initialize currently
+[[file-rev:ab222c7d:src/tui/bootstrap.rs][DocumentStartup, Startup, run_frontend, run_directory_launcher, run_source and initialize]]; initialize currently
 calls key_input::prepare at line 401. That function (key_input.rs lines
 279–285) reserves decoder capacity and can initialize the same input owner
 with a resolved timeout. The decoder already owns its state behind one Mutex;

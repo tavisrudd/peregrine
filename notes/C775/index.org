@@ -69,28 +69,25 @@ that handle immediately. The "caller joins" claim describes the
 spawned_openers_are_reaped test (lines 1047–1056), not the production caller.
 Preserve reaping and error notices, not that test's implementation detail.
 
-[[file-rev:ab222c7d:src/tui/source_view.rs][spawn_highlight_worker and
-highlight_worker_notifying, lines 878–903 and 1228–1380]] keep the colourer,
+[[file-rev:ab222c7d:src/tui/source_view.rs][spawn_highlight_worker and highlight_worker_notifying, lines 878–903 and 1228–1380]] keep the colourer,
 queue, parser checkpoints and blocking inbox loop on one dedicated thread.
-[[file-rev:ab222c7d:src/tui/source_view/service.rs][SourceService::start and attach,
-lines 67–136]] already share one worker across attached windows of an
+[[file-rev:ab222c7d:src/tui/source_view/service.rs][SourceService::start and attach, lines 67–136]] already share one worker across attached windows of an
 interpretation. Thus this is not one new syntax thread per window/preview
 when an existing interpretation is reused. A new interpretation still starts
-one. [[file-rev:ab222c7d:src/tui/source_view/highlight.rs][ChunkHighlighter and
-ParserState, lines 231–278]] retain borrowed source/assets and parser state;
+one.
+[[file-rev:ab222c7d:src/tui/source_view/highlight.rs][ChunkHighlighter and ParserState, lines 231–278]] retain borrowed source/assets and parser state;
 code inspection here does not prove that complete state is Send or safely
 migratable. Moving the unchanged receive loop onto a generic pool thread would
 occupy it for the interpretation's lifetime and merely cause overflow threads.
 
 The directory "fan-out" claim needs a distinction between process count and
-simultaneous work. [[file-rev:ab222c7d:src/directory/content.rs][prefilter,
-lines 679–735]] runs batches serially, at most 128 files or 32 KiB of argument
+simultaneous work.
+[[file-rev:ab222c7d:src/directory/content.rs][prefilter, lines 679–735]] runs batches serially, at most 128 files or 32 KiB of argument
 bytes each (lines 23–24); each batch waits for bounded_output (lines 653–675),
 which uses WorkerPermit::run_bounded. =Facts::prepare_query_view= at
 [[file-rev:ab222c7d:src/directory/query.rs][lines 270–301]] calls that search
 synchronously on its worker. This is not proof of sixteen concurrent rg jobs.
-[[file-rev:ab222c7d:src/worker.rs][spawn_pipe_reader and process capture,
-lines 684–705 and 802–829]] submit pipe jobs to the I/O pool; reader retirement
+[[file-rev:ab222c7d:src/worker.rs][spawn_pipe_reader and process capture, lines 684–705 and 802–829]] submit pipe jobs to the I/O pool; reader retirement
 and concurrent owners can still overlap. =pool::submit_to= at
 [[file-rev:ab222c7d:src/worker/pool.rs][lines 203–220]] starts overflow threads
 when no idle slot exists. Its resident cap bounds parked threads, not total
@@ -156,7 +153,8 @@ behavior is demanded under arbitrary concurrent pool exhaustion. Return the
 finite finding instead of holding a resident thread per source or changing
 pool capacity for every user of the generic worker system.
 
-Decisions (supervisor, 2026-10-21): syntax-session reuse moved to the parked card [[file:../C793/index.org][C793]]. This card covers the opener and the directory-search bound or disposition. "No new thread" assumes a prewarmed, otherwise idle pool; state that condition in the docs.
+Decisions (supervisor, 2026-10-21): syntax-session reuse moved to the parked card
+[[file:../C793/index.org][C793]]. This card covers the opener and the directory-search bound or disposition. "No new thread" assumes a prewarmed, otherwise idle pool; state that condition in the docs.
 
 * TODO Ownership decisions
 :PROPERTIES:

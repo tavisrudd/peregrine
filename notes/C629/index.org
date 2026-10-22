@@ -47,16 +47,14 @@ Link handoff reap test reads the PID file before it is written
 Refinement (2026-10-21, vetted). Current behaviour: The race remains in main =e96bbd97=.
 [[file-rev:e96bbd97:src/tui/external.rs][link_handoff::wait_for, lines 756–762]]
 waits only for path existence.
-[[file-rev:e96bbd97:src/tui/external.rs][dropping_link_worker_cancels_and_reaps_the_client,
-lines 834–870]] creates the started marker before the PID command, whose
+[[file-rev:e96bbd97:src/tui/external.rs][dropping_link_worker_cancels_and_reaps_the_client, lines 834–870]] creates the started marker before the PID command, whose
 shell redirection creates/truncates the PID file before printf writes it.
 The parent then waits for existence and immediately parses the file (lines
 858–860). An empty file can therefore reach parse().unwrap(). The fixture
 also writes no terminating newline, so accepting any parseable partial read
 would not prove that the whole PID has arrived.
 A related test already accounts for this ordering:
-[[file-rev:e96bbd97:src/tui/external/editor.rs][cancelled_background_request_reaps_its_owned_process,
-lines 505–516]] waits for the shell's newline before parsing.
+[[file-rev:e96bbd97:src/tui/external/editor.rs][cancelled_background_request_reaps_its_owned_process, lines 505–516]] waits for the shell's newline before parsing.
 This is a test synchronization defect; code inspection supplies no evidence
 of a production cancellation/reaping defect. No test execution was performed.
 

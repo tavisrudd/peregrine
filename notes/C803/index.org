@@ -10,6 +10,17 @@
 :ID: org:01a16126-ad14-7104-a8d4-ffd9495b3133
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 18:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:26]--[2026-10-21 Wed 18:27] => 0:01
+:END:
 #+title: C803 — Tree search labels for source outlines
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -37,11 +48,113 @@ entries interface, not a source-only copy. Gate: a later keystroke in a large
 source tree strips no styled rows and allocates per C701's bound; identical
 matches. Refine into allowed paths, done-when and stop rules before dispatch.
 
-* TODO Tree search labels for source outlines
+Refinement (2026-10-21, vetted). Current behaviour: At main =178178f6=,
+[[file-rev:178178f6:src/tui/source_view.rs][SourceTreeEntries::search_text]] (8157-8175) strips a cached styled row or
+formats an uncached row into a new String for every entry.
+=refresh_tree_search_matches= (3771-3802) invokes the shared search on each
+edit. The claim is current.
+[[file-rev:178178f6:src/tui/outline_tree.rs][TreeEntries::search_matches]]
+(44-46) defaults to that allocating search text; =TreeSearch::refresh_checked=
+(623-650) already supplies one reusable scratch string. =TreeRows= (345-430) is
+the existing cache mechanism.
+[[file-rev:178178f6:src/tui/document_outline.rs][DocumentTreeLabels]] (146-199) caches labels and composes a fold suffix in
+scratch.
+Source search text includes line number and indentation; =write_source_tree_row=
+(8072-8099) places its fold marker before the symbol label, unlike the document
+suffix. Keep that visible-row contract rather than matching raw symbol names.
+The existing source test at 16027-16065 excludes contents and hidden qualified
+names.
+Duplicate search found the originating [[file:../C721/index.org][C721]] and
+delivered [[file:../C701/index.org][C701]]. C721 owns document adoption, and
+[[file:../C802/index.org][C802]] owns cold document label preparation; neither
+owns source matching.
+
+Allowed paths: - =src/tui/source_view.rs= for source label facts, existing TreeRows ownership
+  and tests.
+- =src/tui/outline_tree.rs= for the shared prepared-label composition/matching
+  capability and tests.
+- =src/tui/document_outline.rs= only to use that shared capability instead of
+  duplicating composition behaviour.
+- =docs/context/source-view.org= and =docs/context/drawing-and-input.org= for
+  search cache ownership.
+
+Out of scope: Asynchronous document label preparation, document adoption, narrowing semantics,
+query-result narrowing, outline parsing, source-specific search loops, and
+changes to searchable text.
+
+Done when:
+- [ ] A real source tree regression at 1,000 and 2,000 symbols fails on main's
+  per-entry allocations. After initial preparation, a later search edit
+  strips/formats zero labels and has bounded query/result/scratch allocations,
+  rather than allocations proportional to symbol count, using C701's
+  later-keystroke bound as the comparison.
+- [ ] Cached and previously undrawn rows produce identical matches to the
+  existing row-text oracle at 100 and 54 columns. Cover line-number queries,
+  Unicode, indentation, fold marker, preamble, empty query, deletion and
+  qualified/body-only names.
+- [ ] Shared TreeRows storage holds fold-independent plain source labels by
+  outline node. Fold projection changes reuse valid node labels; outline
+  replacement invalidates them even when symbol count is unchanged. Theme/width
+  changes follow an explicit cache key and never use stale node identity.
+- [ ] A small shared label-parts capability composes optional fold decoration
+  into the caller's scratch and matches once. Document and source modes supply
+  text and insertion facts; shared code owns matching. Preserve the source
+  prefix-marker and document suffix-marker positions.
+- [ ] Initial filling is outside repeated per-entry matching; warm source tree
+  drawing and repeated search remain allocation-bounded. Cancellation and
+  narrowed projections never index a label using the projected-row number as
+  node identity.
+- [ ] Private-terminal source-tree checks at 100 and 54 columns exercise
+  repeated edits, hidden rows, folds, narrowing, cancel and outline replacement;
+  open screenshots and compare matching/selection. No new timing measurement is
+  needed.
+
+Stop and record if: Source row text cannot be preserved through small label facts; allocation growth
+comes from the matcher/result storage rather than label conversion; same-sized
+outline replacement lacks an identity guard; or sharing would require mode
+switches in the generic tree controller. Record the missing capability instead
+of copying document matching into SourceTreeEntries.
+
+* TODO Source contract. Add parity and allocation regressions through the actual shared TreeSearch, including uncached rows and equal-size outline replacement.
 :PROPERTIES:
 :ID: org:01a16126-ad13-7751-b3f2-0ed2910227e8
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
 
-Carry plain labels for source outline nodes through the shared tree
-entries search.
+
+
+* TODO Shared composition. Extract the small prepared-label/decoration capability used by document matching; preserve default compatibility for other tree providers.
+:PROPERTIES:
+:ID: org:01a1613a-966b-73d1-9f20-a7efb0461f5f
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Source labels. Fill node-indexed TreeRows once per valid outline owner and supply source label parts to that capability, keeping folds separate.
+:PROPERTIES:
+:ID: org:01a1613a-966b-73d1-9f20-a7ee07e303a5
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Acceptance. Verify bounded later edits, source/document parity and terminal behaviour, then document cache keys and lifetime.
+:PROPERTIES:
+:ID: org:01a1613a-966b-73d1-9f20-a7ed033246b9
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16138-afc6-7277-904a-279afa9782f6
+:ADDED: [2026-10-21 Wed 18:27]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1613a-966b-73d1-9f20-a7eccb9a7003
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

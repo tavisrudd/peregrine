@@ -51,8 +51,8 @@ and their tests, and =docs/context/source-view.org=. Gate: a folded, truncated
 first line shows its fold marker at 100 and 54 columns, with a regression test
 on ANSI-stripped row text and a tmux screenshot.
 
-Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=, [[file-rev:f65ba254:src/tui/source_view.rs][
-SourceView::draw_leaf]] chooses truncated literal width as body width minus two
+Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=,
+[[file-rev:f65ba254:src/tui/source_view.rs][SourceView::draw_leaf]] chooses truncated literal width as body width minus two
 indicator cells before checking whether the line is folded (lines 6527–6534).
 The later =row_width= reserves fold space only for other drawing branches (lines
 6586–6591); the literal branch instead uses =text_width= (lines 6610–6625).
@@ -60,8 +60,8 @@ The later =row_width= reserves fold space only for other drawing branches (lines
 The fold suffix is appended after the painted endpoint as a space and fold
 ellipsis (lines 6872–6874). A full truncated literal slice can leave that suffix
 outside the body; the final right-truncation ellipsis is then painted at the
-last cell. [[file-rev:f65ba254:src/tui/source_view/line_layout.rs][
-prepare_horizontal_row]] (lines 204–225) keys the slice by width, so the
+last cell.
+[[file-rev:f65ba254:src/tui/source_view/line_layout.rs][prepare_horizontal_row]] (lines 204–225) keys the slice by width, so the
 reserved decoration budget must be supplied before slicing.
 
 Duplicate check: [[file:../C703/index.org][C703]] changes slice retention, not

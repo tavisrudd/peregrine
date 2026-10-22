@@ -50,13 +50,14 @@ Allowed paths: =src/directory/summary.rs= row writing and its tests. Gate:
 at 54 columns a deep compacted chain keeps its final entry visible with its
 match highlight; the elided middle is marked; highlight offsets stay correct.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/directory/summary.rs][project]]
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=,
+[[file-rev:f2899339:src/directory/summary.rs][project]]
 (lines 204–270) walks compacted segments from head to tail, appends every label
 and shifts query highlights by character counts. The =columns= input only
 affects content-excerpt placement (lines 303–332); it never bounds the joined
 name. Long ancestors can therefore push the basename beyond the visible row. The
-existing [[file-rev:f2899339:src/directory/tests.rs][
-compacted_chains_end_at_the_deepest_entry_and_matching_directories_keep_rows]]
+existing
+[[file-rev:f2899339:src/directory/tests.rs][compacted_chains_end_at_the_deepest_entry_and_matching_directories_keep_rows]]
 (line 577) checks identity, connectors and highlights with short labels, not
 width-aware elision.
 

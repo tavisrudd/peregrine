@@ -58,11 +58,10 @@ harness, including bytes written per scroll at 100 and 54 columns.
 
 Refinement (2026-10-21, vetted). Current behaviour: The scroll case remains unimplemented at main =ab222c7d=. The existing
 optimization is selected-window point movement, not general per-window scroll
-reuse. [[file-rev:ab222c7d:src/tui/cell_map.rs][Witness, PaintRecord::same_cells and
-PresentedCells::reusable, lines 50–97 and 328–341]] include viewport top in exact
+reuse.
+[[file-rev:ab222c7d:src/tui/cell_map.rs][Witness, PaintRecord::same_cells and PresentedCells::reusable, lines 50–97 and 328–341]] include viewport top in exact
 paint equality; a top change fails reuse.
-[[file-rev:ab222c7d:src/tui/canvas.rs][Canvas::plan_body and keep_presented_body,
-lines 822–874 and 972–1004]] repaint point/cursor rows and copy accepted
+[[file-rev:ab222c7d:src/tui/canvas.rs][Canvas::plan_body and keep_presented_body, lines 822–874 and 972–1004]] repaint point/cursor rows and copy accepted
 cells from the same screen row. =keep_row= in cell_map.rs (lines 344–369)
 also copies proofs from the same row under the same witness. A scroll requires
 an explicit source-row/destination-row mapping and a new current witness,
@@ -74,17 +73,14 @@ permits it only outside overlays/ghost/menu/prefix coverage. Retain those
 conservative fallbacks for a first implementation. Broader peer-window retained
 surfaces remain [[file:../C759/index.org][C759]]'s work.
 
-[[file-rev:ab222c7d:src/tui/presenter.rs][ScreenPresenter::present_observed and
-write_frame, lines 496–539 and 560–655]] stage the canvas, emit row diffs and
+[[file-rev:ab222c7d:src/tui/presenter.rs][ScreenPresenter::present_observed and write_frame, lines 496–539 and 560–655]] stage the canvas, emit row diffs and
 commit only after successful output. There is no scroll-region encoding path.
-[[file-rev:ab222c7d:crates/ov-render/src/surface.rs][FrameComposer::diff,
-discard_pending and commit, lines 337–391]] retain the last completed image
+[[file-rev:ab222c7d:crates/ov-render/src/surface.rs][FrameComposer::diff, discard_pending and commit, lines 337–391]] retain the last completed image
 as the diff baseline. Canvas reuse alone should reduce painting work, not
 be credited with terminal byte savings before a separate terminal-scroll step.
 
 The existing harness needs explicit path coverage:
-[[file-rev:ab222c7d:src/tui/source_view/scroll_harness.rs][scroll loop,
-lines 149–183]] begins a canvas and calls view.draw/presenter.present directly;
+[[file-rev:ab222c7d:src/tui/source_view/scroll_harness.rs][scroll loop, lines 149–183]] begins a canvas and calls view.draw/presenter.present directly;
 it never calls permit_kept_body. Therefore it currently cannot measure the
 runner's retained-body optimization without integration. The existing
 [[file-rev:ab222c7d:src/tui/frame_present.rs][verify_presented]] full-repaint
@@ -164,7 +160,8 @@ partial-width region would scroll a neighbor, or failure recovery cannot
 restore a known terminal state. Record and defer that step rather than infer
 support from TERM or silently weaken presentation atomicity.
 
-Decisions (supervisor, 2026-10-21): a selected-window-only canvas slice before C759 is accepted. The terminal scroll-region step (its done-when items above) moved to [[file:../C792/index.org][C792]]; this card is done when the canvas step is verified and measured.
+Decisions (supervisor, 2026-10-21): a selected-window-only canvas slice before C759 is accepted. The terminal scroll-region step (its done-when items above) moved to
+[[file:../C792/index.org][C792]]; this card is done when the canvas step is verified and measured.
 
 * TODO Overlap proof and regression
 :PROPERTIES:

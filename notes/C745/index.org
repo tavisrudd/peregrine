@@ -66,12 +66,10 @@ Refinement (2026-10-21, vetted). Current behaviour: Main =e96bbd97= does not yet
 [[file-rev:e96bbd97:src/tui/interaction_statistics.rs][Kind, lines 23–80]]
 have no asynchronous-preview origin/category. A =Preview= worker span is
 therefore not an independent preview interaction sample.
-[[file-rev:e96bbd97:src/tui/preview.rs][Preview::select_inner, waiting and commit_paint,
-lines 1446–1455, 1387–1391 and 1188–1199]] already centralize target changes,
+[[file-rev:e96bbd97:src/tui/preview.rs][Preview::select_inner, waiting and commit_paint, lines 1446–1455, 1387–1391 and 1188–1199]] already centralize target changes,
 readiness and committed paint for both window and auxiliary placement. This
 is the correct shared lifecycle boundary; worker completion alone is too early.
-[[file-rev:e96bbd97:src/tui/entry_view/publication.rs][Evidence::select_preview and commit_with,
-lines 80–87 and 132–159]] emit preview publication under the triggering
+[[file-rev:e96bbd97:src/tui/entry_view/publication.rs][Evidence::select_preview and commit_with, lines 80–87 and 132–159]] emit preview publication under the triggering
 context, but do not create/complete a distinct interaction.
 
 Readiness is only partly separated today.

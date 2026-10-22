@@ -38,7 +38,8 @@ CLOCK: [2026-10-21 Wed 17:30]--[2026-10-21 Wed 17:31] => 0:01
 A Markdown or Org file preview converts, parses, renders and indexes the whole
 file for one screen of rows: 5.2 ms for a 27 KB Markdown file, against about
 1 ms for a source preview. C665 does the same bound for source previews.
-Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+Measured in
+[[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
 
 * Scope and gate
 :PROPERTIES:
@@ -52,13 +53,11 @@ proportion to the visible rows, release comparison on large Org and Markdown
 files.
 
 Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=, the "whole file renders" claim needs qualification.
-[[file-rev:cf48e6ac:src/tui/navigation.rs][load_buffer_from_input,
-lines 3636–3653 and 3694–3703]] prepares the canonical document before
+[[file-rev:cf48e6ac:src/tui/navigation.rs][load_buffer_from_input, lines 3636–3653 and 3694–3703]] prepares the canonical document before
 cropping a Start preview. =preview_end= (lines 3729–3738) caps that crop at
 64 KiB, aligned to a source line, not displayed rows. Files below that cap
 still render whole; initial-target/End paths can also build the whole App.
-[[file-rev:cf48e6ac:src/document.rs][prepare_resource and
-prepare_resource_with_structure, lines 448–476]] request canonical structure.
+[[file-rev:cf48e6ac:src/document.rs][prepare_resource and prepare_resource_with_structure, lines 448–476]] request canonical structure.
 Thus cold mode preparation, structural facts and row rendering/indexing are
 separate costs. Limiting row rendering cannot alone make total worker cost
 proportional to visible rows.
@@ -66,7 +65,8 @@ proportional to visible rows.
 Duplicate search: [[file:../C106/index.org][C106]] owns cancellation between
 render batches, not viewport cost; [[file:../C53/index.org][C53]] delivered
 mark context cropping; [[file:../C83/index.org][C83]] delivered whole-block
-viewport safety; [[file:../C665/index.org][C665]] is the source-preview analogue.
+viewport safety;
+[[file:../C665/index.org][C665]] is the source-preview analogue.
 No duplicate owning this document-preview gate was found. Preserve their
 contracts rather than reopening their mechanisms here.
 
@@ -116,7 +116,8 @@ no bounded rendering benefit is measurable; or the user requires the original
 cold-total gate without splitting. Return a design finding rather than a raw
 prefix cut or a mode-specific fallback renderer.
 
-Decision (supervisor, 2026-10-21): split approved. This card bounds row rendering and indexing over an already prepared document and states plainly that it does not meet a total-cost-proportional-to-rows gate; cold mode preparation and structure moved to the parked [[file:../C795/index.org][C795]].
+Decision (supervisor, 2026-10-21): split approved. This card bounds row rendering and indexing over an already prepared document and states plainly that it does not meet a total-cost-proportional-to-rows gate; cold mode preparation and structure moved to the parked
+[[file:../C795/index.org][C795]].
 
 * TODO Boundary regression
 :PROPERTIES:

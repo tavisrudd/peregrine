@@ -84,18 +84,18 @@ Codex-ready refinement (2026-10-21), kept as evidence for the disposition:
 Cause or current behaviour:
 The card is read from the main checkout's working tree; source evidence below is
 from the assigned detached =f65ba254=. Its plain-source premise is not
-reproduced by reading the full dispatch. [[file-rev:f65ba254:src/tui.rs][
-run_core source-view branch]] (lines 8074–8087) admits non-key input when a
+reproduced by reading the full dispatch.
+[[file-rev:f65ba254:src/tui.rs][run_core source-view branch]] (lines 8074–8087) admits non-key input when a
 source view is shown. It passes Resize to =handle_in_with_position= (lines
 8198–8204) and unconditionally continues after handling it (lines 8252–8270).
 The later document Resize arm (lines 8723–8768) is therefore not reached for an
 ordinary visible source view.
 
 [[file-rev:f65ba254:src/tui/source_view.rs][source event handler and resize]]
-(lines 6258–6268) refit the source. [[file-rev:f65ba254:src/tui/preparation.rs][
-fit_shown_document and fit_active_view]] (lines 119–133 and 251–286) already
-skip the hidden document. [[file-rev:f65ba254:src/tui/tests/navigation_fit.rs][
-hidden_views_fit_the_screen_when_they_return]] (lines 8–60) covers that helper
+(lines 6258–6268) refit the source.
+[[file-rev:f65ba254:src/tui/preparation.rs][fit_shown_document and fit_active_view]] (lines 119–133 and 251–286) already
+skip the hidden document.
+[[file-rev:f65ba254:src/tui/tests/navigation_fit.rs][hidden_views_fit_the_screen_when_they_return]] (lines 8–60) covers that helper
 contract, including delayed fitting on return, but not the whole event-loop
 route.
 

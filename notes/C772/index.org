@@ -100,11 +100,11 @@ This matches the reported retained-binary symptom without requiring a tmux
 terminal-detection defect.
 [[file-rev:ab222c7d:scripts/retain-bin.sh][retained filename construction, lines 122–130]]
 uses org-view-<suffix>, which does not match that alias rule.
-[[file-rev:ab222c7d:src/cli.rs][standalone_aliases_default_to_the_interactive_viewer,
-lines 1875–1882]] already tests the alias distinction, including c-org-preview.
+[[file-rev:ab222c7d:src/cli.rs][standalone_aliases_default_to_the_interactive_viewer, lines 1875–1882]] already tests the alias distinction, including c-org-preview.
 [[file-rev:ab222c7d:docs/context/ui-testing.org][retained-binary guidance, lines 247–252]]
 already explains --tui for renamed retained executables. The shared terminal
-observer [[file-rev:ab222c7d:scripts/core_event_check.py][Viewer.__init__, line 94]]
+observer
+[[file-rev:ab222c7d:scripts/core_event_check.py][Viewer.__init__, line 94]]
 adds --tui by default; frame_check.py does so explicitly at line 330.
 This refinement is code/document evidence, not a fresh private-tmux reproduction
 or proof that every external agent checker passes the flag.

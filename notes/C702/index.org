@@ -10,11 +10,20 @@
 :ID: org:01a157ed-74a3-72a0-acd8-574b55e9e27f
 :ADDED: [2026-10-19 Mon 23:09]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:21]--[2026-10-21 Wed 18:23] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C702 — Presenter style sequence size
 #+date: 2026-10-19
@@ -38,10 +47,87 @@ Runs on every style change of every emitted row, every frame. A full-page scroll
 
 Allowed paths: =src/tui/canvas.rs=, =src/tui/presenter.rs=, their tests, and =docs/context/drawing-and-input.org=. Gate: =warm_presenter_repaint_does_not_allocate= stays at zero; =bench_ab.py= shows lower emitted bytes (=ScreenPresenter= =written.bytes= and the =source_scroll_harness= emitted-bytes field) with screen parity through pyte; =scripts/frame_check.py= on real terminal output shows identical colours under tmux and a plain terminal.
 
-* TODO Combine SGR parameters and keep style across rows
+Refinement (2026-10-21, vetted). Current behaviour: At main =178178f6=,
+[[file-rev:178178f6:src/tui/canvas.rs][Palette::write_color]] (148-167) still emits a complete SGR per colour.
+=Canvas::write_style= (2024-2037) emits reset, foreground, individual attributes
+and background separately.
+[[file-rev:178178f6:src/tui/presenter.rs][write_frame]] (562-672) still initializes =current= inside the row flush at 609.
+The claim remains current; the old byte-saving estimates are hypotheses, not
+measured acceptance.
+The style cache may span rows only within one =write_frame= call. Initial
+terminal style is unknown, and erase-to-end at 612 resets it. Final reset at 663
+must remain. Duplicate search found no other owner for this work.
+[[file:../C801/index.org][C801]] changes palette lookup, not terminal encoding;
+coordinate the shared canvas file.
+
+Allowed paths: - =src/tui/canvas.rs= and =src/tui/presenter.rs=, including their existing test
+  modules.
+- =docs/context/drawing-and-input.org= for the changed encoding invariant.
+
+Out of scope: Attribute delta/off-code encoding, blank-run omission, palette lookup caching,
+persistent terminal-style state across frames, and transport or cursor protocol
+changes.
+
+Done when:
+- [ ] A deterministic regression fails on main for consecutive emitted rows with
+  the same nonplain style, then passes with reduced encoding bytes and
+  equivalent decoded cells, colours and attributes.
+- [ ] RGB, indexed/default colours, every supported attribute, styled-to-plain
+  transitions, skipped damage rows, trailing erase and unknown initial style
+  preserve terminal semantics. Test decoded appearance and stripped text rather
+  than a particular escape spelling.
+- [ ] The existing warmed presenter repaint allocation regression stays at zero.
+- [ ] One =bench_ab.py= control/candidate comparison, with its A/A null and
+  source-scroll workload, demonstrates fewer emitted bytes with decoded screen
+  parity. Report damage-byte accounting separately from total transport bytes.
+- [ ] Real-terminal checks at 100 and 54 columns, including plain terminal and
+  private tmux, preserve highlighted colours, background erasure, cursor
+  restoration and partial repaint. Open the captured screenshots.
+
+Stop and record if: Decoded screen parity changes; byte reduction requires cross-frame state; the
+existing comparison cannot expose emitted-byte counts; or palette work collides
+with C801. Record the missing evidence rather than adding another benchmark.
+
+* TODO Encoding regression. Exercise actual canvas encoding and presenter row flushing with a decoder-based appearance oracle and a byte-count assertion that fails on main.
 :PROPERTIES:
 :ID: org:01a157ee-3e15-719c-91fb-f91631b32574
 :ADDED: [2026-10-19 Mon 23:09]
 :END:
 
-Give the palette a =push_color_params= that writes only =38;2;r;g;b= with no CSI or =m=, and have =write_style= emit a single =\x1b[0;...m=. Hoist =current= above the row closure in =write_frame=, and after the trailing-blank =\x1b[0m\x1b[K= set it to the plain style, since only cursor moves are emitted between rows. Emitting only changed attributes (off-codes instead of =0=) and skipping blank runs is a separate, riskier step and is not part of this card.
+
+
+* TODO Combined parameters. Serialize reset and selected colour/attribute parameters into one SGR while preserving missing/default palette behaviour.
+:PROPERTIES:
+:ID: org:01a1613a-9607-7020-9365-520c619b37ff
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Frame-local style. Carry the known style through row cursor moves and set it to plain after erase-to-end; retain unknown initialization and the final reset.
+:PROPERTIES:
+:ID: org:01a1613a-9607-7020-9365-520bb63ac288
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Acceptance. Run allocation and semantic regressions, the single comparison and terminal checks, then update the encoding context.
+:PROPERTIES:
+:ID: org:01a1613a-9607-7020-9365-520a008d80b7
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16134-dd0e-748c-9ed9-2badc74e125c
+:ADDED: [2026-10-21 Wed 18:23]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1613a-9607-7020-9365-52094bba8f21
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

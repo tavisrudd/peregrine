@@ -57,8 +57,10 @@ Refinement (2026-10-21, vetted). Current behaviour: The root-task gap remains at
 historical and has not been remeasured.
 [[file-rev:e96bbd97:src/tui/entry_view.rs][EntryLaunch::resolve_root, lines 348–365]]
 calls the entry capability's navigation_roots without =entry-roots=.
-Both [[file-rev:e96bbd97:src/tui/entry_view.rs][EntryLaunch::prefetch, lines 329–345]]
-and [[file-rev:e96bbd97:src/tui/entry_view.rs][Opening::start_launcher, lines 3530–3585]]
+Both
+[[file-rev:e96bbd97:src/tui/entry_view.rs][EntryLaunch::prefetch, lines 329–345]]
+and
+[[file-rev:e96bbd97:src/tui/entry_view.rs][Opening::start_launcher, lines 3530–3585]]
 use it. In contrast,
 [[file-rev:e96bbd97:src/tui/entry_view.rs][load_project_entries, lines 3224–3242]]
 already wraps navigation_roots with =permit.trace_task("entry-roots", ...)=.
@@ -69,15 +71,15 @@ separate task/stage hierarchy rather than duplicating the lower-level stage.
 Startup now overlaps a prefetched root/read worker with session setup:
 [[file-rev:e96bbd97:src/tui/bootstrap.rs][run_directory_launcher, lines 84–115]]
 starts telemetry before prefetch and carries the same startup Request into
-initialize. [[file-rev:e96bbd97:src/tui/bootstrap.rs][initialize, lines 383–446 and 645–744]]
+initialize.
+[[file-rev:e96bbd97:src/tui/bootstrap.rs][initialize, lines 383–446 and 645–744]]
 performs editor/input setup, terminal geometry, session construction and
 launcher admission without named stage guards. Some setup precedes the
 startup context guard at line 425. =Telemetry::start= (lines 327–340) loads
 configuration before starting the recorder, so complete main-entry phase
 coverage cannot be promised within the existing paths. Existing entry-load,
 entry-assemble, entry-query-facts, entry-project and entry-install tasks at
-[[file-rev:e96bbd97:src/tui/entry_view.rs][prepare_started_entry_provider and prepare_loaded_entry_provider,
-lines 3089–3219]] should remain the authoritative worker breakdown.
+[[file-rev:e96bbd97:src/tui/entry_view.rs][prepare_started_entry_provider and prepare_loaded_entry_provider, lines 3089–3219]] should remain the authoritative worker breakdown.
 
 Allowed paths: =src/tui/bootstrap.rs=, =src/tui/entry_view.rs=, =src/directory.rs=
 (the card's current source allowlist), plus inline tests there.

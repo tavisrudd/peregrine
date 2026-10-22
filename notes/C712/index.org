@@ -88,15 +88,13 @@ companion-preview behavior; reading does not show double wheel dispatch.
 temporarily targets the companion, scrolls its tree-motion object and invokes
 shared synchronization.
 
-[[file-rev:f65ba254:src/tui/document_outline.rs][App::pointer_window and
-tree_only]] (lines 286–289 and 744–747) select the pointer target without
-changing persistent keyboard focus. [[file-rev:f65ba254:src/tui/window.rs][
-synchronize_companion]] (lines 1946–1970) previews the selected tree entry by
-moving contents point to its row. [[file-rev:f65ba254:README.md][Outline tree
-behavior]] (line 1370) explicitly says moving tree selection previews its
+[[file-rev:f65ba254:src/tui/document_outline.rs][App::pointer_window and tree_only]] (lines 286–289 and 744–747) select the pointer target without
+changing persistent keyboard focus.
+[[file-rev:f65ba254:src/tui/window.rs][synchronize_companion]] (lines 1946–1970) previews the selected tree entry by
+moving contents point to its row.
+[[file-rev:f65ba254:README.md][Outline tree behavior]] (line 1370) explicitly says moving tree selection previews its
 heading or symbol in contents. The inactive-companion-click decision in
-[[file-rev:f65ba254:docs/window-and-position-plan-2026-09-28.org][the window
-plan]] (lines 519–524) likewise permits preview landing while retaining contents
+[[file-rev:f65ba254:docs/window-and-position-plan-2026-09-28.org][the window plan]] (lines 519–524) likewise permits preview landing while retaining contents
 focus, though it specifies clicks.
 
 Assessment: recommend closing this investigation as existing selection-preview

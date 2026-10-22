@@ -51,8 +51,8 @@ Allowed paths: =src/tui/preparation*=, =src/tui/document_view*=, tests,
 =docs/context/render.org=. Gate: a show summoned while the job runs renders
 once (test counts reflows), and its rows equal a fresh render.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/tui/preparation.rs][
-spawn_tree_width_render]] (lines 83–104) renders an unregistered shell, then
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=,
+[[file-rev:f65ba254:src/tui/preparation.rs][spawn_tree_width_render]] (lines 83–104) renders an unregistered shell, then
 remembers its completed rows. The geometry producer calls
 [[file-rev:f65ba254:src/tui/document_view.rs][App::with_retained_literals]]
 (lines 369–391), which only probes ready rows before rendering. Neither path

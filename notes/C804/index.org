@@ -45,10 +45,125 @@ Gate: each remaining wait either uses the shared helper through an explicit
 adapter or is recorded as a deliberate measurement window or protocol wait;
 checker results unchanged at 100 and 54 columns. Refine before dispatch.
 
-* TODO Checker raw readers and picker waits use the shared settle helper
+Refinement (2026-10-21, vetted). Current behaviour: At main =178178f6=,
+[[file-rev:178178f6:scripts/core_event_check.py][Viewer.settle]] (160-169) is still the pre-C711 implementation. Its
+completed-frame read contract is not a raw-byte contract.
+[[file:../C711/index.org][C711]] must land before adapters are implemented; its
+accepted clock/deadline/error policy should remain the one implementation.
+The remaining waits are not one interchangeable loop:
+- [[file-rev:178178f6:scripts/tmux_pick_check.py][Client.read and Client.drain]]
+  (89-97) feed the attached tmux client's raw bytes to pyte and drain until a
+  0.1-second read is quiet, with no overall bound. Tmux can remove application
+  frame markers, so waiting for FRAME_END is invalid here.
+- [[file-rev:178178f6:scripts/frame_check.py][capture.drain]] (342-358) combines
+  raw receipts and either a fixed end or a quiet period requiring a complete
+  frame. Preserve both modes and receipt timestamps.
+-
+  [[file-rev:178178f6:scripts/interaction_burst_check.py][drain_raw and BurstViewer._read_frame]] (35 onward, 114-149) preserve receipt queues,
+  overflow checks and input-independent capture. These are observer transport,
+  not redundant quiet helpers.
+- [[file-rev:178178f6:scripts/cursor_marker_sync_check.py][pump]] (145-148) is a
+  fixed observation window; changing its end to silence changes the observation.
+-
+  [[file-rev:178178f6:scripts/pick_cli_check.py][Picker.quiet and Picker.finish]] (85-106) check redirected result output and process/terminal
+  restoration. =quiet= is a zero-wait assertion, not a screen-settling
+  operation.
+- [[file-rev:178178f6:scripts/inline_pick_check.py][finish_inline]] (72 onward)
+  drains restoration bytes after process completion. Keep that protocol
+  boundary.
+- [[file-rev:178178f6:scripts/zoxide_check.py][settle]] (36-41) combines a true
+  Viewer quiet wait with Picker's no-early-output assertion. Both contracts must
+  survive any later migration.
+Duplicate search found C711's explicit split and the introducing
+[[file:../C658/index.org][C658]] change; no other adapter owner was found.
+Recommended split:
+Use this card's first slice for the tmux raw-client quiet adapter. Keep the
+inventory above here, and split frame_check's dual-mode adapter and remaining
+Viewer/picker-wrapper migrations into separately bounded follow-ups. Fixed
+sampling and protocol waits remain intentional, with reasons recorded beside
+their callers. Do not claim that all quiet waits have migrated after this first
+slice.
+
+Allowed paths: - =scripts/core_event_check.py= only for the smallest reusable reader adapter
+  around C711's canonical settling policy.
+- =scripts/tmux_pick_check.py= for Client read/drain adaptation.
+- =scripts/test_core_event_check.py= and a focused
+  =scripts/test_tmux_pick_check.py= for deterministic adapter tests.
+- =docs/context/ui-testing.org= for contracts and retained exceptions.
+
+Out of scope: Rust/viewer changes, measurement intervals, raw receipt accounting, picker
+result protocol, frame_check migration, longer sleeps/timeouts and all-checker
+mechanical substitutions.
+
+Done when:
+- [ ] The supervisor accepts the bounded split and C711's canonical policy is
+  available before implementation.
+- [ ] A deterministic fake-clock/raw-reader regression fails on main's unbounded
+  Client.drain: continuously arriving bytes hit an overall deadline and report
+  failure. No real sleeping or extra load is required.
+- [ ] The raw adapter resets quiet on actual received bytes, accepts a full
+  quiet interval, handles fragmented sequences and propagates EOF, process exit
+  and read errors distinctly from quiet success. Preserve pyte feeding and popup
+  text assertions.
+- [ ] Viewer completed-frame settling and raw-byte settling share one deadline
+  policy through explicit callbacks/data. Adapters do not duplicate the deadline
+  loop or pretend tmux raw bytes are complete application frames.
+- [ ] Fixed observation windows, picker no-output assertions, process-exit waits
+  and post-exit restoration drains keep their semantics. Document the remaining
+  true quiet migrations as follow-ups rather than exemptions.
+- [ ] The changed tmux picker checker passes at 100 and 54 columns for opening,
+  acceptance, cancellation and changed-pane rejection; open private-terminal
+  screenshots. No latency or performance measurement is required.
+
+Stop and record if: C711 has not landed; its policy cannot represent byte activity without weakening
+completed-frame guarantees; EOF/error cannot be distinguished; the adapter
+changes a capture/measurement interval; or more than this reader family is
+needed for a useful patch. Record a separate design question instead of
+enlarging the slice.
+
+Decision (supervisor, 2026-10-21): split approved. This card is the tmux raw-client quiet adapter; frame_check's capture observer and the remaining wrapper waits moved to
+[[file:../C805/index.org][C805]].
+
+* TODO Contract review. Reconcile this inventory with landed C711 and confirm raw activity, process liveness and error outcomes.
 :PROPERTIES:
 :ID: org:01a1612a-ba24-76b4-84c2-4fbd7637fb9c
 :ADDED: [2026-10-21 Wed 18:12]
 :END:
 
-Inventory the remaining waits, then adapt each one or record why it stays.
+
+
+* TODO Raw regression. Drive the actual Client drain through virtual arrivals, including never-quiet, quiet-at-boundary, fragmented data and EOF.
+:PROPERTIES:
+:ID: org:01a1613a-967f-7563-8705-16073244a627
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Adapter. Delegate Client.drain to the shared policy with a raw-byte reader adapter while retaining screen feeding and diagnostics.
+:PROPERTIES:
+:ID: org:01a1613a-967f-7563-8705-1606db88a7e0
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Acceptance. Check the focused Python tests and actual tmux picker at both widths, then document deliberate waits and proposed remaining slices.
+:PROPERTIES:
+:ID: org:01a1613a-967f-7563-8705-1605f809f8b1
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1613a-2ef0-73dd-8ea7-60a1b83c7515
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1613a-967e-7106-a5b1-22a22fc3e21e
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

@@ -52,8 +52,8 @@ Allowed paths: =src/tui/navigation*=, tests,
 =docs/context/navigation-and-pickers.org=. Gate: a test where a key is evicted
 by a preview and reopened before any switch shows the old document freed.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/tui/navigation.rs][
-Navigation::release_unloaded_marks]] (lines 2737–2777) collects only
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=,
+[[file-rev:f65ba254:src/tui/navigation.rs][Navigation::release_unloaded_marks]] (lines 2737–2777) collects only
 path/revision keys, then clears exact positions only for absent keys. A new
 document under the same key therefore protects marks of the old document. The
 sweep runs after =switch_buffer= (line 2324) and parked-window deletion in
@@ -62,14 +62,14 @@ sweep runs after =switch_buffer= (line 2324) and parked-window deletion in
 
 [[file-rev:f65ba254:src/position.rs][SnapshotPosition::same_snapshot]] (lines
 89–97) already distinguishes prepared revision identity from literal resource
-identity. [[file-rev:f65ba254:src/tui/navigation/reload.rs][
-Navigation::finish_reload]] (replacement block, lines 451–474) intentionally
+identity.
+[[file-rev:f65ba254:src/tui/navigation/reload.rs][Navigation::finish_reload]] (replacement block, lines 451–474) intentionally
 installs without exporting marks or changing history. Reload captures retain old
 state for rebasing, so cleanup must follow accepted publication, never
 invalidate an in-flight capture.
 
-Duplicate check: [[file:../C685/index.org][C685]] and [[file:../C686/index.org][
-C686]] are completed key-liveness sweeps; C686 explicitly records this same-key
+Duplicate check:
+[[file:../C685/index.org][C685]] and [[file:../C686/index.org][C686]] are completed key-liveness sweeps; C686 explicitly records this same-key
 stale-snapshot limitation as follow-up. No other document-identity cleanup task
 was found.
 

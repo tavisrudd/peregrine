@@ -63,15 +63,14 @@ Allowed paths: =src/tui/document_view*=, =src/tui/preparation*=, the resize
 handler in =src/tui.rs=, their tests and =docs/context/render.org=. Keep the
 C662 ownership rule: retained renders hold no window state.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=, [[file-rev:cf48e6ac:src/tui/document_view/search_worker.rs][
-Corpus and Source::prepare_query]] (lines 36–42 and 181–219) retain a complete
+Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=,
+[[file-rev:cf48e6ac:src/tui/document_view/search_worker.rs][Corpus and Source::prepare_query]] (lines 36–42 and 181–219) retain a complete
 owned =RenderOutput=. Equal final folds copy it into a new shared wrapper; a new
-projection is copied back into the corpus. [[file-rev:cf48e6ac:src/render.rs][
-RenderOutput::copy_prepared]] (lines 781–814) copies text, indexes and
-correspondence, although [[file-rev:cf48e6ac:src/tui/document_view.rs][
-SharedRender]] (line 25) already represents immutable, worker-retired rows.
-[[file-rev:cf48e6ac:src/tui/document_view/projection.rs][
-App::reflow_with_projection]] (lines 653–723) already accepts those shared rows
+projection is copied back into the corpus.
+[[file-rev:cf48e6ac:src/render.rs][RenderOutput::copy_prepared]] (lines 781–814) copies text, indexes and
+correspondence, although
+[[file-rev:cf48e6ac:src/tui/document_view.rs][SharedRender]] (line 25) already represents immutable, worker-retired rows.
+[[file-rev:cf48e6ac:src/tui/document_view/projection.rs][App::reflow_with_projection]] (lines 653–723) already accepts those shared rows
 separately from window bookkeeping.
 
 This is three jobs. Recommend making the first slice equal-fold search
@@ -124,7 +123,8 @@ shared prepared rows; sharing requires widening the corpus key or changing
 render proof; or the work requires a new per-mode search implementation. Record
 the ownership or key counterexample rather than copying the behavior.
 
-Decisions (supervisor, 2026-10-21): this card owns same-corpus search projection sharing only. The resize path is owned by [[file:../C766/index.org][C766]]; buffer-owned code-block appearance moved to the parked [[file:../C796/index.org][C796]]. Buffer-cache adoption across distinct searches is not pursued unless the comparison shows it matters.
+Decisions (supervisor, 2026-10-21): this card owns same-corpus search projection sharing only. The resize path is owned by
+[[file:../C766/index.org][C766]]; buffer-owned code-block appearance moved to the parked [[file:../C796/index.org][C796]]. Buffer-cache adoption across distinct searches is not pursued unless the comparison shows it matters.
 
 * TODO Search cost and ownership
 :PROPERTIES:

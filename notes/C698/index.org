@@ -55,19 +55,16 @@ that their failures are release-only or share a cause. No test execution was
 permitted in this research pass; retain the reported failures as historical
 evidence, not a verified optimization diagnosis.
 
-[[file-rev:f65ba254:src/tui/alloc_regression.rs][
-repeated_match_preparation_scales_with_input]] (lines 100–108) times text
+[[file-rev:f65ba254:src/tui/alloc_regression.rs][repeated_match_preparation_scales_with_input]] (lines 100–108) times text
 construction, occurrence preparation and result destruction together through
 [[file-rev:f65ba254:src/alloc_count.rs][assert_linear_time]] (lines 100–121).
 That helper compares seven CPU-time ratios against 3.0 and assumes work lasts
 roughly 50 ms. Black-boxing the output already exists; merely adding it again is
 not a fix.
 
-[[file-rev:f65ba254:src/tui/point_information.rs][
-real_source_facts_and_idle_polling_do_not_allocate]] (lines 343–384) uses live
+[[file-rev:f65ba254:src/tui/point_information.rs][real_source_facts_and_idle_polling_do_not_allocate]] (lines 343–384) uses live
 repository source and exact runtime/resource admission before counting.
-[[file-rev:f65ba254:src/tui/source_view/highlight.rs][
-viewport_rows_parse_only_through_the_viewport_and_match_the_chunk]] (lines
+[[file-rev:f65ba254:src/tui/source_view/highlight.rs][viewport_rows_parse_only_through_the_viewport_and_match_the_chunk]] (lines
 2025–2069) scans the current top-level source files and requires a majority to
 have shorter viewport windows. Neither assertion proves an optimizer problem;
 the latter also depends on changing corpus shape.
@@ -119,7 +116,8 @@ production algorithm change; the allocation test exposes real owner admission
 failure; or the viewport failure is a parser correctness difference. Split that
 evidence into the owning implementation task instead of weakening assertions.
 
-Decision (supervisor, 2026-10-21): split approved. This card is the timing-based occurrence scaling test; the source-facts allocation test moved to [[file:../C798/index.org][C798]] and the viewport-corpus test to [[file:../C799/index.org][C799]].
+Decision (supervisor, 2026-10-21): split approved. This card is the timing-based occurrence scaling test; the source-facts allocation test moved to
+[[file:../C798/index.org][C798]] and the viewport-corpus test to [[file:../C799/index.org][C799]].
 
 * TODO Failure classification
 :PROPERTIES:

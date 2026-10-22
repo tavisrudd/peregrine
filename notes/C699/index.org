@@ -49,8 +49,8 @@ Allowed paths: the scroll harness and =scripts/bench_ab.py=,
 =docs/context/measurement.org=. Gate: A/A runs of the harness produce identical
 row checks across many rounds.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/tui/source_view/scroll_harness.rs][
-run_scroll]] (lines 109–151) opens the source, jumps to the midpoint and waits
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=,
+[[file-rev:f65ba254:src/tui/source_view/scroll_harness.rs][run_scroll]] (lines 109–151) opens the source, jumps to the midpoint and waits
 only for a warm case's full cache. Cold movement begins without settled outline
 or projection readiness. Each timed step handles input and then polls workers
 (lines 164–190), so a changing layout can affect subsequent page distances and

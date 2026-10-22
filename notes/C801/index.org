@@ -10,6 +10,17 @@
 :ID: org:01a16126-ac8d-7497-ad11-a01d0a8b14cc
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 18:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:26]--[2026-10-21 Wed 18:26] => 0:00
+:END:
 #+title: C801 — Palette colour lookup without hashing per SGR colour
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -40,10 +51,102 @@ carried with decoded runs); a count test showing fewer probes; one release
 comparison with the source scroll harness. Refine into done-when and stop rules
 before dispatch.
 
-* TODO Palette colour lookup without hashing per SGR colour
+Refinement (2026-10-21, vetted). Current behaviour: At main =178178f6=,
+[[file-rev:178178f6:src/tui/canvas.rs][Palette::id]]
+(113-127) probes its map on every lookup. =ColorHasher= (72-89) already uses a
+cheap multiplicative hash, so the historical 20-50 microsecond estimate is
+unverified. =apply_sgr= (2128 onward) resolves indexed and RGB colours through
+that palette.
+[[file-rev:178178f6:src/tui/source_view.rs][paint_syntax_slice]] (7151-7204)
+resolves foreground/background RGB through the generic RowCanvas palette for
+each nonempty visible syntax run. These are two callers of the same lookup, not
+two behaviours to optimize separately.
+A palette-local bounded front cache is a single first slice covering both
+callers. =Palette::reset_if_full= (139-145) clears IDs and advances generation;
+any cached ID must be invalidated there. Compare the entire tagged key so RGB
+and indexed values cannot alias. Duplicate search found the split origin
+[[file:../C718/index.org][C718]], broader typed-row work
+[[file:../C59/index.org][C59]], and encoding-only [[file:../C702/index.org][C702]]; none owns this lookup slice.
+
+Allowed paths: - Palette storage/lookup/reset and existing tests in =src/tui/canvas.rs=.
+- Only focused caller regressions in =src/tui/source_view.rs= if needed to
+  verify the real typed-syntax path.
+- =docs/context/drawing-and-input.org= for palette cache ownership and
+  invalidation.
+
+Out of scope: Per-chunk resolved-ID caches, source-specific palette interfaces, retained
+syntax-run redesign, new hashing dependencies, SGR encoding, and claims based on
+the historical timing estimate.
+
+Done when:
+- [ ] A deterministic count regression exercises actual =Palette::id= calls for
+  a fixed recurring indexed/RGB working set. It fails on main's per-lookup
+  backing-map probes and shows cached hits avoiding the backing hash lookup
+  after warm-up.
+- [ ] The same semantics hold for collisions, replacement, unseen colours,
+  default/sentinel IDs, saturation, reset followed by ID reuse, and copy/remap
+  between canvases. Equality always checks the full tagged colour key.
+- [ ] Repeated warm ANSI decoding and typed-syntax painting retain identical
+  decoded text, colours and attributes. Warm cache hits allocate zero; bounded
+  misses preserve the existing canonical map and palette order.
+- [ ] Cache capacity is fixed and owned by each Palette. Reset invalidates all
+  cached IDs without changing the existing generation/repaint contract. No
+  process-global state or per-mode branch is added.
+- [ ] One source-scroll A/B comparison with its A/A null and decoded output
+  parity checks the actual benefit and overhead. Do not claim universal zero
+  hashing: collisions and first encounters remain misses in this first slice.
+- [ ] Private-terminal checks and opened screenshots at 100 and 54 columns
+  preserve source syntax, theme changes, indexed document colours, selected-row
+  effects and scrolling.
+
+Stop and record if: The gate requires eliminating every warm hash miss for arbitrary colour sets; a
+bounded front cache does not reduce real backing probes; lookup overhead
+regresses the affected comparison; or correctness requires source-specific
+retained IDs or another cache owner. Do not add per-chunk caches to rescue this
+slice.
+
+Decision (supervisor, 2026-10-21): the gate is a measured probe reduction on warm frames with a bounded front cache in =Palette=; falling back to the map on a slot collision is allowed. Absolute elimination is not required.
+
+* TODO Probe regression. Add test-only local accounting around the actual backing lookup and fixed working-set, collision and reset fixtures.
 :PROPERTIES:
 :ID: org:01a16126-ac8c-715a-b52d-0f5aa2b4eb94
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
 
-Measure the current probe count, then remove the per-colour hashing.
+
+
+* TODO Shared front cache. Check a bounded exact-key cache before the map, fill on canonical lookup/insertion and clear on palette reset.
+:PROPERTIES:
+:ID: org:01a1613a-9654-73aa-9ac5-870a09ab398c
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Caller parity. Exercise ANSI and typed syntax through their existing generic palette interface, preserving zero warm allocations and output appearance.
+:PROPERTIES:
+:ID: org:01a1613a-9654-73aa-9ac5-87095ce0f8ee
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Acceptance. Run the single comparison and terminal checks, then document bounded hits, misses and reset ownership.
+:PROPERTIES:
+:ID: org:01a1613a-9654-73aa-9ac5-870826bc5b5d
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16137-c724-7112-ab2b-970a3b355d1a
+:ADDED: [2026-10-21 Wed 18:26]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1613a-9654-73aa-9ac5-87071b0eea11
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

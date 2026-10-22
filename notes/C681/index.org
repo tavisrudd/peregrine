@@ -50,8 +50,8 @@ child process. Related timing flakes: [[file:../C653/index.org][C653]] and
 Allowed paths: =src/tui/external/editor.rs= tests. Gate: the test passes
 reliably in full runs under load without weakening what it checks.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/tui/external/editor.rs][
-waiting_provider_preserves_exact_location_without_blocking_owner_poll]] (lines
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=,
+[[file-rev:f2899339:src/tui/external/editor.rs][waiting_provider_preserves_exact_location_without_blocking_owner_poll]] (lines
 402–470) already waits for the complete expected argument contents, not mere
 file existence. It allocates one five-second deadline before preparation and
 reuses it after releasing the child. Worker scheduling, shell startup, the

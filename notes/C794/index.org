@@ -46,11 +46,106 @@ completion that changes nothing visible, with a test that fails on main;
 release comparison on =~/src=. Refine into done-when and stop rules before
 dispatch.
 
-* TODO Skip the tree layout when discovery finishes without a visible change
+Refinement (2026-10-21, vetted). Current behaviour: At main =178178f6=,
+[[file-rev:178178f6:src/tui/entry_view.rs][EntryWindow::land_discovery]] (1988-2013) advances the shared revision for every
+completion. =adopt_buffer_revision= (2016-2048) schedules again, and
+=schedule_for= (1491-1588) discards query facts on revision change.
+[[file-rev:178178f6:src/directory/summary.rs][project]] (50-127) rebuilds
+retention and calls =layout= before formatting.
+An exact equality capability already exists: =EntrySnapshot::same_entries=
+(157-165), implemented through
+[[file-rev:178178f6:src/directory.rs][Facts::same_discovery]] (312-345). It compares completeness and every node, so
+it cannot alone prove reuse across changed discovery. The summary also exposes
+match count, selection, partial and overflow (summary lines 335-341); omission
+rows depend on child state. Text equality is insufficient.
+Duplicate search found [[file:../C749/index.org][C749]] owns same-snapshot width
+reuse and [[file:../C684/index.org][C684]] owns prewarm sharing. Neither handles
+changed discovery. C749 has not landed here; this remains dependent work, not a
+second logical-plan cache.
+
+Allowed paths: - =src/tui/entry_view.rs= for generic snapshot/query reuse capability and
+  guarded adoption.
+- =src/directory.rs=, =src/directory/query.rs=, =src/directory/summary.rs= and
+  =src/directory/tests.rs= for directory proof and regressions.
+- =docs/context/navigation-and-pickers.org= for the proof and fallback contract.
+
+Out of scope: Scanner changes, unchanged-text heuristics, hash-only equality, skipping fresh
+discovery validation, changing compaction/count policy, or implementing C749
+here.
+
+Done when:
+- [ ] After C749 lands, a deterministic gated discovery test fails on main by
+  counting a redundant logical layout for an equivalent completion, then passes
+  without that layout. Use the full fresh projection as the semantic oracle.
+- [ ] First slice uses a conservative worker-side proof over every input
+  consumed by the retained logical plan: raw entry identity/order, hierarchy and
+  child states, query eligibility, selected path, row budget, layout policy and
+  summary metadata. Unknown or changed inputs take ordinary projection. A
+  completion-only flag may differ only when it cannot affect the result or
+  readiness.
+- [ ] Rows, match/highlight spans, raw targets, selected entry, match count,
+  omission markers, partial/overflow flags and pending acceptance agree with
+  fresh preparation. New hidden matches, changed child states/counts,
+  unreadable/limited scans and changed selection invalidate reuse.
+- [ ] New facts remain authoritative for peers and future queries. Cancellation,
+  superseding query/geometry, failed discovery and an unsatisfied initial query
+  preserve revision/publication guards; no stale completion is merely
+  relabelled.
+- [ ] The shared entry controller asks a generic capability with a conservative
+  default; no directory-kind branch or UI-thread fact walk is introduced.
+- [ ] Check discovery, query editing, selection and acceptance at 100 and 54
+  columns in a private terminal; open screenshots. Run one directory discovery
+  A/B on ~/src with the standard A/A null and output parity, obtaining
+  quiet-host approval if timing is used.
+
+Stop and record if: C749's retained-plan contract is not available; no real completion can satisfy a
+conservative proof; proving equivalence requires performing the full layout; raw
+entry IDs cannot be mapped safely; or the optimization would suppress required
+publication/readiness. Record the limitation instead of broadening into
+incremental discovery.
+
+Decision (supervisor, 2026-10-21): conservative equivalence for this slice, even if it misses visually identical results with different internal facts.
+
+* TODO Proof boundary. Read the landed C749 plan inputs and identify a concrete equivalent completion plus invalidating neighbours.
 :PROPERTIES:
 :ID: org:01a1610c-0860-7562-8b56-d295bf0ed783
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
 
-Define visible equivalence across discovery snapshots, then skip the layout
-when it holds.
+
+
+* TODO Regression. Gate actual discovery completion and count real logical-layout calls while comparing all projection fields with a fresh oracle.
+:PROPERTIES:
+:ID: org:01a1613a-961a-7156-8bdb-5b3316d98664
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Guarded reuse. Add the small generic worker capability and transfer only proven reusable layout state to the new snapshot owner; preserve normal fallback.
+:PROPERTIES:
+:ID: org:01a1613a-961a-7156-8bdb-5b32ebf46666
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Acceptance. Verify peers, stale work and pending acceptance, perform the single comparison and terminal checks, and document the proof.
+:PROPERTIES:
+:ID: org:01a1613a-961a-7156-8bdb-5b3146a8a601
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16135-dfe3-7285-a97c-5fb02d32b50b
+:ADDED: [2026-10-21 Wed 18:24]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1613a-961a-7156-8bdb-5b30f99c79bc
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

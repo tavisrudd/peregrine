@@ -59,8 +59,7 @@ and 54 columns that =C-e= shows the end of the line on the first frame and after
 an isearch landing.
 
 Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=,
-[[file-rev:f65ba254:src/tui/source_view/line_layout.rs][
-reveal_horizontal_row_edge_at]] (lines 263–296) already computes the final slice
+[[file-rev:f65ba254:src/tui/source_view/line_layout.rs][reveal_horizontal_row_edge_at]] (lines 263–296) already computes the final slice
 from the complete literal line's =display_columns=, not from its current slice
 or syntax. [[file:../C567/index.org][C567]] delivered this shared line-edge
 protocol in commit =f99308fc=. The card's instruction to start using full width
@@ -70,8 +69,8 @@ regressions.
 [[file-rev:f65ba254:src/tui/cursor_motion.rs][move_cursor_with_window]] (lines
 174–188) asks the horizontal edge capability only after ordinary movement
 returns Moved or AtBoundary. A missing/stale presented-row proof can therefore
-prevent that request. [[file-rev:f65ba254:src/tui/source_view.rs][CursorWindow
-implementation]] (lines 7649–7661) delegates to the source reveal helper;
+prevent that request.
+[[file-rev:f65ba254:src/tui/source_view.rs][CursorWindow implementation]] (lines 7649–7661) delegates to the source reveal helper;
 =reveal_horizontal_point= in the line-layout module (lines 229–260) separately
 respects an existing horizontal hold. These are bounded investigation points,
 not a newly reproduced cause.

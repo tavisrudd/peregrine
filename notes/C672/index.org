@@ -58,17 +58,16 @@ Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=,
 [[file-rev:cf48e6ac:src/tui/source_view/highlight/ts_colour.rs][Palette::new]]
 (lines 359–393) resolves every capture's TextMate scope and overlays the sparse
 syntax-face attributes.
-[[file-rev:cf48e6ac:src/tui/source_view/highlight/ts_colour.rs][
-TreeColourer::new and TreeColourer::retheme]] (lines 692–712) build a fresh
-palette each time. [[file-rev:cf48e6ac:src/tui/source_view.rs][
-highlight_worker_notifying]] (lines 1291–1307) includes construction within the
-=syntax theme= stage; [[file-rev:cf48e6ac:src/tui/source_view/highlight.rs][
-prefetch_theme]] (lines 107–118) only warms theme deserialization, not this
+[[file-rev:cf48e6ac:src/tui/source_view/highlight/ts_colour.rs][TreeColourer::new and TreeColourer::retheme]] (lines 692–712) build a fresh
+palette each time.
+[[file-rev:cf48e6ac:src/tui/source_view.rs][highlight_worker_notifying]] (lines 1291–1307) includes construction within the
+=syntax theme= stage;
+[[file-rev:cf48e6ac:src/tui/source_view/highlight.rs][prefetch_theme]] (lines 107–118) only warms theme deserialization, not this
 table.
 
 The effective inputs are the ordered capture-name table, syntax theme and
-syntax-face overrides. [[file-rev:cf48e6ac:src/tui/faces.rs][SyntaxFaces and
-SyntaxColours]] (lines 1308–1339) already carry immutable interned attributes
+syntax-face overrides.
+[[file-rev:cf48e6ac:src/tui/faces.rs][SyntaxFaces and SyntaxColours]] (lines 1308–1339) already carry immutable interned attributes
 and equality; a worker must not fetch a newer live generation to label an older
 captured request. [[file-rev:cf48e6ac:src/ts_highlight.rs][TreeSitterColour]]
 (lines 28–34) supplies capture names as a capability. Use that identity rather

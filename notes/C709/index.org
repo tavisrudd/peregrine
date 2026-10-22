@@ -55,8 +55,8 @@ task under the pointer event that set the hover, shown by a test like
 =preview_load_records_under_the_last_movement_before_it=; hovering allocates
 nothing extra.
 
-Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=, [[file-rev:f65ba254:src/tui/key_input.rs][
-Decoder::read_observed]] (lines 417–437) already assigns pointer motion a real
+Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=,
+[[file-rev:f65ba254:src/tui/key_input.rs][Decoder::read_observed]] (lines 417–437) already assigns pointer motion a real
 =Kind::Mouse= event and ingress stamp.
 [[file-rev:f65ba254:src/tui/interaction_timing.rs][event_group]] (lines 845–850)
 gives moved events a separate cohort. The card's question about creating a hover
@@ -65,8 +65,7 @@ event.
 
 [[file-rev:f65ba254:src/tui.rs][App::update_hover_in]] (hover-state update,
 lines 2333–2360) installs hover facts without retaining their owner.
-[[file-rev:f65ba254:src/tui/link_preview.rs][companion selection and
-update_placement]] (lines 597–608 and 218–230) retain only cursor-motion
+[[file-rev:f65ba254:src/tui/link_preview.rs][companion selection and update_placement]] (lines 597–608 and 218–230) retain only cursor-motion
 ownership, then consume it around preview selection on a later poll. The missing
 link is ownership of the hover fact that wins that selection.
 

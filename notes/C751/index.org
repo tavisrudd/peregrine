@@ -47,7 +47,8 @@ The first =C-n= in =x d= holds the whole frame, selection included, until the
 first preview is ready (2.3 ms for a directory, 6.2 ms for a Markdown file),
 because =x d= uses synchronous preview readiness. The zoxide menu already opts
 into asynchronous loading (=load_preview_asynchronously=, C739). Pairs with
-C745, which times previews as their own interactions. Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+C745, which times previews as their own interactions. Measured in
+[[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
 
 * Scope and gate
 :PROPERTIES:
@@ -61,25 +62,24 @@ Shared entry and preview code; acceptance: the key's own frame under 1 ms, no
 loading labels or flashes, checked in =x d=, =x p= and find-file.
 
 Refinement (2026-10-21, vetted). Current behaviour: At main =ab222c7d=, the zoxide opt-in exists but is not the shared default.
-[[file-rev:ab222c7d:src/tui/preview.rs][PreviewReadiness, AuxiliaryPreview::new,
-interaction_waiting and holding_frame, lines 456–510, 550–555 and 720–724]]
+[[file-rev:ab222c7d:src/tui/preview.rs][PreviewReadiness, AuxiliaryPreview::new, interaction_waiting and holding_frame, lines 456–510, 550–555 and 720–724]]
 permit an empty first asynchronous pane, exclude its load from host timing,
 retain a complete old provider on replacement, and still hold refits of a
 shown provider. Clearing an asynchronous pane deliberately restores a hold
 for its next candidate, so merely switching the initial option does not
 establish every later empty-pane case.
-[[file-rev:ab222c7d:src/tui/entry_view.rs][EntryWindow::load_preview_asynchronously,
-interaction_pending and interaction_task_pending, lines 1392–1395 and 2854–2872]]
+[[file-rev:ab222c7d:src/tui/entry_view.rs][EntryWindow::load_preview_asynchronously, interaction_pending and interaction_task_pending, lines 1392–1395 and 2854–2872]]
 already delegate to this option. Only
 [[file-rev:ab222c7d:src/tui/zoxide.rs][menu construction, line 221]] opts in.
 [[file-rev:ab222c7d:src/tui/interaction_readiness.rs][overlay_pending, lines 51–64]]
-and [[file-rev:ab222c7d:src/tui/file_picker.rs][FilePicker::waiting, lines 714–716]]
+and
+[[file-rev:ab222c7d:src/tui/file_picker.rs][FilePicker::waiting, lines 714–716]]
 still combine host work with preview.waiting(). Keep background polling
 readiness distinct from host-interaction completion.
 
 =x p= is the Org link companion (README's link-preview binding), not the flat
-project picker. [[file-rev:ab222c7d:src/tui/link_preview.rs][Companion::new, waiting
-and holding_frame, lines 97–100 and 236–240]] also use the synchronous
+project picker.
+[[file-rev:ab222c7d:src/tui/link_preview.rs][Companion::new, waiting and holding_frame, lines 97–100 and 236–240]] also use the synchronous
 auxiliary engine. The physical frame gate in
 [[file-rev:ab222c7d:src/tui.rs][run_core, lines 5167–5191]] asks geometry and
 visible-window holds separately from telemetry readiness; both paths need
@@ -95,7 +95,8 @@ Allowed paths: =src/tui/preview.rs=, =src/tui/entry_view.rs=,
 =docs/window-and-position-plan-2026-09-28.org= and this card.
 Tests in the listed source modules are in scope; no loader changes.
 
-Out of scope: [[file:../C745/index.org][C745]]'s new preview interaction category, directory
+Out of scope:
+[[file:../C745/index.org][C745]]'s new preview interaction category, directory
 scan optimization, scheduling redesign, preview content/layout changes,
 weakening painted-target pointer proof, and dropping styling/geometry holds
 for a provider that is actually being painted. No per-picker loading engine.

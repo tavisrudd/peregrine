@@ -57,14 +57,13 @@ separate completion times; the latency view shows first response next to
 completion. Regression tests cover the coalesced case.
 
 Refinement (2026-10-21, vetted). Current behaviour: The global-readiness defect remains in main =ab222c7d=.
-[[file-rev:ab222c7d:src/tui/interaction_timing.rs][Observation and Tracker::ready,
-lines 19–33 and 509–550]] retain per-event booleans but set them from the
+[[file-rev:ab222c7d:src/tui/interaction_timing.rs][Observation and Tracker::ready, lines 19–33 and 509–550]] retain per-event booleans but set them from the
 same task_ready/render_ready inputs for every pending cohort. Observation has
 no dependency owner/generation describing the work that must finish.
 The runner computes those global inputs in
 [[file-rev:ab222c7d:src/tui.rs][run_core, lines 5111–5123 and 5204–5232]],
-using [[file-rev:ab222c7d:src/tui/interaction_readiness.rs][task_pending and pending,
-lines 7–39]]. =Tracker::complete= (interaction_timing.rs lines 615–641)
+using
+[[file-rev:ab222c7d:src/tui/interaction_readiness.rs][task_pending and pending, lines 7–39]]. =Tracker::complete= (interaction_timing.rs lines 615–641)
 then closes all eligible cohorts together, and the runner calls it only when
 all global work is settled (tui.rs lines 5267–5289 and 5305–5318).
 Changing ready alone therefore cannot fix completion attribution.
@@ -73,9 +72,7 @@ broadcast a changed flush to every pending event; a generic changed frame is
 not proof that it contains an individual event's response.
 
 The card's "only completion" claim applies to the visible chart, not capture:
-[[file-rev:ab222c7d:src/tui/interaction_statistics.rs][Statistics::dump_json,
-lines 400–408, and explicit_json_export_preserves_paired_observations_and_missing_feedback,
-lines 3375–3418]] already retain/export paired first_response_us and
+[[file-rev:ab222c7d:src/tui/interaction_statistics.rs][Statistics::dump_json, lines 400–408, and explicit_json_export_preserves_paired_observations_and_missing_feedback, lines 3375–3418]] already retain/export paired first_response_us and
 completed_result_us. The test explicitly expects no First response text in
 snapshot output. Preserve the existing fields and missing-value semantics.
 No browser reproduction or latency measurement was performed in refinement.
@@ -91,7 +88,8 @@ callers), =src/tui/frame_present.rs= (actual successful flush evidence),
 Additional producer-owned dependency state is not implicitly allowed. Also the run_core readiness, feedback and completion call sites in =src/tui.rs= (supervisor decision below).
 
 Out of scope: Changing actual scheduling, resizing or frame-hold behavior, reducing runtime
-latency, a new trace collector/schema, [[file:../C745/index.org][C745]]'s preview
+latency, a new trace collector/schema,
+[[file:../C745/index.org][C745]]'s preview
 category, and counting worker completion as a painted response. No attribution
 by event kind, current buffer or nearest timestamp.
 

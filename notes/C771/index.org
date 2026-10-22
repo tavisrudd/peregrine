@@ -50,7 +50,8 @@ Low priority. Allowed paths: the focus handler and presenter. Gate: a focus
 gain with an intact screen sends no full repaint; a focus gain after the
 terminal was overwritten still repaints; tmux check of both.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/tui.rs][run_core focus handling]]
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=,
+[[file-rev:f2899339:src/tui.rs][run_core focus handling]]
 (lines 6067–6129) checks terminal size and refreshes tmux clients, then
 invalidates the presenter for every focus-gained event.
 [[file-rev:f2899339:src/tui/presenter.rs][ScreenPresenter::invalidate]] (lines
@@ -70,8 +71,8 @@ Duplicate check: [[file:../C561/index.org][C561]] fixed redundant same-size
 resize invalidation and explicitly retained focus recovery.
 [[file:../C103/index.org][C103]] owns completed size checking on focus; do not
 bypass it. [[file:../C733/index.org][C733]] investigates browser
-activation/focus latency. [[file-rev:f2899339:browser-demo/main.js][
-activateScreen]] (lines 93–109) deliberately sends an initial focus/size
+activation/focus latency.
+[[file-rev:f2899339:browser-demo/main.js][activateScreen]] (lines 93–109) deliberately sends an initial focus/size
 exchange and waits for a subsequent completed frame. Any reduced output must
 still complete that protocol; this card is not a duplicate of the broader
 activation investigation.

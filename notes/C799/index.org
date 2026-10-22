@@ -10,6 +10,17 @@
 :ID: org:01a16120-f392-73aa-aec3-68986fc34829
 :ADDED: [2026-10-21 Wed 18:01]
 :END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 18:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:25]--[2026-10-21 Wed 18:26] => 0:01
+:END:
 #+title: C799 — Frozen viewport-corpus parser test for release test builds
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -38,10 +49,96 @@ fixtures in =src/tui/source_view/highlight.rs=. Gate: the test passes in debug
 and release test builds and fails when viewport parsing reads past the
 viewport.
 
-* TODO Frozen viewport-corpus parser test for release test builds
+Refinement (2026-10-21, vetted). Current behaviour: At main =178178f6=,
+[[file-rev:178178f6:src/tui/source_view/highlight.rs][viewport_rows_parse_only_through_the_viewport_and_match_the_chunk]] (2025-2069)
+reads current top-level Rust files, requires more than ten cases and a majority
+of shorter windows. This is mutable-corpus dependence, not evidence of a release
+optimizer defect. Requested-row parity and empty unrequested rows are useful
+assertions to retain.
+=TreeHighlighter::visible_rows= (969-1020) requests only the chosen first-chunk
+rows, but its parser may finish the containing item.
+[[file-rev:178178f6:src/tui/source_view/highlight/ts_colour.rs][window_lines]]
+(568 onward) and =Colourer::rows= (765 onward) supply that boundary. The gate
+must forbid unnecessary parsing beyond the permitted item, not forbid all
+parsing past the last visible line.
+Duplicate search found only the [[file:../C698/index.org][C698]] split. The
+existing =viewport_rows_stop_at_the_last_visible_line_and_keep_syntax_context=
+(1533-1566) tests syntect, not this TreeHighlighter path; retain it.
+
+Allowed paths: Only the named test and private inline fixture helpers in
+=src/tui/source_view/highlight.rs=.
+
+Out of scope: Parser/window heuristics, production highlighting, time limits, sleep increases,
+repository-wide fixtures and weaker colour-parity assertions.
+
+Done when:
+- [ ] Replace filesystem enumeration and aggregate majority/count assumptions
+  with fixed Rust fixtures and per-case expectations. Include a sequence of
+  short top-level items and a viewport ending inside a long item that
+  legitimately requires parsing farther.
+- [ ] Each case asserts its permitted exclusive window end, requested-row text
+  and decoded appearance parity against an independently constructed chunk
+  highlighter, and empty unrequested rows. A short-item case distinguishes
+  viewport work from whole-chunk parsing.
+- [ ] Demonstrate the old majority contract failing for a frozen valid corpus of
+  long-item cases while the explicit per-case contract accepts them. Record
+  whether the reported release assertion is that aggregate check; do not claim a
+  reproduced release failure without executing it.
+- [ ] Demonstrate test sensitivity by temporarily forcing this viewport path to
+  request the whole chunk: the short-item bound must fail. This mutation is
+  verification during implementation and is never retained.
+- [ ] Focused tests pass in debug and release without repository file-count
+  dependence, sleeps, elapsed-time assertions or changed production parser
+  limits. No new allocation or performance gate is needed for this test-only
+  repair.
+
+Stop and record if: Frozen cases expose actual requested-row colour disagreement; the intended item
+boundary cannot be specified without duplicating the parser algorithm; or
+production code must change. Keep that finding separate rather than expanding
+this fixture repair.
+
+Decision (supervisor, 2026-10-21): the gate means the viewport plus the containing item's necessary context, as documented.
+
+* TODO Frozen cases. Build small deterministic Rust sources with explicit item boundaries and select fixed first-chunk offsets.
 :PROPERTIES:
 :ID: org:01a16120-f392-73aa-aec3-6895eae83abc
 :ADDED: [2026-10-21 Wed 18:01]
 :END:
 
-Freeze the cases and assert explicit expectations.
+
+
+* TODO Per-case contract. Replace corpus enumeration and majority checks with window-end, requested-cell parity and unrequested-row assertions.
+:PROPERTIES:
+:ID: org:01a1613a-9641-76ae-b4a1-13eab4888b57
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Sensitivity. Prove the old aggregate rejects a valid long-item corpus and the new short-item bound catches whole-chunk overparsing.
+:PROPERTIES:
+:ID: org:01a1613a-9641-76ae-b4a1-13e98a8c37f8
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Acceptance. Run the focused test in both profiles and retain the actual failure classification. No UI check is required because runtime behaviour is unchanged.
+:PROPERTIES:
+:ID: org:01a1613a-9641-76ae-b4a1-13e8a8c1de2c
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16137-3429-710f-9af6-8e8b4bc5a835
+:ADDED: [2026-10-21 Wed 18:26]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1613a-9641-76ae-b4a1-13e7bd530665
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

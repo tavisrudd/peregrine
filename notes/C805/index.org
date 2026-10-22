@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C805
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C804 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a1613a-5170-72ea-8af3-56220d70fe9f
+:ADDED: [2026-10-21 Wed 18:29]
+:DEPENDS_ON: C804
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C804 [2026-10-21 Wed 18:29]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+#+title: C805 — frame_check capture adapter and remaining picker-wrapper waits on the settle helper
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1613a-5170-72ea-8af3-5621dd9243b0
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+After [[file:../C804/index.org][C804]] adds the tmux raw-client quiet
+adapter, two kinds of checker wait remain off the shared settle helper:
+=frame_check='s dual-mode capture observer, and the remaining viewer and picker
+wrapper waits. C804's refinement holds the inventory. Fixed sampling windows
+and picker protocol acknowledgements stay as they are, with reasons beside
+their callers.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1613a-5170-72ea-8af3-562067e26abc
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+Depends on C804. Allowed paths: =scripts/frame_check.py=, the picker
+wrapper checkers under =scripts/=, =docs/context/ui-testing.org=. Gate: each
+remaining quiet wait goes through the shared helper via an explicit adapter;
+checker results unchanged at 100 and 54 columns. Refine before dispatch.
+
+* TODO frame_check capture adapter and remaining picker-wrapper waits on the settle helper
+:PROPERTIES:
+:ID: org:01a1613a-5170-72ea-8af3-561f688dfeb1
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+Adapt frame_check's capture observer, then the remaining wrapper waits.

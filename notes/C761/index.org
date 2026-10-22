@@ -46,7 +46,8 @@ idle, the picker prepares the previews of the neighbouring candidates (one or
 two above and below the selection), so the next move swaps in a ready preview.
 Entry views already retain snapshots speculatively (=cache_retained_bytes=),
 and the zoxide menu reuses kept previews within one menu (C739). Builds on the
-asynchronous preview path of [[file:../C751/index.org][C751]] and the separate preview interaction
+asynchronous preview path of
+[[file:../C751/index.org][C751]] and the separate preview interaction
 category of [[file:../C745/index.org][C745]].
 
 * Scope and gate
@@ -67,17 +68,14 @@ in the statistics show the hit rate; idle CPU and resident memory stay within
 the budget; release comparison of selection bursts.
 
 Refinement (2026-10-21, vetted). Current behaviour: At main =d0367de5=,
-[[file-rev:d0367de5:src/tui/preview.rs][Preview::select_inner and put_away,
-lines 1552–1600 and 1801–1829]] reuse up to =KEPT_LOADS= (four, line 1012)
+[[file-rev:d0367de5:src/tui/preview.rs][Preview::select_inner and put_away, lines 1552–1600 and 1801–1829]] reuse up to =KEPT_LOADS= (four, line 1012)
 previously selected buffers. This is count-bounded backward reuse, not
 neighbour prefetch or byte-budgeted speculative preparation.
-[[file-rev:d0367de5:src/tui/entry_view.rs][prepare_speculative_project,
-lines 3247–3308]] budgets a separate provisional directory opening;
+[[file-rev:d0367de5:src/tui/entry_view.rs][prepare_speculative_project, lines 3247–3308]] budgets a separate provisional directory opening;
 [[file-rev:d0367de5:src/tui/entry_view/speculative.rs][SpeculativeOpen::take_ready]]
 consumes its single session ticket. Neither budgets arbitrary document/source
 preview providers or supplies neighbouring candidates.
-[[file-rev:d0367de5:src/tui/link_preview.rs][Companion::new and selection/poll,
-lines 97–112 and 209–234]] supplies a single resolved link target; x p has no
+[[file-rev:d0367de5:src/tui/link_preview.rs][Companion::new and selection/poll, lines 97–112 and 209–234]] supplies a single resolved link target; x p has no
 picker candidate sequence. Its neighbour-discovery policy is a separate job.
 [[file:../C751/index.org][C751]] readiness and
 [[file:../C745/index.org][C745]] preview-event telemetry are unresolved dependencies.

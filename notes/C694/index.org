@@ -55,12 +55,12 @@ file writer to a temporary file renamed on success (a cancelled dump leaves no
 partial file); output stays byte-identical; peak heap during a dump under
 massif no longer scales with the output size.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/tui/interaction_collector.rs][
-Aggregate::dump and write_dump]] (lines 476–569) serialize into a growing
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=,
+[[file-rev:f65ba254:src/tui/interaction_collector.rs][Aggregate::dump and write_dump]] (lines 476–569) serialize into a growing
 =Vec<u8>= and convert it to =String=. =ErasedSerialize::write= (lines 638–646)
 also requires that vector. =RequestKind::Dump= returns =Reply::Dump(String)=
-(lines 23–32 and 1072–1078); [[file-rev:f65ba254:src/tui.rs][collector reply
-handling]] (lines 4396–4400) hands the entire string to another worker.
+(lines 23–32 and 1072–1078);
+[[file-rev:f65ba254:src/tui.rs][collector reply handling]] (lines 4396–4400) hands the entire string to another worker.
 
 [[file-rev:f65ba254:src/tui/interaction_dump.rs][Controller::request]] (lines
 25–77) creates the final filename before writing, so a partial export is

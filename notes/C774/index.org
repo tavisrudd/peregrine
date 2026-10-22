@@ -51,8 +51,8 @@ Allowed paths: the test and the directory preview code it exercises. Gate:
 the test waits on an explicit readiness signal rather than time, and passes
 repeatedly under a concurrent build.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/tui/entry_view.rs][
-a_resized_directory_preview_loads_the_rows_it_shows_before_drawing]] (lines
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=,
+[[file-rev:f2899339:src/tui/entry_view.rs][a_resized_directory_preview_loads_the_rows_it_shows_before_drawing]] (lines
 7586–7663) calls =fit_parked= and =poll_background=, then asserts
 =refresh.is_some()= on growth and shrink. Its local settling loop uses a
 ten-second deadline and one-millisecond sleeps.

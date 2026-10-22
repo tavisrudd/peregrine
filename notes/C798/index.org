@@ -10,6 +10,17 @@
 :ID: org:01a16120-f33c-7240-bb26-044aacad4623
 :ADDED: [2026-10-21 Wed 18:01]
 :END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 18:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:24]--[2026-10-21 Wed 18:25] => 0:01
+:END:
 #+title: C798 — Source-facts allocation test fails in release test builds
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -38,10 +49,99 @@ fixture readiness; no lengthened sleeps or relaxed counts. Allowed paths: the
 test and its fixture helpers in =src/tui/point_information.rs=. Refine into
 done-when and stop rules once the assertion is known.
 
-* TODO Source-facts allocation test fails in release test builds
+Refinement (2026-10-21, vetted). Current behaviour: The reported release failure is not established by this research pass: builds
+and test execution are prohibited. At main =178178f6=,
+[[file-rev:178178f6:src/tui/point_information.rs][real_source_facts_and_idle_polling_do_not_allocate]] (343-384) opens mutable
+repository =src/main.rs=, requests byte zero, switches buffers without checking
+the returned success, then asserts target admission before counting allocations.
+=target= (31-40) requires mode facts, a displayed runtime, the selected resource
+and exact literal-resource ownership. =Controller::poll= (78-154) captures
+identities once and schedules an idle deadline; the repeated polls use the same
+=now=, so they should not start hover work. An absent target and an allocation
+failure are different diagnoses. No optimizer cause follows from reading this
+code.
+[[file-rev:178178f6:src/tui/navigation.rs][Navigation::switch_buffer]]
+(2280-2333) can refuse installation, and =resource_snapshot= (2080-2100)
+validates the active runtime. Preserve these gates. Duplicate search found the
+originating [[file:../C698/index.org][C698]] split and delivered
+[[file:../C556/index.org][C556]] hover work; no competing repair owns this test.
+
+Allowed paths: The test and private test-fixture helpers in =src/tui/point_information.rs=
+only. Production changes need a separately approved scope.
+
+Out of scope: Hover protocol, production scheduling, changing resource/runtime admission,
+relaxing zero allocations, increasing sleeps/timeouts, or general source
+readiness APIs.
+
+Done when:
+- [ ] During implementation, first reproduce in a release test build and record
+  the exact failing assertion and relevant target/readiness facts. Do not label
+  a setup failure as an allocation failure.
+- [ ] Use fixed minimal Rust bytes through the real source-view and Navigation
+  path, with explicit completion/adoption and successful switch assertions
+  before the counted section. Avoid dependence on the changing repository corpus
+  or a live language server.
+- [ ] A deterministic regression exposes the diagnosed failure on main, using a
+  gate or controlled incomplete state if needed; the repaired fixture reaches
+  exact target admission without sleeping longer. If the failure cannot be
+  reproduced, record that result rather than inventing a fix.
+- [ ] Count the actual =target=, idle =poll= and =echo= calls after setup.
+  Repeated same-instant polls allocate zero, leave echo absent and do not launch
+  a hover job. Keep borrowed source facts and exact resource/runtime ownership
+  intact.
+- [ ] Cover rejection of an incomplete or mismatched resource/runtime through
+  the real target helper, alongside successful ready admission. Debug and
+  release versions of the focused test pass with ordinary and serial test
+  scheduling.
+- [ ] No UI check or performance comparison is required for a test-fixture-only
+  repair. A discovered user-visible production defect requires a new scope and
+  its own terminal checks.
+
+Stop and record if: The exact failing assertion is unavailable after the bounded reproduction
+attempt; only production source changes can fix it; failure depends on external
+LSP availability; global test interference is implicated; or correctness
+requires weakening admission or allocation assertions.
+
+* TODO Failure classification. Run the existing release test in isolation and record its actual assertion before editing.
 :PROPERTIES:
 :ID: org:01a16120-f33c-7240-bb26-0447ddf166ae
 :ADDED: [2026-10-21 Wed 18:01]
 :END:
 
-Reproduce the release failure and record the failing assertion here.
+
+
+* TODO Controlled fixture. Replace mutable repository input and implicit preparation with fixed source data and explicit readiness, retaining real mode and Navigation admission.
+:PROPERTIES:
+:ID: org:01a1613a-962d-7611-b47b-a92b9361c81b
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Deterministic regression. Exercise the identified bad ordering/state, verify exact ready admission and retain the zero-allocation idle loop.
+:PROPERTIES:
+:ID: org:01a1613a-962d-7611-b47b-a92a79837f7a
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* TODO Focused acceptance. Check debug/release and scheduling independence; retain evidence of the diagnosed cause and any unresolved production issue.
+:PROPERTIES:
+:ID: org:01a1613a-962d-7611-b47b-a92923780852
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16136-8e41-76c7-8cf5-2ab67778a786
+:ADDED: [2026-10-21 Wed 18:25]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1613a-962d-7611-b47b-a92868db89fc
+:ADDED: [2026-10-21 Wed 18:29]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

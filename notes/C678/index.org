@@ -54,11 +54,10 @@ Allowed paths: window restore and mark landing in =src/tui/navigation*= and
 split or window switch with point on a folded heading leaves the shared
 folds unchanged in both windows (test plus terminal check).
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/tui/navigation/windows.rs][
-Navigation::split_window]] (lines 518–537) restores the origin mark through
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=,
+[[file-rev:f2899339:src/tui/navigation/windows.rs][Navigation::split_window]] (lines 518–537) restores the origin mark through
 =AttachedWindow::restore= (lines 67–76).
-[[file-rev:f2899339:src/tui/document_view/position.rs][App's LandOnMark
-implementation]] (lines 604–623) pushes that mark through =pop_mark=.
+[[file-rev:f2899339:src/tui/document_view/position.rs][App's LandOnMark implementation]] (lines 604–623) pushes that mark through =pop_mark=.
 [[file-rev:f2899339:src/tui.rs][App::pop_mark and reveal_line_ancestors]] (lines
 1420–1498) reveal ancestors with =reveal_target_heading=true= before looking for
 the already-visible heading row. This explains how restoring point on a folded
@@ -67,8 +66,8 @@ reproduction was run in this research pass.
 
 Duplicate check: [[file:../C679/index.org][C679]] has the identical title and
 outcome, with no additional scope or evidence. Recommend keeping this more
-specific card and closing C679 as its duplicate. [[file:../C387/index.org][
-C387]] supplies the window ownership context, not a second fix.
+specific card and closing C679 as its duplicate.
+[[file:../C387/index.org][C387]] supplies the window ownership context, not a second fix.
 
 Allowed paths: =src/tui/navigation/windows.rs= restore callers; the existing =LandOnMark=
 contract in =src/tui/buffer.rs= and its document adapter in

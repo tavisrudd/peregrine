@@ -65,14 +65,12 @@ source tree keystroke allocates nothing per row; tree search matches stay
 identical to the per-heading reference test from C701.
 
 Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, all three gaps remain.
-[[file-rev:f65ba254:src/tui/document_outline.rs][
-App::refresh_tree_search_matches]] (lines 1042–1050) synchronously calls
+[[file-rev:f65ba254:src/tui/document_outline.rs][App::refresh_tree_search_matches]] (lines 1042–1050) synchronously calls
 =prepare_tree_labels=; that method renders every missing projected heading in
 batches, with an optional permit but no asynchronous job of its own (lines
 903–934).
 
-[[file-rev:f65ba254:src/tui/document_view/adoption.rs][
-App::install_prepared_stage]] (lines 35–71) already checks prepared identity,
+[[file-rev:f65ba254:src/tui/document_view/adoption.rs][App::install_prepared_stage]] (lines 35–71) already checks prepared identity,
 section, drawers, tree allocation, heading policy, theme and fold snapshot
 before carrying styled =TreeRows=. It moves =old.lines= but omits =old.labels=.
 [[file-rev:f65ba254:src/tui/outline_tree.rs][TreeRows::configure]] (lines
@@ -132,7 +130,8 @@ worker has already consumed the same mutable cache; or fixing cache carry needs
 the deferred search worker. Record the failed key/ownership case instead of
 widening the adoption rule.
 
-Decision (supervisor, 2026-10-21): split approved. This card carries plain labels across unchanged-width prepared-stage adoption. Cold first-keystroke label preparation moved to [[file:../C802/index.org][C802]] and source-tree search labels to [[file:../C803/index.org][C803]].
+Decision (supervisor, 2026-10-21): split approved. This card carries plain labels across unchanged-width prepared-stage adoption. Cold first-keystroke label preparation moved to
+[[file:../C802/index.org][C802]] and source-tree search labels to [[file:../C803/index.org][C803]].
 
 * TODO Adoption regression
 :PROPERTIES:

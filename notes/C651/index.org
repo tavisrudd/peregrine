@@ -49,8 +49,8 @@ checking [[file:../C646/index.org][C646]].
 Allowed paths: =scripts/directory_mode_check.py=. Gate: the script passes on
 main at 100 and 54 columns and still fails when the root row loses focus.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:scripts/directory_mode_check.py][
-exercise and root_focused]] (lines 62–66) require the root basename plus slash
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=,
+[[file-rev:f65ba254:scripts/directory_mode_check.py][exercise and root_focused]] (lines 62–66) require the root basename plus slash
 anywhere on a marked row. The later root-visible check (lines 83–86) repeats
 that full label requirement without the marker. Both fail if clipping removes
 the basename or trailing slash, even when root selection and visibility are
@@ -58,8 +58,8 @@ correct.
 
 [[file-rev:f65ba254:src/tui/entry_view.rs][EntryWindow::install_projection]]
 (lines 1782–1823) replaces the root row with its sanitized home-relative path,
-icon and final slash. [[file-rev:f65ba254:src/tui/outline_tree.rs][OutlineTree
-row painting]] (lines 540–555) clips that prepared text to the allocated cells
+icon and final slash.
+[[file-rev:f65ba254:src/tui/outline_tree.rs][OutlineTree row painting]] (lines 540–555) clips that prepared text to the allocated cells
 and puts the selection marker in the first gutter cell. The slash is not
 evidence the checker can require at every width.
 

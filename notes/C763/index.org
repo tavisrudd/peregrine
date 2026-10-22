@@ -59,13 +59,11 @@ within one frame; release comparison of rerooting on =~/src= and
 =~/src/org-view=; idle CPU and memory within the budget.
 
 Refinement (2026-10-21, vetted). Current behaviour: At main =d0367de5=, the existing experiment is not active inside a directory
-window: [[file-rev:d0367de5:src/tui/navigation.rs][entry_prefetch_key and
-after_entry_present, lines 1620–1664]] reject app.entries and prepare one
+window:
+[[file-rev:d0367de5:src/tui/navigation.rs][entry_prefetch_key and after_entry_present, lines 1620–1664]] reject app.entries and prepare one
 project provider from an ordinary origin after a successful frame.
-[[file-rev:d0367de5:src/tui/entry_view/speculative.rs][Key and SpeculativeOpen,
-lines 8–14 and 32–114]] hold one owner/geometry/theme ticket, not two roots.
-[[file-rev:d0367de5:src/tui/entry_view.rs][prepare_speculative_project and
-prepare_project_provider, lines 3247–3308 and 3315–3341]] bound retained
+[[file-rev:d0367de5:src/tui/entry_view/speculative.rs][Key and SpeculativeOpen, lines 8–14 and 32–114]] hold one owner/geometry/theme ticket, not two roots.
+[[file-rev:d0367de5:src/tui/entry_view.rs][prepare_speculative_project and prepare_project_provider, lines 3247–3308 and 3315–3341]] bound retained
 payload and perform a fresh policy-aware scan plus exact facts comparison
 before adopting cached rows. The C582 experiment notes explicitly retain that
 cost; root mtimes alone do not validate ignore-file or external-exclude edits.

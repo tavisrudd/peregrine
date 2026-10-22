@@ -51,16 +51,15 @@ Allowed paths: =scripts/directory_content_check.py=, and the directory
 content view only if the viewer is at fault. Gate: the check passes at both
 widths on main.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=, [[file-rev:cf48e6ac:scripts/directory_content_check.py][
-exercise]] (lines 51–53) requires =2 matches=, =line content= and =HIT_ALPHA=
+Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=,
+[[file-rev:cf48e6ac:scripts/directory_content_check.py][exercise]] (lines 51–53) requires =2 matches=, =line content= and =HIT_ALPHA=
 together after entering =# alpha beta !excluded=. This expectation cannot hold
 at 54 columns under the existing prompt policy, irrespective of correct results.
 [[file-rev:cf48e6ac:src/tui/search_ui.rs][draw_query_prompt_focused]] (lines
 1373–1454) reserves the prompt, query and cursor: 8 + 22 + 1 = 31 cells.
 [[file-rev:cf48e6ac:src/tui/entry_view.rs][EntryWindow::minibuffer_notice]]
 (lines 1732–1752) requests a nine-cell gap for a match count.
-[[file-rev:cf48e6ac:src/tui/window/responsive/presentation.rs][
-ResponsivePolicy::minibuffer_echo]] (lines 82–90) therefore leaves only 14
+[[file-rev:cf48e6ac:src/tui/window/responsive/presentation.rs][ResponsivePolicy::minibuffer_echo]] (lines 82–90) therefore leaves only 14
 cells. [[file-rev:cf48e6ac:src/tui/frame_echo.rs][draw_minibuffer_prompt]]
 (lines 280–310) clips the notice to that tail; the =line content= suffix cannot
 appear in full.

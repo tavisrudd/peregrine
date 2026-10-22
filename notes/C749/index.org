@@ -38,7 +38,8 @@ CLOCK: [2026-10-21 Wed 17:29]--[2026-10-21 Wed 17:29] => 0:00
 When the =x d= tree narrows for the preview pane on the first =C-n=, the whole
 tree is laid out again: 3 to 4.7 ms of worker time on =~/src=, where discovery
 holds 50,000 nodes. A layout also runs when discovery finishes without any
-visible change. Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
+visible change. Measured in
+[[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
 
 * Scope and gate
 :PROPERTIES:
@@ -51,10 +52,9 @@ Allowed paths: entry projection in =src/tui/entry_view.rs= and
 or on an invisible discovery completion; release comparison on =~/src=.
 
 Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=,
-[[file-rev:cf48e6ac:src/tui/entry_view.rs][EntryWindow::schedule_for,
-lines 1491–1588]] reuses query facts when only geometry changes, but still
-calls EntryQuery::project. [[file-rev:cf48e6ac:src/directory/query.rs][Facts::project,
-lines 438–446]] calls summary::project, whose
+[[file-rev:cf48e6ac:src/tui/entry_view.rs][EntryWindow::schedule_for, lines 1491–1588]] reuses query facts when only geometry changes, but still
+calls EntryQuery::project.
+[[file-rev:cf48e6ac:src/directory/query.rs][Facts::project, lines 438–446]] calls summary::project, whose
 [[file-rev:cf48e6ac:src/directory/summary.rs][project, lines 50–127]] rebuilds
 retained/eligible arrays and the logical tree layout before formatting rows.
 That logical selection/layout depends on facts, query, selected entry and
@@ -105,7 +105,8 @@ Stop and record if: Width changes logical row selection, a plan needs unbounded 
 reuse requires crossing facts revisions, or the baseline already avoids the
 layout pass. Do not skip discovery validation to satisfy the unsplit gate.
 
-Decision (supervisor, 2026-10-21): split approved. This card is width-only reuse under the same facts and query owner; invisible discovery completion moved to [[file:../C794/index.org][C794]].
+Decision (supervisor, 2026-10-21): split approved. This card is width-only reuse under the same facts and query owner; invisible discovery completion moved to
+[[file:../C794/index.org][C794]].
 
 * TODO Logical-plan regression
 :PROPERTIES:

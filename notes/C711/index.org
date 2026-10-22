@@ -52,8 +52,8 @@ Allowed paths: =scripts/= and =docs/context/ui-testing.org=. Gate: one shared
 settle helper used by every checker that waits for quiet, and each changed
 checker passes at 100 and 54 columns.
 
-Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=, [[file-rev:f65ba254:scripts/core_event_check.py][
-Viewer.settle]] (lines 160–169) is already in the shared observer module most
+Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=,
+[[file-rev:f65ba254:scripts/core_event_check.py][Viewer.settle]] (lines 160–169) is already in the shared observer module most
 checkers import. Its quiet window restarts after each completed frame. Several
 local drains instead use one fixed deadline:
 [[file-rev:f65ba254:scripts/interaction_stats_check.py][drain]] (lines 25–28),
@@ -111,7 +111,8 @@ distinguish timeout from process exit, or consolidation changes a measurement
 interval. Preserve that caller and record its contract instead of increasing the
 quiet delay.
 
-Decision (supervisor, 2026-10-21): split approved. This card fixes the shared helper and moves the simple viewer quiet waits; raw readers, measurement windows and picker acknowledgements moved to [[file:../C804/index.org][C804]].
+Decision (supervisor, 2026-10-21): split approved. This card fixes the shared helper and moves the simple viewer quiet waits; raw readers, measurement windows and picker acknowledgements moved to
+[[file:../C804/index.org][C804]].
 
 * TODO Canonical boundary regression
 :PROPERTIES:

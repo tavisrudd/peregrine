@@ -54,19 +54,18 @@ Allowed paths: =src/tui/document_outline.rs= (=refresh_tree_cache=), its tests,
 selected heading changes length keeps the same heading selected; checked in
 tmux with =g i= in =*interaction-stats*=.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/tui/document_outline.rs][
-App::refresh_tree_cache]] (lines 958–1000) saves selection and preview as old
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=,
+[[file-rev:f2899339:src/tui/document_outline.rs][App::refresh_tree_cache]] (lines 958–1000) saves selection and preview as old
 source offsets, then chooses the last new offset at or before each. Inserting
 generated text above a heading can therefore select an earlier heading.
-[[file-rev:f2899339:src/tui/document_view/projection.rs][
-App::carry_window_state]] (lines 517–532) moves the old tree into the
+[[file-rev:f2899339:src/tui/document_view/projection.rs][App::carry_window_state]] (lines 517–532) moves the old tree into the
 replacement view and invokes that refresh after invalidating its generation; the
 replacement no longer owns the old outline.
 
 [[file-rev:f2899339:src/tui/document_outline.rs][OutlineItem]] (lines 6–43)
 already exposes whole-title path segments, optional Org ID and preamble
-identity. [[file-rev:f2899339:src/tui/document_view/reload.rs][ReloadMap::new
-identity matching]] (lines 566–598) already uses ID, else full path plus
+identity.
+[[file-rev:f2899339:src/tui/document_view/reload.rs][ReloadMap::new identity matching]] (lines 566–598) already uses ID, else full path plus
 preamble, with unique matching. Reuse that identity rule rather than rendered
 labels, shortened titles or raw sibling ordinals. Selection identity must be
 captured while the old outline still exists.

@@ -37,7 +37,8 @@ CLOCK: [2026-10-21 Wed 17:23]--[2026-10-21 Wed 17:24] => 0:01
 
 Each source-view frame polls readiness and styling repeatedly per row and looks
 up styled chunks through SipHash maps: about 10 per cent of every frame, for
-character motion and wheel scrolling alike. Measured on [[file:../C753/index.org][C753]].
+character motion and wheel scrolling alike. Measured on
+[[file:../C753/index.org][C753]].
 
 * Scope and gate
 :PROPERTIES:
@@ -50,13 +51,11 @@ Source view draw and styling; read =docs/context/source-view.org= and
 identical output; release comparison with the scroll harness.
 
 Refinement (2026-10-21, vetted). Current behaviour: At main =d0367de5=,
-[[file-rev:d0367de5:src/tui/source_view.rs][row_styled, chunk_styled and
-first_viewport_ready, lines 5230–5242 and 5341–5355]] repeatedly query
+[[file-rev:d0367de5:src/tui/source_view.rs][row_styled, chunk_styled and first_viewport_ready, lines 5230–5242 and 5341–5355]] repeatedly query
 window-local cache/partial maps while walking displayed rows. Wrapped rows
 can refer to the same physical source line. =visible_rows_styled= (lines
 7570–7583) collects preparation, requests demand and calls that scan.
-[[file-rev:d0367de5:src/tui/source_view/line_layout.rs][literal_style_ready,
-lines 36–45]] may perform another cache lookup.
+[[file-rev:d0367de5:src/tui/source_view/line_layout.rs][literal_style_ready, lines 36–45]] may perform another cache lookup.
 [[file-rev:d0367de5:src/tui/source_view.rs][draw_leaf, lines 6578–6591]]
 looks up ANSI, coverage and typed syntax by chunk for each painted row.
 The C753 percentage is historical: C755 now skips much ordinary character

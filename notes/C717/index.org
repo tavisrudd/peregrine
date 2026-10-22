@@ -47,10 +47,11 @@ The retained walk in =project= (lines 72-80) sets =retained[node] = true= up the
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
 
-Allowed paths: =src/directory/summary.rs= and its tests. Depends on [[file:../C713/index.org][C713]] for measurement. Gate: existing summary tests pass; a scaling test at N and 2N nodes shows =selected_entry= work follows depth times siblings rather than N; the selection tests in =src/directory/tests.rs= and =entry_view.rs= (=spread_directory_rows_select_*=, =attached_queries_and_selection_*=) pass unchanged. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Directory phase profile with a broad query and a selected path.
+Allowed paths: =src/directory/summary.rs= and its tests. Depends on
+[[file:../C713/index.org][C713]] for measurement. Gate: existing summary tests pass; a scaling test at N and 2N nodes shows =selected_entry= work follows depth times siblings rather than N; the selection tests in =src/directory/tests.rs= and =entry_view.rs= (=spread_directory_rows_select_*=, =attached_queries_and_selection_*=) pass unchanged. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Directory phase profile with a broad query and a selected path.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/directory/summary.rs][project
-retained walk]] (lines 72–87) still traverses every matching entry's ancestors
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=,
+[[file-rev:f65ba254:src/directory/summary.rs][project retained walk]] (lines 72–87) still traverses every matching entry's ancestors
 after they are already marked. =selected_entry= (lines 913–953) still scans all
 nodes and compares parent-chain names. Its parameter is named retained, but the
 caller passes =selection_eligible=, containing matches plus the root-selectable
@@ -108,7 +109,8 @@ cancellation would be weakened; visits stay depth-multiplied after the stop; or
 selection lookup must change to realize the claimed gain. Record the
 counterexample rather than combining the separate optimization.
 
-Decision (supervisor, 2026-10-21): this card also owns the shared selected-path descent helper that [[file:../C714/index.org][C714]] reuses; write it once here.
+Decision (supervisor, 2026-10-21): this card also owns the shared selected-path descent helper that
+[[file:../C714/index.org][C714]] reuses; write it once here.
 
 * TODO Retained invariant
 :PROPERTIES:
@@ -140,7 +142,8 @@ run the named comparison and terminal filter checks, then record the separate se
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
 
-In =selected_entry=, descend from the root: for each component of the selected path scan the current node's contiguous =children= range comparing packed names, then check =retained= on the final node. Names within a directory are unique. Keep the =CurDir= handling and the =strip_prefix(&facts.root)= rule. The same descent serves content-hit resolution in [[file:../C714/index.org][C714]]; share one helper rather than writing two.
+In =selected_entry=, descend from the root: for each component of the selected path scan the current node's contiguous =children= range comparing packed names, then check =retained= on the final node. Names within a directory are unique. Keep the =CurDir= handling and the =strip_prefix(&facts.root)= rule. The same descent serves content-hit resolution in
+[[file:../C714/index.org][C714]]; share one helper rather than writing two.
 
 * COMMENT grooming
 :PROPERTIES:

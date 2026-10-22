@@ -50,8 +50,8 @@ helper fits, =docs/context/navigation-and-pickers.org=. Gate: releasing a large
 picker returns its memory (resident size measured before and after), or the call
 is removed with a note.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/tui/file_picker/release.rs][
-Release::drop]] (lines 45–64) calls =malloc_trim(0)= on a GNU/Linux worker;
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=,
+[[file-rev:f65ba254:src/tui/file_picker/release.rs][Release::drop]] (lines 45–64) calls =malloc_trim(0)= on a GNU/Linux worker;
 tests only report predicted eligibility and do not trim.
 [[file-rev:f65ba254:src/main.rs][Allocator and PROCESS_ALLOCATOR]] (lines 52–66)
 select mimalloc natively and the runtime system allocator on WASIX. The glibc
@@ -66,8 +66,8 @@ is not automatically useful; cross-thread frees also mean the final ticket
 thread is not necessarily the allocation thread.
 
 Duplicate check: [[file:../C687/index.org][C687]] owns the completed
-allocator/pool policy and its forced collection. [[file:../C111/index.org][
-C111]] owns picker lifetime/retirement and the original glibc release hook.
+allocator/pool policy and its forced collection.
+[[file:../C111/index.org][C111]] owns picker lifetime/retirement and the original glibc release hook.
 Neither currently removes this obsolete allocator-specific call. No duplicate
 cleanup card was found.
 

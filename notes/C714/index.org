@@ -51,12 +51,13 @@ Both run on the worker on every keystroke over up to 50,000 entries. Estimate: p
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
 
-Allowed paths: =src/directory/= and its tests, =docs/context/resource-providers.org= or the directory section of the context doc that routes =src/directory/=. Depends on [[file:../C713/index.org][C713]] for measurement. Gate: a two-point scaling test at N and 2N entries and fixed depth asserts per-entry instructions or allocations do not grow with depth; a =count_allocations= test on a content query over a fixture with many files and few hits shows no allocation per non-hit entry; =reused_label_ancestry_preserves_nested_unicode_and_sanitized_highlights= and =empty_and_whitespace_file_queries_preserve_content_eligibility_and_ranges= still pass. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Use the directory phase profile with a nonempty query on the nested fixture, and =scripts/directory_mode_check.py= and =scripts/directory_content_check.py= for parity in tmux.
+Allowed paths: =src/directory/= and its tests, =docs/context/resource-providers.org= or the directory section of the context doc that routes =src/directory/=. Depends on
+[[file:../C713/index.org][C713]] for measurement. Gate: a two-point scaling test at N and 2N entries and fixed depth asserts per-entry instructions or allocations do not grow with depth; a =count_allocations= test on a content query over a fixture with many files and few hits shows no allocation per non-hit entry; =reused_label_ancestry_preserves_nested_unicode_and_sanitized_highlights= and =empty_and_whitespace_file_queries_preserve_content_eligibility_and_ranges= still pass. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Use the directory phase profile with a nonempty query on the nested fixture, and =scripts/directory_mode_check.py= and =scripts/directory_content_check.py= for parity in tmux.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/directory/query.rs][
-Facts::match_entries]] (lines 393–402) still rebuilds each nonempty path
-predicate through [[file-rev:f65ba254:src/directory.rs][
-Facts::write_relative_label]] (lines 479–502), which walks to root, reverses the
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=,
+[[file-rev:f65ba254:src/directory/query.rs][Facts::match_entries]] (lines 393–402) still rebuilds each nonempty path
+predicate through
+[[file-rev:f65ba254:src/directory.rs][Facts::write_relative_label]] (lines 479–502), which walks to root, reverses the
 chain and copies every ancestor label. It reuses vector/string capacity, but not
 a sibling's already-written prefix. Empty file predicates already skip that work
 (query lines 386–391).
@@ -75,8 +76,8 @@ raw-path descent helper with the selected-entry follow-up on
 [[file:../C717/index.org][C717]].
 
 Duplicate check: [[file:../C664/index.org][C664]] narrows query candidates; it
-does not reuse label construction within this pass. [[file:../C718/index.org][
-C718]] caches ASCII properties for matching and may later benefit from an
+does not reuse label construction within this pass.
+[[file:../C718/index.org][C718]] caches ASCII properties for matching and may later benefit from an
 immutable label representation, but does not own sibling formatting. C713's
 nonempty-query profiler is already delivered.
 
@@ -116,7 +117,8 @@ or the desired gate treats longer path matching as constant work. Record the
 specific topology/cost instead of adding a second cache or combining content
 joining.
 
-Decision (supervisor, 2026-10-21): depends on [[file:../C717/index.org][C717]], which owns the shared selected-path descent helper; reuse it rather than writing a second descent.
+Decision (supervisor, 2026-10-21): depends on
+[[file:../C717/index.org][C717]], which owns the shared selected-path descent helper; reuse it rather than writing a second descent.
 
 * TODO Prefix invariant
 :PROPERTIES:
@@ -148,7 +150,8 @@ run the named comparison and terminal checks; document content joining and share
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
 
-Invert the join for content queries: ripgrep hits are far fewer than entries, so resolve each hit's path to an entry once by descending from the root (comparing packed names across each directory's contiguous children range; see [[file:../C717/index.org][C717]] for the same descent) and store =content_ranges[entry]=, dropping the per-entry map probe. Minimal version: reuse one buffer with =write_path= and look up by =&Path=, which removes the allocation but not the hashing. Preserve the rule at line 252 that a content hit with no tree identity marks the result partial.
+Invert the join for content queries: ripgrep hits are far fewer than entries, so resolve each hit's path to an entry once by descending from the root (comparing packed names across each directory's contiguous children range; see
+[[file:../C717/index.org][C717]] for the same descent) and store =content_ranges[entry]=, dropping the per-entry map probe. Minimal version: reuse one buffer with =write_path= and look up by =&Path=, which removes the allocation but not the hashing. Preserve the rule at line 252 that a content hit with no tree identity marks the result partial.
 
 * COMMENT grooming
 :PROPERTIES:
