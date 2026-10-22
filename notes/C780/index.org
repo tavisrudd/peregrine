@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C780
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -62,6 +62,10 @@ CLOCK: [2026-10-21 Wed 22:06]--[2026-10-21 Wed 22:11] => 0:05
   Note: Code landed (2a9f3baf..3f5016c8); latency measurement waits for the C778 motion driver
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Card state WAITING → DONE [2026-10-22 Thu 08:06]
+  Note: Landed 2a9f3baf..3f5016c8; fast-core placement verified, latency gain within A/A null
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C780 — UI thread should stay on fast cores, apart from the collector
 #+date: 2026-10-21
@@ -111,7 +115,7 @@ Done when:
   existing one, documented in =README.md=); the default is on.
 - [X] Unit tests cover the plan from synthetic topologies: hybrid, uniform,
   fewer than the minimum cores, unknown frequencies.
-- [ ] Measured with C778's workload unpinned: p50 and p99 for Left/Right on
+- [X] Measured with C778's workload unpinned: p50 and p99 for Left/Right on
   Org at 170 by 48 before and after, and the fraction of keys on fast cores
   (now visible in records).
 
@@ -280,10 +284,48 @@ covered by the requested dedicated-worker, opener and disk-log startup changes;
 it can still inherit the UI mask on those launch paths. It waits for terminal
 loss rather than participating in ordinary input handling.
 
-* TODO Measure
+* DONE Measure
 :PROPERTIES:
 :ID: org:01a160ac-d660-71fd-a77a-2ca6d3e5618d
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 08:04] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+
+The authorized unpinned comparison completed on 2026-10-22, with six
+rotating rounds, 32 keys per run and an A/A null. The viewer starts with
+CPUs 0-23 while only the driver is pinned to core 18. The candidate UI
+selects 0-3,12-15; the control and null retain 0-23. The
+[[id:org:01a16421-924c-76d2-98c8-56624850d523][placement results]]
+and [[id:org:01a16421-924b-72fe-96e5-218f3b26a0f4][direction tables]]
+contain the method and full distributions from these same runs.
+
+Org Left/Right, 170 by 48; latency is in microseconds:
+
+| Arm       | Revision | p50 | p99 | Fast keys | Fast % |
+|-----------+----------+-----+-----+-----------+--------|
+| Control   | 8a711f2d | 291 | 428 |   104/192 |   54.2 |
+| Candidate | 3f5016c8 | 280 | 395 |   192/192 |  100.0 |
+| A/A null  | 8a711f2d | 295 | 444 |   102/192 |   53.1 |
+
+The observed p50 gain is 11 us (3.8%); p99 improves by 33 us (7.7%).
+The largest paired-round pooled A/A differences are 212 us at p50 and
+129 us at p99, so these reductions do not exceed the null floor. Fast-core
+placement is verified for all sampled candidate keys; a null-separated
+latency gain is not established. No scheduling alternative was attempted.
+Org Left/Right has no beyond-null directional flag. The old statistics
+control shows a Left/Right median asymmetry; other flags are isolated tails,
+with no consistent direction advantage across surfaces.
+
+The earlier aborted handoff below is superseded by this completed result.
+
 
 Unpinned C778 workload, before and after; record the table.
+
+C778 measurement handoff: pinned-C780 aborted before the full assigned
+comparisons completed. driver missed a fixed 30 ms key deadline. Worst send
+lateness was 68.573 ms. No accepted comparison result is claimed here; no
+retry or later comparison followed.

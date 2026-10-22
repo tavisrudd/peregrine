@@ -1,0 +1,631 @@
+#+title: Motion baseline and placement comparisons
+
+* Results
+:PROPERTIES:
+:ID: org:01a16421-924c-76d2-98c8-566601350112
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+The baseline and both optimization comparisons completed on 2026-10-22. C781
+removes more than 110,000 instructions per Left/Right key at 170 by 48 on
+every surface, beyond its 60,000 target and the A/A instruction variation.
+C780 places every sampled Org Left/Right completion on fast cores; its pooled
+p50 improves by 11 microseconds and p99 by 33 microseconds, but these latency
+differences remain within the observed A/A floor.
+
+There is no consistent Left/Right or Up/Down asymmetry across surfaces and
+arms. The null-relative directional flags below identify isolated median or
+tail differences. They are descriptive flags from six rounds, not significance
+tests or evidence of equivalence for unflagged cases.
+
+* Method
+:PROPERTIES:
+:ID: org:01a16421-924c-76d2-98c8-566503f0109c
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+All arms use retained clean release binaries built with Rust 1.99.0
+(b940084d7). P1 compares 8a711f2d with 3f5016c8; P2 compares 3f5016c8 with
+fddf4268. Both pin the whole viewer to core 18 and the Python driver to core
+19. U compares 8a711f2d with 3f5016c8, launching the viewer with inherited
+CPUs 0-23 and pinning only the driver to core 18. The candidate then selects
+its fast UI set at startup. C, A and N mean control, candidate and a second
+control run (A/A null).
+
+The workload and analysis use the
+[[file-rev:93274a21:scripts/bench_motion.py][committed motion helper]]
+and the
+[[file-rev:93274a21:docs/context/measurement.org][measurement recipe]].
+
+Each comparison covers twelve cases: Org, Rust and the interaction statistics
+buffer; 170 by 48 and 54 by 30; Left/Right and Up/Down. Each case discards one
+warm-up per arm, then uses six measured rounds rotating all six arm orders.
+Every arm sends 32 alternating keys at fixed 30 ms deadlines. All 756 runs,
+including warm-ups, completed without deadline misses, coalescing, missing
+frames, counter-scope failures or changed top body rows. No build ran during
+these comparisons.
+
+The supervisor authorized a quiet host with zero memory pressure and load 0.1,
+holding other workers. The kernel is 7.2.4. The earlier aborted run
+experienced memory pressure: its full-stall avg10 was 14.44 and an outside
+build was active. Its full swap figure described zram, not disk swapping. That
+abort contributes no samples to these results.
+
+Instructions count user mode on the exact UI TID with inheritance disabled.
+Counting begins after dump echo clearing and settling, and ends before
+terminal replay or analysis. Latency is application-observed input through
+completed-result flush, not physical key-to-display or SSH latency.
+Percentiles pool 192 measured keys per case and arm. Instruction medians use
+six per-run counts.
+
+Rows are terminal rows written per raw presentation frame, including
+provisional frames; they are not inferred from the last retained interaction
+sample. Zero rows for character motion still permits cursor/control output. No
+additional runs were made for directional or CPU placement analysis.
+
+| Run | Worst send lateness (ms) |
+|-----+--------------------------|
+| P1  | 2.202                    |
+| P2  | 2.754                    |
+| U   | 2.454                    |
+
+Reproduction uses the committed helper, six rounds and 32 keys with each
+retained revision pair. Pass --motion --cpu 18 --rounds 6 --motion-keys 32;
+add --motion-unpinned only for U. Every comparison includes its own null. The
+private server is ov-codex-2; scratch XDG configuration, state, data and cache
+isolate user files. Binaries are retained from the revisions named above;
+rebuilding is outside the measured window.
+
+* Baseline on main
+:PROPERTIES:
+:ID: org:01a16421-924c-76d2-98c8-5664071d14f6
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+These are the P1 control observations for main 8a711f2d. Latency columns are
+microseconds; instructions are the rounded median per key. Rows gives
+mean/maximum per raw presentation frame. Case suffix 170 means 170 by 48, and
+54 means 54 by 30. LR means Left/Right and UD means Up/Down. Org is
+docs/context/render.org, Rust is src/tui.rs, and Stats is the interaction
+statistics buffer opened with g i.
+
+
+Org opens the
+[[file-rev:93274a21:docs/context/render.org][render context]];
+Rust opens the [[file-rev:93274a21:src/tui.rs][viewer source]].
+These input files are unchanged between the measured checkout and the final
+rebase. Stats is generated from the viewer's own records.
+
+| Case        | Insn/key | p10 | p50 | p90 | p99 | Rows   |
+|-------------+----------+-----+-----+-----+-----+--------|
+| Org170 LR   | 375771   | 135 | 323 | 406 | 442 | 0.00/0 |
+| Org170 UD   | 422491   | 256 | 343 | 419 | 450 | 3.00/3 |
+| Rust170 LR  | 614267   | 239 | 347 | 431 | 464 | 0.00/0 |
+| Rust170 UD  | 646047   | 242 | 362 | 449 | 490 | 3.00/3 |
+| Stats170 LR | 371503   | 182 | 321 | 398 | 440 | 0.00/0 |
+| Stats170 UD | 394764   | 280 | 344 | 406 | 453 | 3.00/4 |
+| Org54 LR    | 153890   | 179 | 279 | 335 | 370 | 0.00/0 |
+| Org54 UD    | 181992   | 216 | 283 | 343 | 374 | 2.00/2 |
+| Rust54 LR   | 311948   | 220 | 286 | 361 | 387 | 0.00/0 |
+| Rust54 UD   | 340400   | 229 | 313 | 380 | 409 | 3.00/3 |
+| Stats54 LR  | 151770   | 205 | 268 | 326 | 353 | 0.00/0 |
+| Stats54 UD  | 167829   | 235 | 299 | 351 | 392 | 3.00/4 |
+
+* Instruction comparison
+:PROPERTIES:
+:ID: org:01a16421-924c-76d2-98c8-56631698de56
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+P2 isolates C781: candidate fddf4268 against control 3f5016c8. Fewer is the
+median paired control-minus-candidate instructions per key. Null is the
+largest absolute paired N-minus-C difference. Ratios are median paired
+candidate/control and null/control; range is the candidate/control minimum to
+maximum. All measurements here keep the whole viewer pinned to core 18.
+
+| Case        | Control | Candidate | Fewer  | Null |
+|-------------+---------+-----------+--------+------|
+| Org170 LR   | 375788  | 258999    | 116775 | 64   |
+| Org170 UD   | 422479  | 310914    | 111570 | 54   |
+| Rust170 LR  | 614265  | 490295    | 123963 | 21   |
+| Rust170 UD  | 646050  | 527335    | 118698 | 168  |
+| Stats170 LR | 371397  | 260756    | 110517 | 720  |
+| Stats170 UD | 394580  | 288617    | 105719 | 817  |
+| Org54 LR    | 153887  | 135856    | 18031  | 95   |
+| Org54 UD    | 181994  | 166013    | 15987  | 160  |
+| Rust54 LR   | 311935  | 292256    | 19678  | 82   |
+| Rust54 UD   | 340418  | 322816    | 17586  | 54   |
+| Stats54 LR  | 151755  | 135246    | 16437  | 296  |
+| Stats54 UD  | 167897  | 153586    | 14350  | 157  |
+
+| Case        | A/C      | A/C range         | N/C      |
+|-------------+----------+-------------------+----------|
+| Org170 LR   | 0.689241 | 0.689164-0.689325 | 0.999999 |
+| Org170 UD   | 0.735926 | 0.735887-0.735965 | 1.000003 |
+| Rust170 LR  | 0.798191 | 0.798172-0.798194 | 0.999993 |
+| Rust170 UD  | 0.816267 | 0.816065-0.816350 | 1.000000 |
+| Stats170 LR | 0.702312 | 0.701199-0.704675 | 1.000092 |
+| Stats170 UD | 0.731907 | 0.730031-0.733952 | 0.999576 |
+| Org54 LR    | 0.882829 | 0.882627-0.882920 | 1.000050 |
+| Org54 UD    | 0.912185 | 0.911954-0.912253 | 1.000109 |
+| Rust54 LR   | 0.936918 | 0.936843-0.937027 | 1.000025 |
+| Rust54 UD   | 0.948337 | 0.948187-0.948497 | 1.000096 |
+| Stats54 LR  | 0.891627 | 0.889767-0.892544 | 1.000029 |
+| Stats54 UD  | 0.914548 | 0.913464-0.915253 | 0.999984 |
+
+At 170 by 48, median paired savings are 116,775 instructions per Org key,
+123,963 per Rust key and 110,517 per Stats key. The target is met on every
+named surface. Rounded paired savings can differ from the difference of the
+displayed arm medians.
+
+* Placement latency
+:PROPERTIES:
+:ID: org:01a16421-924c-76d2-98c8-56624850d523
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+For U, Org Left/Right at 170 by 48 has the following completed-result latency
+and placement. Fast fraction uses the last retained UI usage record for each
+event, selected by until_ns, and its cpu_end maximum-frequency class. All 192
+events per arm have evidence. The fast class reports 5,157,895 kHz; the slow
+class reports 3,289,474 kHz.
+
+| Arm          | p10 | p50 | p90 | p99 | Fast keys | Fast % |
+|--------------+-----+-----+-----+-----+-----------+--------|
+| control      | 91  | 291 | 339 | 428 | 104/192   | 54.2   |
+| candidate    | 95  | 280 | 319 | 395 | 192/192   | 100.0  |
+| control-null | 135 | 295 | 344 | 444 | 102/192   | 53.1   |
+
+The candidate UI affinity is 0-3,12-15 throughout these runs, while both
+control arms retain 0-23. Fast-core completion samples rise from 104/192
+(54.2%) to 192/192 (100%); the null has 102/192 (53.1%). Pooled p50 is 291 to
+280 microseconds, a 3.8% reduction; p99 is 428 to 395 microseconds, a 7.7%
+reduction. The null is p50 295 and p99 444 microseconds.
+
+The largest absolute paired-round pooled A/A difference is 212 microseconds at
+p50 and 129 at p99. The observed 11/33 microsecond reductions do not exceed
+these floors. Placement is verified; these runs support a small observed
+latency reduction, without establishing a null-separated median or tail gain.
+No alternative scheduling API or additional measurement was attempted.
+
+* Per-arm workload results
+:PROPERTIES:
+:ID: org:01a16421-924c-76d2-98c8-5661d9f04496
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+Every arm and case follows below, including both nulls and the unpinned
+comparison. Instructions are rounded per-key medians; latency is in
+microseconds. Rows is mean/maximum per raw presentation frame. These are the
+same observations used for the baseline and directional tables.
+
+** P1 workload results
+:PROPERTIES:
+:ID: org:01a16421-924c-76d2-98c8-566027ce7ffc
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+| Case        | Arm | Insn/key | p10 | p50 | p90 | p99 | Rows   |
+|-------------+-----+----------+-----+-----+-----+-----+--------|
+| Org170 LR   | C   | 375771   | 135 | 323 | 406 | 442 | 0.00/0 |
+| Org170 LR   | A   | 375774   | 136 | 334 | 419 | 448 | 0.00/0 |
+| Org170 LR   | N   | 375772   | 141 | 326 | 403 | 438 | 0.00/0 |
+| Org170 UD   | C   | 422491   | 256 | 343 | 419 | 450 | 3.00/3 |
+| Org170 UD   | A   | 422480   | 272 | 348 | 421 | 469 | 3.00/3 |
+| Org170 UD   | N   | 422547   | 266 | 354 | 421 | 450 | 3.00/3 |
+| Rust170 LR  | C   | 614267   | 239 | 347 | 431 | 464 | 0.00/0 |
+| Rust170 LR  | A   | 614274   | 207 | 353 | 431 | 465 | 0.00/0 |
+| Rust170 LR  | N   | 614271   | 247 | 350 | 431 | 466 | 0.00/0 |
+| Rust170 UD  | C   | 646047   | 242 | 362 | 449 | 490 | 3.00/3 |
+| Rust170 UD  | A   | 646034   | 284 | 366 | 452 | 488 | 3.00/3 |
+| Rust170 UD  | N   | 646058   | 231 | 371 | 452 | 502 | 3.00/3 |
+| Stats170 LR | C   | 371503   | 182 | 321 | 398 | 440 | 0.00/0 |
+| Stats170 LR | A   | 371623   | 233 | 324 | 405 | 434 | 0.00/0 |
+| Stats170 LR | N   | 370994   | 262 | 330 | 403 | 466 | 0.00/0 |
+| Stats170 UD | C   | 394764   | 280 | 344 | 406 | 453 | 3.00/4 |
+| Stats170 UD | A   | 394806   | 288 | 351 | 410 | 461 | 3.00/4 |
+| Stats170 UD | N   | 394500   | 250 | 344 | 413 | 461 | 3.00/4 |
+| Org54 LR    | C   | 153890   | 179 | 279 | 335 | 370 | 0.00/0 |
+| Org54 LR    | A   | 153889   | 176 | 273 | 336 | 369 | 0.00/0 |
+| Org54 LR    | N   | 153901   | 207 | 276 | 337 | 370 | 0.00/0 |
+| Org54 UD    | C   | 181992   | 216 | 283 | 343 | 374 | 2.00/2 |
+| Org54 UD    | A   | 182037   | 185 | 286 | 332 | 405 | 2.00/2 |
+| Org54 UD    | N   | 182029   | 216 | 279 | 335 | 384 | 2.00/2 |
+| Rust54 LR   | C   | 311948   | 220 | 286 | 361 | 387 | 0.00/0 |
+| Rust54 LR   | A   | 311942   | 173 | 284 | 355 | 379 | 0.00/0 |
+| Rust54 LR   | N   | 311944   | 195 | 284 | 359 | 396 | 0.00/0 |
+| Rust54 UD   | C   | 340400   | 229 | 313 | 380 | 409 | 3.00/3 |
+| Rust54 UD   | A   | 340419   | 249 | 316 | 389 | 432 | 3.00/3 |
+| Rust54 UD   | N   | 340443   | 234 | 302 | 360 | 417 | 3.00/3 |
+| Stats54 LR  | C   | 151770   | 205 | 268 | 326 | 353 | 0.00/0 |
+| Stats54 LR  | A   | 151691   | 221 | 272 | 324 | 376 | 0.00/0 |
+| Stats54 LR  | N   | 151769   | 208 | 271 | 340 | 364 | 0.00/0 |
+| Stats54 UD  | C   | 167829   | 235 | 299 | 351 | 392 | 3.00/4 |
+| Stats54 UD  | A   | 167769   | 196 | 286 | 362 | 398 | 3.00/4 |
+| Stats54 UD  | N   | 167808   | 189 | 286 | 357 | 420 | 3.00/4 |
+
+** P2 workload results
+:PROPERTIES:
+:ID: org:01a16421-924b-72fe-96e5-2191f93c1fd5
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+| Case        | Arm | Insn/key | p10 | p50 | p90 | p99 | Rows   |
+|-------------+-----+----------+-----+-----+-----+-----+--------|
+| Org170 LR   | C   | 375788   | 186 | 335 | 404 | 442 | 0.00/0 |
+| Org170 LR   | A   | 258999   | 164 | 307 | 377 | 428 | 0.00/0 |
+| Org170 LR   | N   | 375788   | 165 | 340 | 397 | 438 | 0.00/0 |
+| Org170 UD   | C   | 422479   | 284 | 350 | 421 | 471 | 3.00/3 |
+| Org170 UD   | A   | 310914   | 256 | 323 | 402 | 434 | 3.00/3 |
+| Org170 UD   | N   | 422493   | 226 | 344 | 421 | 456 | 3.00/3 |
+| Rust170 LR  | C   | 614265   | 284 | 356 | 433 | 468 | 0.00/0 |
+| Rust170 LR  | A   | 490295   | 163 | 332 | 403 | 443 | 0.00/0 |
+| Rust170 LR  | N   | 614261   | 234 | 356 | 423 | 478 | 0.00/0 |
+| Rust170 UD  | C   | 646050   | 294 | 360 | 453 | 492 | 3.00/3 |
+| Rust170 UD  | A   | 527335   | 268 | 337 | 403 | 453 | 3.00/3 |
+| Rust170 UD  | N   | 646033   | 264 | 367 | 450 | 483 | 3.00/3 |
+| Stats170 LR | C   | 371397   | 241 | 345 | 404 | 429 | 0.00/0 |
+| Stats170 LR | A   | 260756   | 127 | 306 | 378 | 416 | 0.00/0 |
+| Stats170 LR | N   | 371610   | 232 | 348 | 409 | 441 | 0.00/0 |
+| Stats170 UD | C   | 394580   | 211 | 363 | 433 | 470 | 3.00/4 |
+| Stats170 UD | A   | 288617   | 155 | 322 | 401 | 438 | 3.00/4 |
+| Stats170 UD | N   | 394469   | 180 | 359 | 427 | 480 | 3.00/4 |
+| Org54 LR    | C   | 153887   | 180 | 264 | 338 | 374 | 0.00/0 |
+| Org54 LR    | A   | 135856   | 219 | 273 | 319 | 367 | 0.00/0 |
+| Org54 LR    | N   | 153902   | 213 | 275 | 335 | 376 | 0.00/0 |
+| Org54 UD    | C   | 181994   | 229 | 296 | 351 | 382 | 2.00/2 |
+| Org54 UD    | A   | 166013   | 218 | 285 | 351 | 383 | 2.00/2 |
+| Org54 UD    | N   | 182014   | 223 | 286 | 344 | 369 | 2.00/2 |
+| Rust54 LR   | C   | 311935   | 227 | 287 | 362 | 397 | 0.00/0 |
+| Rust54 LR   | A   | 292256   | 181 | 281 | 350 | 399 | 0.00/0 |
+| Rust54 LR   | N   | 311950   | 151 | 293 | 363 | 401 | 0.00/0 |
+| Rust54 UD   | C   | 340418   | 219 | 314 | 382 | 422 | 3.00/3 |
+| Rust54 UD   | A   | 322816   | 214 | 294 | 372 | 427 | 3.00/3 |
+| Rust54 UD   | N   | 340435   | 225 | 304 | 377 | 410 | 3.00/3 |
+| Stats54 LR  | C   | 151755   | 189 | 275 | 346 | 401 | 0.00/0 |
+| Stats54 LR  | A   | 135246   | 185 | 281 | 345 | 383 | 0.00/0 |
+| Stats54 LR  | N   | 151759   | 182 | 271 | 345 | 380 | 0.00/0 |
+| Stats54 UD  | C   | 167897   | 120 | 285 | 363 | 399 | 3.00/4 |
+| Stats54 UD  | A   | 153586   | 120 | 276 | 344 | 390 | 3.00/4 |
+| Stats54 UD  | N   | 167879   | 105 | 273 | 356 | 391 | 3.00/4 |
+
+** U workload results
+:PROPERTIES:
+:ID: org:01a16421-924b-72fe-96e5-21906e0ba3b3
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+| Case        | Arm | Insn/key | p10 | p50 | p90 | p99 | Rows   |
+|-------------+-----+----------+-----+-----+-----+-----+--------|
+| Org170 LR   | C   | 375789   | 91  | 291 | 339 | 428 | 0.00/0 |
+| Org170 LR   | A   | 375791   | 95  | 280 | 319 | 395 | 0.00/0 |
+| Org170 LR   | N   | 375774   | 135 | 295 | 344 | 444 | 0.00/0 |
+| Org170 UD   | C   | 422493   | 99  | 244 | 339 | 400 | 3.00/3 |
+| Org170 UD   | A   | 422498   | 125 | 304 | 349 | 413 | 3.00/3 |
+| Org170 UD   | N   | 422482   | 103 | 293 | 352 | 427 | 3.00/3 |
+| Rust170 LR  | C   | 614269   | 116 | 292 | 363 | 434 | 0.00/0 |
+| Rust170 LR  | A   | 614258   | 101 | 234 | 334 | 385 | 0.00/0 |
+| Rust170 LR  | N   | 614261   | 133 | 302 | 359 | 490 | 0.00/0 |
+| Rust170 UD  | C   | 646058   | 136 | 316 | 384 | 556 | 3.00/3 |
+| Rust170 UD  | A   | 646093   | 112 | 264 | 354 | 391 | 3.00/3 |
+| Rust170 UD  | N   | 646077   | 238 | 323 | 391 | 499 | 3.00/3 |
+| Stats170 LR | C   | 370910   | 88  | 241 | 342 | 429 | 0.00/0 |
+| Stats170 LR | A   | 371100   | 78  | 135 | 300 | 337 | 0.00/0 |
+| Stats170 LR | N   | 371081   | 83  | 246 | 333 | 369 | 0.00/0 |
+| Stats170 UD | C   | 394502   | 111 | 301 | 362 | 445 | 3.00/4 |
+| Stats170 UD | A   | 394661   | 101 | 284 | 342 | 378 | 3.00/4 |
+| Stats170 UD | N   | 394480   | 123 | 311 | 376 | 444 | 3.00/4 |
+| Org54 LR    | C   | 153906   | 54  | 214 | 265 | 375 | 0.00/0 |
+| Org54 LR    | A   | 153897   | 39  | 78  | 236 | 303 | 0.00/0 |
+| Org54 LR    | N   | 153905   | 54  | 187 | 266 | 325 | 0.00/0 |
+| Org54 UD    | C   | 182011   | 58  | 221 | 278 | 329 | 2.00/2 |
+| Org54 UD    | A   | 182015   | 57  | 221 | 266 | 382 | 2.00/2 |
+| Org54 UD    | N   | 181997   | 79  | 236 | 295 | 353 | 2.00/2 |
+| Rust54 LR   | C   | 311953   | 70  | 227 | 282 | 317 | 0.00/0 |
+| Rust54 LR   | A   | 311949   | 69  | 236 | 274 | 343 | 0.00/0 |
+| Rust54 LR   | N   | 311974   | 90  | 235 | 294 | 423 | 0.00/0 |
+| Rust54 UD   | C   | 340406   | 91  | 258 | 302 | 351 | 3.00/3 |
+| Rust54 UD   | A   | 340417   | 80  | 231 | 281 | 384 | 3.00/3 |
+| Rust54 UD   | N   | 340404   | 87  | 242 | 302 | 389 | 3.00/3 |
+| Stats54 LR  | C   | 151708   | 67  | 232 | 277 | 353 | 0.00/0 |
+| Stats54 LR  | A   | 151674   | 50  | 218 | 271 | 357 | 0.00/0 |
+| Stats54 LR  | N   | 151623   | 80  | 235 | 290 | 341 | 0.00/0 |
+| Stats54 UD  | C   | 167881   | 136 | 254 | 298 | 387 | 3.00/4 |
+| Stats54 UD  | A   | 167774   | 74  | 249 | 278 | 372 | 3.00/4 |
+| Stats54 UD  | N   | 167823   | 83  | 244 | 295 | 402 | 3.00/4 |
+
+* Direction distributions
+:PROPERTIES:
+:ID: org:01a16421-924b-72fe-96e5-218f3b26a0f4
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+Each row contains 96 measured samples, pooled over six rounds, for one
+physical direction. Latencies are microseconds. Every key is paired with its
+own completed-result sample. With 96 samples, nearest-rank p99 is the maximum,
+so p99 and max duplicate each other; tail estimates have limited resolution.
+
+Across-arm comparisons use candidate-minus-control for the same key. Their
+floor is the maximum absolute paired-round N-minus-C difference for that key
+and quantile. Within-arm comparisons use Left-minus-Right or Up-minus-Down,
+with the floor given by the largest paired A/A change in that contrast. A flag
+requires the aggregate absolute difference to exceed its floor. This preserves
+correlated shifts between directions and uses no extra runs.
+
+** P1 direction distributions
+:PROPERTIES:
+:ID: org:01a16421-924b-72fe-96e5-218e3e290361
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+| Case        | Arm | Key   | n  | p50 | p90 | p99 | max |
+|-------------+-----+-------+----+-----+-----+-----+-----|
+| Org170 LR   | C   | Left  | 96 | 317 | 409 | 442 | 442 |
+| Org170 LR   | C   | Right | 96 | 327 | 405 | 445 | 445 |
+| Org170 LR   | A   | Left  | 96 | 345 | 430 | 462 | 462 |
+| Org170 LR   | A   | Right | 96 | 327 | 404 | 448 | 448 |
+| Org170 LR   | N   | Left  | 96 | 340 | 411 | 438 | 438 |
+| Org170 LR   | N   | Right | 96 | 314 | 401 | 434 | 434 |
+| Org170 UD   | C   | Up    | 96 | 345 | 421 | 456 | 456 |
+| Org170 UD   | C   | Down  | 96 | 341 | 417 | 441 | 441 |
+| Org170 UD   | A   | Up    | 96 | 346 | 428 | 477 | 477 |
+| Org170 UD   | A   | Down  | 96 | 354 | 413 | 462 | 462 |
+| Org170 UD   | N   | Up    | 96 | 355 | 420 | 450 | 450 |
+| Org170 UD   | N   | Down  | 96 | 350 | 423 | 470 | 470 |
+| Rust170 LR  | C   | Left  | 96 | 350 | 434 | 462 | 462 |
+| Rust170 LR  | C   | Right | 96 | 343 | 427 | 469 | 469 |
+| Rust170 LR  | A   | Left  | 96 | 353 | 435 | 465 | 465 |
+| Rust170 LR  | A   | Right | 96 | 352 | 426 | 466 | 466 |
+| Rust170 LR  | N   | Left  | 96 | 354 | 425 | 467 | 467 |
+| Rust170 LR  | N   | Right | 96 | 348 | 431 | 466 | 466 |
+| Rust170 UD  | C   | Up    | 96 | 360 | 447 | 467 | 467 |
+| Rust170 UD  | C   | Down  | 96 | 365 | 456 | 497 | 497 |
+| Rust170 UD  | A   | Up    | 96 | 363 | 451 | 488 | 488 |
+| Rust170 UD  | A   | Down  | 96 | 367 | 452 | 505 | 505 |
+| Rust170 UD  | N   | Up    | 96 | 356 | 450 | 474 | 474 |
+| Rust170 UD  | N   | Down  | 96 | 381 | 453 | 508 | 508 |
+| Stats170 LR | C   | Left  | 96 | 327 | 411 | 479 | 479 |
+| Stats170 LR | C   | Right | 96 | 316 | 376 | 408 | 408 |
+| Stats170 LR | A   | Left  | 96 | 326 | 411 | 438 | 438 |
+| Stats170 LR | A   | Right | 96 | 323 | 383 | 415 | 415 |
+| Stats170 LR | N   | Left  | 96 | 330 | 407 | 483 | 483 |
+| Stats170 LR | N   | Right | 96 | 328 | 403 | 415 | 415 |
+| Stats170 UD | C   | Up    | 96 | 341 | 417 | 453 | 453 |
+| Stats170 UD | C   | Down  | 96 | 346 | 404 | 485 | 485 |
+| Stats170 UD | A   | Up    | 96 | 354 | 427 | 463 | 463 |
+| Stats170 UD | A   | Down  | 96 | 349 | 404 | 457 | 457 |
+| Stats170 UD | N   | Up    | 96 | 346 | 425 | 488 | 488 |
+| Stats170 UD | N   | Down  | 96 | 340 | 399 | 457 | 457 |
+| Org54 LR    | C   | Left  | 96 | 281 | 337 | 370 | 370 |
+| Org54 LR    | C   | Right | 96 | 279 | 334 | 362 | 362 |
+| Org54 LR    | A   | Left  | 96 | 276 | 344 | 390 | 390 |
+| Org54 LR    | A   | Right | 96 | 269 | 327 | 368 | 368 |
+| Org54 LR    | N   | Left  | 96 | 276 | 337 | 370 | 370 |
+| Org54 LR    | N   | Right | 96 | 272 | 337 | 391 | 391 |
+| Org54 UD    | C   | Up    | 96 | 284 | 351 | 379 | 379 |
+| Org54 UD    | C   | Down  | 96 | 281 | 335 | 364 | 364 |
+| Org54 UD    | A   | Up    | 96 | 292 | 349 | 413 | 413 |
+| Org54 UD    | A   | Down  | 96 | 275 | 326 | 361 | 361 |
+| Org54 UD    | N   | Up    | 96 | 286 | 349 | 384 | 384 |
+| Org54 UD    | N   | Down  | 96 | 272 | 328 | 404 | 404 |
+| Rust54 LR   | C   | Left  | 96 | 285 | 361 | 377 | 377 |
+| Rust54 LR   | C   | Right | 96 | 286 | 359 | 421 | 421 |
+| Rust54 LR   | A   | Left  | 96 | 283 | 358 | 373 | 373 |
+| Rust54 LR   | A   | Right | 96 | 284 | 355 | 393 | 393 |
+| Rust54 LR   | N   | Left  | 96 | 282 | 359 | 376 | 376 |
+| Rust54 LR   | N   | Right | 96 | 290 | 361 | 402 | 402 |
+| Rust54 UD   | C   | Up    | 96 | 304 | 381 | 449 | 449 |
+| Rust54 UD   | C   | Down  | 96 | 321 | 379 | 402 | 402 |
+| Rust54 UD   | A   | Up    | 96 | 305 | 386 | 432 | 432 |
+| Rust54 UD   | A   | Down  | 96 | 324 | 396 | 435 | 435 |
+| Rust54 UD   | N   | Up    | 96 | 295 | 351 | 407 | 407 |
+| Rust54 UD   | N   | Down  | 96 | 306 | 364 | 421 | 421 |
+| Stats54 LR  | C   | Left  | 96 | 274 | 329 | 363 | 363 |
+| Stats54 LR  | C   | Right | 96 | 265 | 322 | 352 | 352 |
+| Stats54 LR  | A   | Left  | 96 | 268 | 336 | 384 | 384 |
+| Stats54 LR  | A   | Right | 96 | 274 | 322 | 356 | 356 |
+| Stats54 LR  | N   | Left  | 96 | 267 | 343 | 379 | 379 |
+| Stats54 LR  | N   | Right | 96 | 274 | 321 | 353 | 353 |
+| Stats54 UD  | C   | Up    | 96 | 299 | 361 | 396 | 396 |
+| Stats54 UD  | C   | Down  | 96 | 299 | 341 | 364 | 364 |
+| Stats54 UD  | A   | Up    | 96 | 287 | 364 | 411 | 411 |
+| Stats54 UD  | A   | Down  | 96 | 284 | 358 | 385 | 385 |
+| Stats54 UD  | N   | Up    | 96 | 280 | 359 | 440 | 440 |
+| Stats54 UD  | N   | Down  | 96 | 291 | 357 | 420 | 420 |
+
+** P2 direction distributions
+:PROPERTIES:
+:ID: org:01a16421-924b-72fe-96e5-218d1a94ca1b
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+| Case        | Arm | Key   | n  | p50 | p90 | p99  | max  |
+|-------------+-----+-------+----+-----+-----+------+------|
+| Org170 LR   | C   | Left  | 96 | 340 | 409 | 460  | 460  |
+| Org170 LR   | C   | Right | 96 | 329 | 388 | 411  | 411  |
+| Org170 LR   | A   | Left  | 96 | 307 | 379 | 443  | 443  |
+| Org170 LR   | A   | Right | 96 | 307 | 367 | 405  | 405  |
+| Org170 LR   | N   | Left  | 96 | 348 | 410 | 438  | 438  |
+| Org170 LR   | N   | Right | 96 | 332 | 391 | 441  | 441  |
+| Org170 UD   | C   | Up    | 96 | 351 | 422 | 475  | 475  |
+| Org170 UD   | C   | Down  | 96 | 348 | 420 | 471  | 471  |
+| Org170 UD   | A   | Up    | 96 | 331 | 404 | 434  | 434  |
+| Org170 UD   | A   | Down  | 96 | 317 | 394 | 439  | 439  |
+| Org170 UD   | N   | Up    | 96 | 344 | 424 | 462  | 462  |
+| Org170 UD   | N   | Down  | 96 | 343 | 402 | 434  | 434  |
+| Rust170 LR  | C   | Left  | 96 | 356 | 434 | 468  | 468  |
+| Rust170 LR  | C   | Right | 96 | 356 | 430 | 530  | 530  |
+| Rust170 LR  | A   | Left  | 96 | 327 | 403 | 443  | 443  |
+| Rust170 LR  | A   | Right | 96 | 332 | 404 | 470  | 470  |
+| Rust170 LR  | N   | Left  | 96 | 352 | 436 | 483  | 483  |
+| Rust170 LR  | N   | Right | 96 | 360 | 416 | 478  | 478  |
+| Rust170 UD  | C   | Up    | 96 | 360 | 456 | 492  | 492  |
+| Rust170 UD  | C   | Down  | 96 | 360 | 451 | 498  | 498  |
+| Rust170 UD  | A   | Up    | 96 | 336 | 403 | 463  | 463  |
+| Rust170 UD  | A   | Down  | 96 | 338 | 405 | 453  | 453  |
+| Rust170 UD  | N   | Up    | 96 | 361 | 431 | 478  | 478  |
+| Rust170 UD  | N   | Down  | 96 | 372 | 453 | 485  | 485  |
+| Stats170 LR | C   | Left  | 96 | 352 | 409 | 429  | 429  |
+| Stats170 LR | C   | Right | 96 | 335 | 386 | 431  | 431  |
+| Stats170 LR | A   | Left  | 96 | 324 | 388 | 419  | 419  |
+| Stats170 LR | A   | Right | 96 | 303 | 357 | 390  | 390  |
+| Stats170 LR | N   | Left  | 96 | 355 | 417 | 458  | 458  |
+| Stats170 LR | N   | Right | 96 | 340 | 395 | 437  | 437  |
+| Stats170 UD | C   | Up    | 96 | 369 | 446 | 478  | 478  |
+| Stats170 UD | C   | Down  | 96 | 356 | 429 | 470  | 470  |
+| Stats170 UD | A   | Up    | 96 | 325 | 403 | 428  | 428  |
+| Stats170 UD | A   | Down  | 96 | 320 | 399 | 446  | 446  |
+| Stats170 UD | N   | Up    | 96 | 367 | 432 | 491  | 491  |
+| Stats170 UD | N   | Down  | 96 | 350 | 418 | 477  | 477  |
+| Org54 LR    | C   | Left  | 96 | 272 | 340 | 378  | 378  |
+| Org54 LR    | C   | Right | 96 | 258 | 323 | 373  | 373  |
+| Org54 LR    | A   | Left  | 96 | 281 | 325 | 374  | 374  |
+| Org54 LR    | A   | Right | 96 | 272 | 314 | 360  | 360  |
+| Org54 LR    | N   | Left  | 96 | 276 | 343 | 403  | 403  |
+| Org54 LR    | N   | Right | 96 | 272 | 315 | 346  | 346  |
+| Org54 UD    | C   | Up    | 96 | 294 | 352 | 392  | 392  |
+| Org54 UD    | C   | Down  | 96 | 300 | 351 | 375  | 375  |
+| Org54 UD    | A   | Up    | 96 | 285 | 353 | 390  | 390  |
+| Org54 UD    | A   | Down  | 96 | 284 | 342 | 383  | 383  |
+| Org54 UD    | N   | Up    | 96 | 294 | 350 | 388  | 388  |
+| Org54 UD    | N   | Down  | 96 | 280 | 339 | 357  | 357  |
+| Rust54 LR   | C   | Left  | 96 | 287 | 366 | 408  | 408  |
+| Rust54 LR   | C   | Right | 96 | 285 | 360 | 397  | 397  |
+| Rust54 LR   | A   | Left  | 96 | 280 | 352 | 440  | 440  |
+| Rust54 LR   | A   | Right | 96 | 281 | 344 | 399  | 399  |
+| Rust54 LR   | N   | Left  | 96 | 298 | 365 | 401  | 401  |
+| Rust54 LR   | N   | Right | 96 | 288 | 363 | 392  | 392  |
+| Rust54 UD   | C   | Up    | 96 | 312 | 383 | 422  | 422  |
+| Rust54 UD   | C   | Down  | 96 | 314 | 382 | 440  | 440  |
+| Rust54 UD   | A   | Up    | 96 | 293 | 366 | 437  | 437  |
+| Rust54 UD   | A   | Down  | 96 | 294 | 375 | 410  | 410  |
+| Rust54 UD   | N   | Up    | 96 | 304 | 374 | 411  | 411  |
+| Rust54 UD   | N   | Down  | 96 | 303 | 381 | 410  | 410  |
+| Stats54 LR  | C   | Left  | 96 | 277 | 351 | 2986 | 2986 |
+| Stats54 LR  | C   | Right | 96 | 274 | 337 | 363  | 363  |
+| Stats54 LR  | A   | Left  | 96 | 284 | 349 | 384  | 384  |
+| Stats54 LR  | A   | Right | 96 | 277 | 336 | 365  | 365  |
+| Stats54 LR  | N   | Left  | 96 | 282 | 350 | 408  | 408  |
+| Stats54 LR  | N   | Right | 96 | 269 | 335 | 380  | 380  |
+| Stats54 UD  | C   | Up    | 96 | 290 | 364 | 407  | 407  |
+| Stats54 UD  | C   | Down  | 96 | 282 | 363 | 390  | 390  |
+| Stats54 UD  | A   | Up    | 96 | 281 | 344 | 390  | 390  |
+| Stats54 UD  | A   | Down  | 96 | 270 | 352 | 417  | 417  |
+| Stats54 UD  | N   | Up    | 96 | 263 | 356 | 392  | 392  |
+| Stats54 UD  | N   | Down  | 96 | 280 | 359 | 391  | 391  |
+
+** U direction distributions
+:PROPERTIES:
+:ID: org:01a16421-924b-72fe-96e5-218cfd7ce1d6
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+| Case        | Arm | Key   | n  | p50 | p90 | p99 | max |
+|-------------+-----+-------+----+-----+-----+-----+-----|
+| Org170 LR   | C   | Left  | 96 | 290 | 333 | 436 | 436 |
+| Org170 LR   | C   | Right | 96 | 291 | 343 | 426 | 426 |
+| Org170 LR   | A   | Left  | 96 | 277 | 314 | 395 | 395 |
+| Org170 LR   | A   | Right | 96 | 280 | 320 | 420 | 420 |
+| Org170 LR   | N   | Left  | 96 | 295 | 344 | 458 | 458 |
+| Org170 LR   | N   | Right | 96 | 295 | 344 | 444 | 444 |
+| Org170 UD   | C   | Up    | 96 | 212 | 327 | 472 | 472 |
+| Org170 UD   | C   | Down  | 96 | 270 | 341 | 400 | 400 |
+| Org170 UD   | A   | Up    | 96 | 302 | 346 | 367 | 367 |
+| Org170 UD   | A   | Down  | 96 | 306 | 355 | 428 | 428 |
+| Org170 UD   | N   | Up    | 96 | 287 | 347 | 440 | 440 |
+| Org170 UD   | N   | Down  | 96 | 298 | 362 | 427 | 427 |
+| Rust170 LR  | C   | Left  | 96 | 291 | 364 | 428 | 428 |
+| Rust170 LR  | C   | Right | 96 | 292 | 363 | 447 | 447 |
+| Rust170 LR  | A   | Left  | 96 | 193 | 336 | 388 | 388 |
+| Rust170 LR  | A   | Right | 96 | 257 | 334 | 385 | 385 |
+| Rust170 LR  | N   | Left  | 96 | 301 | 360 | 497 | 497 |
+| Rust170 LR  | N   | Right | 96 | 302 | 357 | 490 | 490 |
+| Rust170 UD  | C   | Up    | 96 | 314 | 377 | 417 | 417 |
+| Rust170 UD  | C   | Down  | 96 | 316 | 390 | 579 | 579 |
+| Rust170 UD  | A   | Up    | 96 | 267 | 356 | 402 | 402 |
+| Rust170 UD  | A   | Down  | 96 | 257 | 349 | 376 | 376 |
+| Rust170 UD  | N   | Up    | 96 | 323 | 384 | 499 | 499 |
+| Rust170 UD  | N   | Down  | 96 | 322 | 404 | 524 | 524 |
+| Stats170 LR | C   | Left  | 96 | 183 | 333 | 436 | 436 |
+| Stats170 LR | C   | Right | 96 | 271 | 349 | 369 | 369 |
+| Stats170 LR | A   | Left  | 96 | 137 | 303 | 345 | 345 |
+| Stats170 LR | A   | Right | 96 | 125 | 300 | 328 | 328 |
+| Stats170 LR | N   | Left  | 96 | 230 | 333 | 369 | 369 |
+| Stats170 LR | N   | Right | 96 | 264 | 338 | 378 | 378 |
+| Stats170 UD | C   | Up    | 96 | 302 | 351 | 494 | 494 |
+| Stats170 UD | C   | Down  | 96 | 298 | 370 | 445 | 445 |
+| Stats170 UD | A   | Up    | 96 | 280 | 342 | 449 | 449 |
+| Stats170 UD | A   | Down  | 96 | 285 | 345 | 378 | 378 |
+| Stats170 UD | N   | Up    | 96 | 306 | 374 | 444 | 444 |
+| Stats170 UD | N   | Down  | 96 | 313 | 377 | 444 | 444 |
+| Org54 LR    | C   | Left  | 96 | 214 | 259 | 430 | 430 |
+| Org54 LR    | C   | Right | 96 | 213 | 273 | 364 | 364 |
+| Org54 LR    | A   | Left  | 96 | 87  | 233 | 303 | 303 |
+| Org54 LR    | A   | Right | 96 | 75  | 241 | 303 | 303 |
+| Org54 LR    | N   | Left  | 96 | 190 | 265 | 310 | 310 |
+| Org54 LR    | N   | Right | 96 | 186 | 267 | 343 | 343 |
+| Org54 UD    | C   | Up    | 96 | 218 | 280 | 311 | 311 |
+| Org54 UD    | C   | Down  | 96 | 221 | 273 | 338 | 338 |
+| Org54 UD    | A   | Up    | 96 | 219 | 270 | 382 | 382 |
+| Org54 UD    | A   | Down  | 96 | 222 | 263 | 397 | 397 |
+| Org54 UD    | N   | Up    | 96 | 234 | 280 | 342 | 342 |
+| Org54 UD    | N   | Down  | 96 | 237 | 301 | 358 | 358 |
+| Rust54 LR   | C   | Left  | 96 | 227 | 284 | 310 | 310 |
+| Rust54 LR   | C   | Right | 96 | 227 | 280 | 326 | 326 |
+| Rust54 LR   | A   | Left  | 96 | 231 | 282 | 393 | 393 |
+| Rust54 LR   | A   | Right | 96 | 236 | 269 | 343 | 343 |
+| Rust54 LR   | N   | Left  | 96 | 236 | 308 | 423 | 423 |
+| Rust54 LR   | N   | Right | 96 | 231 | 289 | 428 | 428 |
+| Rust54 UD   | C   | Up    | 96 | 257 | 305 | 351 | 351 |
+| Rust54 UD   | C   | Down  | 96 | 258 | 302 | 413 | 413 |
+| Rust54 UD   | A   | Up    | 96 | 192 | 280 | 315 | 315 |
+| Rust54 UD   | A   | Down  | 96 | 235 | 294 | 384 | 384 |
+| Rust54 UD   | N   | Up    | 96 | 240 | 306 | 389 | 389 |
+| Rust54 UD   | N   | Down  | 96 | 243 | 302 | 435 | 435 |
+| Stats54 LR  | C   | Left  | 96 | 230 | 278 | 334 | 334 |
+| Stats54 LR  | C   | Right | 96 | 232 | 276 | 391 | 391 |
+| Stats54 LR  | A   | Left  | 96 | 213 | 262 | 362 | 362 |
+| Stats54 LR  | A   | Right | 96 | 219 | 272 | 351 | 351 |
+| Stats54 LR  | N   | Left  | 96 | 234 | 281 | 351 | 351 |
+| Stats54 LR  | N   | Right | 96 | 236 | 292 | 328 | 328 |
+| Stats54 UD  | C   | Up    | 96 | 253 | 298 | 399 | 399 |
+| Stats54 UD  | C   | Down  | 96 | 254 | 298 | 387 | 387 |
+| Stats54 UD  | A   | Up    | 96 | 248 | 276 | 394 | 394 |
+| Stats54 UD  | A   | Down  | 96 | 249 | 282 | 372 | 372 |
+| Stats54 UD  | N   | Up    | 96 | 239 | 293 | 396 | 396 |
+| Stats54 UD  | N   | Down  | 96 | 248 | 300 | 500 | 500 |
+
+** Null-relative findings
+:PROPERTIES:
+:ID: org:01a16421-924b-72fe-96e5-218b0cdb25ae
+:ADDED: [2026-10-22 Thu 08:01]
+:END:
+
+Only the rows below exceed their respective empirical floors. Each row names
+the direction, comparison and affected metric; delta and floor are
+microseconds. A negative across-arm delta favors the candidate. A negative L-R
+contrast means Left is faster. All other directional contrasts and metrics
+remain within their observed null floors, including every P1 comparison. This
+does not prove the distributions equal.
+
+| Run | Case        | Contrast  | Metric | Delta | Floor | Location |
+|-----+-------------+-----------+--------+-------+-------+----------|
+| P2  | Rust170 LR  | Right A-C | p50    | -24   | 20    | median   |
+| P2  | Rust170 UD  | Down A-C  | p99    | -45   | 28    | tail     |
+| P2  | Stats170 UD | Up A-C    | p90    | -43   | 42    | tail     |
+| P2  | Stats170 UD | Up A-C    | p99    | -50   | 45    | tail     |
+| U   | Rust170 UD  | Down A-C  | p99    | -203  | 171   | tail     |
+| U   | Stats170 LR | C L-R     | p50    | -88   | 56    | median   |
+| U   | Org54 UD    | Up A-C    | p99    | 71    | 58    | tail     |
+
+P2 flags a Rust Right median improvement and tail improvements for Rust Down
+and Stats Up at 170 by 48. The other direction in each of those cases stays
+within its null floor, and no within-arm direction pair is flagged. These
+isolated shifts do not establish a general directional preference.
+
+U flags a Rust Down tail improvement at 170 by 48, an Org Up tail regression
+at 54 by 30, and faster Left than Right in the old control Stats median at 170
+by 48. That Stats asymmetry is absent from the candidate and null flags. Org
+Left/Right at 170 by 48 has no direction-specific beyond-null effect. No
+direction shows a consistent median or tail advantage across all surfaces and
+comparisons.

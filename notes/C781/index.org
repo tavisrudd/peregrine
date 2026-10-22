@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C781
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -60,6 +60,10 @@ CLOCK: [2026-10-21 Wed 22:06]--[2026-10-21 Wed 22:26] => 0:20
   Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 - Card state STARTED → WAITING [2026-10-21 Wed 22:30]
   Note: Code landed (6bc8544a..fddf4268); instruction comparison waits for the C778 motion driver
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Card state WAITING → DONE [2026-10-22 Thu 08:06]
+  Note: Landed 6bc8544a..fddf4268; 105k-124k fewer instructions per key at 170x48
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -173,11 +177,45 @@ Debug-only receipts count actual staging, diff access and commit sites; they
 are absent from release instruction workloads. The unchanged repaint-parity
 test passes across document/source, wrapped and split-window cases.
 
-* TODO Tests and measurement
+* DONE Tests and measurement
 :PROPERTIES:
 :ID: org:01a160ac-d67f-75b3-9832-80ab5541f4bb
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 08:04] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+
+The pinned comparison completed on 2026-10-22 with the whole viewer on
+core 18, driver on core 19, six rotating rounds and 32 keys per run. Control
+is 3f5016c8 and candidate is fddf4268; each round includes a second control
+as its A/A null. The
+[[id:org:01a16421-924c-76d2-98c8-56631698de56][instruction comparison]]
+records every workload and the paired ratios. The following Left/Right
+results are at 170 by 48; instructions are per key, rounded to whole counts.
+Fewer is median paired savings; null is maximum absolute paired A/A delta.
+
+| Surface | Control | Candidate |  Fewer | Null |
+|---------+---------+-----------+--------+------|
+| Org     |  375788 |    258999 | 116775 |   64 |
+| Rust    |  614265 |    490295 | 123963 |   21 |
+| Stats   |  371397 |    260756 | 110517 |  720 |
+
+Every named surface exceeds the target of 60,000 fewer instructions per
+key and its instruction null. Median paired A/C ratios are 0.689241,
+0.798191 and 0.702312 respectively; A/A ratios are 0.999999, 0.999993 and
+1.000092. All keys have distinct presentations and the top body row stays
+fixed. Raw row counts, including provisional frames, remain in the report.
+
+The same runs provide the
+[[id:org:01a16421-924b-72fe-96e5-218f3b26a0f4][per-direction distributions]].
+Rust Right has a beyond-null median improvement; Rust Down and Stats Up
+have tail improvements at 170 by 48. Other directional comparisons remain
+within the observed floor, without a consistent direction preference.
+The earlier pending and aborted notes below are historical and superseded.
+
 
 Add the row-count test, check the forced-full-frame cases, then measure as
 described in C778 and record the result here.
@@ -304,3 +342,8 @@ rows and modelines in opened screenshots. At 100 columns the tree remains
 beside contents during character motion; at 54 columns its focused view
 returns to contents for character motion. The phone body text equals a forced
 resize repaint. Measurement remains unstarted for the next handoff.
+
+C778 measurement handoff: pinned-C780 aborted before the full assigned
+comparisons completed. driver missed a fixed 30 ms key deadline. Worst send
+lateness was 68.573 ms. No accepted comparison result is claimed here; no
+retry or later comparison followed.

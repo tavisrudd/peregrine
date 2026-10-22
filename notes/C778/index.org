@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C778
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C755 review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,12 @@ CLOCK: [2026-10-21 Wed 20:14]--[2026-10-21 Wed 21:18] => 1:04
 CLOCK: [2026-10-21 Wed 21:22]--[2026-10-21 Wed 21:37] => 0:15
 CLOCK: [2026-10-21 Wed 21:38]--[2026-10-21 Wed 21:43] => 0:05
 CLOCK: [2026-10-21 Wed 22:27]--[2026-10-21 Wed 22:30] => 0:03
+CLOCK: [2026-10-21 Wed 22:36]--[2026-10-21 Wed 22:56] => 0:20
+CLOCK: [2026-10-21 Wed 23:00]--[2026-10-21 Wed 23:13] => 0:13
+CLOCK: [2026-10-21 Wed 23:16]--[2026-10-21 Wed 23:16] => 0:00
+CLOCK: [2026-10-21 Wed 23:18]--[2026-10-21 Wed 23:18] => 0:00
+CLOCK: [2026-10-22 Thu 02:08]--[2026-10-22 Thu 02:08] => 0:00
+CLOCK: [2026-10-22 Thu 07:23]--[2026-10-22 Thu 08:06] => 0:43
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -66,6 +72,46 @@ CLOCK: [2026-10-21 Wed 22:27]--[2026-10-21 Wed 22:30] => 0:03
 - Clock-out [2026-10-21 Wed 22:30]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 22:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 22:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 23:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 23:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 23:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 23:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 23:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 23:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 02:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 02:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 07:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 08:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-22 Thu 08:06]
+  Note: Landed fc3465a2 93274a21; baseline in report--motion-baseline.org
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C778 — Interaction records show kept rows; committed motion workload
 #+date: 2026-10-21
@@ -111,7 +157,7 @@ Done when:
   UI thread (pinned, A/A null included), and from the interaction statistics
   dump the p10, p50, p90 and p99 latency plus rows written per frame.
 - [X] A short entry in =docs/context/measurement.org= says how to run it.
-- [ ] A baseline run on main is recorded under the task below.
+- [X] A baseline run on main is recorded under the task below.
 
 Stop and record on the card instead of continuing if: the tmux driving cannot
 keep one key per frame (keys coalesce), or per-thread counting cannot isolate
@@ -164,7 +210,7 @@ The docs check covers the field names and their semantics.
 Private-terminal checks at 100 and 54 columns confirmed true and false kept
 flags in the dump and both values in the detail view. Opened screenshots show
 readable counts and flags, with the longer label wrapping on the phone.
-Task two is implemented below; the baseline is incomplete.
+Task two and the baseline results are recorded below.
 
 ** Question for supervisor
 :PROPERTIES:
@@ -264,17 +310,83 @@ at its approximate-row assertion. It passed once in isolation, and the later
 full workspace run passed. No tracking card was found; no unrelated source
 or card was changed. Private servers and viewers were stopped.
 
-* TODO Baseline on main
+* DONE Baseline on main
 :PROPERTIES:
 :ID: org:01a160ac-d604-70e9-b280-77932a67f72c
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 08:04] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
-The quiet-host baseline stopped on its send deadline guard with worst
-lateness of 100.894 ms. The supervisor's stop instruction ends task three's
-measurement budget here: no retry, pacing change or build followed the stop.
-No complete case or measured round finished, so there is no valid instruction
-or latency baseline table. The acceptance checkbox remains open.
+All three authorized comparisons completed on 2026-10-22 without an abort.
+The [[id:org:01a16421-924c-76d2-98c8-566601350112][motion report]]
+records the original 8a711f2d baseline, both optimization comparisons and
+all per-direction distributions and null-relative conclusions. Every arm
+uses six rounds and 32 keys per run; each comparison includes an A/A null.
+The report contains instructions per key, p10/p50/p90/p99 and raw terminal
+rows written per frame for every workload and arm.
+
+Baseline control 8a711f2d, pinned to core 18; latencies are microseconds.
+Instructions are median per key; Rows gives mean/maximum raw written rows.
+Case suffixes 170 and 54 mean 170 by 48 and 54 by 30. LR is Left/Right;
+UD is Up/Down. Org and Rust are the named committed files; Stats is the
+interaction statistics buffer.
+
+| Case        | Insn/key | p10 | p50 | p90 | p99 | Rows   |
+|-------------+----------+-----+-----+-----+-----+--------|
+| Org170 LR   | 375771   | 135 | 323 | 406 | 442 | 0.00/0 |
+| Org170 UD   | 422491   | 256 | 343 | 419 | 450 | 3.00/3 |
+| Rust170 LR  | 614267   | 239 | 347 | 431 | 464 | 0.00/0 |
+| Rust170 UD  | 646047   | 242 | 362 | 449 | 490 | 3.00/3 |
+| Stats170 LR | 371503   | 182 | 321 | 398 | 440 | 0.00/0 |
+| Stats170 UD | 394764   | 280 | 344 | 406 | 453 | 3.00/4 |
+| Org54 LR    | 153890   | 179 | 279 | 335 | 370 | 0.00/0 |
+| Org54 UD    | 181992   | 216 | 283 | 343 | 374 | 2.00/2 |
+| Rust54 LR   | 311948   | 220 | 286 | 361 | 387 | 0.00/0 |
+| Rust54 UD   | 340400   | 229 | 313 | 380 | 409 | 3.00/3 |
+| Stats54 LR  | 151770   | 205 | 268 | 326 | 353 | 0.00/0 |
+| Stats54 UD  | 167829   | 235 | 299 | 351 | 392 | 3.00/4 |
+
+Pinned C781 savings at 170 by 48 are 116,775 instructions per Org Left/Right
+key, 123,963 per Rust key and 110,517 per statistics key (median paired
+savings). C780's unpinned Org p50/p99 change from 291/428 to 280/395 us;
+fast-core completion samples increase from 54.2% to 100%. These latency
+changes remain within A/A variation. Directional findings are isolated
+median or tail shifts, with no consistent directional preference.
+
+Final validation after rebasing onto main ae2f985c: formatting, the full
+workspace suite with a refreshed corpus, and Clippy with warnings denied all
+pass. The Python motion and bench suites pass. No test failed or required an
+isolated retry. The branch contains fc3465a2 and 93274a21; its worktree is
+clean. Card checks pass.
+
+The earlier aborts below are historical and contribute no samples. Their
+host diagnosis is corrected to memory pressure with zram, not disk swapping.
+All requested tables and comparisons are now recorded; retained binaries are
+kept for future use. The following diagnosis and authorization notes retain
+the earlier stop context.
+
+
+Overnight stop (2026-10-22, 02:00): the persistent driver and unpinned
+placement/directional analysis are committed and validated. The first pinned
+comparison stopped at 68.573 ms send lateness before any complete case; the
+later pinned and unpinned comparisons did not start. The supervisor identified
+memory pressure and an outside build as the likely host cause. The reported
+swap was zram, not disk swapping.
+At that overnight stop, no accepted baseline or comparison table existed.
+
+Resumed with the supervisor's GO on 2026-10-22: memory pressure is zero
+and load is 0.1; other workers remain paused with no builds. The three
+comparisons now use fresh output directories and the retained release arms.
+Pacing and deadlines remain unchanged; any abort stops without a retry.
+The next step after successful runs is the report and assigned card results.
+
+The earlier quiet-host attempt stopped with 100.894 ms send lateness. It was
+not retried under that authorization, and no complete case or measured round
+finished. Its finite result remains below; the acceptance checkbox is open.
 
 | Result                  | Value                                      |
 |-------------------------+--------------------------------------------|
@@ -318,3 +430,133 @@ The supervisor has now held other workers and authorized both instruction
 counts and latency percentiles with the retained release binary. Keep the
 pacing and stop rules unchanged. A missed deadline ends this attempt with a
 budget-spent report and its worst lateness, without retrying.
+
+** Send-path diagnosis
+:PROPERTIES:
+:ID: org:01a16221-4226-77e5-af4d-b58d32f79c30
+:ADDED: [2026-10-21 Wed 22:41]
+:END:
+The supervisor reopened the driver work with a 90-minute budget, authorizing
+one instrumented eight-key instruction-only case, a persistent-send fix and
+then three retained release revisions. The later full comparison needs a new
+quiet-host go-ahead. Scope also permits result sections on C780 and C781.
+
+The instrumented Org Left/Right case at 170 by 48 completed. It did not
+reproduce the 100 ms stall. Times below are milliseconds per key; send covers
+subprocess spawn through exit, and other covers Python loop bookkeeping.
+
+| Key | Wait overshoot | Subprocess send | Other |
+|-----+----------------+-----------------+-------|
+|   1 |          0.012 |           4.394 | 0.014 |
+|   2 |          0.063 |           5.182 | 0.016 |
+|   3 |          0.059 |           4.900 | 0.011 |
+|   4 |          0.095 |           5.241 | 0.010 |
+|   5 |          0.058 |           4.530 | 0.011 |
+|   6 |          0.062 |           5.036 | 0.010 |
+|   7 |          0.059 |           4.947 | 0.011 |
+|   8 |          0.066 |           4.916 | 0.013 |
+
+No GC collection occurred inside the timed loop. Perf enable/disable and
+pipe-pane capture/replay were outside it. The probe localizes the repeated
+blocking operation to the per-key subprocess; it does not establish which
+operation caused the earlier rare 100 ms stall.
+
+The candidate uses one persistent control-mode client and short nonblocking
+pipe writes. A full or closed pipe fails immediately. Initial handshake and
+command acknowledgement draining remain outside counting. Control attachment
+preserves the requested terminal dimensions. A 32-key instruction-only check
+served every key separately and kept the top row fixed. Worst send-start
+lateness was 0.567 ms. The first pipe write took 0.239 ms; subsequent writes
+were at most 0.059 ms. No GC change was needed from the diagnostic evidence.
+
+The driver fix is committed in
+[[file-rev:fc3465a2:scripts/bench_motion.py][the persistent control sender]]
+with the
+[[file-rev:fc3465a2:docs/context/measurement.org][updated measurement recipe]].
+Python tests, formatting, the fresh-corpus workspace suite and Clippy pass on
+main 937bf9be. Coverage includes a real full nonblocking pipe, command errors,
+startup cleanup, command acknowledgement boundaries and unchanged pacing.
+
+The planned release comparisons use 8a711f2d against 3f5016c8, then 3f5016c8
+against fddf4268, with an A/A null for each. The first supplies the original
+baseline and C780 comparison; the second supplies C781's instruction delta.
+A new quiet-host go-ahead is required before either wall-time comparison.
+All three clean release binaries are retained with Rust 1.99.0 (b940084d7).
+Their digests were checked against the retention manifest. No comparison
+has run since the persistent-sender fix; the placement question below must
+be resolved before the C780 latency comparison.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16229-0f87-77c9-8165-0082d3e92eb9
+:ADDED: [2026-10-21 Wed 22:50]
+:END:
+C780's measurement gate requires unpinned UI latency and fast-core fraction.
+The committed motion mode pins the whole viewer to core 18, which prevents
+C780 from selecting the fast set. Should instruction runs stay pinned to 18
+and the C780 latency case run with the UI unpinned and a separate pinned
+driver? That needs explicit unpinned support and retention of the existing
+CPU usage evidence in the motion report before the comparison can run.
+
+Supervisor answer (2026-10-21): keep instruction comparisons with the whole
+viewer pinned to core 18. For C780 placement latency, restore the viewer's
+original mask so C780 can choose fast cores and pin only the driver to core
+18. Add an explicit unpinned motion option and retain the existing UI CPU
+usage evidence. No comparison starts before a new GO.
+
+Tavis additionally requests directional latency analysis from those same
+runs, with no extra runs: for each arm and surface/size, split Left, Right,
+Up and Down and report count, p50, p90, p99 and maximum. Compare Left/Right,
+Up/Down and the same direction across arms against the A/A null. Flag
+beyond-null differences and distinguish median from tail changes. The motion
+report must contain the tables and conclusion and be linked from this card.
+
+The candidate adds =--motion-unpinned=, captures the original mask before
+pinning the driver, restores that mask for viewer launch and retains the
+actual UI affinity and per-event CPU usage. Default instruction placement
+stays pinned. Its new option is defined in the motion helper and registered
+by the existing bench entry point; other workload modes are unchanged.
+
+Key-to-latency pairing is explicit in raw evidence and per-case summaries. The
+directional analysis uses the largest absolute paired-round A/A delta as the
+empirical floor for each metric and key. Within-arm key pairs use the largest
+paired A/A change in their contrast, preserving correlated shifts. Aggregate
+differences beyond that floor are labeled median, tail or both. These
+descriptive flags do not establish statistical significance or equivalence.
+Tests cover pairing, CPU evidence, original-mask restoration, option defaults
+and median/tail/null classification.
+
+Placement and directional support is committed in
+[[file-rev:93274a21:scripts/bench_motion.py][the motion analysis]]
+and described by the
+[[file-rev:93274a21:docs/context/measurement.org][measurement context]].
+Python tests, formatting, the fresh-corpus workspace suite and Clippy pass on
+main 00e7f54f. No comparison or live latency run accompanied these changes.
+
+The concrete measurement plan is two pinned A/B comparisons (8a711f2d versus
+3f5016c8, then 3f5016c8 versus fddf4268), plus the first pair with
+=--motion-unpinned= for C780 placement latency. Every comparison includes its
+A/A null. Pinned runs keep the whole viewer on core 18; the unpinned run keeps
+only the driver there. Directional tables and null-relative conclusions use
+those same samples. The motion report and the authorized C780/C781 result
+sections will be written after the supervisor's GO and successful runs.
+
+Supervisor GO (2026-10-21): the quiet-host comparison plan is authorized,
+including both pinned instruction pairs and unpinned C780 placement latency,
+with an A/A null for each. Other workers hold builds. Use the same runs for
+directional distributions. Notify the mailbox immediately if a run aborts.
+
+Quiet comparison pinned-C780 aborted: driver missed a fixed 30 ms key
+deadline. Worst send lateness was 68.573 ms; 0 complete cases were recorded.
+No retry, pacing change or later comparison followed. The outcome is
+budget-spent; scratch evidence and all retained binaries remain available.
+
+Supervisor host check at 23:16 identified a likely environmental cause:
+zram swap was 100% full (13.7 of 13.7 GiB); this was not disk swapping.
+=/proc/pressure/memory= reported
+14.44 for the full-stall avg10 value, about 14% of task time. An outside
+ergodis rustc build was also running. This pressure likely explains the
+68.573 ms deadline miss; it does not establish a remaining driver stall.
+The likely environmental cause was memory pressure at that time, rather
+than disk swapping. This historical stop is superseded by the new GO above;
+the retained binaries, pacing and deadlines remain unchanged.
