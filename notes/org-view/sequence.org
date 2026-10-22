@@ -47,7 +47,6 @@ cards in flight. C778 comes first: every other member depends on it.
 - [[file:../C866/index.org][C866]] — Environment is read only at startup.
 - [[file:../C776/index.org][C776]] — Kept-row frames: tighter paint revision and test gaps.
 - [[file:../C759/index.org][C759]] — Unchanged windows and panes skip their repaint.
-- [[file:../C765/index.org][C765]] — Collector and worker threads yield to the UI thread.
 
 ** 1. Real bugs
 :PROPERTIES:

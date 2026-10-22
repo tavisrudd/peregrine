@@ -593,6 +593,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-22 Thu 09:43] [[file:../C783/index.org][C783]] — Landed b7649c80..c26cc836, gate 16342770; 1.9-6.0% fewer instructions, 1 wake/key
 - [2026-10-22 Thu 10:23] [[file:../C786/index.org][C786]] — Landed 725fb359 4daf4b6d; Rust Left/Right -48.7% instructions
 - [2026-10-22 Thu 10:59] [[file:../C784/index.org][C784]] — Landed ba9533f9..c193c3b8; zero statistics syscalls per key by default
+- [2026-10-22 Thu 11:39] [[file:../C782/index.org][C782]] — Landed 5d552d6a 5d1f4d3d; 77.5-103.9k fewer instructions/key wide, 49.2k with tree
 * meta
 :PROPERTIES:
 :LANE:     org-view

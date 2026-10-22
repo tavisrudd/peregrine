@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C782
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,13 @@
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
 :DEPENDS_ON: C778 C781
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 09:45]--[2026-10-22 Thu 10:02] => 0:17
+CLOCK: [2026-10-22 Thu 10:05]--[2026-10-22 Thu 11:10] => 1:05
+CLOCK: [2026-10-22 Thu 11:14]--[2026-10-22 Thu 11:29] => 0:15
+CLOCK: [2026-10-22 Thu 11:31]--[2026-10-22 Thu 11:32] => 0:01
+CLOCK: [2026-10-22 Thu 11:36]--[2026-10-22 Thu 11:39] => 0:03
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +34,40 @@
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 - Card state TODO → STARTED [2026-10-22 Thu 09:43]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 09:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 10:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 10:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 11:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 11:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 11:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 11:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 11:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 11:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 11:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-22 Thu 11:39]
+  Note: Landed 5d552d6a 5d1f4d3d; 77.5-103.9k fewer instructions/key wide, 49.2k with tree
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -64,15 +105,15 @@ Out of scope: the canvas surface and presenter diff
 get one; cursor motion logic.
 
 Done when:
-- [ ] A proof cell is at most 8 bytes (for example a 32-bit byte offset, a
+- [X] A proof cell is at most 8 bytes (for example a 32-bit byte offset, a
   small owner index and flag bits), with a compile-time size assertion; or
   proofs are stored as one boundary array per row, if that is simpler.
-- [ ] Only one retained proof image exists; a kept frame rewrites proofs only
+- [X] Only one retained proof image exists; a kept frame rewrites proofs only
   for painted rows, with owners recorded per row, not per cell.
-- [ ] All existing cell-map, mouse hit-testing and cursor correspondence
+- [X] All existing cell-map, mouse hit-testing and cursor correspondence
   tests pass; a new test asserts a kept frame touches only painted rows'
   proofs.
-- [ ] No new allocation per frame (the existing allocation test passes).
+- [X] No new allocation per frame (the existing allocation test passes).
 - [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
   (main) against candidate with an A/A null, and recorded under the last task.
   Target: at least 40,000 fewer instructions per Left/Right key at 170 by 48.
@@ -80,26 +121,215 @@ Done when:
 Stop and record if: a 32-bit byte offset cannot cover a supported document
 size; record the largest supported size and ask before widening.
 
-* TODO Compact proof cell
+* DONE Compact proof cell
 :PROPERTIES:
 :ID: org:01a160ac-d69d-77ee-983b-c0cd010b6bca
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 10:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 Shrink the cell type and add the size assertion; keep behaviour identical.
 
-* TODO One retained image updated per painted row
+The compact representation uses a four-byte optional cell (a nonzero
+16-bit row-local boundary index and flags), plus an eight-byte =usize=
+boundary per terminal column on this host. Source offsets retain their
+full range. Owners are row spans with witnesses, rather than cell fields.
+A reused row boundary slot belongs to one column, so overwriting half of
+a wide glyph cannot silently alter its surviving neighbor's proof.
+
+Estimate: column storage falls from 32 to 12 bytes. Moving to one retained
+image should remove a full-screen clear of 8,160 proof cells and the scan
+and re-ownership of roughly 7,000 kept cells per wide motion frame. At
+several instructions per visited cell this can exceed the card's 40,000
+instruction target; measurement will check that against added row metadata
+and decoding work. Measured row metadata is 80 bytes plus 144 bytes
+per owner span on this 64-bit layout, compared with a global owner registry
+and 32 bytes per column in each old image. A one-owner 170-column row is
+therefore about 2,264 bytes before capacity slack, versus 5,440 previously.
+The row-local cell and full-offset round trips pass the existing cell-map
+suite, including mouse and keyboard boundary behavior. The row metadata
+includes the retained-owner filter described below.
+
+** Gate verdict prerequisite
+:PROPERTIES:
+:ID: org:01a16485-2b35-7744-b8a6-cf322f70b018
+:ADDED: [2026-10-22 Thu 09:50]
+:END:
+The
+[[file-rev:70d0eb84:scripts/bench_motion.py][gate improvement fix]]
+adds a Holm-corrected one-sided improvement test.
+Regression still takes precedence; the existing TOST equivalence pass stays
+in place. The joint correction now covers regression, improvement and
+equivalence across all six cases. Reusing the committed pilot, conservative
+power sizing chooses 4, 4, 3, 8, 6 and 6 rounds. No new pilot or long run is
+needed. Tests cover improvement, equivalence, regression precedence,
+invalid-null rejection and the joint correction of a marginal improvement.
+Formatting, the full workspace suite, Clippy with warnings denied and all
+Python benchmark tests pass. The
+[[file-rev:70d0eb84:docs/context/measurement.org][recipe]]
+records the updated family and MDEs.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16485-2b35-7744-b8a6-cf31d6563177
+:ADDED: [2026-10-22 Thu 09:50]
+:END:
+The size stop rule applies before narrowing proof offsets. Ordinary loading
+uses =read_raw_checked_bounded(..., None)=, and text loading grows a byte
+vector without an application size cap. =ResourceData= retains byte and
+line offsets as =usize=; current =Hit::byte= is also =usize=. A document
+at or above 4 GiB can therefore require an EOF boundary beyond
+=u32::MAX= if allocation succeeds. No large allocation was attempted.
+
+There is no finite application-declared largest supported document size.
+On this 64-bit host, the owned byte vector's representability ceiling is
+=isize::MAX= (9,223,372,036,854,775,807 bytes); memory and further indexes
+constrain actual loads. This is a type bound, not a measured load claim.
+The present offset contract thus extends beyond 4,294,967,295 bytes.
+Evidence:
+- [[file-rev:f4c70f62:src/loading.rs][File loading without a byte cap]].
+- [[file-rev:f4c70f62:src/resource.rs][Full-width resource offsets]].
+- [[file-rev:f4c70f62:src/tui/cell_map.rs][Current proof hit offsets]].
+
+May the compact map preserve full =usize= offsets in a per-row boundary
+array, with compact cells indexing those boundaries and row-owned witnesses?
+That avoids imposing a document-size cap. The card already permits a
+per-row boundary-array representation; I am asking before changing the
+planned offset representation, as its stop rule requires. No C782 proof
+storage changes have been made. The gate fix is independent.
+
+Supervisor answer: approved. Preserve full =usize= offsets in a per-row
+boundary array. Compact cells hold small indices into their row's
+boundaries, with row-owned witnesses. There is no document-size cap. Record
+both compact-cell size and per-row overhead against the current layout.
+
+
+* DONE One retained image updated per painted row
 :PROPERTIES:
 :ID: org:01a160ac-d69d-77ee-983b-c0ccbb1c3248
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 10:32] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 Replace the pending/accepted pair with one image plus per-row owners.
 
-* TODO Tests and measurement
+There is one accepted viewport proof image. Painted rows use transactional
+scratch so staged keyboard geometry can change while pointer input still
+reads the last successful frame. Successful publication swaps only staged
+rows into that image; wholly kept rows retain their cell and boundary
+buffers and update an owner filter in row metadata. A row painted by a
+neighboring window merges only the kept witness's columns. Failed or
+abandoned drafts cannot change accepted authority; restarting clears their
+unused proof records and witnesses.
+
+The scratch pool retains capacity for a full repaint to keep warm frames
+allocation-free, but holds no proof records after a successful commit.
+This reserved memory remains part of the footprint. Final row metadata is
+80 bytes, plus 144 bytes per ownership span, and 16 bytes per viewport row
+for draft locators. The live one-owner 170-column row is 2,264 bytes before
+capacity slack, compared with 5,440 bytes of cells in each old image.
+Worst-case full-repaint scratch reserves another such row. The improvement
+in kept frames is avoiding cell/boundary traffic for untouched rows, not
+claiming all scratch capacity disappears.
+
+* DONE Tests and measurement
 :PROPERTIES:
 :ID: org:01a160ac-d69d-77ee-983b-c0cbec9df804
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 11:39] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
-Row-scoped proof test, existing suites, then measure and record here.
+The proof regressions preserve full-width offsets, wide-glyph boundaries,
+owner masks and pointer authority across failed or abandoned drafts.
+Untouched kept rows retain their buffers without mutations or allocations.
+Mixed-row merges work in either composition order. Their span test covers
+later claims, erased holes, preserved flags and zero warm allocations.
+Oversized proof widths clamp without aliasing the final cell.
+
+Real terminal event checks pass at 100 and 54 columns, including mouse
+routes, source return, splits and resize. Opened screenshots at both widths
+show aligned Unicode text, links and wrapped rows. An internal mouse link
+still reaches its target after resize.
+
+The implementation and review refinement are in
+[[file-rev:5d552d6a:src/tui/cell_map.rs][the compact row-proof map]]
+and
+[[file-rev:5d1f4d3d:src/tui/cell_map.rs][the bulk span merge and width clamp]].
+Formatting, the full workspace suite and Clippy with warnings denied pass
+on the final branch, rebased onto main =1a71b9bb=. The heading checks pass.
+No check failure remains. The rebase changed no runtime source or benchmark
+scripts relative to the measured candidate.
+
+The measured release pair is main =67784db7= against candidate =7a8bdd19=.
+Current main =1a71b9bb= has the same Rust source as that control, and the
+rebased candidate has identical source and scripts to the measured candidate.
+The quick gate uses 16 separately completed keys per run, an A/A null and
+UI-thread instruction counts on core 18. The whole viewer is pinned; the
+driver uses another core. Stats stays off charts, and its screen guard
+found no detail pane. The unit is a paired run, not an individual key.
+
+The quick gate completed in 194.1 seconds. All six cases are =improved=
+with Holm correction over the joint family of 18 regression, improvement
+and equivalence claims, at family alpha 0.05. It uses the committed pilot
+and power 0.9 against a 1% regression. Control and candidate columns are
+rounded median instructions per key; change is the paired geometric mean,
+A/A max is the largest null deviation, and MDE is the conservative minimum
+detectable effect for that case.
+
+| Case             | n | Control | Candidate | Change  | A/A max | MDE   |
+|------------------+---+---------+-----------+---------+---------+-------|
+| Org 170x48 LR    | 4 | 249,599 | 145,746   | -41.61% | 0.044%  | 0.50% |
+| Source 170x48 LR | 4 | 246,476 | 159,695   | -35.21% | 0.033%  | 0.79% |
+| Stats 170x48 LR  | 3 | 218,571 | 141,061   | -35.45% | 0.015%  | 0.24% |
+| Org 54x30 UD     | 8 | 156,600 | 149,518   | -4.52%  | 0.055%  | 0.90% |
+| Source 54x30 UD  | 6 | 168,958 | 163,382   | -3.29%  | 0.162%  | 0.87% |
+| Stats 54x30 UD   | 6 | 143,867 | 137,788   | -4.23%  | 0.113%  | 0.78% |
+
+Wide Left/Right saves about 103,852 instructions per key in Org, 86,781
+in source and 77,510 in Stats. All exceed the 40,000 target. Phone Up/Down
+also improves. The largest A/A deviation is 0.162%. Mean terminal rows
+written per presentation are unchanged: zero in each wide Left/Right case,
+and 2, 3 and 3 in the phone Org, source and Stats cases respectively.
+These are instruction results; no wall-time latency claim is made.
+
+The requested extra tree-pane case uses the same pair and motion loop:
+Org at 170 by 48, Left/Right, 16 keys, three paired rounds plus warm-up
+and A/A null. It shows =core/toggle-tree= before setup and verifies the
+vertical divider and point in the contents pane. Only setup's plain-row
+selection ignores the tree and divider; counting and completion checks
+are unchanged. This forces every kept body row to share a physical row
+with a painted neighbor.
+
+| Tree-pane case | Control | Candidate | Saved/key | Paired ratio |
+|----------------+---------+-----------+-----------+--------------|
+| Org wide LR    | 407,387 |   358,228 |    49,160 |      0.87933 |
+
+The median paired ratio is 12.07% lower, with range 0.87926 to 0.87943.
+The largest A/A deviation is 0.00036%; both arms write zero terminal rows
+per presentation. All keys complete separately. This short diagnostic
+finished in 25.9 seconds. It is descriptive, outside the gate's corrected
+family. Using the same conservative planning alpha and the larger of the
+paired SD and upper A/A SD bound gives a conditional MDE of 0.113%; this
+is not a prospective power claim.
+
+Reproduction uses the committed quick preset:
+
+#+begin_src sh
+# Retain each clean revision, then use the printed executable paths.
+scripts/retain-bin.sh 67784db7
+scripts/retain-bin.sh 5d1f4d3d
+# Run the power-sized instruction gate, including its A/A null.
+scripts/bench_ab.py CONTROL CANDIDATE --motion-quick --cpu 18
+#+end_src
