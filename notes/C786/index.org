@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C786
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,9 @@
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
 :DEPENDS_ON: C778
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 09:09]--[2026-10-22 Thu 10:23] => 1:14
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +27,16 @@
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 - Card state TODO → STARTED [2026-10-22 Thu 09:06]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 09:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 10:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-22 Thu 10:23]
+  Note: Landed 725fb359 4daf4b6d; Rust Left/Right -48.7% instructions
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -59,43 +72,149 @@ Out of scope: highlighting algorithms; tree-sitter; the loop's other checks
 ([[file:../C785/index.org][C785]]); document (Org) views.
 
 Done when:
-- [ ] Rows the frame keeps are skipped before any per-row lookup or scan.
-- [ ] Caches keyed by line index use a vector (or an identity hasher), not
+- [X] Rows the frame keeps are skipped before any per-row lookup or scan.
+- [X] Caches keyed by line index use a vector (or an identity hasher), not
   SipHash.
-- [ ] Whether a line may hold a link is answered from a per-line bit computed
+- [X] Whether a line may hold a link is answered from a per-line bit computed
   once per projection, not by scanning the line every frame.
-- [ ] Viewport readiness is cached by top, height and cache generation and
+- [X] Viewport readiness is cached by top, height and cache generation and
   computed at most once per pass.
-- [ ] Source view, highlighting and comment-link tests pass; a new test
+- [X] Source view, highlighting and comment-link tests pass; a new test
   asserts a kept Left/Right frame performs no per-row cache lookups (count
   them through a test hook).
-- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
+- [X] Measured with the [[file:../C778/index.org][C778]] motion workload, control
   (main) against candidate with an A/A null, and recorded under the last task.
   Target: Rust Left/Right instructions per key within 15 per cent of Org's.
 
 Stop and record if: skipping kept rows early would hide styling that lands
 later; describe the case.
 
-* TODO Skip kept rows first
+* DONE Skip kept rows first
 :PROPERTIES:
 :ID: org:01a160ac-d720-7799-b24d-8d73fac9d120
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 09:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Line-indexed caches and link bits
+Cost estimate: A kept frame currently prepares literal geometry and link data
+for every visible row before checking its paint mask. Moving that check first
+should reduce row preparation to the point/cursor rows actually repainted,
+while retained link hit boxes continue describing the kept cells. Integer-key
+cache hashing and repeated viewport readiness walks are separate costs in the
+following tasks.
+
+
+Kept rows return before literal-cache access, link preparation and horizontal
+slicing. Their hit boxes remain attached to their retained cells. The cache
+access hook observes zero literal lookups for kept rows across three successive
+Left/Right frames at desktop and phone widths; the warmed draw allocates nothing
+and matches a full repaint. A visible syntax publication invalidates the paint
+before reuse is planned and repaints the arriving style. No styling stop case
+was found.
+
+* DONE Line-indexed caches and link bits
 :PROPERTIES:
 :ID: org:01a160ac-d720-7799-b24d-8d720a4a875d
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 09:40] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Cached viewport readiness
+Window-local literal overrides and link data, syntax chunks, partial coverage
+and pending viewport requests use the shared integer-key map. Keys remain
+internal line/chunk indices, with no SipHash on these cache lookups. Source
+preparation computes neutral link-candidate bits once; attached windows and
+width changes share them. The focused test covers integer hashing, warm lookup
+allocation freedom, bit boundaries and shared backing. Candidate preparation
+uses one vector allocation for either tested line count.
+
+* DONE Cached viewport readiness
 :PROPERTIES:
 :ID: org:01a160ac-d720-7799-b24d-8d71b08eee0b
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 09:40] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Tests and measurement
+Readiness caches both true and false answers for top, body height, covered rows,
+geometry status and cache generation. Syntax publication/retirement, paint
+changes and visibility rebuilds invalidate it. The focused test observes one
+computation across repeated unchanged probes, no warm allocations, and fresh
+answers after viewport, height and complete/partial coverage changes.
+
+* DONE Tests and measurement
 :PROPERTIES:
 :ID: org:01a160ac-d720-7799-b24d-8d7079b022a0
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 10:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
+
+Source, highlighting and comment-link coverage passes in the full workspace
+suite. Formatting and Clippy with warnings denied also pass. The kept-row
+regression counts literal-cache accesses by physical line and checks successive
+retained frames, hit boxes, allocation freedom and full-repaint parity. Painted
+point/cursor rows still prepare normally; the rows kept by the frame perform no
+literal-cache lookups. The large-line readiness fixture now models the paint
+invalidation performed by a real syntax/theme change.
+
+Code validation, UI acceptance and the quick instruction comparison are
+complete. C783's trace changes are present in both measured arms.
+
+Implementation commit: =4daf4b6d=, based on main =e9fa2c94=.
+[[file-rev:4daf4b6d:src/tui/source_view.rs][Source hot path]] and
+[[file-rev:4daf4b6d:src/tui/source_view/cache_tests.rs][cache regressions]].
+The full workspace suite, formatting and Clippy pass after that rebase.
+The refreshed code-complete checkpoint includes the review fixes.
+
+Terminal acceptance passes at 100 and 54 columns: character motion, wrapped
+vertical motion, body-text parity with a forced full repaint, direct clicking
+of a retained comment-link hit box and return to the source. Both screenshots
+were opened and show intact syntax colours, labels and continuation markers.
+No external opener or editor handoff occurred.
+
+Review fixes preserve body link hits when the symbol-tree companion paints
+before the body plan. A regression exercises three successive retained frames
+with the companion visible and compares the result with a full repaint.
+Integer hashing now mixes high tag bits, and modes without comment-link syntax
+omit candidate scanning and storage. The implementation notes live under
+Current implementation and debt.
+
+Follow-up outside the allowed paths: =CanvasRegion::paints= still says painters
+must never skip other effects when retaining cells. Source link-hit retention
+now preserves those effects with the cells, so that comment needs clarification.
+[[file-rev:f4c70f62:src/tui/canvas.rs][Canvas region contract]].
+
+The quick instruction gate compares release control =f4c70f62= against
+candidate =4daf4b6d= on core 17 with the prescribed A/A null. Main =e9fa2c94=
+differs from that control only in notes. Rust Left/Right at 170 by 48 falls
+from 481,234 to 246,818 median instructions per key, a 48.7 per cent paired
+reduction. Candidate Org uses 249,880 instructions per key: Rust is 1.2 per
+cent below Org and meets the within-15-per-cent target. Rust Up/Down at
+54 by 30 falls from 313,738 to 169,286 instructions per key, a 46.0 per cent
+paired reduction.
+
+The overall gate is inconclusive because the large Rust improvements fall
+outside its strict equivalence band of plus or minus one per cent. Both Org
+and Stats cases pass equivalence; no corrected regression is flagged. The
+largest A/A deviation is 0.12 per cent, and current minimum detectable
+regressions range from 0.20 to 0.96 per cent. All prescribed cases complete
+in 177 seconds without extra rounds. Stats point remains off chart areas;
+no latency distribution is measured.
+
+Reproduce with retained release binaries from those committed revisions and
+[[file-rev:e9fa2c94:docs/context/measurement.org][the quick instruction gate]],
+using core 17 and the worker's private tmux socket.
