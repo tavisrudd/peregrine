@@ -10,11 +10,20 @@
 :ID: org:01a15a1b-2f55-7678-86fb-e08984c2b080
 :ADDED: [2026-10-20 Tue 09:18]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:12]--[2026-10-21 Wed 18:13] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C719 — Horizontal end-of-line scroll misses in truncated source views
 #+date: 2026-10-20
@@ -49,13 +58,88 @@ and their tests. Gate: regression tests for both cases, and a tmux check at 100
 and 54 columns that =C-e= shows the end of the line on the first frame and after
 an isearch landing.
 
-* TODO End of line on the first frame
+Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=,
+[[file-rev:f65ba254:src/tui/source_view/line_layout.rs][
+reveal_horizontal_row_edge_at]] (lines 263–296) already computes the final slice
+from the complete literal line's =display_columns=, not from its current slice
+or syntax. [[file:../C567/index.org][C567]] delivered this shared line-edge
+protocol in commit =f99308fc=. The card's instruction to start using full width
+is stale as a proposed mechanism; its two later symptoms still need failing
+regressions.
+
+[[file-rev:f65ba254:src/tui/cursor_motion.rs][move_cursor_with_window]] (lines
+174–188) asks the horizontal edge capability only after ordinary movement
+returns Moved or AtBoundary. A missing/stale presented-row proof can therefore
+prevent that request. [[file-rev:f65ba254:src/tui/source_view.rs][CursorWindow
+implementation]] (lines 7649–7661) delegates to the source reveal helper;
+=reveal_horizontal_point= in the line-layout module (lines 229–260) separately
+respects an existing horizontal hold. These are bounded investigation points,
+not a newly reproduced cause.
+
+Duplicate check: C567 owns the completed baseline feature;
+[[file:../C703/index.org][C703]] changes slice reuse and explicitly predates
+these failures. No other card owns the first-frame and post-isearch EOL
+symptoms. Do not repeat C567's full-width implementation.
+
+Allowed paths: =src/tui/source_view.rs= source cursor/search landing and tests;
+=src/tui/source_view/line_layout.rs= horizontal reveal; focused cursor tests;
+=docs/context/source-view.org= and =docs/context/drawing-and-input.org= where
+behavior changes; this card. Narrow changes to =src/tui/cursor_motion.rs= or its
+=CursorWindow= capability require the scope decision below.
+
+Out of scope: Raw-byte jumps that bypass presented correspondence, syntax-dependent line
+extents, changing wrapped/document line-edge behavior, general cursor-engine
+redesign and slice-cache optimization.
+
+Done when:
+- [ ] Two regressions fail on main: invoke the real named EOL command
+  immediately after the first accepted frame with syntax/geometry publication
+  explicitly controlled, and after accepting a contents-search landing on a
+  truncated long line. Use a frozen fixture, not a timing-sensitive run over
+  changing repository text.
+- [ ] Record whether each failure comes from stale/absent presented authority,
+  an unreleased horizontal hold or a search landing mismatch. If they differ,
+  split the fixes rather than claiming one cause.
+- [ ] The shared reveal/replay path selects the full final slice and lands at
+  the producer-proved line endpoint after successful presentation. Delayed
+  syntax or geometry cannot change the command's final byte/affinity.
+- [ ] Repeated EOL is idle; beginning-of-line restores the prefix. Cover
+  LF/CRLF, tabs, a final wide glyph, resize and search acceptance, retaining
+  wrapped source and Org/Markdown displayed-row semantics.
+- [ ] At 100 and 54 columns, private-terminal checks with opened screenshots
+  show the final suffix and cursor after both command sequences, including fresh
+  isolated state. Existing warm cursor/slice allocation guards remain unchanged.
+
+Stop and record if: The symptoms cannot be reproduced with controlled publication; a fix would trust
+an unpresented source boundary; the only solution is another source-only
+movement engine; or the two regressions reveal independent bugs. Preserve the
+exact refusal/hold state instead of duplicating full-width calculation.
+
+Decision (supervisor, 2026-10-21): a narrow shared cursor or capability change is allowed if the failing proof gate is outside the source adapter, with the failing regression written first.
+
+* TODO Controlled failing commands
 :PROPERTIES:
 :ID: org:01a15a1b-2f54-7487-afcf-fac3466d7f64
 :ADDED: [2026-10-20 Tue 09:18]
 :END:
 
-Find what =C-e= reads before the line's horizontal slice is ready, and make it use the line's full width instead.
+Capture first-frame and post-search states at the shared cursor/reveal boundary.
+
+* TODO Bounded reveal repair
+:PROPERTIES:
+:ID: org:01a1612f-c2b0-763d-afe2-8b3b3f179b4a
+:ADDED: [2026-10-21 Wed 18:18]
+:END:
+
+fix the proven ownership/readiness transition using existing hold and replay capabilities.
+
+* TODO Endpoint parity
+:PROPERTIES:
+:ID: org:01a1612f-c2b0-763d-afe2-8b3af82c27a3
+:ADDED: [2026-10-21 Wed 18:18]
+:END:
+
+exercise repeated commands and Unicode boundaries, then inspect both terminal sequences at both widths.
 
 * TODO End of line after an isearch landing
 :PROPERTIES:
@@ -64,3 +148,15 @@ Find what =C-e= reads before the line's horizontal slice is ready, and make it u
 :END:
 
 Find why the search landing leaves =C-e= without effect (stale horizontal state, or point's column not updated), and fix it in the shared horizontal reveal.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1612b-746f-7456-b23b-c1d24384e566
+:ADDED: [2026-10-21 Wed 18:13]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1612f-c2b0-763d-afe2-8b39ab0f7edc
+:ADDED: [2026-10-21 Wed 18:18]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

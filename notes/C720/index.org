@@ -10,11 +10,20 @@
 :ID: org:01a15a1b-2fa0-7767-a144-b5afd5856474
 :ADDED: [2026-10-20 Tue 09:18]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:13]--[2026-10-21 Wed 18:14] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C720 — Fold marker hidden by truncation ellipsis
 #+date: 2026-10-20
@@ -42,10 +51,89 @@ and their tests, and =docs/context/source-view.org=. Gate: a folded, truncated
 first line shows its fold marker at 100 and 54 columns, with a regression test
 on ANSI-stripped row text and a tmux screenshot.
 
-* TODO Fold marker survives truncation
+Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=, [[file-rev:f65ba254:src/tui/source_view.rs][
+SourceView::draw_leaf]] chooses truncated literal width as body width minus two
+indicator cells before checking whether the line is folded (lines 6527–6534).
+The later =row_width= reserves fold space only for other drawing branches (lines
+6586–6591); the literal branch instead uses =text_width= (lines 6610–6625).
+
+The fold suffix is appended after the painted endpoint as a space and fold
+ellipsis (lines 6872–6874). A full truncated literal slice can leave that suffix
+outside the body; the final right-truncation ellipsis is then painted at the
+last cell. [[file-rev:f65ba254:src/tui/source_view/line_layout.rs][
+prepare_horizontal_row]] (lines 204–225) keys the slice by width, so the
+reserved decoration budget must be supplied before slicing.
+
+Duplicate check: [[file:../C703/index.org][C703]] changes slice retention, not
+decoration width. [[file:../C719/index.org][C719]] owns EOL reveal readiness;
+this repair must preserve its endpoint contract because the usable folded-line
+width changes. No other fold/truncation-marker card was found.
+
+Allowed paths: =src/tui/source_view.rs= row preparation/decoration;
+=src/tui/source_view/line_layout.rs= shared horizontal budget/reveal; tests
+there; =docs/context/source-view.org=; this card.
+
+Out of scope: Changing fold semantics, replacing marker glyphs, syntax workers, row-cache
+ownership, general truncation UX, and the independent first-frame/search
+readiness bug on C719.
+
+Done when:
+- [ ] A regression fails on main: fold a definition whose first line exceeds the
+  width with wrapping off, then assert both the fold suffix and right truncation
+  indicator in ANSI-stripped row text at 100 and 54 columns.
+- [ ] One allocation of row cells accounts for left/right truncation indicators
+  and fold suffix before creating the literal slice. Reuse the same effective
+  text width for drawing, endpoint reveal and source correspondence; do not
+  patch a second marker over source text after layout.
+- [ ] Cover cold/pending syntax, exact styled rows, left-panned and final
+  slices, tabs/wide glyphs, an exactly fitting folded name and narrow
+  allocations with saturating arithmetic. Unfolded and wrapped rows keep their
+  existing behavior.
+- [ ] EOL/BOL on a folded truncated line still reveals the producer-proved
+  boundary; decorative cells cannot become source cursor stops or physical link
+  positions. Existing warm slice/draw allocation guards remain unchanged.
+- [ ] Private-terminal screenshots opened at 100 and 54 columns show both
+  indicators, then unfolding and horizontal navigation expose the expected text.
+
+Stop and record if: The suffix cannot fit even after all source cells are removed; layout/reveal
+disagree about usable width; preserving markers requires invented source proof;
+or the repair changes the separate C719 readiness protocol. Record the exact
+small-width policy or proof mismatch before widening scope.
+
+Decision (supervisor, 2026-10-21): where the body cannot fit both indicators and the fold suffix, keep safe clipping and record the minimum-width limit; no new marker policy here.
+
+* TODO Decoration regression
 :PROPERTIES:
 :ID: org:01a15a1b-2fa0-7767-a144-b5ac181cb098
 :ADDED: [2026-10-20 Tue 09:18]
 :END:
 
-Reserve the fold marker's cells when the slice is cut, so the ellipsis and the marker both show. Check how the wrapped path places the marker and reuse that placement.
+Assert the two distinct indicator positions on an overflowing folded literal row.
+
+* TODO Unified row budget
+:PROPERTIES:
+:ID: org:01a1612f-c2d3-74a6-919c-a1c42f1e4e75
+:ADDED: [2026-10-21 Wed 18:18]
+:END:
+
+reserve fold cells before slicing and use that budget for the existing horizontal reveal.
+
+* TODO Boundary and UI checks
+:PROPERTIES:
+:ID: org:01a1612f-c2d3-74a6-919c-a1c37277bb55
+:ADDED: [2026-10-21 Wed 18:18]
+:END:
+
+exercise panning, glyph boundaries and unfold, then inspect both widths and update the source context.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1612c-2856-7247-b390-09e98f19b64c
+:ADDED: [2026-10-21 Wed 18:14]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1612f-c2d3-74a6-919c-a1c2b100928c
+:ADDED: [2026-10-21 Wed 18:18]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

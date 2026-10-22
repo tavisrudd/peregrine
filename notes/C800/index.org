@@ -9,6 +9,21 @@
 :SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :ID: org:01a16121-d841-72ef-b644-e0275e5d6f12
 :ADDED: [2026-10-21 Wed 18:02]
+:DEPENDS_ON: C769
+:END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 18:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C769 [2026-10-21 Wed 18:20]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:15]--[2026-10-21 Wed 18:17] => 0:02
 :END:
 #+title: C800 — M-. still waits out a cold language server when dumb-jump finds only mentions
 #+date: 2026-10-21
@@ -41,11 +56,96 @@ mentions-only results, =M-.= shows the mentions within a stated bound, and a
 definite answer that arrives inside that bound still wins; test with fake
 backends. Decide the bound with the supervisor before implementation.
 
-* TODO M-. still waits out a cold language server when dumb-jump finds only mentions
+Refinement (2026-10-21, vetted). Current behaviour: The new card is read from the main checkout's working tree. At assigned detached
+=f65ba254=, [[file-rev:f65ba254:src/xref.rs][ask]] (lines 313–361) starts all
+jobs but consumes them in backend order, so mentions cannot bypass a stalled
+earlier backend. This snapshot predates the C769 grace implementation; do not
+present it as evidence that C769 has landed.
+
+History check: the inspected C769 implementation at =b65c8e34=,
+[[file-rev:b65c8e34:src/xref.rs][ask and BACKEND_GRACE]] (lines 319–399), starts
+its 250 ms grace only after a nonempty Found answer. Nonempty Mentions fills the
+fallback slot without starting a deadline; mentions return only after every job
+completes. This confirms the new card's mechanism in that implementation
+lineage. C769's final reviewed definition/reference distinction must be read
+after it lands.
+
+Duplicate check: [[file:../C769/index.org][C769]] explicitly scopes its
+early-return grace to definite definition answers. This is a distinct extension
+to mentions-only completion, not a reason to repeat that controller rewrite.
+Searches for mentions-only bounded fallback found no other owning card.
+
+Allowed paths: =src/xref.rs= shared definition ask policy and fake-backend tests; the module
+contract in =src/xref/lsp.rs=; =docs/context/source-view.org=; this card. Base
+implementation work on the final landed C769 controller.
+
+Out of scope: LSP budgets/protocol, backend-specific or Rust-only timeouts, partial picker
+updates, late replacement of an accepted jump, changing reference-search
+priority, and startup/indexing policy.
+
+Done when:
+- [ ] Supervisor selects the mentions bound before implementation. Recommend 250
+  ms from observation of the first nonempty mentions answer, using one named
+  shared policy constant.
+- [ ] A deterministic regression fails on the final C769 base: a higher-priority
+  backend remains gated while a lower backend supplies mentions; advancing an
+  injected policy clock to the mentions horizon returns those mentions and
+  cancels remaining jobs, without waiting through LSP budgets.
+- [ ] Any nonempty definite answer observed within that horizon wins over
+  mentions. Preserve declared backend order among definite answers and among
+  mention fallbacks, without restarting or extending an already-running
+  usable-answer horizon. Empty answers and errors do not start it.
+- [ ] Cover definite answers before/at/after the selected boundary,
+  all-pass/error-only results, parent cancellation, job cancellation
+  acknowledgement and no late answer replacing a completed result. Tests use
+  controlled publication/clock advancement, never longer sleeps.
+- [ ] Existing C769 definition grace and reference-priority tests pass unchanged
+  or with an explicitly documented policy refinement. Reference searches keep
+  their reviewed behavior.
+- [ ] At 100 and 54 columns, private-terminal checks with opened screenshots
+  show mentions with a stalled language-server stub and correct source
+  landing/return. The LSP module and source context state the exact arbitration
+  contract; no separate latency measurement is needed.
+
+Stop and record if: The final C769 controller differs from the inspected implementation; a bound
+cannot be enforced without a second backend-specific loop; a later definite
+answer would reset the mentions deadline; or cancellation fails to stop owned
+work. Record the exact priority/deadline case before changing policy.
+
+Decisions (supervisor, 2026-10-21): the bound is the same 250 ms grace as C769, counted from the first usable mentions result and never extended; a definite answer inside it still wins, and any remaining priority grace is capped at that same horizon. Definition searches only; reference searches keep waiting in priority order. Depends on C769.
+
+* TODO Bound and base decision
 :PROPERTIES:
 :ID: org:01a16121-d840-77c3-a1fc-b9eae6a24720
 :ADDED: [2026-10-21 Wed 18:02]
 :END:
 
-Choose the mentions bound, then implement it in the shared ask loop with
-fake-backend tests.
+Obtain supervisor agreement and read the final C769 arbitration before adding mentions policy.
+
+* TODO Shared usable-answer horizon
+:PROPERTIES:
+:ID: org:01a1612f-c2df-72b5-923a-befbc888439e
+:ADDED: [2026-10-21 Wed 18:18]
+:END:
+
+make nonempty mentions start the agreed definition-search horizon while retaining definite precedence and one-shot completion.
+
+* TODO Deterministic arbitration coverage
+:PROPERTIES:
+:ID: org:01a1612f-c2df-72b5-923a-befa6aa4aedb
+:ADDED: [2026-10-21 Wed 18:18]
+:END:
+
+gate fake backends around the boundary, verify cancellation/reference behavior, then inspect both terminal widths and update the contract.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1612e-e863-763d-b68c-d5240b482f17
+:ADDED: [2026-10-21 Wed 18:17]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1612f-c2de-7751-b19a-fa06ad99877e
+:ADDED: [2026-10-21 Wed 18:18]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
