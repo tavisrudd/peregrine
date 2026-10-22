@@ -613,15 +613,19 @@ is the mean paired log ratio, candidate over control. Student t tests assume
 independent, approximately normal, stationary paired log ratios. Regression
 tests use the one-sided null that this mean is at most zero. Equivalence
 uses both one-sided tests (TOST) within ratios 0.99 and 1.01. Holm correction
-at family-wise alpha 0.05 covers the joint family of twelve regression and
-equivalence claims across the six cases. A corrected regression rejection
-takes precedence, even for a precisely measured increase smaller than 1%.
-Otherwise a pass requires corrected equivalence and adequate power; an
-unflagged result is inconclusive. A large improvement outside the equivalence
-bound is also inconclusive under this gate's strict pass definition.
+at family-wise alpha 0.05 covers the joint family of eighteen regression,
+improvement and equivalence claims across the six cases. A corrected
+regression rejection takes precedence, even for a precisely measured
+increase smaller than 1%.
+Next, a corrected one-sided improvement test rejects the null that the
+paired mean log ratio is at least zero, yielding =improved=. Otherwise a
+pass still requires corrected TOST equivalence and adequate power; an
+unflagged result is inconclusive. Across cases, regression takes precedence,
+then inconclusive; an improvement with all other cases passing or improving
+gives the overall =improved= verdict.
 
 Rounds are chosen for 90% power at a 1% instruction regression using the
-one-sided noncentral-t model. Planning uses alpha 0.05/12, the conservative
+one-sided noncentral-t model. Planning uses alpha 0.05/18, the conservative
 first Holm step. The three-pair pilot has substantial variance uncertainty:
 under the normal model, simultaneous 95% upper SD bounds across six cases
 multiply each sample SD by 10.931574. The multiplier comes from the lower
@@ -662,18 +666,20 @@ Each row is one measured round; warm-ups are excluded.
 Pilot sample SDs are for log(N/C). MDE is the smallest instruction increase
 with 90% model-based power at the conservative corrected alpha. The receipt
 records the design MDE and recomputes an MDE using the larger of planning SD
-and the current A/A SD. A current MDE above 1%, any absolute A/A ratio
-deviation reaching 0.5%, or failure to establish equivalence makes the gate
-inconclusive. These checks do not establish normality from a short pilot.
+and the current A/A SD. Any absolute A/A ratio deviation reaching 0.5%
+makes the gate inconclusive. A pass additionally requires a current MDE no
+greater than 1% and corrected equivalence. Directional verdicts require
+their corrected test to reject. These checks do not establish normality
+from a short pilot.
 
 | Surface | Size   | Pilot log SD | Upper log SD | Rounds | Power at 1% |   MDE |
 |---------+--------+--------------+--------------+--------+-------------+-------|
-| Org     | 170x48 |   0.00008605 |   0.00094069 |      3 |       0.939 | 0.91% |
-| Rust    | 170x48 |   0.00013629 |   0.00148985 |      4 |       0.995 | 0.69% |
-| Stats   | 170x48 |   0.00001864 |   0.00020373 |      3 |       1.000 | 0.20% |
-| Org     | 54x30  |   0.00041105 |   0.00449343 |      7 |       0.924 | 0.96% |
-| Rust    | 54x30  |   0.00028891 |   0.00315822 |      6 |       0.985 | 0.80% |
-| Stats   | 54x30  |   0.00026099 |   0.00285300 |      5 |       0.946 | 0.91% |
+| Org     | 170x48 |   0.00008605 |   0.00094069 |      4 |       1.000 | 0.50% |
+| Rust    | 170x48 |   0.00013629 |   0.00148985 |      4 |       0.981 | 0.79% |
+| Stats   | 170x48 |   0.00001864 |   0.00020373 |      3 |       1.000 | 0.24% |
+| Org     | 54x30  |   0.00041105 |   0.00449343 |      8 |       0.953 | 0.90% |
+| Rust    | 54x30  |   0.00028891 |   0.00315822 |      6 |       0.965 | 0.87% |
+| Stats   | 54x30  |   0.00026099 |   0.00285300 |      6 |       0.987 | 0.78% |
 
 The cadence probe compares P/C from those same pilot runs. Simultaneous 95%
 Bonferroni intervals across six cases all fit within +/-1%. This bounds a
@@ -690,13 +696,14 @@ with historical fixed-deadline runs.
 | Stats   | 54x30  |   -0.0113% |       -0.1918% to +0.1695% |
 
 The pilot took 135.3 seconds. A separate same-binary validation of the
-calibrated quick gate took 171.7 seconds end to end and passed equivalence
-in every case; its largest absolute A/A deviation was 0.145%. The measured
-host load average was approximately 3 during that validation. The runner
+quick gate before the improvement claim was added took 171.7 seconds end
+to end and passed equivalence in every case; its largest absolute A/A
+deviation was 0.145%. The measured host load average was approximately 3 during that validation. The runner
 forecasts time with a 50% margin and refuses an over-budget plan. Its quick
 deadline is 510 seconds, leaving cleanup margin within ten minutes. A budget
 stop is inconclusive, with planned MDEs retained, and is not an invitation
-to add rounds. Exit codes are 0 for pass, 1 for regression, 2 for inconclusive.
+to add rounds. Exit codes are 0 for pass or improved, 1 for regression and
+2 for inconclusive.
 Pilot mode calibrates only and returns no comparison verdict.
 
 Full latency runs are reserved for cards naming a latency goal. Use a pilot

@@ -32,6 +32,7 @@ QUICK_ORDERS = (0, 3, 4, 1, 2, 5)
 QUICK_KEYS = 16
 PILOT_ROUNDS = 3
 FAMILY_ALPHA = 0.05
+QUICK_CLAIMS = ("regression", "improvement", "equivalence")
 TARGET_POWER = 0.9
 EFFECT_BOUND = 0.01
 NULL_BOUND = 0.005
@@ -166,8 +167,8 @@ def paired_power(rounds, sigma, log_effect, alpha):
 @lru_cache(maxsize=128)
 def required_rounds(sigma, cases=len(QUICK_CASES)):
     # Bonferroni's first Holm step is conservative for every claim. The joint
-    # family contains regression and equivalence claims for each case.
-    alpha = FAMILY_ALPHA / (2 * cases)
+    # family contains regression, improvement and equivalence claims per case.
+    alpha = FAMILY_ALPHA / (len(QUICK_CLAIMS) * cases)
     for rounds in range(3, 201):
         if paired_power(rounds, sigma, math.log1p(EFFECT_BOUND), alpha) >= TARGET_POWER:
             return rounds
@@ -176,7 +177,7 @@ def required_rounds(sigma, cases=len(QUICK_CASES)):
 
 @lru_cache(maxsize=128)
 def minimum_effect(rounds, sigma, cases=len(QUICK_CASES)):
-    alpha = FAMILY_ALPHA / (2 * cases)
+    alpha = FAMILY_ALPHA / (len(QUICK_CLAIMS) * cases)
     low, high = 0.0, max(sigma, math.log1p(EFFECT_BOUND))
     while paired_power(rounds, sigma, high, alpha) < TARGET_POWER:
         high *= 2
@@ -218,7 +219,7 @@ def quick_power_plan():
         budget_rounds = max(3, int(480 / (3 * len(QUICK_CASES) * PILOT_RUN_SECONDS[name])) - 1)
         result[name] = {"pilot_log_sd": sd, "planning_log_sd": sigma,
                         "rounds": rounds, "power_at_1_percent": paired_power(
-                            rounds, sigma, math.log1p(EFFECT_BOUND), FAMILY_ALPHA / (2 * len(QUICK_CASES))),
+                            rounds, sigma, math.log1p(EFFECT_BOUND), FAMILY_ALPHA / (len(QUICK_CLAIMS) * len(QUICK_CASES))),
                         "minimum_detectable_fraction": minimum_effect(rounds, sigma),
                         "budget_round_cap": budget_rounds,
                         "budget_minimum_detectable_fraction": minimum_effect(budget_rounds, sigma)}
@@ -238,10 +239,11 @@ def paired_statistics(control, candidate, null, planning_sigma):
     if sd == 0:
         # A zero sample variance makes a t statistic undefined, not proof of
         # equivalence or a zero-uncertainty performance claim.
-        regression, equivalence = 1.0, 1.0
+        regression, improvement, equivalence = 1.0, 1.0, 1.0
     else:
         error = sd / math.sqrt(len(differences))
         regression = student_sf(mean / error, len(differences) - 1)
+        improvement = student_sf(-mean / error, len(differences) - 1)
         equivalence = max(student_sf((mean - lower) / error, len(differences) - 1),
                           student_sf((upper - mean) / error, len(differences) - 1))
     return {"rounds": len(differences), "mean_log_ratio": mean, "paired_log_sd": sd,
@@ -250,22 +252,24 @@ def paired_statistics(control, candidate, null, planning_sigma):
             "planning_log_sd": planning_sigma, "mde_log_sd": sigma,
             "minimum_detectable_fraction": minimum_effect(len(differences), sigma),
             "design_minimum_detectable_fraction": minimum_effect(len(differences), planning_sigma),
-            "regression_p": regression, "equivalence_p": equivalence}
+            "regression_p": regression, "improvement_p": improvement, "equivalence_p": equivalence}
 
 
 def quick_verdicts(cases):
     pvalues = {(name, claim): case["statistics"][claim + "_p"]
-               for name, case in cases.items() for claim in ("regression", "equivalence")}
+               for name, case in cases.items() for claim in QUICK_CLAIMS}
     corrected = holm_adjust(pvalues)
     for name, case in cases.items():
         stats = case["statistics"]
-        stats["regression_p_holm"] = corrected[name, "regression"]
-        stats["equivalence_p_holm"] = corrected[name, "equivalence"]
+        for claim in QUICK_CLAIMS:
+            stats[claim + "_p_holm"] = corrected[name, claim]
         if stats["null_max_ratio_deviation"] >= NULL_BOUND:
             stats["verdict"] = "inconclusive"
             stats["reason"] = "A/A spread reaches the 0.5% diagnostic limit"
         elif stats["regression_p_holm"] < FAMILY_ALPHA:
             stats["verdict"] = "regress"
+        elif stats["improvement_p_holm"] < FAMILY_ALPHA:
+            stats["verdict"] = "improved"
         elif stats["minimum_detectable_fraction"] > EFFECT_BOUND:
             stats["verdict"] = "inconclusive"
             stats["reason"] = "live A/A variance no longer supports 90% power at 1%"
@@ -274,6 +278,11 @@ def quick_verdicts(cases):
         else:
             stats["verdict"] = "inconclusive"
             stats["reason"] = "equivalence within +/-1% is not established"
+
+
+def quick_overall_verdict(verdicts):
+    return next((value for value in ("regress", "inconclusive", "improved")
+                 if value in verdicts), "pass")
 
 
 def case_name(surface, direction, size):
@@ -1052,9 +1061,9 @@ def run_pinned_motion(args, common, driver_cpu):
     receipt = {"mode": "motion", "sizes": SIZES, "keys_per_run": args.motion_keys,
                "quick_gate": quick, "pilot": pilot,
                "quick_statistics_model": ({"unit": "per-run paired log ratio",
-                   "family_alpha": FAMILY_ALPHA, "claims": 2 * len(QUICK_CASES),
-                   "correction": "Holm across regression and equivalence claims together",
-                   "planning_alpha": FAMILY_ALPHA / (2 * len(QUICK_CASES)),
+                   "family_alpha": FAMILY_ALPHA, "claims": len(QUICK_CLAIMS) * len(QUICK_CASES),
+                   "correction": "Holm across regression, improvement and equivalence claims together",
+                   "planning_alpha": FAMILY_ALPHA / (len(QUICK_CLAIMS) * len(QUICK_CASES)),
                    "target_power": TARGET_POWER, "effect_bound": EFFECT_BOUND,
                    "pilot_variance_confidence": 0.95,
                    "variance_bounds": "simultaneous Bonferroni upper SD bounds from three paired A/A rounds",
@@ -1164,8 +1173,7 @@ def run_pinned_motion(args, common, driver_cpu):
     if quick and not pilot:
         quick_verdicts(receipt["cases"])
         verdicts = {case["statistics"]["verdict"] for case in receipt["cases"].values()}
-        receipt["verdict"] = ("regress" if "regress" in verdicts else
-                              "inconclusive" if "inconclusive" in verdicts else "pass")
+        receipt["verdict"] = quick_overall_verdict(verdicts)
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     lines = ["Motion: UI-thread instructions/key; latency in microseconds; raw rows/frame.",
              "Instruction-only validation; no latency percentiles." if args.motion_instructions_only else
@@ -1251,15 +1259,15 @@ class MotionTests(unittest.TestCase):
         # Under a zero noncentrality, independent numerical integration agrees
         # with the central-t tail, including very short pilot cohorts.
         for rounds in (3, 5, 10):
-            self.assertAlmostEqual(paired_power(rounds, 0.01, 0, 0.05 / 12), 0.05 / 12, places=8)
+            self.assertAlmostEqual(paired_power(rounds, 0.01, 0, 0.05 / 18), 0.05 / 18, places=8)
         rounds = required_rounds(self.numerical_test_sigma)
         self.assertGreaterEqual(paired_power(rounds, self.numerical_test_sigma,
-                                           math.log1p(0.01), 0.05 / 12), 0.9)
+                                           math.log1p(0.01), 0.05 / 18), 0.9)
         self.assertLess(paired_power(rounds - 1, self.numerical_test_sigma,
-                                    math.log1p(0.01), 0.05 / 12), 0.9)
+                                    math.log1p(0.01), 0.05 / 18), 0.9)
         detectable = minimum_effect(rounds, self.numerical_test_sigma)
         self.assertAlmostEqual(paired_power(rounds, self.numerical_test_sigma,
-                                           math.log1p(detectable), 0.05 / 12), 0.9, places=8)
+                                           math.log1p(detectable), 0.05 / 18), 0.9, places=8)
 
     def test_holm_controls_the_joint_claim_family(self):
         values = holm_adjust({"a": 0.001, "b": 0.02, "c": 0.03, "d": 0.9})
@@ -1270,7 +1278,7 @@ class MotionTests(unittest.TestCase):
         self.assertAlmostEqual(pilot_sd_upper(1), 10.93157365829251)
         plan = quick_power_plan()
         self.assertEqual({name: item["rounds"] for name, item in plan.items()},
-                         dict(zip(PILOT_LOG_SD, (3, 4, 3, 7, 6, 5))))
+                         dict(zip(PILOT_LOG_SD, (4, 4, 3, 8, 6, 6))))
         for name, item in plan.items():
             self.assertEqual(len(PILOT_PAIRS[name]), 3)
             self.assertGreaterEqual(item["power_at_1_percent"], TARGET_POWER)
@@ -1278,7 +1286,7 @@ class MotionTests(unittest.TestCase):
         with self.assertRaisesRegex(MotionStop, "not estimable"):
             pilot_sd_upper(0)
 
-    def test_quick_gate_needs_equivalence_and_keeps_large_gains_inconclusive(self):
+    def test_quick_gate_distinguishes_improvement_equivalence_and_uncertainty(self):
         control = [100_000] * 5
         noise = [-10, 7, -3, 13, -7]
         null = [value + delta for value, delta in zip(control, noise)]
@@ -1291,8 +1299,15 @@ class MotionTests(unittest.TestCase):
         quick_verdicts(cases)
         self.assertEqual(cases["same"]["statistics"]["verdict"], "pass")
         self.assertEqual(cases["slower"]["statistics"]["verdict"], "regress")
-        self.assertEqual(cases["faster"]["statistics"]["verdict"], "inconclusive")
+        self.assertEqual(cases["faster"]["statistics"]["verdict"], "improved")
         self.assertEqual(cases["constant"]["statistics"]["verdict"], "inconclusive")
+        self.assertEqual(quick_overall_verdict({"regress", "improved", "pass"}), "regress")
+        self.assertEqual(quick_overall_verdict({"inconclusive", "improved"}), "inconclusive")
+        self.assertEqual(quick_overall_verdict({"improved", "pass"}), "improved")
+        self.assertEqual(quick_overall_verdict({"pass"}), "pass")
+        cases["faster"]["statistics"]["null_max_ratio_deviation"] = 0.006
+        quick_verdicts(cases)
+        self.assertEqual(cases["faster"]["statistics"]["verdict"], "inconclusive")
         cases["same"]["statistics"]["null_max_ratio_deviation"] = 0.006
         quick_verdicts(cases)
         self.assertEqual(cases["same"]["statistics"]["verdict"], "inconclusive")
@@ -1309,6 +1324,18 @@ class MotionTests(unittest.TestCase):
         stats = paired_statistics([100] * 3, [100.01, 99.99, 100],
                                   [100.02, 100.01, 99.99], self.numerical_test_sigma)
         self.assertEqual(stats["rounds"], 3)
+
+    def test_improvement_must_survive_the_joint_holm_family(self):
+        cases = {str(index): {"statistics": {
+            "regression_p": 1.0, "improvement_p": 0.004 if index == 0 else 1.0,
+            "equivalence_p": 1.0, "null_max_ratio_deviation": 0.0001,
+            "minimum_detectable_fraction": 0.005,
+        }} for index in range(6)}
+        quick_verdicts(cases)
+        # A six-test improvement-only correction would accept this result;
+        # the joint eighteen-claim family must keep it inconclusive.
+        self.assertAlmostEqual(cases["0"]["statistics"]["improvement_p_holm"], 0.072)
+        self.assertEqual(cases["0"]["statistics"]["verdict"], "inconclusive")
 
     def test_stats_guard_rejects_detail_panes_and_any_body_replacement(self):
         rows = ["header", "Lost trace records: 0", "plain body", "modeline", "echo"]
