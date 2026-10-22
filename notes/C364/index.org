@@ -48,7 +48,13 @@ in the assignment; when main moves, keep reviewing that revision.
 
 Allowed paths: this card's =index.org= and =notes/C364/report--bug-hunt-2026-10.org=.
 
-Out of scope: fixing anything; style nits and naming; findings already filed
+The Codex worker writes findings into the report only: it never runs =c new=,
+=c allocate= or =c deps=, and never edits other cards or the sequence. After
+each area, the supervisor's Claude sub-agent vets that area's findings against
+the code and files one card per accepted finding, adding the card link to the
+finding.
+
+Out of scope: fixing anything; creating or editing cards; style nits and naming; findings already filed
 as an open card (link the card instead, and say whether the card's description
 is still accurate); performance claims without code evidence.
 

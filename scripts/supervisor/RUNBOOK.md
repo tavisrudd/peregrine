@@ -177,3 +177,6 @@ commit card notes only when no worker's fast-forward is pending.
   (2026-10-21).
 - WIP cap: three coding cards plus one non-coding research card such as C824,
   so four workers: three coding, one research (2026-10-21).
+- Review and bug-hunt workers (C364) write findings into their report only;
+  a supervisor Claude sub-agent vets the findings and files the cards
+  (2026-10-21).
