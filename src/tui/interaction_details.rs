@@ -1,7 +1,9 @@
 //! Explicit, collector-owned explanations over bounded retained trace records.
 //! Intervals describe observed wall time, never CPU usage or a critical path.
 use super::interaction_statistics::{Kind, Outcome};
-use crate::event_trace::{AttributeValue, Context, EventId, Milestone, Phase, Record};
+use crate::event_trace::{
+    AttributeValue, Context, EventId, Milestone, Phase, Record, UsageCapture,
+};
 use crate::org_node::{OrgBlock, OrgNode, OrgText};
 use crate::worker::WorkerPermit;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -821,9 +823,9 @@ pub(super) struct RecentEvent {
     pub(super) kind: Kind,
     pub(super) outcome: Outcome,
     pub(super) elapsed_us: u64,
-    /// Platform memory in KiB when the collector processed the record; zero
-    /// when no sample was taken.
+    /// Latest collector memory sample in KiB; zero when unavailable.
     pub(super) memory_kib: u32,
+    pub(super) memory_age_ms: u32,
     pub(super) presentation: Option<super::interaction_statistics::Presentation>,
 }
 
@@ -1265,9 +1267,10 @@ fn event_details(
     );
     let memory = (sample.memory_kib != 0).then(|| {
         OrgBlock::Paragraph(vec![format!(
-            "{} {} when the collector processed this record.",
+            "{} {}; sample age {} ms when the collector processed this record.",
             super::interaction_collector::MEMORY_LABEL,
-            super::interaction_statistics::format_kib(sample.memory_kib)
+            super::interaction_statistics::format_kib(sample.memory_kib),
+            sample.memory_age_ms
         )
         .into()])
     });
@@ -1573,6 +1576,7 @@ fn event_details(
         ));
     }
     if let Some(Record::ThreadUsage {
+        capture,
         since,
         until,
         cpu_ns,
@@ -1590,20 +1594,38 @@ fn event_details(
         let wall = until.saturating_duration_since(since);
         let cpu = Duration::from_nanos(cpu_ns);
         table.push(table_row(
-            "UI thread on CPU",
-            format!(
-                "{} of {} from admission",
-                elapsed(cpu.min(wall)),
-                elapsed(wall)
-            ),
+            "UI thread usage",
+            match capture {
+                UsageCapture::NotCaptured => "Not captured (default)",
+                UsageCapture::Full => "Full",
+                UsageCapture::Unavailable => "Unavailable",
+            },
         ));
-        table.push(table_row(
-            "UI thread off CPU",
-            format!(
-                "{}; preempted {involuntary}, blocked {voluntary}",
-                elapsed(wall.saturating_sub(cpu))
-            ),
-        ));
+        if capture == UsageCapture::Full {
+            table.push(table_row(
+                "UI thread on CPU",
+                format!(
+                    "{} of {} from admission",
+                    elapsed(cpu.min(wall)),
+                    elapsed(wall)
+                ),
+            ));
+            table.push(table_row(
+                "UI thread off CPU",
+                format!(
+                    "{}; preempted {involuntary}, blocked {voluntary}",
+                    elapsed(wall.saturating_sub(cpu))
+                ),
+            ));
+        } else {
+            let status = if capture == UsageCapture::NotCaptured {
+                "Not captured"
+            } else {
+                "Unavailable"
+            };
+            table.push(table_row("UI thread on CPU", status));
+            table.push(table_row("UI thread off CPU", status));
+        }
         let frequencies = cpu_max_frequencies();
         table.push(table_row(
             "UI thread core",
@@ -1617,6 +1639,8 @@ fn event_details(
                 )
             },
         ));
+    } else {
+        table.push(table_row("UI thread usage", "Unavailable"));
     }
     let worker_summary = tasks(records, bounds, "Worker", false, permit)?;
     if !worker_summary.is_empty() {
@@ -2018,6 +2042,7 @@ mod tests {
             outcome: Outcome::Presented,
             elapsed_us,
             memory_kib: 0,
+            memory_age_ms: 0,
             presentation: None,
         }
     }
@@ -2085,6 +2110,52 @@ mod tests {
     }
 
     #[test]
+    fn usage_detail_distinguishes_default_full_and_unavailable() {
+        let now = Instant::now();
+        for capture in [
+            UsageCapture::NotCaptured,
+            UsageCapture::Full,
+            UsageCapture::Unavailable,
+        ] {
+            let record = Record::ThreadUsage {
+                id: EventId(3),
+                capture,
+                since: now,
+                until: now + Duration::from_millis(5),
+                cpu_ns: 200_000,
+                involuntary: 3,
+                voluntary: 0,
+                cpu_start: 2,
+                cpu_end: 2,
+            };
+            let text = render_event(vec![record], sample(3, 7, 5000));
+            match capture {
+                UsageCapture::NotCaptured => {
+                    assert!(
+                        text.contains("| UI thread usage | Not captured (default) |"),
+                        "{text}"
+                    );
+                    assert!(
+                        text.contains("| UI thread on CPU | Not captured |"),
+                        "{text}"
+                    );
+                    assert!(!text.contains("preempted"));
+                }
+                UsageCapture::Full => {
+                    assert!(text.contains("| UI thread usage | Full |"), "{text}");
+                    assert!(text.contains("200 µs of 5.00 ms from admission"), "{text}");
+                    assert!(text.contains("preempted 3, blocked 0"), "{text}");
+                }
+                UsageCapture::Unavailable => {
+                    assert!(text.contains("| UI thread usage | Unavailable |"), "{text}");
+                    assert!(!text.contains("preempted"));
+                }
+            }
+            assert!(text.contains("| UI thread core | 2"), "{text}");
+        }
+    }
+
+    #[test]
     fn last_presentation_evidence_survives_expired_raw_trace_in_details() {
         for (rows, kept) in [(0, true), (30, false)] {
             let mut recent = sample(3, 7, 900);
@@ -2116,7 +2187,7 @@ mod tests {
         };
         let text = render_event(Vec::new(), with_memory);
         let memory = text
-            .find("Resident memory 43.3 MiB when the collector processed this record.")
+            .find("Resident memory 43.3 MiB; sample age 0 ms when the collector processed this record.")
             .expect(&text);
         assert!(text.find("#7").unwrap() < memory, "{text}");
         let without = render_event(Vec::new(), sample(3, 7, 900));

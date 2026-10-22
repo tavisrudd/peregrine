@@ -60,6 +60,15 @@ pub(crate) enum Outcome {
     Dropped,
     InputDropped,
 }
+/// Whether this interaction has exact CPU and switch deltas.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum UsageCapture {
+    NotCaptured,
+    Full,
+    Unavailable,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Phase {
@@ -409,11 +418,12 @@ pub(crate) enum Record {
         bytes: [u8; 64],
         truncated: bool,
     },
-    /// The UI thread's own usage from an event's admission to its end: CPU
-    /// time and context switches. Wall time beyond the CPU time is time the
-    /// thread was descheduled or blocked, not work.
+    /// The UI thread's wall/core observations and explicit capture status.
+    /// Only Full supplies CPU and switch deltas. Its wall time beyond CPU
+    /// time is time the thread was descheduled or blocked, not work.
     ThreadUsage {
         id: EventId,
+        capture: UsageCapture,
         since: Instant,
         until: Instant,
         cpu_ns: u64,

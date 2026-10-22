@@ -16,9 +16,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const TRACE_CAPACITY: usize = super::config::Telemetry::DEFAULT.span_capacity;
 const MATCH_CAPACITY: usize = 512;
 const CANCEL_POLL: Duration = Duration::from_millis(100);
-/// Idle resident-memory sampling interval. The collector already wakes every
+/// Shared periodic memory interval. The collector already wakes every
 /// [`CANCEL_POLL`] while parked, so sampling adds no wakeup of its own.
-const IDLE_MEMORY_INTERVAL: Duration = Duration::from_millis(500);
+const MEMORY_INTERVAL: Duration = Duration::from_millis(500);
 
 pub(super) enum Reply {
     Snapshot(Snapshot),
@@ -57,6 +57,7 @@ impl Collector {
         reader: Reader,
         settings: super::config::Telemetry,
         affinity: Option<crate::worker::UiAffinity>,
+        full_usage: bool,
     ) -> (Self, Option<String>) {
         let (request, receive_request) = mpsc::sync_channel(1);
         let (send_reply, reply) = mpsc::sync_channel(1);
@@ -91,6 +92,7 @@ impl Collector {
                 send_reply,
                 settings,
                 &sampling,
+                full_usage,
                 permit,
             )
         });
@@ -230,9 +232,9 @@ pub(super) const MEMORY_AXIS: &str = if cfg!(all(target_os = "wasi", target_vend
 };
 
 pub(super) const MEMORY_SCOPE: &str = if cfg!(all(target_os = "wasi", target_vendor = "wasmer")) {
-    "linear memory capacity of this guest and its threads; excludes live allocation counts, physical residency, Wasmer runtime, browser DOM and other guest processes; sampled when the collector processes each record"
+    "linear memory capacity of this guest and its threads; excludes live allocation counts, physical residency, Wasmer runtime, browser DOM and other guest processes; periodic collector samples by default, per interaction with full usage capture"
 } else {
-    "per-record samples are taken when the collector processes the record and include freed heap the allocator retains"
+    "periodic collector samples by default, per interaction with full usage capture; includes freed heap the allocator retains"
 };
 
 #[cfg(any(all(target_os = "wasi", target_vendor = "wasmer"), test))]
@@ -341,10 +343,47 @@ fn statm_resident_pages(text: &[u8]) -> Option<u64> {
     })
 }
 
+/// One collector-owned periodic sample shared by busy records and idle sampling.
+#[derive(Default)]
+struct MemorySamples {
+    last_attempt: Option<Instant>,
+    latest: Option<(Instant, u32)>,
+}
+
+impl MemorySamples {
+    fn refresh(&mut self, now: Instant, force: bool, read: impl FnOnce() -> Option<u32>) -> bool {
+        if !force
+            && self
+                .last_attempt
+                .is_some_and(|last| now.saturating_duration_since(last) < MEMORY_INTERVAL)
+        {
+            return false;
+        }
+        // Failed reads are rate-limited too; retain any older successful sample.
+        self.last_attempt = Some(now);
+        let Some(kib) = read() else {
+            return false;
+        };
+        self.latest = Some((now, kib));
+        true
+    }
+
+    fn latest(&self, now: Instant) -> Option<(u32, u32)> {
+        self.latest.map(|(at, kib)| {
+            (
+                kib,
+                u32::try_from(now.saturating_duration_since(at).as_millis()).unwrap_or(u32::MAX),
+            )
+        })
+    }
+}
+
 struct Aggregate {
     settings: super::config::Telemetry,
-    /// Per-record platform memory source; `None` when unavailable or in fixtures.
+    /// Collector-only platform memory source; `None` when unavailable or in fixtures.
     memory: Option<ProcessMemory>,
+    memory_samples: MemorySamples,
+    full_usage: bool,
     statistics: Statistics,
     pending_contexts: super::interaction_event_context::PendingContexts,
     trace: VecDeque<Record>,
@@ -374,6 +413,8 @@ impl Aggregate {
         Self {
             settings,
             memory: None,
+            memory_samples: MemorySamples::default(),
+            full_usage: false,
             statistics: Statistics::with_capacity(settings.recent_capacity),
             pending_contexts: super::interaction_event_context::PendingContexts::with_capacity(
                 MATCH_CAPACITY,
@@ -394,6 +435,9 @@ impl Aggregate {
     }
 
     fn record(&mut self, record: Record) {
+        if !self.full_usage && self.memory.is_some() {
+            self.refresh_memory(Instant::now(), false);
+        }
         self.records = self.records.saturating_add(1);
         if let Some(id) = super::interaction_event_context::record_event_id(record) {
             if !self.statistics.observe_context(id, record) {
@@ -511,8 +555,12 @@ impl Aggregate {
                 if let Some(presentation) = presentation {
                     self.statistics.observe_presentation(*id, presentation);
                 }
-                if let Some(kib) = self.memory.as_ref().and_then(ProcessMemory::sample_kib) {
-                    self.statistics.record_memory(kib);
+                let now = Instant::now();
+                let refreshed = self.full_usage && self.refresh_memory(now, true);
+                if !self.full_usage || refreshed {
+                    if let Some((kib, age_ms)) = self.memory_samples.latest(now) {
+                        self.statistics.record_memory(kib, age_ms);
+                    }
                 }
             } else {
                 self.pending_contexts.take(*id);
@@ -521,12 +569,21 @@ impl Aggregate {
         self.push_trace(record);
     }
 
+    fn refresh_memory(&mut self, now: Instant, force: bool) -> bool {
+        let memory = &self.memory;
+        self.memory_samples.refresh(now, force, || {
+            memory.as_ref().and_then(ProcessMemory::sample_kib)
+        })
+    }
+
     /// An idle sample goes to its own ring on a wall-time axis. It is never an
     /// interaction record: no ordinal, no trace record, no latency statistics.
-    fn idle_memory_sample(&mut self, since_epoch: Duration) {
-        if let Some(kib) = self.memory.as_ref().and_then(ProcessMemory::sample_kib) {
-            let at_ms = u32::try_from(since_epoch.as_millis()).unwrap_or(u32::MAX);
-            self.statistics.record_idle_memory(at_ms, kib);
+    fn idle_memory_sample(&mut self, now: Instant, since_epoch: Duration) {
+        if self.refresh_memory(now, false) {
+            if let Some((kib, _)) = self.memory_samples.latest(now) {
+                let at_ms = u32::try_from(since_epoch.as_millis()).unwrap_or(u32::MAX);
+                self.statistics.record_idle_memory(at_ms, kib);
+            }
         }
     }
 
@@ -1070,11 +1127,12 @@ fn collect(
     replies: SyncSender<Reply>,
     settings: super::config::Telemetry,
     memory_sampling: &AtomicBool,
+    full_usage: bool,
     permit: &WorkerPermit,
 ) -> Result<(), String> {
     let mut aggregate = Aggregate::with_settings(settings);
     aggregate.memory = ProcessMemory::open();
-    let mut last_idle_sample: Option<Instant> = None;
+    aggregate.full_usage = full_usage;
     reader.set_current_thread_waker();
     let epoch = reader.epoch();
     let unix_epoch = reader.unix_epoch();
@@ -1163,14 +1221,7 @@ fn collect(
                     // Off, this is one relaxed load per existing wakeup.
                     if memory_sampling.load(Ordering::Relaxed) {
                         let now = Instant::now();
-                        if last_idle_sample
-                            .is_none_or(|last| now.duration_since(last) >= IDLE_MEMORY_INTERVAL)
-                        {
-                            aggregate.idle_memory_sample(now.saturating_duration_since(epoch));
-                            last_idle_sample = Some(now);
-                        }
-                    } else {
-                        last_idle_sample = None;
+                        aggregate.idle_memory_sample(now, now.saturating_duration_since(epoch));
                     }
                     std::thread::park_timeout(CANCEL_POLL)
                 }
@@ -1407,6 +1458,7 @@ fn record_json(record: Record, epoch: Instant) -> Value {
         }),
         Record::ThreadUsage {
             id,
+            capture,
             since,
             until,
             cpu_ns,
@@ -1415,10 +1467,10 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             cpu_start,
             cpu_end,
         } => json!({
-            "type": "ui_thread_usage", "event_id": id.0, "since_ns": ns(since),
-            "until_ns": ns(until), "cpu_ns": cpu_ns,
-            "involuntary_context_switches": involuntary,
-            "voluntary_context_switches": voluntary,
+            "type": "ui_thread_usage", "event_id": id.0, "capture": capture, "since_ns": ns(since),
+            "until_ns": ns(until), "cpu_ns": (capture == event_trace::UsageCapture::Full).then_some(cpu_ns),
+            "involuntary_context_switches": (capture == event_trace::UsageCapture::Full).then_some(involuntary),
+            "voluntary_context_switches": (capture == event_trace::UsageCapture::Full).then_some(voluntary),
             "cpu_start": (cpu_start != u32::MAX).then_some(cpu_start),
             "cpu_end": (cpu_end != u32::MAX).then_some(cpu_end),
             "cpu_end_max_khz": super::interaction_details::cpu_max_khz(cpu_end),
@@ -1580,6 +1632,97 @@ mod tests {
             ended: at + Duration::from_micros(261),
             first_response: None,
         });
+    }
+
+    #[test]
+    fn periodic_memory_reads_are_shared_and_age_is_explicit() {
+        let now = Instant::now();
+        let mut samples = MemorySamples::default();
+        let mut reads = 0;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for ms in 0..1000 {
+                samples.refresh(now + Duration::from_millis(ms), false, || {
+                    reads += 1;
+                    Some(40_000 + reads)
+                });
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(reads, 2);
+        assert_eq!(
+            samples.latest(now + Duration::from_millis(999)),
+            Some((40_002, 499))
+        );
+        assert!(samples.refresh(now + MEMORY_INTERVAL * 2, false, || Some(50_000)));
+        assert_eq!(samples.latest(now + MEMORY_INTERVAL * 2), Some((50_000, 0)));
+    }
+
+    #[test]
+    fn full_memory_reads_each_record_and_failed_periodic_reads_are_rate_limited() {
+        let now = Instant::now();
+        let mut samples = MemorySamples::default();
+        let mut reads = 0;
+        for _ in 0..20 {
+            assert!(samples.refresh(now, true, || {
+                reads += 1;
+                Some(30_000)
+            }));
+        }
+        assert_eq!(reads, 20);
+        assert!(!samples.refresh(now + MEMORY_INTERVAL, false, || None));
+        assert!(!samples.refresh(
+            now + MEMORY_INTERVAL + Duration::from_millis(1),
+            false,
+            || panic!("failed sample retried before 500 ms")
+        ));
+        assert_eq!(
+            samples.latest(now + MEMORY_INTERVAL + Duration::from_millis(1)),
+            Some((30_000, 501))
+        );
+    }
+
+    #[test]
+    fn usage_status_export_never_invents_zero_cpu_or_switch_counts() {
+        let now = Instant::now();
+        for capture in [
+            event_trace::UsageCapture::NotCaptured,
+            event_trace::UsageCapture::Full,
+            event_trace::UsageCapture::Unavailable,
+        ] {
+            let record = Record::ThreadUsage {
+                id: EventId(1),
+                capture,
+                since: now,
+                until: now,
+                cpu_ns: 123,
+                involuntary: 3,
+                voluntary: 4,
+                cpu_start: 1,
+                cpu_end: 2,
+            };
+            let output = record_json(record, now);
+            assert_eq!(output["capture"], serde_json::to_value(capture).unwrap());
+            if capture == event_trace::UsageCapture::Full {
+                assert_eq!(output["cpu_ns"], 123);
+                assert_eq!(output["involuntary_context_switches"], 3);
+                assert_eq!(output["voluntary_context_switches"], 4);
+            } else {
+                assert!(output["cpu_ns"].is_null());
+                assert!(output["involuntary_context_switches"].is_null());
+                assert!(output["voluntary_context_switches"].is_null());
+            }
+        }
+    }
+
+    #[test]
+    fn memory_age_survives_export_and_record_details() {
+        let mut aggregate = Aggregate::default();
+        let now = Instant::now();
+        retained_right(&mut aggregate, 1, now);
+        aggregate.statistics.record_memory(44_339, 325);
+        let dump: Value = serde_json::from_str(&aggregate.statistics.dump_json()).unwrap();
+        assert_eq!(dump["recent_samples"][0]["memory_age_ms"], 325);
+        assert!(detail_text(&aggregate, 0).contains("sample age 325 ms"));
     }
 
     #[test]
@@ -2670,8 +2813,12 @@ mod tests {
             aggregate.trace.len(),
             aggregate.statistics.recent_events().len(),
         );
+        let at = Instant::now() + MEMORY_INTERVAL;
         for tick in 0..10 {
-            aggregate.idle_memory_sample(Duration::from_millis(500 * tick));
+            aggregate.idle_memory_sample(
+                at + Duration::from_millis(500 * tick),
+                Duration::from_millis(500 * tick),
+            );
         }
         assert_eq!(aggregate.records, records);
         assert_eq!(aggregate.trace.len(), trace);
@@ -3425,6 +3572,7 @@ mod tests {
         // The usage record precedes the end, as the interaction timer emits it.
         aggregate.record(Record::ThreadUsage {
             id: EventId(100),
+            capture: event_trace::UsageCapture::Full,
             since: at + Duration::from_micros(2),
             until: at + Duration::from_micros(5142),
             cpu_ns: 200_000,

@@ -325,6 +325,7 @@ mod tests {
                 outcome: Outcome::Presented,
                 elapsed_us: 100 + index,
                 memory_kib: 0,
+                memory_age_ms: 0,
                 presentation: None,
             })
             .collect();
@@ -391,6 +392,7 @@ mod tests {
                     outcome: Outcome::Presented,
                     elapsed_us: 100 + index as u64,
                     memory_kib: 0,
+                    memory_age_ms: 0,
                     presentation: None,
                 })
                 .collect(),
@@ -433,6 +435,7 @@ mod tests {
                 outcome: Outcome::Presented,
                 elapsed_us,
                 memory_kib: 0,
+                memory_age_ms: 0,
                 presentation: None,
             })
             .collect();
@@ -534,6 +537,7 @@ mod tests {
                     outcome: Outcome::Presented,
                     elapsed_us: id,
                     memory_kib: 0,
+                    memory_age_ms: 0,
                     presentation: None,
                 })
                 .collect(),
@@ -588,6 +592,7 @@ mod tests {
                     outcome: Outcome::Presented,
                     elapsed_us: id,
                     memory_kib: 0,
+                    memory_age_ms: 0,
                     presentation: None,
                 })
                 .collect(),

@@ -5,6 +5,7 @@ use super::interaction_input::{InputEvent, Stamp};
 use super::interaction_statistics::{Kind, Outcome, Snapshot};
 use crate::event_trace::{
     self as trace, Context, EventId, Milestone, Phase, Record, SpanId, SpanKind, Status,
+    UsageCapture,
 };
 use crossterm::event::{Event, MouseEventKind};
 use std::collections::HashMap;
@@ -32,7 +33,7 @@ struct Observation {
     usage: Option<ThreadUsage>,
 }
 
-/// The calling thread's CPU time and context switches at `at`.
+/// One wall/core observation; CPU time and switches are populated only in full mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ThreadUsage {
     at: Instant,
@@ -44,19 +45,45 @@ struct ThreadUsage {
 }
 
 impl ThreadUsage {
-    /// The thread's CPU clock and `getrusage` switch counts; `None` where
-    /// per-thread usage is unavailable or tracing is off.
-    fn now() -> Option<Self> {
+    /// Core and wall time by default; exact CPU and switches only in full mode.
+    /// None when full capture is unavailable or tracing is off.
+    fn now(full: bool) -> Option<Self> {
         if !trace::enabled() {
             return None;
         }
-        Self::read()
+        Self::read(full)
+    }
+
+    fn read(full: bool) -> Option<Self> {
+        Self::read_with(full, Self::read_full)
+    }
+
+    fn read_with(full: bool, read_full: impl FnOnce() -> Option<(u64, u64, u64)>) -> Option<Self> {
+        let (cpu_ns, involuntary, voluntary) = if full { read_full()? } else { (0, 0, 0) };
+        Some(Self {
+            at: Instant::now(),
+            cpu_ns,
+            involuntary,
+            voluntary,
+            cpu: Self::current_cpu(),
+        })
     }
 
     #[cfg(target_os = "linux")]
-    fn read() -> Option<Self> {
-        // getrusage's thread CPU times are tick-scaled estimates, too coarse
-        // for sub-millisecond events; the thread CPU clock is exact.
+    fn current_cpu() -> u32 {
+        // SAFETY: sched_getcpu takes no arguments and only reads. On this
+        // platform libc uses rseq or the vDSO; no CPU-time syscall is needed.
+        u32::try_from(unsafe { libc::sched_getcpu() }).unwrap_or(u32::MAX)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn current_cpu() -> u32 {
+        u32::MAX
+    }
+
+    #[cfg(target_os = "linux")]
+    fn read_full() -> Option<(u64, u64, u64)> {
+        // getrusage's CPU estimates are too coarse for short interactions.
         let mut clock = libc::timespec {
             tv_sec: 0,
             tv_nsec: 0,
@@ -65,32 +92,30 @@ impl ThreadUsage {
         if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut clock) } != 0 {
             return None;
         }
-        // SAFETY: `rusage` is plain data; getrusage fills it or fails.
+        // SAFETY: rusage is plain data; getrusage fills it or fails.
         let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
         // SAFETY: the pointer is valid for the duration of the call.
         if unsafe { libc::getrusage(libc::RUSAGE_THREAD, &mut usage) } != 0 {
             return None;
         }
-        Some(Self {
-            at: Instant::now(),
-            cpu_ns: (clock.tv_sec.max(0) as u64)
+        Some((
+            (clock.tv_sec.max(0) as u64)
                 .saturating_mul(1_000_000_000)
                 .saturating_add(clock.tv_nsec.max(0) as u64),
-            involuntary: usage.ru_nivcsw.max(0) as u64,
-            voluntary: usage.ru_nvcsw.max(0) as u64,
-            // SAFETY: sched_getcpu takes no arguments and only reads.
-            cpu: u32::try_from(unsafe { libc::sched_getcpu() }).unwrap_or(u32::MAX),
-        })
+            usage.ru_nivcsw.max(0) as u64,
+            usage.ru_nvcsw.max(0) as u64,
+        ))
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn read() -> Option<Self> {
+    fn read_full() -> Option<(u64, u64, u64)> {
         None
     }
 
-    fn record_since(self, start: Self, id: EventId) -> Record {
+    fn record_since(self, start: Self, id: EventId, capture: UsageCapture) -> Record {
         Record::ThreadUsage {
             id,
+            capture,
             since: start.at,
             until: self.at,
             cpu_ns: self.cpu_ns.saturating_sub(start.cpu_ns),
@@ -104,11 +129,44 @@ impl ThreadUsage {
     }
 }
 
+fn usage_record(
+    start: Option<ThreadUsage>,
+    end: Option<ThreadUsage>,
+    full: bool,
+    id: EventId,
+    since: Instant,
+    until: Instant,
+) -> Record {
+    match (start, end) {
+        (Some(start), Some(end)) => end.record_since(
+            start,
+            id,
+            if full {
+                UsageCapture::Full
+            } else {
+                UsageCapture::NotCaptured
+            },
+        ),
+        _ => Record::ThreadUsage {
+            id,
+            capture: UsageCapture::Unavailable,
+            since,
+            until,
+            cpu_ns: 0,
+            involuntary: 0,
+            voluntary: 0,
+            cpu_start: u32::MAX,
+            cpu_end: u32::MAX,
+        },
+    }
+}
+
 pub(super) struct Tracker {
     pub collector: Collector,
     pub snapshot: Option<Snapshot>,
     pub snapshot_ready: bool,
     snapshot_request: Option<u64>,
+    full_usage: bool,
     current: Option<u64>,
     continuation: Option<EventId>,
     pending: [Option<u64>; GROUPS],
@@ -130,6 +188,7 @@ impl Default for Tracker {
             snapshot: None,
             snapshot_ready: false,
             snapshot_request: None,
+            full_usage: false,
             current: None,
             continuation: None,
             pending: [None; GROUPS],
@@ -153,6 +212,9 @@ impl Tracker {
         settings: super::config::Telemetry,
         affinity: Option<crate::worker::UiAffinity>,
     ) -> Result<Option<String>, String> {
+        // Resolve diagnostic policy once, before any interaction is admitted.
+        self.full_usage =
+            std::env::var_os("OV_INTERACTION_USAGE").is_some_and(|setting| setting == "full");
         let (collector, warning) = Collector::start(
             trace::start_session(
                 settings.capture_capacity,
@@ -161,6 +223,7 @@ impl Tracker {
             )?,
             settings,
             affinity,
+            self.full_usage,
         );
         self.collector = collector;
         Ok(warning)
@@ -251,7 +314,7 @@ impl Tracker {
                 render_ready: false,
                 started_recorded: prestarted,
                 class,
-                usage: ThreadUsage::now(),
+                usage: ThreadUsage::now(self.full_usage),
             },
         );
         true
@@ -802,10 +865,17 @@ impl Tracker {
                 self.last_terminal_phase = Some(final_phase);
             }
             trace::emit(final_phase);
-            if let Some(start) = value.usage {
-                if let Some(end) = ThreadUsage::now() {
-                    trace::emit(end.record_since(start, EventId(id)));
-                }
+            if trace::enabled() {
+                let end = value.usage.and_then(|_| ThreadUsage::now(self.full_usage));
+                let usage = usage_record(
+                    value.usage,
+                    end,
+                    self.full_usage,
+                    EventId(id),
+                    value.started,
+                    now,
+                );
+                trace::emit(usage);
             }
             trace::emit(Record::EventEnded {
                 class: value.class,
@@ -984,6 +1054,85 @@ mod lifecycle_tests {
     }
 
     #[test]
+    fn default_usage_never_reads_cpu_clock_or_switches_and_allocates_nothing() {
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for id in 0..512 {
+                let start =
+                    ThreadUsage::read_with(false, || panic!("default called full reader")).unwrap();
+                let end =
+                    ThreadUsage::read_with(false, || panic!("default called full reader")).unwrap();
+                let record =
+                    usage_record(Some(start), Some(end), false, EventId(id), start.at, end.at);
+                assert!(matches!(
+                    record,
+                    Record::ThreadUsage {
+                        capture: UsageCapture::NotCaptured,
+                        ..
+                    }
+                ));
+                std::hint::black_box(record);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn full_usage_reads_both_endpoints_and_failure_is_unavailable() {
+        let start = ThreadUsage::read_with(true, || Some((100, 2, 3))).unwrap();
+        let end = ThreadUsage::read_with(true, || Some((600, 4, 8))).unwrap();
+        assert!(matches!(
+            usage_record(Some(start), Some(end), true, EventId(1), start.at, end.at),
+            Record::ThreadUsage {
+                capture: UsageCapture::Full,
+                cpu_ns: 500,
+                involuntary: 2,
+                voluntary: 5,
+                ..
+            }
+        ));
+        let failed = ThreadUsage::read_with(true, || None);
+        assert!(matches!(
+            usage_record(Some(start), failed, true, EventId(2), start.at, end.at),
+            Record::ThreadUsage {
+                capture: UsageCapture::Unavailable,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn usage_environment_is_read_only_in_tracker_startup() {
+        let source = include_str!("interaction_timing.rs")
+            .split("\n#[cfg(test)]\nmod lifecycle_tests")
+            .next()
+            .unwrap();
+        let (before, startup_and_events) = source.split_once("pub(super) fn start(").unwrap();
+        let (startup, events) = startup_and_events
+            .split_once("/// Register the launch")
+            .unwrap();
+        assert_eq!(startup.matches("std::env::var_os(").count(), 1);
+        for code in [before, events] {
+            assert!(
+                !code.contains("env::var"),
+                "per-event capture reads the environment"
+            );
+        }
+        for code in [
+            include_str!("../event_trace.rs"),
+            include_str!("interaction_collector.rs"),
+            include_str!("interaction_event_context.rs"),
+            include_str!("interaction_statistics.rs"),
+            include_str!("interaction_details.rs"),
+        ] {
+            let production = crate::test_fixtures::production_part(code);
+            assert!(
+                !production.contains("env::var"),
+                "capture dependency reads the environment"
+            );
+        }
+    }
+
+    #[test]
     fn thread_usage_reports_the_delta_since_admission() {
         let start = Instant::now();
         let admitted = ThreadUsage {
@@ -1001,19 +1150,19 @@ mod lifecycle_tests {
             cpu: 5,
         };
         assert!(matches!(
-            ended.record_since(admitted, EventId(3)),
-            Record::ThreadUsage { id: EventId(3), since, until, cpu_ns: 200_000, involuntary: 3, voluntary: 0, cpu_start: 2, cpu_end: 5 }
+            ended.record_since(admitted, EventId(3), UsageCapture::Full),
+            Record::ThreadUsage { id: EventId(3), capture: UsageCapture::Full, since, until, cpu_ns: 200_000, involuntary: 3, voluntary: 0, cpu_start: 2, cpu_end: 5 }
                 if since == start && until == start + Duration::from_millis(5)
         ));
         #[cfg(target_os = "linux")]
         {
-            let first = ThreadUsage::read().unwrap();
+            let first = ThreadUsage::read(true).unwrap();
             let mut spin = 0u64;
             for value in 0..200_000u64 {
                 spin = spin.wrapping_add(std::hint::black_box(value));
             }
             std::hint::black_box(spin);
-            let second = ThreadUsage::read().unwrap();
+            let second = ThreadUsage::read(true).unwrap();
             assert!(second.cpu_ns >= first.cpu_ns && second.at >= first.at);
         }
     }

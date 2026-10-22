@@ -135,9 +135,9 @@ struct Sample {
     elapsed_us: u64,
     first_response_us: Option<u64>,
     outcome: Outcome,
-    /// Platform memory in KiB when the collector processed this record;
-    /// zero when no sample was taken.
+    /// Latest collector memory sample in KiB; zero when unavailable.
     memory_kib: u32,
+    memory_age_ms: u32,
     presentation: Option<Presentation>,
 }
 
@@ -301,15 +301,17 @@ impl Statistics {
             first_response_us,
             outcome,
             memory_kib: 0,
+            memory_age_ms: 0,
             presentation: None,
         });
     }
 
     /// Attach the collector's platform-memory sample to the record just
     /// added. Fixed-size and allocation-free, like the record itself.
-    pub(super) fn record_memory(&mut self, memory_kib: u32) {
+    pub(super) fn record_memory(&mut self, memory_kib: u32, age_ms: u32) {
         if let Some(sample) = self.recent.back_mut() {
             sample.memory_kib = memory_kib;
+            sample.memory_age_ms = age_ms;
         }
         if memory_kib != 0 {
             self.latest_memory_kib = memory_kib;
@@ -433,6 +435,8 @@ impl Statistics {
             "completed_result_us": (sample.outcome == Outcome::Presented).then_some(sample.elapsed_us),
             "first_response_us": sample.first_response_us,
             "memory_kib": (sample.memory_kib != 0).then_some(sample.memory_kib),
+            "memory_age_ms": (sample.memory_kib != 0).then_some(sample.memory_age_ms),
+            "usage_capture": sample.context.usage_capture(),
             "rows_written": sample.presentation.map(|value| value.rows_written),
             "kept_body_rows": sample.presentation.map(|value| value.kept_body_rows),
         })).collect();
@@ -506,6 +510,7 @@ impl Statistics {
                 outcome: sample.outcome,
                 elapsed_us: sample.elapsed_us,
                 memory_kib: sample.memory_kib,
+                memory_age_ms: sample.memory_age_ms,
                 presentation: sample.presentation,
             })
             .collect()
@@ -2117,6 +2122,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Presented,
                 memory_kib: 0,
+                memory_age_ms: 0,
                 presentation: None,
             };
             let samples = VecDeque::from([
@@ -2227,6 +2233,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Presented,
                 memory_kib: 0,
+                memory_age_ms: 0,
                 presentation: None,
             },
             Sample {
@@ -2237,6 +2244,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Presented,
                 memory_kib: 0,
+                memory_age_ms: 0,
                 presentation: None,
             },
             Sample {
@@ -2247,6 +2255,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Coalesced,
                 memory_kib: 0,
+                memory_age_ms: 0,
                 presentation: None,
             },
         ]);
@@ -2292,6 +2301,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Presented,
                 memory_kib: 0,
+                memory_age_ms: 0,
                 presentation: None,
             })
             .collect();
@@ -2378,6 +2388,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Presented,
                 memory_kib: 0,
+                memory_age_ms: 0,
                 presentation: None,
             })
             .collect();
@@ -3065,9 +3076,9 @@ mod tests {
         for index in 0..400u32 {
             let us = [80, 400, 2_000, 9_000][index as usize % 4];
             stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
-            stats.record_memory(40_000 + index * 50);
+            stats.record_memory(40_000 + index * 50, 0);
             stats.record(Kind::Wheel, Outcome::Coalesced, Duration::from_micros(us));
-            stats.record_memory(30_000);
+            stats.record_memory(30_000, 0);
             if index % 7 == 0 {
                 stats.record(Kind::Timer, Outcome::Presented, Duration::from_micros(700));
             }
@@ -3275,7 +3286,7 @@ mod tests {
             };
             for stats in [&mut off, &mut on] {
                 stats.record(Kind::Key, outcome, Duration::from_micros(us));
-                stats.record_memory(40_000 + index);
+                stats.record_memory(40_000 + index, 0);
             }
             for tick in 0..3 {
                 on.record_idle_memory(index * 1500 + tick * 500, 39_000 + index * 2);

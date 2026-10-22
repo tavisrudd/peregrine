@@ -4,7 +4,7 @@
 use crate::command_name::Name;
 use crate::event_trace::{
     AttributeValue, Context, EventClass, EventId, InputDispositionKind, Origin, Outcome, Phase,
-    PointerRegion, Record, ResourceRole, SpanId, SpanKind, Status,
+    PointerRegion, Record, ResourceRole, SpanId, SpanKind, Status, UsageCapture,
 };
 use crossterm::event::{KeyEvent, MouseEvent};
 use std::{collections::VecDeque, time::Instant};
@@ -200,6 +200,7 @@ pub(super) struct EventContext {
 
 #[derive(Clone, Copy, Debug)]
 struct Usage {
+    capture: UsageCapture,
     since: Instant,
     until: Instant,
     cpu_ns: u64,
@@ -250,6 +251,11 @@ pub(super) fn record_event_id(record: Record) -> Option<EventId> {
 }
 
 impl EventContext {
+    pub(super) fn usage_capture(&self) -> UsageCapture {
+        self.usage
+            .map_or(UsageCapture::Unavailable, |usage| usage.capture)
+    }
+
     /// The collector routes exact event IDs before calling this method.
     pub(super) fn observe(&mut self, record: Record) {
         let Some(id) = record_event_id(record) else {
@@ -277,6 +283,7 @@ impl EventContext {
             } => self.phases.observe(id, span, phase, start, end, thread),
             Record::StartupRequest { target, .. } => self.startup = Some(target),
             Record::ThreadUsage {
+                capture,
                 since,
                 until,
                 cpu_ns,
@@ -287,6 +294,7 @@ impl EventContext {
                 ..
             } => {
                 self.usage = Some(Usage {
+                    capture,
                     since,
                     until,
                     cpu_ns,
@@ -532,6 +540,7 @@ impl EventContext {
         if let Some(usage) = self.usage {
             out.push_back(Record::ThreadUsage {
                 id,
+                capture: usage.capture,
                 since: usage.since,
                 until: usage.until,
                 cpu_ns: usage.cpu_ns,

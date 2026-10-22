@@ -45,6 +45,17 @@ sample and raw-record rings retain their independently configured bounds. Raw
 presentation events expose frame/transaction IDs and changed/rows/bytes evidence;
 bytes retain the presenter's damage/cursor payload measure, excluding control
 envelopes, rather than claiming complete wire throughput.
+UI thread usage defaults to wall-clock timestamps and =sched_getcpu= core
+observations, without CPU-clock or getrusage system calls. The startup setting
+=OV_INTERACTION_USAGE=full= restores exact thread CPU-clock and switch-count
+reads at admission and completion, plus per-interaction memory sampling on the
+collector. The setting is resolved once into tracker and collector state;
+event handling never reads the environment. Capture records and retained
+samples explicitly distinguish =not_captured=, =full= and =unavailable=.
+Uncaptured CPU and switch deltas export as null, rather than measured zeros;
+details name the capture state and retain core observations. Exact on-CPU and
+off-CPU fields and switch counts remain available in full mode.
+
 Write spans stop at the actual flush even when subsequent work remains pending.
 The final statistics heading ranks individual spans and slow recent interactions
 with atomic command identities and static task labels. Sorting, joining and
@@ -103,25 +114,30 @@ trace eviction. They describe one frame, not the sum of provisional and final
 frames; the raw presentation records retain each attempt. A shared frame reports
 the same counts for each interaction it serves, without dividing the output.
 
-Platform memory is sampled on the collector thread, never the UI thread. The
-source is per platform (=ProcessMemory= and =MEMORY_SOURCE= in
-=src/tui/interaction_collector.rs=). On Linux the collector opens
-=/proc/self/statm= once and, for each completed interaction record, reads it
-with one =pread= at offset 0 into a fixed stack buffer: no allocation and no
-reopening. On macOS each sample is one =proc_pidinfo= =PROC_PIDTASKINFO= call
-into a stack struct. WASIX reads the shared guest linear-memory page count
-through =core::arch::wasm32::memory_size=. This reports capacity, not resident
-physical memory or live allocation counts, and excludes the Wasmer runtime,
-browser DOM and other guest processes. Elsewhere there is no source. A debug-build regression measures about 1 µs per sample and
-asserts zero allocations across warm records. The page count times
-the platform page size is kept as a =u32= KiB beside the retained recent sample (zero
-when unavailable) and exported as =memory_kib=. The version-2 dump names its
-metric, source and scope under =memory=; native platforms use =resident_set=
-and WASIX uses =wasm_linear_memory=. Two limits bound what it shows:
-the sample is taken when the collector processes the record, which can trail
-the frame by milliseconds, so it shows a trend rather than one event's exact
-cost; and resident memory includes freed heap that the allocator keeps, so it is
-not live allocation (see [[file:../../notes/C111/index.org][C111]]).
+Platform memory is sampled on the collector thread, never the UI thread.
+By default one cached sample serves busy records, refreshed at most every
+500 ms, and idle sampling shares the same cadence when enabled. Each record
+exports =memory_kib= and =memory_age_ms=; details label the sample's age when
+the collector processed that record. A failed refresh retains an older sample
+with its increasing age and does not retry for every record. Full usage mode
+restores one read for each completed interaction; a failed full read leaves
+that record's memory unavailable rather than silently using cached data.
+
+On Linux the collector opens =/proc/self/statm= once and reads through that
+descriptor with =pread= into a fixed stack buffer. macOS uses =proc_pidinfo=
+with =PROC_PIDTASKINFO=. WASIX reads shared guest linear-memory pages through
+=core::arch::wasm32::memory_size=; this reports guest capacity rather than
+physical residency or live allocations and excludes the host runtime and DOM.
+Other platforms have no source. Warm sample selection and cache refresh are
+allocation-free. KiB and age use bounded fixed-size fields beside each sample;
+missing memory and age export as null. The version-2 dump names the metric,
+source and scope under =memory=.
+
+Sampling occurs when the collector processes records and can trail the frame;
+age is measured at collection, not at later viewing. These samples show a
+trend rather than one interaction's exact cost. Resident memory includes freed
+heap retained by the allocator, so it is not live allocation (see
+[[file:../../notes/C111/index.org][C111]]).
 
 The statistics buffer draws per-record platform memory as its own Braille plot
 directly under the latency timeline, not over it, so the timeline keeps its
