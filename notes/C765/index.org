@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C765
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C754
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,11 @@
 :ADDED: [2026-10-21 Wed 11:29]
 :GROUPS: C779
 :DEPENDS_ON: C778 C780 C783
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 11:42]--[2026-10-22 Thu 11:47] => 0:05
+CLOCK: [2026-10-22 Thu 11:48]--[2026-10-22 Thu 11:53] => 0:05
+CLOCK: [2026-10-22 Thu 11:55]--[2026-10-22 Thu 11:55] => 0:00
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +29,28 @@
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 - Card state TODO → STARTED [2026-10-22 Thu 11:39]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 11:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 11:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 11:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 11:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 11:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 11:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-22 Thu 11:55]
+  Note: Closed early: C867 shows 0.005-0.025 UI involuntary switches per key
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -67,7 +94,7 @@ lowering the priority of normal-lane jobs the UI waits on (previews, view
 updates) unless measurement shows it is safe.
 
 Done when:
-- [ ] Measured first, after C780 and C783 land: UI-thread involuntary context
+- [X] Measured first, after C780 and C783 land: UI-thread involuntary context
   switches per key and p99 on the [[file:../C778/index.org][C778]] workload
   with a busy host (a documented background load, at most 8 load processes
   cleaned up by a trap). If preemptions per key are already near zero, close
@@ -79,24 +106,131 @@ Done when:
 - [ ] Tests assert the priority of each thread kind; existing pool tests pass.
 - [ ] Re-measured with the same load: preemptions per key and p99.
 
+Approved early-close outcome: the quiet-host C867 evidence satisfies the
+first item. Priority changes and their test/re-measurement items are not
+needed; they are intentionally not checked as implemented.
+
 Stop and record if: lowering a thread's priority delays work the UI waits on
 (a preview or view update arriving later under load); revert that thread and
 record it.
 
-* TODO Measure remaining preemptions
+* DONE Measure remaining preemptions
 :PROPERTIES:
 :ID: org:01a160ae-6426-76ea-9655-e8fa28f1e95c
 :ADDED: [2026-10-21 Wed 15:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 11:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+Approved early close: C867's completed quiet-host thread table confirms
+0.005–0.025 UI involuntary switches per key. Its finalized scheduler and
+original-waker sections do not identify collector or owned I/O-lane work as
+the tail preemptor. No source change or additional measurement is needed.
 
-* TODO Lower collector and I/O lane priority
+The existing
+[[id:org:01a164d9-4c50-7659-8e17-140c652e2595][per-thread profile]]
+is the first measurement evidence: retained main =67784db7= already contains
+C780 and C783. Across twelve 400-key cohorts the UI has 0.005 to 0.025
+involuntary switches per key, including work between keys. Pool and settled
+syntax services have zero runtime and switches. The collector is confined
+to CPUs 4–11 and 16–23, disjoint from UI CPUs 0–3 and 12–15. It is notified
+after the write. The monitor wakes independently about 0.06 times per key.
+
+The
+[[id:org:01a164d9-4c50-7659-8e17-140ee4923d3e][latency table]]
+reports wide Org Left/Right p99 278.6 µs, with nominal 95% interval
+257.9–349.9 µs; p50 is 89.7 µs. These are full-capture observations with
+only four tail keys per cohort, not stable production p99 estimates or a
+priority comparison. Thirteen of forty-eight top-percent keys have an
+involuntary switch; none has a voluntary switch. Most tail growth is UI
+execution, not a worker-result wait.
+
+The newer traced-cohort summary in
+[[file:../C867/index.org][C867]]
+identifies a 1.54 ms Org frame with 1.42 ms runnable delay while a repository
+renderer test occupies the core. That is an external competitor, not a
+collector priority effect. The
+[[id:org:01a164f6-6584-74dc-9b99-cf7044f50c80][completed scheduler attribution]]
+identifies the competing renderer test and a foreign pool thread, not this
+viewer's worker pool. Most traced tail keys have no in-frame switch.
+
+The supervisor accepts the completed quiet-host measurements for the
+card's early-close gate instead of a separate controlled busy-host cohort.
+The incidental test-overlap cohorts remain identified as interference.
+Lowering collector priority cannot directly prevent preemption across its
+disjoint CPU mask. The I/O lane also carries child pipe readers and writers
+whose output can be awaited by foreground jobs, so deprioritizing it without
+a measured scheduling problem risks delaying useful work.
+
+
+The final
+[[id:org:01a164f6-6584-74dc-9b99-cf6fde76e1e0][original-waker diagnostic]]
+retains all 400 keys and has no build-process scheduler events or lost
+records. All 400 collector wake requests originate on UI after flush,
+with median offset 4.1 µs. Its wide Org Left/Right p99 is 141.6 µs
+(nominal 95% interval 122.3–326.9 µs); this separate population is not a
+paired improvement over the earlier 278.6 µs result. The maximum has
+16.0 µs runnable delay behind an output kernel worker and 305.3 µs CPU
+time. Another tail key loses 42.6 µs to a timer-woken kernel worker.
+Neither is collector preemption. Four tail observations do not establish a
+stable production p99.
+
+Normal-lane jobs retain the UI's scheduling priority because previews and
+view updates can depend on them. The remaining implementation and testing
+acceptance items are not needed under the approved early-close branch.
+This decision applies to the measured production placement after C780 and
+C783; no new scheduling policy or claim about other topologies is made.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a164f0-509d-70fe-b98a-b94b3567af6e
+:ADDED: [2026-10-22 Thu 11:47]
+:END:
+May C867's finalized scheduler evidence satisfy the first gate and permit
+closing without a priority change if it confirms no collector or I/O-lane
+preemption of the UI? Its measured UI switch rate is 0.005–0.025 per key,
+most p99 keys are CPU dominated, and its demonstrated large runnable delay
+comes from an external repository test. This would reuse the measurement
+already requested, as assigned.
+
+The distinction needs a decision because the first checkbox explicitly
+requires a documented busy-host load; C867 has incidental test interference,
+not a controlled load-generator cohort. If that evidence is insufficient,
+I will prepare one short wide Org Left/Right busy-host baseline and request
+state=measure before running it. No load, benchmark, build or source change
+has been started for this card.
+
+Supervisor answer: approved. If the finalized C867 report confirms
+0.005–0.025 UI involuntary switches per key on the quiet host, that
+satisfies the early-close gate. Record the evidence here, mark the remaining
+tasks not needed with a one-line reason, and report ready without a source
+change. The completed primary table confirms that range, and the final
+scheduler/waker update is now written.
+
+* DONE Lower collector and I/O lane priority
 :PROPERTIES:
 :ID: org:01a160ae-6426-76ea-9655-e8f97879c37c
 :ADDED: [2026-10-21 Wed 15:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 11:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+Not needed: the approved early-close gate is met; no priority change.
 
-* TODO Tests and re-measure
+
+* DONE Tests and re-measure
 :PROPERTIES:
 :ID: org:01a160ae-6426-76ea-9655-e8f838f6ccca
 :ADDED: [2026-10-21 Wed 15:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 11:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+Not needed: no source or scheduling change requires tests or re-measurement.
+

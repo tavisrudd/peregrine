@@ -41,7 +41,6 @@ The user selected the cursor-motion pilot group (2026-10-21) to follow the
 cards in flight. C778 comes first: every other member depends on it.
 
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
-- [[file:../C868/index.org][C868]] — UI core placement on a busy host.
 - [[file:../C788/index.org][C788]] — The event loop's large stack frame and moves should shrink.
 - [[file:../C787/index.org][C787]] — Shared state touched per key should not churn atomics or share lines.
 - [[file:../C789/index.org][C789]] — Interaction statistics chart cells should not stall motion.

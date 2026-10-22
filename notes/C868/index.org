@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C868
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: core pinning likely hurts on a busy host, and this box is almost always busy
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a164f2-db12-775c-9464-015ea3625fd9
 :ADDED: [2026-10-22 Thu 11:49]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 11:55]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C868 — UI core placement on a busy host
 #+date: 2026-10-22
