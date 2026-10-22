@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C831
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
+:ID: org:01a161ed-f4e9-724f-b1f6-77d490f7003c
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+#+title: C831 — Glyph-aware word and label cuts
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ed-f4e9-724f-b1f6-77d368b33d4c
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Two renderer cuts count Unicode scalars while the rest of layout measures
+display glyphs, so the cut row can be wider than its budget.
+
+- Long words. [[file-rev:0a332020:src/render.rs][WrapArena::break_word]]
+  splits a word wider than the row by =UnicodeWidthChar= per scalar. A word
+  of repeated =❤️= (heart plus selector 16) counts one column per pair here
+  but two in =visible_width=, so each split row is about twice its budget and
+  the Canvas clips the rest. Joined emoji families can be split inside the
+  glyph. This path also wraps headings and serves both renderers.
+- Block labels. [[file-rev:0a332020:src/render/code.rs][CodeBlock::border_mapped_recipe]]
+  and [[file-rev:0a332020:src/render/fused.rs][render_block]] keep
+  =width - 4= characters of the label, then pad by display width. A CJK
+  label at a narrow block width makes the top border wider than the frame,
+  and a combining or joined label can be cut inside its glyph.
+
+=glyph_len= and =visible_width= in render.rs already define the glyph and
+width contract. See [[id:org:01a161dd-6c3f-7771-b71b-65eb92eeaeca][the long-word finding]]
+and [[id:org:01a161d6-de0c-77f2-bc6b-4008f632c428][the block-label finding]].
+Link-hit indexing by scalar width is a separate defect on
+[[file:../C347/index.org][C347]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ed-f4e9-724f-b1f6-77d209961160
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Allowed paths: src/render.rs (=break_word= and a shared glyph-cut helper),
+src/render/code.rs and src/render/fused.rs (block label cut), focused tests,
+docs/context/render.org and this card.
+
+Out of scope: link-hit column indexing ([[file:../C347/index.org][C347]]),
+block content rows (fixed on C67), table cells.
+
+Done when:
+- [ ] Long-word regressions with selector-16 emoji, a joined family,
+  modifiers and combining marks keep every glyph once, never split one, and
+  keep every row within its width, in both renderers; they fail on main.
+- [ ] A CJK, combining and joined block label at a narrow block width keeps
+  the header within the frame in fused, reference and cached headers, with
+  the retained slice's source proof unchanged.
+- [ ] Both cuts call one glyph-aware helper.
+- [ ] Checked in a real terminal at 100 and 54 columns.
+
+Stop and record if: a single glyph is wider than the remaining row (a
+two-column glyph in a one-column budget) and the overflow policy needs a
+decision.
+
+* TODO One glyph-aware cut for words and labels
+:PROPERTIES:
+:ID: org:01a161ed-f4e9-724f-b1f6-77d189485e28
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Add one helper that walks =glyph_len= units and measures each with the
+=visible_width= rule, then use it in =break_word= and both label cuts.

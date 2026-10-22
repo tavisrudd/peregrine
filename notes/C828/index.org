@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C828
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found reviewing C780 (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a161d8-47e5-764e-8777-90e3315861a4
+:ADDED: [2026-10-21 Wed 21:22]
+:DEPENDS_ON: C780
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C780 [2026-10-21 Wed 21:22]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C828 — Affinity planning on preferred-core hosts and inherited masks
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161d8-47e5-764e-8777-90e2cd11edce
+:ADDED: [2026-10-21 Wed 21:22]
+:END:
+
+Follow-ups from the review of [[file:../C780/index.org][C780]], which pins the
+UI thread to the fastest cores:
+- the fast set is the CPUs reporting exactly the maximum =cpuinfo_max_freq=.
+  On Intel parts with Turbo Boost Max 3.0, and on some AMD parts with
+  preferred cores, performance cores report different maxima, so the UI gets
+  only the favoured cores and the collector lands on other performance cores.
+  Grouping by frequency class (the largest gap) or by =cpu_capacity= avoids
+  this;
+- the =OV_WORKER_AFFINITY=pool= plan in =apply_to_pool_thread= also ignores
+  the process's inherited mask and can widen it;
+- =read_topology= silently drops CPUs whose topology files cannot be read,
+  which can leave the fast set incomplete without an error.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161d8-47e5-764e-8777-90e1ce438f03
+:ADDED: [2026-10-21 Wed 21:22]
+:END:
+
+Depends on C780. Allowed paths: =src/worker/affinity.rs= and its tests,
+=docs/context/background-work.org=. Gate: synthetic topologies for
+preferred-core hosts, inherited masks and unreadable CPUs give the intended
+plan; no plan ever widens the inherited mask. Refine into the Codex-ready
+format before dispatch.
+
+* TODO Fast set and mask fixes
+:PROPERTIES:
+:ID: org:01a161d8-47e5-764e-8777-90e0b729b845
+:ADDED: [2026-10-21 Wed 21:22]
+:END:
+
+Frequency-class fast set, inherited-mask intersection for the pool plan, and
+reported topology gaps.

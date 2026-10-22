@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C832
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
+:ID: org:01a161ed-f54e-732a-94ad-1368316622a2
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+#+title: C832 — Prepared EOF editor coordinates
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ed-f54e-732a-94ad-1367e2e58780
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Two functions convert a source byte to a physical line and column, and they
+disagree at end of file after a final newline. For the text =* H= plus LF at
+byte 4, [[file-rev:0a332020:src/resource.rs][ResourceData::line_column]]
+returns line 2, column 1, while
+[[file-rev:0a332020:src/document/origins.rs][Origin::line_column]] counts
+through the newline from the last line start and returns line 1, column 5.
+The editor handoff and prepared-to-source mark conversion use the origin
+mapper, so the same byte opens the editor at a different place depending on
+how the position is held. The effect is small (end of the last line instead
+of the line after it), but it is two implementations of one behaviour. See
+[[id:org:01a161d6-de0c-77f2-bc6b-40073ead2094][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ed-f54e-732a-94ad-1366c8152aad
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Allowed paths: src/document/origins.rs, src/resource.rs, focused tests,
+docs/context/file-info-and-external.org if it describes the mapping, and
+this card.
+
+Out of scope: byte and boundary affinity of retained points, editor
+command construction.
+
+Done when:
+- [ ] =Origin::line_column= delegates to =ResourceData::line_column=, so
+  there is one conversion.
+- [ ] A regression for an identity document ending in LF, one ending in CRLF,
+  one with non-ASCII text and an empty document gives the same coordinates
+  from both representations at EOF; it fails on main.
+
+Stop and record if: an origin can name a byte the resource mapper rejects
+(not a character boundary), so delegation needs an error path.
+
+* TODO One physical coordinate mapper
+:PROPERTIES:
+:ID: org:01a161ed-f54e-732a-94ad-13652a4f78cf
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Make the origin mapper call the resource mapper and add the EOF regressions.

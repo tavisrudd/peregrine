@@ -1,0 +1,83 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C840
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a31058d7d3078a5b6
+:ID: org:01a161f2-4b14-74bf-a7e4-3e1bd7a1260a
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+#+title: C840 — Source reflow failure recovery
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161f2-4b14-74bf-a7e4-3e1a6ca25798
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+A source larger than 64 KiB reflows on a worker while the view adopts a
+partial projection around its viewport. When that worker returns an error
+(its fifteen-second deadline, a panic, or a failed start), the error branch
+in [[file-rev:0a332020:src/tui/source_view.rs][SourceView::poll_preparation]]
+sets =projection_window= to None but keeps the partial rows and the
+one-row estimates of every other line. None means "complete" elsewhere:
+[[file-rev:0a332020:src/tui/source_view.rs][project_rows]] takes its
+same-width fast path and
+[[file-rev:0a332020:src/tui/source_view.rs][projection_covers_viewport]]
+accepts every viewport, so the view never re-windows at that width.
+
+Scrolling past the retained window then draws lines that have no projected
+row. With wrapping on, a long line falls back to one clipped row. With
+wrapping off,
+[[file-rev:0a332020:src/tui/source_view/line_layout.rs][prepare_horizontal_row]]
+indexes =literal_lines[line - 1]=, whose Index impl expects the row to exist,
+so the UI thread panics and the viewer exits.
+
+Verified by reading at 0a332020; current main has not changed these paths.
+The trigger is rare (a reflow that outlives its deadline or panics), but the
+result is a crash. Source: [[id:org:01a161ef-7721-77f7-a456-ed9e9499b2c9][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161f2-4b14-74bf-a7e4-3e19ec628599
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+Allowed paths: =src/tui/source_view.rs=,
+=src/tui/source_view/projection.rs=, =src/tui/source_view/line_layout.rs=,
+their existing test modules, =docs/context/source-view.org= and this card.
+
+Out of scope: projection grammar and wrapping rules, the partial-window byte
+budget, comment-link parsing, and new worker kinds.
+
+Done when:
+- [ ] A regression test that fails on main injects an =Err= reflow result
+  after a partial adoption, scrolls outside the original window, and
+  requires complete wrapped rows, valid readiness and unchanged point and
+  viewport.
+- [ ] The same test with wrapping off draws the lines outside the window
+  without a panic.
+- [ ] A failed reflow does not retry the full file in a loop; the chosen
+  recovery (windowed projection through the existing projector, with or
+  without a later full retry) is stated in the area doc.
+- [ ] UI check at 100 and 54 columns on a large wrapped source, wrapping on
+  and off, with a forced reflow failure.
+
+Stop and record if: a missing row can be reached through another path (search
+captures, hover, motion) that also indexes unconditionally; list it here
+rather than widening the fix.
+
+* TODO Truthful coverage after failed reflow
+:PROPERTIES:
+:ID: org:01a161f2-4b14-74bf-a7e4-3e184553a32c
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+Keep the partial window recorded after an error and let ordinary
+re-windowing prepare rows through the existing projector; make the
+horizontal row path tolerate an unprojected line.

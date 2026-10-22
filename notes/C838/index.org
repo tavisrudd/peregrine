@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C838
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
+:ID: org:01a161ed-f6ad-76ba-96da-fbff9561fd70
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+#+title: C838 — Drawer wrap width in both renderers
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ed-f6ad-76ba-96da-fbfe5bcd53ee
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+A drawer value longer than the fill column wraps at different places
+depending on which renderer draws the document. The fused
+[[file-rev:0a332020:src/render/fused.rs][render_drawer]] passes
+=ctx.fill_width= to =push_formatted=; the
+[[file-rev:0a332020:src/render.rs][reference renderer]] gives drawer rows the
+full allocated width (=line_width= is =width= for drawers). At 100 columns
+with the default 80-column fill the rows differ, and adding an unrelated
+construct that forces the reference fallback rewraps an unchanged drawer.
+The parity fixtures use short drawer values, so they miss it. See
+[[id:org:01a161e2-d7d1-7764-8eb1-380c700448ad][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ed-f6ad-76ba-96da-fbfd40bfa080
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Allowed paths: src/render/fused.rs (=render_drawer=), src/render.rs only
+where the drawer width is chosen, the parity fixtures, docs/context/render.org
+and this card.
+
+Out of scope: prose fill policy, heading and literal row widths.
+
+Done when:
+- [ ] Both renderers use one drawer width policy; the reference choice of
+  allocated width is kept unless the user picks the fill column.
+- [ ] A parity regression with a drawer value wider than the fill column, at
+  100 columns and with a small custom fill column, asserts the row breaks
+  directly and matches across renderers; it fails on main.
+- [ ] Checked in a real terminal with drawers shown at 100 and 54 columns.
+
+Stop and record if: the two widths were chosen on purpose for different
+cases and the right policy needs a user decision.
+
+* TODO One drawer width policy
+:PROPERTIES:
+:ID: org:01a161ed-f6ad-76ba-96da-fbfc0926c325
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Pass the allocated row width to the fused drawer formatter, matching the
+reference renderer, and add the wide-drawer parity regression.

@@ -1,0 +1,84 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C839
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a31058d7d3078a5b6
+:ID: org:01a161f2-4add-775f-8eed-70bc29abfa43
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+#+title: C839 — Terminal outline job failures
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161f2-4add-775f-8eed-70bbf6c15063
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+A source view's outline arrives only through a success-only side channel.
+The outline job in
+[[file-rev:0a332020:src/tui/source_view/service.rs][SourceDemand::start_outline]]
+sends a PreparedOutline when it succeeds, but the service keeps the job's
+WorkerJob without ever polling its Result, and
+[[file-rev:0a332020:src/tui/source_view/service.rs][SourceDemand::outline]]
+ignores a disconnected outline channel. When the job reaches its deadline
+(the default fifteen seconds) before the outline callback, fails to start,
+or panics, no outline is installed and nothing replaces the pending state.
+[[file-rev:0a332020:src/tui/source_view.rs][SourceView::tree_unavailable_message]]
+then says "Outline is still loading" forever, and
+[[file-rev:0a332020:src/tui/source_view/reload.rs][reload's ready_outline]]
+spins until its own permit deadline instead of seeing the finished failure.
+
+The same job carries the whole-parse colour runs. Its fallback
+=WorkerInput::Colours(None)= send sits inside the job closure, so a panic or
+failed start leaves the syntax worker waiting for exact rows that never
+arrive; a deadline does send the fallback, since it is not a cancellation.
+
+Verified by reading at 0a332020; current main has not changed these paths.
+Cooperative cancellation of the outline parse stays on
+[[file:../C291/index.org][C291]]. Source: [[id:org:01a161ef-7721-77f7-a456-ed9f8c6765ab][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161f2-4add-775f-8eed-70baa03684cd
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+Allowed paths: =src/tui/source_view/service.rs=, =src/tui/source_view.rs=,
+=src/tui/source_view/reload.rs=, their existing test modules,
+=docs/context/source-view.org= and this card.
+
+Out of scope: cooperative cancellation inside the parse (C291), syntax
+thread scheduling ([[file:../C793/index.org][C793]]), outline grammar
+changes, and any second worker or retry loop.
+
+Done when:
+- [ ] Regression tests that fail on main drive a failed start, an early
+  =Err= and a panic of the outline job; each clears the pending state, shows
+  the original diagnostic in place of "Outline is still loading", and keeps
+  literal source viewable.
+- [ ] Reload's outline wait returns at the observed failure without waiting
+  for a real timeout; the tests use no sleeps beyond the existing poll step.
+- [ ] A panic or failed start of the whole-parse job resolves the colour
+  promise, so window rows become the exact rows.
+- [ ] UI check at 100 and 54 columns: a tree command after a forced outline
+  failure reports the failure, and the source scrolls and colours normally.
+
+Stop and record if: reporting the failure needs a new outline state shared
+with document views, or the WorkerJob result cannot be polled without
+blocking the UI thread.
+
+* TODO Ready-or-failed outline state
+:PROPERTIES:
+:ID: org:01a161f2-4add-775f-8eed-70b9cfceb058
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+Poll the retained outline job's terminal result alongside the channel and
+publish one explicit ready or failed outline state; move the colour fallback
+to a guard that runs on every exit of the job, unwinding included.

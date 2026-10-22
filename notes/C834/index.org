@@ -1,0 +1,83 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C834
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
+:ID: org:01a161ed-f5c0-70d7-8e3c-9db75264f7c9
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+#+title: C834 — Lossless generated example rows and file links
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ed-f5c0-70d7-8e3c-9db6d406a5eb
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+The generated-Org writer in src/org_node.rs, used by =*log*=, query results
+and other generated buffers, emits two forms that the reader parses
+differently from what was meant.
+
+- Example rows can close their block.
+  [[file-rev:0a332020:src/org_node.rs][write_example]] indents each row by
+  two spaces on the assumption that no row can then end the block, but Org
+  and the shared scanner accept an indented =#+end_example=. A multiline log
+  notice (from [[file-rev:0a332020:src/tui/message_log.rs][OrgNode::from]])
+  or an automatically framed structural paragraph that contains such a line
+  ends the block early, and the rest renders as ordinary Org. Org's own
+  answer is comma quoting of =*= and =#+= rows inside the block.
+- File links cannot carry =::= in a filename.
+  [[file-rev:0a332020:src/org_node.rs][file_link]] writes
+  =file:/srv/a::b.org=, and
+  [[file-rev:0a332020:src/file_link.rs][parsed_file_target]] splits at the
+  first =::=, so the link opens =/srv/a= with a search string. Brackets and
+  non-UTF-8 paths already fall back to a plain label; this delimiter does not.
+
+Bracket links inside example blocks are shown as links throughout the viewer,
+so that part of the finding is the general example-block behaviour, not a
+generated-text defect. See
+[[id:org:01a161da-4d01-7754-8049-0ca52a29442c][the generated-example finding]]
+and [[id:org:01a161da-4d00-76d2-b2ff-341571372249][the generated-link finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ed-f5c0-70d7-8e3c-9db59d4ad31a
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Allowed paths: src/org_node.rs, src/file_link.rs only for a shared
+representability check, focused tests, docs/context/render.org or
+docs/context/navigation-and-pickers.org where they describe generated Org,
+and this card.
+
+Out of scope: link display inside example blocks, the log's entry model,
+Org link escaping beyond the =::= delimiter.
+
+Done when:
+- [ ] Example rows that start with =*= or =#+= (after indentation) are
+  comma-quoted, and the renderer shows them without the comma; a log notice
+  holding =#+end_example= stays inside one frame. The regression checks
+  rendered text and fails on main.
+- [ ] =file_link= gives a plain label for a path containing =::=, with and
+  without a line or ID selector; ordinary colon and space filenames still
+  produce links that round-trip through =parsed_file_target=.
+- [ ] A =*log*= buffer with such a notice checked in a real terminal at 100
+  and 54 columns.
+
+Stop and record if: the renderer does not strip Org comma quoting in example
+blocks, so quoting would show stray commas.
+
+* TODO Comma quoting and delimiter fallback
+:PROPERTIES:
+:ID: org:01a161ed-f5c0-70d7-8e3c-9db4f935f543
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Quote delimiter-like rows in =write_example= the way Org does, and fall back
+to the plain label in =file_link= when the path holds =::=.

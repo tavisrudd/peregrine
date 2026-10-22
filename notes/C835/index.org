@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C835
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
+:ID: org:01a161ed-f5fe-711f-90e5-903683136490
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+#+title: C835 — Query sources through the snapshot loader
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ed-f5fe-711f-90e5-903542b32bac
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Live Org query blocks load their member files with their own loader,
+[[file-rev:0a332020:src/query.rs][load]]. It stats the path, opens it with a
+blocking open, reads, and stats the path again, but never checks the opened
+descriptor. If the name is swapped between the first stat and the open and
+restored before the second stat, another file's bytes are published under
+the original stamp. If it is swapped for a FIFO, the blocking open holds a
+worker with no cancellation. The shared
+[[file-rev:0a332020:src/loading.rs][read_file_snapshot_bounded]] already
+opens nonblocking, rejects nonregular descriptors, compares descriptor and
+path stamps and polls the permit while reading. The races need a hostile
+local writer, so the practical risk is low; the main point is one loader per
+behaviour. See [[id:org:01a161da-4d01-7754-8049-0ca461cf9a9b][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ed-f5fe-711f-90e5-9034d9e979c1
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Allowed paths: src/query.rs (=load=), src/loading.rs only to expose what the
+query needs, focused tests, docs/context/render.org or
+docs/context/background-work.org where they describe query loading, and
+this card.
+
+Out of scope: query evaluation, the query index cache, other loaders.
+
+Done when:
+- [ ] Query =load= goes through =read_file_snapshot_bounded= with the 4 MiB
+  budget and keeps strict UTF-8 rejection and its error messages.
+- [ ] A regression with a FIFO member returns an error without blocking, and
+  a replacement-hook regression rejects a swapped descriptor; both fail on
+  main.
+
+Stop and record if: the shared loader's error text or size check differs in
+a way the query's user-visible messages depend on.
+
+* TODO Shared snapshot loading for query members
+:PROPERTIES:
+:ID: org:01a161ed-f5fe-711f-90e5-9033d23786fa
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Replace the query's private read with the bounded snapshot loader and add the
+FIFO and replacement regressions.

@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C829
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
+:ID: org:01a161ed-d35e-74f7-9679-2db20a3d9924
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+#+title: C829 — External Markdown link fragments
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ed-d35e-74f7-9679-2db1a078749c
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+A Markdown link to =https://example.org/guide#install= is projected as the
+Org target =file:https://example.org/guide::#install=, so following it tries
+to open a local file instead of the web page. Any external destination with
+a fragment is affected, which covers most documentation links to a section.
+[[file-rev:0a332020:src/document.rs][markdown_link_target]] splits a
+nonempty path and fragment into a =file:= search before it checks for a URI
+scheme; links without a fragment are passed through unchanged. See
+[[id:org:01a161d3-8734-71e7-9881-d2edc9995d1a][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ed-d35e-74f7-9679-2db07c902c3a
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Allowed paths: src/document.rs (=markdown_link_target= and its tests),
+README.md if the Markdown link section needs a line, and this card.
+
+Out of scope: same-document heading anchors and relative-file fragments,
+which already work; the external opener itself.
+
+Done when:
+- [ ] A projection regression with =https://…#frag= and another explicit
+  scheme with a fragment keeps the destination as the authored URL; it fails
+  on main.
+- [ ] Same-document =#anchor= and relative =other.md#anchor= links still
+  project as before.
+- [ ] Following the link in a real terminal reaches a logging =xdg-open=
+  stub with the full URL, at 100 and 54 columns.
+
+Stop and record if: a scheme-looking relative path (such as =a:b.md#x=) needs
+a policy decision about whether it is a file or a URI.
+
+* TODO URI schemes before fragment splitting
+:PROPERTIES:
+:ID: org:01a161ed-d35e-74f7-9679-2daf856ebf95
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Recognize an explicit URI scheme before treating =path#anchor= as a file
+search, then add the projection and opener-stub regressions.

@@ -1,0 +1,84 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C830
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
+:ID: org:01a161ed-f491-701e-8103-fa8fc3d74708
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+#+title: C830 — TODO declarations from keyword elements
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ed-f491-701e-8103-fa8e97c7c119
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+The TODO keyword table is built by
+[[file-rev:0a332020:src/render.rs][TodoKeywords::scan_checked and declare]],
+and it differs from Org in two ways. Both come from the same declaration
+parser and share one fix and test surface.
+
+- Literal declarations count. The scan reads every column-zero =#+= line,
+  including lines inside source and example blocks. A document that shows
+  =#+TODO: WAIT | FINISH= in an example block then treats =* WAIT title= as a
+  task heading: WAIT leaves the title and gets a keyword face. Org's
+  =org--collect-keywords-1= admits only real keyword elements. Docs about
+  Org, such as this repository's own notes, hit this. Canonical structure in
+  [[file-rev:0a332020:src/document/structure.rs][SourceFacts::build_with_context]]
+  and the fallback in
+  [[file-rev:0a332020:src/document.rs][OutlineDocument::todo_keywords]] both
+  call the raw scan.
+- An explicit empty done side is read as a bare list. For
+  =#+TODO: OPEN WAIT |=, =declare= makes WAIT a done state because the done
+  side is empty. Org 9.7 uses the last word as the done state only when there
+  is no bar (=(if sep (cdr sep) (last names))=), so both words are active and
+  there are no done states. The README's side-of-the-bar rule agrees with
+  Org, and the existing declaration test expects the wrong answer for
+  =#+TODO: LATE |=.
+
+See [[id:org:01a161d3-8732-773e-b156-a63bd436c784][the literal-declaration finding]]
+and [[id:org:01a161d6-de0c-77f2-bc6b-4006dfb59eaf][the empty-done finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ed-f491-701e-8103-fa8d92a0bcba
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Allowed paths: src/render.rs (=TodoKeywords=), src/document/structure.rs,
+src/document.rs (=todo_keywords=), src/org_scan.rs only to reuse its block
+classification, focused tests, docs/context/render.org and this card.
+
+Out of scope: other keyword lines (=#+STARTUP=, =#+TITLE=), per-keyword
+logging settings, and a second keyword grammar.
+
+Done when:
+- [ ] A declaration inside a closed source or example block adds no keyword;
+  a heading outside it keeps its title and has no task keyword. The
+  regression checks both the canonical heading facts and rendered text, and
+  fails on main.
+- [ ] =#+TODO: OPEN WAIT |= gives two active words with the active marker;
+  =#+TODO: OPEN WAIT= still makes WAIT done. The existing =LATE |=
+  expectation is corrected.
+- [ ] Rendered markers checked in a real terminal at 100 and 54 columns.
+
+Stop and record if: excluding literal lines needs a block scan that the
+structural pass cannot share, so the keyword table would cost a second
+whole-document pass.
+
+* TODO Keyword elements and explicit separators
+:PROPERTIES:
+:ID: org:01a161ed-f491-701e-8103-fa8cb7ee3e62
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Skip declaration lines inside blocks using the shared scanner's block
+classification, and keep whether a bar was present so the last-word done rule
+applies only without one.

@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C837
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
+:ID: org:01a161ed-f675-74f4-8b21-5bed1cfead79
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+#+title: C837 — Math depth guard for optional arguments
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ed-f675-74f4-8b21-5bec14b9d7e3
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+A LaTeX fragment with deep brace nesting inside an optional argument crashes
+the viewer. [[file-rev:0a332020:src/latex.rs][nesting_depth]] skips from
+=[= to the first =]= after a command such as =\sqrt= without counting what is
+inside, so =\(\sqrt[{{…a…}}]{x}\)= passes the depth gate in
+[[file-rev:0a332020:src/latex.rs][fragment]] and goes to the full parser and
+the recursive MathML walk. With the installed viewer at the reviewed code,
+=ov --print= on such a fragment with 20,000 nested groups aborts with a stack
+overflow; 500 groups render. The same depth outside the brackets falls back
+safely. This reopens the crash class closed on [[file:../C4/index.org][C4]].
+See [[id:org:01a161e0-82d9-7297-9afd-403a2a88bccf][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ed-f674-77d6-a951-a15b00a7dbb0
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Allowed paths: src/latex.rs and its tests, docs/context/render.org if it
+describes the guard, and this card.
+
+Out of scope: the local fallback renderer, other LaTeX commands' output.
+
+Done when:
+- [ ] The depth scan counts nesting inside optional arguments, or rejects the
+  full-parser route when it cannot bound it.
+- [ ] An admission regression with more than the allowed depth inside a root
+  index fails on main; a fallback-output check for the same input runs in a
+  child process, so a remaining overflow cannot abort the test run.
+- [ ] The existing long-but-shallow equation cases still use the full parser.
+
+Stop and record if: the full parser can recurse on input that a brace and
+command depth count cannot bound, so the guard needs another limit.
+
+* TODO Count optional argument nesting
+:PROPERTIES:
+:ID: org:01a161ed-f674-77d6-a951-a15a49c633f6
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Scan the optional argument with the same depth accounting as braces instead
+of jumping to its =]=, then add the admission and child-process regressions.

@@ -64,6 +64,12 @@ cards in flight. C778 comes first: every other member depends on it.
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
 - [[file:../C826/index.org][C826]] — Atomic writes for fix-org-links.
 - [[file:../C825/index.org][C825]] — Sanitized nested errors on CLI stderr.
+- [[file:../C842/index.org][C842]] — Bounded Elisp grouping walk.
+- [[file:../C840/index.org][C840]] — Source reflow failure recovery.
+- [[file:../C837/index.org][C837]] — Math depth guard for optional arguments.
+- [[file:../C833/index.org][C833]] — Linear URL and drawer date scans.
+- [[file:../C829/index.org][C829]] — External Markdown link fragments.
+- [[file:../C839/index.org][C839]] — Terminal outline job failures.
 
 
 ** 2. Small fixes
@@ -105,6 +111,15 @@ One implementer for the group; each card is its own commit.
 - [[file:../C809/index.org][C809]] — Worker test latest_worker_takes_the_newest_waiting_request flakes in full runs.
 - [[file:../C816/index.org][C816]] — Link preview zero-allocation test flakes in full workspace runs.
 - [[file:../C827/index.org][C827]] — Controller snapshot cache byte budget.
+- [[file:../C828/index.org][C828]] — Affinity planning on preferred-core hosts and inherited masks.
+- [[file:../C830/index.org][C830]] — TODO declarations from keyword elements.
+- [[file:../C831/index.org][C831]] — Glyph-aware word and label cuts.
+- [[file:../C832/index.org][C832]] — Prepared EOF editor coordinates.
+- [[file:../C834/index.org][C834]] — Lossless generated example rows and file links.
+- [[file:../C835/index.org][C835]] — Query sources through the snapshot loader.
+- [[file:../C836/index.org][C836]] — Custom ID labels from canonical properties.
+- [[file:../C838/index.org][C838]] — Drawer wrap width in both renderers.
+- [[file:../C841/index.org][C841]] — Linear comment link scan.
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C771/index.org][C771]] — Focus gain skips the full repaint when the screen is intact.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.

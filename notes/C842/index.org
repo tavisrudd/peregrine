@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C842
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a31058d7d3078a5b6
+:ID: org:01a161f2-4b80-7670-b276-b646a91a5605
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+#+title: C842 — Bounded Elisp grouping walk
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161f2-4b80-7670-b276-b645e5496869
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+The Elisp outline walker
+[[file-rev:0a332020:src/source_outline/elisp.rs][visit]] recurses once per
+nested =progn=, =eval-and-compile= or =with-eval-after-load= form, with no
+depth limit. The outline runs on a pool worker thread, which has the default
+2 MiB stack, and a Rust stack overflow aborts the whole process.
+
+Reproduced with the deployed release viewer and =ulimit -s 2048= on
+=ov --tree= (the same stack as the worker): 3,000 nested =progn= forms around
+a =defun= pass, 4,000 abort with "has overflowed its stack" (a file of about
+28 KB). The main thread's 8 MiB stack aborts between 5,000 and 20,000.
+Nesting 200,000 non-grouping forms passes, so the tree-sitter parse is not the
+cause. [[file:../C282/index.org][C282]] bounded the JSON walker and set this one
+aside after 5,000 forms survived on the main thread.
+Source: [[id:org:01a161ef-7720-722d-837c-6d65416e5f24][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161f2-4b80-7670-b276-b644a17aae11
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+Allowed paths: =src/source_outline/elisp.rs= and its tests,
+=docs/context/source-view.org= and this card.
+
+Out of scope: other recursive walkers (TOML =table_path=), outline
+cancellation ([[file:../C291/index.org][C291]]), and Elisp grammar changes.
+
+Done when:
+- [ ] A regression that fails on main outlines 100,000 nested =progn= forms
+  around a =defun= on a 2 MiB thread without overflow.
+- [ ] A documented maximum grouping depth stops descent, like C282's
+  JSON bound; definitions inside =progn=, =eval-and-compile= and
+  =with-eval-after-load= keep their order and labels.
+
+Stop and record if: the colour pass or another walk of the same tree
+overflows first on the deep input; file that walk as its own card.
+
+* TODO Heap-stack grouping walk
+:PROPERTIES:
+:ID: org:01a161f2-4b80-7670-b276-b643a9ddf416
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+Replace the recursion with an explicit stack of child cursors in source
+order, and stop descending at the documented depth.

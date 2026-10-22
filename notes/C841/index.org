@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C841
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a31058d7d3078a5b6
+:ID: org:01a161f2-4b48-778f-beb2-978d121166b8
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+#+title: C841 — Linear comment link scan
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161f2-4b48-778f-beb2-978c731dd125
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+[[file-rev:0a332020:src/tui/source_view.rs][CommentLinks::parse_with_syntax]]
+looks for the next bracket link and, on every iteration, calls
+[[file-rev:0a332020:src/tui/source_view.rs][next_bare_url]] on the whole
+remaining line. A comment with many bracket links and no =http= text scans to
+the end of the line once per link, so the work grows with the square of the
+line length. Projection runs this parser before its checked decoding, on the
+UI thread for a whole file up to 64 KiB and for viewport windows of up to
+128 KiB, and again on every width change.
+
+Measured with the deployed viewer: a single comment line of =[[a]]= links
+took about 70 ms longer to first draw than plain text at 64 KB, and about
+150 ms longer at 126 KB. Real files rarely hold such lines, so this is a
+bounded stall rather than a hang; the report's [#A] overstates it.
+[[file:../C757/index.org][C757]] covers the separate per-frame candidate scan,
+not this parser. Source: [[id:org:01a161ef-7721-77f7-a456-ed9df70bf88b][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161f2-4b48-778f-beb2-978bfc040bc6
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+Allowed paths: =src/tui/source_view.rs= (the comment-link parser and its
+tests), =docs/context/source-view.org= and this card.
+
+Out of scope: link grammar and precedence, C757's prepared-row caching, and
+other link scanners.
+
+Done when:
+- [ ] A visited-byte regression that fails on main parses many bracket links
+  with no URL, and with one URL at the end, and bounds the bytes searched
+  linearly in the line length; no wall-time threshold.
+- [ ] Existing link facts, hidden ranges, hit columns and source proof are
+  unchanged for mixed bracket links and bare URLs.
+
+Stop and record if: the bracket search (=org_link_close=) shows the same
+repeated-suffix pattern on another input.
+
+* TODO Reused bare-URL candidate
+:PROPERTIES:
+:ID: org:01a161f2-4b48-778f-beb2-978a5ea765d2
+:ADDED: [2026-10-21 Wed 21:50]
+:END:
+
+Keep the next bare-URL match, or the end of a failed search, across
+iterations and search again only once the cursor passes it.

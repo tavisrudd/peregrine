@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C836
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
+:ID: org:01a161ed-f63b-72bd-b18e-2869aa828776
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+#+title: C836 — Custom ID labels from canonical properties
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ed-f63b-72bd-b18e-28680df3cada
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+An unlabeled =[[#goal]]= link shows the title of the heading that owns
+=CUSTOM_ID= =goal=. The label map comes from
+[[file-rev:0a332020:src/render.rs][custom_id_labels]], which reads every
+trimmed line that starts with =:custom_id:=, with no property-drawer or
+block check, and lets the last one win. If heading Real has the genuine
+property and a later heading Fake shows the same line in a source block,
+the link is labelled Fake while following it still reaches Real, because
+link resolution uses the validated properties. Hash links use the reference
+renderer, so this map is the label source even in fused-compatible
+documents. See [[id:org:01a161dc-9700-76cb-9e6b-52e16164ddbd][the bug-hunt finding]].
+[[file:../C219/index.org][C219]] plans to cache these labels by revision; it
+does not change where they come from.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ed-f63b-72bd-b18e-2867f33f3883
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Allowed paths: src/render.rs (=custom_id_labels= and its caller),
+src/render/fused.rs (=link_labels=) if it reads the same map,
+src/document/structure.rs only to expose existing property facts, focused
+tests, docs/context/render.org and this card.
+
+Out of scope: link resolution (already correct), ID links, a new property
+parser.
+
+Done when:
+- [ ] Inferred custom-ID labels come from the canonical, drawer-validated
+  heading properties.
+- [ ] A regression with the same =:CUSTOM_ID:= line in a source block, in
+  plain text and in a real drawer shows the real heading's title and
+  resolves to the same heading; it fails on main.
+- [ ] Checked in a real terminal at 100 and 54 columns.
+
+Stop and record if: the canonical facts are not available on the render path
+that builds labels without a second structural pass.
+
+* TODO Labels from validated properties
+:PROPERTIES:
+:ID: org:01a161ed-f63b-72bd-b18e-2866a38ad457
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Build the label map from the structure's property facts instead of a raw line
+scan, then add the fake-ID regression.

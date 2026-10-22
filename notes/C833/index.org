@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C833
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
+:ID: org:01a161ed-f586-72f1-a499-eb39b626d9b7
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+#+title: C833 — Linear URL and drawer date scans
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ed-f586-72f1-a499-eb38b2b52197
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Two inline recognizers in render.rs do quadratic work in the length of one
+line. Neither polls cancellation, so a crafted file can hold the UI or a
+worker while it opens or reflows.
+
+- Bare URL suffix trimming.
+  [[file-rev:0a332020:src/render.rs][bare_url_len]] removes one trailing
+  closer per loop iteration and recounts openers and closers over the whole
+  URL each time. Both renderers call it through =bare_urls=. The installed
+  viewer at the reviewed code takes 0.5 s for =https://x/= followed by 20,000
+  =)= characters, 1.8 s at 40,000 and 11 s at 80,000 (=ov --print=).
+- Drawer date coloring.
+  [[file-rev:0a332020:src/render.rs][color_dates_into]] searches the rest of
+  a drawer value for a closer at every =[= or =<= before checking for a date
+  prefix. The search is =memchr=, so the constant is small, but a long value
+  of unclosed openers is still quadratic. Drawers are hidden until shown, so
+  this path runs only on reveal or with drawers visible.
+
+See [[id:org:01a161da-4d01-7754-8049-0ca624fbb4d0][the URL finding]] and
+[[id:org:01a161dc-9701-7471-891f-896612273312][the drawer-date finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ed-f586-72f1-a499-eb378d047b38
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Allowed paths: src/render.rs (=bare_url_len=, =color_dates_into=), their
+callers only if a signature changes, focused tests, docs/context/render.org
+and this card.
+
+Out of scope: the repeated block-closing scan in the Org scanner
+([[file:../C287/index.org][C287]]), other inline grammar, long-line caps.
+
+Done when:
+- [ ] =bare_url_len= keeps a running delimiter balance and trims in one pass,
+  with the current punctuation and =*/= policy; existing URL boundary tests
+  pass unchanged.
+- [ ] Date coloring checks the date prefix before searching for a closer, or
+  otherwise visits each byte a bounded number of times.
+- [ ] Scaling regressions, by visited-byte counts or an input that finished
+  in well under a second only when linear (no timing benchmark), cover a long
+  run of unmatched =)=, balanced parentheses, and a drawer value of unclosed
+  =[= and mixed =<= candidates; they fail on main.
+- [ ] Normal dates, links next to dates, and URLs ending in =).,= render as
+  before.
+
+Stop and record if: preserving the exact trimming result for nested mixed
+brackets needs more than a running count.
+
+* TODO Single-pass suffix and date scans
+:PROPERTIES:
+:ID: org:01a161ed-f586-72f1-a499-eb3603d789cb
+:ADDED: [2026-10-21 Wed 21:45]
+:END:
+
+Count delimiters once and update the counts as suffix bytes are dropped;
+test the date prefix at the opener before any closer search.
