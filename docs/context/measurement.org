@@ -577,7 +577,17 @@ The raw pipe-pane stream is replayed after counting, outside the paced loop;
 complete terminal frames must keep the top body row unchanged. Missing results, keys sharing a
 presentation, coalescing and trace loss stop the run rather than changing pace.
 
-=--cpu= pins the whole viewer process. The counter attaches only to its UI main
+By default =--cpu= pins the whole viewer process, with the driver on another
+available core. =--motion-unpinned= restores the viewer's original inherited
+CPU mask and pins only the driver to =--cpu=, allowing startup affinity policy
+to choose the UI set. This option is for placement latency comparisons;
+=--motion-instructions-only= requires the default pinned viewer. The receipt
+records the launch mask, actual UI affinity and placement mode. Unpinned
+instruction figures are diagnostic, not fixed-core instruction comparisons.
+Existing per-event UI CPU usage records remain in =raw-motion.jsonl= so the
+fast-core fraction can be calculated from the same samples.
+
+The counter attaches only to the UI main
 thread with =instructions:u=, =--no-inherit= and its exact TID. It starts after
 the dump completion echo has been cleared and the screen has settled.
 Acknowledged counter enable/disable boundaries exclude setup, dumping, echo
@@ -588,6 +598,16 @@ latency p10/p50/p90/p99 comes from interaction samples. Rows per frame comes
 from unique raw presentation frame/serial records, including provisional
 repaints before a kept final frame. Its mean, maximum and percentiles retain
 those costs even when the final interaction sample reports kept rows.
+
+The same samples are split by Left, Right, Up and Down for each case and arm,
+reporting count, p50, p90, p99 and maximum. The report compares each direction
+across arms and Left/Right or Up/Down within each arm. For each metric and key,
+the empirical noise floor is the largest absolute paired-round A/A delta.
+Within-arm key contrasts use the largest paired A/A change in that contrast,
+so correlated shifts of both keys cancel.
+An absolute aggregate difference exceeding that floor is flagged as a median
+shift, tail shift or both. These are descriptive flags, not significance tests;
+being inside the observed null does not establish equivalence.
 
 =--motion-instructions-only= omits latency distributions. Using
 =--motion-instructions-only --rounds 1 --motion-keys 4= validates the counter

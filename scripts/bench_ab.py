@@ -1169,14 +1169,11 @@ def main() -> int:
                         type=lambda text: [tuple(int(v) for v in size.split("x")) for size in text.split(",")])
     parser.add_argument("--allow-diff", action="store_true",
                         help="exit 0 even when parity fails, an arm is missing, or a scroll/picker run fails")
-    parser.add_argument("--motion", action="store_true",
-                        help="compare fixed interior cursor workloads on the UI thread only")
-    parser.add_argument("--motion-keys", type=int, default=32, help="even paced motion key count (default 32)")
-    parser.add_argument("--motion-socket", help="private tmux socket (ov- prefix; default unique per process)")
-    parser.add_argument("--motion-instructions-only", action="store_true",
-                        help="validate/count motion without collecting latency percentiles")
+    from scripts.bench_motion import add_arguments
+    add_arguments(parser)
     args = parser.parse_args()
-    if not args.motion and (args.motion_instructions_only or args.motion_socket or args.motion_keys != 32):
+    if not args.motion and (args.motion_instructions_only or args.motion_socket or args.motion_keys != 32
+                            or args.motion_unpinned):
         parser.error("motion options require --motion")
     if args.motion:
         from scripts.bench_motion import run_motion

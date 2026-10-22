@@ -26,6 +26,27 @@ FRAME_END = b"\x1b[?2026l"
 INTERVAL = 0.030
 
 
+def add_arguments(parser):
+    parser.add_argument("--motion", action="store_true",
+                        help="compare fixed interior cursor workloads on the UI thread only")
+    parser.add_argument("--motion-keys", type=int, default=32,
+                        help="even paced motion key count (default 32)")
+    parser.add_argument("--motion-socket", help="private tmux socket (ov- prefix; default unique per process)")
+    parser.add_argument("--motion-instructions-only", action="store_true",
+                        help="validate/count motion without collecting latency percentiles")
+    parser.add_argument("--motion-unpinned", action="store_true",
+                        help="restore the viewer's inherited CPU mask for placement latency; pin driver to --cpu")
+
+
+def viewer_launch_cpus(args):
+    if getattr(args, "motion_unpinned", False):
+        cpus = getattr(args, "motion_viewer_cpus", None)
+        if not cpus:
+            raise MotionStop("unpinned viewer needs its original CPU mask captured before driver pinning")
+        return sorted(cpus)
+    return [args.cpu]
+
+
 class MotionStop(RuntimeError):
     """Invalid workload: never retry it with a slower pace or a broader counter."""
     def __init__(self, message, *, worst_send_lateness_ms=None):
@@ -34,12 +55,17 @@ class MotionStop(RuntimeError):
 
 
 @contextmanager
-def driver_core(viewer_cpu):
+def driver_core(viewer_cpu, *, unpinned=False):
     original = os.sched_getaffinity(0)
     others = sorted(original - {viewer_cpu})
-    if not others:
+    if not unpinned and not others:
         raise MotionStop("driver needs an available core other than --cpu")
-    cpu = next((cpu for cpu in others if cpu > viewer_cpu), others[0])
+    if unpinned:
+        if viewer_cpu not in original:
+            raise MotionStop("requested driver core is outside the inherited CPU mask")
+        cpu = viewer_cpu
+    else:
+        cpu = next((cpu for cpu in others if cpu > viewer_cpu), others[0])
     os.sched_setaffinity(0, {cpu})
     try:
         yield cpu
@@ -112,15 +138,65 @@ def evidence(report, after, keys, latency):
     dropped = report.get("trace", {}).get("transport_records_dropped", 0)
     if dropped:
         raise MotionStop("trace transport lost records: " + str(dropped))
+    latencies = ([samples[r["event_id"]]["completed_result_us"] for r in inputs]
+                 if latency else None)
+    by_key = ({key: [value for actual, value in zip(keys, latencies) if actual == key]
+               for key in dict.fromkeys(keys)} if latency else None)
     return {"event_ids": sorted(ids), "presentations": list(frames.values()),
-            "latency_us": ([samples[r["event_id"]]["completed_result_us"] for r in inputs]
-                           if latency else None),
+            "ui_thread_usage": [r for r in records if r["type"] == "ui_thread_usage"
+                                and r["event_id"] in ids],
+            "latency_us": latencies, "latency_by_key_us": by_key,
             "rows_written_per_frame": [r["rows"] for r in frames.values()]}
 
 
 def frame_rows(values):
     return {**quantiles(values), "mean": statistics.mean(values),
             "max": max(values), "frames": len(values)}
+
+
+def direction_distribution(values):
+    q = quantiles(values)
+    return {"n": len(values), **{key: q[key] for key in ("p50", "p90", "p99")},
+            "max": max(values)}
+
+
+def direction_comparisons(samples, keys):
+    """Descriptive differences against the worst observed paired A/A variation."""
+    metrics = ("p50", "p90", "p99", "max")
+    per_round = {arm: {key: [direction_distribution(row["latency_by_key_us"][key])
+                             for row in rows] for key in keys}
+                 for arm, rows in samples.items()}
+    aggregate = {arm: {key: direction_distribution(
+        [v for row in rows for v in row["latency_by_key_us"][key]]) for key in keys}
+                 for arm, rows in samples.items()}
+    noise = {key: {metric: max(abs(null[metric] - control[metric])
+                  for null, control in zip(per_round["control-null"][key], per_round["control"][key]))
+                   for metric in metrics} for key in keys}
+
+    def compare(label, first, second, floor):
+        delta = {metric: first[metric] - second[metric] for metric in metrics}
+        flags = [metric for metric in metrics if abs(delta[metric]) > floor[metric]]
+        median, tail = "p50" in flags, any(metric in flags for metric in ("p90", "p99", "max"))
+        location = ("median and tail" if median and tail else "median" if median else
+                    "tail" if tail else "within null")
+        return {**label, "delta_us": delta, "null_floor_us": floor,
+                "beyond_null": flags, "location": location}
+
+    comparisons = [compare({"kind": "across_arms", "key": key},
+                           aggregate["candidate"][key], aggregate["control"][key], noise[key])
+                   for key in keys]
+    first, second = keys
+    floor = {metric: max(abs((null_first[metric] - null_second[metric]) -
+                              (control_first[metric] - control_second[metric]))
+                         for null_first, null_second, control_first, control_second in zip(
+                             per_round["control-null"][first], per_round["control-null"][second],
+                             per_round["control"][first], per_round["control"][second]))
+             for metric in metrics}
+    comparisons.extend(compare({"kind": "within_arm", "arm": arm, "keys": list(keys)},
+                               aggregate[arm][first], aggregate[arm][second], floor)
+                       for arm in samples)
+    return {"method": "absolute aggregate delta greater than worst paired-round A/A delta; descriptive, not a significance test",
+            "null_max_abs_delta_us": noise, "comparisons": comparisons}
 
 
 def counter_value(text):
@@ -140,7 +216,8 @@ class Counter:
     def __init__(self, pid, cpu, path):
         if not sys.platform.startswith("linux") or not Path(f"/proc/{pid}/task/{pid}").is_dir():
             raise MotionStop("cannot identify the viewer main/UI thread")
-        if os.sched_getaffinity(pid) != {cpu}:
+        self.ui_affinity = sorted(os.sched_getaffinity(pid))
+        if cpu is not None and self.ui_affinity != [cpu]:
             raise MotionStop("UI thread is not pinned to the requested core")
         self.path = path
         read, self.write = os.pipe()
@@ -277,7 +354,7 @@ class Viewer:
         if subprocess.run(self.tmux + ["list-sessions"], env=self.environment,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
             raise MotionStop("private tmux socket already belongs to a running server")
-        command = [*([] if args.aslr else ["setarch", "-R"]), "taskset", "-c", str(args.cpu),
+        command = [*([] if args.aslr else ["setarch", "-R"]), "taskset", "-c", ",".join(map(str, viewer_launch_cpus(args))),
                    "choom", "-n", "1000", "--", "env",
                    "XDG_CONFIG_HOME=" + str(root / "config"),
                    "XDG_STATE_HOME=" + str(root / "state"),
@@ -525,7 +602,8 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
         marker = max((r["event_id"] for r in before["trace"]["records"]), default=0)
         view.settle_after_dump()
         view.begin_frames()
-        counter = view.counter = Counter(view.process_pid, args.cpu, root / "instructions.csv")
+        counter_cpu = None if getattr(args, "motion_unpinned", False) else args.cpu
+        counter = view.counter = Counter(view.process_pid, counter_cpu, root / "instructions.csv")
         counter.control("enable")
         keys = list(DIRECTIONS[direction]) * (args.motion_keys // 2)
         sent, worst = send_motion(view, keys)
@@ -539,7 +617,8 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
             raise MotionStop("terminal stream missed motion frames; viewport proof is incomplete")
         return {**result, "instructions_per_key": instructions / len(keys),
                 "instructions": instructions, "ui_tid": view.process_pid,
-                "counter_command": counter.command, "frames_observed": view.frames,
+                "counter_command": counter.command, "ui_affinity": counter.ui_affinity,
+                "frames_observed": view.frames,
                 "source": source, "keys": keys, "sent_offsets_ms": sent,
                 "interval_ms": INTERVAL * 1000, "worst_send_lateness_ms": worst,
                 "top_row_unchanged": True}
@@ -556,6 +635,8 @@ def run_motion(args, parser, common):
         parser.error("motion needs a CPU, an even key count >= 4, positive rounds and timeout")
     if args.rounds < 3 and not args.motion_instructions_only:
         parser.error("comparative motion runs need >= 3 rounds; one-round instruction validation is allowed")
+    if args.motion_unpinned and args.motion_instructions_only:
+        parser.error("--motion-unpinned is for placement latency; instruction comparisons require a pinned viewer")
     if args.allow_diff:
         parser.error("motion stop rules cannot be bypassed with --allow-diff")
     if args.motion_socket and not re.fullmatch(r"ov-[A-Za-z0-9_-]+", args.motion_socket):
@@ -565,7 +646,8 @@ def run_motion(args, parser, common):
     except ImportError:
         parser.error("motion requires pyte; see docs/context/measurement.org")
     try:
-        with driver_core(args.cpu) as cpu:
+        args.motion_viewer_cpus = sorted(os.sched_getaffinity(0))
+        with driver_core(args.cpu, unpinned=args.motion_unpinned) as cpu:
             return run_pinned_motion(args, common, cpu)
     except (MotionStop, OSError) as error:
         parser.error(str(error))
@@ -581,12 +663,14 @@ def run_pinned_motion(args, common, driver_cpu):
     receipt = {"mode": "motion", "sizes": SIZES, "keys_per_run": args.motion_keys,
                "interval_ms": INTERVAL * 1000, "rounds": args.rounds,
                "validation_only": args.rounds < 3,
+               "viewer_unpinned": args.motion_unpinned,
                "latency_percentiles_reported": not args.motion_instructions_only,
                "counter_scope": "viewer main/UI thread only; instructions:u; no inheritance",
                "counter_boundary": "after dump echo clearing/settling through final drain; excludes setup/dump/replay",
                "rows_source": "unique raw presentation frame/serial, including provisional frames",
                "send_transport": "persistent tmux control client; nonblocking writes; acknowledgements after counting",
-               "host": {"cpu": args.cpu, "driver_cpu": driver_cpu, "kernel": os.uname().release},
+               "host": {"cpu": args.cpu, "driver_cpu": driver_cpu,
+                        "viewer_launch_cpus": viewer_launch_cpus(args), "kernel": os.uname().release},
                "worst_send_lateness_ms": 0.0,
                "command": sys.argv,
                "harness": {"helper_sha256": common.sha256_file(Path(__file__)),
@@ -625,10 +709,16 @@ def run_pinned_motion(args, common, driver_cpu):
                                 "instructions_per_key": common.summarize([r["instructions_per_key"] for r in rows]),
                                 "latency_us": (quantiles([v for r in rows for v in r["latency_us"]])
                                                if not args.motion_instructions_only else None),
+                                "directions": ({key: direction_distribution(
+                                    [v for row in rows for v in row["latency_by_key_us"][key]])
+                                    for key in DIRECTIONS[direction]}
+                                    if not args.motion_instructions_only else None),
                                 "rows_written_per_frame": frame_rows([v for r in rows for v in r["rows_written_per_frame"]]),
                             }
                         values = {arm: [r["instructions_per_key"] for r in rows] for arm, rows in samples.items()}
                         receipt["cases"][name] = {"arms": by_arm, "loadavg_per_round": loads,
+                            "direction_comparisons": (direction_comparisons(samples, DIRECTIONS[direction])
+                                if not args.motion_instructions_only else None),
                             "instruction_ratio": common.ratios(values["candidate"], values["control"]),
                             "null_ratio": common.ratios(values["control-null"], values["control"])}
     except (MotionStop, OSError, subprocess.SubprocessError) as error:
@@ -647,6 +737,8 @@ def run_pinned_motion(args, common, driver_cpu):
         lines.append(name + " instruction ratio=" + str(case["instruction_ratio"]) + " null=" + str(case["null_ratio"]))
         for arm, values in case["arms"].items():
             lines.append(arm + " " + json.dumps(values, sort_keys=True))
+        if case["direction_comparisons"]:
+            lines.append("direction comparisons " + json.dumps(case["direction_comparisons"], sort_keys=True))
     summary = "\n".join(lines) + "\n"
     (out / "summary.txt").write_text(summary)
     print(summary)
@@ -859,6 +951,84 @@ class MotionTests(unittest.TestCase):
         sender.path.read_bytes.return_value = b"%begin 1 1 0\n%error 1 1 0\n"
         with self.assertRaisesRegex(MotionStop, "command failed"):
             sender.drain()
+
+    def test_unpinned_viewer_restores_original_mask_and_only_driver_is_pinned(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import argparse
+        parser = argparse.ArgumentParser()
+        add_arguments(parser)
+        self.assertTrue(parser.parse_args(["--motion", "--motion-unpinned"]).motion_unpinned)
+        self.assertFalse(parser.parse_args(["--motion"]).motion_unpinned)
+        original = {0, 1, 18, 19}
+        args = SimpleNamespace(cpu=18, motion_unpinned=True, motion_viewer_cpus=sorted(original))
+        with patch.object(os, "sched_getaffinity", return_value=original), \
+                patch.object(os, "sched_setaffinity") as pin:
+            with driver_core(18, unpinned=True) as cpu:
+                self.assertEqual(cpu, 18)
+                self.assertEqual(viewer_launch_cpus(args), sorted(original))
+            self.assertEqual([call.args for call in pin.call_args_list],
+                             [(0, {18}), (0, original)])
+        args.motion_unpinned = False
+        self.assertEqual(viewer_launch_cpus(args), [18])
+        args.motion_unpinned, args.motion_viewer_cpus = True, []
+        with self.assertRaisesRegex(MotionStop, "original CPU mask"):
+            viewer_launch_cpus(args)
+
+    def test_unpinned_counter_keeps_the_exact_thread_without_requiring_a_single_core(self):
+        from unittest.mock import Mock, patch
+        process = Mock()
+        process.poll.return_value = 0
+        with patch.object(Path, "is_dir", return_value=True), \
+                patch.object(os, "sched_getaffinity", return_value={0, 1}), \
+                patch.object(subprocess, "Popen", return_value=process):
+            counter = Counter(123, None, Path("/unused"))
+            try:
+                self.assertEqual(counter.ui_affinity, [0, 1])
+                self.assertIn("--no-inherit", counter.command)
+                self.assertEqual(counter.command[counter.command.index("--tid") + 1], "123")
+            finally:
+                counter.close()
+            with self.assertRaisesRegex(MotionStop, "not pinned"):
+                Counter(123, 18, Path("/unused"))
+
+    def test_key_latencies_and_cpu_usage_keep_their_event_identity(self):
+        report = self.report()
+        usage = {"type": "ui_thread_usage", "event_id": 1, "cpu_start": 18,
+                 "cpu_end": 1, "cpu_end_max_khz": 5160000, "cpu_ns": 100}
+        report["trace"]["records"].extend([
+            usage, {**usage, "event_id": 99},
+            {"type": "input_key", "event_id": 2, "key": "<right>"},
+            {"type": "presentation", "event_id": 2, "frame": 0, "serial": 3,
+             "changed": True, "rows": 0, "kept_body_rows": True}])
+        report["recent_samples"].insert(0, {"event_id": 2, "outcome": "presented",
+                                             "completed_result_us": 90})
+        result = evidence(report, 0, ["Left", "Right"], True)
+        self.assertEqual(result["latency_by_key_us"], {"Left": [10], "Right": [90]})
+        self.assertEqual(result["ui_thread_usage"], [usage])
+        self.assertEqual(direction_distribution([10, 20, 30, 40]),
+                         {"n": 4, "p50": 20, "p90": 40, "p99": 40, "max": 40})
+
+    def test_direction_flags_separate_median_and_tail_and_respect_the_null(self):
+        def row(left, right):
+            return {"latency_by_key_us": {"Left": left, "Right": right}}
+        base = row([10] * 16, [10] * 16)
+        for candidate, expected in ((row([30] * 16, [10] * 16), "median and tail"),
+                                    (row([10] * 15 + [100], [10] * 16), "tail")):
+            samples = {"control": [base] * 3, "control-null": [base] * 3,
+                       "candidate": [candidate] * 3}
+            comparison = direction_comparisons(samples, ("Left", "Right"))
+            self.assertEqual(comparison["comparisons"][0]["location"], expected)
+            self.assertEqual(comparison["comparisons"][1]["location"], "within null")
+            samples["control-null"] = [row([200] * 16, [10] * 16)] * 3
+            comparison = direction_comparisons(samples, ("Left", "Right"))
+            self.assertTrue(all(c["location"] == "within null" for c in comparison["comparisons"]))
+            samples["control-null"] = [row([200] * 16, [200] * 16)] * 3
+            comparison = direction_comparisons(samples, ("Left", "Right"))
+            # A common-mode shift cancels from the within-arm key contrast.
+            candidate_pair = next(c for c in comparison["comparisons"]
+                                  if c.get("arm") == "candidate")
+            self.assertEqual(candidate_pair["location"], expected)
 
     def test_percentiles_and_instruction_only(self):
         self.assertEqual(quantiles(list(range(1, 101))), {"p10": 10, "p50": 50, "p90": 90, "p99": 99})
