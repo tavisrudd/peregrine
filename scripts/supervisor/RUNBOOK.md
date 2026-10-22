@@ -182,6 +182,11 @@ commit card notes only when no worker's fast-forward is pending.
   (2026-10-21).
 - The research worker runs at high reasoning effort for deep reviews such as
   C364 (`codex --yolo -c model_reasoning_effort=high`) (2026-10-21).
+- Measurement budget (2026-10-22): focus on execution. A card's regression
+  check is the quick motion gate (pinned instructions, under ten minutes);
+  no full run exceeds thirty minutes. Gates are sized by power analysis
+  with corrected multiple comparisons, and report regress, pass by
+  equivalence, or inconclusive with the minimum detectable effect.
 - "cont 779" (2026-10-22): each coding worker that frees up takes the next
   C779 group card (C784, C785, C786, C782, ...) ahead of the real-bugs
   section, avoiding file overlap with cards in flight.
