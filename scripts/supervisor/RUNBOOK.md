@@ -9,7 +9,8 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 ## Files
 
 - Tracked, in `scripts/supervisor/`: `PROTOCOL.md` (the worker contract),
-  `RUNBOOK.md` (this file), `send.sh` and `status.sh`.
+  `RUNBOOK.md` (this file), `send.sh`, `status.sh` and
+  `merge-refinement.py` (merges a vetted card refinement).
 - Runtime, untracked, in `~/.cache/org-view/supervisor/`:
   - `mailbox.log`: one line per worker report (format in `PROTOCOL.md`).
   - `panes.txt`: `codex-1=%ID codex-2=%ID ...` on one line.
@@ -134,9 +135,42 @@ no later card needs (by literal path list with `--one-file-system`), and
 remove `scratch.org` if it holds nothing a later reader needs. Worktrees stay
 for the next card; remove a worker's worktree only when the worker is retired.
 
+## Refinement worker
+
+One worker (codex-3 so far) does research only: no builds, no source edits,
+no commits. It refines queued cards into the Codex-ready format in batches of
+about six, in `c next` order. It writes each proposal as
+`** Codex-ready refinement <date>` under the card's `* COMMENT grooming`
+heading, with the labelled sections that `merge-refinement.py` reads, and
+reports one `ready` mailbox line per card. The assignment grants it, for that
+batch only, an exception to the protocol's own-card-only rule.
+
+Vetting each proposal: read its cause and spot-check the cited code; accept
+its recommendations when they fit `AGENTS.md` and recorded user decisions;
+bring Tavis only real product or design choices. Create a card for every
+split (`c new`, filled, ranked after its parent in `sequence.org`, with `c
+deps`). Cancel stale or no-defect cards with the disposition written above
+the grooming heading. Then merge the batch:
+
+    scripts/supervisor/merge-refinement.py --decisions D.json [--drop X.json] 811 812 ...
+    c stamp notes/C811/index.org ...
+    c check
+    touch build.rs; scripts/guarded-cargo test --workspace -- repository plain_keeps_
+
+and commit. An unmerged proposal fails those corpus tests while it sits in
+the main checkout (the tests check text under a sub-heading of a COMMENT
+heading), so merge or flatten a batch before committing anything else, and
+commit card notes only when no worker's fast-forward is pending.
+
 ## Decisions from Tavis
 
 - Value bugs fixed and code landed over benchmark evidence; measurement is a
   regression guard and the card's one named comparison.
 - Land reviewed work to `main` without asking; never push.
 - Bring Tavis only real decisions, each with a recommendation.
+- `c list` on main must reflect the work in progress: start each card on
+  main and assign its worktree before the worker begins.
+- The third worker does research and card refinement, not builds; the
+  supervisor vets everything it brings back.
+- The C779 cursor-motion group follows the cards in flight, C778 first
+  (2026-10-21).
