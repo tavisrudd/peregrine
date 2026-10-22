@@ -572,6 +572,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-21 Wed 18:12] [[file:../C712/index.org][C712]] — CANCELLED: Not a defect: tree selection previews contents, as documented
 - [2026-10-21 Wed 18:16] [[file:../C797/index.org][C797]] — CANCELLED: Not reachable: source view handles Resize and continues before the document arm
 - [2026-10-21 Wed 18:42] [[file:../C638/index.org][C638]] — CANCELLED: Superseded by C636: large Rust opens use the shared whole parse
+- [2026-10-21 Wed 18:55] [[file:../C769/index.org][C769]] — Landed 6447bca8 91c889a8: definitions bound the wait with a 250 ms grace; references keep priority; errors fall through
 * meta
 :PROPERTIES:
 :LANE:     org-view

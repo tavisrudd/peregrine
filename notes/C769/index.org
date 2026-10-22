@@ -2,20 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C769
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :ID: org:01a15fd5-4b76-74f4-a0b7-669f7aaedd0b
 :ADDED: [2026-10-21 Wed 11:59]
-:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 16:50]--[2026-10-21 Wed 17:32] => 0:42
 CLOCK: [2026-10-21 Wed 17:37]--[2026-10-21 Wed 17:39] => 0:02
 CLOCK: [2026-10-21 Wed 17:46]--[2026-10-21 Wed 18:00] => 0:14
-CLOCK: [2026-10-21 Wed 18:00]
+CLOCK: [2026-10-21 Wed 18:00]--[2026-10-21 Wed 18:30] => 0:30
+CLOCK: [2026-10-21 Wed 18:37]--[2026-10-21 Wed 18:55] => 0:18
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -46,6 +46,19 @@ CLOCK: [2026-10-21 Wed 18:00]
 - Clock-in [2026-10-21 Wed 18:00]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 18:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 18:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 18:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-21 Wed 18:55]
+  Note: Landed 6447bca8 91c889a8: definitions bound the wait with a 250 ms grace; references keep priority; errors fall through
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C769 — M-. def search should answer from dumb-jump when LSP is cold/unavailable
 #+date: 2026-10-21
@@ -154,47 +167,49 @@ is a list item and its source pin contains the committed grace constant.
 
 The unit tests listed under "Done when".
 
-The corpus failure is resolved after refreshing the build-script snapshot.
-Supervisor review added a reference-priority regression and a long injected
-grace for the delayed higher-priority test. Full validation is running for the
-review changes; main is held for the handoff.
+The implementation and review fixes are ready in
+[[file-rev:91c889a8:src/xref.rs][reference priority and injected-grace tests]],
+with the initial grace controller in 6447bca8. The branch includes main through
+f06b05c0. The source-view list item links to the reachable controller revision
+that contains the grace constant.
+
+Formatting, the full workspace suite and Clippy with warnings denied pass
+against the refreshed corpus after main's note-text repair. No tests failed
+in this full run, including the repository parity tests. Main then gained
+only notes prose; the protected-path diff was empty. After that rebase,
+formatting and the refreshed =plain_keeps_= tests pass under the supervisor's
+prose-only validation rule. Clippy passed on the unchanged source.
 
 Fake backends cover a fast definition against a five-second higher-priority
 stall, an earlier definition arriving during the grace, an error followed by a
 definition or mentions, retained error reporting when nobody answers, and empty
-results. The focused tests pass with the new controller. Substituting the
-original controller from the starting main revision makes the stalled-backend
-and error-fall-through regressions fail: the former chooses the late answer, and
-the latter reports the error instead of returning the available definition.
+results. Substituting the original controller from the starting main revision
+makes the stalled-backend and error-fall-through regressions fail: the former
+chooses the late answer, and the latter reports the error instead of returning
+the available definition.
 
 The reference regression waits for a five-second higher-priority backend and
 checks that its exact answer wins over the fast lower one. The higher-priority
 definition test uses an injected ten-second grace; the definition stall test
-keeps its original margins.
+keeps its original margins. The docs check covers the controller contract and
+the README's search order and budgets. No measurements were run.
 
-The docs check covers the changed controller contract and the README's search
-order and budgets. No measurements were run, as requested.
+Private-terminal checks at 100 and 54 columns passed definition landing,
+return, reference chooser and cancellation. With an unavailable launcher, the
+chooser includes the import, call and declaration. Opened screenshots show
+fitted labels, source colors, pulses and query selection. A stalled launcher
+left references pending during observation; eventual priority is proved by
+the passing fake-backend regression. Private viewers and server were stopped.
 
-Private-terminal checks at 100 and 54 columns used a deliberately stalled
-ra-multiplex executable. =M-.= opened the unique project definition; point could
-move down at the landing, and =q= returned to the origin. Opened screenshots
-showed the name pulse, syntax colors, cursor row and fitted modeline at both
-widths. The private server and its viewers were stopped.
+Earlier intermittent failures passed once in isolation and in later full
+runs: the directory-preview resize assertion tracked by C774, and
+=tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing=
+(no tracking card known). Neither failed in the latest full run.
 
 Separate observation: after moving down at the destination in the desktop
 fixture, one =b= left that file displayed. =q= returned correctly. This has not
 been compared against the starting revision and is outside the controller's
-allowed scope.
-
-The full workspace suite passed before commit and again after rebasing. One
-intervening parallel run failed the existing link-preview unchanged-paint
-allocation assertion (two allocations against zero); its isolated rerun and the
-subsequent full suite passed without source changes. That intermittent assertion
-remains a validation limitation outside this card's allowed paths.
-
-The review changes are ready for full validation and a follow-up commit. The
-known C774 directory-preview resize assertion already passed in isolation and
-in the prior full suite. No measurements were run.
+allowed scope. No other cards or renderer code were edited.
 
 ** Handoff decision
 :PROPERTIES:
