@@ -187,9 +187,9 @@ commit card notes only when no worker's fast-forward is pending.
   no full run exceeds thirty minutes. Gates are sized by power analysis
   with corrected multiple comparisons, and report regress, pass by
   equivalence, or inconclusive with the minimum detectable effect.
-- "cont 779" (2026-10-22): each coding worker that frees up takes the next
-  C779 group card (C784, C785, C786, C782, ...) ahead of the real-bugs
-  section, avoiding file overlap with cards in flight.
+- "Focus on 779's group only" (2026-10-22): coding workers take only C779
+  group cards (C784, C785, C786, C782, ...), avoiding file overlap with
+  cards in flight; no other card starts until Tavis says otherwise.
 - Temporary bump (2026-10-21): a second research worker, codex-5 at high
   effort, ran the C849 performance sweep beside C364; it retired when C849
   closed.
