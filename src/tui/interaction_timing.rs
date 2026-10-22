@@ -31,6 +31,7 @@ struct Observation {
     class: trace::EventClass,
     /// The UI thread's usage when the event was admitted.
     usage: Option<ThreadUsage>,
+    usage_enabled_at_admission: bool,
 }
 
 /// One wall/core observation; CPU time and switches are populated only in full mode.
@@ -59,9 +60,17 @@ impl ThreadUsage {
     }
 
     fn read_with(full: bool, read_full: impl FnOnce() -> Option<(u64, u64, u64)>) -> Option<Self> {
+        Self::read_at(full, Instant::now(), read_full)
+    }
+
+    fn read_at(
+        full: bool,
+        at: Instant,
+        read_full: impl FnOnce() -> Option<(u64, u64, u64)>,
+    ) -> Option<Self> {
         let (cpu_ns, involuntary, voluntary) = if full { read_full()? } else { (0, 0, 0) };
         Some(Self {
-            at: Instant::now(),
+            at,
             cpu_ns,
             involuntary,
             voluntary,
@@ -136,6 +145,7 @@ fn usage_record(
     id: EventId,
     since: Instant,
     until: Instant,
+    enabled_at_admission: bool,
 ) -> Record {
     match (start, end) {
         (Some(start), Some(end)) => end.record_since(
@@ -149,13 +159,17 @@ fn usage_record(
         ),
         _ => Record::ThreadUsage {
             id,
-            capture: UsageCapture::Unavailable,
-            since,
+            capture: if enabled_at_admission {
+                UsageCapture::Unavailable
+            } else {
+                UsageCapture::NotCaptured
+            },
+            since: start.map_or(since, |usage| usage.at),
             until,
             cpu_ns: 0,
             involuntary: 0,
             voluntary: 0,
-            cpu_start: u32::MAX,
+            cpu_start: start.map_or(u32::MAX, |usage| usage.cpu),
             cpu_end: u32::MAX,
         },
     }
@@ -315,6 +329,7 @@ impl Tracker {
                 started_recorded: prestarted,
                 class,
                 usage: ThreadUsage::now(self.full_usage),
+                usage_enabled_at_admission: trace::enabled(),
             },
         );
         true
@@ -866,7 +881,9 @@ impl Tracker {
             }
             trace::emit(final_phase);
             if trace::enabled() {
-                let end = value.usage.and_then(|_| ThreadUsage::now(self.full_usage));
+                let end = value.usage.and_then(|_| {
+                    ThreadUsage::read_at(self.full_usage, now, ThreadUsage::read_full)
+                });
                 let usage = usage_record(
                     value.usage,
                     end,
@@ -874,6 +891,7 @@ impl Tracker {
                     EventId(id),
                     value.started,
                     now,
+                    value.usage_enabled_at_admission,
                 );
                 trace::emit(usage);
             }
@@ -1061,8 +1079,15 @@ mod lifecycle_tests {
                     ThreadUsage::read_with(false, || panic!("default called full reader")).unwrap();
                 let end =
                     ThreadUsage::read_with(false, || panic!("default called full reader")).unwrap();
-                let record =
-                    usage_record(Some(start), Some(end), false, EventId(id), start.at, end.at);
+                let record = usage_record(
+                    Some(start),
+                    Some(end),
+                    false,
+                    EventId(id),
+                    start.at,
+                    end.at,
+                    true,
+                );
                 assert!(matches!(
                     record,
                     Record::ThreadUsage {
@@ -1081,7 +1106,15 @@ mod lifecycle_tests {
         let start = ThreadUsage::read_with(true, || Some((100, 2, 3))).unwrap();
         let end = ThreadUsage::read_with(true, || Some((600, 4, 8))).unwrap();
         assert!(matches!(
-            usage_record(Some(start), Some(end), true, EventId(1), start.at, end.at),
+            usage_record(
+                Some(start),
+                Some(end),
+                true,
+                EventId(1),
+                start.at,
+                end.at,
+                true
+            ),
             Record::ThreadUsage {
                 capture: UsageCapture::Full,
                 cpu_ns: 500,
@@ -1092,12 +1125,57 @@ mod lifecycle_tests {
         ));
         let failed = ThreadUsage::read_with(true, || None);
         assert!(matches!(
-            usage_record(Some(start), failed, true, EventId(2), start.at, end.at),
+            usage_record(
+                Some(start),
+                failed,
+                true,
+                EventId(2),
+                start.at,
+                end.at,
+                true
+            ),
             Record::ThreadUsage {
                 capture: UsageCapture::Unavailable,
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn partial_usage_keeps_known_core_and_tracing_off_admission_is_not_captured() {
+        let since = Instant::now();
+        let start = ThreadUsage {
+            at: since + std::time::Duration::from_millis(1),
+            cpu_ns: 100,
+            involuntary: 0,
+            voluntary: 0,
+            cpu: 7,
+        };
+        let until = since + std::time::Duration::from_millis(2);
+        let record = usage_record(Some(start), None, true, EventId(1), since, until, true);
+        assert!(matches!(record, Record::ThreadUsage {
+            capture: UsageCapture::Unavailable,
+            since: at,
+            cpu_start: 7,
+            cpu_end: u32::MAX,
+            ..
+        } if at == start.at));
+        assert!(matches!(
+            usage_record(None, None, true, EventId(2), since, until, false),
+            Record::ThreadUsage {
+                capture: UsageCapture::NotCaptured,
+                ..
+            }
+        ));
+        assert!(matches!(
+            usage_record(None, None, true, EventId(3), since, until, true),
+            Record::ThreadUsage {
+                capture: UsageCapture::Unavailable,
+                ..
+            }
+        ));
+        let end = ThreadUsage::read_at(false, until, || panic!("default full read")).unwrap();
+        assert_eq!(end.at, until);
     }
 
     #[test]
