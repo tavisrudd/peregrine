@@ -1,7 +1,7 @@
 """Fixed, interior cursor workloads for bench_ab --motion; other modes stay separate."""
 from __future__ import annotations
 
-import codecs
+from contextlib import contextmanager
 import datetime as dt
 import hashlib
 import json
@@ -28,6 +28,49 @@ INTERVAL = 0.030
 
 class MotionStop(RuntimeError):
     """Invalid workload: never retry it with a slower pace or a broader counter."""
+    def __init__(self, message, *, worst_send_lateness_ms=None):
+        super().__init__(message)
+        self.worst_send_lateness_ms = worst_send_lateness_ms
+
+
+@contextmanager
+def driver_core(viewer_cpu):
+    original = os.sched_getaffinity(0)
+    others = sorted(original - {viewer_cpu})
+    if not others:
+        raise MotionStop("driver needs an available core other than --cpu")
+    cpu = next((cpu for cpu in others if cpu > viewer_cpu), others[0])
+    os.sched_setaffinity(0, {cpu})
+    try:
+        yield cpu
+    finally:
+        os.sched_setaffinity(0, original)
+
+
+def wait_until(deadline):
+    remaining = deadline - time.monotonic()
+    while remaining > 0:
+        time.sleep(remaining)
+        remaining = deadline - time.monotonic()
+
+
+def send_motion(view, keys):
+    """Only pacing and send-keys RPCs belong in the counted loop."""
+    started = time.monotonic()
+    sent = []
+    worst = 0.0
+    for index, key in enumerate(keys):
+        deadline = started + index * INTERVAL
+        wait_until(deadline)
+        submitted = time.monotonic()
+        worst = max(worst, (submitted - deadline) * 1000)
+        if submitted >= deadline + INTERVAL:
+            raise MotionStop("driver missed a fixed 30 ms key deadline",
+                             worst_send_lateness_ms=worst)
+        sent.append((submitted - started) * 1000)
+        view.key(key)
+    wait_until(started + len(keys) * INTERVAL + .060)
+    return sent, worst
 
 
 def quantiles(values):
@@ -151,11 +194,8 @@ class Viewer:
         self.owned = False
         self.counter = None
         self.process_pid = None
-        self.screen = None
-        self.offset = 0
-        self.pending = b""
         root.mkdir(parents=True)
-        for directory in ("bin", "config/org-view", "state"):
+        for directory in ("bin", "config/org-view", "state", "data", "cache"):
             (root / directory).mkdir(parents=True)
         executable = root / "bin/org-view"
         executable.symlink_to(binary)
@@ -176,12 +216,14 @@ class Viewer:
                    "choom", "-n", "1000", "--", "env",
                    "XDG_CONFIG_HOME=" + str(root / "config"),
                    "XDG_STATE_HOME=" + str(root / "state"),
+                   "XDG_DATA_HOME=" + str(root / "data"),
+                   "XDG_CACHE_HOME=" + str(root / "cache"),
                    "PATH=" + str(root / "bin") + ":" + environment["PATH"],
                    str(executable), "--fps", "none", source]
+        self.owned = True
         self.pane = self.call("new-session", "-d", "-s", "motion", "-x", str(size[0]),
                               "-y", str(size[1]), "-P", "-F", "#{pane_id}",
                               "exec " + shlex.join(command)).strip()
-        self.owned = True
         self.wait(lambda text: "(" in text and bool(text.strip()), "initial viewport")
         self.process_pid = int(self.call("display-message", "-p", "-t", self.pane, "#{pane_pid}"))
         if Path(f"/proc/{self.process_pid}/exe").resolve() != binary.resolve():
@@ -237,7 +279,9 @@ class Viewer:
             if fresh:
                 path = fresh.pop()
                 try:
-                    return json.loads(path.read_text())
+                    report = json.loads(path.read_text())
+                    path.unlink()
+                    return report
                 except json.JSONDecodeError:
                     pass
             time.sleep(.01)
@@ -257,17 +301,7 @@ class Viewer:
             self.wait(lambda text: "Recent interactions" in text, "g i statistics")
             self.search("Frozen snapshot")
         self.key("C-l")
-        # Wait out setup reflow before interpreting terminal coordinates.
-        previous = self.text()
-        until = time.monotonic() + self.args.timeout
-        stable = time.monotonic()
-        while time.monotonic() - stable < .5:
-            current = self.text()
-            if current != previous:
-                stable, previous = time.monotonic(), current
-            if time.monotonic() > until:
-                raise MotionStop("viewport did not settle before motion")
-            time.sleep(.02)
+        previous = self.settle()
         x, y = self.cursor()
         candidates = [row for row in range(3, self.size[1] - 4)
                       if len(previous.splitlines()[row].rstrip()) >= min(40, self.size[0] - 8)
@@ -300,54 +334,91 @@ class Viewer:
         if len(self.text().splitlines()[y].rstrip()) <= x + 1:
             raise MotionStop("motion point is not on a sufficiently long row")
 
-    def begin_frames(self):
-        import pyte
-        self.raw = self.root / "motion.ansi"
-        self.raw.touch()
-        self.call("pipe-pane", "-O", "-t", self.pane, "cat >> " + shlex.quote(str(self.raw)))
-        self.screen = pyte.Screen(*self.size)
-        self.stream = pyte.Stream(self.screen)
-        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
-        self.stream.feed("\x1b[H" + self.text(ansi=True).rstrip("\n").replace("\n", "\r\n"))
-        x, y = self.cursor()
-        self.stream.feed(f"\x1b[{y + 1};{x + 1}H")
-        self.top = self.screen.display[1]
-        if self.top.rstrip() != self.text().splitlines()[1].rstrip():
-            raise MotionStop("terminal replay could not establish the initial top row")
-        self.frames = 0
+    def settle(self):
+        previous = self.text()
+        until = time.monotonic() + self.args.timeout
+        stable = time.monotonic()
+        while time.monotonic() - stable < .5:
+            current = self.text()
+            if current != previous:
+                stable, previous = time.monotonic(), current
+            if time.monotonic() > until:
+                raise MotionStop("viewport did not settle before motion")
+            time.sleep(.02)
+        return previous
 
-    def pump(self, until):
-        while True:
-            with self.raw.open("rb") as handle:
-                handle.seek(self.offset)
-                data = handle.read()
-            self.offset += len(data)
-            self.pending += data
-            while FRAME_END in self.pending:
-                packet, self.pending = self.pending.split(FRAME_END, 1)
-                self.stream.feed(self.decoder.decode(packet + FRAME_END))
-                self.frames += 1
-                if self.screen.display[1] != self.top:
-                    raise MotionStop("viewport top row changed during interior motion")
-                if not (1 < self.screen.cursor.y < self.size[1] - 2):
-                    raise MotionStop("motion reached a viewport edge")
-            remaining = until - time.monotonic()
-            if remaining <= 0:
-                return
-            time.sleep(min(.002, remaining))
+    def settle_after_dump(self):
+        self.wait(lambda text: "Saved interaction statistics" in text, "dump completion echo")
+        # Clear buffer and frame echoes without changing the final point. Control
+        # keys also keep these setup movements out of the measured arrow sequence.
+        for key in ("C-b", "C-f"):
+            before_cursor = self.cursor()
+            self.key(key)
+            self.wait(lambda _text: self.cursor() != before_cursor, "dump echo clearing motion")
+        text = self.settle()
+        if "Saved interaction statistics" in text:
+            raise MotionStop("dump echo did not clear before counting")
+
+    def begin_frames(self):
+        self.raw = self.root / "motion.ansi"
+        self.closed = self.root / "motion.closed"
+        self.initial = self.text(ansi=True).rstrip("\n").replace("\n", "\r\n")
+        self.initial_cursor = self.cursor()
+        self.initial_top = self.text().splitlines()[1].rstrip()
+        self.raw.touch()
+        self.call("pipe-pane", "-O", "-t", self.pane,
+                  "cat > " + shlex.quote(str(self.raw)) +
+                  " && touch " + shlex.quote(str(self.closed)))
+
+    def finish_frames(self):
+        self.call("pipe-pane", "-t", self.pane)
+        until = time.monotonic() + self.args.timeout
+        while not self.closed.exists():
+            if time.monotonic() >= until:
+                raise MotionStop("terminal recording did not finish")
+            time.sleep(.01)
+
+    def replay_frames(self):
+        """Replay the completed pipe stream only after counting has stopped."""
+        import pyte
+        screen = pyte.Screen(*self.size)
+        stream = pyte.Stream(screen)
+        stream.feed("\x1b[H" + self.initial)
+        x, y = self.initial_cursor
+        stream.feed(f"\x1b[{y + 1};{x + 1}H")
+        top = screen.display[1]
+        if top.rstrip() != self.initial_top:
+            raise MotionStop("terminal replay could not establish the initial top row")
+        packets = self.raw.read_bytes().split(FRAME_END)
+        self.frames = 0
+        for packet in packets[:-1]:
+            stream.feed((packet + FRAME_END).decode("utf-8", errors="replace"))
+            self.frames += 1
+            if screen.display[1] != top:
+                raise MotionStop("viewport top row changed during interior motion")
+            if not (1 < screen.cursor.y < self.size[1] - 2):
+                raise MotionStop("motion reached a viewport edge")
+        if packets[-1]:
+            raise MotionStop("terminal recording ended with an incomplete frame")
 
     def close(self):
-        if self.counter:
-            self.counter.close()
-        if self.owned:
-            subprocess.run(self.tmux + ["kill-server"], env=self.environment,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            if (self.process_pid and Path(f"/proc/{self.process_pid}/exe").resolve()
-                    == self.binary):
-                try:
-                    os.kill(self.process_pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+        try:
+            if self.counter:
+                self.counter.close()
+            if self.owned:
+                subprocess.run(self.tmux + ["kill-server"], env=self.environment,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if (self.process_pid and Path(f"/proc/{self.process_pid}/exe").resolve()
+                        == self.binary):
+                    try:
+                        os.kill(self.process_pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+        finally:
+            for path in self.root.glob("state/**/*.json"):
+                path.unlink(missing_ok=True)
+            for name in ("motion.ansi", "motion.closed"):
+                (self.root / name).unlink(missing_ok=True)
 
 
 def source_target(repo, surface):
@@ -370,21 +441,15 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
         view.prepare(surface)
         before = view.dump()
         marker = max((r["event_id"] for r in before["trace"]["records"]), default=0)
+        view.settle_after_dump()
         view.begin_frames()
         counter = view.counter = Counter(view.process_pid, args.cpu, root / "instructions.csv")
         counter.control("enable")
         keys = list(DIRECTIONS[direction]) * (args.motion_keys // 2)
-        started = time.monotonic()
-        sent = []
-        for index, key in enumerate(keys):
-            view.pump(started + index * INTERVAL)
-            submitted = time.monotonic()
-            if submitted >= started + (index + 1) * INTERVAL:
-                raise MotionStop("driver missed a fixed 30 ms key deadline")
-            sent.append((submitted - started) * 1000)
-            view.key(key)
-        view.pump(started + len(keys) * INTERVAL + .060)
+        sent, worst = send_motion(view, keys)
         instructions = counter.finish()
+        view.finish_frames()
+        view.replay_frames()
         report = view.dump()
         result = evidence(report, marker, keys, not args.motion_instructions_only)
         if view.frames < len(result["presentations"]):
@@ -393,7 +458,7 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
                 "instructions": instructions, "ui_tid": view.process_pid,
                 "counter_command": counter.command, "frames_observed": view.frames,
                 "source": source, "keys": keys, "sent_offsets_ms": sent,
-                "interval_ms": INTERVAL * 1000,
+                "interval_ms": INTERVAL * 1000, "worst_send_lateness_ms": worst,
                 "top_row_unchanged": True}
     finally:
         view.close()
@@ -416,6 +481,14 @@ def run_motion(args, parser, common):
         import pyte  # noqa: F401
     except ImportError:
         parser.error("motion requires pyte; see docs/context/measurement.org")
+    try:
+        with driver_core(args.cpu) as cpu:
+            return run_pinned_motion(args, common, cpu)
+    except (MotionStop, OSError) as error:
+        parser.error(str(error))
+
+
+def run_pinned_motion(args, common, driver_cpu):
     stamp = dt.datetime.now().strftime("%Y%m%dT%H%M%S")
     out = (args.out or common.CACHE / "ab" / f"{stamp}-{args.label}-motion").resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -427,9 +500,10 @@ def run_motion(args, parser, common):
                "validation_only": args.rounds < 3,
                "latency_percentiles_reported": not args.motion_instructions_only,
                "counter_scope": "viewer main/UI thread only; instructions:u; no inheritance",
-               "counter_boundary": "enable acknowledgement through final motion drain; excludes setup/dump",
+               "counter_boundary": "after dump echo clearing/settling through final drain; excludes setup/dump/replay",
                "rows_source": "unique raw presentation frame/serial, including provisional frames",
-               "host": {"cpu": args.cpu, "kernel": os.uname().release},
+               "host": {"cpu": args.cpu, "driver_cpu": driver_cpu, "kernel": os.uname().release},
+               "worst_send_lateness_ms": 0.0,
                "command": sys.argv,
                "harness": {"helper_sha256": common.sha256_file(Path(__file__)),
                            "driver_sha256": common.sha256_file(Path(common.__file__))},
@@ -452,6 +526,8 @@ def run_motion(args, parser, common):
                                 serial += 1
                                 row = run_case(args, arms[arm], surface, direction, size,
                                                out / "runs" / f"{serial:06d}", environment, common.REPO)
+                                receipt["worst_send_lateness_ms"] = max(
+                                    receipt["worst_send_lateness_ms"], row["worst_send_lateness_ms"])
                                 raw.write(json.dumps({"case": name, "round": round_index,
                                                       "arm": arm, **row}) + "\n")
                                 raw.flush()
@@ -461,6 +537,7 @@ def run_motion(args, parser, common):
                         by_arm = {}
                         for arm, rows in samples.items():
                             by_arm[arm] = {
+                                "worst_send_lateness_ms": max(r["worst_send_lateness_ms"] for r in rows),
                                 "instructions_per_key": common.summarize([r["instructions_per_key"] for r in rows]),
                                 "latency_us": (quantiles([v for r in rows for v in r["latency_us"]])
                                                if not args.motion_instructions_only else None),
@@ -471,6 +548,9 @@ def run_motion(args, parser, common):
                             "instruction_ratio": common.ratios(values["candidate"], values["control"]),
                             "null_ratio": common.ratios(values["control-null"], values["control"])}
     except (MotionStop, OSError, subprocess.SubprocessError) as error:
+        if isinstance(error, MotionStop) and error.worst_send_lateness_ms is not None:
+            receipt["worst_send_lateness_ms"] = max(
+                receipt["worst_send_lateness_ms"], error.worst_send_lateness_ms)
         receipt["stopped"] = str(error)
         (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
         print("motion STOP: " + str(error), file=sys.stderr)
@@ -511,7 +591,6 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(frame_rows([30, 0])["frames"], 2)
 
     def test_terminal_replay_rejects_changed_top_row(self):
-        import io
         from types import SimpleNamespace
         try:
             import pyte
@@ -520,20 +599,17 @@ class MotionTests(unittest.TestCase):
         for changed in (False, True):
             view = Viewer.__new__(Viewer)
             view.size = (54, 30)
-            view.screen = pyte.Screen(*view.size)
-            view.stream = pyte.Stream(view.screen)
-            view.stream.feed("\x1b[2;1Horiginal top\x1b[6;8H")
-            view.top = view.screen.display[1]
+            view.initial = "\x1b[2;1Horiginal top\x1b[6;8H"
+            view.initial_cursor = (7, 5)
+            view.initial_top = "original top"
             packet = (b"\x1b[?2026h" + (b"\x1b[2;1Hchanged top " if changed else b"\x1b[6;1Hbody")
                       + b"\x1b[6;8H" + FRAME_END)
-            view.raw = SimpleNamespace(open=lambda _mode: io.BytesIO(packet))
-            view.offset, view.pending, view.frames = 0, b"", 0
-            view.decoder = codecs.getincrementaldecoder("utf-8")("replace")
+            view.raw = SimpleNamespace(read_bytes=lambda: packet)
             if changed:
                 with self.assertRaisesRegex(MotionStop, "top row changed"):
-                    view.pump(time.monotonic())
+                    view.replay_frames()
             else:
-                view.pump(time.monotonic())
+                view.replay_frames()
                 self.assertEqual(view.frames, 1)
 
     def test_shared_frame_or_coalesced_key_stops(self):
@@ -552,6 +628,88 @@ class MotionTests(unittest.TestCase):
                      "123,,instructions:u,999,50.0,,"):
             with self.assertRaises(MotionStop):
                 counter_value(text)
+
+    def test_driver_uses_another_core_and_restores_affinity_on_failure(self):
+        from unittest.mock import patch
+        with patch.object(os, "sched_getaffinity", return_value={18, 19}), \
+                patch.object(os, "sched_setaffinity") as pin:
+            with self.assertRaisesRegex(RuntimeError, "fixture"):
+                with driver_core(18) as cpu:
+                    self.assertEqual(cpu, 19)
+                    raise RuntimeError("fixture")
+            self.assertEqual([call.args for call in pin.call_args_list],
+                             [(0, {19}), (0, {18, 19})])
+        with patch.object(os, "sched_getaffinity", return_value={18}):
+            with self.assertRaisesRegex(MotionStop, "other than"):
+                with driver_core(18):
+                    self.fail("must not share the viewer core")
+
+    def test_paced_loop_records_lateness_and_stops_before_a_catchup_burst(self):
+        from unittest.mock import Mock, patch
+        view = Mock()
+        with patch.object(time, "monotonic", side_effect=[10, 10, 10.032]), \
+                patch(__name__ + ".wait_until") as wait:
+            sent, worst = send_motion(view, ["Left", "Right"])
+            self.assertAlmostEqual(sent[1], 32)
+            self.assertAlmostEqual(worst, 2)
+            for call, deadline in zip(wait.call_args_list, [10, 10.03, 10.12]):
+                self.assertAlmostEqual(call.args[0], deadline)
+        view.reset_mock()
+        with patch.object(time, "monotonic", side_effect=[10, 10.031]), \
+                patch(__name__ + ".wait_until"):
+            with self.assertRaises(MotionStop) as stopped:
+                send_motion(view, ["Left"])
+            self.assertAlmostEqual(stopped.exception.worst_send_lateness_ms, 31)
+            view.key.assert_not_called()
+
+    def test_timed_out_new_session_is_owned_and_all_xdg_paths_are_private(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        args = SimpleNamespace(motion_socket="ov-codex-2", aslr=True, cpu=18)
+        view = Viewer.__new__(Viewer)
+        root = MagicMock()
+        paths = {}
+        root.__truediv__.side_effect = lambda name: paths.setdefault(name, MagicMock())
+        with patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=1)) as run, \
+                patch.object(Viewer, "call", side_effect=subprocess.TimeoutExpired("tmux", 1)) as call:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                view.__init__(args, Path("/viewer"), "source", (54, 30), root, {"PATH": "/bin"})
+            self.assertTrue(view.owned)
+            command = call.call_args.args[-1]
+            for name in ("CONFIG", "STATE", "DATA", "CACHE"):
+                self.assertIn(f"XDG_{name}_HOME=", command)
+            view.close()
+            self.assertEqual(run.call_args.args[0],
+                             ["tmux", "-L", "ov-codex-2", "-f", "/dev/null", "kill-server"])
+            (root / "motion.ansi").unlink.assert_called_once_with(missing_ok=True)
+
+    def test_counting_starts_after_dump_echo_settles_and_replay_follows_counting(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        operations = Mock()
+        def initialize(view, *_args):
+            for name in ("prepare", "dump", "settle_after_dump", "begin_frames",
+                         "finish_frames", "replay_frames", "close"):
+                setattr(view, name, getattr(operations, name))
+            view.process_pid, view.frames = 123, 4
+        operations.dump.return_value = {"trace": {"records": []}}
+        counter = operations.counter
+        counter.finish.return_value = 400
+        result = {"presentations": [1, 2, 3, 4]}
+        args = SimpleNamespace(cpu=18, motion_keys=4, motion_instructions_only=True)
+        with patch.object(Viewer, "__init__", initialize), \
+                patch(__name__ + ".source_target", return_value=("source", {})), \
+                patch(__name__ + ".Counter", return_value=counter), \
+                patch(__name__ + ".send_motion", side_effect=lambda *_: ([], 1)), \
+                patch(__name__ + ".evidence", return_value=result):
+            row = run_case(args, Path("/viewer"), "source", "left-right", (54, 30),
+                           Path("/unused"), {}, Path("/repo"))
+        names = [call[0] for call in operations.mock_calls]
+        self.assertLess(names.index("settle_after_dump"), names.index("counter.control"))
+        self.assertLess(names.index("counter.finish"), names.index("finish_frames"))
+        self.assertLess(names.index("finish_frames"), names.index("replay_frames"))
+        self.assertEqual(names[-1], "close")
+        self.assertEqual(row["worst_send_lateness_ms"], 1)
 
     def test_percentiles_and_instruction_only(self):
         self.assertEqual(quantiles(list(range(1, 101))), {"p10": 10, "p50": 50, "p90": 90, "p99": 99})

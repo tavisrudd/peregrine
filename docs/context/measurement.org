@@ -565,13 +565,18 @@ ordinary row and Up/Down inside the viewport on this repository's
 =docs/context/render.org=, =src/tui.rs= and =*interaction-stats*= opened with
 =g i=. Sizes are fixed at 170 by 48 and 54 by 30. It uses a private tmux server,
 scratch XDG directories and an =org-view= executable symlink, sending one key
-every 30 ms without waiting for each response. Replayed complete terminal
-frames must keep the top body row unchanged. Missing results, keys sharing a
+every 30 ms without waiting for each response. The Python driver is pinned to
+another available core, recorded as =driver_cpu=. The receipt records the worst
+send lateness in milliseconds relative to each scheduled send-keys RPC start.
+The raw pipe-pane stream is replayed after counting, outside the paced loop;
+complete terminal frames must keep the top body row unchanged. Missing results, keys sharing a
 presentation, coalescing and trace loss stop the run rather than changing pace.
 
-The UI main thread is pinned to =--cpu= and counted with =instructions:u=,
-=--no-inherit= and its exact TID. Acknowledged counter enable/disable boundaries
-exclude setup and dumping. Worker instructions are excluded. Every case has a
+=--cpu= pins the whole viewer process. The counter attaches only to its UI main
+thread with =instructions:u=, =--no-inherit= and its exact TID. It starts after
+the dump completion echo has been cleared and the screen has settled.
+Acknowledged counter enable/disable boundaries exclude setup, dumping, echo
+clearing and terminal replay. Worker instructions are excluded. Every case has a
 discarded warm-up and the existing rotating control/candidate/control-null
 orders. Reports give instructions per key and A/A ratios; completed-result
 latency p10/p50/p90/p99 comes from interaction samples. Rows per frame comes
@@ -580,10 +585,13 @@ repaints before a kept final frame. Its mean, maximum and percentiles retain
 those costs even when the final interaction sample reports kept rows.
 
 =--motion-instructions-only= omits latency distributions. Using
-=--rounds 1 --motion-keys 4= validates the counter driver without a baseline.
+=--motion-instructions-only --rounds 1 --motion-keys 4= validates the counter
+driver without a baseline.
 Normal comparisons default to six rounds and 32 keys per run. Wall-time latency
 runs need supervisor coordination. The motion mode does not run or alter the
-print, picker, startup or scroll modes. Regression checks:
+print, picker, startup or scroll modes. Config, state, data and cache XDG paths
+are private. Parsed dumps and raw terminal streams are deleted after each run;
+extracted evidence remains in the compact report. Regression checks:
 =python3 -m unittest scripts.bench_motion scripts.bench_ab= (use Python with pyte
 for the terminal replay test).
 
