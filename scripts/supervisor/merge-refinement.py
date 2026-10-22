@@ -58,8 +58,10 @@ def ordered_tasks(text):
         item = " ".join(match.group(1).split())
         if " — " in item:
             title, _, rest = item.partition(" — ")
-        else:
+        elif ": " in item:
             title, _, rest = item.partition(": ")
+        else:
+            title, _, rest = item.partition(". ")
         rest = rest.strip()
         tasks.append((title.strip(), rest[:1].upper() + rest[1:]))
     return tasks

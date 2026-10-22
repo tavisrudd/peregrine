@@ -124,37 +124,41 @@ guessed-root publication; the worker cannot publish prepared facts without
 another owner/scheduler; or a required probe remains on UI. Record the seam
 instead of moving only the obvious sidecar read.
 
-* TODO Constructor and precedence regressions. Gate actual discovery and freeze explicit/navigation/related/project fallback cases.
+* TODO Constructor and precedence regressions
 :PROPERTIES:
 :ID: org:01a133c5-b33e-70dd-abd9-b752954616b9
 :ADDED: [2026-10-12 Mon 22:39]
 :END:
 
+Gate actual discovery and freeze explicit/navigation/related/project fallback
+cases.
 
-
-* TODO Shared sidecar facts. Extend the existing bounded reader/parser to expose alt-root facts without changing link policy.
+* TODO Shared sidecar facts
 :PROPERTIES:
 :ID: org:01a1617d-9c57-778a-9a8e-c89ba4deac15
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Extend the existing bounded reader/parser to expose alt-root facts without
+changing link policy.
 
-
-* TODO Worker-owned startup. Move root, seed validation/labels/ranks and hidden defaults before scan work, admitting results under the existing picker owner.
+* TODO Worker-owned startup
 :PROPERTIES:
 :ID: org:01a1617d-9c57-778a-9a8e-c89a1baa2277
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Move root, seed validation/labels/ranks and hidden defaults before scan work,
+admitting results under the existing picker owner.
 
-
-* TODO Acceptance. Verify late-input/cancellation/release barriers, idle allocations and terminal scenarios, then perform the single comparison and update context.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a1617d-9c57-778a-9a8e-c8992515cd1c
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
-
+Verify late-input/cancellation/release barriers, idle allocations and terminal
+scenarios, then perform the single comparison and update context.
 
 * COMMENT grooming
 :PROPERTIES:

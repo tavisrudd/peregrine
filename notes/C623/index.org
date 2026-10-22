@@ -137,37 +137,41 @@ changing startup waits.
 
 Decision (supervisor, 2026-10-21): the application interval stays at main entry and the external observer interval at pre-spawn launch; a trusted parent-clock contract would be a separate decision.
 
-* TODO Current-gap regression. Capture actual syntax setup and requested work with a deterministic gate, proving the missing named interval.
+* TODO Current-gap regression
 :PROPERTIES:
 :ID: org:01a150af-d68d-77a4-93c7-7c55add904e0
 :ADDED: [2026-10-18 Sun 13:24]
 :END:
 
+Capture actual syntax setup and requested work with a deterministic gate,
+proving the missing named interval.
 
-
-* TODO Named active work. Reuse the shared trace mechanism at active syntax boundaries, retaining request context and avoiding service-lifetime spans.
+* TODO Named active work
 :PROPERTIES:
 :ID: org:01a16151-5320-7442-b23c-62d616fb0639
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Reuse the shared trace mechanism at active syntax boundaries, retaining request
+context and avoiding service-lifetime spans.
 
-
-* TODO Boundary evidence. Verify wholly-late and crossing intervals against existing follow-up/phase aggregation semantics.
+* TODO Boundary evidence
 :PROPERTIES:
 :ID: org:01a16151-5320-7442-b23c-62d514f7c259
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Verify wholly-late and crossing intervals against existing follow-up/phase
+aggregation semantics.
 
-
-* TODO Acceptance. Exercise TTY peek and deep-line startup through the checker and report UI, then document the delivered and still-separate clock policies.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16151-5320-7442-b23c-62d49e9d0213
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
-
+Exercise TTY peek and deep-line startup through the checker and report UI, then
+document the delivered and still-separate clock policies.
 
 * COMMENT grooming
 :PROPERTIES:

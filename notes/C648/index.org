@@ -115,37 +115,41 @@ clients.
 
 Decision (supervisor, 2026-10-21): standalone-fragment styling, as the helper documents. Depends on C647 and reuses its shared row-production interface.
 
-* TODO Appearance regression. Add mode-override and face-sensitive tests through the real excerpt/controller seam, with exact plain-text preservation.
+* TODO Appearance regression
 :PROPERTIES:
 :ID: org:01a152cf-c118-76da-86bf-9d4ff78de742
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
 
+Add mode-override and face-sensitive tests through the real excerpt/controller
+seam, with exact plain-text preservation.
 
-
-* TODO Shared excerpt adapter. Carry explicit mode and appearance policy into the existing producer, using its tree-sitter capability and row writer while preserving other caller defaults.
+* TODO Shared excerpt adapter
 :PROPERTIES:
 :ID: org:01a16151-5315-71f1-8635-fd33074d6fb4
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Carry explicit mode and appearance policy into the existing producer, using its
+tree-sitter capability and row writer while preserving other caller defaults.
 
-
-* TODO Controller integration. Capture full appearance on the existing hover worker and retain cached-plain restyling and stale-result rejection.
+* TODO Controller integration
 :PROPERTIES:
 :ID: org:01a16151-5315-71f1-8635-fd32ea9114d5
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Capture full appearance on the existing hover worker and retain cached-plain
+restyling and stale-result rejection.
 
-
-* TODO Acceptance. Verify bounds, cancellation, idle allocation and directory parity, then check the controlled terminal scenarios and docs.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16151-5315-71f1-8635-fd31ddb8f0d1
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
-
+Verify bounds, cancellation, idle allocation and directory parity, then check
+the controlled terminal scenarios and docs.
 
 * COMMENT grooming
 :PROPERTIES:

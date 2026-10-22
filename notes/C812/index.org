@@ -120,37 +120,41 @@ precise prerequisite instead of changing the report label.
 
 Decision (supervisor, 2026-10-21): depends on [[file:../C811/index.org][C811]], whose single command overlays declare and consume.
 
-* TODO Live gap classification. Capture bursts and retained ownership evidence for each picker; keep any already-correct cases as controls.
+* TODO Live gap classification
 :PROPERTIES:
 :ID: org:01a16168-a38f-7093-9d00-7054525bb4e1
 :ADDED: [2026-10-21 Wed 19:20]
 :END:
 
+Capture bursts and retained ownership evidence for each picker; keep any
+already-correct cases as controls.
 
-
-* TODO Shared fallback regression. Declare insertion eligibility through C811's mode data and test precedence and inactive modes.
+* TODO Shared fallback regression
 :PROPERTIES:
 :ID: org:01a16173-2547-71ca-82a5-eb9afb279b29
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Declare insertion eligibility through C811's mode data and test precedence and
+inactive modes.
 
-
-* TODO Common admission. Route the resolved insertion command with its original payload/identity before existing overlay consumption.
+* TODO Common admission
 :PROPERTIES:
 :ID: org:01a16173-2547-71ca-82a5-eb997e1ad574
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Route the resolved insertion command with its original payload/identity before
+existing overlay consumption.
 
-
-* TODO Acceptance. Verify all picker reports, editing/typeahead semantics and both terminal widths, then update the attribution context.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16173-2547-71ca-82a5-eb98fe3e4465
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
-
+Verify all picker reports, editing/typeahead semantics and both terminal widths,
+then update the attribution context.
 
 * COMMENT grooming
 :PROPERTIES:

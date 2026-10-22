@@ -115,37 +115,41 @@ outline replacement lacks an identity guard; or sharing would require mode
 switches in the generic tree controller. Record the missing capability instead
 of copying document matching into SourceTreeEntries.
 
-* TODO Source contract. Add parity and allocation regressions through the actual shared TreeSearch, including uncached rows and equal-size outline replacement.
+* TODO Source contract
 :PROPERTIES:
 :ID: org:01a16126-ad13-7751-b3f2-0ed2910227e8
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
 
+Add parity and allocation regressions through the actual shared TreeSearch,
+including uncached rows and equal-size outline replacement.
 
-
-* TODO Shared composition. Extract the small prepared-label/decoration capability used by document matching; preserve default compatibility for other tree providers.
+* TODO Shared composition
 :PROPERTIES:
 :ID: org:01a1613a-966b-73d1-9f20-a7efb0461f5f
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Extract the small prepared-label/decoration capability used by document
+matching; preserve default compatibility for other tree providers.
 
-
-* TODO Source labels. Fill node-indexed TreeRows once per valid outline owner and supply source label parts to that capability, keeping folds separate.
+* TODO Source labels
 :PROPERTIES:
 :ID: org:01a1613a-966b-73d1-9f20-a7ee07e303a5
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Fill node-indexed TreeRows once per valid outline owner and supply source label
+parts to that capability, keeping folds separate.
 
-
-* TODO Acceptance. Verify bounded later edits, source/document parity and terminal behaviour, then document cache keys and lifetime.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-966b-73d1-9f20-a7ed033246b9
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
-
+Verify bounded later edits, source/document parity and terminal behaviour, then
+document cache keys and lifetime.
 
 * COMMENT grooming
 :PROPERTIES:

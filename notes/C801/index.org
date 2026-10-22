@@ -107,37 +107,41 @@ slice.
 
 Decision (supervisor, 2026-10-21): the gate is a measured probe reduction on warm frames with a bounded front cache in =Palette=; falling back to the map on a slot collision is allowed. Absolute elimination is not required.
 
-* TODO Probe regression. Add test-only local accounting around the actual backing lookup and fixed working-set, collision and reset fixtures.
+* TODO Probe regression
 :PROPERTIES:
 :ID: org:01a16126-ac8c-715a-b52d-0f5aa2b4eb94
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
 
+Add test-only local accounting around the actual backing lookup and fixed
+working-set, collision and reset fixtures.
 
-
-* TODO Shared front cache. Check a bounded exact-key cache before the map, fill on canonical lookup/insertion and clear on palette reset.
+* TODO Shared front cache
 :PROPERTIES:
 :ID: org:01a1613a-9654-73aa-9ac5-870a09ab398c
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Check a bounded exact-key cache before the map, fill on canonical
+lookup/insertion and clear on palette reset.
 
-
-* TODO Caller parity. Exercise ANSI and typed syntax through their existing generic palette interface, preserving zero warm allocations and output appearance.
+* TODO Caller parity
 :PROPERTIES:
 :ID: org:01a1613a-9654-73aa-9ac5-87095ce0f8ee
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Exercise ANSI and typed syntax through their existing generic palette interface,
+preserving zero warm allocations and output appearance.
 
-
-* TODO Acceptance. Run the single comparison and terminal checks, then document bounded hits, misses and reset ownership.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-9654-73aa-9ac5-870826bc5b5d
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
-
+Run the single comparison and terminal checks, then document bounded hits,
+misses and reset ownership.
 
 * COMMENT grooming
 :PROPERTIES:

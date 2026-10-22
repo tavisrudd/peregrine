@@ -115,37 +115,42 @@ query mutation. Do not expand this slice to all search clients.
 
 Decision (supervisor, 2026-10-21): the shared search sessions are this card's first client group; C172 must expose an immutable compiled-query lifetime that workers can publish without a mutex or shared scratch. Reuse C546's migrated choice client rather than caching it again.
 
-* TODO Session contract. Read landed C172 and add counted-compilation, clone/publication and option-invalidation regressions.
+* TODO Session contract
 :PROPERTIES:
 :ID: org:01a16150-f63e-71df-a72f-cda78aec2c6f
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Read landed C172 and add counted-compilation, clone/publication and
+option-invalidation regressions.
 
-
-* TODO Shared preparation. Prepare matcher facts on query refresh and retain owner-local scratch through accepted session publication.
+* TODO Shared preparation
 :PROPERTIES:
 :ID: org:01a16167-82ac-71c3-b616-e20c2c1e0e06
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Prepare matcher facts on query refresh and retain owner-local scratch through
+accepted session publication.
 
-
-* TODO Line-isearch painting. Borrow the same prepared query for document/source body and results, and reuse C172's prompt writer.
+* TODO Line-isearch painting
 :PROPERTIES:
 :ID: org:01a16167-82ac-71c3-b616-e20bdde654c7
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Borrow the same prepared query for document/source body and results, and reuse
+C172's prompt writer.
 
-
-* TODO Acceptance and next slices. Verify semantic/allocation/UI gates and record prerequisites; leave tree/symbol migration, remaining pickers and the global no-draw-compilation guard to subsequent bounded dispatches.
+* TODO Acceptance and next slices
 :PROPERTIES:
 :ID: org:01a16167-82ac-71c3-b616-e20a77c55b02
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
-
+Verify semantic/allocation/UI gates and record prerequisites; leave tree/symbol
+migration, remaining pickers and the global no-draw-compilation guard to
+subsequent bounded dispatches.
 
 * COMMENT grooming
 :PROPERTIES:

@@ -99,37 +99,41 @@ production cancellation/delivery; result publication cannot be awaited within
 the permitted test helpers; or the fix needs pool/worker production changes.
 Record a separate defect rather than weakening the callback/result oracle.
 
-* TODO Ordering diagnosis. Confirm the observed assertion and distinguish legal interleaved submissions from the intended fully queued burst.
+* TODO Ordering diagnosis
 :PROPERTIES:
 :ID: org:01a16152-5dc2-7470-9a35-47de134dc030
 :ADDED: [2026-10-21 Wed 18:55]
 :END:
 
+Confirm the observed assertion and distinguish legal interleaved submissions
+from the intended fully queued burst.
 
-
-* TODO Held burst. Acknowledge first callback entry, enqueue the remaining requests, release the gate and await ordinary publication.
+* TODO Held burst
 :PROPERTIES:
 :ID: org:01a16167-828e-7425-ab7e-685335f70035
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Acknowledge first callback entry, enqueue the remaining requests, release the
+gate and await ordinary publication.
 
-
-* TODO Semantic oracle. Assert callback identities, current result, stale handling and cleared pending state; verify the test detects lost/coalescing defects.
+* TODO Semantic oracle
 :PROPERTIES:
 :ID: org:01a16167-828e-7425-ab7e-68522a53524c
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Assert callback identities, current result, stale handling and cleared pending
+state; verify the test detects lost/coalescing defects.
 
-
-* TODO Acceptance. Run focused and repeated parallel checks, recording deterministic ordering and cleanup rather than elapsed sleeps.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16167-828e-7425-ab7e-685150d27a6b
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
-
+Run focused and repeated parallel checks, recording deterministic ordering and
+cleanup rather than elapsed sleeps.
 
 * COMMENT grooming
 :PROPERTIES:

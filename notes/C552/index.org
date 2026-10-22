@@ -140,37 +140,41 @@ operation/dependency and stop before runtime admission.
 
 Supervisor decision (2026-10-21): the lease proof in task 1 is reviewed by the supervisor before any runtime code; C383 is not a prerequisite.
 
-* TODO Lease proof and regression. Specify complete borrowed/new-leaf ownership and obtain independent review before code.
+* TODO Lease proof and regression
 :PROPERTIES:
 :ID: org:01a137f0-f44d-71e3-b7fa-872af1ddb1dc
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
 
+Specify complete borrowed/new-leaf ownership and obtain independent review
+before code.
 
-
-* TODO Addressed lifecycle. Add the smallest ordinary-frame attachment/restore API and generational cleanup guards.
+* TODO Addressed lifecycle
 :PROPERTIES:
 :ID: org:01a1617d-9c7b-779f-a9ec-303df3e754a1
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Add the smallest ordinary-frame attachment/restore API and generational cleanup
+guards.
 
-
-* TODO Shared completion projection. Mount the existing session painter, retain origin input/preview and implement narrow fallback plus M-B preference.
+* TODO Shared completion projection
 :PROPERTIES:
 :ID: org:01a1617d-9c7b-779f-a9ec-303cde57e225
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Mount the existing session painter, retain origin input/preview and implement
+narrow fallback plus M-B preference.
 
-
-* TODO Acceptance. Verify failure/close/recycle restoration, terminal scenarios and the single comparison, then update lifecycle docs.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a1617d-9c7b-779f-a9ec-303bafd69111
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
-
+Verify failure/close/recycle restoration, terminal scenarios and the single
+comparison, then update lifecycle docs.
 
 * COMMENT grooming
 :PROPERTIES:

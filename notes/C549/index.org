@@ -128,37 +128,39 @@ current row map cannot be committed with successful presentation; or fallback
 would reset list/preview ownership. Record the shared seam rather than
 incorporating buffer-window placement.
 
-* TODO Session transitions. Add finite transition tests and a live-session identity-preservation regression.
+* TODO Session transitions
 :PROPERTIES:
 :ID: org:01a137f0-f22e-73cf-9c64-8379887264e2
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
 
+Add finite transition tests and a live-session identity-preservation regression.
 
-
-* TODO Shared geometry and row map. Resolve panel order/capacity centrally and expose one reversible logical-to-painted mapping.
+* TODO Shared geometry and row map
 :PROPERTIES:
 :ID: org:01a1617d-9c04-703e-9872-cbad1c7fd619
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Resolve panel order/capacity centrally and expose one reversible
+logical-to-painted mapping.
 
-
-* TODO Named presentation. Route both commands, spatial input and accepted pointer hits through that state.
+* TODO Named presentation
 :PROPERTIES:
 :ID: org:01a1617d-9c04-703e-9872-cbac07fbe41f
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Route both commands, spatial input and accepted pointer hits through that state.
 
-
-* TODO Acceptance. Verify failure/resize/tiny behaviour, terminal scenarios and the single comparison, then document display semantics.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a1617d-9c04-703e-9872-cbab318c848e
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
-
+Verify failure/resize/tiny behaviour, terminal scenarios and the single
+comparison, then document display semantics.
 
 * COMMENT grooming
 :PROPERTIES:

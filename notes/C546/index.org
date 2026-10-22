@@ -154,37 +154,41 @@ shared capability or ask before a private painter.
 
 Decisions (supervisor, 2026-10-21): split approved. This card is the shared palette and theme controller; =src/tui/choice_list.rs= and the frame-rate adapter are added to the allowed paths. Effects keep their current owners; the controller passes validated intents. Overlay map stack, vertico mode and directory binding layers moved to [[file:../C810/index.org][C810]].
 
-* TODO Owner and parity contract. Freeze palette/theme/frame-rate behaviour and add shared-operation, allocation and stale-owner regressions.
+* TODO Owner and parity contract
 :PROPERTIES:
 :ID: org:01a137f0-efcf-74c5-a19e-8dd4de487159
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
 
+Freeze palette/theme/frame-rate behaviour and add shared-operation, allocation
+and stale-owner regressions.
 
-
-* TODO Shared list core. Move/generalize ChoiceList state and algorithms, borrowing C172's matcher/prompt storage; keep candidate facts and effect application separate.
+* TODO Shared list core
 :PROPERTIES:
 :ID: org:01a16167-82cf-720f-a818-c36d5c8b2e87
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Move/generalize ChoiceList state and algorithms, borrowing C172's matcher/prompt
+storage; keep candidate facts and effect application separate.
 
-
-* TODO Provider integration. Convert palette/theme adapters and preserve frame-rate compatibility, existing named maps and retained input.
+* TODO Provider integration
 :PROPERTIES:
 :ID: org:01a16167-82cf-720f-a818-c36c04f35492
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Convert palette/theme adapters and preserve frame-rate compatibility, existing
+named maps and retained input.
 
-
-* TODO Acceptance and map follow-up. Verify allocation/ownership/UI/comparison gates, update docs and separately refine overlay stack and Vertico-directory precedence work.
+* TODO Acceptance and map follow-up
 :PROPERTIES:
 :ID: org:01a16167-82cf-720f-a818-c36b0bdb71da
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
-
+Verify allocation/ownership/UI/comparison gates, update docs and separately
+refine overlay stack and Vertico-directory precedence work.
 
 * COMMENT grooming
 :PROPERTIES:

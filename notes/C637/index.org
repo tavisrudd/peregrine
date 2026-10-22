@@ -126,37 +126,41 @@ decision. Keep the syntect path until the bounded language slice is accepted.
 
 Decision (supervisor, 2026-10-21): Python is this card's slice; the other shipped-query grammars moved to [[file:../C806/index.org][C806]], and missing queries stay with C640.
 
-* TODO Python contract. Freeze representative sources and add mode-capability, capture and decoded-row regressions.
+* TODO Python contract
 :PROPERTIES:
 :ID: org:01a151a2-2375-7121-ac92-47e4cc3086bd
 :ADDED: [2026-10-18 Sun 17:49]
 :END:
 
+Freeze representative sources and add mode-capability, capture and decoded-row
+regressions.
 
-
-* TODO Generated capability. Register the generated Python matcher and supply it through a reusable Highlight descriptor, keeping behaviour in the shared pipeline.
+* TODO Generated capability
 :PROPERTIES:
 :ID: org:01a16145-d8c6-757b-ab68-561728476662
 :ADDED: [2026-10-21 Wed 18:42]
 :END:
 
+Register the generated Python matcher and supply it through a reusable Highlight
+descriptor, keeping behaviour in the shared pipeline.
 
-
-* TODO Integration parity. Check whole/window publication, retained outline identity, restyling and stale/cancelled requests.
+* TODO Integration parity
 :PROPERTIES:
 :ID: org:01a16145-d8c6-757b-ab68-56167fb0d0ac
 :ADDED: [2026-10-21 Wed 18:42]
 :END:
 
+Check whole/window publication, retained outline identity, restyling and
+stale/cancelled requests.
 
-
-* TODO Acceptance. Run the single comparison and side-by-side terminal checks, record accepted differences and update enabled-language docs.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16145-d8c6-757b-ab68-5615d5d0fe02
 :ADDED: [2026-10-21 Wed 18:42]
 :END:
 
-
+Run the single comparison and side-by-side terminal checks, record accepted
+differences and update enabled-language docs.
 
 * COMMENT grooming
 :PROPERTIES:

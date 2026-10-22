@@ -128,37 +128,41 @@ keys or a private provider loop; quick-exit bypasses Preview's owner/readiness
 checks; or labels can become active before their successful paint. Record the
 missing seam rather than weakening identity checks.
 
-* TODO Label and ownership regressions. Cover alphabet boundaries, presented generation and immutable candidate targeting.
+* TODO Label and ownership regressions
 :PROPERTIES:
 :ID: org:01a137f0-f2fd-7192-bdf3-044a6cff00ec
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
 
+Cover alphabet boundaries, presented generation and immutable candidate
+targeting.
 
-
-* TODO Named transient. Build metadata bindings and bounded label storage, keeping query editing outside label input.
+* TODO Named transient
 :PROPERTIES:
 :ID: org:01a1617d-9c46-7696-9b93-0ba9a1b775c2
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Build metadata bindings and bounded label storage, keeping query editing outside
+label input.
 
-
-* TODO Shared effects and publication. Route jump/exit through ordinary selection/acceptance and commit or revoke label maps with presentation.
+* TODO Shared effects and publication
 :PROPERTIES:
 :ID: org:01a1617d-9c46-7696-9b93-0ba85c7d000c
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Route jump/exit through ordinary selection/acceptance and commit or revoke label
+maps with presentation.
 
-
-* TODO Acceptance. Verify race barriers, both row orders and terminal scenarios, then run the single comparison and update docs.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a1617d-9c45-71f7-9204-73db796682f0
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
-
+Verify race barriers, both row orders and terminal scenarios, then run the
+single comparison and update docs.
 
 * COMMENT grooming
 :PROPERTIES:

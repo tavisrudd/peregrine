@@ -147,37 +147,41 @@ broadening this slice.
 
 Decisions (supervisor, 2026-10-21): split approved; file, directory and structural-symbol adapters moved to [[file:../C814/index.org][C814]]. Depends on C813's mark adapter. Paste during a printable pending prefix first inserts the retained literal prefix, then the payload through ordinary sanitation; a nonprintable rebound prefix inserts nothing.
 
-* TODO Provider and transaction contract. Confirm landed interfaces, local/global memberships and pending-paste policy; add overlapping-membership and prefix-state regressions.
+* TODO Provider and transaction contract
 :PROPERTIES:
 :ID: org:01a137f0-f15d-747e-84aa-e971c0649df2
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
 
+Confirm landed interfaces, local/global memberships and pending-paste policy;
+add overlapping-membership and prefix-state regressions.
 
-
-* TODO Shared filter. Intersect provider membership with the retained matcher, preserving selection/preview authority by identity.
+* TODO Shared filter
 :PROPERTIES:
 :ID: org:01a16173-258e-773e-a08a-c515824c0eb7
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Intersect provider membership with the retained matcher, preserving
+selection/preview authority by identity.
 
-
-* TODO Transient and help. Own pending input in the completion session, resolve metadata bindings and literal fallback through shared editing, and generate paged help.
+* TODO Transient and help
 :PROPERTIES:
 :ID: org:01a16173-258e-773e-a08a-c5148831804c
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Own pending input in the completion session, resolve metadata bindings and
+literal fallback through shared editing, and generate paged help.
 
-
-* TODO Acceptance and later adapters. Verify async/owner/UI/allocation/comparison gates; leave file/directory and explicit structural-kind facts for separate bounded slices.
+* TODO Acceptance and later adapters
 :PROPERTIES:
 :ID: org:01a16173-258e-773e-a08a-c5131e387799
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
-
+Verify async/owner/UI/allocation/comparison gates; leave file/directory and
+explicit structural-kind facts for separate bounded slices.
 
 * COMMENT grooming
 :PROPERTIES:

@@ -120,37 +120,41 @@ the reason and ask before retaining a per-view command.
 
 Decision (supervisor, 2026-10-21): merge into =core/minibuffer-self-insert=; if entry insertion truly needs distinct behaviour, record the exact difference and get the user's approval.
 
-* TODO Identity and metadata regression. Compare actual entry/native resolution, explicit-binding precedence and generated help.
+* TODO Identity and metadata regression
 :PROPERTIES:
 :ID: org:01a16168-a33d-7173-848b-b6d23d429dab
 :ADDED: [2026-10-21 Wed 19:20]
 :END:
 
+Compare actual entry/native resolution, explicit-binding precedence and
+generated help.
 
-
-* TODO Shared insertion. Retain the minibuffer identity, route typed/text payload through the common editor and remove duplicate command metadata.
+* TODO Shared insertion
 :PROPERTIES:
 :ID: org:01a16173-2532-7524-bde0-ee7b5a0041ba
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Retain the minibuffer identity, route typed/text payload through the common
+editor and remove duplicate command metadata.
 
-
-* TODO Data-driven fallback. Declare eligibility on mode-map data and expose that fact to resolver evidence/help without synthetic keys.
+* TODO Data-driven fallback
 :PROPERTIES:
 :ID: org:01a16173-2532-7524-bde0-ee7a0b1f5ce0
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Declare eligibility on mode-map data and expose that fact to resolver
+evidence/help without synthetic keys.
 
-
-* TODO Acceptance. Verify edits, queued input, report ownership and terminal behaviour, then update command documentation.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16173-2532-7524-bde0-ee793eb48bae
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
-
+Verify edits, queued input, report ownership and terminal behaviour, then update
+command documentation.
 
 * COMMENT grooming
 :PROPERTIES:

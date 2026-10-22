@@ -146,37 +146,41 @@ prerequisite before proceeding.
 
 Decision (supervisor, 2026-10-21): split approved. Project-file and find-file adaptation is this card; buffers, marks, xrefs and symbols moved to [[file:../C813/index.org][C813]].
 
-* TODO Provider contract. Freeze project-file policy and add compiler-count, scan-reordering and acceptance-barrier regressions.
+* TODO Provider contract
 :PROPERTIES:
 :ID: org:01a137f0-f0ad-7056-8030-af1080bd53f4
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
 
+Freeze project-file policy and add compiler-count, scan-reordering and
+acceptance-barrier regressions.
 
-
-* TODO Facts adapter. Lend stable identity, prepared row/match facts and options through C546's capabilities, using C152 painting.
+* TODO Facts adapter
 :PROPERTIES:
 :ID: org:01a16173-257d-77b5-bf9f-91e2b06fa9c2
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Lend stable identity, prepared row/match facts and options through C546's
+capabilities, using C152 painting.
 
-
-* TODO Controller delegation. Move only shared list state/behaviour, preserving root/scan/Preview effects and ordinary guards.
+* TODO Controller delegation
 :PROPERTIES:
 :ID: org:01a16173-257d-77b5-bf9f-91e11ce7977e
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Move only shared list state/behaviour, preserving root/scan/Preview effects and
+ordinary guards.
 
-
-* TODO Acceptance and later slices. Verify allocation/UI/comparison gates, then separately refine buffer identity, mark scope, xref and symbol adapters.
+* TODO Acceptance and later slices
 :PROPERTIES:
 :ID: org:01a16173-257d-77b5-bf9f-91e08b172420
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
-
+Verify allocation/UI/comparison gates, then separately refine buffer identity,
+mark scope, xref and symbol adapters.
 
 * COMMENT grooming
 :PROPERTIES:

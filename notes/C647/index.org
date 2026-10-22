@@ -112,37 +112,41 @@ excerpt-context behaviour. Record the seam rather than copying the painter.
 
 Decision (supervisor, 2026-10-21): keep the present excerpt-context policy; broader contextual excerpt highlighting is a separate change if needed. This card defines the shared row-production interface that C648 reuses.
 
-* TODO Output contract. Add real-CLI face-sensitive regressions and define full/excerpt context and final-newline behaviour against existing output.
+* TODO Output contract
 :PROPERTIES:
 :ID: org:01a152cf-c0d8-70a5-82d4-8536b8af375b
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
 
+Add real-CLI face-sensitive regressions and define full/excerpt context and
+final-newline behaviour against existing output.
 
-
-* TODO Shared row access. Expose a narrow worker-owned row visitor over the existing highlighter/writer, retaining size admission and cancellation.
+* TODO Shared row access
 :PROPERTIES:
 :ID: org:01a16151-530a-756f-b8d7-a762f270e225
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Expose a narrow worker-owned row visitor over the existing highlighter/writer,
+retaining size admission and cancellation.
 
-
-* TODO CLI routing. Pass mode capability and resolved appearance explicitly; keep non-tree-sitter bat formatting and CLI colour policy intact.
+* TODO CLI routing
 :PROPERTIES:
 :ID: org:01a16151-530a-756f-b8d7-a761951d6bb3
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Pass mode capability and resolved appearance explicitly; keep non-tree-sitter
+bat formatting and CLI colour policy intact.
 
-
-* TODO Acceptance. Verify edge cases, unchanged syntect bytes and terminal parity, then update the CLI/source docs.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16151-530a-756f-b8d7-a760ac7367d1
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
-
+Verify edge cases, unchanged syntect bytes and terminal parity, then update the
+CLI/source docs.
 
 * COMMENT grooming
 :PROPERTIES:

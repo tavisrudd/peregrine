@@ -171,37 +171,41 @@ the first slice.
 
 Decision (supervisor, 2026-10-21): split approved. This card introduces the shared query cache and prompt writer and migrates M-x; the remaining views moved to [[file:../C808/index.org][C808]]. If regex range allocation blocks the zero-allocation gate, C288 becomes a prerequisite rather than weakening the gate.
 
-* TODO Ownership regression. Count real compilation through M-x refresh/draw and cover option-only invalidation and stale-query admission.
+* TODO Ownership regression
 :PROPERTIES:
 :ID:       org:01a0f069-456c-7cb3-bbc9-5e23e9ba074a
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
 
+Count real compilation through M-x refresh/draw and cover option-only
+invalidation and stale-query admission.
 
-
-* TODO Shared query cache. Add the small retained wrapper and use it in M-x refresh and draw with reusable highlight ranges.
+* TODO Shared query cache
 :PROPERTIES:
 :ID: org:01a16151-532a-70ce-b28d-2034aced2c9e
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Add the small retained wrapper and use it in M-x refresh and draw with reusable
+highlight ranges.
 
-
-* TODO Shared prompt storage. Compose the current M-x label through the generic writer and retained buffer, preserving formatting.
+* TODO Shared prompt storage
 :PROPERTIES:
 :ID: org:01a16151-532a-70ce-b28d-20333ac9e247
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Compose the current M-x label through the generic writer and retained buffer,
+preserving formatting.
 
-
-* TODO Acceptance. Enforce the focused warm-allocation/compile guards, verify terminal semantics and the single comparison, and record later caller migrations.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16151-532a-70ce-b28d-20325d3a20cc
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
-
+Enforce the focused warm-allocation/compile guards, verify terminal semantics
+and the single comparison, and record later caller migrations.
 
 * COMMENT grooming
 :PROPERTIES:

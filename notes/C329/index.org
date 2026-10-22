@@ -121,37 +121,41 @@ design rather than starting implementation.
 
 Supervisor decision (2026-10-21): design spike only; the retention budget, change-view choice and implementation cards go to Tavis for acceptance before any runtime work.
 
-* TODO Admission ledger. Trace successful reload, rejected publication, mode interpretation and eviction to locate one generic content-version capture seam.
+* TODO Admission ledger
 :PROPERTIES:
 :ID: org:01a10369-400b-73b1-80e3-a864d2743d7a
 :ADDED: [2026-10-03 Sat 13:16]
 :END:
 
+Trace successful reload, rejected publication, mode interpretation and eviction
+to locate one generic content-version capture seam.
 
-
-* TODO Retention alternatives. Specify identity, ring ownership, count/byte admission and pinned-view costs, comparing session retention with Git/persistent alternatives.
+* TODO Retention alternatives
 :PROPERTIES:
 :ID: org:01a1617d-9c8a-7476-a412-3e68f4044c58
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Specify identity, ring ownership, count/byte admission and pinned-view costs,
+comparing session retention with Git/persistent alternatives.
 
-
-* TODO Change-view contract. Sketch previous/compare/return commands, independent folds/window point and explicit correspondence for generated diff rows.
+* TODO Change-view contract
 :PROPERTIES:
 :ID: org:01a1617d-9c8a-7476-a412-3e67f98ba655
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Sketch previous/compare/return commands, independent folds/window point and
+explicit correspondence for generated diff rows.
 
-
-* TODO Accepted route. Present the diagram, recommendation and bounded implementation cards, then record user decisions before runtime work.
+* TODO Accepted route
 :PROPERTIES:
 :ID: org:01a1617d-9c8a-7476-a412-3e664759b714
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
-
+Present the diagram, recommendation and bounded implementation cards, then
+record user decisions before runtime work.
 
 * COMMENT grooming
 :PROPERTIES:

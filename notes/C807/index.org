@@ -112,37 +112,41 @@ rather than optimizing by count alone.
 
 Decision (supervisor, 2026-10-21): the heading fallback is this card's slice; structural search and other startup routes are examined separately only if they still duplicate work.
 
-* TODO Duplicate gate. Build one valid fallback fixture, count actual whole-parse boundaries and prove the target result.
+* TODO Duplicate gate
 :PROPERTIES:
 :ID: org:01a16150-f605-7421-977c-4c728c490ba5
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Build one valid fallback fixture, count actual whole-parse boundaries and prove
+the target result.
 
-
-* TODO Generic fallback handoff. Carry the unresolved target or exact prepared facts into the existing opening interpretation, preserving bounded success.
+* TODO Generic fallback handoff
 :PROPERTIES:
 :ID: org:01a16167-829f-7685-b941-a92a5cd22eba
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Carry the unresolved target or exact prepared facts into the existing opening
+interpretation, preserving bounded success.
 
-
-* TODO Placement regression. Verify one shared full parse, exact selection, snapshot rejection and absence of intermediate publication.
+* TODO Placement regression
 :PROPERTIES:
 :ID: org:01a16167-829f-7685-b941-a929c9ff12bc
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Verify one shared full parse, exact selection, snapshot rejection and absence of
+intermediate publication.
 
-
-* TODO Acceptance. Check real terminal target routes and document the retained fast path and corrected fallback.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16167-829f-7685-b941-a928c8a2a3c3
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
-
+Check real terminal target routes and document the retained fast path and
+corrected fallback.
 
 * COMMENT grooming
 :PROPERTIES:

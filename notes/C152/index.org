@@ -116,37 +116,41 @@ sequence.
 
 Decision (supervisor, 2026-10-21): every picker means the ordinary flat completion rows; source occurrence rows and trees keep their own shared painters. C547 consumes this card's painter.
 
-* TODO Actual file-row regression. Freeze icon/path/highlight facts and demonstrate the missing shared clipping behaviour.
+* TODO Actual file-row regression
 :PROPERTIES:
 :ID:       org:01a0efcf-34e1-7bb5-a763-4d25b9d8a7ce
 :ADDED:    [2026-09-29 Tue 17:55]
 :END:
 
+Freeze icon/path/highlight facts and demonstrate the missing shared clipping
+behaviour.
 
-
-* TODO Generic row options. Extend the existing row compositor with neutral prefix facts and correct mapped-label coordinates.
+* TODO Generic row options
 :PROPERTIES:
 :ID: org:01a16173-256e-74b8-94b8-511995565d3c
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Extend the existing row compositor with neutral prefix facts and correct
+mapped-label coordinates.
 
-
-* TODO File delegation. Replace the custom composition sequence while retaining producer shortening/highlight policy and blank rows.
+* TODO File delegation
 :PROPERTIES:
 :ID: org:01a16173-256e-74b8-94b8-51182e32767c
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Replace the custom composition sequence while retaining producer
+shortening/highlight policy and blank rows.
 
-
-* TODO Acceptance. Verify other clients, allocation and historical reliability scenarios, then run the single comparison and terminal checks.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16173-256e-74b8-94b8-51177178e23c
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
-
+Verify other clients, allocation and historical reliability scenarios, then run
+the single comparison and terminal checks.
 
 * COMMENT grooming
 :PROPERTIES:

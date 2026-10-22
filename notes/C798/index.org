@@ -102,37 +102,41 @@ attempt; only production source changes can fix it; failure depends on external
 LSP availability; global test interference is implicated; or correctness
 requires weakening admission or allocation assertions.
 
-* TODO Failure classification. Run the existing release test in isolation and record its actual assertion before editing.
+* TODO Failure classification
 :PROPERTIES:
 :ID: org:01a16120-f33c-7240-bb26-0447ddf166ae
 :ADDED: [2026-10-21 Wed 18:01]
 :END:
 
+Run the existing release test in isolation and record its actual assertion
+before editing.
 
-
-* TODO Controlled fixture. Replace mutable repository input and implicit preparation with fixed source data and explicit readiness, retaining real mode and Navigation admission.
+* TODO Controlled fixture
 :PROPERTIES:
 :ID: org:01a1613a-962d-7611-b47b-a92b9361c81b
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Replace mutable repository input and implicit preparation with fixed source data
+and explicit readiness, retaining real mode and Navigation admission.
 
-
-* TODO Deterministic regression. Exercise the identified bad ordering/state, verify exact ready admission and retain the zero-allocation idle loop.
+* TODO Deterministic regression
 :PROPERTIES:
 :ID: org:01a1613a-962d-7611-b47b-a92a79837f7a
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Exercise the identified bad ordering/state, verify exact ready admission and
+retain the zero-allocation idle loop.
 
-
-* TODO Focused acceptance. Check debug/release and scheduling independence; retain evidence of the diagnosed cause and any unresolved production issue.
+* TODO Focused acceptance
 :PROPERTIES:
 :ID: org:01a1613a-962d-7611-b47b-a92923780852
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
-
+Check debug/release and scheduling independence; retain evidence of the
+diagnosed cause and any unresolved production issue.
 
 * COMMENT grooming
 :PROPERTIES:

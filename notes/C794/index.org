@@ -106,37 +106,41 @@ incremental discovery.
 
 Decision (supervisor, 2026-10-21): conservative equivalence for this slice, even if it misses visually identical results with different internal facts.
 
-* TODO Proof boundary. Read the landed C749 plan inputs and identify a concrete equivalent completion plus invalidating neighbours.
+* TODO Proof boundary
 :PROPERTIES:
 :ID: org:01a1610c-0860-7562-8b56-d295bf0ed783
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
 
+Read the landed C749 plan inputs and identify a concrete equivalent completion
+plus invalidating neighbours.
 
-
-* TODO Regression. Gate actual discovery completion and count real logical-layout calls while comparing all projection fields with a fresh oracle.
+* TODO Regression
 :PROPERTIES:
 :ID: org:01a1613a-961a-7156-8bdb-5b3316d98664
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Gate actual discovery completion and count real logical-layout calls while
+comparing all projection fields with a fresh oracle.
 
-
-* TODO Guarded reuse. Add the small generic worker capability and transfer only proven reusable layout state to the new snapshot owner; preserve normal fallback.
+* TODO Guarded reuse
 :PROPERTIES:
 :ID: org:01a1613a-961a-7156-8bdb-5b32ebf46666
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Add the small generic worker capability and transfer only proven reusable layout
+state to the new snapshot owner; preserve normal fallback.
 
-
-* TODO Acceptance. Verify peers, stale work and pending acceptance, perform the single comparison and terminal checks, and document the proof.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-961a-7156-8bdb-5b3146a8a601
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
-
+Verify peers, stale work and pending acceptance, perform the single comparison
+and terminal checks, and document the proof.
 
 * COMMENT grooming
 :PROPERTIES:

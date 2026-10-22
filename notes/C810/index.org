@@ -123,37 +123,41 @@ obtain the required decision before implementing it.
 
 Decision (supervisor, 2026-10-21): keep existing command identities and every effective key command; where the approved order conflicts with a provider override, keep the current winner and ask the user before changing it.
 
-* TODO Winner inventory. Freeze affected effective bindings and resolve user decisions before any behavioural change.
+* TODO Winner inventory
 :PROPERTIES:
 :ID: org:01a16167-3cda-720c-8d4d-ba04c984d5b9
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Freeze affected effective bindings and resolve user decisions before any
+behavioural change.
 
-
-* TODO Base stack. Expose capability-owned ordered layers for C546 palette/theme and route all consumers through the existing resolver.
+* TODO Base stack
 :PROPERTIES:
 :ID: org:01a16173-255a-70cd-9d64-2861caf9fa50
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Expose capability-owned ordered layers for C546 palette/theme and route all
+consumers through the existing resolver.
 
-
-* TODO Shared Vertico layer. Move common bindings, verify provider precedence/help/attribution and retain zero-allocation activation.
+* TODO Shared Vertico layer
 :PROPERTIES:
 :ID: org:01a16173-255a-70cd-9d64-2860aefe79cb
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
+Move common bindings, verify provider precedence/help/attribution and retain
+zero-allocation activation.
 
-
-* TODO Acceptance and directory slice. Verify base terminal/comparison gates, then separately refine the directory binding migration against the landed provider contract.
+* TODO Acceptance and directory slice
 :PROPERTIES:
 :ID: org:01a16173-255a-70cd-9d64-285f9bb0d889
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
 
-
+Verify base terminal/comparison gates, then separately refine the directory
+binding migration against the landed provider contract.
 
 * COMMENT grooming
 :PROPERTIES:

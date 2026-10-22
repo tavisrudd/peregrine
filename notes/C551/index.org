@@ -148,37 +148,41 @@ implementing.
 
 Supervisor decision (2026-10-21): accept the recommended split. This card delivers the general x B slice only; the project sources and x P enumeration moved to C815. Keep C387's chosen order. Review the canonical-only live_buffers snapshot before promising distinct indirect buffers; no private registry.
 
-* TODO Snapshot and identity contract. Review canonical/indirect applicability and freeze buffer/history overlap plus visibility tests.
+* TODO Snapshot and identity contract
 :PROPERTIES:
 :ID: org:01a137f0-f39f-7738-a845-31fc4b66b500
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
 
+Review canonical/indirect applicability and freeze buffer/history overlap plus
+visibility tests.
 
-
-* TODO General composition. Merge immutable provider facts while retaining all memberships and newest unloaded-resource landing hints.
+* TODO General composition
 :PROPERTIES:
 :ID: org:01a1617d-9c69-7491-9587-304179f14c42
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Merge immutable provider facts while retaining all memberships and newest
+unloaded-resource landing hints.
 
-
-* TODO Guarded effects. Reuse extant BufferIds or ordinary resource opens through current acceptance/cancel ownership.
+* TODO Guarded effects
 :PROPERTIES:
 :ID: org:01a1617d-9c69-7491-9587-30409f5f1c0a
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
+Reuse extant BufferIds or ordinary resource opens through current
+acceptance/cancel ownership.
 
-
-* TODO Acceptance and project follow-up. Verify races/UI/allocation/comparison gates, then separately refine project association, C539 scope capture and Git/non-Git enumeration.
+* TODO Acceptance and project follow-up
 :PROPERTIES:
 :ID: org:01a1617d-9c69-7491-9587-303f7bebcf2c
 :ADDED: [2026-10-21 Wed 19:43]
 :END:
 
-
+Verify races/UI/allocation/comparison gates, then separately refine project
+association, C539 scope capture and Git/non-Git enumeration.
 
 * COMMENT grooming
 :PROPERTIES:

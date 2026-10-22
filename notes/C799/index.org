@@ -99,37 +99,41 @@ this fixture repair.
 
 Decision (supervisor, 2026-10-21): the gate means the viewport plus the containing item's necessary context, as documented.
 
-* TODO Frozen cases. Build small deterministic Rust sources with explicit item boundaries and select fixed first-chunk offsets.
+* TODO Frozen cases
 :PROPERTIES:
 :ID: org:01a16120-f392-73aa-aec3-6895eae83abc
 :ADDED: [2026-10-21 Wed 18:01]
 :END:
 
+Build small deterministic Rust sources with explicit item boundaries and select
+fixed first-chunk offsets.
 
-
-* TODO Per-case contract. Replace corpus enumeration and majority checks with window-end, requested-cell parity and unrequested-row assertions.
+* TODO Per-case contract
 :PROPERTIES:
 :ID: org:01a1613a-9641-76ae-b4a1-13eab4888b57
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Replace corpus enumeration and majority checks with window-end, requested-cell
+parity and unrequested-row assertions.
 
-
-* TODO Sensitivity. Prove the old aggregate rejects a valid long-item corpus and the new short-item bound catches whole-chunk overparsing.
+* TODO Sensitivity
 :PROPERTIES:
 :ID: org:01a1613a-9641-76ae-b4a1-13e98a8c37f8
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Prove the old aggregate rejects a valid long-item corpus and the new short-item
+bound catches whole-chunk overparsing.
 
-
-* TODO Acceptance. Run the focused test in both profiles and retain the actual failure classification. No UI check is required because runtime behaviour is unchanged.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-9641-76ae-b4a1-13e8a8c1de2c
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
-
+Run the focused test in both profiles and retain the actual failure
+classification. No UI check is required because runtime behaviour is unchanged.
 
 * COMMENT grooming
 :PROPERTIES:

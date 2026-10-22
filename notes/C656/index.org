@@ -148,37 +148,42 @@ publishing placeholder identity; or the frame-count gate remains unresolved.
 
 Decisions (supervisor, 2026-10-21): keep =frames_before_target= as the raw observation and add a separately classified loading-frame count (zero for ordinary opens; predicted-slow opens may show only the approved art before the target). Predict from byte size first using the already loaded envelope facts; add line shape only if the threshold study justifies it. The art is composed by the frame and shared presenter.
 
-* TODO Gate and prediction. Confirm feedback accounting and record one bounded startup-size study plus its chosen threshold and limitations before timer implementation.
+* TODO Gate and prediction
 :PROPERTIES:
 :ID: org:01a154ed-9b35-77de-a36b-9009e0864ced
 :ADDED: [2026-10-19 Mon 09:10]
 :END:
 
+Confirm feedback accounting and record one bounded startup-size study plus its
+chosen threshold and limitations before timer implementation.
 
-
-* TODO Policy regression. Model prediction, launch-relative deadline, readiness, cancellation and resize in frame-owned state with a virtual clock and held source job.
+* TODO Policy regression
 :PROPERTIES:
 :ID: org:01a16145-d8b9-7313-8849-81f6c1ce999b
 :ADDED: [2026-10-21 Wed 18:42]
 :END:
 
+Model prediction, launch-relative deadline, readiness, cancellation and resize
+in frame-owned state with a virtual clock and held source job.
 
-
-* TODO Art integration. Import only chosen approved assets, select their capability/size variant and compose them through the shared presenter during pending source startup.
+* TODO Art integration
 :PROPERTIES:
 :ID: org:01a16145-d8b9-7313-8849-81f5c53a943b
 :ADDED: [2026-10-21 Wed 18:42]
 :END:
 
+Import only chosen approved assets, select their capability/size variant and
+compose them through the shared presenter during pending source startup.
 
-
-* TODO Acceptance. Verify input, target replacement and startup accounting, run the single study's candidate checks and terminal scenarios, then update the user decision and area docs.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16145-d8b9-7313-8849-81f415311f7e
 :ADDED: [2026-10-21 Wed 18:42]
 :END:
 
-
+Verify input, target replacement and startup accounting, run the single study's
+candidate checks and terminal scenarios, then update the user decision and area
+docs.
 
 * COMMENT grooming
 :PROPERTIES:

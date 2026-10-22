@@ -88,37 +88,41 @@ Stop and record if: Decoded screen parity changes; byte reduction requires cross
 existing comparison cannot expose emitted-byte counts; or palette work collides
 with C801. Record the missing evidence rather than adding another benchmark.
 
-* TODO Encoding regression. Exercise actual canvas encoding and presenter row flushing with a decoder-based appearance oracle and a byte-count assertion that fails on main.
+* TODO Encoding regression
 :PROPERTIES:
 :ID: org:01a157ee-3e15-719c-91fb-f91631b32574
 :ADDED: [2026-10-19 Mon 23:09]
 :END:
 
+Exercise actual canvas encoding and presenter row flushing with a decoder-based
+appearance oracle and a byte-count assertion that fails on main.
 
-
-* TODO Combined parameters. Serialize reset and selected colour/attribute parameters into one SGR while preserving missing/default palette behaviour.
+* TODO Combined parameters
 :PROPERTIES:
 :ID: org:01a1613a-9607-7020-9365-520c619b37ff
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Serialize reset and selected colour/attribute parameters into one SGR while
+preserving missing/default palette behaviour.
 
-
-* TODO Frame-local style. Carry the known style through row cursor moves and set it to plain after erase-to-end; retain unknown initialization and the final reset.
+* TODO Frame-local style
 :PROPERTIES:
 :ID: org:01a1613a-9607-7020-9365-520bb63ac288
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Carry the known style through row cursor moves and set it to plain after
+erase-to-end; retain unknown initialization and the final reset.
 
-
-* TODO Acceptance. Run allocation and semantic regressions, the single comparison and terminal checks, then update the encoding context.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-9607-7020-9365-520a008d80b7
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
-
+Run allocation and semantic regressions, the single comparison and terminal
+checks, then update the encoding context.
 
 * COMMENT grooming
 :PROPERTIES:

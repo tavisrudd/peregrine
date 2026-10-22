@@ -124,37 +124,41 @@ enlarging the slice.
 Decision (supervisor, 2026-10-21): split approved. This card is the tmux raw-client quiet adapter; frame_check's capture observer and the remaining wrapper waits moved to
 [[file:../C805/index.org][C805]].
 
-* TODO Contract review. Reconcile this inventory with landed C711 and confirm raw activity, process liveness and error outcomes.
+* TODO Contract review
 :PROPERTIES:
 :ID: org:01a1612a-ba24-76b4-84c2-4fbd7637fb9c
 :ADDED: [2026-10-21 Wed 18:12]
 :END:
 
+Reconcile this inventory with landed C711 and confirm raw activity, process
+liveness and error outcomes.
 
-
-* TODO Raw regression. Drive the actual Client drain through virtual arrivals, including never-quiet, quiet-at-boundary, fragmented data and EOF.
+* TODO Raw regression
 :PROPERTIES:
 :ID: org:01a1613a-967f-7563-8705-16073244a627
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Drive the actual Client drain through virtual arrivals, including never-quiet,
+quiet-at-boundary, fragmented data and EOF.
 
-
-* TODO Adapter. Delegate Client.drain to the shared policy with a raw-byte reader adapter while retaining screen feeding and diagnostics.
+* TODO Adapter
 :PROPERTIES:
 :ID: org:01a1613a-967f-7563-8705-1606db88a7e0
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Delegate Client.drain to the shared policy with a raw-byte reader adapter while
+retaining screen feeding and diagnostics.
 
-
-* TODO Acceptance. Check the focused Python tests and actual tmux picker at both widths, then document deliberate waits and proposed remaining slices.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-967f-7563-8705-1605f809f8b1
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
-
+Check the focused Python tests and actual tmux picker at both widths, then
+document deliberate waits and proposed remaining slices.
 
 * COMMENT grooming
 :PROPERTIES:

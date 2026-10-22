@@ -108,37 +108,41 @@ work.
 
 Decision (supervisor, 2026-10-21): split approved. This card is reuse of an already ready old outline during reload; startup fallback and name resolution moved to [[file:../C807/index.org][C807]].
 
-* TODO Reload regression. Count the real old/new parse boundaries and compare mapping against fresh old-outline preparation.
+* TODO Reload regression
 :PROPERTIES:
 :ID: org:01a152cf-c157-74e0-85ad-9e6962af94f0
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
 
+Count the real old/new parse boundaries and compare mapping against fresh
+old-outline preparation.
 
-
-* TODO Captured outline. Retain the ready immutable facts under exact old interpretation identity, keeping the absent/not-ready fallback explicit.
+* TODO Captured outline
 :PROPERTIES:
 :ID: org:01a16151-52ca-74e5-87d5-a9c22f1d2df6
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Retain the ready immutable facts under exact old interpretation identity,
+keeping the absent/not-ready fallback explicit.
 
-
-* TODO Mapping reuse. Feed those facts into Map::new and preserve new-view readiness, cancellation and peer restoration guards.
+* TODO Mapping reuse
 :PROPERTIES:
 :ID: org:01a16151-52ca-74e5-87d5-a9c18a6691d4
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
+Feed those facts into Map::new and preserve new-view readiness, cancellation and
+peer restoration guards.
 
-
-* TODO Acceptance. Verify mapping/terminal behaviour and document the reload-only outcome plus separately scoped remaining routes.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16151-52ca-74e5-87d5-a9c0832386d5
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
-
+Verify mapping/terminal behaviour and document the reload-only outcome plus
+separately scoped remaining routes.
 
 * COMMENT grooming
 :PROPERTIES:

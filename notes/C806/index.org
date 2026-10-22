@@ -119,37 +119,38 @@ descriptors. Keep the existing highlighter until resolved.
 
 Decision (supervisor, 2026-10-21): Go is the next slice after Python. Before the JS and TS slices, decide whether injected-language highlighting is a prerequisite; record that decision on this card.
 
-* TODO Landed interface and Go regression. Read C637's final adapter and add capability, capture and row-oracle coverage.
+* TODO Landed interface and Go regression
 :PROPERTIES:
 :ID: org:01a16145-882e-7794-93f9-64f715e28320
 :ADDED: [2026-10-21 Wed 18:41]
 :END:
 
+Read C637's final adapter and add capability, capture and row-oracle coverage.
 
-
-* TODO Generated descriptor. Register the Go matcher/query and enable its mode through the shared interface.
+* TODO Generated descriptor
 :PROPERTIES:
 :ID: org:01a16167-82b8-725a-aa31-0793d0fdaf36
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Register the Go matcher/query and enable its mode through the shared interface.
 
-
-* TODO Pipeline checks. Verify shared outline, windows, preview adoption and appearance invalidation.
+* TODO Pipeline checks
 :PROPERTIES:
 :ID: org:01a16167-82b8-725a-aa31-0792e356c252
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Verify shared outline, windows, preview adoption and appearance invalidation.
 
-
-* TODO Acceptance. Run the single comparison and bat/terminal checks, record accepted differences and leave later families for bounded dispatch.
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a16167-82b8-725a-aa31-079124de7655
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
-
+Run the single comparison and bat/terminal checks, record accepted differences
+and leave later families for bounded dispatch.
 
 * COMMENT grooming
 :PROPERTIES:

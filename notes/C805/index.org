@@ -105,37 +105,42 @@ deadline logic; preserving capture receipts requires replacing the observer; a
 fixed sampling interval changes; or validation reveals C614's independent issue.
 Do not hide these changes inside consolidation.
 
-* TODO Contract fixtures. Separate virtual fixed-window and quiet-after-complete-frame schedules, preserving raw capture evidence.
+* TODO Contract fixtures
 :PROPERTIES:
 :ID: org:01a1613a-5170-72ea-8af3-561f688dfeb1
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
+Separate virtual fixed-window and quiet-after-complete-frame schedules,
+preserving raw capture evidence.
 
-
-* TODO Shared quiet adapter. Route only quiet mode through C804's public policy, preserving explicit EOF/error/partial-frame outcomes.
+* TODO Shared quiet adapter
 :PROPERTIES:
 :ID: org:01a16167-82c3-72e6-b2d2-98f550a929bb
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Route only quiet mode through C804's public policy, preserving explicit
+EOF/error/partial-frame outcomes.
 
-
-* TODO Fixed-mode parity. Assert exact observation end, raw bytes, receipt offsets and key ordering against the existing capture contract.
+* TODO Fixed-mode parity
 :PROPERTIES:
 :ID: org:01a16167-82c3-72e6-b2d2-98f4f6f1bf0f
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
+Assert exact observation end, raw bytes, receipt offsets and key ordering
+against the existing capture contract.
 
-
-* TODO Acceptance and next dispatch. Run checker/unit scenarios and document the first slice; refine zoxide/picker-wrapper quiet waits next, keeping no-output and restoration protocols intact.
+* TODO Acceptance and next dispatch
 :PROPERTIES:
 :ID: org:01a16167-82c3-72e6-b2d2-98f3e1f95a3f
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
-
+Run checker/unit scenarios and document the first slice; refine
+zoxide/picker-wrapper quiet waits next, keeping no-output and restoration
+protocols intact.
 
 * COMMENT grooming
 :PROPERTIES:
