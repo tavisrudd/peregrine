@@ -79,8 +79,10 @@ to the supervisor, not to you.
    report `question` instead of guessing.
 7. Org you write in cards must pass those corpus tests: wrap prose at 80
    columns or less, indent continuation lines of a `- [ ]` item by exactly
-   two spaces, and keep bracket notation such as `argv[0]` inside
-   `=verbatim=`.
+   two spaces, keep bracket notation such as `argv[0]` inside
+   `=verbatim=`, and never break a line inside a link: keep
+   `[[target][description]]` on one line (the fused renderer refuses a
+   description that spans lines).
 
 ## Code rules you will trip on
 
