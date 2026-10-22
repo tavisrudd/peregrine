@@ -29,14 +29,15 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
    effort; add `-c model_reasoning_effort=high` for a design card). Record
    the pane IDs in `panes.txt`.
 4. Give each worker its own measurement core for counter runs (slow cores
-   17, 18 and 19 for workers 1 to 3; the UI-facing fast cores stay free).
+   17 to 20 for workers 1 to 4; the UI-facing fast cores stay free).
 
 ## Choosing and preparing cards
 
 - Order comes from `c next` and `notes/org-view/sequence.org`; group cards
   (for example C779's members) come in their listed order and respect
   `c deps`.
-- WIP cap: three started cards, at most one design card (lane rules in
+- WIP cap: three started coding cards plus one research card, at most one
+  design card (lane rules in
   `notes/org-view/rules.org`). Close out started cards before starting new
   ones.
 - Before assigning, make sure the card is fit for Codex: "Allowed paths",
@@ -174,5 +175,5 @@ commit card notes only when no worker's fast-forward is pending.
   supervisor vets everything it brings back.
 - The C779 cursor-motion group follows the cards in flight, C778 first
   (2026-10-21).
-- Non-coding research cards (such as C824) do not count against the WIP cap
-  of three started cards (2026-10-21).
+- WIP cap: three coding cards plus one non-coding research card such as C824,
+  so four workers: three coding, one research (2026-10-21).
