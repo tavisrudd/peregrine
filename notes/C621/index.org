@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C621
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C613 manual test of main-next; also on c600-rabbits
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,9 @@ CLOCK: [2026-10-21 Wed 17:05]--[2026-10-21 Wed 17:06] => 0:01
 - Clock-out [2026-10-21 Wed 17:06]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-21 Wed 18:13]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C621 — Burst-typed isearch keys attributed to Unknown command
 #+date: 2026-10-18
