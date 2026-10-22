@@ -1,0 +1,119 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C824
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a161ba-ec12-7350-9a68-94e1d636949f
+:ADDED: [2026-10-21 Wed 20:50]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 20:50]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C824 — State of the art and release comparison for org-view and c
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161ba-ec12-7350-9a68-94e04b29cff9
+:ADDED: [2026-10-21 Wed 20:50]
+:END:
+
+The user asked (2026-10-21) for research into the state of the art in user
+experience, architecture and performance tactics for tools like org-view
+(planned rename: peregrine) and the =c= card tool in
+=~/src/agentic-workflow=, and for the comparison points a release will face
+and how org-view and =c= stack up against them.
+
+Read first: =README.md= (user-facing behaviour), =AGENTS.md= (product
+direction and architecture rules), =performance.org=,
+=docs/adr-0001-render-system.org=,
+=docs/window-and-position-plan-2026-09-28.org=, and for =c= the
+=~/src/agentic-workflow= README, =ORG-CARDS.org= and =bin/=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161ba-ec12-7350-9a68-94df366c8e9a
+:ADDED: [2026-10-21 Wed 20:50]
+:END:
+
+Research and writing only: no builds, no source edits, no commits, no
+measurements, no load generators. Reading public web pages, documentation and
+source repositories is allowed; publishing, posting, filing issues or uploading
+anything is not.
+
+Allowed paths: this card's =index.org= and one report,
+=notes/C824/report--state-of-the-art.org=.
+
+Out of scope: implementation, new benchmarks, changes to other cards or the
+sequence (propose follow-ups in the report instead), and marketing copy.
+
+Done when:
+- [ ] The report names the comparison set for each product and why a reader
+  would compare: for org-view at least Emacs Org mode, glow, bat, less and
+  most, mdcat/frogmouth-style Markdown TUIs, nvim/helix as viewers, and Org
+  tools such as organice, orgro and Logseq/Obsidian where relevant; for =c=
+  at least Linear/Jira-style trackers, Taskwarrior, git-bug, todo.txt and Org
+  agenda, plus agent-oriented task and memory tools. Add others found in
+  research.
+- [ ] State of the art per axis, with sources (links) for each claim:
+  - UX: Emacs-style commands and keymaps, pickers (fzf, telescope, vertico,
+    consult), outline and fold navigation, phone-over-SSH use, discoverability;
+  - architecture: rendering pipelines (retained vs immediate mode, damage
+    tracking, ratatui, notcurses, Zed's GPUI, xi-editor, helix), incremental
+    parsing (tree-sitter), rope or piece-table text, background work and
+    cancellation;
+  - performance: input-to-photon latency targets and how others measure them
+    (for example typometer and published terminal-latency studies), terminal
+    output minimisation (synchronized output, scroll regions), allocation
+    discipline, startup time on large files.
+- [ ] A comparison table per product (feature and quality axes against each
+  tool), with a short assessment of where org-view and =c= lead, match and
+  trail, grounded in README.md, the code and existing measurements on cards
+  (cite them), not guesses.
+- [ ] The likely release comparison points: what reviewers, Hacker News or
+  r/emacs readers will compare first, the questions they will ask, and the gaps
+  that would hurt most.
+- [ ] Ranked recommendations: each a short paragraph with the evidence, the
+  expected value and a proposed follow-up card title. Mark which conflict with
+  recorded user decisions or the AGENTS.md rules.
+- [ ] Prose follows AGENTS.md "Writing Org" (plain full sentences, no stale
+  counts, aligned tables, links on one line, no =#+startup:=) and passes the
+  corpus rules in PROTOCOL.md.
+
+Stop and record if: a claim cannot be sourced (mark it unverified rather than
+guessing), or the research needs running other tools or benchmarks (propose it
+as a follow-up instead).
+
+* TODO Comparison set and state of the art
+:PROPERTIES:
+:ID: org:01a161ba-ec12-7350-9a68-94dede59a487
+:ADDED: [2026-10-21 Wed 20:50]
+:END:
+
+Survey the comparison set, the state of the art per axis and the likely release
+comparison points, and write them up with sources.
+
+* TODO Comparison table and assessment
+:PROPERTIES:
+:ID: org:01a161bb-3564-74a2-9116-e9a45bb6b420
+:ADDED: [2026-10-21 Wed 20:50]
+:END:
+
+Compare org-view and =c= against the comparison set, grounded in the code,
+README.md and recorded measurements.
+
+* TODO Recommendations
+:PROPERTIES:
+:ID: org:01a161bb-3564-74a2-9116-e9a3a320e675
+:ADDED: [2026-10-21 Wed 20:50]
+:END:
+
+Rank recommendations with evidence and proposed follow-up card titles; report
+ready.
