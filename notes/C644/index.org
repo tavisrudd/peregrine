@@ -10,11 +10,20 @@
 :ID: org:01a1523b-e6ca-7766-b92a-004df2f3a5c1
 :ADDED: [2026-10-18 Sun 20:36]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:09]--[2026-10-21 Wed 17:10] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C644 — Break down pre-first-frame and main-thread directory setup
 #+date: 2026-10-18
@@ -44,11 +53,105 @@ Allowed paths: =src/tui/bootstrap.rs=, =src/tui/entry_view.rs=,
 directory startup before the first frame, with one real run's breakdown here,
 and root resolution runs under =entry-roots= on both paths.
 
-* TODO Pre-first-frame directory stages
+Refinement (2026-10-21, vetted). Current behaviour: The root-task gap remains at main =e96bbd97=; the old 1.4 ms estimate is
+historical and has not been remeasured.
+[[file-rev:e96bbd97:src/tui/entry_view.rs][EntryLaunch::resolve_root, lines 348–365]]
+calls the entry capability's navigation_roots without =entry-roots=.
+Both [[file-rev:e96bbd97:src/tui/entry_view.rs][EntryLaunch::prefetch, lines 329–345]]
+and [[file-rev:e96bbd97:src/tui/entry_view.rs][Opening::start_launcher, lines 3530–3585]]
+use it. In contrast,
+[[file-rev:e96bbd97:src/tui/entry_view.rs][load_project_entries, lines 3224–3242]]
+already wraps navigation_roots with =permit.trace_task("entry-roots", ...)=.
+[[file-rev:e96bbd97:src/directory.rs][DirectorySource::navigation_roots, near line 56]]
+already emits a lower-level "directory root resolution" stage; retain the
+separate task/stage hierarchy rather than duplicating the lower-level stage.
+
+Startup now overlaps a prefetched root/read worker with session setup:
+[[file-rev:e96bbd97:src/tui/bootstrap.rs][run_directory_launcher, lines 84–115]]
+starts telemetry before prefetch and carries the same startup Request into
+initialize. [[file-rev:e96bbd97:src/tui/bootstrap.rs][initialize, lines 383–446 and 645–744]]
+performs editor/input setup, terminal geometry, session construction and
+launcher admission without named stage guards. Some setup precedes the
+startup context guard at line 425. =Telemetry::start= (lines 327–340) loads
+configuration before starting the recorder, so complete main-entry phase
+coverage cannot be promised within the existing paths. Existing entry-load,
+entry-assemble, entry-query-facts, entry-project and entry-install tasks at
+[[file-rev:e96bbd97:src/tui/entry_view.rs][prepare_started_entry_provider and prepare_loaded_entry_provider,
+lines 3089–3219]] should remain the authoritative worker breakdown.
+
+Allowed paths: =src/tui/bootstrap.rs=, =src/tui/entry_view.rs=, =src/directory.rs=
+(the card's current source allowlist), plus inline tests there.
+Proposed documentation-only additions to that allowlist:
+=docs/context/background-work.org=,
+=docs/context/navigation-and-pickers.org=,
+=docs/context/drawing-and-input.org= and this card.
+Confirm those doc paths before implementation. No CLI/recorder changes.
+
+Out of scope: Moving work between threads, changing startup completion, provider scheduling,
+C642's discovery/readiness race, early-record buffering, broad trace schema
+changes, argv parsing and timing before recorder installation.
+
+Done when:
+- [ ] A failing-on-main trace regression verifies entry-roots is present for
+  launch prefetch and fallback opening as well as project opening, once per
+  actual navigation_roots call, under the initiating startup/command context.
+- [ ] Named static stages bound the supported main-thread setup groups:
+  startup provider/input setup, terminal geometry, session construction and
+  launcher admission. Each stays under the original startup EventId, closes
+  on errors and has actual operation boundaries rather than estimated times.
+- [ ] Existing worker tasks and first-listing completion retain their semantics;
+  progressive discovery remains follow-up, never counted twice as startup.
+- [ ] One named measurement, "directory-startup trace breakdown", records one
+  real launch through the first partial listing flush and reports supported
+  stages, overlap, follow-up work and any uninstrumented interval explicitly.
+  Obtain supervisor quiet-host approval before that wall-time run. Do not
+  add a latency distribution or benchmark suite to this card.
+- [ ] At 100 and 54 columns, private-terminal startup checks and opened
+  screenshots verify the first listing/prompt and usable input are unchanged.
+- [ ] Standard code/docs checks pass; the implementation records any mandatory
+  performance-policy validation conflict for the supervisor before extra runs.
+
+Stop and record if: Complete coverage requires changing CLI, recorder startup or any unapproved
+path; startup completion or scheduling would change; trace evidence is lost
+before capture; or a setup group cannot be attributed to the same startup
+context without a new runtime owner. Stop before adding mode/file-type
+branches to the generic setup. Do not infer missing spans from the old timings.
+
+Decisions (supervisor, 2026-10-21): work before the recorder starts (argv, configuration) stays out of scope and is reported as explicit residual coverage. The listed context-doc paths are approved. No control/candidate comparison: the change adds startup-only stage spans, nothing per key or per frame; the one named trace breakdown is the card's only measurement, after supervisor quiet-host approval.
+
+* TODO Root-task parity
 :PROPERTIES:
 :ID: org:01a1523b-e6ca-7766-b92a-004aa36e6a2e
-:ADDED: [2026-10-18 Sun 20:36]
+:ADDED: [2026-10-21 Wed 17:13]
 :END:
 
-Add stage spans for the setup before the first frame and wrap the opening
-path's root resolution in =entry-roots=.
+Add a trace regression and wrap the shared EntryLaunch::resolve_root operation once, covering prefetch and fallback.
+
+* TODO Bootstrap stage bounds
+:PROPERTIES:
+:ID: org:01a160f4-458a-74cf-9eb4-27808b9fa1d2
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Place a small set of existing static stage guards around coherent setup operations, extending the same startup context where the recorder already exists; do not instrument each allocation or row.
+
+* TODO Startup evidence
+:PROPERTIES:
+:ID: org:01a160f4-458a-74cf-9eb4-277f9341ce5b
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Verify the first partial-frame boundary and capture the single approved breakdown, then document residual coverage and UI checks.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160f4-d763-7192-946e-767dd29261a1
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160f4-d763-7192-946e-767c7a2cd0e7
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

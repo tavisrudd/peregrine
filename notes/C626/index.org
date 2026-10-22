@@ -10,11 +10,20 @@
 :ID: org:01a150d2-ef97-74a1-991a-d6c67e14f422
 :ADDED: [2026-10-18 Sun 14:02]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:06]--[2026-10-21 Wed 17:07] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C626 — Mode update failures name the buffer, provider and operation
 #+date: 2026-10-18
@@ -49,11 +58,90 @@ Gate: every mode-update failure and success message in the echo area and
 path, and says when it came from a background update rather than a reload
 command. Tests assert on the message text.
 
-* TODO Mode update failures name the buffer, provider and operation
+Refinement (2026-10-21, vetted). Current behaviour: The report remains supported by main =e96bbd97=.
+[[file-rev:e96bbd97:src/tui/navigation/reload.rs][Navigation::poll_mode_update, prepare_replacement and finish_reload,
+lines 154–193, 239–250 and 468–478]] use the same replacement transaction
+for mode updates and explicit reloads, retain =ReloadGuard.update= to tell
+them apart, but emit only "Buffer updated" or "File reloaded" on success.
+[[file-rev:e96bbd97:src/tui/navigation.rs][PendingVisit::failure_message, lines 699–708]]
+uses only =Return::Reload= and emits "Could not reload file" for both.
+[[file-rev:e96bbd97:src/tui/navigation/readiness.rs][Navigation::poll_visit, lines 90–103]]
+formats the error while the pending guard is still available, so context can
+be captured before consuming it.
+[[file-rev:e96bbd97:src/query/provider.rs][Queries::start_initial, lines 185–222]]
+canonicalizes a nonproducer path with =error.to_string()=, losing the path;
+[[file-rev:e96bbd97:src/query/provider.rs][Provider::prepare, lines 335–363]]
+already prefixes the corresponding error with the path, but not the operation.
+These are verified message paths; this refinement did not run a live failure.
+
+Allowed paths: =src/tui/navigation.rs=, =src/tui/navigation/reload.rs=,
+=src/tui/navigation/readiness.rs=, =src/query/provider.rs=,
+=src/query/provider/tests.rs=, =src/tui.rs= (only notice forwarding if needed),
+=docs/context/navigation-and-pickers.org=,
+=docs/context/background-work.org= and this card.
+
+Out of scope: Changing provider scheduling, update acknowledgement, reload publication,
+resource identity, retry policy, diagnostic retention or opening new workers.
+No query-specific branch in generic navigation and no provider-name registry.
+
+Done when:
+- [ ] Failing-on-main text regressions cover a background derived-update
+  failure and success, plus an explicit reload failure and success. Each names
+  its retained buffer, qualified major mode, and operation; failures preserve
+  the underlying cause and relevant path.
+- [ ] A query initial-adoption failure names canonicalization and its attempted
+  path. Ordinary preparation gets the same contextual operation wording.
+- [ ] Both echo and *log* preserve the contextual text through the existing
+  message route; explicit reload retains reload wording, mode update does not.
+- [ ] Existing stale/rejected-update tests retain their acknowledgement and
+  display behavior. Cancelled or superseded results produce no new success.
+- [ ] Private terminal checks at 100 and 54 columns inspect success and failure
+  in echo and *log*, with opened screenshots and no external handoffs.
+- [ ] Relevant context docs and standard code/docs checks pass.
+No additional measurement is needed for this message-text gate.
+
+Stop and record if: The generic transaction lacks the needed origin/mode facts; a provider identity
+other than the already retained major mode becomes necessary; or formatting
+would require rereading a file or changing publication/scheduling. Stop before
+adding per-provider dispatch branches. If automatic versus explicitly requested
+mode updates must be distinguished, obtain that decision before adding trigger
+provenance: the existing guard distinguishes updates from reloads only.
+
+Decision (supervisor, 2026-10-21): scope is mode update versus explicit reload only, labelled with the buffer's qualified major mode as the provider; trigger provenance (timer versus requested update) is out of scope.
+
+* TODO Message matrix
 :PROPERTIES:
 :ID: org:01a150d2-ef97-74a1-991a-d6c3d8480743
-:ADDED: [2026-10-18 Sun 14:02]
+:ADDED: [2026-10-21 Wed 17:13]
 :END:
 
-Name the buffer, provider and operation in mode-update failure and success
-messages, and keep the reload wording for explicit reloads only.
+Add exact-text baseline regressions using the existing reload/provider fixtures and retained guard metadata.
+
+* TODO Transaction context
+:PROPERTIES:
+:ID: org:01a160f4-4547-7627-b799-53922891be83
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Format success/failure centrally from retained buffer, mode and update-versus-reload facts; preserve the same echo/log route.
+
+* TODO Provider error context
+:PROPERTIES:
+:ID: org:01a160f4-4547-7627-b799-539112ae7cd4
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Include operation/path at canonicalization sites, then verify terminal truncation/log readability and update context docs.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160f4-d714-71fd-85f9-1fb39eba5b41
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160f4-d713-7114-ab58-5177f5ce3c62
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

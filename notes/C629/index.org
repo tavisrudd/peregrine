@@ -10,11 +10,20 @@
 :ID: org:01a1511b-468b-723a-8b4c-514165e17ca3
 :ADDED: [2026-10-18 Sun 15:21]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:08]--[2026-10-21 Wed 17:09] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C629 — Link handoff reap test reads the PID file before it is written
 #+date: 2026-10-18
@@ -34,20 +43,74 @@ Link handoff reap test reads the PID file before it is written
 :ADDED: [2026-10-18 Sun 15:21]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
 
-* TODO Link handoff reap test reads the PID file before it is written
+Refinement (2026-10-21, vetted). Current behaviour: The race remains in main =e96bbd97=.
+[[file-rev:e96bbd97:src/tui/external.rs][link_handoff::wait_for, lines 756–762]]
+waits only for path existence.
+[[file-rev:e96bbd97:src/tui/external.rs][dropping_link_worker_cancels_and_reaps_the_client,
+lines 834–870]] creates the started marker before the PID command, whose
+shell redirection creates/truncates the PID file before printf writes it.
+The parent then waits for existence and immediately parses the file (lines
+858–860). An empty file can therefore reach parse().unwrap(). The fixture
+also writes no terminating newline, so accepting any parseable partial read
+would not prove that the whole PID has arrived.
+A related test already accounts for this ordering:
+[[file-rev:e96bbd97:src/tui/external/editor.rs][cancelled_background_request_reaps_its_owned_process,
+lines 505–516]] waits for the shell's newline before parsing.
+This is a test synchronization defect; code inspection supplies no evidence
+of a production cancellation/reaping defect. No test execution was performed.
+
+Allowed paths: =src/tui/external.rs=, restricted to =tests::link_handoff=, and this card. Also the test module of =src/tui/external/editor.rs= (supervisor decision below).
+
+Out of scope: Production child ownership, WorkerPermit cancellation, editor controller,
+external handoff behavior, shared worker refactoring and performance measurement.
+Do not modify unrelated flaky tests or introduce new dependencies.
+
+Done when:
+- [ ] The fixture publishes a newline-terminated PID and the test waits for
+  a complete positive PID, not mere file existence or a parseable prefix.
+- [ ] A deterministic failing-on-main synchronization regression holds the
+  PID file empty and then partially written; the reader remains pending until
+  the terminating newline arrives and returns the complete positive PID.
+  Use a gated writer and bounded receive assertions, not guessed sleeps.
+- [ ] Missing/incomplete publication times out with a useful path/content
+  diagnostic. Malformed completed data fails explicitly without signaling PID
+  zero or a process group.
+- [ ] The original cancellation assertion still observes Interrupted and
+  proves the recorded child has been killed and reaped (ESRCH).
+- [ ] Standard code/docs checks pass. This is test-only, so terminal screenshots
+  and measurements are unnecessary.
+
+Stop and record if: A deterministic fixture exposes a production reaping failure; fixing the race
+needs production code changes; or two synchronization approaches cannot produce
+a bounded test. Report that evidence instead of lengthening arbitrary sleeps
+or weakening the cancellation/reaping assertions.
+
+Decision (supervisor, 2026-10-21): the card's grooming asked for one shared wait-for-complete-PID helper. Allowed paths also include the test module of =src/tui/external/editor.rs=; both reap tests use the one newline-delimited PID wait, written once in test support shared by both modules.
+
+* TODO Complete-PID regression
 :PROPERTIES:
 :ID: org:01a1511b-468b-723a-8b4c-513e9b96ec73
-:ADDED: [2026-10-18 Sun 15:21]
+:ADDED: [2026-10-21 Wed 17:13]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Make the existing test-only wait operation read a newline-delimited positive PID and test its gated empty/partial states.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Reap-fixture synchronization
+:PROPERTIES:
+:ID: org:01a160f4-4571-72da-a5b9-a3f9a1fc7173
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Publish a complete PID record and use that wait before dropping the job, retaining the existing result/ESRCH checks.
+
+* TODO Bounded validation
+:PROPERTIES:
+:ID: org:01a160f4-4571-72da-a5b9-a3f8afec1f2e
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Run the affected tests and standard checks, recording whether the original failure was reproduced deterministically.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -61,3 +124,10 @@ The same existence-then-parse race also hit
 wait-for-complete-PID helper.
 - 2026-10-20, from C708: =tui::external::tests::link_handoff::dropping_link_worker_cancels_and_reaps_the_client=
   failed once in a full run and passed on rerun; likely the same PID-file race.
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160f4-d749-7267-89b0-b024a6c32860
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

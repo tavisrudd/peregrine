@@ -10,11 +10,20 @@
 :ID: org:01a15043-edef-7788-96f8-e2347c94c492
 :ADDED: [2026-10-18 Sun 11:26]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:05]--[2026-10-21 Wed 17:06] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C621 — Burst-typed isearch keys attributed to Unknown command
 #+date: 2026-10-18
@@ -43,8 +52,86 @@ delivery, or minibuffer self-insert dispatch. Attribute it to the minibuffer
 command that consumed it. Gate: a burst-typed search produces no =Unknown=
 row, with a regression test in the interaction timing or dispatch tests.
 
-* TODO Attribute burst-typed minibuffer input
+Refinement (2026-10-21, vetted). Current behaviour: At main =e96bbd97=, printable contents-search input has a verified unnamed
+path. [[file-rev:e96bbd97:src/tui/keymap.rs][Keymap::typing_fallback, lines 1418–1428]]
+only supplies =EntrySelfInsert= for EntrySearch and Zoxide.
+[[file-rev:e96bbd97:src/tui/search_ui.rs][interpret_search_command and edit_search_query, lines 61–143]]
+accept an unbound printable key as =Edit= and apply the shared editor.
+[[file-rev:e96bbd97:src/tui.rs][run_core input dispatch, lines 7124–7184]]
+then records =legacy_handler("text-search", ...)= when no command was resolved.
+[[file-rev:e96bbd97:src/tui/interaction_statistics.rs][CommandCategory::for_sample, lines 734–750]]
+classifies a key with no command as Unknown. This proves a dispatch gap;
+it does not establish that fast delivery is its only trigger. Slow edits can
+also be unnamed. No terminal reproduction was performed in this refinement.
+
+Allowed paths: =src/tui/keymap.rs=, =src/tui/search_ui.rs=,
+=src/tui/search_ui/editing.rs=, =src/tui.rs=,
+=src/tui/document_view/search.rs=, =src/tui/source_view.rs=,
+=src/tui/help.rs=, =src/tui/tests/search.rs=,
+=scripts/interaction_stats_check.py=, =README.md=,
+=docs/context/drawing-and-input.org=,
+=docs/context/navigation-and-pickers.org=,
+=docs/context/source-view.org= and this card.
+Use existing test modules in those files; stop before widening paths.
+
+Out of scope: Changing retention, inventing command identity in report grouping, general
+input coalescing, picker redesign, new workers and latency measurement.
+Bracketed paste is a separate delivery form: record its existing behavior,
+but do not silently extend contents-search paste behavior under this card.
+
+Done when:
+- [ ] A failing-on-main resolver/dispatch regression proves that printable
+  isearch input has a named shared text-input command and its own EventId.
+- [ ] The shared query editor consumes that resolved insertion command for
+  document and source contents searches; Unicode and shifted text survive.
+- [ ] A real event-loop check sends C-s, a word in one write, RET, and
+  opens statistics. Every consumed printable key has its own actual command;
+  cancellation, prefix and unrelated unnamed events are not relabeled.
+- [ ] Private-terminal checks at 100 and 54 columns include slow and burst
+  edits, acceptance/cancellation and opened screenshots. Record paste behavior
+  separately, including whether it is consumed at all.
+- [ ] Command documentation, help area and context docs describe the shared
+  insertion command. Standard code and docs checks pass.
+No additional measurement is required by this attribution gate.
+
+Stop and record if: The baseline regression already passes; identity disappears only after known
+retention loss; paste requires a new product behavior; or two distinct attempts
+cannot isolate the loss. Stop before adding per-mode insertion behavior or
+report-side command inference, both of which violate the generic-interface rule.
+
+* TODO Admission regression
 :PROPERTIES:
 :ID: org:01a15044-20fa-73d0-aea1-7e08ccd3f956
-:ADDED: [2026-10-18 Sun 11:26]
+:ADDED: [2026-10-21 Wed 17:13]
 :END:
+
+Exercise the live isearch map and exact-event trace before adding a command; distinguish typed characters from bracketed paste.
+
+* TODO Shared insertion command
+:PROPERTIES:
+:ID: org:01a160f4-4530-74ef-bf1e-171ff83e9dbc
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Give printable search insertion a qualified command through the shared input map and existing Unicode editor.
+
+* TODO Attribution acceptance
+:PROPERTIES:
+:ID: org:01a160f4-452f-7133-97ef-f6038f086d14
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Extend the existing statistics observer with the burst and slow controls, then verify terminal behavior and docs.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160f4-d6f5-7300-be45-b23fd62c4767
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160f4-d6f5-7300-be45-b23e7f254519
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

@@ -9,12 +9,25 @@
 :SESSION_ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
 :ID: org:01a15f37-51b6-72a1-a18a-c6d11f319baf
 :ADDED: [2026-10-21 Wed 09:07]
+:DEPENDS_ON: C751
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:10]--[2026-10-21 Wed 17:12] => 0:02
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C751 [2026-10-21 Wed 17:13]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C745 — Asynchronous previews as their own interaction category
 #+date: 2026-10-21
@@ -48,12 +61,137 @@ dumped statistics, key and mouse histograms exclude preview loads; an
 asynchronous previews category shows them, with the triggering command named;
 checked by moving the selection in =x p=, =x d=, find-file and =M-z=.
 
-* TODO Separate preview interaction category
+Refinement (2026-10-21, vetted). Current behaviour: Main =e96bbd97= does not yet implement the separate category.
+[[file-rev:e96bbd97:src/event_trace.rs][Origin, lines 37–50]] and
+[[file-rev:e96bbd97:src/tui/interaction_statistics.rs][Kind, lines 23–80]]
+have no asynchronous-preview origin/category. A =Preview= worker span is
+therefore not an independent preview interaction sample.
+[[file-rev:e96bbd97:src/tui/preview.rs][Preview::select_inner, waiting and commit_paint,
+lines 1446–1455, 1387–1391 and 1188–1199]] already centralize target changes,
+readiness and committed paint for both window and auxiliary placement. This
+is the correct shared lifecycle boundary; worker completion alone is too early.
+[[file-rev:e96bbd97:src/tui/entry_view/publication.rs][Evidence::select_preview and commit_with,
+lines 80–87 and 132–159]] emit preview publication under the triggering
+context, but do not create/complete a distinct interaction.
+
+Readiness is only partly separated today.
+[[file-rev:e96bbd97:src/tui/preview.rs][AuxiliaryPreview::interaction_waiting, lines 550–555]]
+excludes asynchronous loads; zoxide opts in at
+[[file-rev:e96bbd97:src/tui/zoxide.rs][Menu construction, line 221]].
+[[file-rev:e96bbd97:src/tui/interaction_readiness.rs][overlay_pending, lines 51–64]]
+still uses combined query/preview readiness for other pickers;
+[[file-rev:e96bbd97:src/tui/file_picker.rs][FilePicker::waiting, lines 714–716]]
+includes preview.waiting(). The shared readiness change belongs to
+[[file:../C751/index.org][C751]], which is still open in the live card.
+[[file:../C739/index.org][C739]] delivered zoxide-only readiness; it did not
+deliver this category. No runtime checks were performed during refinement.
+
+Allowed paths: =src/event_trace.rs=; =src/tui/preview.rs=;
+=src/tui/interaction_statistics.rs=, =src/tui/interaction_collector.rs=,
+=src/tui/interaction_timing.rs=, =src/tui/interaction_event_context.rs=,
+=src/tui/interaction_details.rs=;
+=src/tui/frame_present.rs=, =src/tui/frame_state.rs=, =src/tui/window.rs=,
+=src/tui.rs=, =src/tui/entry_view.rs=, =src/tui/entry_view/publication.rs=,
+=src/tui/link_preview.rs= (only shared paint-time forwarding/adapters);
+=src/tui/tests/frame_present.rs=, =scripts/interaction_stats_check.py=,
+=README.md=, =docs/context/drawing-and-input.org=,
+=docs/context/navigation-and-pickers.org=,
+=docs/context/background-work.org=, =docs/context/measurement.org=,
+=docs/window-and-position-plan-2026-09-28.org= and this card.
+Keep regressions in existing modules. Reassess this list after C751 lands.
+
+Out of scope: Implementing C751's readiness opt-ins, changing visual layout or preview
+content, changing cache/loading behavior, changing worker scheduling, a new
+collector, a global event registry, per-picker timing implementations, or a
+new latency study. Preserve existing worker spans/publication facts.
+
+Done when:
+- [ ] C751 has landed, or the supervisor has explicitly assigned a combined
+  scope. Host command readiness ends at the host update; this card does not
+  silently duplicate or override another card's readiness implementation.
+- [ ] A failing-on-main shared-preview regression creates a distinct typed
+  asynchronous-preview event at a changed accepted target request, retaining
+  its initiating EventId, command and frame/window owner. Worker time, layout
+  and styling belong to that preview event's lifecycle rather than extending
+  the triggering input sample.
+- [ ] The preview sample becomes Presented only at a successful flush that
+  paints the exact requested target/generation. A failed flush, old retained
+  preview, covered allocation, cancelled selection or superseded result cannot
+  complete it. Retry completes once; clear/drop closes an outstanding event
+  with an explicit nonpresented outcome. Repeated unchanged selection creates
+  no sample. Test cache hits and same-buffer landings as well as worker loads.
+- [ ] Failing-on-main collector/statistics regressions show the preview in its
+  own origin category and exported dump, with its actual initiating command
+  retained. Key/mouse populations contain only their host-frame durations;
+  cancellation/failure remain excluded from successful-preview distributions.
+  Missing cause stays unavailable rather than being inferred from a nearby key.
+- [ ] Shared presentation hooks pass the actual flush timestamp to the one
+  lifecycle implementation for window previews and auxiliary previews,
+  including parked windows. No per-host timers or new per-frame scans appear.
+- [ ] A gated slow-preview acceptance check covers x p, x d, find-file and
+  M-z: host rows become usable before releasing the preview gate, then a
+  separate preview sample ends on its matching frame. Include keyboard/query
+  changes and mouse selection where supported; extend shared-engine coverage
+  to marks, xref and link companions without timing copies.
+- [ ] Private terminal checks at 100 and 54 columns inspect the category,
+  triggering command and unchanged preview presentation in opened screenshots.
+  Stats and dump describe the same sample membership.
+- [ ] Warm lifecycle capture and commit allocate nothing; bounded collector
+  retention remains intact. Standard code/docs checks and decision evidence
+  updates pass. One named performance comparison, "picker telemetry A/B", uses
+  the existing bench_ab.py --picker-only recipe with its A/A null and output
+  parity. No additional wall-time distribution study is part of this gate.
+
+Stop and record if: C751 is not ready; another preview surface bypasses the shared engine; an
+exact selected-target flush cannot be proved with existing presentation facts;
+the gate needs unapproved paths; or sample identity requires process-global
+lookup. Stop before adding picker/mode-specific lifecycle logic or completing
+at worker delivery. Report unsupported surfaces rather than calling "every
+preview" complete after only zoxide/entry checks.
+
+Decisions (supervisor, 2026-10-21): a preview sample starts at the accepted changed target request and ends at the matching flush; cached target updates count, repeated selection of the requested target does not. Depends on C751. Open for Tavis: whether "All interactions" and command-wide distributions include asynchronous previews (recommendation: keep them separate, show previews in their own category).
+
+* TODO Category and cause
 :PROPERTIES:
 :ID: org:01a15f37-51b6-72a1-a18a-c6cebf54c198
-:ADDED: [2026-10-21 Wed 09:07]
+:ADDED: [2026-10-21 Wed 17:13]
 :END:
 
-Give asynchronous preview updates their own interaction category, end each
-triggering interaction at its view update, and show the category in the
-statistics views and dump.
+Add typed origin/category mapping and bounded collector regressions, retaining an explicit initiating-command relationship.
+
+* TODO Shared lifecycle
+:PROPERTIES:
+:ID: org:01a160f4-45a5-7019-9d46-c6334a214ccc
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Attach one bounded timing state to Preview, begin on changed request, and close on exact committed paint or terminal cancellation.
+
+* TODO Flush integration
+:PROPERTIES:
+:ID: org:01a160f4-45a5-7019-9d46-c6328fcbffd6
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Thread the existing successful-flush timestamp through placement adapters, covering failed/retried output and parked owners.
+
+* TODO Surface acceptance
+:PROPERTIES:
+:ID: org:01a160f4-45a5-7019-9d46-c631e0e3383f
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+After C751, run the gated four-surface check, inspect stats/dump/UI, perform the single prescribed comparison and update docs.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160f4-d77f-7535-93c4-4c469c975236
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160f4-d77f-7535-93c4-4c4514714018
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

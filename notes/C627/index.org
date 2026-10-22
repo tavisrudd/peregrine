@@ -10,11 +10,20 @@
 :ID: org:01a150d2-efdb-765d-bb65-80da4ce5c006
 :ADDED: [2026-10-18 Sun 14:02]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:07]--[2026-10-21 Wed 17:08] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C627 — Interaction context attributes the log view to the stats mode
 #+date: 2026-10-18
@@ -41,11 +50,86 @@ Gate: interaction records name the mode of the buffer they record, for
 generated buffers and ordinary files, with a regression test that switches
 between =*log*= and =*interaction-stats*=.
 
-* TODO Interaction context attributes the log view to the stats mode
+Refinement (2026-10-21, vetted). Current behaviour: At main =e96bbd97=, the PERF context has a concrete mixed-owner lookup.
+[[file-rev:e96bbd97:src/tui.rs][frame_report, lines 2949–2975]]
+reads the file from =nav.location()= but the view from
+=keymap.innermost_mode()=. The latter describes dispatch maps, including
+minor/overlay modes, rather than the displayed buffer's major mode.
+[[file-rev:e96bbd97:src/tui/frame_state.rs][SessionRuntime::activate_key_modes, lines 819–838]]
+updates those maps before input resolution; navigation may change before
+[[file-rev:e96bbd97:src/tui/frame_present.rs][present, lines 614–623]]
+calls =frame_report= after the flush. The discrepancy therefore remains
+possible without any corruption of a buffer's actual mode.
+[[file-rev:e96bbd97:src/tui/navigation.rs][Navigation::major_mode and location, lines 1481–1485 and 1595–1606]]
+already expose current displayed-buffer facts. Key-event trace capture in
+[[file-rev:e96bbd97:src/tui.rs][run_core, lines 5940–5947]]
+uses =navigation.major_mode()= before dispatch, which is a different time
+boundary. Do not rewrite those origin facts to match the destination frame.
+No runtime reproduction was performed during refinement.
+
+Allowed paths: =src/tui.rs= (frame_report), =src/tui/frame_present.rs= (its call),
+=src/tui/tests/frame_present.rs= (regressions),
+=docs/context/drawing-and-input.org= and this card.
+
+Out of scope: Changing keymap activation order, buffer identities, per-event origin capture,
+command attribution, disk-log schema or PERF thresholds. Do not add a special
+case for log/stats filenames or their modes.
+
+Done when:
+- [ ] A failing-on-main deterministic test builds a PERF report with *log*
+  displayed while dispatch maps still name interaction-stats-mode; its file
+  and view both identify the displayed log buffer and log-mode.
+- [ ] Reverse switching and ordinary Org/source buffers retain coherent
+  displayed-buffer pairs. An active search/overlay does not replace the
+  buffer's major-mode identity in the frame report.
+- [ ] frame_report reads mode and file from the same navigation owner;
+  first-frame reporting also names its real major mode rather than inferring
+  absence from uninitialized keymaps.
+- [ ] Private-terminal checks switch between *log* and *interaction-stats*
+  at 100 and 54 columns and inspect opened screenshots. Verify any produced
+  PERF entries; use the deterministic report test if no natural outlier occurs,
+  rather than generating load to force one.
+- [ ] Context docs and standard code/docs checks pass.
+No additional measurement is required by this metadata-correctness gate.
+
+Stop and record if: Navigation's own mode and location disagree before report construction; the
+baseline mixed-map regression already passes; or the intended view field is
+an input-map identity rather than the displayed buffer's major mode. Do not
+change origin event metadata to describe a later destination.
+
+* TODO Mixed-owner regression
 :PROPERTIES:
 :ID: org:01a150d2-efda-76a6-9495-5166df40badb
-:ADDED: [2026-10-18 Sun 14:02]
+:ADDED: [2026-10-21 Wed 17:13]
 :END:
 
-Find where the interaction context records the view and its file, and make
-both come from the same window buffer.
+Directly exercise frame_report across generated buffer switches with deliberately stale dispatch maps, without timing sleeps.
+
+* TODO Displayed-buffer context
+:PROPERTIES:
+:ID: org:01a160f4-455c-762c-8f54-5dac27e993f6
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Remove dispatch-map dependence from frame_report and its presentation call; use the existing navigation major-mode capability.
+
+* TODO Frame acceptance
+:PROPERTIES:
+:ID: org:01a160f4-455c-762c-8f54-5dabc9af8467
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+Check ordinary buffers, overlays and startup, then verify real terminal switches and update the frame-context documentation.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160f4-d730-768d-bd47-35aaf12038c5
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160f4-d730-768d-bd47-35a96605af01
+:ADDED: [2026-10-21 Wed 17:13]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
