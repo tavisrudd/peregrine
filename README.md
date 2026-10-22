@@ -2475,8 +2475,11 @@ a picker, and none or an error only leave a message in the echo area. Point
 lands on the first character of the definition's name and only that name
 pulses. A key or
 click before the search ends cancels it and acts as usual.
-Each major mode names the xref backends `M-.` asks, in order; the first that
-finds the symbol answers. Source modes ask these backends:
+Each major mode names the xref backends `M-.` asks, in priority order. They run
+at once. Once a backend finds a definition, earlier backends have up to 250 ms
+to answer before that result opens. Remaining work is cancelled, so a late answer
+cannot move point again. A backend error is reported only if no backend finds
+definitions or mentions. Source modes ask these backends:
 
 - `core/xref-locals` parses the buffer with tree-sitter and finds the binding
   the name at point refers to by scope: a `let` or parameter, a loop, match or
@@ -2490,9 +2493,10 @@ finds the symbol answers. Source modes ask these backends:
   for Rust buffers: the rust-analyzer that `ra-multiplex` runs for your editor
   when its workspace is the project root. It attaches through
   `ra-multiplex client` and keeps the connection for the session, but never
-  starts a server of its own, so it costs no indexing; with no warm server, or
-  no answer within a few seconds, it passes to the next backend. It finds
-  methods, fields and names from other files and crates exactly.
+  starts a server of its own, so it costs no indexing. Its requests time out
+  within a few seconds; a definite answer from project search waits only the
+  250 ms grace described above. It finds methods, fields and names from other
+  files and crates exactly.
 - `core/xref-dumb-jump` searches the project's files of the same language.
   `rg` first finds files containing the name; the mode's tree-sitter query then
   confirms declarations and their exact name positions. Functions, macros,

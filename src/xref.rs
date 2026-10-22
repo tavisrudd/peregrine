@@ -19,7 +19,11 @@ use crate::resource::ResourceBytes;
 
 use crate::command_name::{Name, NameDisplay};
 use crate::worker::{WorkerJob, WorkerPermit};
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// A definition search stops at this deadline and shows what it found.
 pub(crate) const SEARCH_DEADLINE: Duration = Duration::from_secs(10);
@@ -187,8 +191,8 @@ pub(crate) fn whole_symbol(line: &str, start: usize, end: usize, mode: &'static 
 /// What one backend says about a query.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum Answer {
-    /// The identifier is defined at these locations; later backends are
-    /// not asked.
+    /// The identifier is defined at these locations; this takes priority
+    /// over answers from later backends.
     Found(Vec<Location>),
     /// No definition, but these places name the identifier: dumb-jump's
     /// fallback word search. A later backend that finds definitions answers
@@ -226,8 +230,8 @@ pub(crate) trait XrefBackend: Sync {
     }
 
     /// Where `query.identifier` is defined. Runs on a worker; long work
-    /// polls `permit`. An error stops the search and is shown to the user,
-    /// after the backend's name.
+    /// polls `permit`. An error is shown after the backend's name only if
+    /// no backend answers the search.
     fn definitions(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String>;
 
     /// The places that use `query.identifier`, its definition included. A
@@ -272,10 +276,11 @@ pub(crate) struct Found {
 }
 
 /// Ask `mode`'s backends for `search` of the query's identifier. They run
-/// at once, each in its own job, and answer in order: the first backend that
-/// finds something answers, and the jobs after it are cancelled; a backend
-/// error ends the search. Mentions answer only when no later backend finds
-/// definitions. No locations means no backend found any.
+/// at once, each in its own job. Priority follows backend order, but a
+/// definite answer waits at most `BACKEND_GRACE` for earlier backends. Returning
+/// cancels remaining jobs, so a late answer cannot replace an accepted landing.
+/// Mentions answer only when no backend finds definitions; errors are reported
+/// only when no backend answers. No locations means no backend found any.
 pub(crate) fn find(
     search: Search,
     query: &XrefQuery,
@@ -310,6 +315,10 @@ pub(crate) fn find(
 /// How often the search checks its backends' jobs.
 const BACKEND_POLL: Duration = Duration::from_millis(2);
 
+/// Keep backend priority briefly without making a definite project answer wait
+/// for a cold or stalled language server's full request budgets.
+const BACKEND_GRACE: Duration = Duration::from_millis(250);
+
 fn ask(
     search: Search,
     backends: impl Iterator<Item = &'static dyn XrefBackend>,
@@ -319,45 +328,73 @@ fn ask(
     let query = Arc::new(query.clone());
     // Starting every backend at once spares a later one the wait for an
     // earlier one's pass; dropping the remaining jobs cancels them.
-    let jobs: Vec<_> = backends
+    let mut jobs: Vec<_> = backends
         .map(|backend| {
             let query = Arc::clone(&query);
             let job =
                 WorkerJob::spawn_with_deadline("Xref backend", SEARCH_DEADLINE, move |permit| {
                     backend.find(search, &query, permit)
                 });
-            (backend.name(), job)
+            (backend.name(), Some(job))
         })
         .collect();
+    let mut definite = None;
+    let mut grace_end = None;
     let mut mentions = None;
-    for (name, job) in jobs {
-        let answer = loop {
-            if let Some(answer) = job.poll() {
-                break answer;
-            }
-            permit.check()?;
-            std::thread::sleep(BACKEND_POLL);
-        };
-        match answer {
-            Ok(Answer::Found(locations)) if !locations.is_empty() => {
-                return Ok(Found {
-                    locations,
-                    mentions: false,
-                })
-            }
-            Ok(Answer::Mentions(locations)) if !locations.is_empty() && mentions.is_none() => {
-                mentions = Some(locations);
-            }
-            Ok(_) => {}
-            Err(error) => {
-                return Err(format!("{}: {error}", name.render(NameDisplay::Qualified)));
+    let mut error = None;
+    loop {
+        // The grace never extends the owning search's deadline or cancellation.
+        permit.check()?;
+        for (index, (name, job)) in jobs.iter_mut().enumerate() {
+            let Some(answer) = job.as_ref().and_then(WorkerJob::poll) else {
+                continue;
+            };
+            // A completed receiver must not be polled again: it is disconnected.
+            *job = None;
+            match answer {
+                Ok(Answer::Found(locations)) if !locations.is_empty() => {
+                    if definite.as_ref().is_none_or(|(first, _)| index < *first) {
+                        definite = Some((index, locations));
+                    }
+                    grace_end.get_or_insert_with(|| Instant::now() + BACKEND_GRACE);
+                }
+                Ok(Answer::Mentions(locations)) if !locations.is_empty() => {
+                    if mentions.as_ref().is_none_or(|(first, _)| index < *first) {
+                        mentions = Some((index, locations));
+                    }
+                }
+                Ok(_) => {}
+                Err(message) => {
+                    if error.as_ref().is_none_or(|(first, _)| index < *first) {
+                        error = Some((
+                            index,
+                            format!("{}: {message}", name.render(NameDisplay::Qualified)),
+                        ));
+                    }
+                }
             }
         }
+        if let Some((index, locations)) = &mut definite {
+            if jobs[..*index].iter().all(|(_, job)| job.is_none())
+                || grace_end.is_some_and(|end| Instant::now() >= end)
+            {
+                return Ok(Found {
+                    locations: std::mem::take(locations),
+                    mentions: false,
+                });
+            }
+        } else if jobs.iter().all(|(_, job)| job.is_none()) {
+            return match (mentions, error) {
+                (Some((_, locations)), _) => Ok(Found {
+                    locations,
+                    mentions: true,
+                }),
+                (_, Some((_, error))) => Err(error),
+                _ => Ok(Found::default()),
+            };
+        }
+        std::thread::sleep(BACKEND_POLL);
     }
-    Ok(mentions.map_or_else(Found::default, |locations| Found {
-        locations,
-        mentions: true,
-    }))
 }
 
 #[cfg(test)]
@@ -474,13 +511,13 @@ mod tests {
             Name::core("xref-slow")
         }
 
-        fn definitions(&self, _: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
+        fn definitions(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
             let started = std::time::Instant::now();
             while started.elapsed() < Duration::from_secs(5) {
                 permit.check()?;
                 std::thread::sleep(Duration::from_millis(5));
             }
-            Ok(Answer::Pass)
+            LATER.definitions(query, permit)
         }
     }
 
@@ -505,6 +542,69 @@ mod tests {
     }
 
     static MENTIONS: Mentioning = Mentioning;
+
+    /// A higher-priority backend that gives the project answer a head start.
+    struct Delayed;
+
+    impl XrefBackend for Delayed {
+        fn name(&self) -> Name {
+            Name::core("xref-delayed")
+        }
+
+        fn definitions(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
+            std::thread::sleep(Duration::from_millis(20));
+            permit.check()?;
+            LATER.definitions(query, permit)
+        }
+    }
+
+    static DELAYED: Delayed = Delayed;
+
+    fn ask_definitions(chain: &[&'static dyn XrefBackend]) -> Result<Found, String> {
+        ask(
+            Search::Definitions,
+            chain.iter().copied(),
+            &query(&RUST_MODE),
+            &WorkerPermit::for_test(),
+        )
+    }
+
+    #[test]
+    fn a_definite_answer_does_not_wait_for_a_stalled_higher_backend() {
+        let started = Instant::now();
+        let found = ask_definitions(&[&SLOW, &FINDS]).unwrap();
+        assert_eq!(found.locations[0].line, 3);
+        assert!(!found.mentions);
+        // Allow scheduling slack around the grace, but reject the five-second
+        // backend stall. The grace begins when ask observes the answer.
+        assert!(started.elapsed() < BACKEND_GRACE + Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_higher_priority_answer_inside_the_grace_wins() {
+        let found = ask_definitions(&[&DELAYED, &FINDS]).unwrap();
+        assert_eq!(found.locations[0].line, 9);
+        assert!(!found.mentions);
+    }
+
+    #[test]
+    fn backend_errors_do_not_hide_definitions_or_mentions() {
+        let found = ask_definitions(&[&BROKEN, &FINDS]).unwrap();
+        assert_eq!(found.locations[0].line, 3);
+        assert!(!found.mentions);
+        let found = ask_definitions(&[&BROKEN, &MENTIONS]).unwrap();
+        assert_eq!(found.locations[0].line, 5);
+        assert!(found.mentions);
+        assert_eq!(
+            ask_definitions(&[&BROKEN, &PASSES]).unwrap_err(),
+            "core/xref-broken: broken"
+        );
+    }
+
+    #[test]
+    fn all_empty_backends_keep_the_empty_result() {
+        assert_eq!(ask_definitions(&[&PASSES, &PASSES]), Ok(Found::default()));
+    }
 
     #[test]
     fn mentions_answer_only_without_a_later_definition() {
@@ -540,7 +640,7 @@ mod tests {
         assert_eq!(lines(ask_chain(&[&LATER, &FINDS]).unwrap()), [9]);
         assert_eq!(ask_chain(&[&PASSES]).unwrap(), Found::default());
         assert_eq!(
-            ask_chain(&[&PASSES, &BROKEN, &FINDS]).unwrap_err(),
+            ask_chain(&[&PASSES, &BROKEN]).unwrap_err(),
             "core/xref-broken: broken"
         );
         // A slow later backend does not hold up an earlier answer.
