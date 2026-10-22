@@ -2129,11 +2129,13 @@ the query.
 The query viewport follows the insertion point when the prompt is too narrow
 to show the full label and query.
 
-In native contents, heading and tree searches, printable text runs
-`core/minibuffer-self-insert`. Each typed character retains its own command
-in interaction statistics, including a burst of keys. The command uses the
-shared Unicode query editor and preserves shifted text. Bracketed paste is a
-separate input form and does not insert into these searches.
+Directory and zoxide queries and native contents, heading and tree searches
+share `core/minibuffer-self-insert`. Each typed character retains its own
+command in interaction statistics, including a burst of keys. The command uses the
+shared Unicode query editor and preserves shifted text. Entry paste supplies
+explicit text to that same command, preserving control and newline sanitation;
+bracketed paste does not insert into native searches. Help lists printable
+fallback separately from concrete keys.
 
 #### Zoxide directories
 

@@ -296,7 +296,7 @@ mod tests {
             match mutation {
                 0 => {
                     nav.app.entries.as_mut().unwrap().command(
-                        Command::EntrySelfInsert,
+                        Command::InputSelfInsert,
                         KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE),
                     );
                 }

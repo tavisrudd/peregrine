@@ -2830,7 +2830,7 @@ mod tests {
         for (key, expected) in [
             (
                 KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE),
-                ViewCommand::EntrySelfInsert,
+                ViewCommand::InputSelfInsert,
             ),
             (
                 KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT),
@@ -6916,7 +6916,7 @@ mod tests {
         }
         for character in "preview-file.rs".chars() {
             session.navigation.app.entries.as_mut().unwrap().command(
-                ViewCommand::EntrySelfInsert,
+                ViewCommand::InputSelfInsert,
                 KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE),
             );
         }

@@ -6134,7 +6134,7 @@ fn run_core_loop(
                     if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
                         let action = match &input {
                             Event::Paste(text) => {
-                                menu.command_text(ViewCommand::EntrySelfInsert, text)
+                                menu.command_text(ViewCommand::InputSelfInsert, text)
                             }
                             Event::Mouse(mouse) => {
                                 if matches!(

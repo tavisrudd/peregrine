@@ -214,7 +214,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Pickers and the minibuffer",
-        intro: "These keys work in every picker, search and prompt. Native contents, heading and tree searches insert printable text with core/minibuffer-self-insert. Queries use per-term smart case, literal or simple-regex bare terms, explicit literals, /regex/, OR, negation, anchors, fuzzy matching, initialism and annotations (see Searching in the README).",
+        intro: "These keys work in every picker, search and prompt. Directory, zoxide and native contents, heading and tree searches share core/minibuffer-self-insert. Printable fallback inserts text when no explicit key binding wins. Queries use per-term smart case, literal or simple-regex bare terms, explicit literals, /regex/, OR, negation, anchors, fuzzy matching, initialism and annotations (see Searching in the README).",
         commands: &[
             Command::MenuNext,
             Command::MenuPrevious,
@@ -280,7 +280,6 @@ const AREAS: &[Area] = &[
             Command::EntryIgnore,
             Command::EntryContentScope,
             Command::EntryContentView,
-            Command::EntrySelfInsert,
         ],
         mode: None,
     },
@@ -335,10 +334,11 @@ struct Row {
     command: Command,
     keys: Vec<String>,
     minors: Vec<Mode>,
+    fallbacks: Vec<Mode>,
 }
 
 impl Row {
-    fn add(rows: &mut Vec<Row>, command: Command, keys: String, minor: Option<Mode>) {
+    fn entry(rows: &mut Vec<Row>, command: Command) -> &mut Row {
         let index = match rows
             .iter()
             .position(|row| row.command.is_same_command(command))
@@ -349,11 +349,23 @@ impl Row {
                     command,
                     keys: Vec::new(),
                     minors: Vec::new(),
+                    fallbacks: Vec::new(),
                 });
                 rows.len() - 1
             }
         };
-        let row = &mut rows[index];
+        &mut rows[index]
+    }
+
+    fn add_fallback(rows: &mut Vec<Row>, command: Command, mode: Mode) {
+        let row = Self::entry(rows, command);
+        if !row.fallbacks.contains(&mode) {
+            row.fallbacks.push(mode);
+        }
+    }
+
+    fn add(rows: &mut Vec<Row>, command: Command, keys: String, minor: Option<Mode>) {
+        let row = Self::entry(rows, command);
         if !row.keys.contains(&keys) {
             row.keys.push(keys);
         }
@@ -381,6 +393,16 @@ impl Row {
                 .map(|mode| mode.name().render(NameDisplay::Qualified))
                 .collect();
             doc.push_str(&format!(" (In {}.)", modes.join(", ")));
+        }
+        if !self.fallbacks.is_empty() {
+            self.fallbacks.sort_by_key(|mode| mode.name());
+            let modes: Vec<_> = self
+                .fallbacks
+                .iter()
+                .map(|mode| mode.name().render(NameDisplay::Qualified))
+                .collect();
+            self.keys.push("Printable fallback".into());
+            doc.push_str(&format!(" (Printable fallback in {}.)", modes.join(", ")));
         }
         vec![OrgText::from(self.keys.join(", ")), OrgText::from(doc)]
     }
@@ -479,6 +501,9 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projecti
     }
     let in_buffer: Vec<Command> = rows.iter().map(|row| row.command).collect();
     for minor in keymap.minor_modes() {
+        if let Some(command) = keymap.typing_command(minor) {
+            Row::add_fallback(&mut rows, command, minor);
+        }
         for (keys, command) in keymap.bindings(Scope::Minor(minor)) {
             Row::add(&mut rows, command, keys, Some(minor));
         }
@@ -1002,6 +1027,48 @@ mod tests {
         }
         assert!(text.contains("M-x core/picker-clear-selection"));
     }
+    #[test]
+    fn help_reads_fallback_rebinding_and_removal_from_the_map() {
+        let mut map = Keymap::default();
+        let mode = Mode::Custom(8);
+        map.set_typing_command(mode, Some(Command::InputEnd));
+        let source = help_source(&map, &crate::mode::ORG_MODE);
+        let row = source
+            .text
+            .lines()
+            .find(|line| line.contains("core/minibuffer-end-of-input —"))
+            .unwrap();
+        assert!(row.contains("Printable fallback"));
+        assert!(row.contains("core/custom-mode"));
+        assert!(map.bindings(Scope::Minor(mode)).is_empty());
+        map.set_typing_command(mode, None);
+        let source = help_source(&map, &crate::mode::ORG_MODE);
+        assert!(!source.text.contains("Printable fallback"));
+    }
+
+    #[test]
+    fn help_exposes_printable_fallback_without_fabricating_a_key() {
+        let map = Keymap::document_defaults();
+        let source = help_source(&map, &crate::mode::ORG_MODE);
+        let row = source
+            .text
+            .lines()
+            .find(|line| line.contains("core/minibuffer-self-insert —"))
+            .expect("self-insert fallback has a help row");
+        assert!(row.contains("Printable fallback"));
+        assert_eq!(
+            source.text.matches("core/minibuffer-self-insert —").count(),
+            1
+        );
+        assert!(!source.text.contains("core/entry-search-self-insert"));
+        for mode in [Mode::EntrySearch, Mode::Isearch, Mode::Zoxide] {
+            assert!(!map
+                .bindings(Scope::Minor(mode))
+                .iter()
+                .any(|(key, _)| key.contains("Printable")));
+        }
+    }
+
     #[test]
     fn help_exposes_zoxide_jump_with_qualified_name() {
         let text = help_for("a.org");

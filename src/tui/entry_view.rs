@@ -13,7 +13,7 @@ use super::{
         AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, Target,
         TargetPreparation,
     },
-    search_ui::{edit_query, edit_query_command, QueryEdit, SearchSelection},
+    search_ui::{edit_search_query, insert_query, QueryEdit, QueryInsertion, SearchSelection},
     window::{
         AuxiliaryAllocation, EntryPreviewPlacement, FrameLayout, ResponsivePolicy, WindowRef,
     },
@@ -2212,14 +2212,17 @@ impl EntryWindow {
         self.invocation == EntryInvocation::Launcher
     }
     pub(super) fn command_text(&mut self, command: Command, text: &str) -> Action {
-        if command != Command::EntrySelfInsert {
+        if command != Command::InputSelfInsert {
             return Action::Pass;
         }
         if self.opening_pending || self.presentation != EntryPresentation::Navigation {
             return Action::Pass;
         }
-        if super::search_ui::insert_paste(&mut self.query, &mut self.input_cursor, text)
-            != QueryEdit::Changed
+        if insert_query(
+            &mut self.query,
+            &mut self.input_cursor,
+            Some(QueryInsertion::Paste(text)),
+        ) != QueryEdit::Changed
         {
             return Action::Handled;
         }
@@ -2458,7 +2461,7 @@ impl EntryWindow {
                 self.previewing = true;
                 self.select_preview();
             }
-            Command::EntrySelfInsert
+            Command::InputSelfInsert
             | Command::InputStart
             | Command::InputEnd
             | Command::InputBackwardChar
@@ -2475,14 +2478,11 @@ impl EntryWindow {
             | Command::InputDeleteBackward
             | Command::InputDeleteForward => {
                 let had_query = !self.query.is_empty();
-                let edit = if command == Command::EntrySelfInsert {
-                    let Some(key) = key else {
-                        return Action::Pass;
-                    };
-                    edit_query(&mut self.query, &mut self.input_cursor, key)
-                } else {
-                    edit_query_command(&mut self.query, &mut self.input_cursor, command)
-                };
+                if command == Command::InputSelfInsert && key.is_none() {
+                    return Action::Pass;
+                }
+                let edit =
+                    edit_search_query(&mut self.query, &mut self.input_cursor, Some(command), key);
                 if edit == QueryEdit::Changed {
                     if self.snapshot.narrows_directories() {
                         self.preferred_target = None;
@@ -4110,7 +4110,7 @@ mod tests {
             let _context = crate::event_trace::context_guard(query);
             for character in "chosen".chars() {
                 assert!(matches!(
-                    entries.command(Command::EntrySelfInsert, key(KeyCode::Char(character))),
+                    entries.command(Command::InputSelfInsert, key(KeyCode::Char(character))),
                     Action::Handled
                 ));
             }
@@ -4201,7 +4201,7 @@ mod tests {
 
         let query = named.query.clone();
         assert!(matches!(
-            named.named_command(Command::EntrySelfInsert),
+            named.named_command(Command::InputSelfInsert),
             Action::Pass
         ));
         assert_eq!(named.query, query);
@@ -4624,7 +4624,7 @@ mod tests {
         window.input_cursor = 5;
         window.schedule();
         window.command(Command::MenuAccept, key(KeyCode::Enter));
-        window.command(Command::EntrySelfInsert, key(KeyCode::Char('x')));
+        window.command(Command::InputSelfInsert, key(KeyCode::Char('x')));
         settle(&mut window);
         assert!(!window.take_pending_accept());
         assert!(!window.accepting);
@@ -4749,12 +4749,12 @@ mod tests {
                     entries.selected_target().unwrap().0,
                     fixture.0.join("chosen.org")
                 );
-                entries.command(Command::EntrySelfInsert, key(KeyCode::Char('c')));
+                entries.command(Command::InputSelfInsert, key(KeyCode::Char('c')));
                 entries.command(
                     Command::InputKillAll,
                     KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL),
                 );
-                entries.command(Command::EntrySelfInsert, key(KeyCode::Char('c')));
+                entries.command(Command::InputSelfInsert, key(KeyCode::Char('c')));
                 settle(&mut entries);
                 assert_eq!(
                     entries.selected_target().unwrap().0,
@@ -6480,7 +6480,7 @@ mod tests {
         let mut entries = fixture.entries();
         entries.invocation = EntryInvocation::Launcher;
         assert!(matches!(
-            entries.command_text(Command::EntrySelfInsert, "chosen\nfile"),
+            entries.command_text(Command::InputSelfInsert, "chosen\nfile"),
             Action::Handled
         ));
         assert_eq!(entries.query, "chosenfile");
@@ -6511,7 +6511,7 @@ mod tests {
         entries.fail_opening("temporary scan failure".to_owned());
 
         assert!(matches!(
-            entries.command_text(Command::EntrySelfInsert, "query\ntext"),
+            entries.command_text(Command::InputSelfInsert, "query\ntext"),
             Action::Handled
         ));
         assert_eq!(entries.query, "querytext");
@@ -6527,7 +6527,7 @@ mod tests {
         let mut entries = fixture.entries();
         assert_eq!(entries.invocation, EntryInvocation::Buffer);
         assert!(matches!(
-            entries.command_text(Command::EntrySelfInsert, "chosen\nfile"),
+            entries.command_text(Command::InputSelfInsert, "chosen\nfile"),
             Action::Handled
         ));
         assert_eq!(entries.query, "chosenfile");
@@ -7121,7 +7121,7 @@ mod tests {
             assert!(entries.preview_selection().is_none());
             assert!(entries.attached().keep_initial_focus);
             // A fresh edit revokes the explicit root preference.
-            entries.command(Command::EntrySelfInsert, key(KeyCode::Char('x')));
+            entries.command(Command::InputSelfInsert, key(KeyCode::Char('x')));
             assert!(!entries.keep_initial_focus);
         }
     }

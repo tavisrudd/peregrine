@@ -562,7 +562,7 @@ mod tests {
             menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
         });
         assert_eq!(menu.entries.selected_target().unwrap().0, root.join("src"));
-        menu.command_text(Command::EntrySelfInsert, "b/");
+        menu.command_text(Command::InputSelfInsert, "b/");
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         assert_eq!(
             menu.entries.selected_target().unwrap().0,
@@ -572,7 +572,7 @@ mod tests {
         assert_eq!(menu.minibuffer_prompt().unwrap().query, "");
         assert!(matches!(menu.take_action(), Action::Keep));
         // Editing and then Enter narrows again; it must not choose the old root.
-        menu.command_text(Command::EntrySelfInsert, "one");
+        menu.command_text(Command::InputSelfInsert, "one");
         menu.command(Command::MenuAccept, null_key());
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         assert_eq!(
@@ -673,7 +673,7 @@ mod tests {
             menu.validation.is_none(),
             "shared stem narrows on first Enter"
         );
-        menu.command_text(Command::EntrySelfInsert, "two");
+        menu.command_text(Command::InputSelfInsert, "two");
         menu.command(Command::MenuAccept, null_key());
         wait_for(&mut menu, |menu| {
             matches!(menu.ready, Action::Accept { .. })
@@ -973,7 +973,7 @@ mod tests {
         assert!(menu.waiting(), "the gated preview is still loading");
         assert!(!menu.interaction_pending());
         // Enter before the query's rows exist is deferred, then accepted.
-        menu.command_text(Command::EntrySelfInsert, "two");
+        menu.command_text(Command::InputSelfInsert, "two");
         menu.command(Command::MenuAccept, null_key());
         wait_for(&mut menu, |menu| {
             matches!(menu.ready, Action::Accept { .. })

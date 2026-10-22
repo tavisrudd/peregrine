@@ -303,8 +303,13 @@ window owners.
   See the directory prototype below.
   Named entry commands take an optional actual key for payload-bearing input;
   M-x supplies no key. Resolved query edits use the shared named text-input
-  operation; only self-insertion reads the actual typed character,
-  and closing the palette reveals the retained entry prompt and query cursor.
+  operation. Entry typing and explicit paste share the
+  =core/minibuffer-self-insert= identity with native search. The shared
+  =search_ui::insert_query= consumes the actual typed or pasted payload and
+  reports the edit; each adapter retains its existing refresh and acceptance
+  effects. Paste still drops terminal controls and newlines. Named invocation
+  without a payload inserts nothing. Closing the palette reveals the retained
+  entry prompt and query cursor.
 - =src/tui/root_policy.rs=: the immutable invocation/project endpoints shared by
   file-picker initialization/toggle and directory-mode opening/reroot. Its
   resolver keeps published navigation metadata ahead of frontend roots and local

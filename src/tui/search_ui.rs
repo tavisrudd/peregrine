@@ -129,6 +129,28 @@ fn is_printable_search_key(key: KeyEvent) -> bool {
         && crate::tui::keymap::typed_char(key).is_some()
 }
 
+/// Actual insertion input; named invocation supplies no payload.
+pub(super) enum QueryInsertion<'a> {
+    Typed(KeyEvent),
+    Paste(&'a str),
+}
+
+/// Shared insertion policy. Hosts own refresh and acceptance effects; paste
+/// keeps the established control/newline sanitation of the query editor.
+pub(super) fn insert_query(
+    query: &mut String,
+    cursor: &mut usize,
+    payload: Option<QueryInsertion<'_>>,
+) -> QueryEdit {
+    match payload {
+        Some(QueryInsertion::Typed(key)) if is_printable_search_key(key) => {
+            edit_query(query, cursor, key)
+        }
+        Some(QueryInsertion::Paste(text)) => insert_paste(query, cursor, text),
+        _ => QueryEdit::Ignored,
+    }
+}
+
 /// Apply a named query edit or an unbound printable character through the
 /// shared Unicode-aware editor. Unbound control and navigation keys are inert.
 pub(super) fn edit_search_query(
@@ -142,8 +164,7 @@ pub(super) fn edit_search_query(
     {
         return edit_query_command(query, cursor, command);
     }
-    key.filter(|key| is_printable_search_key(*key))
-        .map_or(QueryEdit::Ignored, |key| edit_query(query, cursor, key))
+    insert_query(query, cursor, key.map(QueryInsertion::Typed))
 }
 
 /// One decoder for the active incremental-search key contract. Adapters
@@ -1953,6 +1974,48 @@ pub(super) fn check_resolved_panel_draw(
 mod tests {
     use super::*;
     use crate::tui::canvas::Canvas;
+
+    #[test]
+    fn shared_insertion_uses_only_the_current_payload_and_preserves_unicode_and_paste() {
+        let mut query = String::from("é終");
+        let mut cursor = "é".len();
+        let typed = KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE);
+        assert_eq!(
+            insert_query(&mut query, &mut cursor, Some(QueryInsertion::Typed(typed))),
+            QueryEdit::Changed
+        );
+        assert_eq!((&*query, cursor), ("é界終", "é界".len()));
+        assert_eq!(
+            insert_query(
+                &mut query,
+                &mut cursor,
+                Some(QueryInsertion::Paste("a\n\r\t\u{1b}b"))
+            ),
+            QueryEdit::Changed
+        );
+        assert_eq!((&*query, cursor), ("é界ab終", "é界ab".len()));
+        assert_eq!(
+            edit_search_query(
+                &mut query,
+                &mut cursor,
+                Some(crate::tui::keymap::Command::InputSelfInsert),
+                None
+            ),
+            QueryEdit::Ignored
+        );
+        assert_eq!(
+            insert_query(
+                &mut query,
+                &mut cursor,
+                Some(QueryInsertion::Typed(KeyEvent::new(
+                    KeyCode::Left,
+                    KeyModifiers::NONE
+                )))
+            ),
+            QueryEdit::Ignored
+        );
+        assert_eq!((&*query, cursor), ("é界ab終", "é界ab".len()));
+    }
 
     #[test]
     fn line_origin_classification_is_stable_without_allocating_or_mutating_selection() {

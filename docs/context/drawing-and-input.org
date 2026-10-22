@@ -754,10 +754,14 @@ wake. Tree-only views and viewport previews always answer with point.
   owners; named execution never invents a physical key. Real input needed by a
   delayed operation retains its event and FIFO position.
   Resolved commands are authoritative for ordinary window and native-search
-  input. Native contents, heading and tree searches resolve printable typing
-  to =core/minibuffer-self-insert= through the shared typing fallback. Stateful
-  and fresh-key resolution use that same implementation and retain binding
-  evidence. The shared query editor consumes the invoking key as text payload;
+  input. Directory, zoxide and native contents, heading and tree searches
+  resolve printable typing to =core/minibuffer-self-insert=. Each existing
+  mode-map root stores an optional =typing_command=; absent metadata opts out.
+  =set_typing_command= changes that data without a parallel mode registry.
+  The resolver walks map precedence after explicit bindings and prefixes;
+  shadowing still hides lower maps. Stateful and fresh-key resolution share
+  that implementation and retain the winning fallback-map evidence.
+  The shared query editor consumes the invoking key as text payload;
   command admission retains each key's own EventId, including burst followers.
   Bracketed paste has no native-search insertion binding. Search adapters
   interpret names once and apply existing window actions. M-x retains the active
@@ -797,12 +801,16 @@ wake. Tree-only views and viewport previews always answer with point.
   Numeric prefix arguments are not supported.
   Terminal paste is a synthetic =<paste>= chord resolved through those same
   scopes, override map and prefix state; directory search binds it to the named
-  =EntrySelfInsert= command.
+  =core/minibuffer-self-insert= command, with an explicit text payload.
+  =search_ui::insert_query= consumes typed or pasted insertion input once;
+  adapters retain refresh and acceptance effects. Missing input inserts nothing.
 - =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
   keys of the buffer it was opened from first, then a heading per area.
-  Back and search-completion rows come from bindings; the separate input prose
-  describes only pointer interactions.
+  Back and search-completion rows come from bindings. Printable fallback
+  comes from mode-map metadata and has a descriptive label rather than a
+  fabricated concrete key; one row combines it with any explicit paste binding.
+  The separate input prose describes only pointer interactions.
   Executable global commands without bindings appear with their M-x invocation,
   including core/bury-buffer.
 - =src/tui/canvas.rs=: =Canvas=, the frame's cells. Every view, menu and panel draws

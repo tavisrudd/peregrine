@@ -234,7 +234,6 @@ pub(crate) enum Command {
     EntrySearch,
     EntryNextMatch,
     EntryPreviousMatch,
-    EntrySelfInsert,
     EntrySelectRow,
     EntryParent,
     EntryToggleRoot,
@@ -618,6 +617,8 @@ impl Keymap {
 
 #[derive(Default)]
 struct KeyNode {
+    /// Printable fallback belongs to a mode map, never a concrete key.
+    typing_command: Option<Command>,
     command: Option<Command>,
     children: HashMap<KeyChord, KeyNode>,
 }
@@ -638,6 +639,15 @@ impl Keymap {
         let mut map = Self::default();
         // Room for a frame's parked windows, so focus changes never allocate.
         map.parked.reserve(4);
+        for mode in [
+            Mode::EntrySearch,
+            Mode::Zoxide,
+            Mode::Isearch,
+            Mode::HeadingSearch,
+            Mode::TreeSearch,
+        ] {
+            map.set_typing_command(mode, Some(Command::InputSelfInsert));
+        }
         map.bind_kbd("q", Command::KillBuffer).unwrap();
         map.bind_kbd("x q", Command::Quit).unwrap();
         map.bind_kbd_in(Scope::Override, "M--", Command::Quit)
@@ -872,7 +882,7 @@ impl Keymap {
             ("M-z", Command::ZoxideJump),
             ("M-p", Command::ZoxideProjects),
             ("C-l", Command::EntryParent),
-            ("<paste>", Command::EntrySelfInsert),
+            ("<paste>", Command::InputSelfInsert),
             ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
             ("<directory-row> <wheel-up>", Command::MenuPrevious),
             ("<directory-row> <wheel-down>", Command::MenuNext),
@@ -885,7 +895,7 @@ impl Keymap {
         map.bind_kbd_in(entries, "M-z", Command::ZoxideJump)
             .unwrap();
         for (key, command) in [
-            ("<paste>", Command::EntrySelfInsert),
+            ("<paste>", Command::InputSelfInsert),
             ("ESC", Command::BuryBuffer),
             ("C-g", Command::BuryBuffer),
             ("C-r", Command::EntryPreviousMatch),
@@ -999,6 +1009,23 @@ impl Keymap {
             Command::SelectAndHideTree,
         );
         map
+    }
+
+    /// A mode map's printable fallback. Missing maps conservatively opt out.
+    pub(super) fn typing_command(&self, mode: Mode) -> Option<Command> {
+        self.bindings.maps.get(&Scope::Minor(mode))?.typing_command
+    }
+
+    /// Declare or remove printable fallback on the existing map itself.
+    pub(super) fn set_typing_command(&mut self, mode: Mode, command: Option<Command>) {
+        let bindings = Arc::get_mut(&mut self.bindings)
+            .expect("bindings are complete before a window shares them");
+        bindings
+            .maps
+            .entry(Scope::Minor(mode))
+            .or_default()
+            .typing_command = command;
+        self.generation = self.generation.wrapping_add(1);
     }
 
     /// Every key sequence `scope` binds, as `kbd` labels, with its
@@ -1415,24 +1442,23 @@ impl Keymap {
 
     fn typing_fallback(&self, key: KeyEvent) -> Option<(Command, ResolutionEvidence)> {
         typed_char(key)?;
-        self.state.active.iter().find_map(|scope| {
-            let (mode, command) = match scope {
-                Scope::Minor(mode @ (Mode::EntrySearch | Mode::Zoxide)) => {
-                    (*mode, Command::EntrySelfInsert)
+        for scope in &self.state.active {
+            if let Scope::Minor(mode) = scope {
+                if let Some(command) = self.typing_command(*mode) {
+                    return Some((
+                        command,
+                        ResolutionEvidence {
+                            map: ResolvedMap::Fallback(*mode),
+                            sequence_len: 1,
+                        },
+                    ));
                 }
-                Scope::Minor(mode @ (Mode::Isearch | Mode::HeadingSearch | Mode::TreeSearch)) => {
-                    (*mode, Command::InputSelfInsert)
+                if mode.shadows_later_maps() {
+                    break;
                 }
-                _ => return None,
-            };
-            Some((
-                command,
-                ResolutionEvidence {
-                    map: ResolvedMap::Fallback(mode),
-                    sequence_len: 1,
-                },
-            ))
-        })
+            }
+        }
+        None
     }
 
     fn resolve_sequence(&self, keys: &[KeyChord]) -> Resolution {
@@ -1616,7 +1642,7 @@ impl Command {
             Self::WhichKeyHelp => "Show help for the pending prefix in its menu without cancelling it.",
             Self::SelectionStart => "Select the first result.",
             Self::SelectionEnd => "Select the last result.",
-            Self::InputSelfInsert => "Insert the typed character in the active search query.",
+            Self::InputSelfInsert => "Insert the supplied character or pasted text into the active query.",
             Self::InputStart => "Move to the start of the input.",
             Self::InputEnd => "Move to the end of the input.",
             Self::InputBackwardChar => "Move back a character.",
@@ -1648,7 +1674,6 @@ impl Command {
             Self::EntrySearch => "Resume the selected preview in the live directory query.",
             Self::EntryNextMatch => "Select the next query match, skipping connecting directory rows.",
             Self::EntryPreviousMatch => "Select the previous query match, skipping connecting directory rows.",
-            Self::EntrySelfInsert => "Insert typed or pasted text in the active directory search.",
             Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
             Self::EntryParent => "Browse the parent directory in a fresh temporary view.",
             Self::EntryToggleRoot => "Return a directory zoom to the project root, preserving the query and cursor; otherwise switch between the project root and the directory where it was opened.",
@@ -1865,7 +1890,6 @@ impl Command {
         Self::WhichKeyPreviousPage,
         Self::WhichKeyNextPage,
         Self::WhichKeyHelp,
-        Self::EntrySelfInsert,
         Self::InputSelfInsert,
         Self::InputStart,
         Self::InputEnd,
@@ -2075,7 +2099,6 @@ impl Command {
             Self::EntrySearch => Id::global("directory-search"),
             Self::EntryNextMatch => Id::global("directory-next-match"),
             Self::EntryPreviousMatch => Id::global("directory-previous-match"),
-            Self::EntrySelfInsert => Id::in_mode(Mode::EntrySearch, "self-insert"),
             Self::EntrySelectRow => Id::global("directory-select-row"),
             Self::EntryParent => Id::global("directory-parent"),
             Self::EntryToggleRoot => Id::in_mode(Mode::EntrySearch, "toggle-root"),
@@ -2338,7 +2361,6 @@ impl Command {
                 | Self::EntrySearch
                 | Self::EntryNextMatch
                 | Self::EntryPreviousMatch
-                | Self::EntrySelfInsert
                 | Self::EntrySelectRow
                 | Self::EntryParent
                 | Self::EntryToggleRoot
@@ -2540,7 +2562,6 @@ impl Command {
             | Self::WhichKeyNextPage
             | Self::WhichKeyHelp
             | Self::EntrySelectRow
-            | Self::EntrySelfInsert
             | Self::InputSelfInsert
             | Self::PreviewScrollUp
             | Self::PreviewScrollDown
@@ -2954,7 +2975,7 @@ mod tests {
         assert_eq!(map.last_key_sequence().unwrap().total, 1);
         assert_eq!(
             map.feed_paste(),
-            Resolution::Command(Command::EntrySelfInsert)
+            Resolution::Command(Command::InputSelfInsert)
         );
         assert_eq!(map.last_key_sequence(), None);
         map.mouse_command(
@@ -3033,6 +3054,7 @@ mod tests {
     #[test]
     fn fallback_override_and_failed_prefix_evidence_never_reuse_a_map() {
         let mut map = Keymap::default();
+        map.set_typing_command(Mode::EntrySearch, Some(Command::InputSelfInsert));
         let key = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
         map.bind_kbd("g j", Command::End).unwrap();
         map.bind_kbd_in(Scope::Override, "M--", Command::Quit)
@@ -3040,12 +3062,12 @@ mod tests {
         map.set_modes(&ORG_MODE, &[Mode::EntrySearch], &[]);
         assert_eq!(
             map.feed(key('a')),
-            Resolution::Command(Command::EntrySelfInsert)
+            Resolution::Command(Command::InputSelfInsert)
         );
         assert_eq!(
             map.resolve_single_with_evidence(key('b')),
             (
-                Resolution::Command(Command::EntrySelfInsert),
+                Resolution::Command(Command::InputSelfInsert),
                 Some(ResolutionEvidence {
                     map: ResolvedMap::Fallback(Mode::EntrySearch),
                     sequence_len: 1
@@ -3645,7 +3667,7 @@ mod tests {
         for character in ['q', 'x', 'g', '?', '/', '界'] {
             assert_eq!(
                 map.feed(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE)),
-                Resolution::Command(Command::EntrySelfInsert),
+                Resolution::Command(Command::InputSelfInsert),
                 "{character} belongs to the search query"
             );
         }
@@ -3709,7 +3731,7 @@ mod tests {
         );
         assert_eq!(
             map.feed_paste(),
-            Resolution::Command(Command::EntrySelfInsert)
+            Resolution::Command(Command::InputSelfInsert)
         );
 
         assert_eq!(
@@ -4187,9 +4209,11 @@ mod tests {
                     .minor_modes()
                     .into_iter()
                     .filter(|other| {
-                        map.bindings(Scope::Minor(*other))
-                            .iter()
-                            .any(|(_, bound)| *bound == command)
+                        map.typing_command(*other) == Some(command)
+                            || map
+                                .bindings(Scope::Minor(*other))
+                                .iter()
+                                .any(|(_, bound)| *bound == command)
                     })
                     .collect();
                 // ToggleFold is a generic contents command whose only default
@@ -4215,7 +4239,11 @@ mod tests {
                     assert!(
                         map.bindings(Scope::Minor(owner))
                             .iter()
-                            .any(|(_, bound)| *bound == command),
+                            .any(|(_, bound)| *bound == command)
+                            // Shared payload commands can be declared as map
+                            // fallback without inventing a key in their owner.
+                            || map.minor_modes().iter().any(|mode|
+                                map.typing_command(*mode) == Some(command)),
                         "{keys}: {command:?}"
                     );
                 }
@@ -4966,7 +4994,7 @@ mod tests {
                 KeyEvent::new(KeyCode::Char('t'), KeyModifiers::SHIFT),
             ] {
                 let expected = match mode {
-                    Mode::EntrySearch => Resolution::Command(Command::EntrySelfInsert),
+                    Mode::EntrySearch => Resolution::Command(Command::InputSelfInsert),
                     Mode::Isearch | Mode::HeadingSearch | Mode::TreeSearch => {
                         Resolution::Command(Command::InputSelfInsert)
                     }
@@ -5597,7 +5625,7 @@ mod tests {
         }
         for command in [
             Command::InputDeleteBackward,
-            Command::EntrySelfInsert,
+            Command::InputSelfInsert,
             Command::EntrySelectRow,
             Command::PreviewScrollDown,
             Command::MenuCancel,
@@ -5649,7 +5677,7 @@ mod tests {
         );
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE)),
-            Resolution::Command(Command::EntrySelfInsert)
+            Resolution::Command(Command::InputSelfInsert)
         );
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
@@ -5714,6 +5742,147 @@ mod tests {
     }
 
     #[test]
+    fn printable_fallback_is_optional_map_data_with_ordinary_precedence() {
+        let mut map = Keymap::default();
+        let lower = Mode::Custom(1);
+        let upper = Mode::Custom(2);
+        let key = KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE);
+        map.set_modes(&ORG_MODE, &[lower, upper], &[]);
+        assert_eq!(map.feed(key), Resolution::Unbound);
+        map.set_typing_command(lower, Some(Command::InputSelfInsert));
+        assert_eq!(map.feed(key), Resolution::Command(Command::InputSelfInsert));
+        map.set_typing_command(upper, Some(Command::InputEnd));
+        assert_eq!(
+            map.resolve_single_with_evidence(key),
+            (
+                Resolution::Command(Command::InputEnd),
+                Some(ResolutionEvidence {
+                    map: ResolvedMap::Fallback(upper),
+                    sequence_len: 1
+                })
+            )
+        );
+        assert_eq!(map.feed(key), Resolution::Command(Command::InputEnd));
+        map.set_typing_command(upper, None);
+        assert_eq!(map.feed(key), Resolution::Command(Command::InputSelfInsert));
+        map.set_modes(&ORG_MODE, &[upper], &[]);
+        assert_eq!(map.feed(key), Resolution::Unbound);
+        map.set_modes(&ORG_MODE, &[lower, Mode::Confirm], &[]);
+        assert_eq!(map.feed(key), Resolution::Unbound);
+        map.set_modes(&ORG_MODE, &[lower], &[]);
+        for modifiers in [
+            KeyModifiers::CONTROL,
+            KeyModifiers::ALT,
+            KeyModifiers::SUPER,
+        ] {
+            assert_eq!(
+                map.feed(KeyEvent::new(key.code, modifiers)),
+                Resolution::Unbound
+            );
+        }
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE)),
+            Resolution::Unbound
+        );
+        map.bind_kbd_in(Scope::Minor(lower), "界", Command::MenuNext)
+            .unwrap();
+        assert_eq!(map.feed(key), Resolution::Command(Command::MenuNext));
+        assert_eq!(
+            map.last_resolution().unwrap().map,
+            ResolvedMap::Scope(Scope::Minor(lower))
+        );
+        map.bind_kbd_in(Scope::Minor(lower), "a b", Command::MenuPrevious)
+            .unwrap();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE)),
+            Resolution::Prefix
+        );
+        assert_eq!(map.feed(key), Resolution::Undefined);
+        assert_eq!(map.last_resolution(), None);
+    }
+
+    #[test]
+    fn warm_printable_fallback_and_shared_query_edits_allocate_nothing() {
+        let mut map = Keymap::document_defaults();
+        let key = KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE);
+        let mut query = String::with_capacity(64);
+        let mut cursor = 0;
+        for mode in [
+            Mode::EntrySearch,
+            Mode::Isearch,
+            Mode::TreeSearch,
+            Mode::Zoxide,
+        ] {
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+            map.feed(key);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    let Resolution::Command(command) = map.feed(key) else {
+                        panic!("typing command");
+                    };
+                    assert_eq!(command, Command::InputSelfInsert);
+                    assert_eq!(
+                        super::super::search_ui::edit_search_query(
+                            &mut query,
+                            &mut cursor,
+                            Some(command),
+                            Some(key)
+                        ),
+                        super::super::search_ui::QueryEdit::Changed
+                    );
+                    assert_eq!(
+                        super::super::search_ui::edit_search_query(
+                            &mut query,
+                            &mut cursor,
+                            Some(Command::InputDeleteBackward),
+                            None
+                        ),
+                        super::super::search_ui::QueryEdit::Changed
+                    );
+                }
+            });
+            assert_eq!(allocations, 0, "{mode:?}");
+            assert!(query.is_empty());
+            assert_eq!(cursor, 0);
+        }
+    }
+
+    #[test]
+    fn entry_and_native_search_share_the_minibuffer_self_insert_identity() {
+        let mut map = Keymap::document_defaults();
+        for mode in [
+            Mode::EntrySearch,
+            Mode::Zoxide,
+            Mode::Isearch,
+            Mode::HeadingSearch,
+            Mode::TreeSearch,
+        ] {
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+            let key = KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE);
+            assert_eq!(
+                map.feed(key),
+                Resolution::Command(Command::InputSelfInsert),
+                "{mode:?}"
+            );
+            assert_eq!(
+                map.last_resolution.unwrap().map,
+                ResolvedMap::Fallback(mode)
+            );
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)),
+                Resolution::Command(Command::InputStart)
+            );
+        }
+        for mode in [Mode::EntrySearch, Mode::Zoxide] {
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+            assert_eq!(
+                map.feed_paste(),
+                Resolution::Command(Command::InputSelfInsert)
+            );
+        }
+    }
+
+    #[test]
     fn zoxide_menu_reuses_query_and_selection_commands() {
         let mut map = Keymap::document_defaults();
         map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide], &[]);
@@ -5744,14 +5913,14 @@ mod tests {
             ),
             (
                 KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),
-                Command::EntrySelfInsert,
+                Command::InputSelfInsert,
             ),
         ] {
             assert_eq!(map.feed(key), Resolution::Command(command));
         }
         assert_eq!(
             map.feed_paste(),
-            Resolution::Command(Command::EntrySelfInsert)
+            Resolution::Command(Command::InputSelfInsert)
         );
     }
     #[test]

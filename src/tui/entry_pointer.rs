@@ -657,7 +657,7 @@ mod tests {
             before
         );
         nav.app.entries.as_mut().unwrap().command(
-            Command::EntrySelfInsert,
+            Command::InputSelfInsert,
             crossterm::event::KeyEvent::new(
                 crossterm::event::KeyCode::Char('b'),
                 crossterm::event::KeyModifiers::NONE,
