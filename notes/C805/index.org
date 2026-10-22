@@ -44,10 +44,107 @@ wrapper checkers under =scripts/=, =docs/context/ui-testing.org=. Gate: each
 remaining quiet wait goes through the shared helper via an explicit adapter;
 checker results unchanged at 100 and 54 columns. Refine before dispatch.
 
-* TODO frame_check capture adapter and remaining picker-wrapper waits on the settle helper
+Refinement (2026-10-21, vetted). Current behaviour: At main =42a8c136=,
+[[file-rev:42a8c136:scripts/frame_check.py][capture]]
+has one local =drain= (342-358) for two contracts. Calls at 372 and 379 request
+quiet after a complete synchronized frame; the call at 378 observes a fixed
+interval between input bursts. The loop currently returns on the overall
+deadline even if a full quiet period did not occur, and returns silently on
+EOF/read failure.
+Its raw output, receipt offsets/timestamps and key timestamps feed later
+replay/analysis. Replacing capture with a Viewer instance would change the
+observer rather than merely consolidate waiting.
+The remaining wrapper inventory includes
+[[file-rev:42a8c136:scripts/zoxide_check.py][settle]]
+(36-41), which drains frames for a fixed 80 milliseconds before Picker's
+no-output assertion;
+[[file-rev:42a8c136:scripts/nested_drag_check.py][drain]]
+(39-42), which also uses a fixed frame-read deadline; and pointer-check settling
+loops in =scripts/picker_preview_pointer_check.py= (33-35, 50-52, 115-117,
+166-168). Each needs its caller contract checked before migration.
+[[file-rev:42a8c136:scripts/pick_cli_check.py][Picker.quiet]]
+(85-88) is a zero-wait result-protocol assertion, not a quiet screen wait.
+Preserve it and process/terminal restoration waits. Duplicate search found the
+originating [[file:../C804/index.org][C804]] split and
+[[file:../C711/index.org][C711]] policy foundation.
+[[file:../C614/index.org][C614]] changes frame interpretation, not waiting.
+
+Allowed paths: First slice: =scripts/frame_check.py=, including its existing embedded unittest
+support, and =docs/context/ui-testing.org=. Consume C804's public adapter; if it
+needs an API extension outside these paths, record that prerequisite first.
+
+Out of scope: Wrapper migrations in this first slice, fixed measurement-window durations, raw
+receipt/key clocks, C614 body-origin changes, viewer pacing, process protocol
+waits and longer sleeps/timeouts.
+
+Done when:
+- [ ] C804's shared deadline/reader policy is landed. Accept frame_check as the
+  bounded first slice; leave the wrapper inventory for subsequent dispatch
+  rather than claiming every remaining wait is migrated.
+- [ ] A deterministic fake-clock/raw-input regression fails on main: bytes
+  ending near the overall deadline cannot turn an incomplete quiet interval into
+  success. Cover a partial frame at quiet expiry, continuously arriving output,
+  EOF and read errors without sleeping.
+- [ ] Quiet waits delegate to the shared policy through an explicit raw adapter
+  that reports byte activity and complete-frame eligibility. A quiet success
+  still requires a completed synchronized frame; arbitrary raw-byte silence
+  cannot satisfy it.
+- [ ] Fixed observation mode retains its exact absolute end and never returns
+  early because the screen is quiet. Keep it distinct from settling; its
+  duration is evidence, not a timeout to tune.
+- [ ] For a scripted input/output schedule, captured bytes, receipt offsets and
+  key order remain identical. Receipt timestamps remain at raw arrival before
+  decoding, not at the final settled time.
+- [ ] The frame checker runs at 100 and 54 columns with unchanged
+  frame/scroll/colour assertions; open representative private-terminal
+  screenshots. Record pre-existing checker failures separately rather than
+  weakening them. No performance measurement is needed.
+
+Stop and record if: The shared adapter cannot express complete-frame eligibility without duplicating
+deadline logic; preserving capture receipts requires replacing the observer; a
+fixed sampling interval changes; or validation reveals C614's independent issue.
+Do not hide these changes inside consolidation.
+
+* TODO Contract fixtures. Separate virtual fixed-window and quiet-after-complete-frame schedules, preserving raw capture evidence.
 :PROPERTIES:
 :ID: org:01a1613a-5170-72ea-8af3-561f688dfeb1
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
-Adapt frame_check's capture observer, then the remaining wrapper waits.
+
+
+* TODO Shared quiet adapter. Route only quiet mode through C804's public policy, preserving explicit EOF/error/partial-frame outcomes.
+:PROPERTIES:
+:ID: org:01a16167-82c3-72e6-b2d2-98f550a929bb
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Fixed-mode parity. Assert exact observation end, raw bytes, receipt offsets and key ordering against the existing capture contract.
+:PROPERTIES:
+:ID: org:01a16167-82c3-72e6-b2d2-98f4f6f1bf0f
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Acceptance and next dispatch. Run checker/unit scenarios and document the first slice; refine zoxide/picker-wrapper quiet waits next, keeping no-output and restoration protocols intact.
+:PROPERTIES:
+:ID: org:01a16167-82c3-72e6-b2d2-98f3e1f95a3f
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16164-fa48-7618-9d9c-58b3781ab378
+:ADDED: [2026-10-21 Wed 19:16]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16167-82c3-72e6-b2d2-98f26aec12a9
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

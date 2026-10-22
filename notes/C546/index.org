@@ -10,11 +10,20 @@
 :ID: org:01a137f0-efcf-74c5-a19e-8dd7a0d440d0
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:16]--[2026-10-21 Wed 19:18] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 19:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C546 — Shared completion list and layered maps
 #+date: 2026-10-13
@@ -55,24 +64,127 @@ control/candidate comparison with an A/A null, appropriate picker/scroll cases
 and output parity. New warm row/frame loops get allocation regressions;
 controlled producer barriers prove stale-result and cancellation behavior.
 
-* TODO Shared completion list and layered maps
+Refinement (2026-10-21, vetted). Current behaviour: At main =42a8c136=, a shared controller already exists:
+[[file-rev:42a8c136:src/tui/choice_list.rs][ChoiceList]]
+(45-135) owns query, cursor, matches and selection; ChoiceClient supplies
+selection/cancel/accept effects. Theme choices (114-149) in
+[[file-rev:42a8c136:src/tui/theme_picker.rs][ThemeChoices]]
+preview/restore the existing theme stack. Frame-rate selection is another
+ChoiceList client and must survive extraction.
+[[file-rev:42a8c136:src/tui/command_palette.rs][CommandPalette]]
+duplicates list state (97-110), refresh (182-202), input/selection handling (240
+onward) and painting (310 onward). Its entries retain fully qualified match
+text, displayed names and command metadata; owner validation at 164-168 is
+separate from list selection.
+The key resolver already accepts ordered minor maps:
+[[file-rev:42a8c136:src/tui/keymap.rs][Keymap::set_modes]]
+(1094-1122). Menu commands are bound in provider maps (760-785), while
+[[file-rev:42a8c136:src/tui/overlay.rs][key_mode]]
+(86-102) exposes one overlay mode. Thus the full Vertico stack is additional
+integration work, not a prerequisite to inventing another matching engine.
+Read the approved controller and map-layering sections on
+[[file:../C255/index.org][C255]]'s completion-design report. The bare IDs
+currently make c report multiple destinations; the original report contains the
+two referenced headings.
+Duplicate check: [[file:../C172/index.org][C172]] owns retained matcher/prompt
+interfaces, [[file:../C808/index.org][C808]] owns other query-cache clients and
+[[file:../C547/index.org][C547]] owns later provider migration. This card should
+absorb the existing ChoiceList core, not leave it running beside a new
+CompletionList.
+Recommended split:
+First slice: shared palette/theme controller using existing named menu/edit
+operations and maps. Put overlay map-stack exposure, core/vertico-mode and
+directory binding-layer migration into a separately bounded follow-up. They
+change dispatch/help precedence and should not be bundled with list/effect
+ownership extraction.
+
+Allowed paths: - =src/tui/completion.rs= and focused children for the shared
+  controller/candidate facts.
+- =src/tui/choice_list.rs=, =src/tui/command_palette.rs= and
+  =src/tui/theme_picker.rs= as provider/effect adapters.
+- =src/tui/frame_rate.rs= only for compatibility with its existing choice
+  client.
+- =src/tui/search_ui.rs=, =src/tui/overlay.rs= and =src/tui.rs= only for
+  shared-controller integration, named operation dispatch and retained-input
+  ownership.
+- =src/tui/keymap.rs= only for tests or routing existing commands, not the
+  deferred new layering.
+- Existing focused tests, README.md, =docs/context/navigation-and-pickers.org=
+  and =docs/context/drawing-and-input.org=.
+
+Out of scope: Other picker adapters, directory/Vertico maps and new bindings, new
+previews/schedulers, narrowing/display variants, theme persistence redesign,
+input synthesis, or combining SearchSession with the completion list.
+
+Done when:
+- [ ] C172's retained matcher/prompt interfaces are available and the supervisor
+  accepts the controller-only first slice. Reuse or move ChoiceList's core into
+  CompletionList; leave no second list algorithm behind.
+- [ ] A controlled two-provider regression exercises palette and theme through
+  the same named list operations, selection and row projection. Warm theme/list
+  query drawing has a failing-on-main allocation regression, then reaches zero
+  with retained matcher/range/prompt storage.
+- [ ] Small capabilities expose stable candidate identity, borrowed match
+  text/annotation and neutral row facts. One shared loop owns query editing,
+  matching, selection, viewport and painting; provider adapters supply
+  data/effect intents without a kind switch in that loop.
+- [ ] Preserve palette qualified-name/annotation matching, initial selection,
+  query-edit reset, empty results and exact command identity. Acceptance
+  revalidates CommandOwner/availability after closing the panel; retained input
+  cannot execute against another window or recycled owner.
+- [ ] Theme load/enable/disable selection keeps existing stack previews,
+  empty-match restoration, cancellation and save effects. Frame-rate choices
+  still work through their adapter; the generic controller does not apply theme
+  or Navigation mutations itself.
+- [ ] Rebinding and named M-x invocation reach the same existing
+  operation/effect owners. Keyboard, mouse and wheel use keymap-resolved named
+  operations; do not introduce or copy raw-key behaviour to ease extraction.
+- [ ] Private-terminal checks at 100 and 54 columns cover both clients, Unicode
+  edits, page/mouse movement, empty results, resize, accept/cancel and restored
+  point/theme, with opened screenshots.
+- [ ] One retained =bench_ab.py= comparison with its A/A null, affected
+  picker/scroll cases and output parity checks cost. New warm loops allocate
+  zero, and a held owner-replacement fixture proves stale
+  acceptance/cancellation without sleeps.
+
+Stop and record if: Sharing requires another preview scheduler, provider-kind branches, raw-key
+copies, changed command ownership, or full map-stack migration in the same
+patch. If row facts cannot express both existing presentations, extend the
+shared capability or ask before a private painter.
+
+Decisions (supervisor, 2026-10-21): split approved. This card is the shared palette and theme controller; =src/tui/choice_list.rs= and the frame-rate adapter are added to the allowed paths. Effects keep their current owners; the controller passes validated intents. Overlay map stack, vertico mode and directory binding layers moved to [[file:../C810/index.org][C810]].
+
+* TODO Owner and parity contract. Freeze palette/theme/frame-rate behaviour and add shared-operation, allocation and stale-owner regressions.
 :PROPERTIES:
 :ID: org:01a137f0-efcf-74c5-a19e-8dd4de487159
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
-Extract CompletionList and its small candidate/effect capabilities, first
-converting M-x and load/enable/disable-theme. Preserve initial selection,
-query-edit selection policy, qualified command matching and theme preview undo.
-Expose an overlay map stack and place core/vertico-mode over minibuffer editing
-and beneath provider maps. Reuse named movement/accept/cancel operations; add
-core/vertico-directory-mode as a binding layer for existing file commands.
-Keep native isearch direction and word completion distinct.
 
-Tests prove rebinding and M-x invoke the same owner effects, cancellation
-restores the theme and point, and retained palette input survives execution.
-Desktop/phone checks cover narrowing, empty results, mouse/page movement,
-Unicode editing and accept/cancel. Shared draw loops borrow cached matchers;
-no draw-time regex compilation or per-row formatted matching text remains.
+
+
+* TODO Shared list core. Move/generalize ChoiceList state and algorithms, borrowing C172's matcher/prompt storage; keep candidate facts and effect application separate.
+:PROPERTIES:
+:ID: org:01a16167-82cf-720f-a818-c36d5c8b2e87
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Provider integration. Convert palette/theme adapters and preserve frame-rate compatibility, existing named maps and retained input.
+:PROPERTIES:
+:ID: org:01a16167-82cf-720f-a818-c36c04f35492
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Acceptance and map follow-up. Verify allocation/ownership/UI/comparison gates, update docs and separately refine overlay stack and Vertico-directory precedence work.
+:PROPERTIES:
+:ID: org:01a16167-82cf-720f-a818-c36b0bdb71da
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
 
 * COMMENT grooming
 :PROPERTIES:
@@ -96,3 +208,10 @@ extending =ChoiceList= and =ChoiceClient= rather than starting a new
 retained palette input are palette needs the list lacks); cache the matcher
 the draw loop rebuilds each frame; and the overlay map stack with
 =core/vertico-mode= and =core/vertico-directory-mode=.
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16167-82cf-720f-a818-c36a55706088
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

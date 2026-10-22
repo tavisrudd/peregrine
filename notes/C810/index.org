@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C810
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C546 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16167-3cda-720c-8d4d-ba074add7013
+:ADDED: [2026-10-21 Wed 19:18]
+:DEPENDS_ON: C546
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C546 [2026-10-21 Wed 19:18]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+#+title: C810 — Overlay map stack, vertico mode and directory binding layers on the shared completion list
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16167-3cda-720c-8d4d-ba065120988a
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+[[file:../C546/index.org][C546]] extracts the shared palette and theme
+completion controller using the existing named menu and edit operations and
+maps. Exposing the overlay map stack, a =core/vertico-mode= minor mode and
+migrating the directory binding layers onto it change dispatch and help
+precedence, so they were split out rather than bundled with that extraction.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16167-3cda-720c-8d4d-ba05996403d2
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+Depends on C546. Gate: overlay maps resolve through one ordered map stack
+that =*help*= and =M-x= list in precedence order; no binding changes meaning
+unless the card says so; regression tests on resolution order. Refine before
+dispatch; any change to which key wins needs the user's OK.
+
+* TODO Overlay map stack, vertico mode and directory binding layers on the shared completion list
+:PROPERTIES:
+:ID: org:01a16167-3cda-720c-8d4d-ba04c984d5b9
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+Inventory current overlay precedence, then expose the map stack.

@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C811
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C621 review (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16168-a33d-7173-848b-b6d5836e05ac
+:ADDED: [2026-10-21 Wed 19:20]
+:END:
+#+title: C811 — One self-insert command for entry search and the minibuffer
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16168-a33d-7173-848b-b6d433bc738a
+:ADDED: [2026-10-21 Wed 19:20]
+:END:
+
+After [[file:../C621/index.org][C621]] there are two self-insert commands:
+=core/entry-search-self-insert= (=EntrySelfInsert=, which also handles paste)
+and =core/minibuffer-self-insert= (=InputSelfInsert=). AGENTS.md asks for one
+implementation per behaviour. The C621 review also noted that the list of
+modes whose printable keys self-insert is a hardcoded =match= in
+=Keymap::typing_fallback= (=src/tui/keymap.rs=), better held as data on the
+mode (for example a =Mode::typing_command= method), and that the command's
+entry in =src/tui/help.rs= never produces a help row.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16168-a33d-7173-848b-b6d3c7d4de4f
+:ADDED: [2026-10-21 Wed 19:20]
+:END:
+
+Allowed paths: =src/tui/keymap.rs=, the command definitions, the entry and
+search dispatch sites that consume the two commands, =src/tui/help.rs=,
+=README.md= and the context docs. Gate: one named self-insert command (or a
+recorded reason why entry search needs a distinct one, with the user's OK);
+typing fallback driven by mode data, not a match; interaction attribution and
+editing unchanged, by the existing C621 and entry tests. Refine before
+dispatch.
+
+* TODO One self-insert command for entry search and the minibuffer
+:PROPERTIES:
+:ID: org:01a16168-a33d-7173-848b-b6d23d429dab
+:ADDED: [2026-10-21 Wed 19:20]
+:END:
+
+Decide whether the two commands merge, then move the fallback to mode data.

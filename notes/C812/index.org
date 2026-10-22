@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C812
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Inferred by the C621 review (2026-10-21); not traced
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16168-a38f-7093-9d00-705736f59616
+:ADDED: [2026-10-21 Wed 19:20]
+:END:
+#+title: C812 — Typing in overlay pickers is attributed to Unknown
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16168-a38f-7093-9d00-705693fcac61
+:ADDED: [2026-10-21 Wed 19:20]
+:END:
+
+The C621 review inferred, without tracing, that printable typing in overlay
+pickers (find-file, buffer search, mark search, =M-x=, xref, the choice list)
+is still unnamed, so interaction statistics would show it as Unknown:
+=Keymap::typing_fallback= names printable keys only for entry search, zoxide
+and (after C621) the minibuffer under isearch.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16168-a38f-7093-9d00-70551727267a
+:ADDED: [2026-10-21 Wed 19:20]
+:END:
+
+First reproduce: type a word in one burst in each overlay picker and read
+=*interaction-stats*=. Then name the input through the shared typing fallback
+(see [[file:../C811/index.org][C811]]), not per picker. Gate: no Unknown rows
+from typing in any picker; regression test on resolution. Refine before
+dispatch.
+
+* TODO Typing in overlay pickers is attributed to Unknown
+:PROPERTIES:
+:ID: org:01a16168-a38f-7093-9d00-7054525bb4e1
+:ADDED: [2026-10-21 Wed 19:20]
+:END:
+
+Reproduce per picker, then fix through the shared fallback.

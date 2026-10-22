@@ -43,10 +43,115 @@ reuse the one parse through the generic source capabilities and interpretation
 identity, without delaying C655's bounded name lookup. No per-language
 branches. Refine before dispatch.
 
-* TODO Startup outline fallback reuses the one source parse when a duplicate parse is shown
+Refinement (2026-10-21, vetted). Current behaviour: At main =42a8c136=, a concrete duplicate-parse candidate exists in the ordinary
+heading-jump fallback, so closing this card solely because C655 landed would be
+premature.
+[[file-rev:42a8c136:src/tui/bootstrap.rs][run_source]]
+(270-277) resolves a heading into a line before starting the source view,
+discarding the outline used for that resolution.
+[[file-rev:42a8c136:src/source_outline.rs][resolve_target_in]]
+(772-782) falls back to =parse= when bounded resolution returns None. The
+bounded path (742-762) rejects non-plain query spellings and modes without the
+capability.
+A fixed small Rust source containing an impl and method, addressed by a spaced
+path such as =Foo / bar=, is a useful count-test case: bounded plain-word
+admission rejects the spaces, while ordinary symbol path resolution trims its
+segments. Verify successful selection before claiming reproduction.
+The resulting line is passed to
+[[file-rev:42a8c136:src/tui/source_view.rs][from_loaded_resource]]
+(2360 onward). =whole_parse= (1204-1210) still enables the normal shared Rust
+parse below 4 MiB, and
+[[file-rev:42a8c136:src/tui/source_view/service.rs][start_outline]]
+(474-526) starts that parse for outline and colours. Thus the earlier fallback
+outline is not reused.
+This is a verified call-chain candidate, not an executed count/trace
+reproduction. Duplicate search found the split origin
+[[file:../C649/index.org][C649]], bounded fast lookup
+[[file:../C655/index.org][C655]] and delivered shared parse
+[[file:../C636/index.org][C636]]. None already transfers this startup fallback.
+
+Allowed paths: - =src/tui/bootstrap.rs=, =src/tui/async_open.rs= and startup target placement
+  in =src/tui/source_view.rs=.
+- =src/tui/source_view/service.rs= only to consume the interpretation's existing
+  prepared outline/result.
+- =src/source_outline.rs= and =src/target_selection.rs= only for generic
+  bounded/fallback result facts and focused tests.
+- =docs/context/source-view.org= and =docs/context/background-work.org=.
+
+Out of scope: Reload, global outline caches, changing C655's matching rules, making successful
+bounded lookup wait for a whole parse, parser heuristics, memory-limit changes,
+and language-specific startup branches.
+
+Done when:
+- [ ] First establish the fixed successful fallback case with an actual parser
+  count or stage trace. Distinguish bounded included-range parses, whole source
+  parses and colour window parses. If no duplicate occurs, record the result and
+  close rather than implementing speculative reuse.
+- [ ] A failing-on-main count regression demonstrates that the same small source
+  interpretation is fully parsed twice during the heading startup, then passes
+  with one full parse supplying both selection and normal outline/colour work.
+- [ ] Successful bounded targets retain their fast route. Only an unbounded
+  fallback waits on the existing interpretation-owned outline, or receives an
+  exactly validated prepared result from the same parse; do not retain a syntax
+  tree in a second cache.
+- [ ] Startup target errors, ambiguous/missing names, aliases, spaced paths,
+  modes without bounded lookup and ordinary line jumps preserve selection/error
+  behaviour. Initial publication remains at the selected usable viewport, never
+  an intermediate first-line frame.
+- [ ] Snapshot and mode identity guard any transferred facts; cancellation, mode
+  replacement and unavailable/failed parsing cannot publish stale selection. The
+  existing worker owns waiting and cancellation.
+- [ ] TTY heading-jump/zoom checks at 100 and 54 columns preserve target,
+  folds/header and ready-frame accounting, with opened screenshots. Count/stage
+  evidence establishes reuse; no timing measurement is required.
+
+Stop and record if: The candidate does not parse twice; selection needs semantics different from the
+normal prepared outline; reuse would delay successful bounded lookup; or a
+second parse is only a deliberate colour window parse. Reclassify that evidence
+rather than optimizing by count alone.
+
+Decision (supervisor, 2026-10-21): the heading fallback is this card's slice; structural search and other startup routes are examined separately only if they still duplicate work.
+
+* TODO Duplicate gate. Build one valid fallback fixture, count actual whole-parse boundaries and prove the target result.
 :PROPERTIES:
 :ID: org:01a16150-f605-7421-977c-4c728c490ba5
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
-Find or rule out a startup duplicate parse; close the card if none exists.
+
+
+* TODO Generic fallback handoff. Carry the unresolved target or exact prepared facts into the existing opening interpretation, preserving bounded success.
+:PROPERTIES:
+:ID: org:01a16167-829f-7685-b941-a92a5cd22eba
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Placement regression. Verify one shared full parse, exact selection, snapshot rejection and absence of intermediate publication.
+:PROPERTIES:
+:ID: org:01a16167-829f-7685-b941-a929c9ff12bc
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Acceptance. Check real terminal target routes and document the retained fast path and corrected fallback.
+:PROPERTIES:
+:ID: org:01a16167-829f-7685-b941-a928c8a2a3c3
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16162-2420-71cd-8428-1fa95f46c061
+:ADDED: [2026-10-21 Wed 19:13]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16167-829f-7685-b941-a9274e9411c5
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

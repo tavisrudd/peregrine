@@ -37,6 +37,7 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :END:
 
 - [[file:../C800/index.org][C800]] — M-. still waits out a cold language server when dumb-jump finds only mentions.
+- [[file:../C812/index.org][C812]] — Typing in overlay pickers is attributed to Unknown.
 
 
 ** 2. Small fixes
@@ -47,6 +48,7 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 
 One implementer for the group; each card is its own commit.
 
+- [[file:../C811/index.org][C811]] — One self-insert command for entry search and the minibuffer.
 - [[file:../C626/index.org][C626]] — Mode update failures name the buffer, provider and operation.
 - [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
 - [[file:../C629/index.org][C629]] — Link handoff and editor reap tests read the PID file before it is written.
@@ -135,6 +137,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C172/index.org][C172]] — Cache isearch matchers by query.
 - [[file:../C808/index.org][C808]] — Remaining views use the shared query cache and prompt writer.
 - [[file:../C546/index.org][C546]] — Shared completion list and layered maps.
+- [[file:../C810/index.org][C810]] — Overlay map stack, vertico mode and directory binding layers on the shared completion list.
 - [[file:../C152/index.org][C152]] — One picker row drawing.
 - [[file:../C547/index.org][C547]] — Shared candidate adapters.
 - [[file:../C548/index.org][C548]] — Completion source narrowing and help.

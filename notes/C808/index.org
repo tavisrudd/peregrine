@@ -44,11 +44,117 @@ compiler, range API and prompt writer; each client keeps only its query,
 options and scratch. The final slice asserts the global gate. Refine each slice
 before dispatch.
 
-* TODO Remaining views use the shared query cache and prompt writer
+Refinement (2026-10-21, vetted). Current behaviour: At main =42a8c136=, C172's QueryMatcher/prompt foundation has not landed;
+=src/tui/orderless.rs= remains a re-export. This is dependent migration work,
+not permission to implement a second cache.
+[[file-rev:42a8c136:src/tui/search_ui.rs][SearchSession]]
+(267-298) owns query text, occurrence results and reusable candidate state, and
+derives Clone/Debug/PartialEq/Eq. Its rebuild path still constructs a matcher
+(400). Adding cache state must preserve worker-clone and semantic comparison
+contracts rather than making scratch part of search identity.
+[[file-rev:42a8c136:src/tui/document_view/paint.rs][paint]]
+constructs separate body/result matchers (74, 314) and prompt strings (258-290).
+[[file-rev:42a8c136:src/tui/source_view.rs][source draw]]
+constructs body/result matchers (6507, 7035) and an isearch prompt (7017). The
+result panel also creates a per-draw styled-row HashMap (7036); caching the
+matcher alone does not prove a zero-allocation source frame.
+[[file-rev:42a8c136:src/tui/document_view/search_worker.rs][publication]]
+clones SearchSession (280) and installs it (318). Cached compiled facts must
+belong to the accepted query/options and cannot be overwritten by stale worker
+publication.
+Duplicate search found the approved split on [[file:../C172/index.org][C172]],
+range-allocation work [[file:../C288/index.org][C288]] and literal
+classification [[file:../C718/index.org][C718]]. Keep their ownership distinct.
+
+Allowed paths: First slice: =src/tui/search_ui.rs=, =src/tui/document_view/search.rs=,
+=src/tui/document_view/search_worker.rs=, =src/tui/document_view/paint.rs=,
+line-isearch state/draw in =src/tui/source_view.rs= and their existing
+allocation regressions.
+=src/tui/orderless.rs= may receive only the small API extension needed by the
+landed C172 wrapper; no replacement compiler/cache. Update
+=docs/context/navigation-and-pickers.org= and
+=docs/context/drawing-and-input.org=.
+
+Out of scope: Tree/symbol search, heading-only search, choice/file/theme pickers, M-x, regex
+engine algorithms, new shared mutable cache owners, result-row styling cache
+redesign and the final all-painter guard.
+
+Done when:
+- [ ] C172 is landed and the supervisor accepts shared line-isearch sessions as
+  this slice. Reuse its interface; if it cannot support session publication,
+  resolve that contract before editing clients.
+- [ ] A failing-on-main counted-compilation regression refreshes a query, draws
+  body/results repeatedly and changes only direction/selection; document and
+  source paths compile once for a query/options identity, outside draw.
+- [ ] Query edit, deletion, empty/invalid pattern, option-only change and query
+  replacement prepare the correct matcher before painting. Worker
+  clones/publication preserve immutable compiled identity while keeping mutable
+  range/prompt scratch owner-local.
+- [ ] Body and result highlighting reuse prepared occurrences when
+  correspondence is proved; fallback matching borrows the same compiled query
+  and reusable range storage. No new parser or regex compilation enters either
+  line-isearch painter.
+- [ ] Literal/regex/affix/Unicode matches, current occurrence, direction/wrap
+  semantics, prompt text and cursor agree with the uncached oracle. Stale work,
+  cancelled search, equal-text new resource and projection replacement retain
+  existing admission guards.
+- [ ] Warm document/source line-isearch frames meet the inherited
+  zero-allocation gate. Attribute other allocations first; if regex work needs
+  C288 or source row materialization remains allocating, stop and record the
+  prerequisite rather than lowering the assertion or hiding it in a matcher-only
+  count.
+- [ ] Check both clients in a private terminal at 100 and 54 columns, including
+  edits, resize, result selection and cancellation; open screenshots. One
+  =bench_ab.py= affected-scroll comparison with its A/A null checks shared-path
+  cost.
+
+Stop and record if: The foundation is unavailable; cache ownership breaks SearchSession
+clone/equality or worker publication; zero allocation depends on separate
+regex/styled-row work; or a renderer must compile lazily to tolerate unprepared
+query mutation. Do not expand this slice to all search clients.
+
+Decision (supervisor, 2026-10-21): the shared search sessions are this card's first client group; C172 must expose an immutable compiled-query lifetime that workers can publish without a mutex or shared scratch. Reuse C546's migrated choice client rather than caching it again.
+
+* TODO Session contract. Read landed C172 and add counted-compilation, clone/publication and option-invalidation regressions.
 :PROPERTIES:
 :ID: org:01a16150-f63e-71df-a72f-cda78aec2c6f
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
-Migrate search sessions first, then tree and symbol search, then the
-remaining pickers, asserting the global gate last.
+
+
+* TODO Shared preparation. Prepare matcher facts on query refresh and retain owner-local scratch through accepted session publication.
+:PROPERTIES:
+:ID: org:01a16167-82ac-71c3-b616-e20c2c1e0e06
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Line-isearch painting. Borrow the same prepared query for document/source body and results, and reuse C172's prompt writer.
+:PROPERTIES:
+:ID: org:01a16167-82ac-71c3-b616-e20bdde654c7
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Acceptance and next slices. Verify semantic/allocation/UI gates and record prerequisites; leave tree/symbol migration, remaining pickers and the global no-draw-compilation guard to subsequent bounded dispatches.
+:PROPERTIES:
+:ID: org:01a16167-82ac-71c3-b616-e20a77c55b02
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16163-34a6-7125-93ef-7ced7c6d98ae
+:ADDED: [2026-10-21 Wed 19:14]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16167-82ac-71c3-b616-e2090de5d604
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

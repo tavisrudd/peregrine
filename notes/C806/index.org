@@ -43,11 +43,122 @@ generic generation, matching, run publication and drawing that C637 lands; the
 mode supplies only grammar and query descriptors and capture facts. No
 per-language painter or service. Refine each slice before dispatch.
 
-* TODO Tree-sitter colours for the remaining shipped-query grammars after Python
+Refinement (2026-10-21, vetted). Current behaviour: At main =42a8c136=, Python has not yet landed: only Rust supplies the generated
+colour capability in
+[[file-rev:42a8c136:src/mode.rs][RustHighlight]]
+(817-844). Treat this as work after [[file:../C637/index.org][C637]], rechecking
+the landed interface before dispatch.
+The verified shipped-query inventory is
+[[file-rev:42a8c136:src/ts_highlight/generator.rs][grammar_queries]]
+(1372-1453): C, Bash, SQL, Elisp, Go, JavaScript/JSX composition, TypeScript
+composition, JSON and TOML, besides Rust and Python. The survey has a
+TypeScript-language entry but no independent TSX-language row oracle; TSX needs
+its own grammar/query verification.
+[[file-rev:42a8c136:src/mode.rs][GO_MODE]]
+(1493-1510) still uses SyntaxHighlight("Go"), while its Grammar already supplies
+the Go language and declaration walker. It is a suitable next bounded slice with
+no tag-query or injection migration.
+Recommended remaining order:
+1. Go, using the existing declaration outline and shipped highlight query.
+2. JSON, preserving its container/key outline and non-piecewise policy.
+3. TOML, preserving table/array-table outline semantics.
+4. C, checking its tag-query outline shares the parsed grammar.
+5. Bash, including heredoc and shell-string context.
+6. SQL, including dialect/query coverage and tag-query outline.
+7. Elisp, including reader forms and existing outline/full-pass policy.
+8. JavaScript/JSX/module variants, then TypeScript and TSX as separately
+   verified grammar slices. Confirm query precedence and injection policy before
+   this family; shipped queries alone do not establish injected-language
+   support.
+Duplicate search found C637 owns Python, [[file:../C640/index.org][C640]] owns
+absent LaTeX/Lean/Nushell queries and [[file:../C639/index.org][C639]] owns Rust
+macro injections. Do not absorb those cards.
+
+Allowed paths: Go first slice: =src/mode.rs= for descriptor data using C637's shared adapter;
+=src/ts_highlight.rs=, =src/ts_highlight/generator.rs= and generated
+=src/ts_highlight/go.rs=.
+Go oracle fixtures/tests in =src/tui/source_view/highlight.rs=,
+=src/tui/source_view/highlight/ts_colour/oracle.rs= and focused
+=src/tui/source_view.rs= integration tests.
+README.md, =docs/context/source-view.org= and
+=docs/context/drawing-and-input.org= for enabled-language/face facts.
+
+Out of scope: Other grammar slices, new dependencies, runtime Query compilation as a silent
+fallback, new per-language painters/services, missing queries, injection
+architecture and the 4 MiB policy.
+
+Done when:
+- [ ] C637 is landed and Go is accepted as the next slice. A normal
+  mode-capability integration regression fails on main for missing Go
+  tree-sitter colours, then passes through the existing source pipeline.
+- [ ] The locked Go shipped query generates a checked-in matcher; freshness,
+  capture numbering and every-capability registration checks include it. Verify
+  generated captures and decoded rows against Query on fixed Go sources, not
+  just the survey interpreter.
+- [ ] Fixtures cover receiver methods, qualified calls/types, builtin-name
+  predicates, raw strings, comments, Unicode and malformed/window-boundary
+  context. Whole-run and viewport row writers agree where context is equivalent.
+- [ ] The same Go grammar supplies outline and colour work through the existing
+  shared parse; outline contents/positions remain unchanged. Preview acceptance,
+  stale results, cancellation, retheme and named-face overrides retain existing
+  ownership.
+- [ ] Side-by-side bat/viewer checks at 100 and 54 columns have opened
+  screenshots and recorded colour differences accepted by the user. Colour
+  equality with bat is not required; text/selection correspondence is.
+- [ ] Warm draw/allocation checks retain shared-source bounds. One =bench_ab.py=
+  source-scroll comparison with its A/A null checks affected cost, declaring
+  intended style differences and preserving stripped-text/geometry parity.
+- [ ] Docs mark only Go newly enabled after Python. The ordered remaining
+  inventory stays unfinished until each later slice has its own refinement and
+  accepted evidence.
+
+Stop and record if: C637's foundation is unavailable; Go leaves the generator subset or its oracle
+disagrees; sharing requires another parse/service; capture names lack a
+deliberate face policy; or a source-specific branch is needed outside capability
+descriptors. Keep the existing highlighter until resolved.
+
+Decision (supervisor, 2026-10-21): Go is the next slice after Python. Before the JS and TS slices, decide whether injected-language highlighting is a prerequisite; record that decision on this card.
+
+* TODO Landed interface and Go regression. Read C637's final adapter and add capability, capture and row-oracle coverage.
 :PROPERTIES:
 :ID: org:01a16145-882e-7794-93f9-64f715e28320
 :ADDED: [2026-10-21 Wed 18:41]
 :END:
 
-List the remaining shipped-query grammars in order and refine the first
-slice.
+
+
+* TODO Generated descriptor. Register the Go matcher/query and enable its mode through the shared interface.
+:PROPERTIES:
+:ID: org:01a16167-82b8-725a-aa31-0793d0fdaf36
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Pipeline checks. Verify shared outline, windows, preview adoption and appearance invalidation.
+:PROPERTIES:
+:ID: org:01a16167-82b8-725a-aa31-0792e356c252
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Acceptance. Run the single comparison and bat/terminal checks, record accepted differences and leave later families for bounded dispatch.
+:PROPERTIES:
+:ID: org:01a16167-82b8-725a-aa31-079124de7655
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16164-2098-77e6-8d0d-fe601b206fed
+:ADDED: [2026-10-21 Wed 19:15]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16167-82b8-725a-aa31-079016477fa8
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

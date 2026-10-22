@@ -10,6 +10,17 @@
 :ID: org:01a16152-5dc2-7470-9a35-47e173342e65
 :ADDED: [2026-10-21 Wed 18:55]
 :END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 19:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:10]--[2026-10-21 Wed 19:11] => 0:01
+:END:
 #+title: C809 — Worker test latest_worker_takes_the_newest_waiting_request flakes in full runs
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -37,10 +48,97 @@ readiness instead of timing), still fails if the worker stops preferring the
 newest waiting request, and passes in repeated full runs. No lengthened sleeps.
 Refine before dispatch.
 
-* TODO Worker test latest_worker_takes_the_newest_waiting_request flakes in full runs
+Refinement (2026-10-21, vetted). Current behaviour: At main =42a8c136=,
+[[file-rev:42a8c136:src/worker.rs][latest-worker test]]
+(2230-2258) submits 50 requests while each callback sleeps five milliseconds,
+then assumes at most two callbacks ran. The producer can be descheduled between
+submissions long enough for several requests to run legitimately. The sleep does
+not prove that requests 1 through 49 were waiting together. This is a
+source-proven scheduling assumption; the historical failing assertion still
+needs confirmation during implementation.
+The real drain (1330-1376) takes the newest waiting channel item before invoking
+the callback and skips already cancelled controls. =LatestWorker::request= (1400
+onward) cancels the preceding control. Preserve both behaviours and
+stale/current delivery.
+Duplicate search found only this card. [[file:../C774/index.org][C774]] has a
+different preview-adoption race; reuse the acknowledged-gate principle, not that
+fixture or its production scope.
+
+Allowed paths: Only the named test and its private test helpers in =src/worker.rs=. No pool
+change is needed for the identified assumption.
+
+Out of scope: Production scheduler/cancellation changes, increasing sleeps/deadlines, suite
+serialization, synthetic load, and neighbouring stale-result tests.
+
+Done when:
+- [ ] Record the actual failing assertion if available. Replace the
+  five-millisecond sleep with an acknowledged first-callback gate: start request
+  zero, await entry, enqueue all later requests while it is held, then release
+  it.
+- [ ] The test observes exactly the held first callback and the final request
+  callback, with the final result =Ok(98)= and pending cleared. Check
+  stale/current publication through ordinary LatestWorker polling; intermediate
+  callbacks must not execute.
+- [ ] A deterministic regression exposes the old timing premise by allowing more
+  than two fully completed requests when submissions are intentionally separated
+  by acknowledgements. Such ordering is legal and must not be used to test
+  coalescing.
+- [ ] The repaired queued-burst test fails if the drain executes intermediate
+  waiting callbacks or loses/prefers an obsolete request over the newest. Check
+  results and callback identities, not just an upper-bound count.
+- [ ] All gates release or disconnect on failure, so no pool thread is stranded.
+  Await publication explicitly using existing readiness or a narrow test-only
+  helper; timeout is a failure guard, not the mechanism that creates ordering.
+- [ ] The focused test and repeated normal parallel workspace runs pass with
+  unchanged assertions. Coordinate builds with the supervisor; do not start
+  extra load to induce contention. No UI check or measurement is needed for this
+  test-only repair.
+
+Stop and record if: The actual failure is a different assertion; a held callback reveals wrong
+production cancellation/delivery; result publication cannot be awaited within
+the permitted test helpers; or the fix needs pool/worker production changes.
+Record a separate defect rather than weakening the callback/result oracle.
+
+* TODO Ordering diagnosis. Confirm the observed assertion and distinguish legal interleaved submissions from the intended fully queued burst.
 :PROPERTIES:
 :ID: org:01a16152-5dc2-7470-9a35-47de134dc030
 :ADDED: [2026-10-21 Wed 18:55]
 :END:
 
-Find the timing assumption and make the test deterministic.
+
+
+* TODO Held burst. Acknowledge first callback entry, enqueue the remaining requests, release the gate and await ordinary publication.
+:PROPERTIES:
+:ID: org:01a16167-828e-7425-ab7e-685335f70035
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Semantic oracle. Assert callback identities, current result, stale handling and cleared pending state; verify the test detects lost/coalescing defects.
+:PROPERTIES:
+:ID: org:01a16167-828e-7425-ab7e-68522a53524c
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* TODO Acceptance. Run focused and repeated parallel checks, recording deterministic ordering and cleanup rather than elapsed sleeps.
+:PROPERTIES:
+:ID: org:01a16167-828e-7425-ab7e-685150d27a6b
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16161-18bf-7436-80b5-1f1c1afdda50
+:ADDED: [2026-10-21 Wed 19:11]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16167-828e-7425-ab7e-6850f8429437
+:ADDED: [2026-10-21 Wed 19:18]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
