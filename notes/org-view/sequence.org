@@ -42,7 +42,6 @@ cards in flight. C778 comes first: every other member depends on it.
 
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
 - [[file:../C782/index.org][C782]] — Cell proofs should be compact and rebuilt only for painted rows.
-- [[file:../C784/index.org][C784]] — Interaction timing should not make four system calls per key.
 - [[file:../C785/index.org][C785]] — The loop pass should skip idle checks and not allocate.
 - [[file:../C786/index.org][C786]] — Source views should not hash and scan every visible row per key.
 - [[file:../C788/index.org][C788]] — The event loop's large stack frame and moves should shrink.

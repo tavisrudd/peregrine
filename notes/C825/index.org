@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C825
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a161d3-4d86-720e-aefe-be7a0e93ef06
 :ADDED: [2026-10-21 Wed 21:16]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 08:22]--[2026-10-22 Thu 08:26] => 0:04
+CLOCK: [2026-10-22 Thu 08:27]--[2026-10-22 Thu 08:39] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 08:20]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 08:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 08:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 08:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 08:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 08:39]
+  Note: Landed 7c518609
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -55,21 +75,54 @@ stderr capture (on [[file:../C343/index.org][C343]]), and raw paths kept as data
 for loading and links.
 
 Done when:
-- [ ] Every CLI stderr diagnostic goes through one sanitizing writer, so nested
+- [X] Every CLI stderr diagnostic goes through one sanitizing writer, so nested
   error text cannot emit terminal controls.
-- [ ] A subprocess regression with a controlled file name and binary contents
+- [X] A subprocess regression with a controlled file name and binary contents
   captures stderr and finds no raw ESC or BEL; it fails on main.
-- [ ] The directory-target and link-repair messages are covered by the same
+- [X] The directory-target and link-repair messages are covered by the same
   writer.
 
 Stop and record if: sanitizing at the writer would mangle intended multi-line
 diagnostics, or a call site must keep raw bytes on stderr.
 
-* TODO Sanitizing CLI diagnostic writer
+* DONE Sanitizing CLI diagnostic writer
 :PROPERTIES:
 :ID: org:01a161d3-4d86-720e-aefe-be772a42b096
 :ADDED: [2026-10-21 Wed 21:16]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 08:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
 Replace the CLI's direct =eprintln!= of error values with one helper that
 sanitizes the whole message, then add the stderr subprocess regression.
+
+** Implementation and validation
+:PROPERTIES:
+:ID: org:01a1643e-3c12-7451-b691-ea6d31dbad5b
+:ADDED: [2026-10-22 Thu 08:32]
+:END:
+[[file-rev:7c518609:src/cli.rs][The CLI writer]] sanitizes complete formatted
+messages, including nested errors, before emission to stderr. All direct CLI
+diagnostics and Clap argument errors use it. Shared text sanitation retains
+newlines, tabs, CRLF and ordinary Unicode while neutralizing terminal and bidi
+controls. Help and version output retain Clap's stdout rendering. Loading
+and link paths keep their original data.
+
+[[file-rev:7c518609:tests/cli_stderr.rs][Subprocess coverage]] opens a regular
+file with binary contents and a filename containing ESC, OSC, BEL, C1 and a
+bare carriage return. Main at c64b2b60 fails this regression because its nested
+error emits raw ESC; the candidate emits no unsafe controls. Argument errors
+across CLI entry points and stdout help routing also pass. Directory snapshot
+errors and nested maintenance paths use the same writer; multiline layout is
+checked exactly, including tabs and CRLF.
+
+At 100 and 54 columns, private-terminal inspection showed readable binary-file
+and argument errors, preserved usage paragraphs and visible neutralized
+filename controls. The crafted OSC filename did not change the pane title.
+Both screenshots were opened and the private server was stopped.
+
+Formatting, full workspace tests and clippy with warnings denied pass after
+rebasing onto main 09e6a9fe. The committed worktree is clean.
