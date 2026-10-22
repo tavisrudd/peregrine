@@ -18,6 +18,32 @@ use std::{
     time::Instant,
 };
 
+// Format the complete diagnostic before sanitizing, including nested errors.
+// Unlike label sanitation, text sanitation retains diagnostic line breaks and tabs.
+fn write_diagnostic(mut output: impl Write, message: std::fmt::Arguments<'_>) -> io::Result<()> {
+    let message = ov_text::sanitize_text(std::borrow::Cow::Owned(message.to_string()));
+    output.write_all(message.as_bytes())
+}
+
+macro_rules! diagnostic {
+    ($($argument:tt)*) => {{
+        let _ = write_diagnostic(
+            io::stderr().lock(),
+            format_args!("{}\n", format_args!($($argument)*)),
+        );
+    }};
+}
+
+fn exit_parse_error(error: clap::Error) -> ! {
+    if error.use_stderr() {
+        let _ = write_diagnostic(io::stderr().lock(), format_args!("{error}"));
+    } else {
+        // Help and version output keep Clap's stdout styling and layout.
+        let _ = error.print();
+    }
+    process::exit(error.exit_code());
+}
+
 fn is_view_alias(program: &str) -> bool {
     matches!(
         Path::new(program)
@@ -639,15 +665,17 @@ pub(crate) fn run() {
         .get(1)
         .is_some_and(|argument| argument == "tmux-pick")
     {
-        let args =
-            crate::tmux_pick::Args::parse_from(arguments[..1].iter().chain(arguments[2..].iter()));
+        let args = crate::tmux_pick::Args::try_parse_from(
+            arguments[..1].iter().chain(arguments[2..].iter()),
+        )
+        .unwrap_or_else(|error| exit_parse_error(error));
         let status = crate::tmux_pick::run(args, |request| {
             let arguments = request.arguments();
             let args = PickCli::try_parse_from(arguments).map_err(|error| error.to_string())?;
             args.choose(request.cwd).map_err(|error| error.to_string())
         })
         .unwrap_or_else(|error| {
-            eprintln!("ov tmux: {error}");
+            diagnostic!("ov tmux: {error}");
             2
         });
         process::exit(status);
@@ -656,35 +684,40 @@ pub(crate) fn run() {
         .get(1)
         .is_some_and(|argument| argument == "fix-org-links")
     {
-        let args = FixOrgLinksCli::parse_from(arguments[..1].iter().chain(arguments[2..].iter()));
+        let args =
+            FixOrgLinksCli::try_parse_from(arguments[..1].iter().chain(arguments[2..].iter()))
+                .unwrap_or_else(|error| exit_parse_error(error));
         let status = crate::fix_org_links::run(args.paths, args.dry_run, |source, path, search| {
             crate::target_selection::org_file_search_target(source, path, search)
                 .map(|_| ())
                 .map_err(|error| error.to_string())
         })
         .unwrap_or_else(|error| {
-            eprintln!("org-view: {error}");
+            diagnostic!("org-view: {error}");
             2
         });
         process::exit(status);
     }
-    if let Some(pick) = parse_pick_invocation(&arguments).unwrap_or_else(|error| error.exit()) {
+    if let Some(pick) =
+        parse_pick_invocation(&arguments).unwrap_or_else(|error| exit_parse_error(error))
+    {
         let status = pick.run().unwrap_or_else(|error| {
-            eprintln!("org-view: {error}");
+            diagnostic!("org-view: {error}");
             2
         });
         process::exit(status);
     }
     let program = env::args().next().unwrap_or_default();
-    let (mut args, peek) = parse_invocation(arguments).unwrap_or_else(|error| error.exit());
+    let (mut args, peek) =
+        parse_invocation(arguments).unwrap_or_else(|error| exit_parse_error(error));
     if let Err(error) = args.normalize_stdin() {
-        eprintln!("org-view: {error}");
+        diagnostic!("org-view: {error}");
         process::exit(2);
     }
     let mut print_frontend = None;
     if let Some(fd) = args.frontend_fd {
         if args.frontend_error(peek).is_some() {
-            eprintln!("org-view: --frontend-fd needs an initial URI; printing needs exactly one and peek is unsupported");
+            diagnostic!("org-view: --frontend-fd needs an initial URI; printing needs exactly one and peek is unsupported");
             process::exit(2);
         }
         let printing = !args.tui
@@ -696,7 +729,7 @@ pub(crate) fn run() {
         if printing {
             print_frontend = Some(
                 crate::frontend::connect_for_print(fd).unwrap_or_else(|error| {
-                    eprintln!("org-view: {error}");
+                    diagnostic!("org-view: {error}");
                     process::exit(1);
                 }),
             );
@@ -713,7 +746,7 @@ pub(crate) fn run() {
                 tui::run_frontend(uri.to_owned(), args.fps)
             });
             if let Err(error) = result {
-                eprintln!("org-view: {error}");
+                diagnostic!("org-view: {error}");
                 process::exit(1);
             }
             return;
@@ -722,14 +755,14 @@ pub(crate) fn run() {
     if peek {
         let directory = if args.files.is_empty() {
             env::current_dir().unwrap_or_else(|error| {
-                eprintln!("org-view: could not read current directory: {error}");
+                diagnostic!("org-view: could not read current directory: {error}");
                 process::exit(2);
             })
         } else {
             PathBuf::from(".")
         };
         if let Err(error) = args.peek_input(&directory) {
-            eprintln!("org-view: {error}");
+            diagnostic!("org-view: {error}");
             process::exit(2);
         }
     }
@@ -741,12 +774,12 @@ pub(crate) fn run() {
         markdown: args.markdown_fill_column.unwrap_or(default_fill),
     });
     if let Err(error) = args.multiple_files_error() {
-        eprintln!("org-view: {error}");
+        diagnostic!("org-view: {error}");
         process::exit(2);
     }
     let Some(_) = args.files.first() else {
         if let Some(option) = args.stdin_only_option() {
-            eprintln!("org-view: {option} needs - or --stdin (standard input)");
+            diagnostic!("org-view: {option} needs - or --stdin (standard input)");
             process::exit(2);
         }
         if args.print
@@ -758,11 +791,11 @@ pub(crate) fn run() {
             || args.zoom
             || args.bench.is_some()
         {
-            eprintln!("org-view: this option needs a FILE");
+            diagnostic!("org-view: this option needs a FILE");
             process::exit(2);
         }
         let directory = env::current_dir().unwrap_or_else(|error| {
-            eprintln!("org-view: could not read current directory: {error}");
+            diagnostic!("org-view: could not read current directory: {error}");
             process::exit(1);
         });
         if let Err(error) = tui::run_directory_launcher(
@@ -774,7 +807,7 @@ pub(crate) fn run() {
             },
             args.fps,
         ) {
-            eprintln!("org-view: {error}");
+            diagnostic!("org-view: {error}");
             process::exit(1);
         }
         return;
@@ -792,16 +825,16 @@ pub(crate) fn run() {
             Some(Ok(crate::navigation_target::JumpTarget::Id(_)))
         );
         if directory.is_dir() && args.files.len() > 1 {
-            eprintln!("org-view: multiple FILE arguments cannot start with a directory");
+            diagnostic!("org-view: multiple FILE arguments cannot start with a directory");
             process::exit(2);
         }
         if directory.is_dir() && !id_lookup {
             if let Err(message) = args.directory_picker_error(io::stdout().is_terminal()) {
-                eprintln!("org-view: {message}");
+                diagnostic!("org-view: {message}");
                 process::exit(2);
             }
             let invocation_directory = env::current_dir().unwrap_or_else(|error| {
-                eprintln!("org-view: could not read current directory: {error}");
+                diagnostic!("org-view: could not read current directory: {error}");
                 process::exit(1);
             });
             if let Err(error) = tui::run_directory_launcher(
@@ -813,7 +846,7 @@ pub(crate) fn run() {
                 },
                 args.fps,
             ) {
-                eprintln!("org-view: {error}");
+                diagnostic!("org-view: {error}");
                 process::exit(1);
             }
             return;
@@ -838,11 +871,11 @@ pub(crate) fn run() {
     });
     let initial_target = initial_target(&args, first_location.as_ref(), style.to_stdout)
         .unwrap_or_else(|error| {
-            eprintln!("org-view: {error}");
+            diagnostic!("org-view: {error}");
             process::exit(2);
         });
     if args.jump.is_some() && style.to_stdout && !args.zoom && !args.tree {
-        eprintln!("org-view: --jump with --print/--plain/--pretty needs --zoom or --tree");
+        diagnostic!("org-view: --jump with --print/--plain/--pretty needs --zoom or --tree");
         process::exit(2);
     }
     let print_view = args.tree || args.zoom && style.to_stdout;
@@ -851,14 +884,14 @@ pub(crate) fn run() {
             || initial_target.is_some()
             || (is_view_alias(&program) && !style.to_stdout && args.bench.is_none()));
     if args.files.len() > 1 && !interactive {
-        eprintln!("org-view: multiple FILE arguments need the interactive viewer");
+        diagnostic!("org-view: multiple FILE arguments need the interactive viewer");
         process::exit(2);
     }
     // The viewer shows the faces file's problems in *log*; output without
     // it prints them.
     if !interactive {
         for problem in tui::faces::take_problems() {
-            eprintln!("org-view: {problem}");
+            diagnostic!("org-view: {problem}");
         }
     }
     let resolved = if input_file == Path::new("-") {
@@ -870,31 +903,31 @@ pub(crate) fn run() {
             source_context: args.source_context.as_deref(),
         })
         .unwrap_or_else(|error| {
-            eprintln!("org-view: {error}");
+            diagnostic!("org-view: {error}");
             process::exit(2);
         })
     } else if print_frontend.is_some() {
         Resolved {
             path: crate::frontend::virtual_path(input_file.to_str().unwrap_or_default())
                 .unwrap_or_else(|error| {
-                    eprintln!("org-view: {error}");
+                    diagnostic!("org-view: {error}");
                     process::exit(2);
                 }),
             duplicate: None,
         }
     } else if let Some(option) = args.stdin_only_option() {
-        eprintln!("org-view: {option} needs - or --stdin (standard input)");
+        diagnostic!("org-view: {option} needs - or --stdin (standard input)");
         process::exit(2);
     } else {
         resolve_input_path(input_file, initial_target.as_ref()).unwrap_or_else(|error| {
-            eprintln!("org-view: {error}");
+            diagnostic!("org-view: {error}");
             process::exit(2);
         })
     };
     if interactive && input_file == Path::new("-") {
         // Standard input was the document; keys come from the terminal.
         if let Err(error) = tui::take_terminal_input() {
-            eprintln!("org-view: {error}");
+            diagnostic!("org-view: {error}");
             process::exit(1);
         }
     }
@@ -923,7 +956,7 @@ pub(crate) fn run() {
     })
     .wait_result()
     .unwrap_or_else(|error| {
-        eprintln!("{}: {error}", display_home_path(&file));
+        diagnostic!("{}: {error}", display_home_path(&file));
         process::exit(1);
     });
     let mode = envelope.mode;
@@ -932,7 +965,7 @@ pub(crate) fn run() {
     let mut duplicate = resolved.duplicate;
     if !(interactive && mode.document().is_some()) {
         if let Some(duplicate) = duplicate.take() {
-            eprintln!("org-view: {}", duplicate.details);
+            diagnostic!("org-view: {}", duplicate.details);
         }
     }
     if mode.document().is_none() {
@@ -945,7 +978,7 @@ pub(crate) fn run() {
                 &args.files[1..],
                 args.fps,
             ) {
-                eprintln!("org-view: {error}");
+                diagnostic!("org-view: {error}");
                 process::exit(1);
             }
             return;
@@ -956,11 +989,11 @@ pub(crate) fn run() {
         let diagnostics = runtime
             .prepare_literal(&resource, document::Escapes::Dropped)
             .unwrap_or_else(|error| {
-                eprintln!("{}: {error}", display_home_path(&file));
+                diagnostic!("{}: {error}", display_home_path(&file));
                 process::exit(1)
             });
         for diagnostic in diagnostics.iter() {
-            eprintln!("org-view: {diagnostic}");
+            diagnostic!("org-view: {diagnostic}");
         }
         let mut bytes = resource.bytes.to_vec();
         ov_text::sanitize_bytes(&mut bytes);
@@ -992,7 +1025,7 @@ pub(crate) fn run() {
                 args.zoom,
             )
             .unwrap_or_else(|error| {
-                eprintln!("org-view: {error}");
+                diagnostic!("org-view: {error}");
                 process::exit(2)
             });
             let result = if !args.tree && style.color {
@@ -1002,20 +1035,20 @@ pub(crate) fn run() {
             };
             if let Err(error) = result {
                 if error.kind() != io::ErrorKind::BrokenPipe {
-                    eprintln!("org-view: {error}");
+                    diagnostic!("org-view: {error}");
                     process::exit(1);
                 }
             }
         } else if style.decorations == Decorations::Plain || args.print && !args.pretty {
             if let Err(error) = io::stdout().write_all(&bytes) {
                 if error.kind() != io::ErrorKind::BrokenPipe {
-                    eprintln!("org-view: {error}");
+                    diagnostic!("org-view: {error}");
                     process::exit(1);
                 }
             }
         } else {
             if let Err(error) = print_pretty(&bytes) {
-                eprintln!("org-view: {error}");
+                diagnostic!("org-view: {error}");
                 process::exit(1);
             }
         }
@@ -1061,14 +1094,14 @@ pub(crate) fn run() {
     })
     .wait_result()
     .unwrap_or_else(|error| {
-        eprintln!("{}: {error}", display_home_path(&file));
+        diagnostic!("{}: {error}", display_home_path(&file));
         process::exit(1);
     });
     let (file, source, source_location) = prepared;
     let preparation_failed = !source.diagnostics().is_empty();
     if !interactive {
         for diagnostic in source.diagnostics() {
-            eprintln!("org-view: {diagnostic}");
+            diagnostic!("org-view: {diagnostic}");
         }
     }
     if print_view {
@@ -1111,13 +1144,13 @@ pub(crate) fn run() {
             Ok(tree) => {
                 if let Err(error) = io::stdout().write_all(tree.as_bytes()) {
                     if error.kind() != io::ErrorKind::BrokenPipe {
-                        eprintln!("failed to write tree: {error}");
+                        diagnostic!("failed to write tree: {error}");
                         process::exit(1);
                     }
                 }
             }
             Err(error) => {
-                eprintln!("org-view: {error}");
+                diagnostic!("org-view: {error}");
                 process::exit(2);
             }
         }
@@ -1136,9 +1169,9 @@ pub(crate) fn run() {
         ) {
             // The viewer never showed the warning, so it goes to stderr.
             if let Some(duplicate) = &duplicate {
-                eprintln!("org-view: {}", duplicate.details);
+                diagnostic!("org-view: {}", duplicate.details);
             }
-            eprintln!("org-view: {error}");
+            diagnostic!("org-view: {error}");
             process::exit(1);
         }
     } else if let Some(bench) = args.bench {
@@ -1146,7 +1179,7 @@ pub(crate) fn run() {
         for _ in 0..bench {
             let _ = render(&source, width, false);
         }
-        eprintln!(
+        diagnostic!(
             "{} renders in {:.3} ms",
             bench,
             start.elapsed().as_secs_f64() * 1000.0
@@ -1156,7 +1189,7 @@ pub(crate) fn run() {
             .as_bytes(),
     ) {
         if error.kind() != io::ErrorKind::BrokenPipe {
-            eprintln!("failed to write preview: {error}");
+            diagnostic!("failed to write preview: {error}");
             process::exit(1);
         }
     }
@@ -1173,6 +1206,45 @@ mod tests {
     };
     use crate::render::Decorations;
     use clap::{Command, CommandFactory, Parser};
+
+    #[test]
+    fn diagnostic_writer_preserves_multiline_layout_and_neutralizes_controls() {
+        let mut output = Vec::new();
+        super::write_diagnostic(
+            &mut output,
+            format_args!(
+                "nested: \x1b]0;title\x07\nAlready replaced:\n\tα.org\r\nUntouched:\n\tβ\r.org \u{009b}2J \u{202e}end\n"
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(output).unwrap(),
+            "nested: ?]0;title?\nAlready replaced:\n\tα.org\r\nUntouched:\n\tβ?.org ??2J \u{fffd}end\n"
+        );
+    }
+
+    #[test]
+    fn directory_snapshot_error_uses_the_diagnostic_writer() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("directory-\x1b]0;title\x07");
+        std::fs::create_dir(&directory).unwrap();
+        let error =
+            crate::worker::WorkerJob::spawn("Directory diagnostic fixture", move |permit| {
+                crate::loading::read_file_snapshot(&directory, permit)
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            })
+            .wait_result()
+            .unwrap_err();
+        assert!(error.contains("target is a directory"));
+        assert!(error.contains('\x1b') && error.contains('\x07'));
+        let mut output = Vec::new();
+        super::write_diagnostic(&mut output, format_args!("{error}\n")).unwrap();
+        assert!(!output.contains(&0x1b) && !output.contains(&0x07));
+        assert!(String::from_utf8(output)
+            .unwrap()
+            .contains("directory-?]0;title?"));
+    }
 
     fn help_text(mut command: Command, width: usize, long: bool) -> String {
         let mut output = Vec::new();

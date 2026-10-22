@@ -334,3 +334,20 @@ fn an_empty_search_suffix_is_preserved_with_and_without_a_repair() {
     );
     assert!(text(&repo.ov(&["fix-org-links", "links.org"])).contains("0 repaired"));
 }
+
+#[test]
+fn maintenance_error_sanitizes_nested_path_on_stderr() {
+    let repo = Repo::new();
+    let name = "invalid-\x1b]0;C825\x07.org";
+    fs::write(repo.0.join(name), [0xff]).unwrap();
+    repo.commit("invalid UTF-8 fixture");
+    let output = repo.ov(&["fix-org-links"]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(ov_text::strip_ansi(&stderr).contains("Org file is not UTF-8"));
+    assert!(
+        !stderr.contains('\x1b') && !stderr.contains('\x07'),
+        "{stderr:?}"
+    );
+    assert!(stderr.contains("invalid-?]0;C825?.org"), "{stderr:?}");
+}

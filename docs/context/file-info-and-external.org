@@ -89,6 +89,13 @@ argument definitions and enables zoom after successful typed conversion.
   metadata, but must preserve the loaded source text byte for byte. Terminal
   sanitization remains a separate display step.
 
+CLI stderr diagnostics use one writer that sanitizes the complete formatted
+message, including nested loading errors, maintenance errors and Clap argument
+errors. Shared text sanitation neutralizes terminal and bidi controls while
+preserving newlines, tabs and CRLF line endings, so multiline diagnostic layout
+survives. Help and version output retain Clap's stdout rendering. Stored paths
+and loading/link data keep their original bytes; sanitation is an emission step.
+
 Authored link bases reach editor handoff through the shared typed link target.
 The worker retains the physical editor origin and serializes immediately before
 calling the existing Org-link editor adapter. A base path containing =::= fails
