@@ -238,7 +238,15 @@ pub(super) struct Canvas {
     pub(super) source_search: Option<std::sync::Arc<super::search_ui::SourceHighlights>>,
     /// Cursor placement belongs to this complete pending frame, not the terminal.
     cursor: Option<(usize, usize)>,
-    previous_cursor: Option<(usize, usize)>,
+    accepted_layout: Option<super::window::FrameLayout>,
+    next_layout: Option<super::window::FrameLayout>,
+    accepted_leaves: Vec<(super::window::WindowId, Rect)>,
+    next_leaves: Vec<(super::window::WindowId, Rect)>,
+    accepted_peers: Vec<super::window::FrameLayout>,
+    next_peers: Vec<super::window::FrameLayout>,
+    gap_shape: Vec<Rect>,
+    gaps: Vec<ov_render::Rect>,
+    pub(super) hot_line: Option<super::window::MouseTarget>,
     cursor_request: Option<CursorRequest>,
     cursor_point: Option<super::cell_map::Hit>,
     surface: WindowSurface,
@@ -752,7 +760,15 @@ impl Canvas {
             positions: Default::default(),
             source_search: None,
             cursor: None,
-            previous_cursor: None,
+            hot_line: None,
+            accepted_layout: None,
+            next_layout: None,
+            accepted_leaves: Vec::new(),
+            next_leaves: Vec::new(),
+            accepted_peers: Vec::new(),
+            next_peers: Vec::new(),
+            gap_shape: Vec::new(),
+            gaps: Vec::new(),
             cursor_request: None,
             cursor_point: None,
             surface: WindowSurface::new(0, 0).expect("empty surface"),
@@ -826,7 +842,6 @@ impl Canvas {
         self.revoked_regions.clear();
         self.protected_bodies.clear();
         self.pending_layout = None;
-        self.previous_cursor = self.cursor;
         self.cursor = None;
         self.cursor_request = None;
         self.cursor_point = None;
@@ -884,37 +899,74 @@ impl Canvas {
         }
         self.body_clear_pending = !self.protected_bodies.is_empty();
         self.painted_rows.fill(false);
-        for y in 0..self.height() {
-            let mut x = 0;
-            while x < self.width() {
-                let next = self
-                    .protected_bodies
-                    .iter()
-                    .map(|(rect, _)| rect)
-                    .filter(|rect| {
-                        y >= rect.y
-                            && y < rect.y.saturating_add(rect.height)
-                            && rect.x.saturating_add(rect.width) > x
-                    })
-                    .min_by_key(|rect| rect.x)
-                    .copied();
-                let right = next.map_or(self.width(), |rect| rect.x.min(self.width()));
-                if x < right {
-                    self.damage_span(y, x, right);
-                    self.row_mut(y)[x..right].fill(BLANK);
-                    self.clear_cluster_columns(y, x..right);
+        let shape_changed = self.gap_shape.len() != self.protected_bodies.len()
+            || self
+                .gap_shape
+                .iter()
+                .zip(&self.protected_bodies)
+                .any(|(old, (rect, _))| old != rect);
+        if shape_changed {
+            self.gap_shape.clear();
+            self.gap_shape
+                .extend(self.protected_bodies.iter().map(|(rect, _)| *rect));
+            self.gaps.clear();
+            // This row index is rebuilt only when producer geometry changes.
+            for y in 0..self.height() {
+                let mut x = 0;
+                while x < self.width() {
+                    let next = self
+                        .gap_shape
+                        .iter()
+                        .filter(|rect| {
+                            y >= rect.y
+                                && y < rect.y.saturating_add(rect.height)
+                                && rect.x.saturating_add(rect.width) > x
+                        })
+                        .min_by_key(|rect| rect.x)
+                        .copied();
+                    let right = next.map_or(self.width(), |rect| rect.x.min(self.width()));
+                    if x < right {
+                        self.gaps.push(ov_render::Rect::new(x, y, right - x, 1));
+                    }
+                    x = next.map_or(self.width(), |rect| {
+                        rect.x.saturating_add(rect.width).min(self.width())
+                    });
                 }
-                x = next.map_or(self.width(), |rect| {
-                    rect.x.saturating_add(rect.width).min(self.width())
-                });
             }
         }
+        for index in 0..self.gaps.len() {
+            let rect = self.gaps[index];
+            self.damage_span(rect.y, rect.x, rect.x + rect.width);
+            self.row_mut(rect.y)[rect.x..rect.x + rect.width].fill(BLANK);
+            self.clear_cluster_columns(rect.y, rect.x..rect.x + rect.width);
+        }
+    }
+
+    /// Reject changed allocations before doing any partial composition.
+    pub(super) fn plan_layout(
+        &mut self,
+        layout: super::window::FrameLayout,
+        leaves: &[(super::window::WindowId, Rect)],
+        peers: &[super::window::FrameLayout],
+    ) -> bool {
+        let same = self.accepted_layout == Some(layout)
+            && self.accepted_leaves == leaves
+            && self.accepted_peers == peers;
+        self.next_peers.clear();
+        self.next_peers.extend_from_slice(peers);
+        self.next_layout = Some(layout);
+        self.next_leaves.clear();
+        self.next_leaves.extend_from_slice(leaves);
+        same
     }
 
     /// Accept only the already-composed surface, together with its existing
     /// paint records. An abandoned draft or failed write cannot authorize reuse.
     pub(super) fn accept_surface(&mut self) {
         self.surface_accepted = true;
+        std::mem::swap(&mut self.accepted_peers, &mut self.next_peers);
+        self.accepted_layout = self.next_layout;
+        std::mem::swap(&mut self.accepted_leaves, &mut self.next_leaves);
     }
 
     #[cfg(test)]
@@ -1105,12 +1157,7 @@ impl Canvas {
             .then(|| {
                 super::cell_map::ChromePaint::Text(self.positions.text_paint(texts, options, faces))
             });
-        let paint =
-            self.plan_chrome_identity(layout, super::cell_map::PaintRole::Echo, rect, identity);
-        if !paint && options.prompt {
-            self.cursor = self.previous_cursor;
-        }
-        paint
+        self.plan_chrome_identity(layout, super::cell_map::PaintRole::Echo, rect, identity)
     }
 
     fn plan_chrome_identity(
@@ -1150,6 +1197,9 @@ impl Canvas {
                     theme: super::faces::generation(),
                     generation: self.generation(),
                     point_row: None,
+                    chrome_hot: role == super::cell_map::PaintRole::Modeline
+                        && self.hot_line
+                            == Some(super::window::MouseTarget::HorizontalLine(layout.window)),
                 });
         let keep = self.body.presented
             && !self
@@ -1224,6 +1274,7 @@ impl Canvas {
             theme: super::faces::generation(),
             generation: self.generation(),
             point_row: point_row.map(|row| body.y + row),
+            chrome_hot: false,
         };
         // Frame rows drawn after the window (echo, prompt, candidates,
         // prefix menu, link preview) must not cover the kept body.
@@ -1249,7 +1300,7 @@ impl Canvas {
         }) {
             self.body.kept = Some(KeptBody {
                 body,
-                painted: if (!layout.active || !layout.input_active)
+                painted: if (!layout.active || !layout.input_active || self.cursor.is_some())
                     && accepted.point_row == record.point_row
                     && accepted.body().map(|paint| paint.decoration)
                         == record.body().map(|paint| paint.decoration)
@@ -1403,20 +1454,8 @@ impl Canvas {
     /// another window needs a merge with its newly staged proof columns.
     pub(super) fn keep_presented_body(&mut self) {
         for (kept, witness) in &self.kept_bodies {
-            for y in kept.body.y
-                ..kept
-                    .body
-                    .y
-                    .saturating_add(kept.body.height)
-                    .min(self.surface.height())
-            {
-                if !kept.paints(y) {
-                    if let Some(witness) = witness {
-                        self.positions.keep_row(witness, y);
-                    } else {
-                        self.positions.keep_unproved_row(y);
-                    }
-                }
+            if let Some(witness) = witness {
+                self.positions.keep_region(witness, kept.painted);
             }
         }
     }
@@ -1442,7 +1481,11 @@ impl Canvas {
 
     pub(super) fn request_cursor(&mut self, request: Option<CursorRequest>) {
         self.cursor_point = request.as_ref().map(|request| request.point);
-        self.cursor = None;
+        self.cursor = request.as_ref().and_then(|request| {
+            self.positions
+                .accepted_cursor(&request.witness, request.point)
+                .filter(|(_, row)| *row == request.row)
+        });
         self.cursor_request = request;
     }
 
@@ -3105,6 +3148,43 @@ mod tests {
         assert_eq!(canvas.row(2)[9].attrs, Face::BOLD);
         canvas.region(rect(3, 1, 8, 2)).clear_row(0);
         assert!(canvas.row(1).iter().all(|cell| *cell == BLANK));
+    }
+
+    #[test]
+    fn presenter_batches_inside_damage_without_crossing_kept_columns() {
+        use super::super::presenter::ScreenPresenter;
+        let mut presenter = ScreenPresenter::default();
+        let mut canvas = Canvas::new(80, 1);
+        canvas.text(0, 0, &"a".repeat(80), 80);
+        presenter.present(&mut Vec::new(), &mut canvas).unwrap();
+        canvas.begin_frame(80, 1);
+        let changed = "ba".repeat(40);
+        canvas.text(0, 0, &changed, 80);
+        let mut output = Vec::new();
+        presenter.present(&mut output, &mut canvas).unwrap();
+        assert!(
+            presenter.last_written().bytes < 160,
+            "one damaged row must not pay a cursor/style sequence for each changed cell"
+        );
+        assert!(ov_text::strip_ansi(std::str::from_utf8(&output).unwrap()).contains(&changed[..79]));
+
+        let mut presenter = ScreenPresenter::default();
+        let mut canvas = Canvas::new(16, 1);
+        canvas.text(0, 0, "aaaKEEP-CELLSaaa", 16);
+        presenter.present(&mut Vec::new(), &mut canvas).unwrap();
+        canvas.begin_frame(16, 1);
+        canvas.text(0, 0, "bbbKEEP-CELLSbbb", 16);
+        canvas.damage.clear();
+        canvas.damage_span(0, 0, 3);
+        canvas.damage_span(0, 13, 16);
+        output.clear();
+        presenter.present(&mut output, &mut canvas).unwrap();
+        let text = ov_text::strip_ansi(std::str::from_utf8(&output).unwrap());
+        assert!(text.contains("bbb"));
+        assert!(
+            !text.contains("KEEP-CELLS"),
+            "retained columns never enter row batching"
+        );
     }
 
     #[test]

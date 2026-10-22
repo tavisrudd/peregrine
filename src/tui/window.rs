@@ -1350,21 +1350,48 @@ pub(super) trait WindowPaint {
     /// view answers it whenever it cannot vouch for its rows (a pulse,
     /// search, picker, preview or pending background styling is showing, or
     /// there is no presented `buffer`).
-    fn tree_paint(
+    fn tree_paint_state(
         &self,
         _layout: FrameLayout,
         _buffer: Option<super::buffer_store::BufferId>,
-    ) -> Option<super::cell_map::BodyPaint> {
+    ) -> Option<(super::cell_map::PaintWitness, [u64; 6])> {
         None
     }
 
-    fn chrome_paint(
+    fn tree_paint(
+        &self,
+        layout: FrameLayout,
+        buffer: Option<super::buffer_store::BufferId>,
+    ) -> Option<super::cell_map::BodyPaint> {
+        let (witness, revisions) = self.tree_paint_state(layout, buffer)?;
+        Some(super::cell_map::BodyPaint {
+            witness,
+            revisions,
+            decoration: None,
+            search: None,
+            hover: None,
+        })
+    }
+    fn header_paint(&mut self, _now: Instant) -> Option<(super::cell_map::PaintOwner, u64)> {
+        None
+    }
+    fn modeline_paint(
         &mut self,
         _layout: FrameLayout,
-        _now: Instant,
-        _role: super::cell_map::PaintRole,
     ) -> Option<(super::cell_map::PaintOwner, u64)> {
         None
+    }
+    fn chrome_paint(
+        &mut self,
+        layout: FrameLayout,
+        now: Instant,
+        role: super::cell_map::PaintRole,
+    ) -> Option<(super::cell_map::PaintOwner, u64)> {
+        match role {
+            super::cell_map::PaintRole::Header => self.header_paint(now),
+            super::cell_map::PaintRole::Modeline => self.modeline_paint(layout),
+            _ => None,
+        }
     }
 
     fn body_paint(
@@ -1391,6 +1418,7 @@ pub(super) fn draw_windows(
             canvas.request_cursor(view.projected_cursor(layout, canvas.positions.buffer));
         }
     }
+    let mut companion_needed = false;
     if let Some(tree) = layout.companion {
         let tree_layout = FrameLayout {
             rects: tree,
@@ -1405,7 +1433,8 @@ pub(super) fn draw_windows(
             ..layout
         };
         let paint = view.tree_paint(tree_layout, canvas.positions.buffer);
-        if canvas.plan_tree(tree_layout, paint) {
+        companion_needed = canvas.plan_tree(tree_layout, paint);
+        if companion_needed {
             view.paint_leaf(canvas, tree_layout, now)?;
         }
         if canvas.plan_chrome(
@@ -1427,8 +1456,13 @@ pub(super) fn draw_windows(
         (super::cell_map::PaintRole::Header, layout.rects.header),
         (super::cell_map::PaintRole::Modeline, modeline),
     ] {
-        let revision = view.chrome_paint(layout, now, role);
-        chrome_needed |= canvas.plan_owned_chrome(layout, role, rect, revision);
+        if layout.tree && role == super::cell_map::PaintRole::Header {
+            chrome_needed |=
+                canvas.plan_chrome(layout, role, rect, Some(u64::from(companion_focused)));
+        } else {
+            let revision = view.chrome_paint(layout, now, role);
+            chrome_needed |= canvas.plan_owned_chrome(layout, role, rect, revision);
+        }
     }
     let band = super::canvas::Patch::face(&faces::MODELINE_BAR);
     canvas.region(modeline).patch(0, 0, modeline.width, band);
@@ -1478,11 +1512,35 @@ pub(super) fn draw_windows(
             super::canvas::Patch::face(&faces::MODELINE_INACTIVE),
         );
     }
+    let mut divider_needed = false;
     if let Some(divider) = layout.divider {
-        draw_vertical_line(canvas, divider, &faces::VERTICAL_BORDER);
+        let hot = canvas.hot_line == Some(MouseTarget::CompanionLine(layout.window));
+        divider_needed = canvas.plan_chrome(
+            layout,
+            super::cell_map::PaintRole::Divider,
+            divider,
+            Some(u64::from(hot)),
+        );
+        if divider_needed {
+            draw_vertical_line(
+                canvas,
+                divider,
+                if hot {
+                    &faces::VERTICAL_BORDER_HIGHLIGHT
+                } else {
+                    &faces::VERTICAL_BORDER
+                },
+            );
+        }
     }
     if !layout.active {
-        dim_body(canvas, layout);
+        dim_body(
+            canvas,
+            layout,
+            body_needed,
+            companion_needed,
+            divider_needed,
+        );
     }
     Ok(())
 }
@@ -1704,7 +1762,10 @@ pub(super) fn draw_vertical_line(canvas: &mut Canvas, rect: Rect, face: &faces::
 /// and every foreground stays. The face sets no background by default, so
 /// nothing dims and the pass returns before touching a cell; a theme turns
 /// dimming on by giving the face one.
-fn dim_body(canvas: &mut Canvas, layout: FrameLayout) {
+fn dim_body(canvas: &mut Canvas, layout: FrameLayout, body: bool, companion: bool, divider: bool) {
+    if !body && !companion && !divider {
+        return;
+    }
     let Some(dim) = faces::AUTO_DIM.bg else {
         return;
     };
@@ -1713,14 +1774,14 @@ fn dim_body(canvas: &mut Canvas, layout: FrameLayout) {
         (None, dim),
         (block, block.map_or(dim, |block| mix_halfway(block, dim))),
     ];
-    let border = layout.divider.map(|divider| Rect {
+    let border = layout.divider.filter(|_| divider).map(|divider| Rect {
         y: divider.y + HEADER_ROWS,
         height: divider.height.saturating_sub(HEADER_ROWS),
         ..divider
     });
     for rect in [
-        Some(layout.rects.body),
-        layout.companion.map(|tree| tree.body),
+        body.then_some(layout.rects.body),
+        layout.companion.filter(|_| companion).map(|tree| tree.body),
         border,
     ]
     .into_iter()

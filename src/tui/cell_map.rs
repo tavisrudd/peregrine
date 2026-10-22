@@ -125,6 +125,7 @@ impl BodyPaint {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PaintRole {
+    Divider,
     Header,
     Modeline,
     Echo,
@@ -190,6 +191,7 @@ pub(super) struct PaintRecord {
     pub generation: u64,
     /// Point's frame row, painted again by the next frame that keeps the body.
     pub point_row: Option<usize>,
+    pub chrome_hot: bool,
 }
 impl PaintRecord {
     pub fn body(&self) -> Option<&BodyPaint> {
@@ -220,6 +222,8 @@ impl PaintRecord {
         } else if matches!(self.paint, Paint::Chrome { .. }) {
             self.layout.active == other.layout.active
                 && self.layout.input_active == other.layout.input_active
+                && self.layout.tree == other.layout.tree
+                && self.chrome_hot == other.chrome_hot
         } else {
             self.layout == other.layout
         }) && self.theme == other.theme
@@ -298,6 +302,8 @@ struct RowOwner {
 }
 #[derive(Default)]
 struct Row {
+    epoch: u64,
+    frame_row: usize,
     cells: Vec<Option<Cell>>,
     boundaries: Vec<usize>,
     owners: Vec<RowOwner>,
@@ -411,6 +417,7 @@ impl Row {
             self.mutations += 1;
         }
     }
+    #[cfg(test)]
     fn keep_owners(&mut self, witnesses: &[Witness]) {
         for owner in &mut self.owners {
             if !witnesses.contains(&owner.witness) {
@@ -499,8 +506,35 @@ pub(super) struct CellTarget {
     pub column: usize,
     pub row: usize,
 }
+/// A kept producer region admits old proofs without visiting its rows.
+struct KeptProof {
+    rect: Rect,
+    witness: Witness,
+    painted: [Option<usize>; 3],
+    since: u64,
+    handle: usize,
+}
+impl KeptProof {
+    fn admits(&self, row: usize, column: usize, cell: &DecodedCell<'_>, epoch: u64) -> bool {
+        let body = self.rect;
+        epoch >= self.since
+            && cell.owner == &self.witness
+            && row >= body.y
+            && row < body.y.saturating_add(body.height)
+            && column >= body.x
+            && column < body.x.saturating_add(body.width)
+            && !self.painted.contains(&Some(row))
+    }
+    fn row(&self, row: usize) -> bool {
+        row >= self.rect.y
+            && row < self.rect.y.saturating_add(self.rect.height)
+            && !self.painted.contains(&Some(row))
+    }
+}
 #[derive(Default)]
 struct Image {
+    epoch: u64,
+    kept: Vec<KeptProof>,
     width: usize,
     rows: Vec<Row>,
     owners: Vec<Witness>,
@@ -510,7 +544,14 @@ struct Image {
 }
 impl Image {
     fn cell(&self, row: usize, column: usize) -> Option<DecodedCell<'_>> {
-        self.rows.get(row)?.cell(column)
+        let source = self.rows.get(row)?;
+        let cell = source.cell(column)?;
+        (source.epoch == self.epoch
+            || self
+                .kept
+                .iter()
+                .any(|kept| kept.admits(row, column, &cell, source.epoch)))
+        .then_some(cell)
     }
 }
 /// Transactional scratch contains only painted row drafts, not a second
@@ -522,7 +563,7 @@ struct Draft {
     height: usize,
     rows: Vec<Row>,
     slots: Vec<Option<NonZeroUsize>>,
-    kept: Vec<bool>,
+    kept: Vec<KeptProof>,
     used: usize,
     owners: Vec<Witness>,
     cursor: Option<(usize, usize)>,
@@ -540,8 +581,7 @@ impl Draft {
         self.height = height;
         self.slots.resize(height, None);
         self.slots.fill(None);
-        self.kept.resize(height, false);
-        self.kept.fill(false);
+        self.kept.clear();
         self.used = 0;
         self.owners.clear();
         self.cursor = None;
@@ -565,6 +605,7 @@ impl Draft {
                 rows.push(Row::default());
             }
             rows[at].begin(width);
+            rows[at].frame_row = row;
             *slot = NonZeroUsize::new(at + 1);
             *used += 1;
             at
@@ -614,20 +655,21 @@ impl PresentedCells {
     pub fn begin(&mut self, width: usize, height: usize) {
         self.recycle_pending_text();
         self.pending.begin(width, height);
+        let required = self.accepted.owners.len();
+        if self.pending.kept.capacity() < required {
+            self.pending.kept.reserve(required);
+        }
         self.buffer = None;
     }
     fn prepare_row(&mut self, row: usize) {
-        if !self.pending.kept.get(row).copied().unwrap_or(false) {
-            return;
-        }
-        if self.pending.slots[row].is_some() {
+        if self.pending.slots.get(row).is_none_or(Option::is_some)
+            || !self.pending.kept.iter().any(|kept| kept.row(row))
+        {
             return;
         }
         let Some(from) = self.accepted.rows.get(row) else {
             return;
         };
-        // A kept window can be composed before its painted neighbor. Once
-        // this physical row is painted, merge its kept columns into scratch.
         if let Some(to) = Draft::stage_row(
             &mut self.pending.rows,
             &mut self.pending.slots,
@@ -635,8 +677,10 @@ impl PresentedCells {
             self.pending.width,
             row,
         ) {
-            for (handle, witness) in self.pending.owners.iter().enumerate() {
-                to.copy_owner(from, witness, handle, self.pending.width);
+            for kept in &self.pending.kept {
+                if kept.row(row) && from.epoch >= kept.since {
+                    to.copy_owner(from, &kept.witness, kept.handle, self.pending.width);
+                }
             }
         }
     }
@@ -826,29 +870,55 @@ impl PresentedCells {
                 })
         })
     }
-    /// Carry the accepted proofs of `witness` on `row` into the pending image,
-    /// for a row whose presented cells the frame keeps.
-    pub fn keep_row(&mut self, witness: &Witness, row: usize) {
-        if self.accepted.width != self.pending.width || row >= self.pending.height {
-            return;
-        }
-        let owner = self.owner(witness);
-        let Some(from) = self.accepted.rows.get(row) else {
-            return;
-        };
-        if let Some(slot) = self.pending.slots[row] {
-            // Another window painted columns on this same physical row. Merge
-            // only here; wholly kept rows never visit their proof arrays.
-            self.pending.rows[slot.get() - 1].copy_owner(from, witness, owner, self.pending.width);
-        } else {
-            self.pending.kept[row] = true;
-        }
+    /// Admit a whole kept body once. Only already painted physical rows
+    /// need proof merging; untouched rows stay in the accepted image.
+    pub fn keep_region(&mut self, witness: &Witness, painted: [Option<usize>; 3]) {
+        self.keep_rect(witness, witness.body, painted);
     }
-
-    pub fn keep_unproved_row(&mut self, row: usize) {
-        if row < self.pending.height && self.pending.slots[row].is_none() {
-            self.pending.kept[row] = true;
+    fn keep_rect(&mut self, witness: &Witness, rect: Rect, painted: [Option<usize>; 3]) {
+        if self.accepted.width != self.pending.width {
+            return;
         }
+        let handle = self.owner(witness);
+        let since = self
+            .accepted
+            .kept
+            .iter()
+            .find(|kept| kept.witness == *witness)
+            .map_or(self.accepted.epoch, |kept| kept.since);
+        let kept = KeptProof {
+            rect,
+            witness: witness.clone(),
+            painted,
+            since,
+            handle,
+        };
+        for to in &mut self.pending.rows[..self.pending.used] {
+            let row = to.frame_row;
+            if kept.row(row) {
+                if let Some(from) = self
+                    .accepted
+                    .rows
+                    .get(row)
+                    .filter(|from| from.epoch >= since)
+                {
+                    to.copy_owner(from, witness, handle, self.pending.width);
+                }
+            }
+        }
+        self.pending.kept.push(kept);
+    }
+    #[cfg(test)]
+    pub fn keep_row(&mut self, witness: &Witness, row: usize) {
+        self.keep_rect(
+            witness,
+            Rect {
+                y: row,
+                height: 1,
+                ..witness.body
+            },
+            [None; 3],
+        );
     }
 
     /// The accepted image's cursor and its point.
@@ -876,7 +946,6 @@ impl PresentedCells {
             known: true,
         }
     }
-    #[cfg(test)]
     pub fn accepted_cursor(&self, witness: &Witness, hit: Hit) -> Option<(usize, usize)> {
         self.keyboard().accepted_cursor(witness, hit)
     }
@@ -938,19 +1007,23 @@ impl PresentedCells {
         self.accepted
             .rows
             .resize_with(self.pending.height, Row::default);
-        for row in 0..self.pending.height {
-            if let Some(slot) = self.pending.slots[row] {
-                std::mem::swap(
-                    &mut self.accepted.rows[row],
-                    &mut self.pending.rows[slot.get() - 1],
-                );
-            } else if self.pending.kept[row] {
-                self.accepted.rows[row].keep_owners(&self.pending.owners);
-            } else {
-                // This row was cleared by a full composition, with no new proof.
-                self.accepted.rows[row].begin(self.pending.width);
+        self.accepted.epoch += 1;
+        for index in 0..self.pending.used {
+            let draft = &mut self.pending.rows[index];
+            draft.epoch = self.accepted.epoch;
+            let spare = &mut self.accepted.rows[draft.frame_row];
+            // Warm the transactional spare while this producer is already
+            // painting. A later first motion must not allocate merely because
+            // static frames skipped the painter that used to warm this pool.
+            if spare.cells.capacity() < draft.cells.len() {
+                spare.begin(self.pending.width);
             }
+            if spare.owners.capacity() < draft.owners.len() {
+                spare.owners.reserve(draft.owners.len());
+            }
+            std::mem::swap(spare, draft);
         }
+        std::mem::swap(&mut self.accepted.kept, &mut self.pending.kept);
         self.accepted.width = self.pending.width;
         std::mem::swap(&mut self.accepted.owners, &mut self.pending.owners);
         self.accepted.cursor = self.pending.cursor;
@@ -1004,13 +1077,13 @@ impl KeyboardCells<'_> {
             if let Some(row) = draft.row(row) {
                 return row.cell(column);
             }
-            if !draft.kept.get(row).copied().unwrap_or(false) {
-                return None;
-            }
-            return self
-                .image
-                .cell(row, column)
-                .filter(|cell| draft.owners.iter().any(|owner| owner == cell.owner));
+            let source = self.image.rows.get(row)?;
+            let cell = self.image.cell(row, column)?;
+            return draft
+                .kept
+                .iter()
+                .any(|kept| kept.admits(row, column, &cell, source.epoch))
+                .then_some(cell);
         }
         self.image.cell(row, column)
     }
@@ -1251,7 +1324,7 @@ mod tests {
             std::mem::size_of::<Row>()
                 - std::mem::size_of::<Vec<usize>>()
                 - std::mem::size_of::<usize>(),
-            72
+            88
         );
         assert_eq!(std::mem::size_of::<RowOwner>(), 144);
         let mut last = Row::default();
@@ -1305,6 +1378,35 @@ mod tests {
                 affinity: Affinity::After
             }
         );
+    }
+
+    #[test]
+    fn whole_region_retention_visits_no_rows_and_does_not_revive_cleared_proofs() {
+        let nav = navigation("* H\nbody\n");
+        let witness = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        let owner = cells.owner(&witness);
+        cells.glyph(owner, witness.body.y, 1..2, 1, 2, false);
+        cells.completed();
+        for _ in 0..3 {
+            cells.begin(54, 30);
+            cells.keep_region(&witness, [None; 3]);
+            assert_eq!(cells.pending.used, 0);
+            cells.completed();
+            assert!(cells.cell_at(&witness, witness.body.y, 1).is_some());
+        }
+        // Full composition clears the proof without touching its old row.
+        cells.begin(54, 30);
+        cells.owner(&witness);
+        cells.completed();
+        assert!(cells.cell_at(&witness, witness.body.y, 1).is_none());
+        cells.begin(54, 30);
+        cells.keep_region(&witness, [None; 3]);
+        cells.completed();
+        assert!(cells.cell_at(&witness, witness.body.y, 1).is_none());
     }
 
     #[test]
@@ -1379,11 +1481,7 @@ mod tests {
                 let owner = cells.owner(&witness);
                 cells.erase(painted, 0..54);
                 cells.glyph(owner, painted, x..x + 2, 100 + turn, 101 + turn, true);
-                for row in 0..30 {
-                    if row != painted {
-                        cells.keep_row(&witness, row);
-                    }
-                }
+                cells.keep_region(&witness, [Some(painted), None, None]);
                 assert_eq!(cells.pending.used, 1);
                 cells.completed();
                 assert_eq!(

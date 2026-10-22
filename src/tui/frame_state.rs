@@ -2303,34 +2303,27 @@ impl FrameRuntime {
         }
     }
 
-    pub(super) fn draw_other_windows(
+    pub(super) fn plan_other_windows(
         &mut self,
-        navigation: &mut Navigation,
+        navigation: &Navigation,
         layout: window::FrameLayout,
-    ) -> io::Result<()> {
+    ) {
         self.display.others.clear();
         let selected = self.selection.selected();
-        let positions = self.display.canvas.positions.buffer.take();
-        for index in 0..self.display.leaves.len() {
-            let (id, rect) = self.display.leaves[index];
+        let selected_rect = self
+            .display
+            .leaves
+            .iter()
+            .find(|(id, _)| *id == selected)
+            .map(|(_, rect)| *rect);
+        for &(id, rect) in &self.display.leaves {
             if id == selected {
                 continue;
             }
-            let reference = self.reference(id);
-            let owner = navigation
-                .parked_runtime(reference)
-                .map(|runtime| runtime.buffer);
-            let Some(view) = navigation.parked_view_mut(reference) else {
+            let Some(view) = navigation.parked_view(self.reference(id)) else {
                 continue;
             };
-            self.display.canvas.positions.buffer = owner;
             let mut placed = view.frame_layout().placed_window(rect, layout);
-            let selected_rect = self
-                .display
-                .leaves
-                .iter()
-                .find(|(id, _)| *id == selected)
-                .map(|(_, rect)| *rect);
             if selected_rect
                 .is_some_and(|selected| selected.y == rect.y && selected.height == rect.height)
             {
@@ -2338,8 +2331,35 @@ impl FrameRuntime {
             }
             placed.active = false;
             placed.window = id;
-            view.draw_in(&mut self.display.canvas, placed)?;
             self.display.others.push(placed);
+        }
+    }
+    #[cfg(test)]
+    pub(super) fn draw_other_windows(
+        &mut self,
+        navigation: &mut Navigation,
+        layout: window::FrameLayout,
+    ) -> io::Result<()> {
+        self.plan_other_windows(navigation, layout);
+        self.draw_planned_other_windows(navigation, layout)
+    }
+    pub(super) fn draw_planned_other_windows(
+        &mut self,
+        navigation: &mut Navigation,
+        layout: window::FrameLayout,
+    ) -> io::Result<()> {
+        let positions = self.display.canvas.positions.buffer.take();
+        for index in 0..self.display.others.len() {
+            let placed = self.display.others[index];
+            let reference = self.reference(placed.window);
+            let owner = navigation
+                .parked_runtime(reference)
+                .map(|runtime| runtime.buffer);
+            let Some(view) = navigation.parked_view_mut(reference) else {
+                continue;
+            };
+            self.display.canvas.positions.buffer = owner;
+            view.draw_in(&mut self.display.canvas, placed)?;
         }
         self.display.canvas.positions.buffer = positions;
         // Dividers own their column through each window's modeline. The
@@ -2362,6 +2382,14 @@ impl FrameRuntime {
                 }
                 _ => false,
             };
+            if !self.display.canvas.plan_chrome(
+                layout,
+                super::cell_map::PaintRole::Divider,
+                divider,
+                Some(u64::from(hot)),
+            ) {
+                continue;
+            }
             window::draw_vertical_line(
                 &mut self.display.canvas,
                 divider,
@@ -2416,20 +2444,6 @@ impl FrameRuntime {
                     rect.width,
                     canvas::Patch::face(&faces::VERTICAL_BORDER_HIGHLIGHT),
                 );
-            }
-        }
-        // A tree's divider is painted with its window; a hot one is lit here.
-        if let Some(window::MouseTarget::CompanionLine(hot)) = hot_line {
-            let divider = std::iter::once(&layout)
-                .chain(self.display.others.iter())
-                .find(|placed| placed.window == hot)
-                .and_then(|placed| placed.divider);
-            if let Some(divider) = divider {
-                let style = canvas::Patch::face(&faces::VERTICAL_BORDER_HIGHLIGHT);
-                let mut region = self.display.canvas.region(divider);
-                for row in 0..divider.height {
-                    region.patch(row, 0, 1, style);
-                }
             }
         }
         Ok(())

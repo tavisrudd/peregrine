@@ -388,8 +388,14 @@ fn compose_once(
         && !ghosting
         && (frame.input.overlay.is_none() || previewing)
         && layout.prefix_menu.is_none();
+    frame.plan_other_windows(navigation, layout);
+    let same_layout =
+        frame
+            .display
+            .canvas
+            .plan_layout(layout, &frame.display.leaves, &frame.display.others);
     if may_keep {
-        let presented = frame.display.presenter.keeps_image(&frame.display.canvas);
+        let presented = same_layout && frame.display.presenter.keeps_image(&frame.display.canvas);
         frame
             .display
             .canvas
@@ -400,6 +406,11 @@ fn compose_once(
             .canvas
             .begin_frame(screen_width, screen_height);
     }
+    frame.display.canvas.hot_line = frame
+        .input
+        .divider_drag
+        .map(|drag| drag.line)
+        .or(frame.input.divider_hover);
     if ghosting {
         // Ghost rows are not the window's projection: a click
         // waits for the real rows.
@@ -452,7 +463,7 @@ fn compose_once(
         };
         frame.display.canvas.source_search = None;
         drawn?;
-        frame.draw_other_windows(navigation, layout)?;
+        frame.draw_planned_other_windows(navigation, layout)?;
         frame
             .input
             .overlay

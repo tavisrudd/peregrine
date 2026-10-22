@@ -1657,8 +1657,9 @@ admission. These guards do not infer readiness from the absence of a wake.
   surface persists; =stage_spans= copies only those columns, and diff and
   commit visit only damaged spans. Reserved capacity prevents spans merging
   across untouched windows or rows. Full frames still stage and diff every
-  row. The presenter emits changed runs separately, without writing through
-  retained gaps. A row holding a zero-width cluster, now or on the terminal,
+  row. The presenter batches changed runs within each damaged span,
+  preserving full-row batching on scrolls without writing through retained
+  gaps. A row holding a zero-width cluster, now or on the terminal,
   is written whole from the persistent canvas, since terminals may size
   clusters differently. A row-local bitset tracks cluster columns; partial
   clears update its words without inspecting kept cells, so removing a
@@ -1730,9 +1731,21 @@ admission. These guards do not infer readiness from the absence of a wake.
   record through their existing paint revision.
   Cells remain in the one persistent frame canvas. Accepted source proofs
   remain in one image with transactional painted-row scratch. Entirely
-  kept physical rows update owner metadata without rewriting proof arrays;
-  multiple kept windows can share one row. A row painted in another pane
-  merges only retained owners' spans. Kept hit metadata remains available.
+  kept regions admit row proofs through bounded epoch leases without
+  visiting their rows. Epoch floors prevent cleared proofs from reviving;
+  multiple kept windows can share one row. Only a physical row painted in
+  another pane merges retained owners' spans. Parked windows now capture
+  proofs with their own buffer and window authority. Kept hit metadata remains
+  available. Geometry is checked before partial composition, and uncovered
+  row spans are indexed only when the producer layout changes. Unchanged
+  dividers have records in the same list. Inactive kept regions skip dimming;
+  newly composed regions receive it through the ordinary painter.
+  Header identities belong to =HeaderLine= and modeline identities to
+  =ModelineCache=. The shared paint capability constructs chrome/tree
+  records from those owners and provider facts. A whole-window tree header
+  identifies its Outline painter and focus; modeline identity includes its
+  divider hover/drag state, including the transition back to ordinary text.
+  Prompts paint their own cursor face and never restore a terminal cursor.
   Resizing, identity reset, failed output and abandoned drafts prevent
   reuse. Removed or unplanned protected regions force full recomposition
   before publication. Covered regions and unsupported overlays repaint;

@@ -668,23 +668,20 @@ impl window::WindowPaint for App {
     ) -> io::Result<()> {
         self.draw_leaf(canvas, layout, now)
     }
-    fn tree_paint(
+    fn tree_paint_state(
         &self,
         layout: window::FrameLayout,
         buffer: Option<buffer_store::BufferId>,
-    ) -> Option<cell_map::BodyPaint> {
+    ) -> Option<(cell_map::PaintWitness, [u64; 6])> {
         if self.tree_search().is_some() || self.pending_view.is_some() {
             return None;
         }
         let tree = self.tree_cache.as_ref()?;
         let mut witness = self.paint_witness(buffer, layout);
         witness.top = tree.top;
-        Some(cell_map::BodyPaint {
+        Some((
             witness,
-            decoration: None,
-            search: None,
-            hover: None,
-            revisions: [
+            [
                 tree.generation,
                 self.outline_generation,
                 tree.cursor as u64,
@@ -692,36 +689,23 @@ impl window::WindowPaint for App {
                 tree.range_end as u64,
                 u64::from(self.tree_visible),
             ],
-        })
+        ))
     }
-    fn chrome_paint(
+    fn header_paint(&mut self, now: Instant) -> Option<(cell_map::PaintOwner, u64)> {
+        self.with_header(|header, view| header.paint_identity(view, now))
+    }
+    fn modeline_paint(
         &mut self,
         layout: window::FrameLayout,
-        now: Instant,
-        role: cell_map::PaintRole,
     ) -> Option<(cell_map::PaintOwner, u64)> {
-        let revision = match role {
-            cell_map::PaintRole::Modeline => {
-                self.modeline.text(
-                    self.buffer.path_label(),
-                    self.buffer.major_mode(),
-                    layout.rects.modeline.width,
-                    self.buffer.prepared_document().resource().stale(),
-                    self.survey_lighter.text.as_deref().unwrap_or(""),
-                );
-                Some(self.modeline.revision())
-            }
-            cell_map::PaintRole::Header => {
-                let (changed, hover) =
-                    self.with_header(|header, app| (header.refresh(app, now), header.has_hover()));
-                if changed {
-                    self.header_paint_revision = self.header_paint_revision.wrapping_add(1);
-                }
-                (!hover).then_some(self.header_paint_revision)
-            }
-            cell_map::PaintRole::Echo | cell_map::PaintRole::Tree => None,
-        };
-        revision.map(|revision| (self.paint_owner.clone(), revision))
+        self.modeline.text(
+            self.buffer.path_label(),
+            self.buffer.major_mode(),
+            layout.rects.modeline.width,
+            self.buffer.prepared_document().resource().stale(),
+            self.survey_lighter.text.as_deref().unwrap_or(""),
+        );
+        Some(self.modeline.paint_identity())
     }
     fn body_paint(
         &mut self,

@@ -157,8 +157,6 @@ pub(super) struct App {
     /// Changes whenever highlighted code rows are installed or released, so
     /// a frame never keeps rows painted from older highlighting (C755).
     pub(super) paint_revision: u64,
-    pub(super) header_paint_revision: u64,
-    pub(super) paint_owner: super::cell_map::PaintOwner,
     pub(super) full_view: RenderOutput,
     pub(super) full_plain_lines: Vec<String>,
     /// The rows of `full_plain_lines` the last reveal's query matched.
@@ -511,8 +509,6 @@ impl App {
             fallback_unreported: false,
             theme_generation: faces::generation(),
             paint_revision: 0,
-            header_paint_revision: 0,
-            paint_owner: Default::default(),
             highlighted_code: Vec::new(),
             full_view: RenderOutput::default(),
             full_plain_lines: Vec::new(),

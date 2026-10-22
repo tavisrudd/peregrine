@@ -1850,8 +1850,6 @@ pub(super) struct SourceView {
     /// Changes whenever rows' installed styling or projection changes, so a
     /// frame never keeps rows painted from older styling (C755).
     paint_revision: u64,
-    header_paint_revision: u64,
-    paint_owner: super::cell_map::PaintOwner,
     horizontal_offset: usize,
     horizontal_hold: Option<super::cell_map::Hit>,
     horizontal_rows: Vec<Option<line_layout::HorizontalRow>>,
@@ -2737,8 +2735,6 @@ impl SourceView {
             projection_options: super::line_layout::WrapOptions::default(),
             projection_generation: 0,
             paint_revision: 0,
-            header_paint_revision: 0,
-            paint_owner: Default::default(),
             horizontal_offset: 0,
             horizontal_hold: None,
             horizontal_rows: Vec::new(),
@@ -8010,22 +8006,19 @@ impl super::window::WindowPaint for SourceView {
     ) -> io::Result<()> {
         self.draw_leaf(canvas, layout, now)
     }
-    fn tree_paint(
+    fn tree_paint_state(
         &self,
         layout: FrameLayout,
         buffer: Option<super::buffer_store::BufferId>,
-    ) -> Option<super::cell_map::BodyPaint> {
+    ) -> Option<(super::cell_map::PaintWitness, [u64; 6])> {
         if self.tree_search().is_some() || self.tree_projection_dirty {
             return None;
         }
         let mut witness = self.paint_witness(buffer, layout);
         witness.top = self.tree.top;
-        Some(super::cell_map::BodyPaint {
+        Some((
             witness,
-            decoration: None,
-            search: None,
-            hover: None,
-            revisions: [
+            [
                 self.outline_generation,
                 u64::from(self.outline_ready),
                 self.tree.cursor as u64,
@@ -8033,36 +8026,23 @@ impl super::window::WindowPaint for SourceView {
                 self.tree.range_end as u64,
                 u64::from(self.tree_visible),
             ],
-        })
+        ))
     }
-    fn chrome_paint(
+    fn header_paint(&mut self, now: Instant) -> Option<(super::cell_map::PaintOwner, u64)> {
+        self.with_header(|header, view| header.paint_identity(view, now))
+    }
+    fn modeline_paint(
         &mut self,
         layout: FrameLayout,
-        now: Instant,
-        role: super::cell_map::PaintRole,
     ) -> Option<(super::cell_map::PaintOwner, u64)> {
-        let revision = match role {
-            super::cell_map::PaintRole::Modeline => {
-                self.modeline.text(
-                    &self.buffer.path_label,
-                    self.buffer.major_mode,
-                    layout.rects.modeline.width,
-                    self.resource.stale(),
-                    "",
-                );
-                Some(self.modeline.revision())
-            }
-            super::cell_map::PaintRole::Header => {
-                let (changed, hover) = self
-                    .with_header(|header, view| (header.refresh(view, now), header.has_hover()));
-                if changed {
-                    self.header_paint_revision = self.header_paint_revision.wrapping_add(1);
-                }
-                (!hover).then_some(self.header_paint_revision)
-            }
-            super::cell_map::PaintRole::Echo | super::cell_map::PaintRole::Tree => None,
-        };
-        revision.map(|revision| (self.paint_owner.clone(), revision))
+        self.modeline.text(
+            &self.buffer.path_label,
+            self.buffer.major_mode,
+            layout.rects.modeline.width,
+            self.resource.stale(),
+            "",
+        );
+        Some(self.modeline.paint_identity())
     }
     fn body_paint(
         &mut self,

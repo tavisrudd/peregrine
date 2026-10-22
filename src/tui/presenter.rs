@@ -632,8 +632,37 @@ fn write_frame(
         }
         written.bytes += bytes.len() - start;
     };
+    let spans = canvas.damage();
+    let mut span_index = 0;
+    let mut pending: Option<(usize, usize, usize, Option<usize>)> = None;
     for run in composer.diff() {
-        flush(run.y, run.x, run.x + run.cells.len());
+        let end = run.x + run.cells.len();
+        while spans
+            .get(span_index)
+            .is_some_and(|span| span.y < run.y || (span.y == run.y && span.x + span.width <= run.x))
+        {
+            span_index += 1;
+        }
+        let owner = spans
+            .get(span_index)
+            .filter(|span| span.y == run.y && span.x <= run.x && end <= span.x + span.width)
+            .map(|_| span_index);
+        match &mut pending {
+            Some((row, _, to, previous))
+                if *row == run.y && owner.is_some() && *previous == owner =>
+            {
+                *to = end
+            }
+            _ => {
+                if let Some((row, from, to, _)) = pending.take() {
+                    flush(row, from, to);
+                }
+                pending = Some((run.y, run.x, end, owner));
+            }
+        }
+    }
+    if let Some((row, from, to, _)) = pending {
+        flush(row, from, to);
     }
     // Row encoding moves the terminal cursor too. Restore the frame's point
     // after all cells, inside the same synchronized update, even when point

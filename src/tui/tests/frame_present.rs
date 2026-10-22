@@ -770,6 +770,7 @@ fn picker_preview_retention_matches_a_full_repaint_and_scroll() {
     for source in [false, true] {
         let fixture = Fixture::new("kept-picker-preview");
         let mut session = cursor_test_session(&fixture, 170, source);
+        assert_eq!(session.run_window_command(ViewCommand::SplitWindowRight), WindowChange::Refit);
         settle_highlighting(&mut session);
         publish_checked(&mut session, "origin before picker");
         let key = session.navigation.key();
@@ -1184,4 +1185,100 @@ fn a_region_change_reports_a_full_presentation_after_kept_composition() {
             if rows == written.rows as u64)
         );
     }
+}
+
+#[test]
+fn tree_header_owner_changes_at_phone_width_and_beside_a_split() {
+    for (width, split) in [(54, false), (170, true)] {
+        let fixture = Fixture::new("tree-header-owner");
+        let mut session = cursor_test_session(&fixture, width, false);
+        if split { session.run_window_command(ViewCommand::SplitWindowRight); }
+        settle_highlighting(&mut session);
+        publish_checked(&mut session, "before tree toggle");
+        for _ in 0..4 {
+            window::companion_command(companion_view(&mut session.navigation), ViewCommand::ToggleTree);
+            fit_active_view(session.frame.display.requested, &mut session.navigation.app,
+                session.navigation.source_view.as_mut(), &mut session.navigation.stage_rx);
+            while session.navigation.stage_rx.is_some() {
+                preparation::advance_stage(&mut session.navigation.stage_rx, &mut session.navigation.app);
+                std::thread::yield_now();
+            }
+            settle_highlighting(&mut session);
+            publish_checked(&mut session, "tree painter ownership toggle");
+        }
+    }
+}
+
+#[test]
+fn modeline_divider_hover_leave_and_drag_end_match_a_full_repaint() {
+    let fixture = Fixture::new("modeline-divider-identity");
+    let mut session = cursor_test_session(&fixture, 100, false);
+    session.run_window_command(ViewCommand::SplitWindowBelow);
+    settle_highlighting(&mut session);
+    publish_checked(&mut session, "stacked windows");
+    let owner = session.frame.display.leaves.iter().min_by_key(|(_, rect)| rect.y).unwrap().0;
+    let line = window::MouseTarget::HorizontalLine(owner);
+    for (hover, dragging) in [(true, false), (false, false), (true, true), (false, false)] {
+        session.frame.input.divider_hover = hover.then_some(line);
+        session.frame.input.divider_drag = dragging.then_some(frame_state::DividerDrag { line, position: None });
+        publish_checked(&mut session, "modeline hover/drag transition");
+    }
+}
+
+#[test]
+fn deleting_then_splitting_a_window_revokes_old_region_layouts() {
+    fn check(session: &mut SessionRuntime, context: &str) {
+        let before = session.frame.display.canvas.composition_passes;
+        present(session, &mut TestOutput::new()).unwrap();
+        assert_eq!(session.frame.display.canvas.composition_passes - before, 1,
+            "{context}: layout changes skip the doomed partial pass");
+        frame_present::verify_presented(session, context).unwrap();
+    }
+    let fixture = Fixture::new("remove-recreate-regions");
+    let mut session = cursor_test_session(&fixture, 170, false);
+    session.run_window_command(ViewCommand::SplitWindowBelow);
+    settle_highlighting(&mut session);
+    check(&mut session, "stacked before removal");
+    session.run_window_command(ViewCommand::DeleteWindow);
+    check(&mut session, "removed window");
+    session.run_window_command(ViewCommand::SplitWindowRight);
+    settle_highlighting(&mut session);
+    check(&mut session, "recreated beside the survivor");
+}
+
+#[test]
+fn fold_narrow_and_changing_position_notice_invalidate_only_their_regions() {
+    let fixture = Fixture::new("fold-narrow-regions");
+    let mut session = cursor_test_session(&fixture, 170, false);
+    session.run_window_command(ViewCommand::SplitWindowRight);
+    settle_highlighting(&mut session);
+    publish_checked(&mut session, "before structural changes");
+    session.navigation.app.set_fold(None);
+    settle_highlighting(&mut session);
+    publish_checked(&mut session, "fold invalidation");
+    session.navigation.app.set_fold(None);
+    settle_highlighting(&mut session);
+    publish_checked(&mut session, "unfold invalidation");
+    let startup = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE,
+        &session.navigation.app.source, &fixture.path("a.org"));
+    super::super::run_narrowing(&mut session.navigation, &startup, None,
+        ViewCommand::NarrowToSubtree, session.frame.display.requested);
+    if session.navigation.staging() { land_stage(&mut session); }
+    publish_checked(&mut session, "narrowed projection");
+    super::super::run_narrowing(&mut session.navigation, &startup, None,
+        ViewCommand::Widen, session.frame.display.requested);
+    if session.navigation.staging() { land_stage(&mut session); }
+    publish_checked(&mut session, "widened projection");
+    session.frame.echo.notice = Some(("position one".to_owned(), None));
+    session.frame.echo.pulse = None;
+    publish_checked(&mut session, "stable position notice");
+    session.frame.echo.notice = Some(("position two".to_owned(), None));
+    let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
+    assert!(session.frame.display.canvas.damage().iter().all(|span|
+        span.y == draft.layout.echo.y));
+    frame_present::publish(PresentFacets { navigation: &mut session.navigation,
+        frame: &mut session.frame, messages: &mut session.messages },
+        &mut TestOutput::new(), draft, None).unwrap();
+    assert_eq!(session.frame.display.presenter.last_written().rows, 1);
+    frame_present::verify_presented(&mut session, "changed notice row only").unwrap();
 }

@@ -244,6 +244,8 @@ impl std::ops::Deref for Breadcrumb {
 /// One window's header line.
 #[derive(Default)]
 pub(super) struct HeaderLine {
+    paint_owner: Option<super::cell_map::PaintOwner>,
+    revision: u64,
     /// The segments on screen.
     shown: Breadcrumb,
     /// The segments the buffer answers now.
@@ -276,6 +278,22 @@ pub(super) struct HeaderLine {
 }
 
 impl HeaderLine {
+    pub(super) fn paint_identity(
+        &mut self,
+        outline: &dyn HeaderOutline,
+        now: Instant,
+    ) -> Option<(super::cell_map::PaintOwner, u64)> {
+        self.refresh(outline, now);
+        (!self.has_hover()).then(|| {
+            (
+                self.paint_owner
+                    .get_or_insert_with(Default::default)
+                    .clone(),
+                self.revision,
+            )
+        })
+    }
+
     /// The position the header follows now.
     fn anchor(&self, now: Instant) -> HeaderAnchor {
         if self.fast_until.is_some_and(|until| now < until) {
@@ -384,6 +402,7 @@ impl HeaderLine {
                 return false;
             }
         }
+        self.revision = self.revision.wrapping_add(1);
         self.shown.copy_from(&self.next);
         self.ready = true;
         self.hold_until = None;

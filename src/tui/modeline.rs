@@ -323,6 +323,7 @@ fn write_modeline(
 /// changes.
 #[derive(Default)]
 pub(super) struct ModelineCache {
+    paint_owner: super::cell_map::PaintOwner,
     revision: u64,
     /// The path label, major mode, width and theme generation `text` was
     /// written for.
@@ -335,6 +336,10 @@ pub(super) struct ModelineCache {
 }
 
 impl ModelineCache {
+    pub(super) fn paint_identity(&self) -> (super::cell_map::PaintOwner, u64) {
+        (self.paint_owner.clone(), self.revision())
+    }
+
     pub(super) fn revision(&self) -> u64 {
         self.revision
     }
