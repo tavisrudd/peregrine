@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C811
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C621 review (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -20,9 +20,20 @@
 - Card state TODO → STARTED [2026-10-21 Wed 20:02]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-21 Wed 20:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 20:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-21 Wed 20:28]
+  Note: Landed 5a06a093
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:21]--[2026-10-21 Wed 19:23] => 0:02
+CLOCK: [2026-10-21 Wed 20:02]--[2026-10-21 Wed 20:23] => 0:21
 :END:
 #+title: C811 — One self-insert command for entry search and the minibuffer
 #+date: 2026-10-21
@@ -91,28 +102,28 @@ paste-policy changes, entry scheduling, overlay-stack redesign and compatibility
 aliases for the removed command.
 
 Done when:
-- [ ] A regression fails on main because directory and native-search typing
+- [X] A regression fails on main because directory and native-search typing
   resolve to different self-insert identities. Both resolve to the existing
   core/minibuffer-self-insert identity after merging; entry paste uses that same
   command with explicit text.
-- [ ] Typing eligibility/command is data on the active mode map or its metadata,
+- [X] Typing eligibility/command is data on the active mode map or its metadata,
   with a conservative absent default. The resolver walks precedence and asks for
   that fact; it does not list mode variants. Explicit bindings, prefixes,
   modifiers and non-text keys still win before fallback.
-- [ ] One shared insertion operation consumes typed/paste payload and reports
+- [X] One shared insertion operation consumes typed/paste payload and reports
   the edit. Entry/search adapters retain their own refresh/acceptance effects;
   Unicode boundaries and existing paste sanitation/newline policy are unchanged.
-- [ ] C621's exactly-once command attribution, winning fallback-map evidence and
+- [X] C621's exactly-once command attribution, winning fallback-map evidence and
   no-fabricated-key rules hold. Rebinding and mode removal change behaviour
   through map data; named invocation without insertion payload cannot replay an
   old character.
-- [ ] Help exposes printable fallback as fallback metadata, not a fabricated
+- [X] Help exposes printable fallback as fallback metadata, not a fabricated
   concrete key. The merged command appears once with a correct doc string;
   removed identity references disappear from inventory/help/docs.
-- [ ] Existing entry paste, startup/typeahead, native search and Unicode editing
+- [X] Existing entry paste, startup/typeahead, native search and Unicode editing
   tests pass. Warm fallback resolution/editing introduces no per-key allocation
   beyond the existing query growth.
-- [ ] Private-terminal checks at 100 and 54 columns cover entry/zoxide and
+- [X] Private-terminal checks at 100 and 54 columns cover entry/zoxide and
   document/source search typing, paste, explicit bindings and interaction
   reports, with opened screenshots. No new measurement is required.
 
@@ -123,41 +134,117 @@ the reason and ask before retaining a per-view command.
 
 Decision (supervisor, 2026-10-21): merge into =core/minibuffer-self-insert=; if entry insertion truly needs distinct behaviour, record the exact difference and get the user's approval.
 
-* TODO Identity and metadata regression
+* DONE Identity and metadata regression
 :PROPERTIES:
 :ID: org:01a16168-a33d-7173-848b-b6d23d429dab
 :ADDED: [2026-10-21 Wed 19:20]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 20:06] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Compare actual entry/native resolution, explicit-binding precedence and
 generated help.
 
-* TODO Shared insertion
+The identity regression fails on the assigned main base: directory typing
+resolves to EntrySelfInsert while native search expects InputSelfInsert.
+Explicit C-a still resolves to the named cursor-start command. Inspection of
+generated-help construction confirms that unbound printable fallback creates
+no row; a regression now requires one metadata row without a concrete key.
+
+* DONE Shared insertion
 :PROPERTIES:
 :ID: org:01a16173-2532-7524-bde0-ee7b5a0041ba
 :ADDED: [2026-10-21 Wed 19:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 20:08] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Retain the minibuffer identity, route typed/text payload through the common
 editor and remove duplicate command metadata.
 
-* TODO Data-driven fallback
+Entry and native typing now resolve to core/minibuffer-self-insert, including
+entry paste with explicit text. Both adapters call the shared insertion
+operation; query refresh and acceptance effects stay with their existing
+owners. The Unicode editor and paste sanitation are unchanged. The identity
+regression and existing entry tests pass, including named payload absence,
+startup paste replay and ordinary directory paste.
+
+* DONE Data-driven fallback
 :PROPERTIES:
 :ID: org:01a16173-2532-7524-bde0-ee7a0b1f5ce0
 :ADDED: [2026-10-21 Wed 19:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 20:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Declare eligibility on mode-map data and expose that fact to resolver
 evidence/help without synthetic keys.
 
-* TODO Acceptance
+Printable eligibility and its command now live on the existing mode-map root,
+with an absent default. Resolution walks precedence without listing mode
+variants. Map rebinding, removal, custom modes, explicit bindings, prefixes,
+modifiers and shadowing pass focused coverage. Help reads the same metadata,
+shows a descriptive printable-fallback label and merges it with the paste
+binding in one command row. No concrete typing key is fabricated. Warm
+fallback resolution and shared Unicode insertion/deletion allocate nothing.
+
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16173-2532-7524-bde0-ee793eb48bae
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 20:23] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 Verify edits, queued input, report ownership and terminal behaviour, then update
 command documentation.
+
+The existing early zoxide paste route in the
+[[file-rev:10208110:src/tui.rs][event loop]] calls the menu directly and omits
+command admission. Pasted text edits correctly, but its interaction report
+has no command identity. This predates the merge: the route previously passed
+EntrySelfInsert directly and now passes InputSelfInsert. Directory paste and
+all named typing keep ordinary admission. Correcting the zoxide admission gap
+is outside this identity merge; no paste policy or ownership was changed.
+
+An initial workspace run hit the known newest-request worker flake tracked by
+[[file:../C809/index.org][C809]]. Its isolated retry passed.
+
+Private-terminal checks at 100 and 54 columns cover directory and zoxide
+queries plus Org and source isearch. Explicit cursor-start, forward deletion,
+clear and backward movement bindings retain their actions. Directory and
+zoxide paste drop newlines; native search paste stays inert. Opened screenshots
+show fitted prompts, cursors, match highlights and responsive preview layout.
+
+Typed-key reports retain one core/minibuffer-self-insert command, one completion
+and the actual winning fallback map for each event, including burst followers.
+Directory paste retains that shared identity without a fabricated key. Native
+paste stays unattributed and inert. Zoxide paste retains the existing admission
+gap recorded above. The existing startup, queued input, Unicode editing and
+C621 regressions pass in the final full workspace run. No measurement was run.
+
+Delivered in =5a06a093= on main base =58e35437=.
+The [[file-rev:5a06a093:src/tui/keymap.rs][map metadata and identity]] and
+[[file-rev:5a06a093:src/tui/search_ui.rs][shared insertion operation]] retain
+payload ownership. The [[file-rev:5a06a093:src/tui/help.rs][generated help]]
+shows one shared command with explicit fallback metadata.
+
+Formatting, full workspace tests, clippy for all targets with warnings denied,
+the documentation search and card checks pass after the final rebase and
+corpus refresh. The authoritative card text also passes the full suite when
+copied into its generated corpus snapshot; the stale worktree card is untouched.
 
 * COMMENT grooming
 :PROPERTIES:

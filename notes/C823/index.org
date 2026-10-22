@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C823
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found reviewing C811 (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a161a6-c771-73ba-9ae7-9c393893b6e2
+:ADDED: [2026-10-21 Wed 20:28]
+:END:
+#+title: C823 — Bracketed paste is never enabled
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161a6-c771-73ba-9ae7-9c38243a8421
+:ADDED: [2026-10-21 Wed 20:28]
+:END:
+
+The viewer handles =Event::Paste= (=src/tui.rs=, and the =<paste>= binding that
+[[file:../C811/index.org][C811]] routes to =core/minibuffer-self-insert=), but
+nothing in =src= or =crates= enables bracketed paste (no
+=EnableBracketedPaste=, no =CSI ? 2004 h=). In a real terminal a paste
+therefore arrives as ordinary key events: native search inserts pasted text
+instead of ignoring it, and a pasted newline in find-file arrives as Enter and
+accepts the selection. The paste policies (newline stripping, inert native
+paste) are covered only by unit tests that construct =Event::Paste= directly.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161a6-c771-73ba-9ae7-9c374f0f2848
+:ADDED: [2026-10-21 Wed 20:28]
+:END:
+
+Enable bracketed paste on terminal setup and disable it on every exit path
+(normal quit, suspend, panic, editor handoff) through the existing terminal
+mode owner, or record why it must stay off. Gate: in a private tmux server
+(=paste-buffer -p=) a multi-line paste into find-file does not accept, native
+search paste stays inert, and the terminal is restored after quit and after
+suspend. Refine into the Codex-ready format before dispatch.
+
+* TODO Bracketed paste enabled and restored
+:PROPERTIES:
+:ID: org:01a161a6-c771-73ba-9ae7-9c36dad13474
+:ADDED: [2026-10-21 Wed 20:28]
+:END:
+
+Enable bracketed paste with symmetric teardown and a real-terminal paste check.

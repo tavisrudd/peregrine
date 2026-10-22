@@ -156,6 +156,13 @@ existing overlay consumption.
 Verify all picker reports, editing/typeahead semantics and both terminal widths,
 then update the attribution context.
 
+Supervisor note (2026-10-21): [[file:../C811/index.org][C811]] found that the
+zoxide picker's early paste route in the event loop calls the menu directly
+and skips command admission, so a zoxide paste's interaction report has no
+command. It belongs with this card's shared admission work. Paste only reaches
+the viewer as a paste event once [[file:../C823/index.org][C823]] enables
+bracketed paste.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a1616c-a1cf-713f-91d4-7028fc9d08d4

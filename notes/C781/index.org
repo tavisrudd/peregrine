@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C781
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -10,7 +10,6 @@
 :ID: org:01a16096-cfdb-735b-b7e6-d8e381adf1da
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
-:DEPENDS_ON: C778
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -23,6 +22,12 @@
 - DEPENDS_ON (none) → C778 [2026-10-21 Wed 15:55]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- DEPENDS_ON C778 → (none) [2026-10-21 Wed 20:28]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Card state TODO → STARTED [2026-10-21 Wed 20:28]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C781 — Kept frames should not clear, copy and diff the whole canvas
 #+date: 2026-10-21
@@ -78,6 +83,13 @@ Done when:
 
 Stop and record if: a persistent canvas needs ownership changes in
 =src/tui/window.rs= or the views; describe the needed change and wait.
+
+Supervisor decision (2026-10-21): the user asked for the C779 group next, so
+this card starts before [[file:../C778/index.org][C778]] lands. The code tasks
+proceed now; the measurement in the last task waits until C778's motion
+workload is on main. The repaint-parity test can flake on a late outline result
+([[file:../C817/index.org][C817]]); a single failure that passes on rerun is
+that flake, not this change.
 
 * TODO Persistent canvas surface
 :PROPERTIES:
