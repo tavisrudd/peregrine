@@ -7,7 +7,7 @@ use crate::org_node::{write_document, OrgBlock, OrgNode, OrgText, Spacing, Style
 use serde::Serialize;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
 const RECENT_CAPACITY: usize = super::config::Telemetry::DEFAULT.recent_capacity;
@@ -138,6 +138,7 @@ struct Sample {
     /// Latest collector memory sample in KiB; zero when unavailable.
     memory_kib: u32,
     memory_age_ms: u32,
+    memory_fresh: bool,
     presentation: Option<Presentation>,
 }
 
@@ -152,6 +153,8 @@ pub(crate) struct Statistics {
     recent_index: FixedIndex,
     /// The most recent platform-memory sample of any kind, in KiB.
     latest_memory_kib: u32,
+    latest_memory_at: Option<Instant>,
+    last_record_memory_at: Option<Instant>,
     /// Idle platform-memory samples on a wall-time axis, separate from the
     /// interaction records: allocated on the first sample, then bounded.
     idle_memory: VecDeque<IdleMemory>,
@@ -217,6 +220,8 @@ impl Statistics {
             recent_capacity,
             recent_index: FixedIndex::with_capacity(recent_capacity),
             latest_memory_kib: 0,
+            latest_memory_at: None,
+            last_record_memory_at: None,
             idle_memory: VecDeque::new(),
         }
     }
@@ -302,25 +307,29 @@ impl Statistics {
             outcome,
             memory_kib: 0,
             memory_age_ms: 0,
+            memory_fresh: false,
             presentation: None,
         });
     }
 
     /// Attach the collector's platform-memory sample to the record just
     /// added. Fixed-size and allocation-free, like the record itself.
-    pub(super) fn record_memory(&mut self, memory_kib: u32, age_ms: u32) {
+    pub(super) fn record_memory(&mut self, memory_kib: u32, age_ms: u32, sampled_at: Instant) {
         if let Some(sample) = self.recent.back_mut() {
             sample.memory_kib = memory_kib;
             sample.memory_age_ms = age_ms;
+            sample.memory_fresh = self.last_record_memory_at != Some(sampled_at);
         }
         if memory_kib != 0 {
             self.latest_memory_kib = memory_kib;
+            self.latest_memory_at = Some(sampled_at);
+            self.last_record_memory_at = Some(sampled_at);
         }
     }
 
     /// An idle sample from the parked collector. It takes no record ordinal
     /// and never enters latency statistics, percentiles or the timeline.
-    pub(super) fn record_idle_memory(&mut self, at_ms: u32, memory_kib: u32) {
+    pub(super) fn record_idle_memory(&mut self, at_ms: u32, memory_kib: u32, sampled_at: Instant) {
         if self.idle_memory.capacity() == 0 {
             self.idle_memory.reserve_exact(IDLE_MEMORY_CAPACITY);
         }
@@ -329,9 +338,10 @@ impl Statistics {
         }
         self.idle_memory.push_back(IdleMemory { at_ms, memory_kib });
         self.latest_memory_kib = memory_kib;
+        self.latest_memory_at = Some(sampled_at);
     }
 
-    /// Current, minimum and maximum platform memory over retained records and
+    /// Latest, minimum and maximum platform memory over retained records and
     /// idle samples.
     fn memory_range(&self) -> Option<(u32, u32, u32)> {
         let (minimum, maximum) = self
@@ -436,6 +446,7 @@ impl Statistics {
             "first_response_us": sample.first_response_us,
             "memory_kib": (sample.memory_kib != 0).then_some(sample.memory_kib),
             "memory_age_ms": (sample.memory_kib != 0).then_some(sample.memory_age_ms),
+            "memory_sample_fresh": sample.memory_kib != 0 && sample.memory_fresh,
             "usage_capture": sample.context.usage_capture(),
             "rows_written": sample.presentation.map(|value| value.rows_written),
             "kept_body_rows": sample.presentation.map(|value| value.kept_body_rows),
@@ -489,6 +500,7 @@ impl Statistics {
                 "source": super::interaction_collector::MEMORY_SOURCE,
                 "source_scope": super::interaction_collector::MEMORY_SCOPE,
                 "latest_kib": (self.latest_memory_kib != 0).then_some(self.latest_memory_kib),
+                "sample_age_ms": self.latest_memory_at.map(|at| at.elapsed().as_millis()),
             },
         }).to_string()
     }
@@ -553,9 +565,11 @@ impl Statistics {
         .into()]));
         if let Some((current, minimum, maximum)) = self.memory_range() {
             overview.body.push(OrgBlock::Paragraph(vec![format!(
-                "{} · current {} · min {} · max {}.",
+                "{} · latest {} · sample age {} ms at snapshot · min {} · max {}.",
                 super::interaction_collector::MEMORY_LABEL,
                 format_kib(current),
+                self.latest_memory_at
+                    .map_or(0, |at| at.elapsed().as_millis()),
                 format_kib(minimum),
                 format_kib(maximum)
             )
@@ -1574,6 +1588,7 @@ impl TimelinePlot {
         }
         let memory_range = drawn
             .iter()
+            .filter(|index| samples[**index].memory_fresh)
             .map(|index| samples[*index].memory_kib)
             .filter(|kib| *kib != 0)
             .fold(None, |range: Option<(u32, u32)>, kib| {
@@ -1590,7 +1605,7 @@ impl TimelinePlot {
         if let Some((low, high)) = memory_range {
             let levels = MEMORY_ROWS * 4 - 1;
             for (rank, sample) in drawn.iter().map(|index| &samples[*index]).enumerate() {
-                if sample.memory_kib == 0 {
+                if sample.memory_kib == 0 || !sample.memory_fresh {
                     continue;
                 }
                 let level = if high == low {
@@ -2123,6 +2138,7 @@ mod tests {
                 outcome: Outcome::Presented,
                 memory_kib: 0,
                 memory_age_ms: 0,
+                memory_fresh: false,
                 presentation: None,
             };
             let samples = VecDeque::from([
@@ -2234,6 +2250,7 @@ mod tests {
                 outcome: Outcome::Presented,
                 memory_kib: 0,
                 memory_age_ms: 0,
+                memory_fresh: false,
                 presentation: None,
             },
             Sample {
@@ -2245,6 +2262,7 @@ mod tests {
                 outcome: Outcome::Presented,
                 memory_kib: 0,
                 memory_age_ms: 0,
+                memory_fresh: false,
                 presentation: None,
             },
             Sample {
@@ -2256,6 +2274,7 @@ mod tests {
                 outcome: Outcome::Coalesced,
                 memory_kib: 0,
                 memory_age_ms: 0,
+                memory_fresh: false,
                 presentation: None,
             },
         ]);
@@ -2302,6 +2321,7 @@ mod tests {
                 outcome: Outcome::Presented,
                 memory_kib: 0,
                 memory_age_ms: 0,
+                memory_fresh: false,
                 presentation: None,
             })
             .collect();
@@ -2389,6 +2409,7 @@ mod tests {
                 outcome: Outcome::Presented,
                 memory_kib: 0,
                 memory_age_ms: 0,
+                memory_fresh: false,
                 presentation: None,
             })
             .collect();
@@ -3069,6 +3090,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn cached_memory_plots_once_per_sample_and_overview_reports_age() {
+        let mut stats = Statistics::default();
+        let first = Instant::now() - Duration::from_secs(5);
+        for index in 0..4 {
+            stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(300));
+            let sampled_at = first + Duration::from_secs(index / 2);
+            stats.record_memory(40_000, 0, sampled_at);
+        }
+        assert_eq!(
+            stats
+                .recent
+                .iter()
+                .map(|sample| sample.memory_fresh)
+                .collect::<Vec<_>>(),
+            [true, false, true, false]
+        );
+        let plot = TimelinePlot::new(&stats.recent, stats.version, 38);
+        assert_eq!(
+            plot.memory_dots
+                .iter()
+                .map(|dots| dots.count_ones())
+                .sum::<u32>(),
+            2
+        );
+        let overview = stats.snapshot(100).projection;
+        assert!(overview.contains("latest 39.1 MiB · sample age"));
+        assert!(overview.contains("ms at snapshot"));
+        assert!(!overview.contains("current 39.1 MiB"));
+        let dump: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
+        assert!(dump["memory"]["sample_age_ms"].as_u64().unwrap() >= 4000);
+        assert_eq!(dump["recent_samples"][1]["memory_sample_fresh"], false);
+        assert_eq!(dump["recent_samples"][2]["memory_sample_fresh"], true);
+    }
+
     /// Platform memory from a mix of drawn and undrawn records, with some
     /// drawn records unsampled.
     fn memory_mix() -> Statistics {
@@ -3076,9 +3132,9 @@ mod tests {
         for index in 0..400u32 {
             let us = [80, 400, 2_000, 9_000][index as usize % 4];
             stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
-            stats.record_memory(40_000 + index * 50, 0);
+            stats.record_memory(40_000 + index * 50, 0, Instant::now());
             stats.record(Kind::Wheel, Outcome::Coalesced, Duration::from_micros(us));
-            stats.record_memory(30_000, 0);
+            stats.record_memory(30_000, 0, Instant::now());
             if index % 7 == 0 {
                 stats.record(Kind::Timer, Outcome::Presented, Duration::from_micros(700));
             }
@@ -3195,9 +3251,8 @@ mod tests {
                 unicode_width::UnicodeWidthStr::width(&line[..line.find('│').unwrap()])
             };
             assert_eq!(axis("50 ms"), axis(&compact_kib(high)));
-            assert!(snapshot
-                .projection
-                .contains("current 29.3 MiB · min 29.3 MiB · max 58.5 MiB"));
+            assert!(snapshot.projection.contains("latest 29.3 MiB · sample age"));
+            assert!(snapshot.projection.contains("min 29.3 MiB · max 58.5 MiB"));
         }
         let mut unsampled = Statistics::default();
         unsampled.record(Kind::Key, Outcome::Presented, Duration::from_micros(300));
@@ -3286,10 +3341,14 @@ mod tests {
             };
             for stats in [&mut off, &mut on] {
                 stats.record(Kind::Key, outcome, Duration::from_micros(us));
-                stats.record_memory(40_000 + index, 0);
+                stats.record_memory(40_000 + index, 0, Instant::now());
             }
             for tick in 0..3 {
-                on.record_idle_memory(index * 1500 + tick * 500, 39_000 + index * 2);
+                on.record_idle_memory(
+                    index * 1500 + tick * 500,
+                    39_000 + index * 2,
+                    Instant::now(),
+                );
             }
         }
         assert_eq!(on.idle_memory.len(), 900);
@@ -3331,10 +3390,10 @@ mod tests {
     #[test]
     fn idle_memory_ring_is_bounded_and_warm_wrapping_allocates_nothing() {
         let mut stats = Statistics::default();
-        stats.record_idle_memory(0, 1);
+        stats.record_idle_memory(0, 1, Instant::now());
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for index in 1..(IDLE_MEMORY_CAPACITY as u32 * 2) {
-                stats.record_idle_memory(index * 500, 1 + index);
+                stats.record_idle_memory(index * 500, 1 + index, Instant::now());
             }
         });
         assert_eq!(allocations, 0);

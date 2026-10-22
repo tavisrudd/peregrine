@@ -139,12 +139,18 @@ trend rather than one interaction's exact cost. Resident memory includes freed
 heap retained by the allocator, so it is not live allocation (see
 [[file:../../notes/C111/index.org][C111]]).
 
-The statistics buffer draws per-record platform memory as its own Braille plot
+The overview labels the latest sample with its age when the snapshot was
+built; the dump exports that age as =memory.sample_age_ms=. It does not call
+an indefinitely cached value current. Records mark =memory_sample_fresh=
+only for the first record receiving each distinct sample instant.
+
+The statistics buffer draws distinct platform samples as its own Braille plot
 directly under the latency timeline, not over it, so the timeline keeps its
 full width. =TimelinePlot= in =src/tui/interaction_statistics.rs= builds both
-from one rank-to-dot mapping: each drawn record with a sample gets one memory
-dot at its latency dot's column, scaled between the lowest and highest drawn
-sample (undrawn records set no scale). The memory scale labels sit in the
+from one rank-to-dot mapping: each drawn record with a fresh sample gets one
+memory dot at its latency dot's column, scaled between the lowest and highest
+drawn fresh samples. Cached copies add no dots and set no scale; undrawn
+records set no scale. The memory scale labels sit in the
 timeline's six-column left gutter, so the x origin is shared. The plot keeps
 each column's start in its drawn records, and a memory cell's selection group
 is that whole column through the shared chart selection builder, the same

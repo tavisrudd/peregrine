@@ -1933,18 +1933,25 @@ presented results exceed its 50 ms ceiling. Customize the `stats-*` faces to cha
 The summary names the viewer's process ID, for looking the process up with
 `ps`, `top -H -p` or Activity Monitor; the dump carries it as `process_id`.
 
-Resident memory appears beside latency. The summary gives the current,
-minimum and maximum resident memory of the retained records. A magenta
-resident-memory plot sits directly below the timeline, on the same columns:
-each presented event with a sample has one dot below its latency dot, scaled
-between the lowest and highest plotted sample, which label the plot's left
-gutter. Clicking a memory dot, or resting point on it, inspects every event in
-that timeline column. Event details give the sample for that record, and the
-dump gives `memory_kib` per record. The detail rows “Terminal rows written” and
+Resident memory appears beside latency. The summary gives the latest sample
+with its age when the snapshot was built, and the minimum and maximum of
+retained samples. A magenta resident-memory plot sits directly below the
+latency timeline, on the same columns. Presented events that first receive a
+distinct sample get one dot below their latency dot; cached copies on later
+events add no dots. The plot's left gutter labels its lowest and highest
+sample. Clicking a memory dot, or resting point on it, inspects every event
+in that timeline column. Event details give the cached sample and its age
+for that record; the dump gives `memory_kib`, `memory_age_ms` and
+`memory_sample_fresh`.
+The detail rows “Terminal rows written” and
 “Kept body rows” describe the last successful frame, exported as `rows_written`
-and `kept_body_rows`. The collector reads the process's resident
-size (`/proc/self/statm` on Linux, `proc_pidinfo` on macOS) when it processes each record, which can trail the frame by a few milliseconds, so the
-plot shows a trend rather than one event's cost. Resident memory also counts
+and `kept_body_rows`. By default, the collector samples process resident size
+(`/proc/self/statm` on Linux, `proc_pidinfo` on macOS) at most every 500 ms
+while busy. Records reuse the latest sample, and details label its age when
+the collector processed the record. Failed refreshes keep the older sample
+with its increasing age. `OV_INTERACTION_USAGE=full` restores
+per-interaction reads. Collection can trail the frame, so the plot shows a
+trend rather than one event's cost. Resident memory also counts
 freed heap the allocator keeps, so it is not live allocation.
 
 In the browser demo the same collector samples **Wasm linear memory** using the
@@ -2021,14 +2028,20 @@ Durations are elapsed wall time; shared frame phases and worker spans can overla
 Worker admission waits and incomplete retained coverage are shown explicitly.
 When the phase spans cover the whole event, a phase it never entered, such as
 Frame pacing without a pacing wait, reads `not entered` rather than unknown.
-On Linux, `UI thread on CPU` gives the UI thread's CPU time from the event's
-admission to its end, and `UI thread off CPU` the rest of that wall time with
-its involuntary (preempted) and voluntary (blocked) context switches; a slow
-phase with little CPU time was waiting for a core, not working. `UI thread core`
-names the CPU the thread ended on, and the one it was admitted on when it moved;
-on hosts whose CPUs report different maximum frequencies it adds the CPU's
-maximum and whether it is in the faster or slower class. The dump carries the
-same fields in its `ui_thread_usage` records.
+`UI thread usage` distinguishes `Not captured (default)`, `Full` and
+`Unavailable`. Default interactions keep wall time and core observations
+without CPU-clock or switch-count system calls. Set `OV_INTERACTION_USAGE=full`
+before startup for full capture, including per-interaction resident memory.
+The setting is read once at startup, never while handling events.
+
+On Linux, full capture gives `UI thread on CPU` from admission to completion
+and `UI thread off CPU` for the remaining wall time, with involuntary
+(preempted) and voluntary (blocked) context switches. A slow phase with little
+CPU time was waiting rather than working. Uncaptured CPU and switch deltas
+are null in the dump. `UI thread core` retains the observed end CPU and the
+admission CPU when it moved, including the maximum frequency class where
+known. The dump carries the same fields and typed capture status in
+`ui_thread_usage` records.
 Key contributor rows start with the interaction ordinal, Emacs-style key
 sequence and owning major mode, for example `#309 · C-x C-f · core/rust-mode`.
 Event details begin with a compact input and dispatch summary, resource location

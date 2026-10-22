@@ -368,11 +368,12 @@ impl MemorySamples {
         true
     }
 
-    fn latest(&self, now: Instant) -> Option<(u32, u32)> {
+    fn latest(&self, now: Instant) -> Option<(u32, u32, Instant)> {
         self.latest.map(|(at, kib)| {
             (
                 kib,
                 u32::try_from(now.saturating_duration_since(at).as_millis()).unwrap_or(u32::MAX),
+                at,
             )
         })
     }
@@ -558,8 +559,8 @@ impl Aggregate {
                 let now = Instant::now();
                 let refreshed = self.full_usage && self.refresh_memory(now, true);
                 if !self.full_usage || refreshed {
-                    if let Some((kib, age_ms)) = self.memory_samples.latest(now) {
-                        self.statistics.record_memory(kib, age_ms);
+                    if let Some((kib, age_ms, sampled_at)) = self.memory_samples.latest(now) {
+                        self.statistics.record_memory(kib, age_ms, sampled_at);
                     }
                 }
             } else {
@@ -580,9 +581,9 @@ impl Aggregate {
     /// interaction record: no ordinal, no trace record, no latency statistics.
     fn idle_memory_sample(&mut self, now: Instant, since_epoch: Duration) {
         if self.refresh_memory(now, false) {
-            if let Some((kib, _)) = self.memory_samples.latest(now) {
+            if let Some((kib, _, sampled_at)) = self.memory_samples.latest(now) {
                 let at_ms = u32::try_from(since_epoch.as_millis()).unwrap_or(u32::MAX);
-                self.statistics.record_idle_memory(at_ms, kib);
+                self.statistics.record_idle_memory(at_ms, kib, sampled_at);
             }
         }
     }
@@ -1562,6 +1563,7 @@ mod tests {
                 replies,
                 Default::default(),
                 &AtomicBool::new(false),
+                false,
                 &WorkerPermit::for_test(),
             )
             .unwrap();
@@ -1651,10 +1653,13 @@ mod tests {
         assert_eq!(reads, 2);
         assert_eq!(
             samples.latest(now + Duration::from_millis(999)),
-            Some((40_002, 499))
+            Some((40_002, 499, now + MEMORY_INTERVAL))
         );
         assert!(samples.refresh(now + MEMORY_INTERVAL * 2, false, || Some(50_000)));
-        assert_eq!(samples.latest(now + MEMORY_INTERVAL * 2), Some((50_000, 0)));
+        assert_eq!(
+            samples.latest(now + MEMORY_INTERVAL * 2),
+            Some((50_000, 0, now + MEMORY_INTERVAL * 2))
+        );
     }
 
     #[test]
@@ -1677,7 +1682,7 @@ mod tests {
         ));
         assert_eq!(
             samples.latest(now + MEMORY_INTERVAL + Duration::from_millis(1)),
-            Some((30_000, 501))
+            Some((30_000, 501, now))
         );
     }
 
@@ -1719,7 +1724,9 @@ mod tests {
         let mut aggregate = Aggregate::default();
         let now = Instant::now();
         retained_right(&mut aggregate, 1, now);
-        aggregate.statistics.record_memory(44_339, 325);
+        aggregate
+            .statistics
+            .record_memory(44_339, 325, now - Duration::from_millis(325));
         let dump: Value = serde_json::from_str(&aggregate.statistics.dump_json()).unwrap();
         assert_eq!(dump["recent_samples"][0]["memory_age_ms"], 325);
         assert!(detail_text(&aggregate, 0).contains("sample age 325 ms"));
@@ -2796,7 +2803,8 @@ mod tests {
         assert!(output["memory"]["latest_kib"].as_u64().unwrap() > 0);
         assert_eq!(output["memory"]["metric"], "resident_set");
         let snapshot = aggregate.statistics.snapshot(100).projection;
-        assert!(snapshot.contains("Resident memory · current"));
+        assert!(snapshot.contains("Resident memory · latest"));
+        assert!(snapshot.contains("ms at snapshot"));
         assert!(snapshot.contains(&format!("Process ID {}.", std::process::id())));
         assert!(snapshot.contains("● Resident memory"));
     }
