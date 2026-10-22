@@ -183,5 +183,5 @@ commit card notes only when no worker's fast-forward is pending.
 - The research worker runs at high reasoning effort for deep reviews such as
   C364 (`codex --yolo -c model_reasoning_effort=high`) (2026-10-21).
 - Temporary bump (2026-10-21): a second research worker, codex-5 at high
-  effort, runs the C849 performance sweep beside C364; it retires when C849
-  closes.
+  effort, ran the C849 performance sweep beside C364; it retired when C849
+  closed.
