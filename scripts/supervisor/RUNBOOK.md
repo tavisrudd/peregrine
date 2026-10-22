@@ -114,8 +114,15 @@ Before landing, and before any wall-time run that depends on new code:
    finished tasks the worker did not mark, then `c set <ID> done --note
    <commits>` at a verified gate, and commit the card and lane files.
 5. `make deploy` (standing authorization in `AGENTS.md`).
-6. Delete the landed branch; switch the worker to its next card on a fresh
-   branch.
+6. Release the worktree in `c`: `git branch -f codex/codex-<n>/C<ID> main`
+   (so the branch holds the committed DONE card), `c worktree complete <ID>
+   --commit <landed sha>`, then delete the branch. Switch the worker to its
+   next card on a fresh branch, `c set <next> started` and commit on main,
+   then `c worktree assign <next> --path WT` (a completed card's worktree is
+   reusable).
+8. Before committing card text on main, `touch build.rs` and run
+   `scripts/guarded-cargo test --workspace -- repository plain_keeps_`: the
+   renderer corpus tests read every Org file, and card text has broken them.
 7. File every follow-up the worker or reviewer found as a card with
    `c new`, ranked in `sequence.org`.
 
