@@ -1,0 +1,85 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C862
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a1621c-9c1a-77f9-8cbc-3aca6706674b
+:ADDED: [2026-10-21 Wed 22:36]
+:END:
+#+title: C862 — Bounded reads for ignore rules and listing sidecars
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1621d-142d-73dc-a484-8574938432ff
+:ADDED: [2026-10-21 Wed 22:37]
+:END:
+
+Directory scans and the project file listing read small sidecar files on
+their worker without the bounded, regular-file, cancellable reader the
+link resolver already uses:
+
+- =Rules::load= hands each =.ignore= and =.gitignore=, and the global rules,
+  to =GitignoreBuilder::add=, which opens and reads the file with no
+  regular-file check, size limit or permit.
+- =git_common_directory= reads the =.git= file and =commondir= with an
+  unbounded first-line read.
+- =include_listing= reads =.fzfxinclude= with =read_to_string=, then checks
+  each listed path with =exists()= without polling the permit.
+
+A FIFO named =.gitignore= blocks the open until a writer appears, so the
+scan worker is stranded and cannot be cancelled; every rescan of that
+directory strands another. An enormous rule or include file is read and
+compiled in full. This breaks frame and input invariant 4 and the
+AGENTS.md rule that long loops poll the permit. All of this runs on
+workers, so the UI stays responsive; the cost is lost pool threads and
+unbounded memory on odd inputs.
+
+Code: [[file-rev:206fe05f:src/directory/ignore_rules.rs][Rules::load, load_file and git_common_directory]],
+[[file-rev:206fe05f:src/tui/file_picker.rs][include_listing]].
+Verified by reading at 206fe05f; current main has not changed these paths.
+[[file:../C539/index.org][C539]] owns the picker's related-root sidecar
+read on the UI thread; this card covers the worker-side sidecars.
+Source: [[id:org:01a16219-0709-7713-bb36-e77af59708ce][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1621d-142d-73dc-a484-8573ef7a0063
+:ADDED: [2026-10-21 Wed 22:37]
+:END:
+
+Allowed paths: =src/directory/ignore_rules.rs=, =src/directory/scan.rs=
+where it calls them, =include_listing= in =src/tui/file_picker.rs=, the
+shared bounded reader (reuse only), their tests,
+=docs/context/background-work.org= and this card.
+
+Out of scope: the related-root sidecar and root discovery (C539),
+directory query and projection walks (C714, C717), ignore semantics.
+
+Done when:
+- [ ] A regression that fails on main scans a directory whose =.gitignore=
+  is a FIFO and requires the scan to finish (skipping or reporting the
+  file) without a writer.
+- [ ] Oversized rule and include files are rejected or truncated at a
+  stated byte budget, and cancellation between include entries ends the
+  job (bounded-work assertion).
+- [ ] Ignore precedence and malformed-glob handling are unchanged; the
+  existing scan tests pass.
+
+Stop and record if: =GitignoreBuilder= cannot take rules from memory with
+the same path semantics; record the API gap before writing a parser.
+
+* TODO Sidecars through the bounded reader
+:PROPERTIES:
+:ID: org:01a1621d-142c-7458-96cf-8fbabb27cdfb
+:ADDED: [2026-10-21 Wed 22:37]
+:END:
+
+Read each sidecar with the shared bounded regular-file reader under the
+scan's permit and feed the text to the ignore builder; poll the permit
+between include entries.

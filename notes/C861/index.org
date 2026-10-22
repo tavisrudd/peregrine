@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C861
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a1621c-9bcc-734a-9994-df5ddeb104cb
+:ADDED: [2026-10-21 Wed 22:36]
+:END:
+#+title: C861 — File link same-file test canonicalizes on the UI thread
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1621d-141d-703a-8b7a-7d76323e46f7
+:ADDED: [2026-10-21 Wed 22:37]
+:END:
+
+Following a =file:other.org::selector= link in an ordinary document runs
+=document_facts= in key or click dispatch. When the link position has a
+physical origin and no authored base, it calls =internal_link= to decide
+whether the link stays in the current file, and that test calls
+=canonicalize= on both the candidate path and the current document path.
+The two filesystem calls run on the UI thread before the worker-owned link
+resolution starts, including for links that turn out to point elsewhere.
+On local disks they cost microseconds; on a stalled network mount or slow
+symlink chain they block input with no deadline. This breaks frame and
+input invariant 2 (no filesystem or link resolution on the UI thread), and
+it is a gap left by [[file:../C344/index.org][C344]], whose contract moved
+canonicalization off the UI.
+
+Code: [[file-rev:206fe05f:src/tui/link_activation.rs][document_facts]],
+[[file-rev:206fe05f:src/target_selection.rs][internal_link]].
+Verified by reading at 206fe05f; current main has not changed these paths.
+Source: [[id:org:01a16219-0709-7713-bb36-e77bfa5512b8][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1621d-141d-703a-8b7a-7d75cbc650ed
+:ADDED: [2026-10-21 Wed 22:37]
+:END:
+
+Allowed paths: =src/tui/link_activation.rs=, the =file:= branch of
+=internal_link= in =src/target_selection.rs=, the link transaction's worker
+resolution, their tests, =docs/context/navigation-and-pickers.org= and this
+card.
+
+Out of scope: external handoff, authored-base links (already on the
+worker), pure same-document selectors that need no path test.
+
+Done when:
+- [ ] A regression that fails on main activates a =file:...::selector=
+  link through the real activation path and asserts no =canonicalize= runs
+  on the UI thread (a test hook or held worker gate while input continues).
+- [ ] A =file:= link to the current file under another spelling (a
+  symlink or =./= path) still lands in place without reloading.
+- [ ] UI check at 100 and 54 columns following same-file and other-file
+  =file:= links with selectors.
+
+Stop and record if: the same-file shortcut cannot keep its retained bytes
+when the decision moves to the worker; record what it loses.
+
+* TODO Same-file test on the worker
+:PROPERTIES:
+:ID: org:01a1621d-141d-703a-8b7a-7d74c6a0c5ce
+:ADDED: [2026-10-21 Wed 22:37]
+:END:
+
+Decide same-file equivalence lexically on the UI where it is proved (empty
+filename, identical path), and send anything needing =canonicalize= through
+the existing permit-owned link transaction.
