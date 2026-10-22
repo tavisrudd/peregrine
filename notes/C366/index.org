@@ -10,6 +10,17 @@
 :ID: org:01a10f10-2610-7090-bfd9-4b3e017a7c49
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 20:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 20:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 20:11]--[2026-10-21 Wed 20:12] => 0:01
+:END:
 #+title: C366 — Code highlight worker on WorkerJob
 #+date: 2026-10-05
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -30,18 +41,101 @@
 
 Move the highlight work onto =WorkerJob= with a =WorkerPermit=, keeping results and ordering. Gate: no bare thread spawn remains for code highlighting; existing highlight tests pass; cancellation drops in-flight work. Can ride with [[file:../C82/index.org][C82]].
 
-* TODO Code highlight worker on WorkerJob
+Refinement (vetted). Current behaviour: At main =10208110= the raw-thread claim is stale, as the supervisor note
+records. CodeHighlightCache::line (1014–1070) uses pooled try_spawn_named, while
+the cache (934–948) still owns a custom result receiver and AtomicBool
+cancellation. Drop (1103–1106) flips that flag:
+[[file-rev:10208110:src/render/code.rs][block worker ownership]].
+WorkerJob::spawn (976 onward) already supplies a finite pooled job and default
+deadline; WorkerPermit::check (196–209) checks both cancellation and deadline.
+WorkerJob publication and drop own the standard result and cancellation
+lifecycle:
+[[file-rev:10208110:src/worker.rs][owned finite jobs]].
+The current block loop checks cancellation between source lines but has no
+deadline. One unusually expensive line remains nonpreemptible inside the syntax
+library.
+Duplicate search found
+[[file:../C82/index.org][C82]]
+for progressive visible-row delivery. The supervisor has decided this conversion
+lands first; do not combine the two.
+
+Allowed paths: =src/render/code.rs= and its existing tests; existing document-highlighting
+tests only for cache consumer behavior; =docs/context/background-work.org= and
+=docs/context/render.org= for ownership notes. Consume existing WorkerJob APIs
+without changing the generic worker primitive.
+
+Out of scope: Chunking, visible-first readiness, syntax assets/grammars, cache identity
+changes, active-slot polling, thread pool policy and source syntax-session
+scheduling.
+
+Done when:
+- [ ] A deterministic failing-main regression proves the block job receives a
+  WorkerPermit and observes its deadline/cancellation through a controlled
+  line-boundary gate, without sleeps or real-time expiry.
+- [ ] The cache owns one WorkerJob result handle instead of a custom
+  cancellation flag/receiver. Drop cancels that job; no detached publisher or
+  second result authority survives it.
+- [ ] Check the permit before setup, between source lines and before successful
+  return. Preserve the existing whole-block result order, border rows,
+  indentation, wrapped rows and syntax state.
+- [ ] Successful rows publish once; cancelled, expired, panicking or
+  failed-start work leaves the existing plain-text fallback and terminal cache
+  state, never an endless hold or partial success.
+- [ ] Existing local panic containment remains compatible with background panic
+  reporting. Tests force failure/cancel paths without invoking real grammar
+  crashes.
+- [ ] moved reuse preserves the same in-flight or completed job only under
+  existing compatible keys. Incompatible cache replacement cannot install stale
+  rows.
+- [ ] Whole-block color/text output and plain fallback remain unchanged. Warm
+  idle polling/drawing has allocation coverage; no per-line formatting or new
+  scheduler is added.
+- [ ] Private-terminal checks at 100 and 54 columns cover a colored block,
+  folds/relayout, retheme and leaving during work, with opened screenshots.
+- [ ] One named comparison, block-job ownership A/B, uses the retained affected
+  render/scroll protocol with an A/A null and output parity. Standard checks
+  pass and docs identify WorkerJob ownership.
+- [ ] C82 can consume the owned-job seam later, with no progressive publication
+  implemented here.
+
+Stop and record if: Preserving current fallback needs generic worker changes, a library call must be
+forcibly interrupted, job replacement loses in-flight cache identity, or the
+conversion requires C82 chunking. Record the narrow obstacle; do not lengthen
+deadlines to hide it.
+
+Supervisor decision (2026-10-21): use the standard finite-job deadline; document that cancellation is cooperative between lines. Lands before C82.
+
+* TODO Ownership contract
 :PROPERTIES:
 :ID: org:01a10f10-2610-7090-bfd9-4b3b34279d9d
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Add deterministic permit, terminal-state and compatible-move regressions.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Owned block job
+:PROPERTIES:
+:ID: org:01a1619d-6c5f-704c-89ac-d024b82247f1
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+
+Replace custom lifecycle state with WorkerJob and cooperative permit checks.
+
+* TODO Failure coverage
+:PROPERTIES:
+:ID: org:01a1619d-6c5f-704c-89ac-d02327bc7ccd
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+
+Verify cancellation, deadline, panic/start failure and unchanged fallback/reuse behavior.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a1619d-6c5f-704c-89ac-d02266908e89
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+
+Check warm allocations, terminals and the single retained comparison before C82 begins.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -53,3 +147,10 @@ Supervisor note (2026-10-21): the Context's raw-thread claim is stale. At
 =5847d397= the code highlight job is a pooled =try_spawn_named= job, but it
 still cancels through a custom =AtomicBool= rather than a =WorkerPermit=. C82
 now depends on this card. Refine into the Codex-ready format before dispatch.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1619d-6c5f-704c-89ac-d021838e8536
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+Vetted by the supervisor and merged into the card body.

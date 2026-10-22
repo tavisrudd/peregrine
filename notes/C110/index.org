@@ -10,11 +10,20 @@
 :ID:       org:01a0eea9-2bca-7926-ba35-7a181bd146f1
 :ADDED:    [2026-09-29 Tue 12:34]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 20:15]--[2026-10-21 Wed 20:17] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 20:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 20:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C110 — Report crossterm dropped SIGWINCH
 #+date: 2026-09-29
@@ -44,13 +53,112 @@ the user to review and post; posting is the user's call.
 - Gate: a draft the user has reviewed; once crossterm fixes it, remove the
   workaround in a new card.
 
-* TODO Draft the upstream issue
+Refinement (vetted). Current behaviour: This remains a writing task at main =10208110=, with historical qualifications.
+WinchFlag's comment (21–30) records the original simultaneous-input/SIGWINCH
+diagnosis:
+[[file-rev:10208110:src/tui/resize_events.rs][local workaround]].
+In the vendored Mio source, try_read (70 onward) returns from the TTY_TOKEN
+branch at line 120 before visiting later ready tokens; SIGNAL_TOKEN follows at
+124:
+[[file-rev:10208110:vendor/crossterm/src/event/source/unix/mio.rs][Mio]].
+That source supports the lost-readiness hypothesis; it is not a newly executed
+reproduction.
+Current Cargo.toml (44–46) enables use-dev-tty. The Unix source module selects
+tty instead of mio for that feature:
+[[file-rev:10208110:Cargo.toml][active dependency features]].
+[[file-rev:10208110:vendor/crossterm/src/event/source/unix.rs][backend]].
+The current level-triggered path must not be presented as reproducing the old
+Mio defect.
+The existing grooming says the C103 strace capture was never committed; do not
+invent or quote a trace. Read-only upstream source/release inspection found the
+same early-return shape and a 0.29 release listing, but issue-search access was
+inconclusive:
+[[https://github.com/crossterm-rs/crossterm/releases][releases]].
+Duplicate search found
+[[file:../C443/index.org][C443]]
+for the local backend change and
+[[file:../C447/index.org][C447]]
+for a separate upstream polling-patch package. Coordinate reports; do not
+duplicate its TTY-backend fixes.
+
+Allowed paths: This card only. The issue draft, minimal reproducer text, evidence
+qualifications and review record stay under its task. Read dependency/upstream
+sources without changing them.
+
+Out of scope: Publishing an issue/comment/PR, contacting maintainers, implementing a patch,
+changing Cargo/vendor code, removing WinchFlag, building a reproducer,
+collecting new traces and running measurements.
+
+Done when:
+- [ ] Verify and cite the exact affected upstream version/commit and
+  backend/features. Check current releases and open/closed issues; if access is
+  incomplete, name that gap rather than assert no duplicate exists.
+- [ ] The draft states expected delivery of both input and resize versus the
+  observed historical symptom, with platform/tmux versions only where evidence
+  exists. Separate source inference, historical observation and newly verified
+  facts.
+- [ ] Include a small standalone crossterm event-loop reproducer as text with
+  its dependency/features and private-tmux two-client steps. Explain how the Mio
+  backend is selected and why installed ov with its workaround is not an
+  upstream reproducer.
+- [ ] Describe a deterministic regression scenario where input and signal
+  readiness share one batch and both must be retained across reads. It should
+  fail on the affected early-return implementation; do not claim it was run on
+  current upstream main without evidence.
+- [ ] Include a concise relevant source excerpt or exact source link. Include
+  strace output only if a real retained capture is found; otherwise explicitly
+  mark new trace/reproducer execution as pending.
+- [ ] Suggest preserving/draining all ready tokens or queuing pending events,
+  with input ordering, resize coalescing, wake handling and timeout implications
+  framed for maintainer review, not as a validated patch.
+- [ ] Cross-reference related issues and C447's separate draft where relevant.
+  The report contains no private paths, personal terminal data or claims
+  borrowed from unrelated timeout bugs.
+- [ ] Tavis reviews the complete draft and its verification gaps. No local code
+  regression, screenshot sweep or measurement is required for this writing task;
+  nothing is posted.
+- [ ] Any eventual dependency upgrade or workaround removal is proposed as a
+  separate card after upstream behavior is verified.
+
+Stop and record if: The issue is already reported/fixed, the selected upstream backend no longer has
+this path, the reproducer depends on ov-specific code, or historical evidence is
+insufficient to state an observed result. Recommend a duplicate/follow-up
+disposition or an explicitly unverified draft; do not convert this card into
+patch or runtime investigation work.
+
+Supervisor decision (2026-10-21): if an upstream issue already covers the readiness loss, the draft becomes a proposed follow-up comment instead of a new report. Nothing is filed or published; Tavis reviews the draft.
+
+* TODO Evidence inventory
 :PROPERTIES:
 :ID:       org:01a0eea9-2bdb-7c03-9326-48943dcdf6b3
 :ADDED:    [2026-09-29 Tue 12:34]
 :END:
 
-Write the issue text with a minimal repro for the user to post.
+Verify dependency/backend provenance, available historical evidence and upstream duplicate status.
+
+* TODO Reproducer draft
+:PROPERTIES:
+:ID: org:01a1619d-6c82-7453-a03b-eb62fb3a09da
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+
+Write self-contained event-loop and private-tmux instructions, clearly marking execution gaps.
+
+* TODO Issue text
+:PROPERTIES:
+:ID: org:01a1619d-6c82-7453-a03b-eb61c51aae09
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+
+Present expected/actual behavior, source diagnosis, related work and a bounded suggested remedy.
+
+* TODO User review
+:PROPERTIES:
+:ID: org:01a1619d-6c82-7453-a03b-eb6074fd3df0
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+
+Deliver the draft and unresolved verification items for Tavis to review and post at his discretion.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -65,3 +173,10 @@ Groomed 2026-10-05 against 7da1fe09.
 - Corrections :: the C103 strace capture was never committed; the source reading is enough and the repro can be rebuilt from the description. Check crossterm's current release and issue tracker first; if already fixed upstream the card becomes "upgrade crossterm and remove the workaround".
 
 Acceptance: the draft is under the task and the user has reviewed it. Posting is the user's call; removing =WinchFlag= after an upstream fix is a separate card.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1619d-6c82-7453-a03b-eb5fb0abfcbe
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+Vetted by the supervisor and merged into the card body.

@@ -10,11 +10,20 @@
 :ID:       org:01a0ec17-74fd-72bd-8645-0c629e2a869e
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 20:12]--[2026-10-21 Wed 20:14] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 20:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 20:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C34 — Large print benchmark and residual cost
 #+date: 2026-09-29
@@ -102,16 +111,85 @@ the 2.4 MB Org file reproducibly (add the generator to =scripts/=), profile
 =--print= with the callgrind recipe in Context, and work from the profiling
 candidates below.
 
-* TODO Large Rust scroll recipe
+Refinement (vetted). Current behaviour: At main =10208110=, the recipe is partly repaired: Source scroll harness already
+pins c6416e1d:src/tui.rs rather than reading live src/tui.rs, but it documents
+only the larger input:
+[[file-rev:10208110:docs/context/measurement.org][scroll recipe]].
+source_scroll_harness (269–325) defaults to live source_view.rs and runs warm
+cases only when full_cache_eligible permits them:
+[[file-rev:10208110:src/tui/source_view/scroll_harness.rs][harness selection]].
+full_cache_eligible (827–829) requires a supporting mode, at most 512 KiB and
+more than one chunk:
+[[file-rev:10208110:src/tui/source_view.rs][full-cache eligibility]].
+RustHighlight::full_pass supplies the mode capability:
+[[file-rev:10208110:src/mode.rs][Rust highlight policy]].
+Git object metadata confirms the card's proposed fixed pair:
+7da1fe09:src/tui/source_view.rs is 451239 bytes and 7da1fe09:src/tui.rs is
+878988 bytes. No fixture was extracted and no harness was run here.
+The 4 MiB WHOLE_PARSE_BYTES limit is separate from full-cache eligibility:
+[[file-rev:10208110:src/tui/source_view/highlight.rs][whole-parse limit]].
+An over-512-KiB case is not necessarily a wholly window-parsed file.
+Duplicate search found C209 already absorbed here; its profiling candidates and
+renderer optimization cards remain outside this gate.
+
+Allowed paths: =docs/context/measurement.org=, with bench-script fixture selection or harness
+selection only if the documented fixed inputs cannot be supplied through
+existing flags. No production source eligibility change.
+
+Out of scope: Print profiling, optimizing absorbed candidates, changing either syntax limit, a
+new fixture generator, new benchmark arms and changing general scroll behavior.
+
+Done when:
+- [ ] The recipe names both exact Git objects above, materializes them under the
+  permitted cache/scratch location with .rs suffixes, and does not use a moving
+  main or live source path.
+- [ ] State that the smaller fixture supports cold and fully cached warm cases
+  and the larger one omits full-cache warm cases. Explain separately that
+  tree-sitter whole parsing has a different threshold.
+- [ ] Include complete commands through the current retained-test/guarded
+  workflow, explicit 100/54-column cases, and the existing OV_SCROLL_FILE
+  override. Commands need no preexisting private artifacts.
+- [ ] A focused recipe verification fails on main's missing paired warm
+  workload, then checks both pinned identities, eligibility and expected
+  cold/warm case inventory. Prefer simple documentation/recipe validation over a
+  new benchmark framework.
+- [ ] One named verification, pinned Rust scroll recipes, executes both recipes
+  as written and confirms reported input/size and expected case inventory. This
+  verifies reproducibility; it makes no new optimization claim. Obtain
+  quiet-host approval for emitted timing.
+- [ ] Update stale surrounding recipe statements and preserve historical results
+  as historical. No UI check is needed for a documentation-only change.
+
+Stop and record if: A named revision is unavailable, the smaller fixture is no longer eligible under
+the actual mode policy, retained executables cannot run the documented harness,
+or validation needs a syntax-limit change. Choose a new committed fixture
+explicitly rather than modify production eligibility.
+
+Supervisor decision (2026-10-21): keep the 512 KiB limit; use the same-revision fixture pair.
+
+* TODO Fixed fixture contract
 :PROPERTIES:
 :ID:       org:01a0ec18-61f5-7a4d-b678-3456c3eb9bce
 :ADDED:    [2026-09-29 Tue 00:36]
 :END:
 
-=src/tui.rs= is past the 512 KiB full-cache limit, so the large-Rust
-scroll recipe in =docs/context/measurement.org= measures cold scrolling only. Either
-point the recipe at a fixed input below the limit or change the limit, and
-update =docs/context/measurement.org=.
+Confirm Git objects, Rust mode and actual cache eligibility.
+
+* TODO Paired recipe
+:PROPERTIES:
+:ID: org:01a1619d-6c6b-75bc-8926-1ea49437acb2
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+
+Document reproducible extraction, dimensions and expected cold/warm cases through existing overrides.
+
+* TODO Recipe verification
+:PROPERTIES:
+:ID: org:01a1619d-6c6b-75bc-8926-1ea362aa79ab
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+
+Run the one bounded verification and record execution limits without reopening profiling scope.
 
 * Profiling candidates
 :PROPERTIES:
@@ -157,3 +235,10 @@ Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent measurement during the 2026-09-28/29 remediation work, not a user report: =--print= of a generated 2.4 MB Org file took about 12 billion instructions and 1.65 s.
 - Current status :: mostly obsolete. [[file-rev:81c3b1d:notes/C208/index.org][C208]] fused paragraph reflow and the fused Org renderer became the main path. A spot check on 2026-10-05 with the deployed release build (=ov --pretty --width 100=, =CLICOLOR_FORCE=1=) on a generated 2.4 MB Org file with headings, emphasis, links, source blocks and tables took 0.22 s for 33 thousand output rows; =--plain= took 0.05 s. The fixture differs from the original, so this is an order-of-magnitude check, not a comparison (print is roughly 7x cheaper). Remaining render scans and copies are owned by [[file:../C209/index.org][remaining render scans and copies]] (which requires profiling before each fix), C218, C222 and C59; the profiling task here duplicates that work.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1619d-6c6b-75bc-8926-1ea2d92894b1
+:ADDED: [2026-10-21 Wed 20:17]
+:END:
+Vetted by the supervisor and merged into the card body.
