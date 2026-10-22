@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C877
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C874: 93 first-touch write faults at Tracker::insert_class during Dispatch
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1656c-8ada-7001-9a23-57cc746b6326
 :ADDED: [2026-10-22 Thu 14:02]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 14:04]--[2026-10-22 Thu 14:40] => 0:36
+CLOCK: [2026-10-22 Thu 14:41]--[2026-10-22 Thu 14:49] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 14:03]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 14:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 14:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 14:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 14:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-22 Thu 14:49]
+  Note: Landed 74a5f1da; 0/1536 first-write faults vs 91; about 129 KiB resident
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -48,21 +68,162 @@ owns, their tests, =docs/context/drawing-and-input.org=; other tables only
 recorded for follow-up.
 
 Done when:
-- [ ] Zero first-touch write faults on the UI thread during the C778
+- [X] Zero first-touch write faults on the UI thread during the C778
   motion workload after warm-up, measured with fault tracing.
-- [ ] Memory cost of pre-touching stated; quick gate passes.
+- [X] Memory cost of pre-touching stated; quick gate passes.
 
 Stop and record if: pre-touching the full retained capacity costs more
 memory than its benefit justifies; propose a smaller resident window.
 
-* TODO Resident observation storage
+* DONE Resident observation storage
 :PROPERTIES:
 :ID: org:01a1656c-e859-70ee-a85f-f35c5d1a4e77
 :ADDED: [2026-10-22 Thu 14:03]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 14:26] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Fault measurement
+The draft populates the existing observation hash table to its actual
+allocated capacity, then clears those placeholders before admitting real
+events. Population uses ordinary safe map insertion and never calls the
+tracker or emits trace records. A compiler barrier preserves the startup
+payload writes. The per-key implementation is unchanged.
+
+Memory estimate on the current 64-bit build: 1,024 buckets at 128 bytes
+plus roughly 1 KiB of control metadata, about 129 KiB per tracker. The
+reservation already exists; this advances physical residency instead of
+adding a retained allocation. The startup pass inserts 896 placeholders
+and retains none. This is bounded storage that motion would otherwise
+first-write over time, justified by C874's observed Dispatch faults. No
+extra work or environment lookup is added to a loop pass.
+
+Other retained tables, recorded without changing their owners:
+- Statistics recent samples use VecDeque::with_capacity, so their payload
+  is first written as samples arrive on the collector worker.
+- The collector's raw trace ring and matching-start, pending-end and pending-
+  presentation hash tables/FIFOs also reserve capacity without filling their
+  payload. They are worker-owned; record them for a separate review.
+- Pending-context FIFO order uses reserved VecDeque capacity on that worker.
+  Its slot and exact-ID index vectors initialize Option tags eagerly;
+  that alone is not proof that every larger payload page is writable.
+- Trace transport preallocates boxed Batch::EMPTY records and its UI TLS
+  batch. They initialize record slots rather than reserving an empty
+  payload; their physical residency still depends on generated stores and
+  allocator behavior, so the fault capture will not assume a guarantee.
+
+The regression passes: no placeholder becomes a real interaction, and 2,048
+real-event admission/completion cycles reuse capacity without allocation.
+The clean control release and test executable are retained at =bbf7a6f2=.
+The same implementation, rebased as =74a5f1da=, passes the focused
+regression. Before the build-policy rebase its full workspace run passed;
+the rebase checks and final validation are recorded below.
+
+
+
+* DONE Fault measurement
 :PROPERTIES:
 :ID: org:01a1656c-e859-70ee-a85f-f35be6c67f72
 :ADDED: [2026-10-22 Thu 14:03]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 14:48] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
+
+The native-build default landed after code-complete. The implementation is
+rebased as =74a5f1da= onto =bb66fdea=; that main change affects build recipes
+and documentation, not the viewer source. Both retained comparison arms
+are baseline builds, with =--baseline= used for the candidate. The
+comparison does not mix baseline and native targets.
+
+Rebase validation: fmt passes. The workspace run has one C850 RSS-growth
+failure (about 31 MiB measured while touching 64 MiB); the exact test passes
+alone on one rerun. No test changed here. Rebase Clippy passes with zero warnings.
+The original implementation's workspace run passed in full.
+
+Fault comparison plan: baseline control =bbf7a6f2=, baseline candidate
+=74a5f1da=, and the control repeated as an A/A null. Run the twelve C778
+cases with 128 paced keys per arm, rotating the six arm orders across
+cases. Reuse the helper's warm-up and non-chart Stats anchor. Trace only
+the UI thread's user/kernel page faults and raw syscall boundaries, with
+inheritance disabled; join the existing full-usage clock entries to roots
+and phases. The capture has a 540-second internal deadline and a
+570-second limit including cleanup. No kernel sampling or extra latency
+comparison is added. The quick instruction gate runs separately on core 17
+with the same baseline target level for both arms.
+
+The single quick gate passes all six cases by equivalence, in 190.8 seconds.
+Both arms are baseline x86-64, retained with Rust 1.99.0 release settings;
+the candidate uses --baseline after the native-default rebase. Paired
+instruction changes are +0.013% to +0.046%, within the 1% equivalence bound.
+The largest A/A deviation is 0.198%, below the 0.5% null limit. No latency
+claim follows from these instruction-only results.
+
+| Case  | Size   | Motion     | Control | Candidate | Change  |
+|-------+--------+------------+---------+-----------+---------|
+| Org   | 170x48 | Left/Right |  141488 |    141525 | +0.022% |
+| Rust  | 170x48 | Left/Right |  136164 |    136204 | +0.029% |
+| Stats | 170x48 | Left/Right |  135662 |    135714 | +0.034% |
+| Org   | 54x30  | Up/Down    |  145312 |    145359 | +0.046% |
+| Rust  | 54x30  | Up/Down    |  149701 |    149707 | +0.013% |
+| Stats | 54x30  | Up/Down    |  131238 |    131291 | +0.038% |
+
+The quiet capture completed in 259.1 seconds, within the 570-second GO.
+All twelve C778 cases completed for each of the control, candidate and A/A
+null: 128 paced keys per cohort, 1,536 keys per arm, 4,608 overall. Orders
+rotate across cases. The driver runs off core 17; viewers are pinned to 17.
+Every key has ordered input, completion and a changed presentation;
+replayed screens preserve top, and Stats keeps the cursor off charts.
+Neither trace transport nor raw perf records report loss.
+
+First-touch write faults on the UI thread, including the entire enabled
+capture window rather than only retained roots:
+
+| Case  | Size   | Motion     | Control | Candidate | A/A null |
+|-------+--------+------------+---------+-----------+----------|
+| Org   | 170x48 | Left/Right |      11 |         0 |       10 |
+| Org   | 170x48 | Up/Down    |      11 |         0 |        9 |
+| Rust  | 170x48 | Left/Right |      10 |         0 |       11 |
+| Rust  | 170x48 | Up/Down    |       9 |         0 |        7 |
+| Stats | 170x48 | Left/Right |       5 |         0 |        4 |
+| Stats | 170x48 | Up/Down    |       3 |         0 |        3 |
+| Org   | 54x30  | Left/Right |      11 |         0 |       12 |
+| Org   | 54x30  | Up/Down    |      10 |         0 |       11 |
+| Rust  | 54x30  | Left/Right |       6 |         0 |        8 |
+| Rust  | 54x30  | Up/Down    |      10 |         0 |        6 |
+| Stats | 54x30  | Left/Right |       1 |         0 |        3 |
+| Stats | 54x30  | Up/Down    |       4 |         0 |        5 |
+| Total |        |            |      91 |         0 |       89 |
+
+All 180 control/null write faults have x86 error code =0x6= and resolve to
+=Tracker::insert_class= in Dispatch. The candidate removes this first-write
+fault source in the measured workload. The startup population adds no
+retained capacity and the instruction gate passes by equivalence.
+
+The control also has three instruction-fetch faults (=0x14=), and the
+candidate has one in =window::companion_command= during Dispatch. The
+control's other fetches are in =cursor_motion::row_motion= and
+=HeaderLine::draw=, the latter in Composite. These executable-page faults
+belong to [[file:../C876/index.org][the code residency follow-up]], not observation storage.
+
+Perf traces user/kernel page-fault exceptions and raw syscall boundaries
+on the UI TID only, with inheritance disabled. Each cohort contains 256
+UI CPU-clock entries for 128 full-usage records. Admission/completion
+clock bounds and the preceding terminal-write exit constrain the epoch;
+intersections are 370 to 791 ns wide. Attribution uses their midpoint,
+leaves boundaries uncertain, and identifies the UI logical thread from
+its Dispatch spans. Fault instruction addresses are resolved through each
+recording's executable mapping and ELF load offsets.
+
+This is a finite first-touch result after the C778 warm-up, not a latency
+or permanent-residency guarantee. Reclaim can evict writable pages later;
+other owners' retained tables remain recorded above for separate work.
+
+Final validation after measurement: branch =74a5f1da= rebases onto current
+main =bb66fdea= without changes. Fmt, the full workspace suite and Clippy
+with all targets and warnings denied pass. The earlier isolated C850
+RSS-growth failure does not recur. Both task gates are met.

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C876
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C874: an instruction-fetch fault read a cold HeaderLine::draw page through ZFS inside a 522 us composition
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1656c-8a8b-7747-82c3-90bf7633f135
 :ADDED: [2026-10-22 Thu 14:02]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 14:49]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C876 — Code pages resident before the first key
 #+date: 2026-10-22
