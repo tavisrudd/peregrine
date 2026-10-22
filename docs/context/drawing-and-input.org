@@ -1735,13 +1735,19 @@ admission. These guards do not infer readiness from the absence of a wake.
   visiting their rows. Epoch floors prevent cleared proofs from reviving;
   multiple kept windows can share one row. Only a physical row painted in
   another pane merges retained owners' spans. Parked windows now capture
-  proofs with their own buffer and window authority. Kept hit metadata remains
-  available. Geometry is checked before partial composition, and uncovered
+  cell proofs with their own buffer and window authority. Those accepted
+  proofs own hit authority for the parked window's kept body, including
+  shared physical rows; authority is admitted only after successful output.
+  A retained-owner hash index locates each proof region directly instead of
+  scanning the visible windows on every cell lookup. Kept hit metadata
+  remains available. Geometry is checked before partial composition, and uncovered
   row spans are indexed only when the producer layout changes. Unchanged
   dividers have records in the same list. Inactive kept regions skip dimming;
   newly composed regions receive it through the ordinary painter.
   Header identities belong to =HeaderLine= and modeline identities to
-  =ModelineCache=. The shared paint capability constructs chrome/tree
+  =ModelineCache=. Each provider resolves its modeline text arguments in one
+  method shared by drawing and identity preparation, so they cannot drift.
+  The shared paint capability constructs chrome/tree
   records from those owners and provider facts. A whole-window tree header
   identifies its Outline painter and focus; modeline identity includes its
   divider hover/drag state, including the transition back to ordinary text.

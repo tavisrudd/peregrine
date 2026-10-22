@@ -5,6 +5,7 @@ use crate::{
     resource::ResourceBytes,
 };
 use std::{
+    collections::HashMap,
     num::{NonZeroU16, NonZeroUsize},
     ops::Range,
     sync::Arc,
@@ -506,6 +507,23 @@ pub(super) struct CellTarget {
     pub column: usize,
     pub row: usize,
 }
+/// Snapshot equality remains an admission check; the index only locates
+/// the currently visible owner of a region, independent of other windows.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct ProofRegion {
+    window: WindowRef,
+    buffer: BufferId,
+    body: Rect,
+}
+impl From<&Witness> for ProofRegion {
+    fn from(witness: &Witness) -> Self {
+        Self {
+            window: witness.window,
+            buffer: witness.buffer,
+            body: witness.body,
+        }
+    }
+}
 /// A kept producer region admits old proofs without visiting its rows.
 struct KeptProof {
     rect: Rect,
@@ -535,6 +553,7 @@ impl KeptProof {
 struct Image {
     epoch: u64,
     kept: Vec<KeptProof>,
+    kept_index: HashMap<ProofRegion, usize>,
     width: usize,
     rows: Vec<Row>,
     owners: Vec<Witness>,
@@ -548,9 +567,10 @@ impl Image {
         let cell = source.cell(column)?;
         (source.epoch == self.epoch
             || self
-                .kept
-                .iter()
-                .any(|kept| kept.admits(row, column, &cell, source.epoch)))
+                .kept_index
+                .get(&ProofRegion::from(cell.owner))
+                .and_then(|index| self.kept.get(*index))
+                .is_some_and(|kept| kept.admits(row, column, &cell, source.epoch)))
         .then_some(cell)
     }
 }
@@ -564,6 +584,7 @@ struct Draft {
     rows: Vec<Row>,
     slots: Vec<Option<NonZeroUsize>>,
     kept: Vec<KeptProof>,
+    kept_index: HashMap<ProofRegion, usize>,
     used: usize,
     owners: Vec<Witness>,
     cursor: Option<(usize, usize)>,
@@ -582,6 +603,7 @@ impl Draft {
         self.slots.resize(height, None);
         self.slots.fill(None);
         self.kept.clear();
+        self.kept_index.clear();
         self.used = 0;
         self.owners.clear();
         self.cursor = None;
@@ -656,6 +678,9 @@ impl PresentedCells {
         self.recycle_pending_text();
         self.pending.begin(width, height);
         let required = self.accepted.owners.len();
+        if self.pending.kept_index.capacity() < required {
+            self.pending.kept_index.reserve(required);
+        }
         if self.pending.kept.capacity() < required {
             self.pending.kept.reserve(required);
         }
@@ -882,9 +907,10 @@ impl PresentedCells {
         let handle = self.owner(witness);
         let since = self
             .accepted
-            .kept
-            .iter()
-            .find(|kept| kept.witness == *witness)
+            .kept_index
+            .get(&ProofRegion::from(witness))
+            .and_then(|index| self.accepted.kept.get(*index))
+            .filter(|kept| kept.witness == *witness)
             .map_or(self.accepted.epoch, |kept| kept.since);
         let kept = KeptProof {
             rect,
@@ -906,6 +932,9 @@ impl PresentedCells {
                 }
             }
         }
+        self.pending
+            .kept_index
+            .insert(ProofRegion::from(witness), self.pending.kept.len());
         self.pending.kept.push(kept);
     }
     #[cfg(test)]
@@ -1024,6 +1053,7 @@ impl PresentedCells {
             std::mem::swap(spare, draft);
         }
         std::mem::swap(&mut self.accepted.kept, &mut self.pending.kept);
+        std::mem::swap(&mut self.accepted.kept_index, &mut self.pending.kept_index);
         self.accepted.width = self.pending.width;
         std::mem::swap(&mut self.accepted.owners, &mut self.pending.owners);
         self.accepted.cursor = self.pending.cursor;
@@ -1080,9 +1110,10 @@ impl KeyboardCells<'_> {
             let source = self.image.rows.get(row)?;
             let cell = self.image.cell(row, column)?;
             return draft
-                .kept
-                .iter()
-                .any(|kept| kept.admits(row, column, &cell, source.epoch))
+                .kept_index
+                .get(&ProofRegion::from(cell.owner))
+                .and_then(|index| draft.kept.get(*index))
+                .is_some_and(|kept| kept.admits(row, column, &cell, source.epoch))
                 .then_some(cell);
         }
         self.image.cell(row, column)
@@ -1407,6 +1438,51 @@ mod tests {
         cells.keep_region(&witness, [None; 3]);
         cells.completed();
         assert!(cells.cell_at(&witness, witness.body.y, 1).is_none());
+    }
+
+    #[test]
+    fn retained_owner_index_survives_reordered_windows_on_shared_rows() {
+        let nav = navigation("* H\nbody\n");
+        let base = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let witnesses: Vec<_> = (0..4)
+            .map(|index| {
+                let mut witness = base.clone();
+                witness.window.window = super::super::window::WindowId::at(index + 1);
+                witness.body.x = index * 10;
+                witness.body.width = 10;
+                witness
+            })
+            .collect();
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        for (index, witness) in witnesses.iter().enumerate() {
+            let owner = cells.owner(witness);
+            cells.glyph(
+                owner,
+                witness.body.y,
+                witness.body.x..witness.body.x + 1,
+                index + 100,
+                index + 101,
+                false,
+            );
+        }
+        cells.completed();
+        for _ in 0..4 {
+            cells.begin(54, 30);
+            for witness in witnesses.iter().rev() {
+                cells.keep_region(witness, [None; 3]);
+            }
+            cells.completed();
+            assert_eq!(cells.accepted.kept_index.len(), 4);
+            for (index, witness) in witnesses.iter().enumerate() {
+                let hit = cells
+                    .cell_at(witness, witness.body.y, witness.body.x)
+                    .unwrap();
+                assert_eq!(hit.hit.byte, index + 100);
+            }
+        }
     }
 
     #[test]

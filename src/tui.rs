@@ -698,13 +698,7 @@ impl window::WindowPaint for App {
         &mut self,
         layout: window::FrameLayout,
     ) -> Option<(cell_map::PaintOwner, u64)> {
-        self.modeline.text(
-            self.buffer.path_label(),
-            self.buffer.major_mode(),
-            layout.rects.modeline.width,
-            self.buffer.prepared_document().resource().stale(),
-            self.survey_lighter.text.as_deref().unwrap_or(""),
-        );
+        self.modeline_text(layout.rects.modeline.width);
         Some(self.modeline.paint_identity())
     }
     fn body_paint(

@@ -772,6 +772,7 @@ fn picker_preview_retention_matches_a_full_repaint_and_scroll() {
         let mut session = cursor_test_session(&fixture, 170, source);
         assert_eq!(session.run_window_command(ViewCommand::SplitWindowRight), WindowChange::Refit);
         settle_highlighting(&mut session);
+        assert_eq!(session.frame.display.leaves.len(), 2);
         publish_checked(&mut session, "origin before picker");
         let key = session.navigation.key();
         let mut picker = FilePicker::new(&key.0, &[], key.clone());
@@ -801,6 +802,7 @@ fn picker_preview_retention_matches_a_full_repaint_and_scroll() {
         frame_present::verify_presented(&mut session, "unchanged picker preview").unwrap();
         session.navigation.window_mut().scroll(1);
         publish_checked(&mut session, "scrolled picker preview");
+        assert_eq!(session.frame.display.others.len(), 1, "preview retains the split peer");
     }
 }
 
@@ -1281,4 +1283,108 @@ fn fold_narrow_and_changing_position_notice_invalidate_only_their_regions() {
         &mut TestOutput::new(), draft, None).unwrap();
     assert_eq!(session.frame.display.presenter.last_written().rows, 1);
     frame_present::verify_presented(&mut session, "changed notice row only").unwrap();
+}
+
+fn settle_retention_layout(session: &mut SessionRuntime) {
+    fit_active_view(session.frame.display.requested, &mut session.navigation.app,
+        session.navigation.source_view.as_mut(), &mut session.navigation.stage_rx);
+    while let Some(stage) = session.navigation.stage_rx.as_mut() {
+        stage.wait_ready();
+        preparation::advance_stage(&mut session.navigation.stage_rx, &mut session.navigation.app);
+    }
+    settle_highlighting(session);
+    land_other_window(session);
+}
+
+#[test]
+#[cfg(debug_assertions)]
+fn split_retention_invalidations_match_full_repaint() {
+    for source in [false, true] {
+        for width in [170, 54] {
+            for change in ["theme", "resize", "write failure", "cover/uncover"] {
+                let fixture = Fixture::new("split-invalidation-oracles");
+                let mut session = cursor_test_session(&fixture, width, source);
+                session.run_window_command(if width > 100 { ViewCommand::SplitWindowRight }
+                    else { ViewCommand::SplitWindowBelow });
+                settle_retention_layout(&mut session);
+                publish_checked(&mut session, "initial split invalidation frame");
+                publish_checked(&mut session, "warm split invalidation frame");
+                let context = format!("{change} source={source} width={width}");
+                match change {
+                    "theme" => { faces::activate_auto_dim("#123456"); },
+                    "resize" => {
+                        session.lay_out_windows(ScreenSize { width: 100, height: 32 });
+                        settle_retention_layout(&mut session);
+                    }
+                    "write failure" => {
+                        run_cursor_fixture(&mut session, ViewCommand::ForwardChar, None);
+                        let mut output = TestOutput::new();
+                        output.fail_flush = true;
+                        assert!(present(&mut session, &mut output).is_err());
+                    }
+                    "cover/uncover" => {
+                        session.frame.input.overlay = Overlay::FileInfo(
+                            file_info::FileInfo::open(fixture.path("a.org"), None));
+                        publish_checked(&mut session, "overlay covers a split");
+                        session.frame.input.overlay = Overlay::None;
+                    }
+                    _ => unreachable!(),
+                }
+                settle_retention_layout(&mut session);
+                publish_checked(&mut session, &context);
+                publish_checked(&mut session, "retention after invalidation recovery");
+                if change == "theme" { faces::activate(&[]); }
+            }
+        }
+    }
+}
+
+#[test]
+fn split_link_hover_enter_and_leave_match_a_full_repaint() {
+    let LinkSplit { mut session, selected, left, row, _fixture, .. } = link_split("retained-link-hover");
+    settle_highlighting(&mut session);
+    publish_checked(&mut session, "links in split windows");
+    let layout = session.frame.display.presented;
+    for column in [left, layout.rects.body.x + layout.rects.body.width - 1] {
+        let mouse = MouseEvent { kind: MouseEventKind::Moved, column: column as u16,
+            row: row as u16, modifiers: KeyModifiers::NONE };
+        assert!(super::super::buffer::LinkHover::hover_link(&mut session.navigation.app, mouse, layout,
+            window::MouseTarget::Window(selected)));
+        publish_checked(&mut session, "link hover transition beside a kept peer");
+    }
+}
+
+#[test]
+fn scrolling_one_window_keeps_another_windows_tree_pane() {
+    let fixture = Fixture::new("tree-and-peer-scroll");
+    let mut session = cursor_test_session(&fixture, 270, false);
+    session.run_window_command(ViewCommand::SplitWindowRight);
+    settle_retention_layout(&mut session);
+    window::companion_command(companion_view(&mut session.navigation), ViewCommand::ToggleTree);
+    settle_retention_layout(&mut session);
+    publish_checked(&mut session, "tree beside another window");
+    assert!(session.frame.display.presented.companion.is_some());
+    session.run_window_command(ViewCommand::OtherWindow);
+    settle_retention_layout(&mut session);
+    for _ in 0..3 { publish_checked(&mut session, "focus the window beside the tree"); }
+    let mut stable_layouts = 0;
+    for _ in 0..3 {
+        let previous_layout = session.frame.display.presented;
+        let previous_tree = session.frame.display.others.iter().find_map(|peer| peer.companion).unwrap();
+        session.navigation.window_mut().scroll(3);
+        let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
+        let tree = session.frame.display.others.iter().find_map(|peer| peer.companion).unwrap();
+        if previous_tree == tree && previous_layout == draft.layout {
+            stable_layouts += 1;
+            assert!(!session.frame.display.canvas.damage().iter().any(|span|
+                span.x < tree.body.x + tree.body.width && tree.body.x < span.x + span.width
+                && span.y >= tree.body.y && span.y < tree.body.y + tree.body.height),
+                "stable tree allocation: {tree:?}");
+        }
+        frame_present::publish(PresentFacets { navigation: &mut session.navigation,
+            frame: &mut session.frame, messages: &mut session.messages },
+            &mut TestOutput::new(), draft, None).unwrap();
+        frame_present::verify_presented(&mut session, "scroll beside a kept tree pane").unwrap();
+    }
+    assert!(stable_layouts > 0, "exercise retained trees after the header transition");
 }

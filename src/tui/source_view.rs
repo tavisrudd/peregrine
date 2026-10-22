@@ -7278,14 +7278,18 @@ impl SourceView {
         Ok(())
     }
 
-    fn draw_footer(&mut self, canvas: &mut Canvas, rect: canvas::Rect) {
-        let footer = self.modeline.text(
+    fn modeline_text(&mut self, width: usize) -> &str {
+        self.modeline.text(
             &self.buffer.path_label,
             self.buffer.major_mode,
-            rect.width,
+            width,
             self.resource.stale(),
             "",
-        );
+        )
+    }
+
+    fn draw_footer(&mut self, canvas: &mut Canvas, rect: canvas::Rect) {
+        let footer = self.modeline_text(rect.width);
         canvas.region(rect).text(0, 0, footer, rect.width);
     }
 
@@ -8035,13 +8039,7 @@ impl super::window::WindowPaint for SourceView {
         &mut self,
         layout: FrameLayout,
     ) -> Option<(super::cell_map::PaintOwner, u64)> {
-        self.modeline.text(
-            &self.buffer.path_label,
-            self.buffer.major_mode,
-            layout.rects.modeline.width,
-            self.resource.stale(),
-            "",
-        );
+        self.modeline_text(layout.rects.modeline.width);
         Some(self.modeline.paint_identity())
     }
     fn body_paint(

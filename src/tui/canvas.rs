@@ -411,7 +411,7 @@ row_canvas!(Canvas);
 row_canvas!(CanvasRegion<'_>);
 
 /// A window rectangle in frame cell coordinates.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(super) struct Rect {
     pub x: usize,
     pub y: usize,

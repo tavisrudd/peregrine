@@ -4,6 +4,16 @@
 use super::*;
 
 impl App {
+    pub(in crate::tui) fn modeline_text(&mut self, width: usize) -> &str {
+        self.modeline.text(
+            self.buffer.path_label(),
+            self.buffer.major_mode(),
+            width,
+            self.buffer.prepared_document().resource().stale(),
+            self.survey_lighter.text.as_deref().unwrap_or(""),
+        )
+    }
+
     #[cfg(test)]
     pub(in crate::tui) fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
         self.draw_in(canvas, self.frame_layout())
@@ -400,13 +410,7 @@ impl App {
             }
         }
         let rect = layout.rects.modeline;
-        let status = self.modeline.text(
-            self.buffer.path_label(),
-            self.buffer.major_mode(),
-            rect.width,
-            self.buffer.prepared_document().resource().stale(),
-            self.survey_lighter.text.as_deref().unwrap_or(""),
-        );
+        let status = self.modeline_text(rect.width);
         canvas.region(rect).text(0, 0, status, rect.width);
         Ok(())
     }
