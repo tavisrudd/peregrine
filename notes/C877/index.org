@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C877
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C874: 93 first-touch write faults at Tracker::insert_class during Dispatch
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1656c-8ada-7001-9a23-57cc746b6326
+:ADDED: [2026-10-22 Thu 14:02]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 14:03]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C877 — Retained interaction tables touched before use
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1656c-e859-70ee-a85f-f35e8d636cad
+:ADDED: [2026-10-22 Thu 14:03]
+:END:
+
+In [[file:../C874/report--kernel-composition-2026-10-22.org][the C874 kernel composition report]], 93 of 4,800 cursor keys took a write page fault at the same
+store in =Tracker::insert_class= (interaction timing), all in Dispatch: the
+store into an observation-table bucket lands on a page of retained storage
+that was reserved but never touched, so the first write to each new page
+faults. That is about two percent of keys, in the range of the p99 tail.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1656c-e859-70ee-a85f-f35de31d14e1
+:ADDED: [2026-10-22 Thu 14:03]
+:END:
+
+Make the observation table's storage resident before use: touch or
+populate it when it is allocated (at startup, off the per-key path), or
+size it so growth never maps new pages during motion. The same check
+applies to other retained per-key tables that reserve large capacity
+(trace batches, statistics retention): list any found.
+
+Allowed paths: =src/tui/interaction_timing.rs=, the retained tables it
+owns, their tests, =docs/context/drawing-and-input.org=; other tables only
+recorded for follow-up.
+
+Done when:
+- [ ] Zero first-touch write faults on the UI thread during the C778
+  motion workload after warm-up, measured with fault tracing.
+- [ ] Memory cost of pre-touching stated; quick gate passes.
+
+Stop and record if: pre-touching the full retained capacity costs more
+memory than its benefit justifies; propose a smaller resident window.
+
+* TODO Resident observation storage
+:PROPERTIES:
+:ID: org:01a1656c-e859-70ee-a85f-f35c5d1a4e77
+:ADDED: [2026-10-22 Thu 14:03]
+:END:
+
+* TODO Fault measurement
+:PROPERTIES:
+:ID: org:01a1656c-e859-70ee-a85f-f35be6c67f72
+:ADDED: [2026-10-22 Thu 14:03]
+:END:

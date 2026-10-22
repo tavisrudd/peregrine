@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C874
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C869 ranked handoff 3: non-user residual with long composition phases
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a1652f-baa9-7030-8045-6fe92292c753
 :ADDED: [2026-10-22 Thu 12:56]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 13:37]--[2026-10-22 Thu 13:40] => 0:03
+CLOCK: [2026-10-22 Thu 13:42]--[2026-10-22 Thu 13:53] => 0:11
+CLOCK: [2026-10-22 Thu 13:58]--[2026-10-22 Thu 14:02] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 13:28]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 13:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 13:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 13:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 13:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 13:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 14:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-22 Thu 14:03]
+  Note: Report report--kernel-composition-2026-10-22.org; follow-ups C876 C877 C878
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -44,18 +71,79 @@ allocation from the residual alone.
 Allowed paths: this card and its notes.
 
 Done when:
-- [ ] The kernel or fault activity inside slow composition phases,
+- [X] The kernel or fault activity inside slow composition phases,
   attributed with evidence, or a statement of what remains unknown.
-- [ ] Each cause mapped to an existing card or proposed as a new one.
+- [X] Each cause mapped to an existing card or proposed as a new one.
 
-* TODO Fault and kernel capture
+* DONE Fault and kernel capture
 :PROPERTIES:
 :ID: org:01a16530-2771-7104-a990-efead2d6d44d
 :ADDED: [2026-10-22 Thu 12:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 13:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Attribution
+Capture plan: use the C869 retained release =1202417c5262= and the
+committed C778 motion helper, with full interaction usage and unchanged
+30 ms pacing. Start with wide Stats Up/Down, then cover the other eleven
+Org, Rust and Stats motion cases once, 400 keys per case. Pin the viewer
+to core 17 and the driver to another permitted CPU. Bound setup and
+collection to 570 seconds; no retries or extra measurement arms.
+
+Trace UI page-fault entries and raw syscall entry/exit on CLOCK_MONOTONIC,
+plus scheduler and interrupt intervals on core 17. Collect kernel-only
+cycle samples at a fixed 20,000-cycle period, attached to the UI TID with
+inheritance disabled. Pair the existing thread-CPU clock syscalls to the
+retained roots and phases; reject lost input, presentations or perf data.
+Stats point stays on the helper's non-chart anchor. Decode and analyze
+after collection.
+
+The C869 core was 20; this assignment uses core 17. Both have the same
+maximum-frequency label, but a repeated outlier is not assumed. The report
+will distinguish an observed fault/handler from an unexplained residual.
+
+
+Collection completed in 212.8 seconds after the supervisor's quiet-host GO.
+All twelve cohorts and 4,800 keys passed the existing input/presentation and
+terminal guards. Recorders and viewers stopped, and measurement-finished
+was sent immediately. Kernel events and samples were decoded afterwards.
+The root-to-kernel epoch uncertainty is below 0.5 microseconds per cohort.
+
+* DONE Attribution
 :PROPERTIES:
 :ID: org:01a16530-2771-7104-a990-efe90e9210a8
 :ADDED: [2026-10-22 Thu 12:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 13:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
+
+The concrete wide Stats maximum contains an instruction-fetch page fault
+inside a 521.8-microsecond Composite span. Kernel stacks follow filemap and
+ZFS page reads. The captured fault resolves to the reserve-growth branch
+in HeaderLine::draw; it is not evidence that every slow frame allocates.
+Profiling NMIs contribute substantial measured overhead, so this is a
+mechanism attribution rather than an uninstrumented latency estimate.
+
+The other 93 write faults resolve to Tracker::insert_class, all during
+Dispatch. Other long composition phases overlap timer/scheduler/profiler
+work; a fault-free 220.2-microsecond phase remains unexplained. Existing
+C870 and C873 cover runnable handoffs and idle-gap cost. The report proposes
+separate executable-residency and observation-storage follow-ups for the
+supervisor to file, without adding cards or changing code.
+
+Full evidence, limits and reproduction are in
+[[id:org:01a16563-2f81-7451-bf8f-77ba32f1fdb1][the kernel composition report]].
+
+Analysis and the rebase onto main =5a358eb8= are complete. Fmt passes.
+The workspace run has one unrelated allocation-test failure: a file-change
+notice appeared in warmed_left_right_event_loop_does_not_allocate, adding
+11 allocations to a counted Right pass. That exact test passes alone on
+one rerun. No matching existing card was found; the supervisor can file a
+follow-up. No source changed on this analysis-only card. Clippy passes with zero warnings.
+No further measurement is needed.

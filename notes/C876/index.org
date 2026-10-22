@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C876
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C874: an instruction-fetch fault read a cold HeaderLine::draw page through ZFS inside a 522 us composition
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1656c-8a8b-7747-82c3-90bf7633f135
+:ADDED: [2026-10-22 Thu 14:02]
+:END:
+#+title: C876 — Code pages resident before the first key
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1656c-e846-740e-8d34-429bc97bb4b0
+:ADDED: [2026-10-22 Thu 14:03]
+:END:
+
+In [[file:../C874/report--kernel-composition-2026-10-22.org][the C874 kernel composition report]], the slowest composition (521.8 µs, wide Stats Up/Down) contains
+a user instruction-fetch page fault: the page of =HeaderLine::draw= holding
+a rarely taken vector-growth branch was not resident, so the kernel read it
+from the binary on ZFS through =filemap= inside the key. Any cold code page
+reached for the first time, or evicted under memory pressure on this busy
+host, costs a disk read on the UI thread.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1656c-e846-740e-8d34-429a03e842da
+:ADDED: [2026-10-22 Thu 14:03]
+:END:
+
+At startup, off the UI thread's critical path, ask the kernel to populate
+the executable's text mapping (=madvise= with =MADV_POPULATE_READ=, or
+=MADV_WILLNEED= where that is unavailable) once, from a background job. Do
+not lock memory. Measure: faults on the UI thread during the C778 motion
+workload and a first visit to rare views (statistics, help, pickers), before
+and after, with the binary dropped from the page cache first where
+permitted; and startup time unchanged on the UI thread.
+
+Allowed paths: =src/tui/bootstrap.rs= (start the job), a small module for the
+mapping walk, =src/worker/= if a job type is needed, their tests,
+=docs/context/background-work.org=.
+
+Done when:
+- [ ] Code pages are populated once at startup in the background; no UI
+  thread stall.
+- [ ] Instruction-fetch faults on the UI thread during the workload drop to
+  zero after startup, measured.
+
+Stop and record if: populating the text costs noticeable memory or startup
+time, or the mapping cannot be found portably (record platform limits).
+
+* TODO Populate code pages at startup
+:PROPERTIES:
+:ID: org:01a1656c-e846-740e-8d34-4299163c3dc2
+:ADDED: [2026-10-22 Thu 14:03]
+:END:
+
+* TODO Fault measurement
+:PROPERTIES:
+:ID: org:01a1656c-e846-740e-8d34-429895d44a9d
+:ADDED: [2026-10-22 Thu 14:03]
+:END:

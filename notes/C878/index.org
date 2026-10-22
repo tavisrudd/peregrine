@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C878
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C874: warmed loop allocation test failed with a stale notice in the workspace run, passes alone
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1656c-8b29-725f-a51f-0b700da1ae18
+:ADDED: [2026-10-22 Thu 14:02]
+:END:
+#+title: C878 — Loop allocation test flakes in the full workspace run
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1656c-e866-7019-aef7-b8fef6b2df6a
+:ADDED: [2026-10-22 Thu 14:03]
+:END:
+
+While closing [[file:../C874/index.org][C874]] (2026-10-22), the warmed loop
+allocation test from [[file:../C785/index.org][C785]]
+(=warmed_left_right_event_loop_does_not_allocate= in
+=src/tui/tests/navigation_fit.rs=, or its source variant) failed once in a
+full workspace run with a stale notice, and passed when run alone.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1656c-e866-7019-aef7-b8fdfd64d4cd
+:ADDED: [2026-10-22 Thu 14:03]
+:END:
+
+Reproduce under the full parallel suite, find what makes the warmed loop
+allocate or see a stale notice when other tests run (shared global state,
+timing, a notice that expires), and fix the test or the code. No sleeps or
+timeout increases.
+
+Allowed paths: =src/tui/tests/navigation_fit.rs= and the code the cause
+points at (ask first if it is outside test fixtures).
+
+Done when:
+- [ ] The cause stated with evidence and fixed; many full parallel runs
+  pass.
+
+* TODO Reproduce and fix
+:PROPERTIES:
+:ID: org:01a1656c-e866-7019-aef7-b8fc6d2ac1ab
+:ADDED: [2026-10-22 Thu 14:03]
+:END:
