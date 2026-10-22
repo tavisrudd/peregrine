@@ -1,0 +1,94 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C868
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-22: core pinning likely hurts on a busy host, and this box is almost always busy
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a164f2-db12-775c-9464-015ea3625fd9
+:ADDED: [2026-10-22 Thu 11:49]
+:END:
+#+title: C868 — UI core placement on a busy host
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a164f3-819d-7617-a54a-444f3e9150a9
+:ADDED: [2026-10-22 Thu 11:50]
+:END:
+
+Tavis (2026-10-22): the fast-core pin from [[file:../C780/index.org][C780]]
+probably hurts on a busy host, and this box is almost always busy. A hard
+CPU mask keeps the UI thread off an idle slower core while every fast core
+is busy, so it waits in the run queue; the quiet-host measurement in the
+[[file:../C778/report--motion-baseline.org][motion report]] could not show
+that. He asked for a core preference instead of a pin, so the thread can
+migrate when the fast cores are busy.
+
+Host facts (2026-10-22): AMD Ryzen AI 9 HX 370; cores 0-3 and 12-15 are
+Zen 5 (5.16 GHz, CPPC highest perf and preferred-core ranking 196), the
+others Zen 5c (3.29 GHz, ranking 125). All cores report =cpu_capacity=
+1024, so utilization clamps do not steer placement here. The amd-pstate
+driver is active with the powersave governor, and
+=/sys/devices/system/cpu/amd_pstate/prefcore= reads =disabled=, so the
+scheduler does not use the preferred-core ranking. =OV_UI_AFFINITY=off=
+already disables the pin at startup.
+
+Linux has no soft affinity. A preference can come from:
+1. The kernel's preferred-core (ITMT-style asymmetric packing) placement,
+   if prefcore can be enabled on this host: it places on the highest ranked
+   idle core and migrates when those are busy.
+2. No pin: ordinary load balancing.
+3. A viewer-side fallback: keep the fast mask, widen it to all allowed
+   cores when the UI thread's run-queue wait shows the fast set is
+   saturated, and narrow it again later. Only if 1 and 2 fall short.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a164f3-819d-7617-a54a-444e1d0678df
+:ADDED: [2026-10-22 Thu 11:50]
+:END:
+
+Allowed paths: =src/worker/affinity.rs=, =src/tui/bootstrap.rs= (placement
+start-up only), their tests, =docs/context/background-work.org=, and this
+card. A fallback (option 3) needs supervisor approval of its design first.
+
+Done when:
+- [ ] Busy-host comparison on a normally loaded host (other workers
+  building), same binary: pinned against =OV_UI_AFFINITY=off=, interleaved
+  rounds, response-gated input (no fixed send deadline, which aborts under
+  load), Org and Rust Left/Right and Up/Down. Report p50, p99 and max with
+  confidence intervals, UI run-queue wait per key from schedstat, and the
+  fraction of keys on fast cores. Size rounds from the variance; whole
+  comparison under ten minutes.
+- [ ] Why prefcore reads disabled on this host and what would enable it
+  (boot parameter, kernel config, firmware), stated with evidence; no
+  system changes without Tavis.
+- [ ] A recommendation with the numbers: keep the pin, default to no pin,
+  rely on prefcore, or build the fallback. Implement the chosen default if
+  it is a small change, with tests.
+
+Stop and record if: the busy-host comparison is inconclusive at the
+budget (report the minimum detectable effect), or enabling prefcore needs
+a system change.
+
+* TODO Busy-host placement comparison
+:PROPERTIES:
+:ID: org:01a164f3-819d-7617-a54a-444d6ee60b62
+:ADDED: [2026-10-22 Thu 11:50]
+:END:
+
+* TODO Preferred-core availability
+:PROPERTIES:
+:ID: org:01a164f3-819d-7617-a54a-444cd7d693a0
+:ADDED: [2026-10-22 Thu 11:50]
+:END:
+
+* TODO Placement default
+:PROPERTIES:
+:ID: org:01a164f3-819d-7617-a54a-444b003c1e8c
+:ADDED: [2026-10-22 Thu 11:50]
+:END:
