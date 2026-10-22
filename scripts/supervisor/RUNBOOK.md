@@ -174,3 +174,5 @@ commit card notes only when no worker's fast-forward is pending.
   supervisor vets everything it brings back.
 - The C779 cursor-motion group follows the cards in flight, C778 first
   (2026-10-21).
+- Non-coding research cards (such as C824) do not count against the WIP cap
+  of three started cards (2026-10-21).
