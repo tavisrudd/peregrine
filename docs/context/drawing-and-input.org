@@ -467,7 +467,19 @@ wake. Tree-only views and viewport previews always answer with point.
 :ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- =src/tui/cell_map.rs=: frame-owned pending and accepted viewport cell arenas.
+- =src/tui/cell_map.rs=: one accepted viewport proof image with transactional
+  scratch for painted rows. A cell
+  uses a four-byte optional row-local boundary index and flags; its full
+  =usize= source offset belongs to the row boundary array. Row spans own
+  witnesses, supporting side-by-side windows and overlapping writes without
+  per-cell owner fields. Boundary slots are column-local so partial glyph
+  overwrites cannot change a neighboring cell's source position. Rows reuse
+  their cell, boundary and owner capacity. This representation imposes no
+  document-size cap. Kept rows retain their buffers and receive only an owner
+  filter in row metadata. Changed rows swap into the accepted image after a
+  successful terminal write. The scratch pool keeps allocation capacity for
+  full repaints but clears its proof records and witnesses after commit or
+  restart; it is not a second retained viewport image.
   Keyboard stops retain each painted cell's source boundary, affinity and visible
   word classification; mouse hits retain their glyph-endpoint policy. Explicit
   producer boundaries authorize empty rows and row ends. Each witness retains
@@ -1444,8 +1456,8 @@ separate existing owners.
 
 Preview draw suppresses the normal cell arena. It stages constant-sized
 projection metadata and commits it with the real presenter's serial.
-=PresentedCells::projected_pointer_cell= reads a scratch canvas's pending image using
-the same cell proof as the accepted arena, without claiming a successful
+=PresentedCells::projected_pointer_cell= reads a scratch canvas's staged rows
+using the same cell proof as the accepted arena, without claiming a successful
 terminal presentation. Its caller must independently prove the committed
 projection and live identity before using it. Normal cursor and pointer lookup
 continue to require the accepted image. The preview capability reconstructs
@@ -1673,11 +1685,13 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   equals the accepted frame's, the painter skips every body row except the
   old and new point rows and the cursor request row (=CanvasRegion::paints=);
   skipped rows still collect their link hits. After every layer is drawn,
-  =ScreenPresenter::keep_presented_body= carries only the accepted cell proofs
-  of the same witness before staging; the retained canvas already holds its
-  cells. The proof map's whole-frame work remains on
-  [[file:../../notes/C782/index.org][C782]]. The record
-  lives in the pending cell-map image and is accepted only with a
+  =ScreenPresenter::keep_presented_body= retains accepted proof rows of the
+  same witness before staging; the canvas already holds their cells. A physical
+  row painted by another window merges its kept witness's columns into that
+  row's draft. Wholly kept rows never clear, copy or rewrite proof cells or
+  boundary arrays. One accepted proof image coexists with transactional
+  painted-row scratch, preserving old pointer authority until publication.
+  The paint record lives in pending frame metadata and is accepted only with a
   successful write. =frame_present= permits a record only when no overlay,
   menu, ghost frame or prefix menu draws over the body, and a body covered
   by the echo, prompt, candidates or link preview rows records none. A

@@ -4,7 +4,11 @@ use crate::{
     document::{Affinity, PreparedRevision},
     resource::ResourceBytes,
 };
-use std::{ops::Range, sync::Arc};
+use std::{
+    num::{NonZeroU16, NonZeroUsize},
+    ops::Range,
+    sync::Arc,
+};
 
 #[derive(Clone)]
 pub(super) enum Snapshot {
@@ -146,13 +150,172 @@ pub(super) struct Proof {
     word: bool,
 }
 
+/// Offsets remain full-width in the row; cells carry only a row-local index.
 #[derive(Clone, Copy)]
 struct Cell {
-    owner: usize,
+    boundary: NonZeroU16,
+    flags: u8,
+}
+const _: () = assert!(std::mem::size_of::<Option<Cell>>() == 4);
+const AFTER: u8 = 1;
+const WORD: u8 = 2;
+#[cfg(test)]
+const MOUSE: u8 = 4;
+#[cfg(test)]
+const MOUSE_AFTER: u8 = 8;
+
+struct RowOwner {
+    handle: usize,
+    columns: Range<usize>,
+    witness: Witness,
+}
+#[derive(Default)]
+struct Row {
+    cells: Vec<Option<Cell>>,
+    boundaries: Vec<usize>,
+    owners: Vec<RowOwner>,
+    retained_owner: Option<NonZeroUsize>,
     #[cfg(test)]
-    mouse_hit: Option<Hit>,
+    mouse_bytes: Vec<usize>,
+    #[cfg(test)]
+    mutations: usize,
+}
+struct DecodedCell<'a> {
+    owner: &'a Witness,
     motion_hit: Hit,
     word: bool,
+    #[cfg(test)]
+    mouse_hit: Option<Hit>,
+}
+impl Row {
+    fn begin(&mut self, width: usize) {
+        #[cfg(test)]
+        {
+            self.mutations += 1;
+        }
+        self.cells.clear();
+        self.cells.resize(width, None);
+        self.boundaries.resize(width, 0);
+        self.owners.clear();
+        self.retained_owner = None;
+        if self.owners.capacity() == 0 {
+            self.owners.reserve_exact(1);
+        }
+        #[cfg(test)]
+        self.mouse_bytes.resize(width, 0);
+    }
+    fn claim(&mut self, columns: Range<usize>, handle: usize, witness: &Witness) {
+        if let Some(last) = self.owners.last_mut() {
+            if last.handle == handle {
+                let overlaps =
+                    columns.start <= last.columns.end && columns.end >= last.columns.start;
+                let empty_gap = columns.start > last.columns.end
+                    && self.cells[last.columns.end..columns.start]
+                        .iter()
+                        .all(Option::is_none);
+                if overlaps || empty_gap {
+                    last.columns.start = last.columns.start.min(columns.start);
+                    last.columns.end = last.columns.end.max(columns.end);
+                    return;
+                }
+            }
+        }
+        self.owners.push(RowOwner {
+            handle,
+            columns,
+            witness: witness.clone(),
+        });
+    }
+    fn cell(&self, column: usize) -> Option<DecodedCell<'_>> {
+        let cell = (*self.cells.get(column)?)?;
+        let at = usize::from(cell.boundary.get()) - 1;
+        let owner = self
+            .owners
+            .iter()
+            .rev()
+            .find(|owner| owner.columns.contains(&column))?;
+        if self
+            .retained_owner
+            .is_some_and(|kept| kept.get() != owner.handle + 1)
+        {
+            return None;
+        }
+        let owner = &owner.witness;
+        Some(DecodedCell {
+            owner,
+            motion_hit: Hit {
+                byte: *self.boundaries.get(at)?,
+                affinity: if cell.flags & AFTER != 0 {
+                    Affinity::After
+                } else {
+                    Affinity::Before
+                },
+            },
+            word: cell.flags & WORD != 0,
+            #[cfg(test)]
+            mouse_hit: (cell.flags & MOUSE != 0).then(|| Hit {
+                byte: self.mouse_bytes[at],
+                affinity: if cell.flags & MOUSE_AFTER != 0 {
+                    Affinity::After
+                } else {
+                    Affinity::Before
+                },
+            }),
+        })
+    }
+    fn put(&mut self, column: usize, hit: Hit, word: bool, #[cfg(test)] mouse: Option<Hit>) {
+        let boundary =
+            NonZeroU16::new(u16::try_from(column + 1).expect("terminal row indices fit in u16"))
+                .expect("one-based boundary");
+        let flags = (u8::from(hit.affinity == Affinity::After) * AFTER) | (u8::from(word) * WORD);
+        #[cfg(test)]
+        let flags = flags
+            | (u8::from(mouse.is_some()) * MOUSE)
+            | (u8::from(mouse.is_some_and(|hit| hit.affinity == Affinity::After)) * MOUSE_AFTER);
+        self.boundaries[column] = hit.byte;
+        #[cfg(test)]
+        if let Some(mouse) = mouse {
+            self.mouse_bytes[column] = mouse.byte;
+        }
+        self.cells[column] = Some(Cell { boundary, flags });
+        #[cfg(test)]
+        {
+            self.mutations += 1;
+        }
+    }
+    fn keep_owner(&mut self, witness: &Witness) {
+        let owner = self.owners.iter().find(|owner| {
+            owner.witness == *witness
+                && self
+                    .retained_owner
+                    .is_none_or(|kept| kept.get() == owner.handle + 1)
+        });
+        // No matching owner revokes the row through metadata alone. No cell
+        // or boundary of a kept row is cleared or rewritten.
+        self.retained_owner = NonZeroUsize::new(owner.map_or(usize::MAX, |owner| owner.handle + 1));
+    }
+    fn copy_owner(&mut self, from: &Row, witness: &Witness, handle: usize, width: usize) {
+        for column in 0..width {
+            if let Some(cell) = from.cell(column).filter(|cell| cell.owner == witness) {
+                self.claim(column..column + 1, handle, witness);
+                self.put(
+                    column,
+                    cell.motion_hit,
+                    cell.word,
+                    #[cfg(test)]
+                    cell.mouse_hit,
+                );
+            }
+        }
+    }
+    fn discard(&mut self) {
+        self.cells.clear();
+        self.boundaries.clear();
+        self.owners.clear();
+        self.retained_owner = None;
+        #[cfg(test)]
+        self.mouse_bytes.clear();
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct CellTarget {
@@ -163,35 +326,99 @@ pub(super) struct CellTarget {
 #[derive(Default)]
 struct Image {
     width: usize,
-    cells: Vec<Option<Cell>>,
+    rows: Vec<Row>,
     owners: Vec<Witness>,
     cursor: Option<(usize, usize)>,
     cursor_hit: Option<Hit>,
-    /// The selected window's body paint for these cells, when it has one.
     paint: Option<PaintRecord>,
 }
 impl Image {
+    fn cell(&self, row: usize, column: usize) -> Option<DecodedCell<'_>> {
+        self.rows.get(row)?.cell(column)
+    }
+}
+/// Transactional scratch contains only painted row drafts, not a second
+/// viewport image. The pool retains capacity so full repaints also allocate
+/// nothing once warm; successful publication empties its proof records.
+#[derive(Default)]
+struct Draft {
+    width: usize,
+    height: usize,
+    rows: Vec<Row>,
+    slots: Vec<Option<NonZeroUsize>>,
+    kept: Vec<Option<NonZeroUsize>>,
+    used: usize,
+    owners: Vec<Witness>,
+    cursor: Option<(usize, usize)>,
+    cursor_hit: Option<Hit>,
+    paint: Option<PaintRecord>,
+    active: bool,
+}
+impl Draft {
     fn begin(&mut self, width: usize, height: usize) {
+        assert!(width <= usize::from(u16::MAX), "terminal width fits in u16");
+        for row in &mut self.rows[..self.used] {
+            row.discard();
+        }
         self.width = width;
-        self.cells.resize(width.saturating_mul(height), None);
-        self.cells.fill(None);
+        self.height = height;
+        self.slots.resize(height, None);
+        self.slots.fill(None);
+        self.kept.resize(height, None);
+        self.kept.fill(None);
+        self.used = 0;
         self.owners.clear();
         self.cursor = None;
         self.cursor_hit = None;
         self.paint = None;
+        self.active = true;
+    }
+    fn stage_row<'a>(
+        rows: &'a mut Vec<Row>,
+        slots: &mut [Option<NonZeroUsize>],
+        used: &mut usize,
+        width: usize,
+        row: usize,
+    ) -> Option<&'a mut Row> {
+        let slot = slots.get_mut(row)?;
+        let at = if let Some(slot) = slot {
+            slot.get() - 1
+        } else {
+            let at = *used;
+            if at == rows.len() {
+                rows.push(Row::default());
+            }
+            rows[at].begin(width);
+            *slot = NonZeroUsize::new(at + 1);
+            *used += 1;
+            at
+        };
+        rows.get_mut(at)
+    }
+    fn row(&self, row: usize) -> Option<&Row> {
+        self.rows.get(self.slots.get(row)?.as_ref()?.get() - 1)
     }
     fn erase(&mut self, row: usize, columns: Range<usize>) {
-        let start = row.saturating_mul(self.width);
-        let from = start.saturating_add(columns.start.min(self.width));
-        let to = start.saturating_add(columns.end.min(self.width));
-        if let Some(cells) = self.cells.get_mut(from..to) {
-            cells.fill(None);
+        let columns = columns.start.min(self.width)..columns.end.min(self.width);
+        if columns.is_empty() {
+            return;
+        }
+        if let Some(row) = Self::stage_row(
+            &mut self.rows,
+            &mut self.slots,
+            &mut self.used,
+            self.width,
+            row,
+        ) {
+            if let Some(cells) = row.cells.get_mut(columns) {
+                cells.fill(None);
+            }
         }
     }
 }
 #[derive(Default)]
 pub(super) struct PresentedCells {
-    pending: Image,
+    pending: Draft,
     accepted: Image,
     pub buffer: Option<BufferId>,
     known: bool,
@@ -210,7 +437,34 @@ impl PresentedCells {
         self.pending.begin(width, height);
         self.buffer = None;
     }
+    fn prepare_row(&mut self, row: usize) {
+        let Some(owner) = self.pending.kept.get(row).copied().flatten() else {
+            return;
+        };
+        if self.pending.slots[row].is_some() {
+            return;
+        }
+        let Some(from) = self.accepted.rows.get(row) else {
+            return;
+        };
+        let handle = owner.get() - 1;
+        let witness = &self.pending.owners[handle];
+        // A kept window can be composed before its painted neighbor. Once
+        // this physical row is painted, merge its kept columns into scratch.
+        if let Some(to) = Draft::stage_row(
+            &mut self.pending.rows,
+            &mut self.pending.slots,
+            &mut self.pending.used,
+            self.pending.width,
+            row,
+        ) {
+            to.copy_owner(from, witness, handle, self.pending.width);
+        }
+    }
     pub fn erase(&mut self, row: usize, columns: Range<usize>) {
+        if !columns.is_empty() {
+            self.prepare_row(row);
+        }
         self.pending.erase(row, columns);
     }
     pub fn owner(&mut self, witness: &Witness) -> usize {
@@ -230,20 +484,38 @@ impl PresentedCells {
         _after: usize,
         word: bool,
     ) {
+        self.prepare_row(row);
+        let Some(witness) = self.pending.owners.get(owner) else {
+            return;
+        };
+        let Some(row) = Draft::stage_row(
+            &mut self.pending.rows,
+            &mut self.pending.slots,
+            &mut self.pending.used,
+            self.pending.width,
+            row,
+        ) else {
+            return;
+        };
+        let clipped = columns.start.min(self.pending.width)..columns.end.min(self.pending.width);
+        if clipped.is_empty() {
+            return;
+        }
+        row.claim(clipped.clone(), owner, witness);
         #[cfg(test)]
         let width = columns.end.saturating_sub(columns.start);
-        for column in columns.clone() {
+        for column in clipped {
             #[cfg(test)]
             let trailing = width > 1 && column - columns.start >= width.div_ceil(2);
-            let cell = Cell {
-                owner,
-                word,
-                motion_hit: Hit {
+            row.put(
+                column,
+                Hit {
                     byte: before,
                     affinity: Affinity::Before,
                 },
+                word,
                 #[cfg(test)]
-                mouse_hit: Some(Hit {
+                Some(Hit {
                     byte: if trailing { _after } else { before },
                     affinity: if trailing {
                         Affinity::After
@@ -251,42 +523,35 @@ impl PresentedCells {
                         Affinity::Before
                     },
                 }),
-            };
-            if let Some(slot) = self
-                .pending
-                .cells
-                .get_mut(row * self.pending.width + column)
-            {
-                *slot = Some(cell);
-            }
+            );
         }
     }
-    /// A producer-proved empty line or end-of-row boundary. Unlike a glyph,
-    /// this grants keyboard point authority without granting a mouse hit.
+    /// A producer-proved empty line or end-of-row boundary; no mouse authority.
     pub fn boundary(&mut self, owner: usize, row: usize, column: usize, hit: Hit) {
-        if column >= self.pending.width {
-            return;
-        }
-        let Some(index) = row
-            .checked_mul(self.pending.width)
-            .and_then(|at| at.checked_add(column))
-        else {
+        self.prepare_row(row);
+        let Some(witness) = self.pending.owners.get(owner) else {
             return;
         };
-        if let Some(slot) = self
-            .pending
-            .cells
-            .get_mut(index)
-            .filter(|slot| slot.is_none())
-        {
-            *slot = Some(Cell {
-                owner,
-                #[cfg(test)]
-                mouse_hit: None,
-                motion_hit: hit,
-                word: false,
-            });
+        let Some(row) = Draft::stage_row(
+            &mut self.pending.rows,
+            &mut self.pending.slots,
+            &mut self.pending.used,
+            self.pending.width,
+            row,
+        ) else {
+            return;
+        };
+        if row.cells.get(column).is_none_or(|slot| slot.is_some()) {
+            return;
         }
+        row.claim(column..column + 1, owner, witness);
+        row.put(
+            column,
+            hit,
+            false,
+            #[cfg(test)]
+            None,
+        );
     }
 
     /// Record the body paint of the frame being drawn; it is accepted only
@@ -307,24 +572,24 @@ impl PresentedCells {
     /// two compositions of one frame.
     #[cfg(test)]
     pub fn proofs(&self, accepted: bool) -> Vec<Option<Proof>> {
-        let image = if accepted {
-            &self.accepted
+        let view = if accepted {
+            self.keyboard()
         } else {
-            &self.pending
+            self.staged_keyboard()
         };
-        image
-            .cells
-            .iter()
-            .map(|cell| {
-                cell.map(|cell| Proof {
-                    owner: image.owners.get(cell.owner).cloned(),
-                    motion: cell.motion_hit,
-                    mouse: cell.mouse_hit,
-                    word: cell.word,
-                })
+        (0..view.len())
+            .map(|index| {
+                view.cell(index / view.width(), index % view.width())
+                    .map(|cell| Proof {
+                        owner: Some(cell.owner.clone()),
+                        motion: cell.motion_hit,
+                        mouse: cell.mouse_hit,
+                        word: cell.word,
+                    })
             })
             .collect()
     }
+
     /// The accepted record, when it paints the same body cells as `record`
     /// and the accepted cells still prove its window.
     pub fn reusable(&self, record: &PaintRecord) -> Option<&PaintRecord> {
@@ -342,29 +607,22 @@ impl PresentedCells {
     /// Carry the accepted proofs of `witness` on `row` into the pending image,
     /// for a row whose presented cells the frame keeps.
     pub fn keep_row(&mut self, witness: &Witness, row: usize) {
-        let Some(accepted) = self
-            .accepted
-            .owners
-            .iter()
-            .position(|owner| owner == witness)
-        else {
+        if self.accepted.width != self.pending.width || row >= self.pending.height {
             return;
-        };
+        }
         let owner = self.owner(witness);
-        let width = self.pending.width;
-        let start = row.saturating_mul(width);
-        let (Some(from), Some(to)) = (
-            self.accepted.cells.get(start..start + width),
-            self.pending.cells.get_mut(start..start + width),
-        ) else {
+        let Some(from) = self.accepted.rows.get(row) else {
             return;
         };
-        for (to, from) in to.iter_mut().zip(from) {
-            if let Some(cell) = from.filter(|cell| cell.owner == accepted) {
-                *to = Some(Cell { owner, ..cell });
-            }
+        if let Some(slot) = self.pending.slots[row] {
+            // Another window painted columns on this same physical row. Merge
+            // only here; wholly kept rows never visit their proof arrays.
+            self.pending.rows[slot.get() - 1].copy_owner(from, witness, owner, self.pending.width);
+        } else {
+            self.pending.kept[row] = NonZeroUsize::new(owner + 1);
         }
     }
+
     /// The accepted image's cursor and its point.
     #[cfg(test)]
     pub fn accepted_cursor_point(&self) -> (Option<(usize, usize)>, Option<Hit>) {
@@ -377,6 +635,7 @@ impl PresentedCells {
     pub fn keyboard(&self) -> KeyboardCells<'_> {
         KeyboardCells {
             image: &self.accepted,
+            draft: None,
             known: self.known,
         }
     }
@@ -384,7 +643,8 @@ impl PresentedCells {
     /// this image; successful terminal publication alone accepts it.
     pub fn staged_keyboard(&self) -> KeyboardCells<'_> {
         KeyboardCells {
-            image: &self.pending,
+            image: &self.accepted,
+            draft: self.pending.active.then_some(&self.pending),
             known: true,
         }
     }
@@ -444,16 +704,39 @@ impl PresentedCells {
         row: usize,
         column: usize,
     ) -> Option<CellTarget> {
-        KeyboardCells {
-            image: &self.pending,
-            known: true,
-        }
-        .pointer_cell(witness, row, column)
+        self.staged_keyboard().pointer_cell(witness, row, column)
     }
     pub fn completed(&mut self) {
-        std::mem::swap(&mut self.pending, &mut self.accepted);
+        self.accepted
+            .rows
+            .resize_with(self.pending.height, Row::default);
+        for row in 0..self.pending.height {
+            if let Some(slot) = self.pending.slots[row] {
+                std::mem::swap(
+                    &mut self.accepted.rows[row],
+                    &mut self.pending.rows[slot.get() - 1],
+                );
+            } else if let Some(owner) = self.pending.kept[row] {
+                self.accepted.rows[row].keep_owner(&self.pending.owners[owner.get() - 1]);
+            } else {
+                // This row was cleared by a full composition, with no new proof.
+                self.accepted.rows[row].begin(self.pending.width);
+            }
+        }
+        self.accepted.width = self.pending.width;
+        std::mem::swap(&mut self.accepted.owners, &mut self.pending.owners);
+        self.accepted.cursor = self.pending.cursor;
+        self.accepted.cursor_hit = self.pending.cursor_hit;
+        self.accepted.paint = self.pending.paint.take();
+        for row in &mut self.pending.rows[..self.pending.used] {
+            row.discard();
+        }
+        self.pending.used = 0;
+        self.pending.owners.clear();
+        self.pending.active = false;
         self.known = true;
     }
+
     pub fn failed(&mut self) {
         self.known = false;
     }
@@ -465,14 +748,8 @@ impl PresentedCells {
         if !self.known || column >= self.accepted.width {
             return None;
         }
-        let cell = self
-            .accepted
-            .cells
-            .get(row.checked_mul(self.accepted.width)?.checked_add(column)?)?
-            .as_ref()?;
-        (self.accepted.owners.get(cell.owner)? == witness)
-            .then_some(cell.mouse_hit)
-            .flatten()
+        let cell = self.accepted.cell(row, column)?;
+        (cell.owner == witness).then_some(cell.mouse_hit).flatten()
     }
 }
 
@@ -480,14 +757,41 @@ impl PresentedCells {
 /// or presentation-commit operations; its lifetime cannot outlive composition.
 pub(super) struct KeyboardCells<'a> {
     image: &'a Image,
+    draft: Option<&'a Draft>,
     known: bool,
 }
 impl KeyboardCells<'_> {
+    fn width(&self) -> usize {
+        self.draft.map_or(self.image.width, |draft| draft.width)
+    }
+    fn len(&self) -> usize {
+        self.width().saturating_mul(
+            self.draft
+                .map_or(self.image.rows.len(), |draft| draft.height),
+        )
+    }
+    fn cell(&self, row: usize, column: usize) -> Option<DecodedCell<'_>> {
+        if let Some(draft) = self.draft {
+            if let Some(row) = draft.row(row) {
+                return row.cell(column);
+            }
+            let witness = draft.owners.get(draft.kept.get(row)?.as_ref()?.get() - 1)?;
+            return self
+                .image
+                .cell(row, column)
+                .filter(|cell| cell.owner == witness);
+        }
+        self.image.cell(row, column)
+    }
     pub fn accepted_cursor(&self, witness: &Witness, hit: Hit) -> Option<(usize, usize)> {
-        if self.image.cursor_hit != Some(hit) {
+        if self
+            .draft
+            .map_or(self.image.cursor_hit, |draft| draft.cursor_hit)
+            != Some(hit)
+        {
             return None;
         }
-        let cursor = self.image.cursor?;
+        let cursor = self.draft.map_or(self.image.cursor, |draft| draft.cursor)?;
         self.motion_cell(witness, cursor.1, cursor.0)
             .map(|_| cursor)
     }
@@ -495,14 +799,9 @@ impl KeyboardCells<'_> {
         if !self.known {
             return None;
         }
-        Self::image_cell(self.image, witness, row, column)
+        self.image_cell(witness, row, column)
     }
-    fn image_cell(
-        image: &Image,
-        witness: &Witness,
-        row: usize,
-        column: usize,
-    ) -> Option<CellTarget> {
+    fn image_cell(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
         if column < witness.body.x
             || column >= witness.body.x.saturating_add(witness.body.width)
             || row < witness.body.y
@@ -510,16 +809,14 @@ impl KeyboardCells<'_> {
         {
             return None;
         }
-        let cell = image
-            .cells
-            .get(row.checked_mul(image.width)?.checked_add(column)?)?
-            .as_ref()?;
-        (image.owners.get(cell.owner) == Some(witness)).then_some(CellTarget {
+        let cell = self.cell(row, column)?;
+        (cell.owner == witness).then_some(CellTarget {
             hit: cell.motion_hit,
             column,
             row,
         })
     }
+
     fn pointer_cell(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
         if column < witness.body.x || column >= witness.body.x.saturating_add(witness.body.width) {
             return None;
@@ -536,21 +833,20 @@ impl KeyboardCells<'_> {
     }
     /// The first or last proved point in the presented body.
     pub fn edge_cell(&self, witness: &Witness, forward: bool) -> Option<CellTarget> {
-        if !self.current(witness) || self.image.width == 0 {
+        if !self.current(witness) || self.width() == 0 {
             return None;
         }
-        let target =
-            |index| self.motion_cell(witness, index / self.image.width, index % self.image.width);
+        let target = |index| self.motion_cell(witness, index / self.width(), index % self.width());
         if forward {
-            (0..self.image.cells.len()).find_map(target)
+            (0..self.len()).find_map(target)
         } else {
-            (0..self.image.cells.len()).rev().find_map(target)
+            (0..self.len()).rev().find_map(target)
         }
     }
     /// The first or last proved point on one presented visual row.
     pub fn row_edge(&self, witness: &Witness, row: usize, end: bool) -> Option<CellTarget> {
         if !self.current(witness)
-            || self.image.width == 0
+            || self.width() == 0
             || row < witness.body.y
             || row >= witness.body.y.saturating_add(witness.body.height)
         {
@@ -561,7 +857,7 @@ impl KeyboardCells<'_> {
                 .body
                 .x
                 .saturating_add(witness.body.width)
-                .min(self.image.width);
+                .min(self.width());
         if end {
             columns
                 .rev()
@@ -582,7 +878,7 @@ impl KeyboardCells<'_> {
         if !self.current(witness) {
             return None;
         }
-        let rows = self.image.cells.len().checked_div(self.image.width)?;
+        let rows = self.len().checked_div(self.width())?;
         let first_on = |row: usize| {
             (witness.body.x..witness.body.x.saturating_add(witness.body.width))
                 .find_map(|column| self.motion_cell(witness, row, column))
@@ -606,23 +902,14 @@ impl KeyboardCells<'_> {
                 .body
                 .x
                 .saturating_add(witness.body.width)
-                .min(self.image.width))
+                .min(self.width()))
             .filter_map(|column| self.motion_cell(witness, row, column))
             .min_by_key(|target| target.column.abs_diff(goal))
     }
     /// Classification belongs to the painted glyph, never its concealed source.
     pub fn cell_word(&self, witness: &Witness, current: (usize, usize)) -> Option<bool> {
         self.motion_cell(witness, current.1, current.0)?;
-        self.image
-            .cells
-            .get(
-                current
-                    .1
-                    .checked_mul(self.image.width)?
-                    .checked_add(current.0)?,
-            )?
-            .as_ref()
-            .map(|cell| cell.word)
+        self.cell(current.1, current.0).map(|cell| cell.word)
     }
 
     /// Moves in painted row order, skipping cells without producer authority.
@@ -633,35 +920,40 @@ impl KeyboardCells<'_> {
         current: (usize, usize),
         forward: bool,
     ) -> Option<CellTarget> {
-        if !self.current(witness) || self.image.width == 0 {
+        if !self.current(witness) || self.width() == 0 {
             return None;
         }
         let at = current
             .1
-            .checked_mul(self.image.width)?
+            .checked_mul(self.width())?
             .checked_add(current.0)?;
         if forward {
-            (at.checked_add(1)?..self.image.cells.len()).find_map(|index| {
-                self.motion_cell(witness, index / self.image.width, index % self.image.width)
+            (at.checked_add(1)?..self.len()).find_map(|index| {
+                self.motion_cell(witness, index / self.width(), index % self.width())
             })
         } else {
-            (0..at.min(self.image.cells.len())).rev().find_map(|index| {
-                self.motion_cell(witness, index / self.image.width, index % self.image.width)
+            (0..at.min(self.len())).rev().find_map(|index| {
+                self.motion_cell(witness, index / self.width(), index % self.width())
             })
         }
     }
     /// Finds the first proved visual cell for a source point after a jump.
     pub fn cell_for_hit(&self, witness: &Witness, hit: Hit) -> Option<CellTarget> {
-        if !self.current(witness) || self.image.width == 0 {
+        if !self.current(witness) || self.width() == 0 {
             return None;
         }
-        self.image.cells.iter().enumerate().find_map(|(index, _)| {
-            self.motion_cell(witness, index / self.image.width, index % self.image.width)
+        (0..self.len()).find_map(|index| {
+            self.motion_cell(witness, index / self.width(), index % self.width())
                 .filter(|target| target.hit == hit)
         })
     }
     pub fn current(&self, witness: &Witness) -> bool {
-        self.known && self.image.owners.iter().any(|owner| owner == witness)
+        self.known
+            && self
+                .draft
+                .map_or(&self.image.owners, |draft| &draft.owners)
+                .iter()
+                .any(|owner| owner == witness)
     }
 }
 
@@ -720,6 +1012,220 @@ mod tests {
         nav.app.position_witness(id, layout)
     }
     struct Failing;
+    #[test]
+    fn compact_cells_preserve_full_width_offsets_and_row_ownership() {
+        assert_eq!(std::mem::size_of::<Option<Cell>>(), 4);
+        // Exclude the test-only mouse-byte vector and mutation counter.
+        assert_eq!(
+            std::mem::size_of::<Row>()
+                - std::mem::size_of::<Vec<usize>>()
+                - std::mem::size_of::<usize>(),
+            80
+        );
+        assert_eq!(std::mem::size_of::<RowOwner>(), 144);
+        let mut last = Row::default();
+        last.begin(usize::from(u16::MAX));
+        let column = usize::from(u16::MAX) - 1;
+        last.put(
+            column,
+            Hit {
+                byte: usize::MAX,
+                affinity: Affinity::After,
+            },
+            false,
+            #[cfg(test)]
+            None,
+        );
+        assert_eq!(last.cells[column].unwrap().boundary.get(), u16::MAX);
+        assert_eq!(last.boundaries[column], usize::MAX);
+        let nav = navigation("* H\nbody\n");
+        let witness = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let mut other = witness.clone();
+        other.top += 1;
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        let first = cells.owner(&witness);
+        let second = cells.owner(&other);
+        let (x, y) = (witness.body.x, witness.body.y);
+        let byte = usize::MAX - 7;
+        cells.glyph(first, y, x..x + 2, byte, byte + 3, true);
+        cells.glyph(second, y, x..x + 1, 11, 12, false);
+        cells.glyph(second, y, x + 4..x + 5, 13, 14, false);
+        cells.boundary(
+            first,
+            y + 1,
+            x,
+            Hit {
+                byte,
+                affinity: Affinity::After,
+            },
+        );
+        cells.completed();
+        assert_eq!(cells.cell_at(&witness, y, x + 1).unwrap().hit.byte, byte);
+        assert_eq!(cells.hit(&witness, y, x + 1).unwrap().byte, byte + 3);
+        assert!(cells.cell_at(&witness, y, x).is_none());
+        assert_eq!(cells.cell_at(&other, y, x).unwrap().hit.byte, 11);
+        assert_eq!(
+            cells.cell_at(&witness, y + 1, x).unwrap().hit,
+            Hit {
+                byte,
+                affinity: Affinity::After
+            }
+        );
+    }
+
+    #[test]
+    fn kept_frames_touch_only_their_painted_rows_without_allocating() {
+        let nav = navigation("* H\nbody\n");
+        let witness = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let (x, painted) = (witness.body.x, witness.body.y);
+        let mut cells = PresentedCells::default();
+        for _ in 0..3 {
+            cells.begin(54, 30);
+            let owner = cells.owner(&witness);
+            for row in painted..painted + 3 {
+                cells.glyph(owner, row, x..x + 2, 10 + row, 11 + row, true);
+            }
+            cells.completed();
+        }
+        let retained: Vec<_> = cells
+            .accepted
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(row, _)| *row != painted)
+            .map(|(row, data)| {
+                (
+                    row,
+                    data.cells.as_ptr(),
+                    data.boundaries.as_ptr(),
+                    data.mutations,
+                )
+            })
+            .collect();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for turn in 0..64 {
+                cells.begin(54, 30);
+                let owner = cells.owner(&witness);
+                cells.erase(painted, 0..54);
+                cells.glyph(owner, painted, x..x + 2, 100 + turn, 101 + turn, true);
+                for row in 0..30 {
+                    if row != painted {
+                        cells.keep_row(&witness, row);
+                    }
+                }
+                assert_eq!(cells.pending.used, 1);
+                cells.completed();
+                assert_eq!(
+                    cells.cell_at(&witness, painted, x).unwrap().hit.byte,
+                    100 + turn
+                );
+                for (row, cells_at, boundaries_at, mutations) in &retained {
+                    let data = &cells.accepted.rows[*row];
+                    assert_eq!(data.cells.as_ptr(), *cells_at);
+                    assert_eq!(data.boundaries.as_ptr(), *boundaries_at);
+                    assert_eq!(data.mutations, *mutations);
+                }
+                assert!(cells
+                    .pending
+                    .rows
+                    .iter()
+                    .all(|row| row.cells.is_empty() && row.owners.is_empty()));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn kept_rows_merge_painted_neighbours_and_filter_unkept_owners() {
+        let nav = navigation("* H\nbody\n");
+        let left = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let mut right = left.clone();
+        right.top += 1;
+        let (x, y) = (left.body.x, left.body.y);
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        let a = cells.owner(&left);
+        let b = cells.owner(&right);
+        cells.glyph(a, y, x..x + 2, 10, 11, true);
+        cells.glyph(b, y, x + 4..x + 6, 20, 21, false);
+        cells.completed();
+        cells.begin(54, 30);
+        // Register right first so frame-local handles differ from the old row.
+        let b = cells.owner(&right);
+        cells.glyph(b, y, x + 4..x + 6, 30, 31, false);
+        cells.keep_row(&left, y);
+        assert_eq!(cells.pointer_cell(&right, y, x + 4).unwrap().hit.byte, 20);
+        assert_eq!(
+            cells
+                .staged_keyboard()
+                .image_cell(&right, y, x + 4)
+                .unwrap()
+                .hit
+                .byte,
+            30
+        );
+        cells.completed();
+        assert_eq!(cells.cell_at(&left, y, x).unwrap().hit.byte, 10);
+        assert_eq!(cells.cell_at(&right, y, x + 4).unwrap().hit.byte, 30);
+        cells.begin(54, 30);
+        // The reverse composition order must preserve kept neighbors too.
+        cells.keep_row(&left, y);
+        cells.erase(y, x + 4..x + 6);
+        let b = cells.owner(&right);
+        cells.glyph(b, y, x + 4..x + 6, 40, 41, false);
+        assert_eq!(
+            cells
+                .staged_keyboard()
+                .image_cell(&left, y, x)
+                .unwrap()
+                .hit
+                .byte,
+            10
+        );
+        cells.completed();
+        assert_eq!(cells.cell_at(&left, y, x).unwrap().hit.byte, 10);
+        assert_eq!(cells.cell_at(&right, y, x + 4).unwrap().hit.byte, 40);
+        cells.begin(54, 30);
+        cells.keep_row(&left, y);
+        cells.completed();
+        assert_eq!(cells.cell_at(&left, y, x).unwrap().hit.byte, 10);
+        assert!(cells.cell_at(&right, y, x + 4).is_none());
+        cells.begin(54, 30);
+        cells.keep_row(&right, y);
+        cells.completed();
+        assert!(cells.cell_at(&right, y, x + 4).is_none());
+        assert!(cells.cell_at(&left, y, x).is_none());
+    }
+
+    #[test]
+    fn an_abandoned_draft_releases_its_unused_row_proofs_on_restart() {
+        let nav = navigation("* H\nbody\n");
+        let witness = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        let owner = cells.owner(&witness);
+        for row in 0..30 {
+            cells.glyph(owner, row, 0..1, row, row + 1, false);
+        }
+        cells.failed();
+        cells.begin(54, 30);
+        let owner = cells.owner(&witness);
+        cells.glyph(owner, 1, 0..1, 50, 51, false);
+        assert_eq!(cells.pending.used, 1);
+        assert!(cells.pending.rows[1..]
+            .iter()
+            .all(|row| row.cells.is_empty() && row.owners.is_empty()));
+    }
+
     #[test]
     fn staged_keyboard_proof_never_changes_accepted_pointer_authority() {
         let nav = navigation("* H\nbody\n");

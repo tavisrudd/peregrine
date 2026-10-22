@@ -1114,8 +1114,8 @@ impl Canvas {
         }
     }
 
-    /// Cell proofs retain their existing C755 copy path (C782 owns that
-    /// map). Surface cells and cluster facts already persist in the canvas.
+    /// Keep row-owned proofs by reference. Only a physical row painted by
+    /// another window needs a merge with its newly staged proof columns.
     pub(super) fn keep_presented_body(&mut self) {
         let Some(kept) = self.body.kept else {
             return;
