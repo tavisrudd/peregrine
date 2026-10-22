@@ -27,7 +27,7 @@ fn consumed_cursor_authority_does_not_block_an_independent_async_result() {
         fn mark_presented(&mut self, _: Option<(usize, usize)>) {}
     }
     fn publish(runtime: &mut SessionRuntime, output: &mut Output) -> String {
-        let draft = frame_present::prepare(runtime, false, false)
+        let draft = frame_present::prepare_owned(runtime, false, false)
             .unwrap()
             .expect("an independently changed owner may publish after cursor completion");
         // The presenter moves the prepared cells into its own accepted image;
@@ -119,7 +119,7 @@ fn cell_cursor_crosses_source_preamble_chrome_in_both_directions() {
                 let deadline = Instant::now() + Duration::from_secs(2);
                 let draft = loop {
                     runtime.navigation.source_view.as_mut().unwrap().poll();
-                    if let Some(draft) = frame_present::prepare(&mut runtime, false, false).unwrap()
+                    if let Some(draft) = frame_present::prepare_owned(&mut runtime, false, false).unwrap()
                     {
                         break draft;
                     }
@@ -272,7 +272,7 @@ fn cursor_command_recovers_point_below_viewport_with_one_publication() {
             if let Some(view) = runtime.navigation.source_view.as_mut() {
                 view.poll();
             }
-            if let Some(draft) = frame_present::prepare(&mut runtime, false, false).unwrap() {
+            if let Some(draft) = frame_present::prepare_owned(&mut runtime, false, false).unwrap() {
                 break draft;
             }
             assert!(
@@ -385,7 +385,7 @@ fn automatic_action_preview_holds_cursor_replay_until_details_are_ready() {
         runtime.frame.input.pending_cursor.is_some(),
         "move must require row replay"
     );
-    assert!(super::frame_present::prepare(&mut runtime, false, false)
+    assert!(super::frame_present::prepare_owned(&mut runtime, false, false)
         .unwrap()
         .is_none());
     assert!(runtime.frame.input.pending_cursor.is_none());
@@ -394,7 +394,7 @@ fn automatic_action_preview_holds_cursor_replay_until_details_are_ready() {
     runtime.frame.display.styling_hold_since = Some(Instant::now() - Duration::from_secs(1));
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            assert!(super::frame_present::prepare(&mut runtime, false, false)
+            assert!(super::frame_present::prepare_owned(&mut runtime, false, false)
                 .unwrap()
                 .is_none());
         }
@@ -408,7 +408,7 @@ fn automatic_action_preview_holds_cursor_replay_until_details_are_ready() {
             .navigation
             .app
             .poll_link_preview(false, Duration::ZERO);
-        if let Some(draft) = super::frame_present::prepare(&mut runtime, false, false).unwrap() {
+        if let Some(draft) = super::frame_present::prepare_owned(&mut runtime, false, false).unwrap() {
             break draft;
         }
         assert!(Instant::now() < deadline);
@@ -443,7 +443,7 @@ fn automatic_action_preview_holds_cursor_replay_until_details_are_ready() {
         &runtime.frame.input.keymap,
         &crate::mode::ORG_MODE,
     ));
-    assert!(super::frame_present::prepare(&mut runtime, false, true)
+    assert!(super::frame_present::prepare_owned(&mut runtime, false, true)
         .unwrap()
         .is_some());
     assert!(runtime.navigation.app.inspection_waiting());
@@ -496,7 +496,7 @@ fn scrolling_cursor_replay_selects_its_own_link_preview_before_publication() {
             let draft = if replay {
                 // The event loop's own observation ran before this replay; only
                 // frame preparation sees the motion's final point.
-                let draft = frame_present::prepare(&mut runtime, false, false)
+                let draft = frame_present::prepare_owned(&mut runtime, false, false)
                     .unwrap()
                     .expect("a settled replay composes a frame");
                 assert!(runtime.frame.input.pending_cursor.is_none());
@@ -526,7 +526,7 @@ fn scrolling_cursor_replay_selects_its_own_link_preview_before_publication() {
             } else {
                 let deadline = Instant::now() + Duration::from_secs(2);
                 loop {
-                    if let Some(draft) = frame_present::prepare(&mut runtime, false, false).unwrap()
+                    if let Some(draft) = frame_present::prepare_owned(&mut runtime, false, false).unwrap()
                     {
                         break draft;
                     }

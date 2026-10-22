@@ -6670,7 +6670,8 @@ mod tests {
                         view.poll();
                     }
                     if let Some(draft) =
-                        super::super::frame_present::prepare(&mut runtime, false, false).unwrap()
+                        super::super::frame_present::prepare_owned(&mut runtime, false, false)
+                            .unwrap()
                     {
                         break draft;
                     }

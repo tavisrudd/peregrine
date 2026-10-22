@@ -3713,6 +3713,8 @@ fn open_location_choice(
     }
 }
 
+// Cold picker construction must not reserve its window-sized locals in the loop.
+#[inline(never)]
 fn start_anchor_backlinks(runtime: &mut frame_state::SessionRuntime, link: buffer::SelectedLink) {
     let Some(start) = link.prepared_offset.filter(|_| link.anchor) else {
         return;
@@ -3749,6 +3751,57 @@ fn start_anchor_backlinks(runtime: &mut frame_state::SessionRuntime, link: buffe
     } else {
         settle_xref_search(runtime, picker);
     }
+}
+
+/// Keep window-sized construction results in the cold call's frame. The
+/// overlay already owns a box, so this adds no picker allocation.
+#[inline(never)]
+fn show_mark_picker(
+    runtime: &mut frame_state::SessionRuntime,
+    source: &OutlineDocument,
+    ring: MarkRing,
+) {
+    match open_mark_picker(
+        &mut runtime.navigation,
+        source,
+        runtime.frame.display.requested.height,
+        ring,
+    ) {
+        Ok(picker) => runtime.frame.input.overlay = Overlay::MarkPicker(Box::new(picker)),
+        Err(message) => runtime.navigation.echo(message),
+    }
+}
+
+#[inline(never)]
+fn start_xref_search(runtime: &mut frame_state::SessionRuntime, command: ViewCommand) {
+    if let Some(view) = &runtime.navigation.source_view {
+        let search = if command == ViewCommand::FindReferences {
+            crate::xref::Search::References
+        } else {
+            crate::xref::Search::Definitions
+        };
+        let picker = XrefPicker::new(view, runtime.navigation.key(), search);
+        // Nothing shows until the search ends; only a choice opens the picker.
+        if picker.waiting() {
+            runtime.frame.input.xref_pending = Some(picker);
+        } else {
+            settle_xref_search(runtime, picker);
+        }
+    } else {
+        runtime.navigation.app.echo_message =
+            Some("Definition search needs a source buffer".to_owned().into());
+    }
+}
+
+#[inline(never)]
+fn settle_pending_xref(runtime: &mut frame_state::SessionRuntime) {
+    let picker = runtime
+        .frame
+        .input
+        .xref_pending
+        .take()
+        .expect("pending search was just polled");
+    settle_xref_search(runtime, picker);
 }
 
 /// Acts on a finished `M-.` search that has not shown anything: follows a
@@ -4385,6 +4438,7 @@ fn run_core_loop(
     runtime.navigation.pending_initial_source = initialized.pending_initial_source.take();
     // A return by `q` or `b` to a source file that is being read again.
     let mut pending_visit: Option<PendingVisit> = None;
+    let frame_scratch = &mut initialized.frame_scratch;
     #[derive(Clone, Copy)]
     enum CommandOrigin {
         Key(KeyEvent),
@@ -5265,7 +5319,8 @@ fn run_core_loop(
                 );
                 runtime.frame.display.timer.drawing(now);
                 runtime.frame.display.timer.canvas(Instant::now());
-                let ready_draft = frame_present::prepare(runtime, ghosting, menu_active)?;
+                let ready_draft =
+                    frame_present::prepare(runtime, ghosting, menu_active, &mut *frame_scratch)?;
                 if let Some(draft) = ready_draft {
                     // Private cursor composition may have settled the last
                     // readiness barrier after the pre-frame observation.
@@ -5690,13 +5745,7 @@ fn run_core_loop(
                 // one result is followed, several open the picker, none or
                 // an error leave only a message.
                 if picker.poll() {
-                    let picker = runtime
-                        .frame
-                        .input
-                        .xref_pending
-                        .take()
-                        .expect("pending search was just polled");
-                    settle_xref_search(runtime, picker);
+                    settle_pending_xref(runtime);
                     runtime.frame.display.redraw = true;
                     continue;
                 }
@@ -7548,34 +7597,12 @@ fn run_core_loop(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::ShowFileMarks) => {
-                        // `g m`: the mark picker over this buffer's marks;
-                        // `r` opens it over the global ring.
-                        match open_mark_picker(
-                            &mut runtime.navigation,
-                            source,
-                            runtime.frame.display.requested.height,
-                            MarkRing::Buffer,
-                        ) {
-                            Ok(picker) => {
-                                runtime.frame.input.overlay = Overlay::MarkPicker(Box::new(picker))
-                            }
-                            Err(message) => runtime.navigation.echo(message),
-                        }
+                        show_mark_picker(runtime, source, MarkRing::Buffer);
                         runtime.frame.display.redraw = true;
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::ShowMarks) => {
-                        match open_mark_picker(
-                            &mut runtime.navigation,
-                            source,
-                            runtime.frame.display.requested.height,
-                            MarkRing::Global,
-                        ) {
-                            Ok(picker) => {
-                                runtime.frame.input.overlay = Overlay::MarkPicker(Box::new(picker))
-                            }
-                            Err(message) => runtime.navigation.echo(message),
-                        }
+                        show_mark_picker(runtime, source, MarkRing::Global);
                         runtime.frame.display.redraw = true;
                         continue;
                     }
@@ -7597,24 +7624,7 @@ fn run_core_loop(
                     KeyResolution::Command(
                         command @ (ViewCommand::FindDefinition | ViewCommand::FindReferences),
                     ) => {
-                        if let Some(view) = &runtime.navigation.source_view {
-                            let search = if command == ViewCommand::FindReferences {
-                                crate::xref::Search::References
-                            } else {
-                                crate::xref::Search::Definitions
-                            };
-                            let picker = XrefPicker::new(view, runtime.navigation.key(), search);
-                            // Nothing shows until the search ends; the picker
-                            // only when there is a choice to make.
-                            if picker.waiting() {
-                                runtime.frame.input.xref_pending = Some(picker);
-                            } else {
-                                settle_xref_search(runtime, picker);
-                            }
-                        } else {
-                            runtime.navigation.app.echo_message =
-                                Some("Definition search needs a source buffer".to_owned().into());
-                        }
+                        start_xref_search(runtime, command);
                         runtime.frame.display.redraw = true;
                         continue;
                     }

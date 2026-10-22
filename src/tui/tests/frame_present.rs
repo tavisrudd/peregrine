@@ -318,6 +318,54 @@ fn warm_complete_frame_presentation_allocates_nothing() {
 }
 
 #[test]
+fn borrowed_frame_drafts_reuse_storage_without_allocating() {
+    for width in [100, 54] {
+        let fixture = Fixture::new(&format!("frame-scratch-{width}"));
+        let mut session = session(&fixture, width);
+        let mut output = TestOutput::new();
+        let mut scratch = Box::<frame_present::FrameScratch>::default();
+        let mut address = None;
+        let mut render = || {
+            let draft = frame_present::prepare(
+                &mut session,
+                false,
+                false,
+                scratch.as_mut(),
+            )
+            .unwrap()
+            .expect("the frame publishes");
+            let current = std::ptr::from_ref(&draft.layout);
+            if let Some(previous) = address {
+                assert_eq!(current, previous, "frame metadata stays in its slot");
+            } else {
+                address = Some(current);
+            }
+            frame_present::publish(
+                PresentFacets {
+                    navigation: &mut session.navigation,
+                    frame: &mut session.frame,
+                    messages: &mut session.messages,
+                },
+                &mut output,
+                draft,
+                None,
+            )
+            .unwrap();
+        };
+        for _ in 0..4 {
+            render();
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..8 {
+                render();
+            }
+        });
+        assert_eq!(allocations, 0, "reused frame scratch at width {width}");
+        frame_present::verify_presented(&mut session, "reused draft storage").unwrap();
+    }
+}
+
+#[test]
 fn position_notice_refresh_reuses_its_storage_while_point_moves() {
     let fixture = Fixture::new("position-notice-alloc");
     for source in [false, true] {
@@ -440,7 +488,7 @@ fn publish_checked(
     session: &mut SessionRuntime,
     context: &str,
 ) -> (bool, super::super::presenter::Written) {
-    let draft = frame_present::prepare(session, false, false)
+    let draft = frame_present::prepare_owned(session, false, false)
         .unwrap()
         .unwrap_or_else(|| panic!("{context}: the frame publishes"));
     let kept = session.frame.display.canvas.keeps_body();
@@ -603,7 +651,7 @@ fn character_motion_with_a_visible_tree_keeps_body_rows_and_matches_a_full_repai
                             ViewCommand::ForwardChar] {
                 run_cursor_fixture(&mut session, command, None);
                 let before = session.frame.display.canvas.composition_passes;
-                let draft = frame_present::prepare(&mut session, false, false).unwrap().unwrap();
+                let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
                 assert!(session.navigation.window().frame_layout().companion.is_some());
                 assert!(session.frame.display.canvas.keeps_body(), "source={source}, width={width}");
                 assert_eq!(session.frame.display.canvas.composition_passes - before, 1);
@@ -663,7 +711,7 @@ fn directory_after_a_kept_document_composes_once_and_matches_a_full_repaint() {
         // count compose_once calls before the full oracle can recompose.
         for _ in 0..3 {
             let before = session.frame.display.canvas.composition_passes;
-            let draft = frame_present::prepare(&mut session, false, false).unwrap().unwrap();
+            let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
             assert_eq!(session.frame.display.canvas.composition_passes - before, 1);
             assert!(!session.frame.display.canvas.keeps_body());
             assert!(session.frame.display.canvas.painted_rows().iter().all(|row| *row));
@@ -703,7 +751,7 @@ fn kept_character_frames_only_stage_compare_and_commit_painted_rows() {
             for command in [ViewCommand::ForwardChar, ViewCommand::BackwardChar,
                             ViewCommand::ForwardChar] {
                 run_cursor_fixture(&mut session, command, None);
-                let draft = frame_present::prepare(&mut session, false, false).unwrap().unwrap();
+                let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
                 assert!(session.frame.display.canvas.keeps_body());
                 let painted = session.frame.display.canvas.painted_rows()
                     .iter().filter(|row| **row).count();
@@ -743,7 +791,7 @@ fn persistent_canvas_rejects_resize_theme_resume_failure_and_unpublished_drafts(
             }
             "unpublished" => {
                 run_cursor_fixture(&mut session, ViewCommand::LineDown, None);
-                assert!(frame_present::prepare(&mut session, false, false).unwrap().is_some());
+                assert!(frame_present::prepare_owned(&mut session, false, false).unwrap().is_some());
             }
             _ => unreachable!(),
         }
@@ -831,7 +879,7 @@ fn warm_kept_body_character_motion_allocates_nothing() {
                     None,
                 );
                 output.bytes.clear();
-                let draft = frame_present::prepare(session, false, false)
+                let draft = frame_present::prepare_owned(session, false, false)
                     .unwrap()
                     .expect("the frame publishes");
                 let kept = session.frame.display.canvas.keeps_body();
@@ -945,7 +993,7 @@ fn a_region_change_reports_a_full_presentation_after_kept_composition() {
             Instant::now(),
             false,
         );
-        let draft = frame_present::prepare(&mut session, false, false)
+        let draft = frame_present::prepare_owned(&mut session, false, false)
             .unwrap()
             .unwrap();
         assert!(session.frame.display.canvas.keeps_body());

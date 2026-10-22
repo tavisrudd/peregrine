@@ -365,6 +365,7 @@ impl Telemetry {
 /// Jobs and paths here are launch continuations, never another runtime owner.
 pub(super) struct Initialized<'a> {
     pub runtime: frame_state::SessionRuntime,
+    pub frame_scratch: super::frame_present::FrameScratch,
     pub winch: WinchFlag,
     pub start_path: PathBuf,
     pub root_path: PathBuf,
@@ -404,6 +405,8 @@ impl<'a> DeferredExtras<'a> {
     }
 }
 
+// Keep the session's large construction temporaries out of resident UI frames.
+#[inline(never)]
 pub(super) fn initialize<'a>(
     source: &OutlineDocument,
     path: &Path,
@@ -411,7 +414,7 @@ pub(super) fn initialize<'a>(
     zoom: bool,
     startup: Startup<'a>,
     output: &mut UiOutput,
-) -> io::Result<Initialized<'a>> {
+) -> io::Result<Box<Initialized<'a>>> {
     let Telemetry {
         config,
         startup_disk_log,
@@ -787,8 +790,9 @@ pub(super) fn initialize<'a>(
     if let Some(query) = initial_zoxide_query {
         super::open_zoxide_menu(&mut runtime, query, true);
     }
-    Ok(Initialized {
+    Ok(Box::new(Initialized {
         runtime,
+        frame_scratch: super::frame_present::FrameScratch::default(),
         winch,
         start_path,
         root_path,
@@ -797,7 +801,7 @@ pub(super) fn initialize<'a>(
         pending_entries,
         frontend_uri,
         extras: DeferredExtras::new(extra_files),
-    })
+    }))
 }
 
 #[cfg(test)]

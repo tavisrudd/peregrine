@@ -1089,6 +1089,12 @@ diagnostic figures, not a terminal frame-latency claim.
   and cycles by 4.7%, 10.0% and 4.6%, against A/A differences under 0.6%.
   A clean release build takes about twice as long. =cargo build --profile
   profiling= adds line tables for =perf record --call-graph dwarf=.
+  The initialized UI session is heap-owned. The loop lends its retained
+  =FrameScratch= to preparation and publication, so a draft transports a
+  storage borrow rather than its layout. Cold picker construction and xref
+  handoff keep their large temporaries in separate call frames. Check both
+  =run_core_loop= and its resident callers when validating DWARF unwinding;
+  a large caller frame can also exceed perf's captured user stack.
 - Documents with highlighted code blocks still vary by a few thousand
   instructions per run with address randomization off: syntect's own maps
   (its scope repository and the lazily loaded syntax contexts) use the

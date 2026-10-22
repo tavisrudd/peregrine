@@ -88,21 +88,50 @@ enum PublicationCause {
     Cursor(CursorPublication),
 }
 
-struct Composing;
-pub(super) struct Ready;
-pub(super) struct Draft<Stage = Ready> {
+/// Reused frame metadata. The runner owns this storage across loop passes;
+/// draft admission transports a borrow instead of copying its layout.
+#[derive(Default)]
+pub(super) struct FrameScratch(Option<FrameData>);
+
+impl AsRef<FrameScratch> for FrameScratch {
+    fn as_ref(&self) -> &Self {
+        self
+    }
+}
+impl AsMut<FrameScratch> for FrameScratch {
+    fn as_mut(&mut self) -> &mut Self {
+        self
+    }
+}
+
+pub(super) struct FrameData {
     pub layout: window::FrameLayout,
     frame_started: Instant,
     writing: Instant,
+}
+
+struct Composing;
+pub(super) struct Ready;
+pub(super) struct Draft<Stage = Ready, Storage = FrameScratch> {
+    storage: Storage,
     cause: PublicationCause,
     stage: std::marker::PhantomData<Stage>,
 }
-impl Draft<Composing> {
-    fn ready(self, cause: PublicationCause) -> Draft<Ready> {
+impl<Stage, Storage: AsRef<FrameScratch>> std::ops::Deref for Draft<Stage, Storage> {
+    type Target = FrameData;
+
+    fn deref(&self) -> &FrameData {
+        self.storage
+            .as_ref()
+            .0
+            .as_ref()
+            .expect("composed frame metadata")
+    }
+}
+impl<Storage> Draft<Composing, Storage> {
+    fn ready(self, cause: PublicationCause) -> Draft<Ready, Storage> {
         Draft {
-            layout: self.layout,
-            frame_started: self.frame_started,
-            writing: self.writing,
+            storage: self.storage,
             cause,
             stage: std::marker::PhantomData,
         }
@@ -111,11 +140,15 @@ impl Draft<Composing> {
 
 /// Compose keyboard continuation privately. Work beyond this small turn budget
 /// yields to the input loop without publishing a viewport with unfinished point.
-pub(super) fn prepare(
+// Keep composition temporaries out of the event loop's persistent frame.
+#[inline(never)]
+pub(super) fn prepare<Storage: AsRef<FrameScratch> + AsMut<FrameScratch>>(
     runtime: &mut frame_state::SessionRuntime,
     ghosting: bool,
     menu_active: bool,
-) -> io::Result<Option<Draft>> {
+    mut storage: Storage,
+) -> io::Result<Option<Draft<Ready, Storage>>> {
+    let scratch = storage.as_mut();
     if matches!(
         runtime.frame.input.cursor_publication,
         CursorPublicationState::Admitted(_)
@@ -151,7 +184,7 @@ pub(super) fn prepare(
                 return Ok(None);
             }
         }
-        let mut draft = compose(
+        compose(
             PresentFacets {
                 navigation: &mut runtime.navigation,
                 frame: &mut runtime.frame,
@@ -159,6 +192,7 @@ pub(super) fn prepare(
             },
             ghosting,
             menu_active,
+            scratch,
         )?;
         if runtime.frame.input.pending_cursor.is_none() {
             // Continuation can demand new projection or syntax after the loop's
@@ -171,7 +205,11 @@ pub(super) fn prepare(
             {
                 return Ok(None);
             }
-            draft.frame_started = started;
+            scratch
+                .0
+                .as_mut()
+                .expect("composed frame metadata")
+                .frame_started = started;
             let cause = match std::mem::take(&mut runtime.frame.input.cursor_publication) {
                 CursorPublicationState::None | CursorPublicationState::Available(_) => {
                     PublicationCause::Independent
@@ -182,14 +220,33 @@ pub(super) fn prepare(
                 }
                 CursorPublicationState::Published => PublicationCause::Independent,
             };
+            let draft = Draft::<Composing, Storage> {
+                storage,
+                cause: PublicationCause::Independent,
+                stage: std::marker::PhantomData,
+            };
             return Ok(Some(draft.ready(cause)));
         }
-        if !super::cursor_dispatch::resume_composed(runtime, draft.layout) {
+        if !super::cursor_dispatch::resume_composed(
+            runtime,
+            scratch.0.as_ref().expect("composed frame metadata").layout,
+        ) {
             break;
         }
         replayed = true;
     }
     Ok(None)
+}
+
+/// Single-draft test adapter. The real loop lends its persistent storage to
+/// the same preparation implementation; tests may own one draft's scratch.
+#[cfg(test)]
+pub(super) fn prepare_owned(
+    runtime: &mut frame_state::SessionRuntime,
+    ghosting: bool,
+    menu_active: bool,
+) -> io::Result<Option<Draft>> {
+    prepare(runtime, ghosting, menu_active, FrameScratch::default())
 }
 
 #[cfg(test)]
@@ -205,7 +262,8 @@ pub(super) fn present(
         frame,
         messages,
     } = facets;
-    let draft = compose(
+    let mut scratch = FrameScratch::default();
+    compose(
         PresentFacets {
             navigation,
             frame,
@@ -213,7 +271,13 @@ pub(super) fn present(
         },
         ghosting,
         menu_active,
+        &mut scratch,
     )?;
+    let draft = Draft::<Composing> {
+        storage: scratch,
+        cause: PublicationCause::Independent,
+        stage: std::marker::PhantomData,
+    };
     publish(
         PresentFacets {
             navigation,
@@ -233,13 +297,14 @@ fn compose(
     facets: PresentFacets<'_>,
     ghosting: bool,
     menu_active: bool,
-) -> io::Result<Draft<Composing>> {
+    scratch: &mut FrameScratch,
+) -> io::Result<()> {
     let PresentFacets {
         navigation,
         frame,
         messages,
     } = facets;
-    let draft = compose_once(
+    compose_once(
         PresentFacets {
             navigation,
             frame,
@@ -248,10 +313,11 @@ fn compose(
         ghosting,
         menu_active,
         true,
+        scratch,
     )?;
     let unplanned = frame.display.canvas.finish_body_plan();
     if !unplanned && !frame.display.canvas.kept_body_broken() {
-        return Ok(draft);
+        return Ok(());
     }
     compose_once(
         PresentFacets {
@@ -262,6 +328,7 @@ fn compose(
         ghosting,
         menu_active,
         false,
+        scratch,
     )
 }
 
@@ -270,7 +337,8 @@ fn compose_once(
     ghosting: bool,
     menu_active: bool,
     keep_body: bool,
-) -> io::Result<Draft<Composing>> {
+    scratch: &mut FrameScratch,
+) -> io::Result<()> {
     // Anchor cadence before canvas work and transport, so their elapsed time
     // belongs to this interval rather than delaying the next one again.
     let frame_started = Instant::now();
@@ -457,13 +525,12 @@ fn compose_once(
         .input
         .interaction_timing
         .phase(crate::event_trace::Phase::Task, Instant::now());
-    Ok(Draft {
+    scratch.0 = Some(FrameData {
         layout,
         frame_started,
         writing,
-        cause: PublicationCause::Independent,
-        stage: std::marker::PhantomData,
-    })
+    });
+    Ok(())
 }
 
 /// Check the last presented frame (C755): compose the same state again,
@@ -489,6 +556,7 @@ pub(super) fn verify_presented(
         false,
         false,
         false,
+        &mut FrameScratch::default(),
     )?;
     runtime
         .frame
@@ -501,10 +569,12 @@ pub(super) fn verify_presented(
     Ok(())
 }
 
-pub(super) fn publish(
+// Publication must not inline its cold/error temporaries into the loop.
+#[inline(never)]
+pub(super) fn publish<Storage: AsRef<FrameScratch>>(
     facets: PresentFacets<'_>,
     output: &mut impl FrameOutput,
-    draft: Draft,
+    draft: Draft<Ready, Storage>,
     startup: Option<StartupAdmission<'_, '_>>,
 ) -> io::Result<PresentedOutcome> {
     let PresentFacets {
@@ -512,10 +582,13 @@ pub(super) fn publish(
         frame,
         messages,
     } = facets;
-    let Draft {
+    let FrameData {
         layout,
         frame_started,
         writing,
+    } = *draft;
+    let Draft {
+        storage: _,
         cause: _cause,
         stage: _,
     } = draft;
@@ -682,6 +755,14 @@ mod publication_tests {
             state.independent();
         });
         assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn borrowed_draft_transports_only_storage_and_publication_authority() {
+        assert!(
+            std::mem::size_of::<Draft<Ready, &mut FrameScratch>>()
+                <= 2 * std::mem::size_of::<usize>()
+        );
     }
 
     #[test]
