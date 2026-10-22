@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/worker/* src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/search_worker.rs
+#+routes: src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/tui/bootstrap/* src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/worker/* src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/search_worker.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -91,6 +91,18 @@ for it. Threads running jobs count toward the resident cap, so a repeat starts
 nothing. Natively a thread start is cheap; in the browser build every thread
 is a Web Worker whose start costs tens of milliseconds, and a parked thread is
 a warm worker.
+On Linux, bootstrap also starts one session-owned =WorkerJob= after the first
+successful frame to populate the main executable's readable text pages.
+Its private =src/tui/bootstrap/code_pages.rs= module copies relocated ELF ranges from
+=dl_iterate_phdr=, then releases the loader callback before advising memory.
+The worker uses =MADV_POPULATE_READ= in cancellation-bounded chunks; an older
+kernel rejecting that advice receives =MADV_WILLNEED= instead. The fallback
+is only readahead and cannot promise populated page-table entries. No pages
+are locked; reclamation can evict them later. The UI does no mapping walk,
+filesystem read, population or completion wait, and no per-key check is added.
+The job's trace records its mapped byte count and whether fallback was used.
+macOS and browser/WASI builds leave executable residency to their platform.
+
 =spawn_named= runs finite detached work (view updates, background document
 stages, mark views, code-block highlighting, LSP document closing, the tmux
 refresh after a resume) as a pool job under its own =ov-…= name. A
