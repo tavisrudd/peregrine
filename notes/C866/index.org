@@ -1,0 +1,83 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C866
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-22: no env var reads in handlers, only on startup
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1644d-182d-718f-bfc8-e7e9dd30ae07
+:ADDED: [2026-10-22 Thu 08:48]
+:END:
+#+title: C866 — Environment is read only at startup
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1644d-475e-71d7-a1b1-b5d3a815aea4
+:ADDED: [2026-10-22 Thu 08:49]
+:END:
+
+Tavis (2026-10-22): no environment variable reads in event handlers; the
+environment is read only at startup. Reading it on the per-event path costs
+time on fast events such as cursor motion, and makes behaviour depend on
+when a handler runs.
+
+Runtime reads found at main =f492b363= outside tests and harnesses:
+- =TMUX= in =src/tui/external.rs= and =src/tui/presenter.rs=, and
+  =TMUX_PANE= in =src/tui/presenter.rs=.
+- =OV_DIRECTORY_PREFETCH= in =src/tui/navigation.rs=.
+- =HOME= in =src/tui/store_link.rs= and =src/tui/external/editor.rs=.
+- =PATH= and the zoxide variables in =src/tui/zoxide/database.rs=.
+- =XDG_STATE_HOME=, =XDG_CONFIG_HOME=, =HOME= and =OV_FACES= in
+  =src/tui/config.rs= and =src/tui/faces.rs= (check whether these already
+  run only at startup or on an explicit reload).
+
+C784 reads its own =OV_INTERACTION_USAGE= setting at startup.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1644d-475e-71d7-a1b1-b5d2240fd681
+:ADDED: [2026-10-22 Thu 08:49]
+:END:
+
+Capture the environment the viewer needs once, at startup in
+=src/tui/bootstrap.rs=, into one typed snapshot (the editor provider
+there already does this for its variables), and pass the snapshot or its
+fields to the code that reads them now. Child processes keep inheriting the
+real environment.
+
+Allowed paths: the files listed in Context, =src/tui/bootstrap.rs=, their
+tests, and =performance.org= for the rule.
+
+Out of scope: test-only fixtures and profiling harnesses that read
+variables (theme picker, scroll, projection, zoxide profile and similar
+=OV_*= harness inputs), and the CLI in =src/cli.rs=, which runs before the
+viewer starts.
+
+Done when:
+- [ ] No =env::var= or =env::var_os= call remains in viewer code outside
+  startup, tests and harnesses; a test or a grep check in the test suite
+  keeps it that way.
+- [ ] Behaviour is unchanged: tmux detection, editor launch, store links,
+  zoxide lookups, faces and state paths work as before (focused tests).
+- [ ] =performance.org= states the rule: the environment is read only at
+  startup, never on the per-event path.
+
+Stop and record if: a variable must follow changes made after startup (a
+real runtime dependency), or a reader runs in a child process that cannot
+receive the snapshot.
+
+* TODO One startup environment snapshot
+:PROPERTIES:
+:ID: org:01a1644d-475e-71d7-a1b1-b5d1add9131c
+:ADDED: [2026-10-22 Thu 08:49]
+:END:
+
+* TODO Rule and regression check
+:PROPERTIES:
+:ID: org:01a1644d-475e-71d7-a1b1-b5d0414b26d4
+:ADDED: [2026-10-22 Thu 08:49]
+:END:
