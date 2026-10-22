@@ -323,6 +323,7 @@ fn write_modeline(
 /// changes.
 #[derive(Default)]
 pub(super) struct ModelineCache {
+    revision: u64,
     /// The path label, major mode, width and theme generation `text` was
     /// written for.
     path: String,
@@ -334,6 +335,9 @@ pub(super) struct ModelineCache {
 }
 
 impl ModelineCache {
+    pub(super) fn revision(&self) -> u64 {
+        self.revision
+    }
     /// The modeline of the buffer at `path` in `mode`, `columns` wide.
     pub(super) fn text(
         &mut self,
@@ -388,6 +392,7 @@ impl ModelineCache {
             && self.minor == options.minor
             && self.details == options.details;
         if !current {
+            self.revision = self.revision.wrapping_add(1);
             self.text.clear();
             write_modeline(&mut self.text, path, mode, columns, options);
             self.path.clear();

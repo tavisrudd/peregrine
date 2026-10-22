@@ -238,6 +238,7 @@ pub(super) struct Canvas {
     pub(super) source_search: Option<std::sync::Arc<super::search_ui::SourceHighlights>>,
     /// Cursor placement belongs to this complete pending frame, not the terminal.
     cursor: Option<(usize, usize)>,
+    previous_cursor: Option<(usize, usize)>,
     cursor_request: Option<CursorRequest>,
     cursor_point: Option<super::cell_map::Hit>,
     surface: WindowSurface,
@@ -253,6 +254,7 @@ pub(super) struct Canvas {
     building: String,
     building_at: Option<(usize, usize)>,
     cluster_rows: Vec<bool>,
+    cluster_columns: Vec<u64>,
     pub(super) palette: Palette,
     /// The plain text of the last `text` call, up to where it was clipped,
     /// with the columns of each of its characters.
@@ -261,14 +263,17 @@ pub(super) struct Canvas {
     remap: Vec<u16>,
     /// Which rows of the selected window's body this frame paints.
     body: BodyDamage,
+    kept_bodies: Vec<(KeptBody, Option<super::cell_map::Witness>)>,
+    kept_chrome: Vec<Rect>,
+    revoked_regions: Vec<Rect>,
+    protected_bodies: Vec<(Rect, bool)>,
+    pending_layout: Option<super::window::FrameLayout>,
     /// The surface itself is reusable only after a successful publication.
     surface_accepted: bool,
-    accepted_layout: Option<super::window::FrameLayout>,
     protected_body: Option<Rect>,
     body_clear_pending: bool,
     painted_rows: Vec<bool>,
-    body_clusters: Vec<bool>,
-    fresh_clusters: Vec<bool>,
+    damage: Vec<ov_render::Rect>,
     /// Actual compose_once calls, without instrumenting release workloads.
     #[cfg(test)]
     pub(super) composition_passes: usize,
@@ -301,6 +306,7 @@ struct BodyDamage {
     /// The window's paint changed while it painted, so kept rows would mix
     /// two states; the frame must be composed again in full.
     broken: bool,
+    record_index: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -435,12 +441,17 @@ impl CanvasRegion<'_> {
     pub(super) fn width(&self) -> usize {
         self.rect.width
     }
-    /// Whether this frame paints local row `y`: false only for a selected
-    /// window's body row that keeps its presented cells
+    /// Whether this frame paints local row `y`: false for a region that
+    /// keeps its presented cells
     /// ([`Canvas::plan_body`]). A painter skips such a row's cells and cell
     /// proofs, never its other effects.
     pub(super) fn paints(&self, y: usize) -> bool {
-        self.canvas.paints_row(self.rect, self.rect.y + y)
+        y < self.rect.height
+            && self
+                .rect
+                .y
+                .checked_add(y)
+                .is_some_and(|row| self.canvas.paints_row(self.rect, row))
     }
     pub(super) fn height(&self) -> usize {
         self.rect.height
@@ -469,7 +480,7 @@ impl CanvasRegion<'_> {
         max: usize,
         mapped: bool,
     ) -> (usize, bool) {
-        if y >= self.height() || x >= self.width() || max == 0 {
+        if !self.paints(y) || y >= self.height() || x >= self.width() || max == 0 {
             self.canvas.plain.clear();
             self.canvas.columns.clear();
             return (x, false);
@@ -500,7 +511,7 @@ impl CanvasRegion<'_> {
     /// Fill `n` cells from column `x` of row `y` with the one-column glyph
     /// `ch` in `style`, clipped to the region.
     pub(super) fn fill_glyph(&mut self, y: usize, x: usize, n: usize, ch: char, style: Style) {
-        if y >= self.height() || x >= self.width() || n == 0 {
+        if !self.paints(y) || y >= self.height() || x >= self.width() || n == 0 {
             self.canvas.plain.clear();
             self.canvas.columns.clear();
             return;
@@ -634,7 +645,7 @@ impl CanvasRegion<'_> {
 
     fn range(&self, y: usize, from: usize, to: usize) -> Option<(usize, usize, usize)> {
         let to = to.min(self.width());
-        if y >= self.height() || from >= to {
+        if !self.paints(y) || y >= self.height() || from >= to {
             return None;
         }
         Some((self.rect.y + y, self.rect.x + from, self.rect.x + to))
@@ -653,7 +664,7 @@ impl CanvasRegion<'_> {
     }
 
     pub(super) fn patch_chars(&mut self, y: usize, ranges: &[(usize, usize)], patch: Patch) {
-        if y < self.height() {
+        if self.paints(y) && y < self.height() {
             let bounds = self.rect.x..self.rect.x + self.width();
             self.canvas
                 .patch_chars_in(self.rect.y + y, ranges, patch, bounds);
@@ -688,6 +699,9 @@ impl CanvasRegion<'_> {
         let ids = &ids[..remaps.len().min(REMAPS)];
         let (left, right) = (self.rect.x, self.rect.x + self.rect.width);
         for y in self.rect.y..self.rect.y + self.rect.height {
+            if !self.canvas.paints_row(self.rect, y) {
+                continue;
+            }
             for cell in &mut self.canvas.row_mut(y)[left..right] {
                 if let Some(&(_, to)) = ids.iter().find(|(from, _)| *from == cell.bg) {
                     cell.bg = to;
@@ -697,7 +711,7 @@ impl CanvasRegion<'_> {
     }
 
     pub(super) fn clear_row(&mut self, y: usize) {
-        if y >= self.height() {
+        if !self.paints(y) || y >= self.height() {
             return;
         }
         let y = self.rect.y + y;
@@ -738,6 +752,7 @@ impl Canvas {
             positions: Default::default(),
             source_search: None,
             cursor: None,
+            previous_cursor: None,
             cursor_request: None,
             cursor_point: None,
             surface: WindowSurface::new(0, 0).expect("empty surface"),
@@ -747,18 +762,22 @@ impl Canvas {
             building: String::new(),
             building_at: None,
             cluster_rows: Vec::new(),
+            cluster_columns: Vec::new(),
             palette: Palette::default(),
             plain: String::new(),
             columns: Vec::new(),
             remap: Vec::new(),
             body: BodyDamage::default(),
+            kept_bodies: Vec::new(),
+            kept_chrome: Vec::new(),
+            revoked_regions: Vec::new(),
+            protected_bodies: Vec::new(),
+            pending_layout: None,
             surface_accepted: false,
-            accepted_layout: None,
             protected_body: None,
             body_clear_pending: false,
             painted_rows: Vec::new(),
-            body_clusters: Vec::new(),
-            fresh_clusters: Vec::new(),
+            damage: Vec::new(),
             #[cfg(test)]
             composition_passes: 0,
         };
@@ -789,11 +808,25 @@ impl Canvas {
         self.start_frame(width, height);
         self.surface.cells_mut().fill(BLANK);
         self.cluster_rows.fill(false);
+        self.cluster_columns.fill(0);
+        self.damage_all();
     }
 
     fn start_frame(&mut self, width: usize, height: usize) {
         self.positions.begin(width, height);
+        self.damage.clear();
+        let required =
+            height.saturating_mul(self.positions.accepted_paints().len().saturating_add(1));
+        if self.damage.capacity() < required {
+            self.damage.reserve(required);
+        }
         self.body = BodyDamage::default();
+        self.kept_bodies.clear();
+        self.kept_chrome.clear();
+        self.revoked_regions.clear();
+        self.protected_bodies.clear();
+        self.pending_layout = None;
+        self.previous_cursor = self.cursor;
         self.cursor = None;
         self.cursor_request = None;
         self.cursor_point = None;
@@ -802,6 +835,9 @@ impl Canvas {
                 .unwrap_or_else(|_| WindowSurface::new(0, 0).expect("empty surface"));
             self.cluster_rows.resize(self.surface.height(), false);
             self.cluster_rows.truncate(self.surface.height());
+            self.cluster_columns
+                .resize(self.surface.width().div_ceil(64) * self.surface.height(), 0);
+            self.cluster_columns.fill(0);
         }
         if self.clusters.len() > CLUSTER_ARENA_RESET_AT {
             self.clusters.clear();
@@ -817,14 +853,10 @@ impl Canvas {
         self.body_clear_pending = false;
         self.painted_rows.resize(self.height(), true);
         self.painted_rows.fill(true);
-        self.body_clusters.resize(self.height(), false);
-        self.fresh_clusters.resize(self.height(), false);
-        self.fresh_clusters.fill(false);
     }
 
-    /// Protect the accepted selected body until its ordinary paint plan is
-    /// known. Companion and modeline drawing may precede that plan; their
-    /// columns are cleared now, while protected cells remain untouched.
+    /// Protect accepted regions until their producers plan this frame.
+    /// Clear only gaps; a changed region clears its own columns when planned.
     pub(super) fn begin_retained_frame(
         &mut self,
         width: usize,
@@ -832,43 +864,57 @@ impl Canvas {
         layout: super::window::FrameLayout,
         presented: bool,
     ) {
-        let reusable = presented
-            && self.surface_accepted
-            && self.width() == width
-            && self.height() == height
-            && self.accepted_layout == Some(layout);
+        let reusable =
+            presented && self.surface_accepted && self.width() == width && self.height() == height;
         let generation = self.generation();
         self.start_frame(width, height);
+        self.pending_layout = Some(layout);
         if !reusable || generation != self.generation() {
             self.surface.cells_mut().fill(BLANK);
             self.cluster_rows.fill(false);
+            self.cluster_columns.fill(0);
+            self.damage_all();
             return;
         }
-        let body = layout.rects.body;
-        self.protected_body = Some(body);
-        self.body_clear_pending = true;
+        for record in self.positions.accepted_paints() {
+            let rect = record.rect();
+            if rect.width != 0 && rect.height != 0 {
+                self.protected_bodies.push((rect, false));
+            }
+        }
+        self.body_clear_pending = !self.protected_bodies.is_empty();
+        self.painted_rows.fill(false);
         for y in 0..self.height() {
-            if y >= body.y && y < body.y.saturating_add(body.height) {
-                let left = body.x.min(self.width());
-                let right = body.x.saturating_add(body.width).min(self.width());
-                self.painted_rows[y] = left != 0 || right != self.width();
-                let width = self.width();
-                let row = &mut self.surface.cells_mut()[y * width..(y + 1) * width];
-                row[..left].fill(BLANK);
-                row[right..].fill(BLANK);
-                self.cluster_rows[y] = self.body_clusters[y];
-            } else {
-                self.row_mut(y).fill(BLANK);
-                self.cluster_rows[y] = false;
+            let mut x = 0;
+            while x < self.width() {
+                let next = self
+                    .protected_bodies
+                    .iter()
+                    .map(|(rect, _)| rect)
+                    .filter(|rect| {
+                        y >= rect.y
+                            && y < rect.y.saturating_add(rect.height)
+                            && rect.x.saturating_add(rect.width) > x
+                    })
+                    .min_by_key(|rect| rect.x)
+                    .copied();
+                let right = next.map_or(self.width(), |rect| rect.x.min(self.width()));
+                if x < right {
+                    self.damage_span(y, x, right);
+                    self.row_mut(y)[x..right].fill(BLANK);
+                    self.clear_cluster_columns(y, x..right);
+                }
+                x = next.map_or(self.width(), |rect| {
+                    rect.x.saturating_add(rect.width).min(self.width())
+                });
             }
         }
     }
 
     /// Accept only the already-composed surface, together with its existing
-    /// paint record. An abandoned draft or failed write cannot authorize reuse.
+    /// paint records. An abandoned draft or failed write cannot authorize reuse.
     pub(super) fn accept_surface(&mut self) {
         self.surface_accepted = true;
-        self.accepted_layout = self.positions.pending_paint().map(|record| record.layout);
     }
 
     #[cfg(test)]
@@ -876,6 +922,45 @@ impl Canvas {
         self.surface_accepted = true;
     }
 
+    pub(super) fn damage(&self) -> &[ov_render::Rect] {
+        &self.damage
+    }
+    pub(super) fn damage_capacity(&self) -> usize {
+        self.damage.capacity().max(1)
+    }
+
+    fn damage_all(&mut self) {
+        self.damage.clear();
+        for y in 0..self.height() {
+            if self.width() != 0 {
+                self.damage
+                    .push(ov_render::Rect::new(0, y, self.width(), 1));
+            }
+        }
+    }
+
+    fn damage_span(&mut self, y: usize, from: usize, to: usize) {
+        if from >= to {
+            return;
+        }
+        let mut span = ov_render::Rect::new(from, y, to - from, 1);
+        let at = self
+            .damage
+            .partition_point(|old| old.y < y || (old.y == y && old.x + old.width < from));
+        while self
+            .damage
+            .get(at)
+            .is_some_and(|old| old.y == y && old.x <= span.x + span.width)
+        {
+            let old = self.damage.remove(at);
+            let end = (span.x + span.width).max(old.x + old.width);
+            span.x = span.x.min(old.x);
+            span.width = end - span.x;
+        }
+        self.damage.insert(at, span);
+    }
+
+    #[cfg(test)]
     pub(super) fn painted_rows(&self) -> &[bool] {
         &self.painted_rows
     }
@@ -908,7 +993,7 @@ impl Canvas {
     /// protected surface may keep presented body rows.
     pub(super) fn permit_kept_body(&mut self, presented: bool) {
         self.body.permitted = true;
-        self.body.presented = presented && self.protected_body.is_some();
+        self.body.presented = presented && !self.protected_bodies.is_empty();
     }
 
     /// Plan the selected window's body before its painter runs. `paint` is
@@ -922,36 +1007,200 @@ impl Canvas {
         layout: super::window::FrameLayout,
         paint: Option<(super::cell_map::BodyPaint, Option<usize>)>,
     ) {
+        self.protected_body = Some(layout.rects.body);
         self.plan_body_record(layout, paint);
         self.clear_planned_body();
+    }
+
+    /// A producer with no reusable region proof must cover its whole allocation.
+    pub(super) fn plan_full_window(&mut self, rect: Rect) {
+        self.revoked_regions.push(rect);
+        self.kept_chrome.retain(|kept| !kept.intersects(rect));
+        self.kept_bodies
+            .retain(|(kept, _)| !kept.body.intersects(rect));
+        for (protected, planned) in &mut self.protected_bodies {
+            if rect.intersects(*protected) {
+                *planned = true;
+            }
+        }
+        self.body_clear_pending = self.protected_bodies.iter().any(|(_, planned)| !planned);
+        for y in rect.y..rect.y.saturating_add(rect.height).min(self.height()) {
+            let end = rect.x.saturating_add(rect.width).min(self.width());
+            self.damage_span(y, rect.x.min(end), end);
+            self.row_mut(y)[rect.x.min(end)..end].fill(BLANK);
+            self.clear_cluster_columns(y, rect.x.min(end)..end);
+        }
+    }
+
+    /// The same accepted-record list authorizes chrome and body retention.
+    pub(super) fn plan_chrome(
+        &mut self,
+        layout: super::window::FrameLayout,
+        role: super::cell_map::PaintRole,
+        rect: Rect,
+        revision: Option<u64>,
+    ) -> bool {
+        self.plan_chrome_identity(
+            layout,
+            role,
+            rect,
+            revision.map(super::cell_map::ChromePaint::Revision),
+        )
+    }
+
+    pub(super) fn plan_owned_chrome(
+        &mut self,
+        layout: super::window::FrameLayout,
+        role: super::cell_map::PaintRole,
+        rect: Rect,
+        paint: Option<(super::cell_map::PaintOwner, u64)>,
+    ) -> bool {
+        self.plan_chrome_identity(
+            layout,
+            role,
+            rect,
+            paint.map(|(owner, revision)| super::cell_map::ChromePaint::Producer {
+                owner,
+                revision,
+            }),
+        )
+    }
+
+    pub(super) fn plan_tree(
+        &mut self,
+        layout: super::window::FrameLayout,
+        paint: Option<super::cell_map::BodyPaint>,
+    ) -> bool {
+        self.plan_chrome_identity(
+            layout,
+            super::cell_map::PaintRole::Tree,
+            layout.rects.body,
+            paint.map(super::cell_map::ChromePaint::Pane),
+        )
+    }
+
+    pub(super) fn plan_echo(
+        &mut self,
+        rect: Rect,
+        texts: [Option<&str>; 6],
+        options: super::cell_map::TextOptions,
+        faces: [Option<super::faces::FaceId>; 2],
+        animated: bool,
+    ) -> bool {
+        let layout = self.pending_layout.unwrap_or_else(|| {
+            super::window::FrameLayout::in_rect(
+                super::window::FrameId(0),
+                super::window::WindowId::FIRST,
+                Rect {
+                    x: 0,
+                    y: 0,
+                    width: self.width(),
+                    height: self.height(),
+                },
+                super::window::PanelRequest::default(),
+                0,
+            )
+        });
+        let identity = (!animated && self.body.permitted && rect.width > 0 && rect.height > 0)
+            .then(|| {
+                super::cell_map::ChromePaint::Text(self.positions.text_paint(texts, options, faces))
+            });
+        let paint =
+            self.plan_chrome_identity(layout, super::cell_map::PaintRole::Echo, rect, identity);
+        if !paint && options.prompt {
+            self.cursor = self.previous_cursor;
+        }
+        paint
+    }
+
+    fn plan_chrome_identity(
+        &mut self,
+        layout: super::window::FrameLayout,
+        role: super::cell_map::PaintRole,
+        rect: Rect,
+        identity: Option<super::cell_map::ChromePaint>,
+    ) -> bool {
+        if rect.width == 0 || rect.height == 0 {
+            return false;
+        }
+        for (protected, planned) in &mut self.protected_bodies {
+            if *protected == rect {
+                *planned = true;
+            }
+        }
+        self.body_clear_pending = self.protected_bodies.iter().any(|(_, planned)| !planned);
+        let record =
+            identity
+                .filter(|_| self.body.permitted)
+                .map(|identity| super::cell_map::PaintRecord {
+                    paint: super::cell_map::Paint::Chrome {
+                        owner: if role == super::cell_map::PaintRole::Echo {
+                            super::cell_map::PaintScope::Frame(layout.frame)
+                        } else {
+                            super::cell_map::PaintScope::Window(super::window::WindowRef {
+                                frame: layout.frame,
+                                window: layout.window,
+                            })
+                        },
+                        role,
+                        rect,
+                        identity,
+                    },
+                    layout,
+                    theme: super::faces::generation(),
+                    generation: self.generation(),
+                    point_row: None,
+                });
+        let keep = self.body.presented
+            && !self
+                .revoked_regions
+                .iter()
+                .any(|revoked| revoked.intersects(rect))
+            && record
+                .as_ref()
+                .is_some_and(|record| self.positions.reusable(record).is_some());
+        if let Some(record) = record {
+            self.positions.record_paint(record);
+        }
+        if keep {
+            self.kept_chrome.push(rect);
+        } else {
+            for y in rect.y..rect.y.saturating_add(rect.height).min(self.height()) {
+                let end = rect.x.saturating_add(rect.width).min(self.width());
+                self.damage_span(y, rect.x.min(end), end);
+                self.row_mut(y)[rect.x.min(end)..end].fill(BLANK);
+                self.clear_cluster_columns(y, rect.x.min(end)..end);
+            }
+        }
+        !keep
     }
 
     /// Normal painters must plan before drawing. In release builds, an
     /// omitted plan clears the protected rows and requests a full recompose
     /// as a last resort; this also discards anything that painter just drew.
     pub(super) fn finish_body_plan(&mut self) -> bool {
-        let unplanned = self.body_clear_pending;
-        debug_assert!(
-            !unplanned,
-            "a protected body must be planned before drawing"
-        );
-        self.clear_planned_body();
+        let unplanned = self.protected_bodies.iter().any(|(_, planned)| !planned);
+
+        self.body_clear_pending = false;
         unplanned
     }
 
     fn clear_planned_body(&mut self) {
-        if !std::mem::take(&mut self.body_clear_pending) {
+        let Some(body) = self.protected_body.take() else {
             return;
+        };
+        for (rect, planned) in &mut self.protected_bodies {
+            if *rect == body {
+                *planned = true;
+            }
         }
-        let body = self
-            .protected_body
-            .expect("a protected body awaits its plan");
+        self.body_clear_pending = self.protected_bodies.iter().any(|(_, planned)| !planned);
         let columns = body.x.min(self.width())..body.x.saturating_add(body.width).min(self.width());
         for y in body.y..body.y.saturating_add(body.height).min(self.height()) {
             if self.body.kept.is_none_or(|kept| kept.paints(y)) {
+                self.damage_span(y, columns.start, columns.end);
                 self.row_mut(y)[columns.clone()].fill(BLANK);
-                // Preserve only clusters already drawn outside the body.
-                self.cluster_rows[y] = self.fresh_clusters[y];
+                self.clear_cluster_columns(y, columns.clone());
             }
         }
     }
@@ -963,14 +1212,14 @@ impl Canvas {
     ) {
         self.body.kept = None;
         self.body.painting = false;
-        self.positions.record_paint(None);
+        self.body.record_index = None;
         // A frame whose other layers may cover the body leaves no record.
         let Some((paint, point_row)) = paint.filter(|_| self.body.permitted) else {
             return;
         };
         let body = layout.rects.body;
         let record = super::cell_map::PaintRecord {
-            paint,
+            paint: super::cell_map::Paint::Body(paint),
             layout,
             theme: super::faces::generation(),
             generation: self.generation(),
@@ -991,22 +1240,44 @@ impl Canvas {
         if covered || body.width == 0 {
             return;
         }
-        if let Some(accepted) = self
-            .positions
-            .reusable(&record)
-            .filter(|_| self.body.presented)
-        {
+        if let Some(accepted) = self.positions.reusable(&record).filter(|_| {
+            self.body.presented
+                && !self
+                    .revoked_regions
+                    .iter()
+                    .any(|rect| rect.intersects(body))
+        }) {
             self.body.kept = Some(KeptBody {
                 body,
-                painted: [
-                    accepted.point_row,
-                    record.point_row,
-                    self.cursor_request.as_ref().map(|request| request.row),
-                ],
+                painted: if (!layout.active || !layout.input_active)
+                    && accepted.point_row == record.point_row
+                    && accepted.body().map(|paint| paint.decoration)
+                        == record.body().map(|paint| paint.decoration)
+                {
+                    [None; 3]
+                } else {
+                    [
+                        accepted.point_row,
+                        record.point_row,
+                        self.cursor_request
+                            .as_ref()
+                            .filter(|request| {
+                                request.witness.window
+                                    == record.body().expect("body record").witness.window
+                            })
+                            .map(|request| request.row),
+                    ]
+                },
             });
             self.body.painting = true;
         }
-        self.positions.record_paint(Some(record));
+        self.body.record_index = Some(self.positions.record_paint(record));
+    }
+
+    pub(super) fn body_needs_paint(&self) -> bool {
+        self.body
+            .kept
+            .is_none_or(|kept| kept.painted.iter().any(Option::is_some))
     }
 
     /// The selected window's painter finished; `paint` is its body paint
@@ -1020,29 +1291,28 @@ impl Canvas {
         paint: Option<(super::cell_map::BodyPaint, Option<usize>)>,
     ) {
         self.body.painting = false;
-        if let Some(record) = self.positions.pending_paint() {
-            let body = record.layout.rects.body;
-            let columns =
-                body.x.min(self.width())..body.x.saturating_add(body.width).min(self.width());
-            for y in body.y..body.y.saturating_add(body.height).min(self.height()) {
-                if self.body.kept.is_none_or(|kept| kept.paints(y)) {
-                    self.body_clusters[y] = self.row(y)[columns.clone()]
-                        .iter()
-                        .any(|cell| cell.flags & CLUSTER != 0);
-                }
-            }
-        }
-        let Some(record) = self.positions.pending_paint() else {
+        let Some(index) = self.body.record_index else {
+            return;
+        };
+        let Some(record) = self.positions.pending_paint_at(index) else {
             return;
         };
         match paint {
-            Some((paint, _)) if paint == record.paint => {}
+            Some((paint, _)) if record.body() == Some(&paint) => {}
             Some((paint, _)) if self.body.kept.is_none() => {
-                self.positions.update_paint(paint);
+                self.positions.update_paint(index, paint);
             }
             _ => {
-                self.positions.record_paint(None);
+                self.positions.discard_paint(index);
+                self.body.record_index = None;
                 self.body.broken |= self.body.kept.is_some();
+            }
+        }
+        if self.body.record_index.is_some() {
+            if let Some((kept, record)) = self.body.kept.zip(self.positions.pending_paint_at(index))
+            {
+                self.kept_bodies
+                    .push((kept, record.body().expect("body record").witness.proven()));
             }
         }
     }
@@ -1055,7 +1325,7 @@ impl Canvas {
 
     /// Whether this frame keeps any presented body rows.
     pub(super) fn keeps_body(&self) -> bool {
-        self.body.kept.is_some()
+        !self.kept_bodies.is_empty()
     }
 
     /// The composed frame's cells, cluster rows, cursor and pending cell
@@ -1108,34 +1378,45 @@ impl Canvas {
 
     /// Whether a painter drawing `rect` paints frame row `y` this frame.
     fn paints_row(&self, rect: Rect, y: usize) -> bool {
-        match self.body.kept {
-            Some(kept) if self.body.painting && kept.body == rect => kept.paints(y),
-            _ => true,
+        if self.kept_chrome.iter().any(|kept| {
+            kept.x <= rect.x
+                && kept.y <= y
+                && kept.x.saturating_add(kept.width) >= rect.x.saturating_add(rect.width)
+                && y < kept.y.saturating_add(kept.height)
+        }) {
+            return false;
         }
+        if let Some(kept) = self
+            .body
+            .kept
+            .filter(|kept| self.body.painting && kept.body == rect)
+        {
+            return kept.paints(y);
+        }
+        self.kept_bodies
+            .iter()
+            .find(|(kept, _)| kept.body == rect)
+            .is_none_or(|(kept, _)| kept.paints(y))
     }
 
     /// Keep row-owned proofs by reference. Only a physical row painted by
     /// another window needs a merge with its newly staged proof columns.
     pub(super) fn keep_presented_body(&mut self) {
-        let Some(kept) = self.body.kept else {
-            return;
-        };
-        let Some(witness) = self
-            .positions
-            .pending_paint()
-            .map(|record| record.paint.witness.clone())
-        else {
-            return;
-        };
-        for y in kept.body.y
-            ..kept
-                .body
-                .y
-                .saturating_add(kept.body.height)
-                .min(self.height())
-        {
-            if !kept.paints(y) {
-                self.positions.keep_row(&witness, y);
+        for (kept, witness) in &self.kept_bodies {
+            for y in kept.body.y
+                ..kept
+                    .body
+                    .y
+                    .saturating_add(kept.body.height)
+                    .min(self.surface.height())
+            {
+                if !kept.paints(y) {
+                    if let Some(witness) = witness {
+                        self.positions.keep_row(witness, y);
+                    } else {
+                        self.positions.keep_unproved_row(y);
+                    }
+                }
             }
         }
     }
@@ -1656,7 +1937,8 @@ impl Canvas {
         cell.flags |= CLUSTER;
         cell.arena = GlyphArenaId::from_parts(text.len() as u16, 0);
         self.cluster_rows[y] = true;
-        self.fresh_clusters[y] = true;
+        let words = self.width().div_ceil(64);
+        self.cluster_columns[y * words + at / 64] |= 1 << (at % 64);
         self.building = text;
     }
 
@@ -1960,13 +2242,24 @@ impl Canvas {
         {
             self.building_at = None;
         }
-        let whole_row = bounds.start == 0 && bounds.end == self.width();
-        self.row_mut(y)[bounds].fill(BLANK);
-        // A partial clear keeps the conservative flag: another window may
-        // still hold clusters on this frame row.
-        if whole_row {
-            self.cluster_rows[y] = false;
+        self.row_mut(y)[bounds.clone()].fill(BLANK);
+        self.clear_cluster_columns(y, bounds);
+    }
+
+    /// One bit per cluster-bearing cell lets a partial clear retire its
+    /// cluster flag without inspecting a kept neighbour's cells.
+    fn clear_cluster_columns(&mut self, y: usize, bounds: std::ops::Range<usize>) {
+        let words = self.width().div_ceil(64);
+        let row = &mut self.cluster_columns[y * words..(y + 1) * words];
+        let mut left = bounds.start;
+        while left < bounds.end {
+            let end = bounds.end.min((left / 64 + 1) * 64);
+            let low = u64::MAX << (left % 64);
+            let high = u64::MAX >> (63 - (end - 1) % 64);
+            row[left / 64] &= !(low & high);
+            left = end;
         }
+        self.cluster_rows[y] = row.iter().any(|word| *word != 0);
     }
 
     /// Give columns `from..to` of row `y` exactly `style`.
@@ -2133,6 +2426,7 @@ impl Canvas {
             }
         }
         self.cluster_rows.copy_from_slice(&other.cluster_rows);
+        self.cluster_columns.copy_from_slice(&other.cluster_columns);
     }
 
     /// Append `cells` of this canvas to `out` as terminal output: SGR when
@@ -2811,6 +3105,26 @@ mod tests {
         assert_eq!(canvas.row(2)[9].attrs, Face::BOLD);
         canvas.region(rect(3, 1, 8, 2)).clear_row(0);
         assert!(canvas.row(1).iter().all(|cell| *cell == BLANK));
+    }
+
+    #[test]
+    fn partial_clear_retires_only_its_own_clusters() {
+        let mut canvas = Canvas::new(170, 2);
+        canvas.text(0, 1, "e\u{301}", 2);
+        canvas.text(0, 130, "e\u{301}", 2);
+        canvas.clear_row_in(0, 0..85);
+        assert!(
+            canvas.has_cluster(0),
+            "the kept neighbour still has a cluster"
+        );
+        canvas.clear_row_in(0, 85..170);
+        assert!(
+            !canvas.has_cluster(0),
+            "no stale whole-row write flag remains"
+        );
+        canvas.text(1, 63, "e\u{301}", 2);
+        canvas.clear_row_in(1, 63..65);
+        assert!(!canvas.has_cluster(1), "a clear can cross bitset words");
     }
 
     #[test]

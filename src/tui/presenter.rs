@@ -498,8 +498,9 @@ impl ScreenPresenter {
             self.id_generation = canvas.generation();
             composer.terminal_state_unknown();
         }
+        composer.reserve_spans(canvas.damage_capacity());
         composer
-            .stage_rows(canvas.surface(), canvas.painted_rows())
+            .stage_spans(canvas.surface(), canvas.damage())
             .map_err(|_| io::Error::other("canvas does not fit the frame"))?;
         self.written = Written::default();
         let written = write_frame(
@@ -587,18 +588,31 @@ fn write_frame(
         }
     }
     let width = canvas.width();
-    let mut pending: Option<(usize, usize, usize)> = None;
+    let mut last_row = None;
     let mut hide_before_paint = !controls.clear && controls.cursor_visible;
     let mut flush = |row: usize, from: usize, to: usize| {
+        let whole = canvas.has_cluster(row) || front_clusters.get(row).copied().unwrap_or(false);
+        if whole && last_row == Some(row) {
+            return;
+        }
+        if last_row != Some(row) {
+            written.rows += 1;
+        }
+        last_row = Some(row);
         // A slow transport may expose each row separately. Never let the real
         // cursor follow painting CUPs before its final point is restored.
         if hide_before_paint {
             bytes.extend_from_slice(b"\x1b[?25l");
             hide_before_paint = false;
         }
-        let whole = canvas.has_cluster(row) || front_clusters.get(row).copied().unwrap_or(false);
         let (from, to) = if whole { (0, width) } else { (from, to) };
-        let cells = &composer.row(row)[from..to];
+        // Kept columns need not exist in the composer's scratch image.
+        // A cluster-safe whole-row write reads the persistent canvas instead.
+        let cells = if whole {
+            &canvas.row(row)[from..to]
+        } else {
+            &composer.row(row)[from..to]
+        };
         let kept = if to == width {
             cells.len()
                 - cells
@@ -616,23 +630,10 @@ fn write_frame(
         if kept < cells.len() {
             bytes.extend_from_slice(b"\x1b[0m\x1b[K");
         }
-        written.rows += 1;
         written.bytes += bytes.len() - start;
     };
     for run in composer.diff() {
-        let end = run.x + run.cells.len();
-        match &mut pending {
-            Some((row, _, to)) if *row == run.y => *to = end,
-            _ => {
-                if let Some((row, from, to)) = pending.take() {
-                    flush(row, from, to);
-                }
-                pending = Some((run.y, run.x, end));
-            }
-        }
-    }
-    if let Some((row, from, to)) = pending {
-        flush(row, from, to);
+        flush(run.y, run.x, run.x + run.cells.len());
     }
     // Row encoding moves the terminal cursor too. Restore the frame's point
     // after all cells, inside the same synchronized update, even when point

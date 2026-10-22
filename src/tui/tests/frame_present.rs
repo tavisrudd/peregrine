@@ -488,7 +488,8 @@ fn publish_checked(
     session: &mut SessionRuntime,
     context: &str,
 ) -> (bool, super::super::presenter::Written) {
-    let draft = frame_present::prepare_owned(session, false, false)
+    let menu_active = session.frame.input.overlay.is_menu();
+    let draft = frame_present::prepare_owned(session, false, menu_active)
         .unwrap()
         .unwrap_or_else(|| panic!("{context}: the frame publishes"));
     let kept = session.frame.display.canvas.keeps_body();
@@ -515,6 +516,13 @@ fn settle_highlighting(session: &mut SessionRuntime) {
     refit(session);
     if let Some(view) = session.navigation.source_view.as_mut() {
         view.wait_for_frame_fixture();
+    }
+    for index in 0..session.frame.display.leaves.len() {
+        let id = session.frame.display.leaves[index].0;
+        let reference = session.reference(id);
+        if let Some(navigation::Buffer::Source(view)) = session.navigation.parked_view_mut(reference) {
+            view.wait_for_frame_fixture();
+        }
     }
 }
 
@@ -704,6 +712,124 @@ fn entry_preview_pointer_restores_the_owner_and_preserves_consumption() {
     }
 }
 
+#[test]
+fn motion_keeps_unchanged_modelines_echo_and_peer_columns() {
+    for source in [false, true] {
+        for split in [None, Some(ViewCommand::SplitWindowRight), Some(ViewCommand::SplitWindowBelow)] {
+            let fixture = Fixture::new("unchanged-peer-chrome");
+            let mut session = cursor_test_session(&fixture, 170, source);
+            if let Some(command) = split {
+                assert_eq!(session.run_window_command(command), WindowChange::Refit);
+            }
+            settle_highlighting(&mut session);
+            // A stable priority winner deliberately hides changing position
+            // notices: these are keys whose visible echo fields do not change.
+            session.frame.echo.notice = Some(("stable echo".to_owned(), None));
+            session.frame.echo.mtime_notice = None;
+            session.frame.echo.pulse = None;
+            for _ in 0..3 { publish_checked(&mut session, "warm split chrome"); }
+            for command in [ViewCommand::ForwardChar, ViewCommand::BackwardChar,
+                            ViewCommand::LineDown, ViewCommand::LineUp] {
+                run_cursor_fixture(&mut session, command, None);
+                let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
+                let mut chrome = vec![draft.layout.rects.modeline, draft.layout.echo];
+                chrome.extend(session.frame.display.others.iter().map(|layout| layout.rects.modeline));
+                for rect in chrome {
+                    assert!(!session.frame.display.canvas.damage().iter().any(|damage|
+                        damage.x < rect.x + rect.width && rect.x < damage.x + damage.width
+                        && damage.y >= rect.y && damage.y < rect.y + rect.height),
+                        "{command:?}: unchanged chrome is neither composed nor staged for diff");
+                }
+                for layout in &session.frame.display.others {
+                    let rect = layout.rects.body;
+                    assert!(!session.frame.display.canvas.damage().iter().any(|damage|
+                        damage.x < rect.x + rect.width && rect.x < damage.x + damage.width
+                        && damage.y >= rect.y && damage.y < rect.y + rect.height),
+                        "{command:?}: unchanged peer body never enters staging/diff");
+                }
+                frame_present::publish(PresentFacets {
+                    navigation: &mut session.navigation, frame: &mut session.frame,
+                    messages: &mut session.messages,
+                }, &mut TestOutput::new(), draft, None).unwrap();
+                frame_present::verify_presented(&mut session, "motion with unchanged peer/chrome").unwrap();
+            }
+            if split.is_some() {
+                session.run_window_command(ViewCommand::OtherWindow);
+                settle_highlighting(&mut session);
+                publish_checked(&mut session, "focus the previously retained peer");
+                session.navigation.window_mut().scroll(3);
+                publish_checked(&mut session, "scroll the peer while retaining the former selection");
+            }
+        }
+    }
+}
+
+#[test]
+fn picker_preview_retention_matches_a_full_repaint_and_scroll() {
+    use super::super::{file_picker::FilePicker, preview::{Landing, Target}};
+    for source in [false, true] {
+        let fixture = Fixture::new("kept-picker-preview");
+        let mut session = cursor_test_session(&fixture, 170, source);
+        settle_highlighting(&mut session);
+        publish_checked(&mut session, "origin before picker");
+        let key = session.navigation.key();
+        let mut picker = FilePicker::new(&key.0, &[], key.clone());
+        let rows = picker.panel_rows(session.frame.display.surface.height);
+        picker.preview.set_picker_rows(&mut session.navigation, rows);
+        picker.preview.select(Target { key, landing: Landing::Start, text: None,
+            preparation: None, search: None }, &mut session.navigation);
+        picker.preview.wait_loaded();
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while picker.preview.waiting() {
+            picker.preview.poll(&mut session.navigation);
+            assert!(Instant::now() < deadline, "preview settled");
+            std::thread::yield_now();
+        }
+        session.frame.input.overlay = Overlay::FilePicker(Box::new(picker));
+        settle_highlighting(&mut session);
+        for _ in 0..3 { publish_checked(&mut session, "warm picker preview"); }
+        let draft = frame_present::prepare_owned(&mut session, false, true).unwrap().unwrap();
+        let body = draft.layout.rects.body;
+        assert!(session.frame.display.canvas.keeps_body());
+        assert!(!session.frame.display.canvas.damage().iter().any(|span|
+            span.y >= body.y && span.y < body.y + body.height
+            && span.x < body.x + body.width && body.x < span.x + span.width));
+        frame_present::publish(PresentFacets { navigation: &mut session.navigation,
+            frame: &mut session.frame, messages: &mut session.messages },
+            &mut TestOutput::new(), draft, None).unwrap();
+        frame_present::verify_presented(&mut session, "unchanged picker preview").unwrap();
+        session.navigation.window_mut().scroll(1);
+        publish_checked(&mut session, "scrolled picker preview");
+    }
+}
+
+#[test]
+fn warm_kept_split_motion_allocates_nothing() {
+    for source in [false, true] {
+        let fixture = Fixture::new("kept-split-allocations");
+        let mut session = cursor_test_session(&fixture, 170, source);
+        assert_eq!(session.run_window_command(ViewCommand::SplitWindowRight), WindowChange::Refit);
+        settle_highlighting(&mut session);
+        session.frame.echo.notice = Some(("stable echo".to_owned(), None));
+        session.frame.echo.mtime_notice = None;
+        let mut output = TestOutput::new();
+        let mut step = |session: &mut SessionRuntime, forward| {
+            run_cursor_fixture(session, if forward { ViewCommand::ForwardChar } else { ViewCommand::BackwardChar }, None);
+            output.bytes.clear();
+            let draft = frame_present::prepare_owned(session, false, false).unwrap().unwrap();
+            frame_present::publish(PresentFacets { navigation: &mut session.navigation,
+                frame: &mut session.frame, messages: &mut session.messages },
+                &mut output, draft, None).unwrap();
+        };
+        for forward in [true, false, true, false, true, false] { step(&mut session, forward); }
+        for forward in [true, false, true, false] {
+            let (_, allocations) = crate::alloc_count::count_allocations(|| step(&mut session, forward));
+            assert_eq!(allocations, 0, "source={source}: two-window retained motion");
+        }
+        frame_present::verify_presented(&mut session, "allocation-counted split").unwrap();
+    }
+}
+
 /// Entry listings bypass draw_windows. A retained document with exactly the
 /// listing's layout must clear before drawing and compose the listing once.
 #[test]
@@ -752,7 +878,9 @@ fn directory_after_a_kept_document_composes_once_and_matches_a_full_repaint() {
             let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
             assert_eq!(session.frame.display.canvas.composition_passes - before, 1);
             assert!(!session.frame.display.canvas.keeps_body());
-            assert!(session.frame.display.canvas.painted_rows().iter().all(|row| *row));
+            assert!(session.frame.display.canvas.painted_rows().iter().enumerate()
+                .all(|(row, painted)| *painted || row == draft.layout.echo.y),
+                "directory paints its allocation; unchanged frame echo may remain kept");
             frame_present::publish(PresentFacets {
                 navigation: &mut session.navigation,
                 frame: &mut session.frame,

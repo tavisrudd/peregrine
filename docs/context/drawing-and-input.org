@@ -1653,14 +1653,17 @@ admission. These guards do not infer readiness from the absence of a wake.
   text (renderer rows, bat and delta output, labels built from faces) is
   decoded once as it is written, and row effects are style patches over cell
   ranges. =ScreenPresenter::present= stages the canvas in an
-  =ov_render::FrameComposer= using its painted-row mask. The canvas surface
-  persists; staging copies only painted rows into the composer's back image,
-  and diff and commit visit only those row spans. Reserved capacity prevents
-  separated spans from merging across untouched rows. Full frames still stage
-  and diff every row. The presenter emits each changed row from its first to its
-  last changed cell (a row holding a zero-width cluster, now or on the
-  terminal, is written whole from its first column, since terminals may
-  size clusters differently), turns trailing default blanks into one erase
+  =ov_render::FrameComposer= using producer-owned row spans. The canvas
+  surface persists; =stage_spans= copies only those columns, and diff and
+  commit visit only damaged spans. Reserved capacity prevents spans merging
+  across untouched windows or rows. Full frames still stage and diff every
+  row. The presenter emits changed runs separately, without writing through
+  retained gaps. A row holding a zero-width cluster, now or on the terminal,
+  is written whole from the persistent canvas, since terminals may size
+  clusters differently. A row-local bitset tracks cluster columns; partial
+  clears update its words without inspecting kept cells, so removing a
+  pane's last cluster cannot leave a stale whole-row write flag.
+  It turns trailing default blanks into one erase
   in line, and commits the image only after the write succeeds. Canvas
   colours are a palette of compact IDs that resets, with a full repaint,
   once it holds more than 30,000 colours. There is no separate output
@@ -1699,52 +1702,47 @@ admission. These guards do not infer readiness from the absence of a wake.
   bounded mapping and storage are parked on
   [[file:../../notes/C359/index.org][the bounded position-map card]].
 
-- Kept body rows: a frame where only point moved paints just point's rows
-  of the selected window and keeps every other body row from the presenter's
-  accepted image. The selected contents leaf answers
-  =WindowPaint::body_paint= with a =cell_map::BodyPaint= value (its
-  =Witness=, the hovered link and view revisions of installed styling) and
-  point's body row, or =None= whenever it cannot vouch for its rows (pulse,
-  search, picker, preview, link inspection, reshaping jobs or pending block
-  highlighting). =window::draw_windows= hands it to =Canvas::plan_body=,
-  which adds the leaf's =FrameLayout=, the face generation and the canvas
-  colour and cluster generation into a =PaintRecord=. When that record
-  equals the accepted frame's, the painter skips every body row except the
-  old and new point rows and the cursor request row (=CanvasRegion::paints=);
-  skipped rows still collect their link hits. After every layer is drawn,
-  =ScreenPresenter::keep_presented_body= retains accepted proof rows of the
-  same witness before staging; the canvas already holds their cells. A physical
-  row painted by another window merges its kept witness's columns into that
-  row's draft. Wholly kept rows never clear, copy or rewrite proof cells or
-  boundary arrays. One accepted proof image coexists with transactional
-  painted-row scratch, preserving old pointer authority until publication.
-  The paint record lives in pending frame metadata and is accepted only with a
-  successful write. =frame_present= permits a record only when no overlay,
-  menu, ghost frame or prefix menu draws over the body, and a body covered
-  by the echo, prompt, candidates or link preview rows records none. A
-  painter that changes its paint while drawing updates the record after a
-  full paint and forces a full recompose when it kept rows. Source views
-  advance =paint_revision= whenever styling or projection installs for
-  visible rows; documents advance theirs when block highlighting installs.
-  =frame_present::verify_presented= compares each test frame's terminal
-  image, cursor and proofs with a full repaint of the same state. A
-  character motion costs about 45 per cent fewer instructions
-  ([[file:../../notes/C755/index.org][C755]]); other windows are still
-  painted every frame ([[file:../../notes/C759/index.org][C759]]).
-  The canvas protects an accepted body only while its frame layout and cell
-  identities match. Other columns clear before drawing; the existing paint
-  record then chooses which protected body rows clear and repaint. Cached body
-  cluster facts avoid scanning kept cells. Only a successful publication accepts
-  this surface. An abandoned private draft, failed write, terminal invalidation,
-  resize or identity reset falls back to a full frame. Debug-only row receipts
-  observe staging, diff access and commit; release workloads omit them.
-  Entry listings bypass the shared window painter, so they plan with no
-  retained-body record and clear the protected body before drawing, including
-  when the tree is shown. These paths compose once. A visible outline companion
-  does not disable retained contents rows. An unplanned
-  protected body asserts in debug builds and forces full recomposition only
-  as a release safety net. The staging boundary also asserts that no protected
-  body awaits its plan.
+- Region retention uses one bounded pending/accepted =PaintRecord= list
+  for visible contents, tree and preview bodies, headers, modelines and
+  the shared echo/minibuffer. Records and scratch capacity are reused;
+  only successful terminal publication accepts them. Window bodies answer
+  =WindowPaint::body_paint= with immutable snapshot/projection identity,
+  folds, narrowing, viewport, installed styling, hover, search highlights
+  and point decoration. The frame adds geometry, focus, face and canvas
+  generations. Point-only decoration changes repaint the old/new point
+  and cursor rows through C755's existing rule; unchanged inactive bodies
+  can skip their painter entirely. Unsupported or changing producers
+  return no proof and repaint through their ordinary painter.
+  =WindowPaint::tree_paint= supplies the tree's outline, selection, range,
+  folds and viewport identity. Tree and contents use the same record list.
+  Stable picker previews can retain their body and search overlay. A
+  provisional =PaintWitness= can establish pixel equality without a
+  buffer owner; it cannot establish source-hit authority.
+  Headers and modelines have independent producer-owned revisions, including
+  an owner identity so a replacement view cannot collide with a fresh
+  cache's revision. Echo identity compares resolved message/notice/prompt
+  text, styling, cursor and animation phases before formatting or decoding
+  the row. Exact text keys recycle capacity with the accepted/pending
+  records, so changing position text does not allocate once warm.
+  Unchanged chrome skips composition and staging; changed fields
+  repaint only their row. Hovered headers and active pulses conservatively
+  repaint. Source and document styling installations revoke their body
+  record through their existing paint revision.
+  Cells remain in the one persistent frame canvas. Accepted source proofs
+  remain in one image with transactional painted-row scratch. Entirely
+  kept physical rows update owner metadata without rewriting proof arrays;
+  multiple kept windows can share one row. A row painted in another pane
+  merges only retained owners' spans. Kept hit metadata remains available.
+  Resizing, identity reset, failed output and abandoned drafts prevent
+  reuse. Removed or unplanned protected regions force full recomposition
+  before publication. Covered regions and unsupported overlays repaint;
+  entry listings explicitly revoke their allocation's retention before
+  drawing. Producer changes during partial paint also force a full pass.
+  =frame_present::verify_presented= compares cells, cursor and proofs with
+  a full repaint, including the active picker state. The span list is the
+  producer-side source of truth for later diff optimization: today
+  =FrameComposer::diff= still compares front/back cells individually
+  inside those spans. See [[file:../../notes/C759/index.org][window and pane retention]].
 
 - =src/tui/frame_rate.rs= owns the shared =FrameRate= policy. =FrameDisplay=
   retains the frame-local selection, initialized from =[display] frame-rate=.

@@ -61,6 +61,41 @@ pub(super) struct Witness {
     pub folds: u64,
     pub scope: Option<usize>,
 }
+/// Pixel identity also serves provisional previews, without granting source
+/// authority until a real buffer owner is present.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct PaintWitness {
+    pub window: WindowRef,
+    pub buffer: Option<BufferId>,
+    pub snapshot: Snapshot,
+    pub body: Rect,
+    pub top: usize,
+    pub layout: u64,
+    pub folds: u64,
+    pub scope: Option<usize>,
+}
+impl PaintWitness {
+    pub fn proven(&self) -> Option<Witness> {
+        Some(Witness {
+            window: self.window,
+            buffer: self.buffer?,
+            snapshot: self.snapshot.clone(),
+            body: self.body,
+            top: self.top,
+            layout: self.layout,
+            folds: self.folds,
+            scope: self.scope,
+        })
+    }
+}
+#[derive(Clone)]
+pub(super) struct SearchPaint(pub Arc<super::search_ui::SourceHighlights>);
+impl PartialEq for SearchPaint {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl Eq for SearchPaint {}
 /// Everything that decided one window's body cells apart from point, as a
 /// value. A frame keeps the body cells it last presented only when this and
 /// the frame's own inputs equal that frame's record; any difference repaints
@@ -69,7 +104,9 @@ pub(super) struct Witness {
 pub(super) struct BodyPaint {
     /// Window, buffer snapshot, body rectangle, top, projection, folds and
     /// narrowing scope.
-    pub witness: Witness,
+    pub witness: PaintWitness,
+    pub decoration: Option<super::current_line::CurrentLineFrame>,
+    pub search: Option<SearchPaint>,
     /// The link under the pointer, as (window row, first column, end column).
     pub hover: Option<(usize, usize, usize)>,
     /// View-owned revisions of the rest of what its rows show: installed
@@ -77,11 +114,75 @@ pub(super) struct BodyPaint {
     pub revisions: [u64; 6],
 }
 
-/// One frame's body paint, recorded with the cells it describes and
-/// accepted with them.
+impl BodyPaint {
+    fn same_base(&self, other: &Self) -> bool {
+        self.witness == other.witness
+            && self.search == other.search
+            && self.hover == other.hover
+            && self.revisions == other.revisions
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PaintRole {
+    Header,
+    Modeline,
+    Echo,
+    Tree,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct TextOptions {
+    pub prompt: bool,
+    pub cursor: usize,
+    pub suppressed_attrs: u16,
+    pub gap: usize,
+    pub styled: bool,
+    pub position_phase: Option<usize>,
+    pub mtime_phase: Option<usize>,
+}
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct TextPaint {
+    pub texts: [String; 6],
+    pub present: [bool; 6],
+    pub options: TextOptions,
+    pub faces: [Option<super::faces::FaceId>; 2],
+}
+#[derive(Clone, Default)]
+pub(super) struct PaintOwner(Arc<()>);
+impl PartialEq for PaintOwner {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl Eq for PaintOwner {}
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum ChromePaint {
+    Revision(u64),
+    Producer { owner: PaintOwner, revision: u64 },
+    Pane(BodyPaint),
+    Text(TextPaint),
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PaintScope {
+    Frame(super::window::FrameId),
+    Window(WindowRef),
+}
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum Paint {
+    Body(BodyPaint),
+    Chrome {
+        owner: PaintScope,
+        role: PaintRole,
+        rect: Rect,
+        identity: ChromePaint,
+    },
+}
+
+/// One producer region, accepted transactionally with its cells.
 #[derive(Clone)]
 pub(super) struct PaintRecord {
-    pub paint: BodyPaint,
+    pub paint: Paint,
     pub layout: super::window::FrameLayout,
     /// Face generation the rows were painted in.
     pub theme: u64,
@@ -91,11 +192,37 @@ pub(super) struct PaintRecord {
     pub point_row: Option<usize>,
 }
 impl PaintRecord {
+    pub fn body(&self) -> Option<&BodyPaint> {
+        match &self.paint {
+            Paint::Body(body) => Some(body),
+            Paint::Chrome { .. } => None,
+        }
+    }
+    pub fn rect(&self) -> Rect {
+        match self.paint {
+            Paint::Body(_) => self.layout.rects.body,
+            Paint::Chrome { rect, .. } => rect,
+        }
+    }
     /// Whether `other` paints the same body cells, wherever point is.
     pub(super) fn same_cells(&self, other: &Self) -> bool {
-        self.paint == other.paint
-            && self.layout == other.layout
-            && self.theme == other.theme
+        (match (&self.paint, &other.paint) {
+            (Paint::Body(left), Paint::Body(right)) => left.same_base(right),
+            _ => self.paint == other.paint,
+        }) && (if matches!(
+            self.paint,
+            Paint::Chrome {
+                role: PaintRole::Echo,
+                ..
+            }
+        ) {
+            true
+        } else if matches!(self.paint, Paint::Chrome { .. }) {
+            self.layout.active == other.layout.active
+                && self.layout.input_active == other.layout.input_active
+        } else {
+            self.layout == other.layout
+        }) && self.theme == other.theme
             && self.generation == other.generation
     }
 }
@@ -174,7 +301,6 @@ struct Row {
     cells: Vec<Option<Cell>>,
     boundaries: Vec<usize>,
     owners: Vec<RowOwner>,
-    retained_owner: Option<NonZeroUsize>,
     #[cfg(test)]
     mouse_bytes: Vec<usize>,
     #[cfg(test)]
@@ -198,7 +324,6 @@ impl Row {
         self.cells.resize(width, None);
         self.boundaries.resize(width, 0);
         self.owners.clear();
-        self.retained_owner = None;
         if self.owners.capacity() == 0 {
             self.owners.reserve_exact(1);
         }
@@ -235,10 +360,7 @@ impl Row {
             .iter()
             .rev()
             .find(|owner| owner.columns.contains(&column))?;
-        if self
-            .retained_owner
-            .is_some_and(|kept| kept.get() != owner.handle + 1)
-        {
+        if owner.handle == usize::MAX {
             return None;
         }
         let owner = &owner.witness;
@@ -289,25 +411,17 @@ impl Row {
             self.mutations += 1;
         }
     }
-    fn keep_owner(&mut self, witness: &Witness) {
-        let owner = self.owners.iter().find(|owner| {
-            owner.witness == *witness
-                && self
-                    .retained_owner
-                    .is_none_or(|kept| kept.get() == owner.handle + 1)
-        });
-        // No matching owner revokes the row through metadata alone. No cell
-        // or boundary of a kept row is cleared or rewritten.
-        self.retained_owner = NonZeroUsize::new(owner.map_or(usize::MAX, |owner| owner.handle + 1));
+    fn keep_owners(&mut self, witnesses: &[Witness]) {
+        for owner in &mut self.owners {
+            if !witnesses.contains(&owner.witness) {
+                owner.handle = usize::MAX;
+            }
+        }
     }
     fn copy_owner(&mut self, from: &Row, witness: &Witness, handle: usize, width: usize) {
         let width = width.min(from.cells.len()).min(self.cells.len());
         for (index, owner) in from.owners.iter().enumerate() {
-            if from
-                .retained_owner
-                .is_some_and(|kept| kept.get() != owner.handle + 1)
-                || owner.witness != *witness
-            {
+            if owner.handle == usize::MAX || owner.witness != *witness {
                 continue;
             }
             let later = &from.owners[index + 1..];
@@ -375,7 +489,6 @@ impl Row {
         self.cells.clear();
         self.boundaries.clear();
         self.owners.clear();
-        self.retained_owner = None;
         #[cfg(test)]
         self.mouse_bytes.clear();
     }
@@ -393,7 +506,7 @@ struct Image {
     owners: Vec<Witness>,
     cursor: Option<(usize, usize)>,
     cursor_hit: Option<Hit>,
-    paint: Option<PaintRecord>,
+    paint: Vec<PaintRecord>,
 }
 impl Image {
     fn cell(&self, row: usize, column: usize) -> Option<DecodedCell<'_>> {
@@ -409,12 +522,12 @@ struct Draft {
     height: usize,
     rows: Vec<Row>,
     slots: Vec<Option<NonZeroUsize>>,
-    kept: Vec<Option<NonZeroUsize>>,
+    kept: Vec<bool>,
     used: usize,
     owners: Vec<Witness>,
     cursor: Option<(usize, usize)>,
     cursor_hit: Option<Hit>,
-    paint: Option<PaintRecord>,
+    paint: Vec<PaintRecord>,
     active: bool,
 }
 impl Draft {
@@ -427,13 +540,13 @@ impl Draft {
         self.height = height;
         self.slots.resize(height, None);
         self.slots.fill(None);
-        self.kept.resize(height, None);
-        self.kept.fill(None);
+        self.kept.resize(height, false);
+        self.kept.fill(false);
         self.used = 0;
         self.owners.clear();
         self.cursor = None;
         self.cursor_hit = None;
-        self.paint = None;
+        self.paint.clear();
         self.active = true;
     }
     fn stage_row<'a>(
@@ -486,6 +599,8 @@ pub(super) struct PresentedCells {
     pub buffer: Option<BufferId>,
     known: bool,
     pub scratch: Vec<crate::render::provenance::Run>,
+    // Recycle exact chrome keys with the transactional record lists.
+    text_pool: Vec<[String; 6]>,
 }
 impl PresentedCells {
     /// Borrow only the selected owner's last accepted projection for diagnostics.
@@ -497,21 +612,20 @@ impl PresentedCells {
     }
 
     pub fn begin(&mut self, width: usize, height: usize) {
+        self.recycle_pending_text();
         self.pending.begin(width, height);
         self.buffer = None;
     }
     fn prepare_row(&mut self, row: usize) {
-        let Some(owner) = self.pending.kept.get(row).copied().flatten() else {
+        if !self.pending.kept.get(row).copied().unwrap_or(false) {
             return;
-        };
+        }
         if self.pending.slots[row].is_some() {
             return;
         }
         let Some(from) = self.accepted.rows.get(row) else {
             return;
         };
-        let handle = owner.get() - 1;
-        let witness = &self.pending.owners[handle];
         // A kept window can be composed before its painted neighbor. Once
         // this physical row is painted, merge its kept columns into scratch.
         if let Some(to) = Draft::stage_row(
@@ -521,7 +635,9 @@ impl PresentedCells {
             self.pending.width,
             row,
         ) {
-            to.copy_owner(from, witness, handle, self.pending.width);
+            for (handle, witness) in self.pending.owners.iter().enumerate() {
+                to.copy_owner(from, witness, handle, self.pending.width);
+            }
         }
     }
     pub fn erase(&mut self, row: usize, columns: Range<usize>) {
@@ -619,16 +735,59 @@ impl PresentedCells {
 
     /// Record the body paint of the frame being drawn; it is accepted only
     /// with a successful presentation.
-    pub fn record_paint(&mut self, record: Option<PaintRecord>) {
-        self.pending.paint = record;
+    pub fn record_paint(&mut self, record: PaintRecord) -> usize {
+        let index = self.pending.paint.len();
+        self.pending.paint.push(record);
+        index
     }
-    pub fn pending_paint(&self) -> Option<&PaintRecord> {
-        self.pending.paint.as_ref()
+    pub fn discard_paint(&mut self, index: usize) {
+        self.pending.paint.remove(index);
+    }
+    pub fn pending_paint_at(&self, index: usize) -> Option<&PaintRecord> {
+        self.pending.paint.get(index)
+    }
+    pub fn accepted_paints(&self) -> &[PaintRecord] {
+        if self.known {
+            &self.accepted.paint
+        } else {
+            &[]
+        }
+    }
+    fn recycle_pending_text(&mut self) {
+        for record in self.pending.paint.drain(..) {
+            if let Paint::Chrome {
+                identity: ChromePaint::Text(text),
+                ..
+            } = record.paint
+            {
+                self.text_pool.push(text.texts);
+            }
+        }
+    }
+    pub fn text_paint(
+        &mut self,
+        values: [Option<&str>; 6],
+        options: TextOptions,
+        faces: [Option<super::faces::FaceId>; 2],
+    ) -> TextPaint {
+        let mut texts = self.text_pool.pop().unwrap_or_default();
+        for (text, value) in texts.iter_mut().zip(values) {
+            text.clear();
+            if let Some(value) = value {
+                text.push_str(value);
+            }
+        }
+        TextPaint {
+            texts,
+            present: values.map(|value| value.is_some()),
+            options,
+            faces,
+        }
     }
     /// Describe the pending cells by the paint their painter ended with.
-    pub fn update_paint(&mut self, paint: BodyPaint) {
-        if let Some(record) = &mut self.pending.paint {
-            record.paint = paint;
+    pub fn update_paint(&mut self, index: usize, paint: BodyPaint) {
+        if let Some(record) = self.pending.paint.get_mut(index) {
+            record.paint = Paint::Body(paint);
         }
     }
     /// Every pending or accepted cell's proof with its owner, for comparing
@@ -656,15 +815,15 @@ impl PresentedCells {
     /// The accepted record, when it paints the same body cells as `record`
     /// and the accepted cells still prove its window.
     pub fn reusable(&self, record: &PaintRecord) -> Option<&PaintRecord> {
-        self.accepted.paint.as_ref().filter(|accepted| {
+        self.accepted.paint.iter().find(|accepted| {
             self.known
                 && self.accepted.width == self.pending.width
                 && accepted.same_cells(record)
-                && self
-                    .accepted
-                    .owners
-                    .iter()
-                    .any(|owner| owner == &record.paint.witness)
+                && record.body().is_none_or(|paint| {
+                    paint.witness.proven().is_none_or(|witness| {
+                        self.accepted.owners.iter().any(|owner| owner == &witness)
+                    })
+                })
         })
     }
     /// Carry the accepted proofs of `witness` on `row` into the pending image,
@@ -682,7 +841,13 @@ impl PresentedCells {
             // only here; wholly kept rows never visit their proof arrays.
             self.pending.rows[slot.get() - 1].copy_owner(from, witness, owner, self.pending.width);
         } else {
-            self.pending.kept[row] = NonZeroUsize::new(owner + 1);
+            self.pending.kept[row] = true;
+        }
+    }
+
+    pub fn keep_unproved_row(&mut self, row: usize) {
+        if row < self.pending.height && self.pending.slots[row].is_none() {
+            self.pending.kept[row] = true;
         }
     }
 
@@ -779,8 +944,8 @@ impl PresentedCells {
                     &mut self.accepted.rows[row],
                     &mut self.pending.rows[slot.get() - 1],
                 );
-            } else if let Some(owner) = self.pending.kept[row] {
-                self.accepted.rows[row].keep_owner(&self.pending.owners[owner.get() - 1]);
+            } else if self.pending.kept[row] {
+                self.accepted.rows[row].keep_owners(&self.pending.owners);
             } else {
                 // This row was cleared by a full composition, with no new proof.
                 self.accepted.rows[row].begin(self.pending.width);
@@ -790,7 +955,8 @@ impl PresentedCells {
         std::mem::swap(&mut self.accepted.owners, &mut self.pending.owners);
         self.accepted.cursor = self.pending.cursor;
         self.accepted.cursor_hit = self.pending.cursor_hit;
-        self.accepted.paint = self.pending.paint.take();
+        std::mem::swap(&mut self.accepted.paint, &mut self.pending.paint);
+        self.recycle_pending_text();
         for row in &mut self.pending.rows[..self.pending.used] {
             row.discard();
         }
@@ -838,11 +1004,13 @@ impl KeyboardCells<'_> {
             if let Some(row) = draft.row(row) {
                 return row.cell(column);
             }
-            let witness = draft.owners.get(draft.kept.get(row)?.as_ref()?.get() - 1)?;
+            if !draft.kept.get(row).copied().unwrap_or(false) {
+                return None;
+            }
             return self
                 .image
                 .cell(row, column)
-                .filter(|cell| cell.owner == witness);
+                .filter(|cell| draft.owners.iter().any(|owner| owner == cell.owner));
         }
         self.image.cell(row, column)
     }
@@ -1083,7 +1251,7 @@ mod tests {
             std::mem::size_of::<Row>()
                 - std::mem::size_of::<Vec<usize>>()
                 - std::mem::size_of::<usize>(),
-            80
+            72
         );
         assert_eq!(std::mem::size_of::<RowOwner>(), 144);
         let mut last = Row::default();
@@ -1137,6 +1305,41 @@ mod tests {
                 affinity: Affinity::After
             }
         );
+    }
+
+    #[test]
+    fn two_unchanged_windows_keep_both_proof_owners_on_a_shared_row() {
+        let nav = navigation("* H\nbody\n");
+        let first = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let mut second = first.clone();
+        second.window.window = super::super::window::WindowId::at(2);
+        second.body.x += 10;
+        let y = first.body.y;
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        let a = cells.owner(&first);
+        let b = cells.owner(&second);
+        cells.glyph(a, y, 1..2, 1, 2, false);
+        cells.glyph(b, y, 11..12, 3, 4, false);
+        cells.completed();
+        for _ in 0..3 {
+            cells.begin(54, 30);
+            cells.keep_row(&first, y);
+            cells.keep_row(&second, y);
+            assert_eq!(
+                cells.staged_keyboard().cell(y, 1).unwrap().motion_hit.byte,
+                1
+            );
+            assert_eq!(
+                cells.staged_keyboard().cell(y, 11).unwrap().motion_hit.byte,
+                3
+            );
+            cells.completed();
+            assert_eq!(cells.keyboard().cell(y, 1).unwrap().motion_hit.byte, 1);
+            assert_eq!(cells.keyboard().cell(y, 11).unwrap().motion_hit.byte, 3);
+        }
     }
 
     #[test]
@@ -1341,7 +1544,7 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0, "warm span merges allocate nothing");
-        from.keep_owner(&right);
+        from.keep_owners(std::slice::from_ref(&right));
         to.begin(16);
         to.claim(0..16, 2, &right);
         to.put(

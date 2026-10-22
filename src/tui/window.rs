@@ -1350,8 +1350,25 @@ pub(super) trait WindowPaint {
     /// view answers it whenever it cannot vouch for its rows (a pulse,
     /// search, picker, preview or pending background styling is showing, or
     /// there is no presented `buffer`).
-    fn body_paint(
+    fn tree_paint(
         &self,
+        _layout: FrameLayout,
+        _buffer: Option<super::buffer_store::BufferId>,
+    ) -> Option<super::cell_map::BodyPaint> {
+        None
+    }
+
+    fn chrome_paint(
+        &mut self,
+        _layout: FrameLayout,
+        _now: Instant,
+        _role: super::cell_map::PaintRole,
+    ) -> Option<(super::cell_map::PaintOwner, u64)> {
+        None
+    }
+
+    fn body_paint(
+        &mut self,
         _layout: FrameLayout,
         _buffer: Option<super::buffer_store::BufferId>,
         _now: Instant,
@@ -1375,43 +1392,80 @@ pub(super) fn draw_windows(
         }
     }
     if let Some(tree) = layout.companion {
-        view.paint_leaf(
-            canvas,
-            FrameLayout {
-                rects: tree,
-                preamble_end: None,
-                boundary_header: 0,
-                companion: None,
-                link_preview: None,
-                link_preview_space: LinkPreviewSpace::Disabled,
-                link_preview_min_columns: 40,
-                divider: None,
-                tree: true,
-                ..layout
-            },
-            now,
-        )?;
-        draw_companion_header(canvas, tree.header, companion_focused);
+        let tree_layout = FrameLayout {
+            rects: tree,
+            preamble_end: None,
+            boundary_header: 0,
+            companion: None,
+            link_preview: None,
+            link_preview_space: LinkPreviewSpace::Disabled,
+            link_preview_min_columns: 40,
+            divider: None,
+            tree: true,
+            ..layout
+        };
+        let paint = view.tree_paint(tree_layout, canvas.positions.buffer);
+        if canvas.plan_tree(tree_layout, paint) {
+            view.paint_leaf(canvas, tree_layout, now)?;
+        }
+        if canvas.plan_chrome(
+            tree_layout,
+            super::cell_map::PaintRole::Header,
+            tree.header,
+            Some(u64::from(companion_focused)),
+        ) {
+            draw_companion_header(canvas, tree.header, companion_focused);
+        }
     }
     // The mode line band spans the window's whole allocation, as in Emacs:
     // the painter's text stops a cell short of the edge (its label budget
     // reserves the last column), so the band is laid first and the text
     // drawn over it.
     let modeline = layout.rects.modeline;
+    let mut chrome_needed = false;
+    for (role, rect) in [
+        (super::cell_map::PaintRole::Header, layout.rects.header),
+        (super::cell_map::PaintRole::Modeline, modeline),
+    ] {
+        let revision = view.chrome_paint(layout, now, role);
+        chrome_needed |= canvas.plan_owned_chrome(layout, role, rect, revision);
+    }
     let band = super::canvas::Patch::face(&faces::MODELINE_BAR);
     canvas.region(modeline).patch(0, 0, modeline.width, band);
     // The selected contents leaf may keep its presented body rows when only
     // point moved; its painter then paints just the planned rows.
-    let planned = layout.active && !layout.tree;
+    let planned = !layout.tree;
     if planned {
-        canvas.plan_body(
-            layout,
-            view.body_paint(layout, canvas.positions.buffer, now),
-        );
+        let paint =
+            view.body_paint(layout, canvas.positions.buffer, now)
+                .map(|(mut paint, row)| {
+                    paint.search = canvas
+                        .source_search
+                        .clone()
+                        .map(super::cell_map::SearchPaint);
+                    (paint, row)
+                });
+        canvas.plan_body(layout, paint);
     }
-    view.paint_leaf(canvas, layout, now)?;
+    let body_needed = if layout.tree {
+        canvas.plan_tree(layout, view.tree_paint(layout, canvas.positions.buffer))
+    } else {
+        canvas.body_needs_paint()
+    };
+    if body_needed || chrome_needed {
+        view.paint_leaf(canvas, layout, now)?;
+    }
     if planned {
-        canvas.end_body_paint(view.body_paint(layout, canvas.positions.buffer, now));
+        let paint =
+            view.body_paint(layout, canvas.positions.buffer, now)
+                .map(|(mut paint, row)| {
+                    paint.search = canvas
+                        .source_search
+                        .clone()
+                        .map(super::cell_map::SearchPaint);
+                    (paint, row)
+                });
+        canvas.end_body_paint(paint);
     }
     if layout.tree {
         draw_companion_header(canvas, layout.rects.header, companion_focused);

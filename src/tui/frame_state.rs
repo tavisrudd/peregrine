@@ -2317,9 +2317,13 @@ impl FrameRuntime {
                 continue;
             }
             let reference = self.reference(id);
+            let owner = navigation
+                .parked_runtime(reference)
+                .map(|runtime| runtime.buffer);
             let Some(view) = navigation.parked_view_mut(reference) else {
                 continue;
             };
+            self.display.canvas.positions.buffer = owner;
             let mut placed = view.frame_layout().placed_window(rect, layout);
             let selected_rect = self
                 .display

@@ -668,8 +668,63 @@ impl window::WindowPaint for App {
     ) -> io::Result<()> {
         self.draw_leaf(canvas, layout, now)
     }
-    fn body_paint(
+    fn tree_paint(
         &self,
+        layout: window::FrameLayout,
+        buffer: Option<buffer_store::BufferId>,
+    ) -> Option<cell_map::BodyPaint> {
+        if self.tree_search().is_some() || self.pending_view.is_some() {
+            return None;
+        }
+        let tree = self.tree_cache.as_ref()?;
+        let mut witness = self.paint_witness(buffer, layout);
+        witness.top = tree.top;
+        Some(cell_map::BodyPaint {
+            witness,
+            decoration: None,
+            search: None,
+            hover: None,
+            revisions: [
+                tree.generation,
+                self.outline_generation,
+                tree.cursor as u64,
+                tree.range_start as u64,
+                tree.range_end as u64,
+                u64::from(self.tree_visible),
+            ],
+        })
+    }
+    fn chrome_paint(
+        &mut self,
+        layout: window::FrameLayout,
+        now: Instant,
+        role: cell_map::PaintRole,
+    ) -> Option<(cell_map::PaintOwner, u64)> {
+        let revision = match role {
+            cell_map::PaintRole::Modeline => {
+                self.modeline.text(
+                    self.buffer.path_label(),
+                    self.buffer.major_mode(),
+                    layout.rects.modeline.width,
+                    self.buffer.prepared_document().resource().stale(),
+                    self.survey_lighter.text.as_deref().unwrap_or(""),
+                );
+                Some(self.modeline.revision())
+            }
+            cell_map::PaintRole::Header => {
+                let (changed, hover) =
+                    self.with_header(|header, app| (header.refresh(app, now), header.has_hover()));
+                if changed {
+                    self.header_paint_revision = self.header_paint_revision.wrapping_add(1);
+                }
+                (!hover).then_some(self.header_paint_revision)
+            }
+            cell_map::PaintRole::Echo | cell_map::PaintRole::Tree => None,
+        };
+        revision.map(|revision| (self.paint_owner.clone(), revision))
+    }
+    fn body_paint(
+        &mut self,
         layout: window::FrameLayout,
         buffer: Option<buffer_store::BufferId>,
         now: Instant,
@@ -678,7 +733,6 @@ impl window::WindowPaint for App {
         // pending highlighting may change are painted every frame.
         if self.entries.is_some()
             || self.viewport_preview.is_some()
-            || self.picker_rows.is_some()
             || self.pending_view.is_some()
             || self.search().is_some()
             || self.tree_search().is_some()
@@ -698,8 +752,11 @@ impl window::WindowPaint for App {
             .cursor
             .checked_sub(layout.content_top(self.top))
             .filter(|row| *row < layout.rects.body.height);
+        let decoration = Some(self.current_line_frame_in(layout.active));
         let paint = cell_map::BodyPaint {
-            witness: self.position_witness(buffer?, layout),
+            witness: self.paint_witness(buffer, layout),
+            decoration,
+            search: None,
             hover: self.hovered_link,
             revisions: [
                 self.paint_revision,

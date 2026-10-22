@@ -158,13 +158,16 @@ impl FrameEcho {
         sources: EchoSources<'_>,
         prompt: PromptDisplay<'_>,
     ) {
-        let position_visible = self
+        let position_phase = self
             .position_notice
             .as_ref()
-            .is_some_and(|notice| notice.render_into(now, &mut self.position));
-        let mtime_visible = self.mtime_notice.as_ref().is_some_and(|notice| {
-            !sources.overlay_menu_active && notice.render_into(now, &mut self.mtime)
-        });
+            .filter(|notice| !notice.expired(now))
+            .map(|notice| notice.phase(now));
+        let mtime_phase = self
+            .mtime_notice
+            .as_ref()
+            .filter(|notice| !sources.overlay_menu_active && !notice.expired(now))
+            .map(|notice| notice.phase(now));
         let notice = self.notice.as_ref().map(|(message, _)| message.as_str());
         let left = match sources.overlay {
             OverlayEcho::Exclusive(echo) => echo.map(Text::plain),
@@ -175,15 +178,76 @@ impl FrameEcho {
                 .map(Text::plain)
                 .or(sources
                     .point_information
-                    .filter(|_| prompt.prompt.is_none()))
-                .or(position_visible.then_some(Text::plain(self.position.as_str()))),
+                    .filter(|_| prompt.prompt.is_none())),
         }
         .or(notice.map(Text::plain));
+        let use_position = left.is_none()
+            && matches!(sources.overlay, OverlayEcho::Ordinary)
+            && position_phase.is_some();
+        let left_key = if use_position {
+            self.position_notice
+                .as_ref()
+                .map(|notice| notice.label.as_str())
+        } else {
+            left.map(|text| text.styled.unwrap_or(text.plain))
+        };
+        let right_key = mtime_phase.and_then(|_| {
+            self.mtime_notice
+                .as_ref()
+                .map(|notice| notice.label.as_str())
+        });
         let styled = left.is_some_and(|text| text.styled.is_some());
+        let query = prompt.prompt;
+        let fallback = prompt.fallback_notice;
+        let animated = self.pulse.as_ref().is_some_and(|pulse| pulse.active(now));
+        if !canvas.plan_echo(
+            rect,
+            [
+                left_key,
+                right_key,
+                prompt.prefix_footer,
+                query.map(|query| query.label),
+                query.map(|query| query.query),
+                fallback.map(|notice| notice.text),
+            ],
+            super::cell_map::TextOptions {
+                prompt: query.is_some(),
+                cursor: query.map_or(0, |query| query.cursor_byte),
+                suppressed_attrs: query.map_or(0, |query| query.suppressed_attrs),
+                gap: fallback.map_or(0, |notice| notice.query_gap),
+                styled,
+                position_phase: if use_position { position_phase } else { None },
+                mtime_phase,
+            },
+            [
+                query.map(|query| query.label_face),
+                fallback.map(|notice| notice.face),
+            ],
+            animated,
+        ) {
+            return;
+        }
+        if use_position {
+            self.position_notice
+                .as_ref()
+                .unwrap()
+                .render_into(now, &mut self.position);
+        }
+        if mtime_phase.is_some() {
+            self.mtime_notice
+                .as_ref()
+                .unwrap()
+                .render_into(now, &mut self.mtime);
+        }
+        let left = if use_position {
+            Some(Text::plain(self.position.as_str()))
+        } else {
+            left
+        };
         let visible = echo_with_right_into(
             &mut self.line,
             left.map(|text| text.styled.unwrap_or(text.plain)),
-            mtime_visible.then_some(self.mtime.as_str()),
+            mtime_phase.map(|_| self.mtime.as_str()),
             rect.width,
             styled,
         );

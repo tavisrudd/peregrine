@@ -84,7 +84,17 @@ impl App {
         buffer: buffer_store::BufferId,
         layout: window::FrameLayout,
     ) -> cell_map::Witness {
-        cell_map::Witness {
+        self.paint_witness(Some(buffer), layout)
+            .proven()
+            .expect("buffer supplied")
+    }
+
+    pub(in crate::tui) fn paint_witness(
+        &self,
+        buffer: Option<buffer_store::BufferId>,
+        layout: window::FrameLayout,
+    ) -> cell_map::PaintWitness {
+        cell_map::PaintWitness {
             window: window::WindowRef {
                 frame: layout.frame,
                 window: layout.window,

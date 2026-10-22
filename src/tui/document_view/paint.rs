@@ -18,6 +18,7 @@ impl App {
             if layout.active {
                 // Entries bypass draw_windows, so clear any protected body
                 // before drawing; they cannot retain document body rows.
+                canvas.plan_full_window(layout.rects.total);
                 canvas.plan_body(layout, None);
             }
             return entries.draw(canvas, layout);

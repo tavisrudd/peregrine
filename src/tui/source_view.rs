@@ -1850,6 +1850,8 @@ pub(super) struct SourceView {
     /// Changes whenever rows' installed styling or projection changes, so a
     /// frame never keeps rows painted from older styling (C755).
     paint_revision: u64,
+    header_paint_revision: u64,
+    paint_owner: super::cell_map::PaintOwner,
     horizontal_offset: usize,
     horizontal_hold: Option<super::cell_map::Hit>,
     horizontal_rows: Vec<Option<line_layout::HorizontalRow>>,
@@ -2735,6 +2737,8 @@ impl SourceView {
             projection_options: super::line_layout::WrapOptions::default(),
             projection_generation: 0,
             paint_revision: 0,
+            header_paint_revision: 0,
+            paint_owner: Default::default(),
             horizontal_offset: 0,
             horizontal_hold: None,
             horizontal_rows: Vec::new(),
@@ -2913,9 +2917,19 @@ impl SourceView {
     pub(in crate::tui) fn position_witness(
         &self,
         buffer: super::buffer_store::BufferId,
-        layout: super::window::FrameLayout,
+        layout: FrameLayout,
     ) -> super::cell_map::Witness {
-        super::cell_map::Witness {
+        self.paint_witness(Some(buffer), layout)
+            .proven()
+            .expect("buffer supplied")
+    }
+
+    pub(in crate::tui) fn paint_witness(
+        &self,
+        buffer: Option<super::buffer_store::BufferId>,
+        layout: super::window::FrameLayout,
+    ) -> super::cell_map::PaintWitness {
+        super::cell_map::PaintWitness {
             window: super::window::WindowRef {
                 frame: layout.frame,
                 window: layout.window,
@@ -7996,8 +8010,62 @@ impl super::window::WindowPaint for SourceView {
     ) -> io::Result<()> {
         self.draw_leaf(canvas, layout, now)
     }
-    fn body_paint(
+    fn tree_paint(
         &self,
+        layout: FrameLayout,
+        buffer: Option<super::buffer_store::BufferId>,
+    ) -> Option<super::cell_map::BodyPaint> {
+        if self.tree_search().is_some() || self.tree_projection_dirty {
+            return None;
+        }
+        let mut witness = self.paint_witness(buffer, layout);
+        witness.top = self.tree.top;
+        Some(super::cell_map::BodyPaint {
+            witness,
+            decoration: None,
+            search: None,
+            hover: None,
+            revisions: [
+                self.outline_generation,
+                u64::from(self.outline_ready),
+                self.tree.cursor as u64,
+                self.tree.range_start as u64,
+                self.tree.range_end as u64,
+                u64::from(self.tree_visible),
+            ],
+        })
+    }
+    fn chrome_paint(
+        &mut self,
+        layout: FrameLayout,
+        now: Instant,
+        role: super::cell_map::PaintRole,
+    ) -> Option<(super::cell_map::PaintOwner, u64)> {
+        let revision = match role {
+            super::cell_map::PaintRole::Modeline => {
+                self.modeline.text(
+                    &self.buffer.path_label,
+                    self.buffer.major_mode,
+                    layout.rects.modeline.width,
+                    self.resource.stale(),
+                    "",
+                );
+                Some(self.modeline.revision())
+            }
+            super::cell_map::PaintRole::Header => {
+                let (changed, hover) = self
+                    .with_header(|header, view| (header.refresh(view, now), header.has_hover()));
+                if changed {
+                    self.header_paint_revision = self.header_paint_revision.wrapping_add(1);
+                }
+                (!hover).then_some(self.header_paint_revision)
+            }
+            super::cell_map::PaintRole::Echo | super::cell_map::PaintRole::Tree => None,
+        };
+        revision.map(|revision| (self.paint_owner.clone(), revision))
+    }
+    fn body_paint(
+        &mut self,
         layout: FrameLayout,
         buffer: Option<super::buffer_store::BufferId>,
         now: Instant,
@@ -8005,7 +8073,6 @@ impl super::window::WindowPaint for SourceView {
         // Rows that a pulse, search, picker or reshaping job may change are
         // painted every frame. Installed highlighting changes the revision.
         if self.tree_only()
-            || self.external_picker_rows.is_some()
             || self.picker.is_some()
             || self.mode.search().is_some()
             || self
@@ -8021,8 +8088,11 @@ impl super::window::WindowPaint for SourceView {
             .visible_row()
             .checked_sub(layout.content_top(self.top))
             .filter(|row| *row < layout.rects.body.height);
+        let decoration = Some(self.current_line_frame_in(layout.active));
         let paint = super::cell_map::BodyPaint {
-            witness: self.position_witness(buffer?, layout),
+            witness: self.paint_witness(buffer, layout),
+            decoration,
+            search: None,
             hover: self.hovered_link,
             revisions: [
                 self.paint_revision,

@@ -189,7 +189,7 @@ impl FrameComposer {
     /// its cells with the staged image instead of copying them. `window`
     /// then holds the cells of an earlier frame, which the caller repaints
     /// before staging it again. Only composer tests currently call this
-    /// swapping API; the live TUI retains its canvas and uses `stage_rows`.
+    /// swapping API; the live TUI retains its canvas and uses `stage_spans`.
     pub fn stage_frame(&mut self, window: &mut WindowSurface) -> Result<(), SurfaceError> {
         if window.width != self.width || window.height != self.height {
             return Err(SurfaceError::InvalidRect);
@@ -259,6 +259,118 @@ impl FrameComposer {
                 self.repair_wide_edges(rect);
             }
         }
+        Ok(())
+    }
+
+    /// Reserve the producer's bounded damage workspace when its layout grows.
+    pub fn reserve_spans(&mut self, capacity: usize) {
+        if self.dirty.capacity() < capacity {
+            self.dirty
+                .reserve(capacity.saturating_sub(self.dirty.len()));
+        }
+    }
+
+    /// Stage producer-owned row spans without comparing or copying the gaps.
+    /// Spans are sorted by (row, column), non-overlapping, and one row high.
+    /// Unlike general dirty rectangles, these never merge across kept cells.
+    pub fn stage_spans(
+        &mut self,
+        window: &WindowSurface,
+        spans: &[Rect],
+    ) -> Result<(), SurfaceError> {
+        if window.width != self.width || window.height != self.height {
+            return Err(SurfaceError::InvalidRect);
+        }
+        let mut previous = None;
+        for span in spans {
+            if span.height != 1
+                || span.width == 0
+                || span.y >= self.height
+                || span
+                    .x
+                    .checked_add(span.width)
+                    .is_none_or(|end| end > self.width)
+                || previous.is_some_and(|(y, end)| span.y < y || (span.y == y && span.x < end))
+            {
+                return Err(SurfaceError::InvalidRect);
+            }
+            previous = Some((span.y, span.right()));
+        }
+        if spans.len() > self.dirty.capacity() {
+            return Err(SurfaceError::NeedDirtyCapacity);
+        }
+        #[cfg(debug_assertions)]
+        self.reset_row_work();
+        self.dirty.clear();
+        if !self.initialized || self.force_full {
+            self.dirty.push(Rect::new(0, 0, self.width, self.height));
+            self.back.copy_from_slice(&window.cells);
+            self.back_stale = false;
+            #[cfg(debug_assertions)]
+            self.staged_rows.fill(true);
+            self.repair_wide_edges(Rect::new(0, 0, self.width, self.height));
+            return Ok(());
+        }
+        for span in spans {
+            let base = span.y * self.width;
+            let mut left = span.x;
+            let mut right = span.right();
+            // A damaged half of a wide glyph owns its other half too, in
+            // either image. Ordinary pane edges never cross such a glyph.
+            if left > 0
+                && (self.front[base + left].is_wide_continuation()
+                    || window.cells[base + left].is_wide_continuation())
+            {
+                left -= 1;
+            }
+            if right < self.width
+                && (self.front[base + right - 1].is_wide_lead()
+                    || window.cells[base + right - 1].is_wide_lead())
+            {
+                right += 1;
+            }
+            self.back[base + left..base + right]
+                .copy_from_slice(&window.cells[base + left..base + right]);
+            self.dirty.push(Rect::new(left, span.y, right - left, 1));
+            #[cfg(debug_assertions)]
+            {
+                self.staged_rows[span.y] = true;
+            }
+        }
+        // Wide-glyph expansion can join adjacent spans, but never a gap.
+        let mut used = 0;
+        for index in 0..self.dirty.len() {
+            let span = self.dirty[index];
+            if used > 0
+                && self.dirty[used - 1].y == span.y
+                && self.dirty[used - 1].right() >= span.x
+            {
+                self.dirty[used - 1] = self.dirty[used - 1].union(span);
+            } else {
+                self.dirty[used] = span;
+                used += 1;
+            }
+        }
+        self.dirty.truncate(used);
+        // DiffRuns walks rectangles left-to-right within each row.
+        self.dirty.sort_unstable_by_key(|span| (span.x, span.y));
+        // Equal adjacent row spans form one rectangle without adding cells.
+        // This retains the existing diff iterator's bounded rectangle walk.
+        let mut used = 0;
+        for index in 0..self.dirty.len() {
+            let span = self.dirty[index];
+            if used > 0
+                && self.dirty[used - 1].x == span.x
+                && self.dirty[used - 1].width == span.width
+                && self.dirty[used - 1].bottom() == span.y
+            {
+                self.dirty[used - 1].height += 1;
+            } else {
+                self.dirty[used] = span;
+                used += 1;
+            }
+        }
+        self.dirty.truncate(used);
         Ok(())
     }
 
@@ -603,6 +715,70 @@ mod tests {
             glyph,
             ..StyledCell::default()
         }
+    }
+
+    #[test]
+    fn producer_spans_leave_same_row_neighbours_untouched() {
+        let mut window = WindowSurface::new(12, 3).unwrap();
+        window.cells_mut().fill(cell(1));
+        let mut frame = FrameComposer::new(12, 3, 6).unwrap();
+        frame.stage_rows(&window, &[true; 3]).unwrap();
+        frame.commit();
+        // Deliberately poison every kept cell: staging must never read it.
+        window.cells_mut().fill(cell(9));
+        let spans = [
+            Rect::new(1, 0, 2, 1),
+            Rect::new(8, 0, 2, 1),
+            Rect::new(4, 2, 1, 1),
+        ];
+        for span in spans {
+            let start = span.y * 12 + span.x;
+            window.cells_mut()[start..start + span.width].fill(cell(2));
+        }
+        frame.stage_spans(&window, &spans).unwrap();
+        assert_eq!(
+            frame
+                .diff()
+                .map(|run| (run.x, run.y, run.cells.len()))
+                .collect::<Vec<_>>(),
+            [(1, 0, 2), (8, 0, 2), (4, 2, 1)]
+        );
+        frame.commit();
+        assert_eq!(frame.presented_row(0)[5], cell(1));
+        assert_eq!(frame.presented_row(1), &[cell(1); 12]);
+        frame.stage_spans(&window, &[]).unwrap();
+        assert_eq!(frame.diff().count(), 0);
+        frame.terminal_state_unknown();
+        frame.stage_spans(&window, &[]).unwrap();
+        assert_eq!(frame.diff().count(), 3);
+    }
+
+    #[test]
+    fn producer_span_includes_both_halves_of_changed_wide_glyphs() {
+        let mut window = WindowSurface::new(6, 1).unwrap();
+        let mut frame = FrameComposer::new(6, 1, 2).unwrap();
+        frame.stage_rows(&window, &[true]).unwrap();
+        frame.commit();
+        window.cells_mut()[2] = StyledCell {
+            flags: StyledCell::WIDE_LEAD,
+            ..cell(65)
+        };
+        window.cells_mut()[3] = StyledCell {
+            flags: StyledCell::WIDE_CONTINUATION,
+            ..cell(0)
+        };
+        frame
+            .stage_spans(&window, &[Rect::new(3, 0, 1, 1)])
+            .unwrap();
+        let runs: Vec<_> = frame.diff().collect();
+        assert_eq!((runs[0].x, runs[0].cells.len()), (2, 2));
+        frame.commit();
+        window.cells_mut()[2..4].fill(cell(66));
+        frame
+            .stage_spans(&window, &[Rect::new(2, 0, 1, 1)])
+            .unwrap();
+        let runs: Vec<_> = frame.diff().collect();
+        assert_eq!((runs[0].x, runs[0].cells.len()), (2, 2));
     }
 
     #[test]

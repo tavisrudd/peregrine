@@ -383,10 +383,10 @@ fn compose_once(
             && layout.panel.candidates.height == 0
             && navigation.window().minibuffer_prompt().is_none(),
     );
+    let previewing = frame.input.overlay.preview_mut().is_some();
     let may_keep = keep_body
         && !ghosting
-        && !menu_active
-        && frame.input.overlay.is_none()
+        && (frame.input.overlay.is_none() || previewing)
         && layout.prefix_menu.is_none();
     if may_keep {
         let presented = frame.display.presenter.keeps_image(&frame.display.canvas);
@@ -550,6 +550,7 @@ pub(super) fn verify_presented(
         .display
         .presenter
         .presented_image(&runtime.frame.display.canvas);
+    let menu_active = runtime.frame.input.overlay.is_menu();
     compose_once(
         PresentFacets {
             navigation: &mut runtime.navigation,
@@ -557,7 +558,7 @@ pub(super) fn verify_presented(
             messages: &mut runtime.messages,
         },
         false,
-        false,
+        menu_active,
         false,
         &mut FrameScratch::default(),
     )?;
