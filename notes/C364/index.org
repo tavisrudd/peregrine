@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C364
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-approved in the backlog survey, 2026-10-05; split from C49 (user's 2026-09-28 request)
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Card state TODO → STARTED [2026-10-21 Wed 21:11]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C364 — Module-by-module bug hunt
 #+date: 2026-10-05

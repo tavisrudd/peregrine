@@ -1,0 +1,883 @@
+#+title: State of the art and release comparison
+#+author: Research for Tavis
+#+date: 2026-10-21
+
+* Assessment
+:PROPERTIES:
+:ID: org:01a161c6-185d-7655-a49a-85cc97f27ba6
+:ADDED: [2026-10-21 Wed 21:02]
+:END:
+
+org-view has a credible combined terminal-reading scope, with shared navigation
+and frame-publication machinery. Its strongest release case is structured
+reading across Org, Markdown and source; exact fidelity, first-use behavior and
+measured limits need to carry that case. The current evidence does not support
+a fastest-pager claim.
+[[ov-base][org-view evidence]]
+[[recorded][recorded performance]]
+
+c has a distinct fit as an explicit, inspectable work protocol: Org evidence,
+bounded continuation packets, prerequisite rules and checkout ownership. It
+matches several local task-tool functions while choosing more operational
+structure. Hosted team workflows and automatic planning are different scopes.
+[[c-base][c evidence]]
+[[c-architecture][mechanical guarantees and limits]]
+
+The highest-value release work is clear first-use documentation, existing
+reading-fidelity fixes and c adoption/recovery, followed by a small credible
+comparison workload. Broader editing, cloud or memory products need separate
+user decisions. These are ranked judgments, not a new execution queue.
+[[recommendations][recommendations and conflict flags]]
+
+* Evidence boundary
+:PROPERTIES:
+:ID: org:01a161c0-bb3b-725d-999c-b91ab1725633
+:ADDED: [2026-10-21 Wed 20:56]
+:END:
+<<evidence>>
+
+This report compares documented workflows and inspected implementation
+boundaries. It does not rank execution speed between products. No binaries,
+tests, benchmarks, traces or user studies were run. Release-audience predictions
+and recommendations are explicitly research judgments.
+
+The org-view baseline is =193778a4=. The planned peregrine name comes from
+[[file:../C824/index.org][the assignment]];
+it is not treated as an implemented rename. The c baseline inspected is
+=f076ca5f= in the sibling agentic-workflow checkout. Links to that repository
+assume the sibling checkout is available. External pages were read on
+2026-10-21; repository default branches are moving documentation, not pinned
+release validation.
+
+Current local contracts come from
+[[file-rev:193778a4:README.md][org-view README]],
+[[file-rev:193778a4:AGENTS.md][architecture rules]],
+[[file-rev:193778a4:performance.org][performance rules]],
+[[file-rev:f076ca5f:../agentic-workflow/cards/README.md][c README]]
+and
+[[file-rev:f076ca5f:../agentic-workflow/ORG-CARDS.org][c specification]].
+The c workflow README explicitly makes the Org specification authoritative over
+its older Markdown layout examples. The requested bin directory contains no
+current implementation; cards/src contains the supported Rust CLI. No claim
+below assumes c is still Python.
+
+Evidence labels:
+- Documented means a primary manual or project source describes the feature; it
+  does not certify every release or terminal.
+- Inspected means local code supports the stated behavior at the baseline.
+- Recorded means an existing card/report contains a measurement, with its
+  original limits.
+- Assessment means a reasoned comparison of those facts.
+- Unverified means evidence is absent or insufficient. Absence from a reviewed
+  manual is not proof a feature cannot exist.
+
+* Reader comparison set
+:PROPERTIES:
+:ID: org:01a161c0-bb3b-725d-999c-b919ff2c84e7
+:ADDED: [2026-10-21 Wed 20:56]
+:END:
+<<reader-set>>
+
+<<r1>>
+Emacs Org mode is the reference for structured reading and the task-management
+ecosystem. Its manual describes visibility cycling, headings, links, TODOs and
+agenda views. A reader will reasonably ask whether Org semantics survive outside
+Emacs. It is also an editor and organizer, so writing and agenda parity are
+different goals from read-only viewing.
+[[https://orgmode.org/manual/][Org manual]]
+
+<<r2>>
+Glow is the direct terminal Markdown-reader comparison: its README documents
+file discovery, a pager, less-like keys and hotkey help. A reviewer can compare
+opening a README and navigating immediately, without first adopting a new
+workflow.
+[[https://github.com/charmbracelet/glow][Glow]]
+
+<<r3>>
+bat is the syntax-colored cat/pager composition comparison. Its README documents
+highlighting, Git modification markers, automatic paging and shell integrations.
+Compare source inspection and pipeline behavior; do not confuse bat's formatting
+with the pager process it can invoke.
+[[https://github.com/sharkdp/bat][bat]]
+
+<<r4>>
+less is the baseline pager and existing shell habit; its official site
+identifies broad Unix-like availability. Its manual supplies search, file
+navigation and follow behavior. MOST adds documented multiple windows and
+horizontal scrolling. Therefore splits alone are not a novel pager claim.
+[[https://www.greenwoodsoftware.com/less/][less]]
+[[https://www.greenwoodsoftware.com/less/faq.html][search and follow]]
+[[https://www.jedsoft.org/most/][MOST]]
+
+<<r5>>
+mdcat is the terminal-rich Markdown output comparison: its README documents
+CommonMark, highlighted code, terminal-dependent links/images and heading jump
+marks. The original repository explicitly says it is unmaintained and points to
+a fork. Compare terminal capability and output fidelity, not assumed project
+continuity.
+[[https://github.com/swsnr/mdcat][mdcat status and features]]
+[[https://github.com/BIRSAx2/mdcat][maintained fork]]
+
+<<r6>>
+Frogmouth is the browser-style Markdown TUI comparison. Its README documents
+local/URL files, history, bookmarks, a table of contents and keyboard/mouse
+navigation. A browser-like back path and discoverable focus are concrete quality
+bars.
+[[https://github.com/Textualize/frogmouth][Frogmouth]]
+
+<<r7>>
+Neovim and Helix are the editor-as-viewer alternatives. Neovim documents
+extensibility and an embedded terminal UI; Telescope supplies file, buffer,
+history, symbol and LSP pickers. Helix documents modal navigation, buffers,
+pickers, selection-first interaction and a tutor. Compare the complete
+configured workflow separately from bare-editor defaults.
+[[https://github.com/neovim/neovim][Neovim]]
+[[https://github.com/nvim-telescope/telescope.nvim][Telescope]]
+[[https://docs.helix-editor.com/usage.html][Helix usage]]
+[[https://docs.helix-editor.com/keymap.html][Helix keymap]]
+
+<<r8>>
+organice and Orgro are the phone-first Org alternatives. organice documents
+mobile/desktop browser use and external storage-provider synchronization. Orgro
+documents editing/viewing, narrowing, TODO/checkbox toggling, capture and agenda
+notifications. Native or browser touch interaction is a different comparison
+from a phone terminal connected to a server.
+[[https://github.com/200ok-ch/organice][organice]]
+[[https://orgro.org/][Orgro]]
+
+<<r9>>
+Logseq and Obsidian are adjacent knowledge-work comparisons. Logseq's repository
+describes knowledge/task management and Markdown/Org support; Obsidian's help
+documents linked notes, vaults and core/community plugins. These justify
+comparison on navigation and ecosystem, not an assumption of identical Org
+round-trip semantics. Logseq branch/storage differences must be checked before
+claiming compatibility with a particular release.
+[[https://github.com/logseq/logseq][Logseq]]
+[[https://obsidian.md/help/][Obsidian help]]
+
+* Card-tool comparison set
+:PROPERTIES:
+:ID: org:01a161c0-bb3b-725d-999c-b9180a4a8dd0
+:ADDED: [2026-10-21 Wed 20:56]
+:END:
+<<card-set>>
+
+<<t1>>
+Linear and Jira are the hosted-team baseline. Linear documents issues, projects,
+relations, priorities and integrations; Jira advertises planning, workflows and
+cross-functional coordination. Compare shared issue intake and team visibility,
+not just whether a local command can set a status.
+[[https://linear.app/docs][Linear docs]]
+[[https://linear.app/docs/issue-properties-home][Linear issue properties]]
+[[https://www.atlassian.com/software/jira/features][Jira features]]
+
+<<t2>>
+Taskwarrior is the local CLI baseline. Its documentation covers filters,
+reports, priorities, dates, recurrence, JSON interchange and synchronization.
+The important comparison is everyday task entry and retrieval, not whether both
+tools print a list.
+[[https://taskwarrior.org/docs/][Taskwarrior docs]]
+
+<<t3>>
+git-bug is the closest distributed issue-data comparison: its README documents
+Git transport, offline work, CLI/terminal/web interfaces and tracker bridges. It
+stores issues without adding ordinary project files. That is a materially
+different storage and collaboration choice from reviewable Org cards.
+[[https://github.com/git-bug/git-bug][git-bug]]
+
+<<t4>>
+todo.txt is the low-friction plain-text baseline: its specification defines
+one-line tasks with completion, priorities, projects, contexts and optional
+metadata. Rich lifecycle rules must justify their complexity against this
+simpler representation.
+[[https://github.com/todotxt/todo.txt][todo.txt specification]]
+
+<<t5>>
+Org agenda is the native structured-text organizer comparison. Its manual
+describes collecting TODOs, dates, tags/properties, text search and custom views
+across files. c must distinguish its explicit execution/ownership protocol from
+capabilities an Org user already has.
+[[https://orgmode.org/manual/Agenda-Views.html][Org agenda]]
+
+<<t6>>
+Beads is a direct agent-work comparison: its current README describes
+dependency-aware ready work and persistent agent context, with Dolt storage and
+embedded/server modes. JSONL is documented as interchange rather than the
+authoritative database. Do not repeat older descriptions of its storage without
+checking the version.
+[[https://github.com/gastownhall/beads][Beads]]
+
+<<t7>>
+Taskmaster is another agent-oriented comparison. Its README documents CLI/MCP
+integration, task expansion and dependency operations, with AI-provider
+configuration for AI commands. Compare assisted decomposition and tool
+integration separately from deterministic state mutation.
+[[https://github.com/eyaltoledano/claude-task-master][Taskmaster]]
+
+<<t8>>
+The MCP reference Memory server is an adjacent memory comparison, not an issue
+tracker. The reference collection describes persistent knowledge-graph memory
+and explicitly warns that reference servers are educational examples rather than
+production-ready guarantees. Memory retrieval and readiness/ownership are
+different responsibilities.
+[[https://github.com/modelcontextprotocol/servers][MCP reference servers]]
+[[https://github.com/modelcontextprotocol/servers/tree/main/src/memory][Memory]]
+
+* UX state of the art
+:PROPERTIES:
+:ID: org:01a161c0-bb3b-725d-999c-b917dabd907c
+:ADDED: [2026-10-21 Wed 20:56]
+:END:
+<<ux>>
+
+Named commands and inspectable bindings reduce the need to memorize keys. The
+Emacs manuals describe command execution and customization, while Helix
+publishes a command-oriented keymap and interactive tutor. The useful standard
+is that the same action can be found, invoked and rebound without a second
+hidden input path.
+[[https://www.gnu.org/software/emacs/manual/pdf/emacs.pdf][Emacs]]
+[[https://docs.helix-editor.com/keymap.html][Helix keymap]]
+
+<<u1>>
+Completion is an interface boundary, not just fuzzy sorting. Vertico documents
+compatibility with Emacs completion tables/styles. Consult documents
+preview/state functions and source-aware commands. Telescope exposes reusable
+pickers for files, buffers, marks and language tooling. Assessment: separate
+candidate identity, matching, row presentation, preview and acceptance so custom
+providers do not duplicate behavior.
+[[https://github.com/minad/vertico][Vertico]]
+[[https://github.com/minad/consult][Consult]]
+[[https://github.com/nvim-telescope/telescope.nvim][Telescope]]
+
+<<u2>>
+fzf documents a generic text filter, shell integration, configurable layout,
+actions and a preview window; its README cautions against assuming every input
+is a filename. Assessment: generic candidate facts should drive optional
+previews. A screenshot of file search alone does not establish a reusable
+picker.
+[[https://github.com/junegunn/fzf][fzf]]
+
+Org sparse trees expose matching entries with hierarchy context; Frogmouth
+exposes a table of contents and browser history. Assessment: folding, narrowing,
+search results and return history should cooperate while preserving where the
+user came from. A jump that finds text but loses context is a quality failure
+even when the match is correct.
+[[https://orgmode.org/manual/Sparse-Trees.html][Org sparse trees]]
+[[https://github.com/Textualize/frogmouth][Frogmouth]]
+
+Phone-over-SSH quality includes narrow geometry, key accessibility, output
+volume and network delay. Mosh documents roaming and predictive local echo as a
+separate transport strategy. Assessment: a fast server-side frame cannot remove
+network latency, and native touch-oriented Org tools should be compared under a
+separate task scenario.
+[[https://mosh.org/][Mosh]]
+[[https://orgro.org/][Orgro]]
+
+* Architecture state of the art
+:PROPERTIES:
+:ID: org:01a161c0-bb3b-725d-999c-b916d2b5b8af
+:ADDED: [2026-10-21 Wed 20:56]
+:END:
+<<architecture>>
+
+Ratatui explicitly uses immediate-mode widget rendering: applications redraw the
+UI description each frame. This does not imply writing every cell to the
+terminal. Its Terminal documentation describes double-buffered output diffing.
+Assessment: immediate widget composition and retained terminal output can
+coexist; use these terms at their actual layer.
+[[https://ratatui.rs/concepts/rendering/][Ratatui rendering]]
+[[https://docs.rs/ratatui/latest/ratatui/struct.Terminal.html][Terminal]]
+
+Notcurses documents Unicode grapheme-oriented cells, planes, composited
+rendering and terminal-dependent graphics. GPUI describes itself as hybrid
+immediate/retained and GPU accelerated. They are architectural comparison
+points, not interchangeable terminal backends or evidence that a GPU solves SSH
+latency.
+[[https://github.com/dankamongmen/notcurses][Notcurses]]
+[[https://notcurses.com/notcurses_render.3.html][plane composition]]
+[[https://gpui.rs/][GPUI]]
+
+Xi's Rope Science series discusses text metrics, incremental wrapping,
+asynchronous work and minimal invalidation. Its minimal-invalidation article
+distinguishes work needed to update a view from repainting unchanged material.
+These are useful design references regardless of whether Xi is selected as a
+current end-user replacement.
+[[https://xi-editor.io/docs/rope_science_00.html][Rope Science]]
+[[https://xi-editor.io/docs/rope_science_12.html][Minimal invalidation]]
+
+Tree-sitter documents incremental concrete syntax trees and error-tolerant
+parsing. It is a parsing capability, not a complete viewport cache, scheduler or
+correspondence map. Helix's repository documents integrated tree-sitter
+highlighting and language tooling; this makes structural navigation a real
+editor comparison.
+[[https://tree-sitter.github.io/tree-sitter/][Tree-sitter]]
+[[https://github.com/helix-editor/helix][Helix]]
+
+Ropes and piece trees address editable-text storage and indexing. VS Code's
+text-buffer implementation documents a piece-tree structure and its tradeoffs;
+Xi's series explains rope metrics. Assessment: a read-only viewer retaining
+immutable source may not need editor-grade mutation machinery. Copying the data
+structure without the workload is not a performance argument.
+[[https://github.com/microsoft/vscode-textbuffer][VS Code text buffer]]
+[[https://xi-editor.io/docs/rope_science_00.html][Rope metrics]]
+
+Cancellation needs an owner and observation points. Tokio's CancellationToken
+documentation provides cooperative signaling and child tokens; it does not
+promise forced interruption of arbitrary synchronous work. Assessment:
+background submission alone is insufficient. Consumers must reject obsolete
+results, and cancellation must preserve the live resource/state they still own.
+[[https://docs.rs/tokio-util/latest/tokio_util/sync/index.html][API]]
+
+For c-like tools, git-bug demonstrates a distributed issue model, while Beads
+documents database-backed task graph operations. Assessment: text files, Git
+objects and databases are tradeoffs in reviewability, merge semantics, queries
+and concurrent writers. Git transport or a local lock is not by itself a
+distributed conflict-resolution protocol.
+[[https://github.com/git-bug/git-bug][git-bug model]]
+[[https://github.com/gastownhall/beads][Beads storage]]
+
+* Performance state of the art
+:PROPERTIES:
+:ID: org:01a161c0-bb3b-725d-999c-b915f17df3ff
+:ADDED: [2026-10-21 Wed 20:56]
+:END:
+<<performance>>
+
+Measurement boundaries matter more than a universal magic latency target.
+Typometer generates OS key events and observes screen updates via screen
+capture, reporting distributions. Dan Luu's terminal study examines end-to-end
+latency and emphasizes hardware/software configuration. Neither source
+establishes that a completed application flush equals photons on a phone screen.
+[[https://github.com/pavelfatin/typometer][Typometer method]]
+[[https://danluu.com/term-latency/][Terminal latency study]]
+
+A useful measurement ladder is input admission, command completion, worker
+readiness, complete-frame flush, terminal-emulator update and physical display.
+Assessment: publish the endpoint, cold/warm state, input rate, viewport,
+terminal/tmux/SSH path and tail distribution. A mean draw-loop duration and a
+typing-latency distribution answer different questions. No cross-product
+numerical ranking is established in this report.
+
+Synchronized output defers terminal presentation while an application submits a
+frame; the protocol documents capability detection and explicitly discusses
+timeouts. It reduces tearing on supported paths, not transmitted byte count or
+arbitrary network delay. Xterm documents DECSTBM scroll margins and scroll
+operations, which can move retained terminal rows instead of resending their
+text.
+[[https://github.com/contour-terminal/vt-extensions][Sync-output protocol]]
+[[https://invisible-island.net/xterm/ctlseqs/ctlseqs.html][Xterm controls]]
+
+Damage tracking must distinguish recomputation, cell copying, encoding and
+writes. Xi's invalidation model and Ratatui's output buffer show different ways
+to retain useful state. Assessment: count each layer separately, include
+recovery after failed output and verify the final screen; fewer terminal bytes
+do not prove lower CPU cost.
+[[https://xi-editor.io/docs/rope_science_12.html][Invalidation model]]
+[[https://docs.rs/ratatui/latest/ratatui/struct.Terminal.html][Buffer diffing]]
+
+Allocation discipline is workload-specific. VS Code's buffer article treats
+representation, memory and API-boundary costs together. Assessment: packed runs,
+reusable arenas and visible-range work are useful hypotheses, but a universal
+allocation-free or large-file-fast claim needs a defined path. Huge-file
+startup, first visible syntax and later warm scrolling must be reported
+separately.
+[[https://github.com/microsoft/vscode-textbuffer][Buffer implementation]]
+
+* Likely release questions
+:PROPERTIES:
+:ID: org:01a161c0-bb3b-725d-999c-b91432d1ac08
+:ADDED: [2026-10-21 Wed 20:56]
+:END:
+<<release>>
+
+These are predicted review questions, not a survey of Hacker News, r/emacs or
+users. The feature comparisons above justify the scenarios; no popularity or
+adoption claim is implied.
+
+For org-view, a pager user is likely to try installation, stdin, one README,
+search, quit and an unexpectedly large file first. An Emacs reader is likely to
+test nested Org structure, links, folds, exact return positions and key
+discoverability, then ask what remains intentionally read-only. An editor user
+is likely to ask why not use an existing buffer, symbol picker and jump list. A
+phone user is likely to try narrow help, resize, unavailable modifiers,
+touch/mouse routing and delayed previews.
+
+The hardest questions are fidelity and focus: can this read my real Org file
+without corrupting meaning; can I return exactly after a jump; what happens when
+a preview, file or worker changes; and can I install it without adopting the
+developer's machine? These are assessment priorities, not verified defects
+across every case.
+
+For c, expect why not Org agenda, Taskwarrior, git-bug, Linear or Beads; how to
+create/continue a card; what ready means; whether dependencies and worktree
+ownership are enforced; how another agent resumes with bounded context; and what
+happens after concurrent edits, a crash or a missing coordination ref. The
+authoritative local specification defines these contracts:
+[[file-rev:f076ca5f:../agentic-workflow/ORG-CARDS.org][c contracts]].
+
+The most damaging gaps would be a misleading completion/ownership claim,
+inaccessible card evidence, unclear install/upgrade/recovery, or presenting c
+plus ov startup as plain CLI cost. Hosted-team dashboards, mobile editing and AI
+task generation are separate product choices, not automatically release blockers
+for a local explicit-work protocol.
+
+* org-view baseline and comparison
+:PROPERTIES:
+:ID: org:01a161c4-29c9-734b-9440-bbe4c2624a49
+:ADDED: [2026-10-21 Wed 21:00]
+:END:
+<<ov>>
+<<ov-base>>
+
+The README documents read-only Org/Markdown/source viewing, folding, outline and
+heading search, incremental search, window splits, marks/history, editor
+handoff, directory/content search and picker integrations. Survey answers and
+explicit link repair are documented write exceptions. Treat that as a
+reading/navigation product rather than a full Org editor.
+[[file-rev:193778a4:README.md][documented behavior]]
+
+The following matrix combines documented feature focus with an assessment of the
+workflow pressure on org-view. Source cells link to the cited paragraphs above.
+Function match means a corresponding function exists; it does not assert equal
+fidelity, breadth or latency. U means unverified. Relative startup, RSS, input
+latency and huge-file performance are unverified for every external row.
+
+| Tool            | Feature focus      | ov assessment          | Source     |
+|-----------------+--------------------+------------------------+------------|
+| org-view        | Org/MD/source      | local baseline         | [[ov][L]]  |
+| Emacs Org       | Org editor/agenda  | trails Org breadth     | [[r1][R1]] |
+| Glow            | MD reader/pager    | broader file scope     | [[r2][R2]] |
+| bat             | code + paging      | adds outline flow      | [[r3][R3]] |
+| less            | pager/search       | stream parity U        | [[r4][R4]] |
+| MOST            | split pager        | split function match   | [[r4][R4]] |
+| mdcat           | rich MD output     | image parity U         | [[r5][R5]] |
+| Frogmouth       | MD browser         | history function match | [[r6][R6]] |
+| Neovim          | editor + plugins   | trails extension scope | [[r7][R7]] |
+| Helix           | modal code editor  | symbol function match  | [[r7][R7]] |
+| organice        | browser Org edit   | trails phone editing   | [[r8][R8]] |
+| Orgro           | mobile Org edit    | trails phone editing   | [[r8][R8]] |
+| Logseq          | knowledge/tasks    | different graph scope  | [[r9][R9]] |
+| Obsidian        | vault + plugins    | trails plugin scope    | [[r9][R9]] |
+| fzf             | generic filtering  | shared core pending    | [[u2][U2]] |
+| Telescope       | editor pickers     | provider breadth gap   | [[u1][U1]] |
+| Vertico/Consult | completion/preview | generic parity pending | [[u1][U1]] |
+
+Assessment: org-view's strongest differentiated fit is a single terminal reading
+workflow across Org, Markdown and source, with structural links and shared
+source-aware navigation. Compared with Glow or bat alone, that is broader scope;
+compared with MOST, splitting is a function match. Compared with Emacs, Neovim
+and Helix, the advantage is the deliberately constrained viewing task, not a
+demonstrated lead in commands, extensibility or speed.
+[[file-rev:193778a4:README.md][reader contract]]
+The corresponding external feature evidence is in R1–R7 above.
+
+Assessment: outline/history/preview functionality meets recognizable
+browser/editor expectations, but the generic completion foundation and provider
+migration are still planned. Consult/Vertico and Telescope therefore supply a
+concrete integration-quality target; a few existing pickers do not establish
+framework parity.
+[[file:../C546/index.org][shared completion foundation]]
+[[file:../C547/index.org][provider migration]]
+[[file:../C548/index.org][source narrowing]]
+[[u1][completion evidence]]
+
+Assessment: Org breadth and phone interaction remain the most exposed
+comparisons. Open cards document list-reflow gaps, folded-point policy and
+retained symbol-link inconsistencies; these are concrete fidelity/navigation
+risks, not a claim that every file fails. organice/Orgro offer editing-oriented
+mobile workflows, while Logseq/Obsidian address broader knowledge work. Matching
+those editing, sync or plugin ecosystems is outside the documented read-only
+product.
+[[file:../C54/index.org][Org reflow gaps]]
+[[file:../C516/index.org][folded point]]
+[[file:../C92/index.org][retained link fallback]]
+[[file-rev:193778a4:README.md][scope and keys]]
+[[r8][phone comparators]]
+[[r9][knowledge comparators]]
+
+Image-protocol parity with mdcat, stream/follow equivalence with less, and exact
+browser-history parity with Frogmouth have not been tested here. They remain U
+where the reviewed sources do not establish equivalent local behavior. No broad
+CommonMark or full Org compatibility certification is inferred from supporting
+both file types.
+[[r4][pager evidence]]
+[[r5][rich-output evidence]]
+[[r6][browser evidence]]
+
+* org-view architecture assessment
+:PROPERTIES:
+:ID: org:01a161c4-29c9-734b-9440-bbe35912466b
+:ADDED: [2026-10-21 Wed 21:00]
+:END:
+<<ov-architecture>>
+
+The implementation has a real session/frame/window vocabulary and small behavior
+traits. buffer.rs defines StyledRows, Fit, BufferMarks and other capabilities;
+window.rs defines FrameId and WindowRef. The shared presenter stages a canvas
+and commits its composer and position authority after successful output; failed
+output discards pending state. These support comparison with retained/diffed
+rendering techniques, while the ADR remains a proposed design rather than proof
+every migration is complete.
+[[file-rev:193778a4:src/tui/buffer.rs][behavior traits]]
+[[file-rev:193778a4:src/tui/window.rs][window identity]]
+[[file-rev:193778a4:src/tui/presenter.rs][transactional presentation]]
+[[file-rev:193778a4:docs/adr-0001-render-system.org][render ADR]]
+
+Assessment: correctness is an architectural strength in the inspected
+publication boundary: a painted cell's source authority is not admitted
+independently of its successful frame. This is a useful distinction from a
+generic buffer diff, not evidence other libraries lack equivalent protections.
+Whole-repository compliance with every generic-interface rule was not audited.
+
+SourceService owns shared syntax/outline facts with separate attached-window
+demand. WorkerJob drop requests cancellation and WorkerPermit checks
+deadlines/cancellation. This matches modern owned-background-work principles.
+Cooperative cancellation still requires producer checks; it does not interrupt
+an arbitrary parser operation.
+[[file-rev:193778a4:src/tui/source_view/service.rs][source service]]
+[[file-rev:193778a4:src/worker.rs][job and permit lifecycle]]
+
+Known unfinished architectural work must stay visible. CodeHighlightCache stores
+whole-block ANSI rows; its worker ownership conversion and visible-first
+delivery are separate cards. Source syntax currently starts a persistent thread
+per interpretation; its shared owner is design-first work. Typed document block
+runs and broader exact-position/bounded-map goals are not delivered merely
+because the ADR names them.
+[[file-rev:193778a4:src/render/code.rs][block cache]]
+[[file:../C366/index.org][owned block jobs]]
+[[file:../C82/index.org][visible-first block color]]
+[[file-rev:193778a4:src/tui/source_view.rs][syntax thread creation]]
+[[file:../C793/index.org][shared syntax owner]]
+[[file:../C59/index.org][typed block styles]]
+[[file:../C357/index.org][saved positions]]
+[[file:../C359/index.org][bounded maps]]
+
+Assessment: this is a partial retained-rendering system with meaningful
+delivered boundaries, not a completed rewrite or a reason to switch toolkit. A
+rope, GPU UI or new async runtime has no established benefit for this read-only
+workload. Architecture recommendations below preserve the existing object model.
+
+* c baseline and comparison
+:PROPERTIES:
+:ID: org:01a161c4-29c9-734b-9440-bbe2547eb659
+:ADDED: [2026-10-21 Wed 21:00]
+:END:
+<<c-base>>
+
+The current c README/specification documents native Rust commands, Org cards,
+logged heading/state changes, clocks, dependency/group scheduling, bounded
+brief/peek/full packets, JSON and separate optional ov viewing. Interactive
+socket resources preserve a distinct viewer boundary; plain printing and
+mutations work without ov. No AI-provider key is required by the documented
+ordinary CLI workflow.
+[[file-rev:f076ca5f:../agentic-workflow/cards/README.md][c behavior]]
+[[file-rev:f076ca5f:../agentic-workflow/ORG-CARDS.org][c contracts]]
+
+This matrix uses the same function-versus-quality distinction. U is not a
+negative feature claim. Timing, task-retrieval quality and multi-user usability
+have not been compared experimentally.
+
+| Tool        | Feature focus      | c assessment           | Source        |
+|-------------+--------------------+------------------------+---------------|
+| c           | Org/work protocol  | local baseline         | [[c-base][L]] |
+| Linear      | team issue service | trails team UI scope   | [[t1][T1]]    |
+| Jira        | team workflows     | trails team UI scope   | [[t1][T1]]    |
+| Taskwarrior | CLI tasks/reports  | matches local CLI use  | [[t2][T2]]    |
+| git-bug     | Git issue sync     | matches offline intent | [[t3][T3]]    |
+| todo.txt    | one-line tasks     | more lifecycle cost    | [[t4][T4]]    |
+| Org agenda  | cross-file views   | adds ownership policy  | [[t5][T5]]    |
+| Beads       | agent task graph   | ready work match       | [[t6][T6]]    |
+| Taskmaster  | AI task planning   | AI drafting U          | [[t7][T7]]    |
+| MCP Memory  | knowledge graph    | not a tracker match    | [[t8][T8]]    |
+
+Assessment: c leads in fit for this project's explicit Org execution contract:
+allowed paths, acceptance prose, task evidence, checked-out ownership and
+bounded continuation packets form one inspectable workflow. This is a narrower
+claim than outperforming Beads or being the best tracker. Beads also documents
+ready work and agent persistence; Org agenda also aggregates structured tasks;
+local data ownership is not unique.
+[[file-rev:f076ca5f:../agentic-workflow/ORG-CARDS.org][execution contract]]
+[[t5][agenda evidence]]
+[[t6][agent-graph evidence]]
+
+Assessment: c matches the local-CLI and offline-work intent of Taskwarrior,
+todo.txt and git-bug, while choosing richer card structure and more operational
+rules. That structure helps audit long tasks but raises creation, onboarding and
+migration cost. Taskwarrior's documented recurrence/date/report model and
+git-bug's tracker bridges are concrete alternative strengths; equivalent c
+interfaces are not established by its current CLI contract.
+[[file-rev:f076ca5f:../agentic-workflow/cards/README.md][c CLI]]
+[[t2][task workflow]]
+[[t3][tracker bridges]]
+[[t4][plain-text baseline]]
+
+Assessment: c trails the documented team-UI scope of Linear/Jira and the
+AI-assisted decomposition scope of Taskmaster. These are scope differences, not
+demonstrated failures of its chosen model. No evaluated hosted collaboration UI,
+recurrence replacement, semantic-memory retrieval or direct MCP server is
+claimed for c. An API-shaped JSON result alone would not establish those
+products.
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/cli.rs][command surface]]
+[[t1][hosted team tools]]
+[[t7][AI planning]]
+[[t8][memory boundary]]
+
+* c architecture assessment
+:PROPERTIES:
+:ID: org:01a161c4-29c8-754e-adee-685010a76e82
+:ADDED: [2026-10-21 Wed 21:00]
+:END:
+<<c-architecture>>
+
+store::atomic_text writes a same-directory temporary file, syncs it, persists it
+and syncs the parent. Lane mutations use stable common-Git locks and journals.
+coordination::write publishes Git objects and compare-and-swap updates the
+coordination ref; guard enforces checkout ownership. These are substantive local
+concurrency/recovery mechanisms.
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/store.rs][durable writes]]
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/coordination.rs][ownership]]
+
+scheduling::Graph builds a command-scoped dense prerequisite/group snapshot and
+records malformed references/cycles. lifecycle::validate_completion rejects
+unfinished task headings and creation placeholders; state changes also enforce
+closeout notes and clocks. These are mechanical guards, not automatic semantic
+verification that arbitrary acceptance prose or tests actually passed.
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/scheduling.rs][graph]]
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/lifecycle.rs][completion]]
+
+packet::fit_parts explicitly allocates the requested token budget across packet
+parts and retains a truncation disposition. The CLI calls the limit estimated,
+so it must not be advertised as an exact cap for every model tokenizer. Omitted
+context and escalation to a fuller packet remain an agent-use quality issue.
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/packet.rs][packet budget]]
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/cli.rs][budget arguments]]
+
+Assessment: c has unusually explicit ownership and evidence-routing policy for
+the studied local workflow, but that is not proof of globally safe multi-machine
+coordination. The specification requires migration/version coordination and
+handles missing coordination refs explicitly. Concurrent merges across
+independently cloned notes stores, optional-tool failure behavior and new-user
+recovery were not exercised in this assignment.
+[[file-rev:f076ca5f:../agentic-workflow/ORG-CARDS.org][coordination limits]]
+
+* Recorded performance and limits
+:PROPERTIES:
+:ID: org:01a161c4-29c8-754e-adee-684f24051be2
+:ADDED: [2026-10-21 Wed 21:00]
+:END:
+<<recorded>>
+
+org-view's standing targets are an 8 ms interactive frame and 16 ms first paint,
+with an earlier ready-for-work target. They are user budgets, not achieved
+universal limits.
+[[file-rev:193778a4:performance.org][performance mandate]]
+
+The C755 result records about 44 percent fewer user-mode instructions for
+character motion at 100x30 and 54x30, relative to its own retained predecessor.
+The tested workload uses paced right/left pairs and N/2N differencing. It does
+not measure SSH, terminal-emulator painting or superiority to bat, less or an
+editor.
+[[file:../C755/index.org][cursor-only retained comparison]]
+
+C618 records partial-layout deep-open medians of 17–29 ms across its listed
+cases, after earlier syntax and layout work. The report states five interleaved
+cold launches and identifies remaining long-line/search limitations. These are
+historical workload results, not a current universal startup certificate; some
+listed results exceed the standing first-paint target.
+[[file:../C618/index.org][large-source startup evidence]]
+
+The c C165 report accepts large instruction-work reductions against the old
+Python implementation on byte-identical plain path/list/status/brief corpora. It
+explicitly rejects some timing-null interpretations and does not measure viewer
+frames, mutation cost, allocations or peak RSS. Do not compare those instruction
+ratios to another tracker.
+[[file:../../../agentic-workflow/notes/C165/index.org][c C165 evidence]]
+
+The c C198 startup report separates source-release and installed Nix pairs. Its
+installed result records approximately 25–27 ms to the first populated
+synchronized PTY frame versus approximately 105–106 ms for its prior installed
+pair at 120 and 54 columns. It is warm-cache paired launch evidence for c plus
+ov, not plain CLI work, cold storage or physical display latency.
+[[file:../../../agentic-workflow/notes/C198/index.org][c C198 evidence]]
+
+Current c command latency, current end-to-end phone latency, peak memory under
+many previews, whole-file startup limits and external-product rankings remain
+unverified. Existing harness documentation is useful future methodology, not a
+measurement result.
+[[file-rev:193778a4:docs/context/measurement.org][ov methods]]
+[[file-rev:f076ca5f:../agentic-workflow/cards/bench/README.md][c methods]]
+
+Assessment: recorded improvements support a disciplined regression story. They
+do not support a fastest-reader or fastest-tracker release claim. Publish
+representative scenarios and their limitations before a broad speed comparison.
+
+* Ranked recommendations
+:PROPERTIES:
+:ID: org:01a161c5-a0af-7271-bef8-e3cc53994f75
+:ADDED: [2026-10-21 Wed 21:01]
+:END:
+<<recommendations>>
+
+These ranks are assessment priorities for release planning, not changes to the
+live queue. Proposed titles are candidate follow-ups, not newly allocated cards.
+
+1. Release contract — Proposed title: Reader and card-tool release workflows.
+   Publish a short supported-workflow/terminal/platform contract and
+   reproducible first-use examples: read a README/Org subtree/source target,
+   follow/back, pipe output, and create/resume a bounded c card. The current
+   READMEs already describe rich commands but also runtime tools and a
+   separately installed viewer; Glow and todo.txt set lower-complexity entry
+   alternatives. Expected value is reducing evaluation friction and ambiguous
+   claims before adding breadth. Conflict: none if documentation describes the
+   existing read-only product and c's separate viewer boundary; bundling an
+   editor or changing storage defaults is not authorized.
+[[file-rev:193778a4:README.md][install and runtime contract]]
+[[file-rev:f076ca5f:../agentic-workflow/cards/README.md][c installation]]
+[[r2][reader first use]]
+[[t4][simple task baseline]]
+
+2. Reading fidelity — Proposed title: Org navigation release acceptance.
+   Prioritize the already scoped list reflow, containing-fold proxy and
+   retained-symbol fallback work, then assemble a small representative
+   acceptance corpus across source/Org/Markdown. C54, C516 and C92 contain
+   verified code causes; Emacs's manual is the semantic comparison. Expected
+   value is protecting the central reading promise and exact return context.
+   Reuse those implementation cards; a follow-up would own integrated release
+   acceptance, not duplicate their fixes. Conflict: none when small mode facts
+   feed shared behavior; per-view navigation copies would violate AGENTS.md.
+[[file:../C54/index.org][list continuation]]
+[[file:../C516/index.org][fold proxy]]
+[[file:../C92/index.org][symbol landing]]
+[[https://orgmode.org/manual/][Org semantics]]
+[[file-rev:193778a4:AGENTS.md][shared behavior rule]]
+
+3. c adoption and recovery — Proposed title: Minimal c adoption and recovery
+   walkthrough. Test the documentation journey for a fresh local project, an
+   agent handoff, a separate notes store and a missing coordination ref, using
+   existing commands. The specification has substantial
+   ownership/version/migration rules, while Taskwarrior and Beads offer direct
+   entry workflows. Expected value is making the explicit safety model
+   understandable and preserving a real continuation path after failure.
+   Conflict: do not weaken checkout guards, infer ownership from a branch name,
+   silently migrate notes or bypass reviewed state transitions. This is a
+   usability hypothesis; a failed onboarding journey was not observed here.
+[[file-rev:f076ca5f:../agentic-workflow/ORG-CARDS.org][adoption rules]]
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/coordination.rs][guard]]
+[[t2][CLI task baseline]]
+[[t6][agent onboarding]]
+
+4. Comparable performance evidence — Proposed title: Release reader and tracker
+   workload comparison. Design a small retained, versioned comparison before
+   publishing speed claims: first useful styled viewport, warm motion,
+   large/deep open, query-to-results, cancel/back and c plain packet versus
+   c-plus-ov startup. Specify hardware, cold/warm state, terminal/tmux/network
+   path, output parity and the measured endpoint; a screen-observed subset
+   should distinguish flush from visible response. Existing C755/C618 and c
+   C165/C198 show why boundaries matter; Typometer and the terminal study supply
+   external methodology. Expected value is credible differentiation and
+   identification of slow tails. Conflict: none, but new measurements require a
+   separately approved task and the standing quiet-host protocol; none were run
+   here.
+[[file:../C755/index.org][motion evidence]]
+[[file:../C618/index.org][deep-open evidence]]
+[[file:../../../agentic-workflow/notes/C165/index.org][c CLI evidence]]
+[[file:../../../agentic-workflow/notes/C198/index.org][c viewer evidence]]
+[[https://github.com/pavelfatin/typometer][screen observation]]
+[[https://danluu.com/term-latency/][endpoint discipline]]
+
+5. Completion integration — Proposed title: Shared completion provider
+   acceptance. Land the already approved small completion foundation and
+   provider slices before claiming Consult/Telescope-like integration. The
+   source documents separate pickers, while C546/C547/C548 specify shared
+   identity, behavior and narrowing. Expected value is consistent input,
+   selection, preview cancellation and help, with reusable extension points for
+   future providers. Conflict: no private matcher/editor/preview controller per
+   provider, and no broad plugin promise before a supported interface exists.
+[[file:../C546/index.org][shared controller]]
+[[file:../C547/index.org][provider boundary]]
+[[file:../C548/index.org][source help and narrowing]]
+[[https://github.com/minad/consult][Consult]]
+[[https://github.com/nvim-telescope/telescope.nvim][Telescope]]
+
+6. Readiness and bounded work — Proposed title: Large-document readiness release
+   gate. Use C366 then C82 for owned block jobs and visible-first color, and
+   review C793's multi-session owner design before implementation. Use measured
+   affected paths to decide whether C59 typed rows or C760/C792 scrolling should
+   follow; do not prioritize from a fashionable data structure. The inspected
+   cache still delivers whole-block color and source syntax keeps persistent
+   per-interpretation threads. Expected value is lower first-use holds and
+   bounded resource growth, with an unverified magnitude until evaluated.
+   Conflict: preserve complete-frame correctness and cooperative ownership; no
+   unsafe parser migration, per-mode scheduler or premature terminal-capability
+   assumption.
+[[file:../C366/index.org][job prerequisite]]
+[[file:../C82/index.org][visible block readiness]]
+[[file:../C793/index.org][syntax owner design]]
+[[file:../C59/index.org][typed transport boundary]]
+[[file:../C760/index.org][retained scroll]]
+[[file:../C792/index.org][terminal scroll gate]]
+[[file-rev:193778a4:performance.org][consistency and budgets]]
+
+7. c interoperability — Proposed title: c read-only integration contract.
+   Document stable JSON examples, packet truncation/escalation and resource
+   origins, then evaluate a thin adapter only for a demonstrated consumer.
+   Taskmaster and MCP Memory show why agent users expect explicit tool/retrieval
+   surfaces, but c's CLI and bounded cards already solve a distinct problem.
+   Expected value is adoption without creating another task or memory authority.
+   Conflict: an MCP adapter must delegate c's existing mutations/guards;
+   semantic memory, AI-generated priorities or a second database require
+   explicit product decisions rather than an incidental integration.
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/cli.rs][CLI surface]]
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/packet.rs][bounded context]]
+[[t7][agent tool surface]]
+[[t8][memory distinction]]
+
+8. Scope decisions — Proposed title: Post-release scope choices for phone and
+   team workflows. Ask whether native touch/mobile editing, hosted-team views or
+   knowledge-graph workflows are desirable after the terminal reader and local
+   execution protocol are coherent. Orgro/organice and Linear/Jira are real
+   comparators, but building all their workflows would change both products.
+   Expected value is preventing unfocused expansion. Conflict: general editing
+   and synchronization would change org-view's read-only direction; a hosted
+   tracker or database authority would need a reviewed c design. Recommendation:
+   defer these expansions, retain external editor handoff and document the
+   intended audience.
+[[r8][phone workflows]]
+[[t1][team workflows]]
+[[file-rev:193778a4:AGENTS.md][product direction]]
+[[file-rev:f076ca5f:../agentic-workflow/ORG-CARDS.org][current authority]]
+
+* Remaining uncertainties
+:PROPERTIES:
+:ID: org:01a161c5-a0af-7271-bef8-e3cbd47aeffb
+:ADDED: [2026-10-21 Wed 21:01]
+:END:
+<<uncertainties>>
+
+No controlled external-product performance comparison, terminal capability
+matrix, real phone/network trial or new-user study was conducted. The recorded
+measurements are historical and scenario-specific; current baselines may differ.
+There is no evidence here for fastest, instant on every file, universally
+allocation-free, full Org/Markdown fidelity or globally conflict-free
+coordination.
+
+Current GUI/mobile accessibility, exact Unicode/grapheme behavior across
+terminals, plugin compatibility, vendor-service plan limits and precise
+installation coverage were not evaluated. These are explicitly unverified, not
+implied defects or absent features. External repository status can change;
+refresh versions and primary documentation when preparing an actual release.
+
+c's guards constrain its CLI operations; they are not an operating-system
+sandbox for an agent that can write arbitrary files. validate_completion checks
+document/state structure, not the truth of a report. Reported Caller provenance
+and tested semantic correctness remain separate questions.
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/coordination.rs][CLI guard]]
+[[file-rev:f076ca5f:../agentic-workflow/cards/src/lifecycle.rs][checks]]
+
+The prescribed generic interfaces and immutable source ownership are design
+constraints for follow-ups. A recommendation to adopt another UI framework,
+rope, database, scheduler or per-mode implementation is not justified by this
+literature review alone. Any such proposal would first need a bounded workload
+and a reviewed contract.
+[[file-rev:193778a4:AGENTS.md][architecture constraints]]
+[[file-rev:193778a4:performance.org][evidence requirements]]

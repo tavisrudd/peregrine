@@ -40,7 +40,6 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 The user selected the cursor-motion pilot group (2026-10-21) to follow the
 cards in flight. C778 comes first: every other member depends on it.
 
-- [[file:../C364/index.org][C364]] — Module-by-module bug hunt (research worker, after C824).
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
 - [[file:../C783/index.org][C783]] — Event trace flush should not move whole batches or wake per key.
 - [[file:../C782/index.org][C782]] — Cell proofs should be compact and rebuilt only for painted rows.

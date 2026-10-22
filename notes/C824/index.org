@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C824
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a161ba-ec12-7350-9a68-94e1d636949f
 :ADDED: [2026-10-21 Wed 20:50]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 20:51]--[2026-10-21 Wed 21:03] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 20:50]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-21 Wed 20:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 21:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state STARTED → DONE [2026-10-21 Wed 21:11]
+  Note: Report in notes/C824/report--state-of-the-art.org
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -55,14 +68,14 @@ Out of scope: implementation, new benchmarks, changes to other cards or the
 sequence (propose follow-ups in the report instead), and marketing copy.
 
 Done when:
-- [ ] The report names the comparison set for each product and why a reader
+- [X] The report names the comparison set for each product and why a reader
   would compare: for org-view at least Emacs Org mode, glow, bat, less and
   most, mdcat/frogmouth-style Markdown TUIs, nvim/helix as viewers, and Org
   tools such as organice, orgro and Logseq/Obsidian where relevant; for =c=
   at least Linear/Jira-style trackers, Taskwarrior, git-bug, todo.txt and Org
   agenda, plus agent-oriented task and memory tools. Add others found in
   research.
-- [ ] State of the art per axis, with sources (links) for each claim:
+- [X] State of the art per axis, with sources (links) for each claim:
   - UX: Emacs-style commands and keymaps, pickers (fzf, telescope, vertico,
     consult), outline and fold navigation, phone-over-SSH use, discoverability;
   - architecture: rendering pipelines (retained vs immediate mode, damage
@@ -73,17 +86,17 @@ Done when:
     (for example typometer and published terminal-latency studies), terminal
     output minimisation (synchronized output, scroll regions), allocation
     discipline, startup time on large files.
-- [ ] A comparison table per product (feature and quality axes against each
+- [X] A comparison table per product (feature and quality axes against each
   tool), with a short assessment of where org-view and =c= lead, match and
   trail, grounded in README.md, the code and existing measurements on cards
   (cite them), not guesses.
-- [ ] The likely release comparison points: what reviewers, Hacker News or
+- [X] The likely release comparison points: what reviewers, Hacker News or
   r/emacs readers will compare first, the questions they will ask, and the gaps
   that would hurt most.
-- [ ] Ranked recommendations: each a short paragraph with the evidence, the
+- [X] Ranked recommendations: each a short paragraph with the evidence, the
   expected value and a proposed follow-up card title. Mark which conflict with
   recorded user decisions or the AGENTS.md rules.
-- [ ] Prose follows AGENTS.md "Writing Org" (plain full sentences, no stale
+- [X] Prose follows AGENTS.md "Writing Org" (plain full sentences, no stale
   counts, aligned tables, links on one line, no =#+startup:=) and passes the
   corpus rules in PROTOCOL.md.
 
@@ -91,29 +104,62 @@ Stop and record if: a claim cannot be sourced (mark it unverified rather than
 guessing), or the research needs running other tools or benchmarks (propose it
 as a follow-up instead).
 
-* TODO Comparison set and state of the art
+* DONE Comparison set and state of the art
 :PROPERTIES:
 :ID: org:01a161ba-ec12-7350-9a68-94dede59a487
 :ADDED: [2026-10-21 Wed 20:50]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 20:56] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 
 Survey the comparison set, the state of the art per axis and the likely release
 comparison points, and write them up with sources.
 
-* TODO Comparison table and assessment
+Research result: the sourced comparison set, UX/architecture/performance
+survey and predicted release questions are in
+[[id:org:01a161c0-bb3b-725d-999c-b919ff2c84e7][the report]].
+
+* DONE Comparison table and assessment
 :PROPERTIES:
 :ID: org:01a161bb-3564-74a2-9116-e9a45bb6b420
 :ADDED: [2026-10-21 Wed 20:50]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 21:00] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 
 Compare org-view and =c= against the comparison set, grounded in the code,
 README.md and recorded measurements.
 
-* TODO Recommendations
+Research result: product matrices, inspected local capabilities and limits,
+and qualified recorded measurements are in
+[[id:org:01a161c4-29c9-734b-9440-bbe4c2624a49][the comparison report]].
+
+* DONE Recommendations
 :PROPERTIES:
 :ID: org:01a161bb-3564-74a2-9116-e9a3a320e675
 :ADDED: [2026-10-21 Wed 20:50]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 21:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
 
 Rank recommendations with evidence and proposed follow-up card titles; report
 ready.
+
+Research result: ranked proposals include evidence, expected value, proposed
+follow-up titles and explicit conflicts with product or architecture rules.
+[[id:org:01a161c5-a0af-7271-bef8-e3cc53994f75][Recommendations]]
+remain proposals; no cards or queue entries were created.
+
+Validation: source targets, report anchors, heading properties, aligned tables,
+80-column wrapping and single-line links pass static checks. No builds, cargo,
+source edits, commits, measurements or publication were performed. External
+performance rankings and missing evidence remain explicitly unverified.
