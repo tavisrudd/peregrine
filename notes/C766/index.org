@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C766
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -10,12 +10,46 @@
 :ID: org:01a15fd5-4a74-7615-8879-5bdc96923921
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 16:50]--[2026-10-21 Wed 16:52] => 0:02
+CLOCK: [2026-10-21 Wed 16:52]--[2026-10-21 Wed 17:37] => 0:45
+CLOCK: [2026-10-21 Wed 17:38]--[2026-10-21 Wed 17:44] => 0:06
+CLOCK: [2026-10-21 Wed 17:46]--[2026-10-21 Wed 18:11] => 0:25
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
 - Card state TODO → STARTED [2026-10-21 Wed 16:49]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- Clock-in [2026-10-21 Wed 16:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 16:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-21 Wed 16:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 17:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-21 Wed 17:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 17:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-21 Wed 17:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 18:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-21 Wed 18:11]
+  Note: Landed 45ac6dbd: resize shares the exact document fit; same-size reports start no render
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
@@ -48,45 +82,141 @@ against the layout's body width.
 :END:
 
 Allowed paths: =src/tui/preparation.rs=, the startup projection in
-=src/tui/bootstrap.rs=, their tests, and =docs/context/render.org= or
-=docs/context/drawing-and-input.org= where a line becomes untrue.
+=src/tui/bootstrap.rs=, the document =Event::Resize= arm in =src/tui.rs=
+(supervisor, 2026-10-21, after the worker's question), their tests including
+an event-loop test under =src/tui/tests/=, and =docs/context/render.org= or
+=docs/context/drawing-and-input.org= where a line becomes untrue. The
+supervisor also approved the retained-fitting description in
+=docs/context/background-work.org= for review fix round 1.
 
 Out of scope: a same-size shortcut that bypasses the fitted check; reflow,
 renderer or presenter changes; the browser demo's own resize path (it shares
 this code, so the fix covers it); other resize latency.
 
 Done when:
-- [ ] The card records which fitted-state field disagrees after startup (the
-  size itself, or the rendered width against the layout's body width) and why.
-- [ ] The startup projection agrees with the window layout, and the fitted
+- [X] The card records the cause: the resize arm spawns unconditionally, and
+  whether any fitted-state field also disagrees after startup (confirm at
+  runtime, not only by reading).
+- [X] The startup projection agrees with the window layout, and the fitted
   check stays exact.
-- [ ] A regression test fails on main: after startup, a size report at the
+- [X] A regression test fails on main: after startup, a size report at the
   current size starts no render job (no =ov-view-update= spawn).
-- [ ] A test or existing test shows a real width change still reflows.
-- [ ] Checked in a private tmux server: =welcome.org= at 124×40 then a
+- [X] A test or existing test shows a real width change still reflows.
+- [X] Checked in a private tmux server: =welcome.org= at 124×40 then a
   same-size =\e[48;40;124;0;0t= starts no thread (strace or the job trace),
   and a resize to 54 columns still reflows; one screenshot opened.
-- [ ] No measurement beyond that check.
+- [X] No measurement beyond that check.
 
 Stop and record if: the disagreement comes from the layout, not the startup
 projection (so the fix would land outside the allowed paths); or making the
 projection agree changes what the first frame shows. Record and ask.
 
-* TODO Same-size resize re-renders the whole document
+* DONE Same-size resize re-renders the whole document
 :PROPERTIES:
 :ID: org:01a15fd5-4a74-7615-8879-5bd90d6fbc18
 :ADDED: [2026-10-21 Wed 11:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 17:09] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Find which fitted-state field differs after startup, make the startup
 projection agree with the window layout, and keep the fitted check exact
 rather than adding a same-size shortcut. Write the finding here first.
 
-* TODO Regression test and terminal check
+
+** Runtime finding
+:PROPERTIES:
+:ID: org:01a160e6-a5c0-747c-a96c-e886ad5b6946
+:ADDED: [2026-10-21 Wed 16:58]
+:END:
+The resize event arm started a view-update job unconditionally whenever no
+loading or stage was pending. The actual startup and event-loop regression
+at 124×40 confirms that window dimensions are 124×40, =rendered_width= is 124,
+and the layout body width is 124. No startup fitted-state field disagrees;
+the startup projection needs no change.
+
+The resize arm now shares =fit_document= with active and returning document
+fitting in [[file-rev:c6422776:src/tui/preparation.rs][preparation.rs]]. Their
+single exact predicate checks window dimensions and rendered body width.
+Real geometry changes still call =record_resize= before adopting retained
+rows or starting the existing projection worker. The initial projection and
+first frame are unchanged.
+
+Implementation: [[file-rev:45ac6dbd:src/tui.rs][resize dispatch]],
+[[file-rev:45ac6dbd:src/tui/preparation.rs][shared fitting]] and the
+[[file-rev:45ac6dbd:src/tui/tests/navigation_fit.rs][event-loop regression]].
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a160e1-0a73-76a4-86ed-81b06ed55dbb
+:ADDED: [2026-10-21 Wed 16:52]
+:END:
+Resolved by the supervisor on 2026-10-21: the allowed paths include the
+document resize arm and an event-loop regression test. The resize arm must
+share the existing exact fit logic, with runtime confirmation of startup
+geometry and unchanged =record_resize= semantics for a real change.
+
+* DONE Regression test and terminal check
 :PROPERTIES:
 :ID: org:01a160df-0f9c-77ca-ae91-6bd0e1e215f9
 :ADDED: [2026-10-21 Wed 16:49]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 17:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- State "TODO"       from "DONE" [2026-10-21 Wed 17:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- State "DONE"       from "TODO" [2026-10-21 Wed 18:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 Failing-on-main test for the same-size report, the reflow test, then the
 tmux check above.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a160e9-b4af-74a2-963f-6fbb931a2f02
+:ADDED: [2026-10-21 Wed 17:01]
+:END:
+The event-loop regression fails with the original resize arm: the unchanged
+size report leaves a new render job in the stage slot. It passes with shared
+fitting, retaining the same startup projection. Runtime assertions verify
+startup window and body geometry before dispatch, independent of the fit helper.
+
+A private terminal opened the browser welcome document at 124×40. The job
+trace contains no =ov-view-update= after the same-size in-band report and a
+following processed cursor command. A resize to 54 columns starts the worker
+and rewraps the document. Screenshots at 54 and 100 columns show intact text,
+colors and modelines; both were opened. The private server and viewer have
+been stopped. No performance comparison or additional measurement was run.
+
+The amended commit passes format, the full workspace suite with
+=RUST_TEST_THREADS=1=, and clippy with warnings denied after rebasing onto
+=2d273348=. The embedded corpus was refreshed by touching =build.rs= before
+testing; its repository-wide rendering checks pass.
+
+Earlier parallel runs exposed intermittent existing allocation and initial
+body-retention assertions. A worker scheduling assertion also failed once;
+it passed alone and in the subsequent full suite. No related code changed.
+The directory-preview resize assertion tracked by
+[[file:../C774/index.org][C774]] passes alone and in the final full suite.
+
+Review fix round 1 updates the
+[[file-rev:45ac6dbd:docs/context/background-work.org][background-work context]]
+to name =fit_document= and document resize events as shared retained-fitting
+callers. It is amended into the implementation commit.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16109-8dd9-713c-b7a0-fcc95ab556f7
+:ADDED: [2026-10-21 Wed 17:36]
+:END:
+Resolved: the supervisor corrected the main-branch note text. Refreshing
+the embedded corpus after rebasing removes the stale C772 failures; the
+full workspace suite now passes. No C772 or renderer code was changed.
