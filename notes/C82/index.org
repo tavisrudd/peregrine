@@ -9,12 +9,25 @@
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee4a-ac0b-74d3-b06a-652aee88e1be
 :ADDED:    [2026-09-29 Tue 10:51]
+:DEPENDS_ON: C366
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 20:07]--[2026-10-21 Wed 20:08] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 20:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 20:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C366 [2026-10-21 Wed 20:10]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C82 — Visible-first Babel highlighting
 #+date: 2026-09-29
@@ -49,13 +62,108 @@ coverage.
   the UI thread when a file with Babel blocks opens; measured with
   =bench_ab.py= and a first-frame timing.
 
-* TODO Faster Babel colour
+Refinement (vetted). Current behaviour: At main =5847d397=, CodeHighlightCache::line (1014–1070) starts a finite pooled
+try_spawn_named job, highlights the entire block into a Vec and sends one
+result. poll (1072–1095) marks it finished only after that whole result:
+[[file-rev:5847d397:src/render/code.rs][block publication]].
+The earlier claim of a raw dedicated thread is stale, but the job still uses
+custom AtomicBool cancellation rather than a WorkerPermit.
+App::visible_code_waiting (81–113) asks for the last visible block row, then
+tests whole-worker waiting:
+[[file-rev:5847d397:src/tui/document_view/highlighting.rs][visible hold]].
+ViewportPreview repeats the cache adaptation (40–66):
+[[file-rev:5847d397:src/tui/document_view/viewport_preview.rs][preview hold]].
+moved (998–1007) already preserves matching byte spans, indent and width;
+syntax_set (22–25) is already shared and initialized on the highlighting worker.
+Preserve these delivered behaviors.
+Duplicate search found
+[[file:../C366/index.org][C366]]
+for WorkerJob ownership and
+[[file:../C292/index.org][C292]]
+for sparse active-cache polling. Neither owns visible-first row publication.
+
+Allowed paths: =src/render/code.rs= for cache readiness/chunk protocol;
+=src/tui/document_view/highlighting.rs= and
+=src/tui/document_view/viewport_preview.rs= for demand adapters; the shared
+styling hold only if its existing contract needs a small extension; focused
+code/highlighting tests; render and background-work context docs. Coordinate
+WorkerJob conversion with C366 rather than implementing it twice.
+
+Out of scope: Source-view syntax sessions, random-access approximate block syntax, C292
+active-slot bookkeeping, changing highlighting colors/grammar assets, replacing
+cache reuse and a new prewarm scheduler.
+
+Done when:
+- [ ] Establish C366's permit-owned job seam first, or obtain an explicit
+  combined scope. One owner handles cancellation, deadlines and the chunk
+  channel; no second detached worker is introduced.
+- [ ] A failing-main deterministic producer-gated test publishes rows through
+  the requested visible end while withholding the block tail. Styling readiness
+  releases with correct visible colors before tail completion.
+- [ ] Separate worker lifetime from visible-demand readiness. Viewport changes
+  update required row coverage; already produced rows remain reusable and
+  unfinished tail work cannot hold a covered viewport.
+- [ ] Sequential parser state remains worker-owned. Chunk boundaries preserve
+  multiline syntax, embedded fences, wrapped visual-row identity, indentation
+  and top/bottom borders; deep requests still account for required prefix
+  parsing.
+- [ ] Bounded chunk transport and bounded UI ingestion prevent a large tail from
+  flooding or blocking the event loop. Cancellation, retheme, panic and
+  disconnect terminate readiness with the existing plain/error fallback.
+- [ ] Document and viewport-preview adapters consume one cache protocol. moved
+  reuse remains correct across folds and unchanged-width relayout, while
+  incompatible bytes/indent/width/theme do not reuse stale color.
+- [ ] Syntax assets remain shared and warmed on the existing worker path when
+  needed, with no UI syntax loading or independent warmup job. Warm
+  polling/drawing has allocation coverage.
+- [ ] Real-terminal checks at 100 and 54 columns cover long blocks, first/deep
+  viewport, search jumps, folds, resize, retheme and cancellation, with opened
+  screenshots and complete-frame color parity.
+- [ ] One named comparison, visible-block A/B, uses retained control/candidate
+  and an A/A null for bench_ab.py render/scroll parity plus cold/warm
+  first-viewport hold on a long block. State prefix-parser limits and obtain
+  quiet-host approval for timing.
+- [ ] Standard checks pass and docs distinguish visible readiness, tail
+  completion and retained reuse.
+
+Stop and record if: The partial rows cannot match the full-block color oracle, UI readiness requires
+waiting for the tail, bounded delivery blocks cancellation, or C366's ownership
+seam is unsettled. Record deep-prefix costs rather than promise arbitrary
+mid-block instant highlighting.
+
+Supervisor decision (2026-10-21): C366 lands first as a prerequisite, so job ownership and permit cancellation are settled before progressive publication; do not implement the WorkerJob conversion here.
+
+* TODO Ownership contract
 :PROPERTIES:
 :ID:       org:01a0ee4a-ac1a-7851-bfac-7a8f3cd4b1b2
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-Deliver visible rows first, reuse block colour across relayouts, warm the syntax set.
+Coordinate C366 and define typed chunk, terminal outcome and demand readiness.
+
+* TODO Visible-row regression
+:PROPERTIES:
+:ID: org:01a16196-79d4-73ac-b910-cda6ba571248
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Gate the tail and prove correct first-viewport publication before completion.
+
+* TODO Chunked cache
+:PROPERTIES:
+:ID: org:01a16196-79d4-73ac-b910-cda59a74b971
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Stream bounded rows through the existing owner and update both demand adapters without changing reuse.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a16196-79d4-73ac-b910-cda47c594769
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Verify cancellation, parity, warm allocation, terminals and the single cold/warm comparison.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -77,3 +185,10 @@ Acceptance:
 - A first-frame timing on a document with a long block (cold and warm) before and after, and =bench_ab.py= with the scroll harness showing no regression.
 
 Allowed paths: =CodeHighlightCache= in =src/render/code.rs=, the code hold in =src/tui.rs=, =performance.org=, =docs/context/background-work.org=, tests.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a16196-79d4-73ac-b910-cda3b992aec7
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+Vetted by the supervisor and merged into the card body.

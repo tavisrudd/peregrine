@@ -10,6 +10,17 @@
 :ID: org:01a16185-e535-7457-9a5e-b5a3bb9e87e7
 :ADDED: [2026-10-21 Wed 19:52]
 :END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 20:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 20:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 20:03]--[2026-10-21 Wed 20:05] => 0:02
+:END:
 #+title: C816 — Link preview zero-allocation test flakes in full workspace runs
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -39,11 +50,103 @@ on its measured path only if a real allocation is found. Gate: the test fails
 only on a real allocation on the measured path (show the cause), and passes
 repeatedly in full workspace runs. Do not raise the threshold or skip the test.
 
-* TODO Link preview zero-allocation test flakes in full workspace runs
+Refinement (vetted). Current behaviour: The card's cross-thread-counter hypothesis is stale. count_allocations (64–69)
+reads a const-initialized thread-local Cell, and counts_only_the_current_thread
+already checks isolation:
+[[file-rev:5847d397:src/alloc_count.rs][allocation counter]].
+The preview test (1794–1859) settles loading and warms draw once, but its first
+measured loop additionally stages and commits auxiliary paint, which the warmup
+omits:
+[[file-rev:5847d397:src/tui/link_preview.rs][allocation fixture]].
+AuxiliaryPreview::settle_for_test (558–566) stops at ordinary waiting readiness.
+ready_candidate (383–413) polls geometry/background work and can admit styling
+after STYLE_HOLD_LIMIT; readiness alone is not universal proof of quiescence:
+[[file-rev:5847d397:src/tui/preview.rs][preview readiness]].
+The fixture is plain Org without Babel blocks, so an unproved syntax-loading
+explanation is insufficient. The likely class is incomplete warmup or late
+UI-side result ingestion, not direct counting of another thread. Which operation
+allocates remains unproved by this read-only investigation.
+Duplicate search found the same failures in C484/C769/C800 and an older C605
+note; no separate fix card was found.
+
+Allowed paths: The named test and test-only fixture/readiness helpers in
+=src/tui/link_preview.rs= and =src/tui/preview.rs=. =src/alloc_count.rs= only if
+a deterministic isolation regression exposes a real helper flaw. Production
+measured-path code only after a repeatable allocation is identified and
+recorded.
+
+Out of scope: Raising the zero threshold, skipping or serializing the test, longer
+sleeps/timeouts, replacing the allocator, broad cache changes and speculative
+production optimizations.
+
+Done when:
+- [ ] Attribute allocations to poll, draw or stage/commit with allocation-free
+  phase bookkeeping and assertions outside the counted region; distinguish
+  initial readiness from repeated stable work.
+- [ ] A deterministic regression fails on the old fixture by controlling the
+  responsible late result or first-use transition. If no cause is established,
+  record that uncertainty instead of declaring the flake fixed.
+- [ ] Warm the exact measured transaction, including stage/commit, after
+  explicit provider and geometry readiness. Do not loop until the counter
+  happens to be zero or hide the first real steady-state allocation.
+- [ ] Hold/release producer acknowledgements to prove counted steady frames
+  cannot ingest an outstanding transition. If cold transition cost is
+  legitimate, retain separate coverage rather than weakening the warm contract.
+- [ ] Both measured loops retain zero allocations across repeated frames and
+  still exercise polling, drawing and retained-hover behavior. A deliberately
+  allocating measured operation remains detectable.
+- [ ] Focused and repeated parallel workspace runs pass with the cause recorded;
+  no measurement study or UI check is needed for a test-only correction.
+- [ ] If a stable production allocation remains, first record its exact
+  operation and applicability. Implement only that bounded correction with a
+  failing regression and the normal UI/performance gates required for that path.
+
+Stop and record if: The candidate cause cannot be forced, another test's heap activity is blamed
+despite thread-local isolation, or the fix needs excluding an operation already
+covered by the warm contract. Report evidence before widening production scope.
+
+Supervisor decision (2026-10-21): test-only unless a repeatable production allocation is identified; no threshold changes.
+
+* TODO Allocation attribution
 :PROPERTIES:
 :ID: org:01a16185-e535-7457-9a5e-b5a0a8ba0ec3
 :ADDED: [2026-10-21 Wed 19:52]
 :END:
 
-Find whether the counted allocations come from the measured path, another
-thread, or first-use initialisation; fix the test or the path accordingly.
+Separate measured phases and capture readiness transitions without allocating in diagnostics.
+
+* TODO Controlled fixture
+:PROPERTIES:
+:ID: org:01a16196-7996-70e8-b12a-6149289ce7e1
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Force the responsible interleaving or first-use transition and establish a failing-main regression.
+
+* TODO Exact warmup
+:PROPERTIES:
+:ID: org:01a16196-7996-70e8-b12a-61481d164f16
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Settle explicit readiness and warm the complete transaction while preserving both zero-allocation assertions.
+
+* TODO Parallel validation
+:PROPERTIES:
+:ID: org:01a16196-7996-70e8-b12a-6147f4f14537
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Repeat focused and workspace checks and record the demonstrated cause.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16191-99c0-7296-b6fc-c6e92d5ef936
+:ADDED: [2026-10-21 Wed 20:04]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a16196-7996-70e8-b12a-61467a73860b
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+Vetted by the supervisor and merged into the card body.

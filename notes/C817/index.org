@@ -10,6 +10,17 @@
 :ID: org:01a16185-e56c-7026-be74-d5677a1872c3
 :ADDED: [2026-10-21 Wed 19:52]
 :END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 20:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 20:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 20:02]--[2026-10-21 Wed 20:03] => 0:01
+:END:
 #+title: C817 — Cursor-only frame repaint-parity test flakes at 54 columns
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -39,11 +50,86 @@ Allowed paths: the test and its fixture helpers. Gate: the cause is shown
 test waits on explicit readiness rather than time, and it passes repeatedly in
 full workspace runs. Production drawing changes need supervisor approval.
 
-* TODO Cursor-only frame repaint-parity test flakes at 54 columns
+Refinement (vetted). Current behaviour: At main =5847d397=, settle_highlighting (464–468) waits only for !view.waiting
+before the first accepted frame. The test (503–565) then expects an unchanged
+source frame to keep its body and write zero rows:
+[[file-rev:5847d397:src/tui/tests/frame_present.rs][frame fixture]].
+SourceView::waiting (5731–5738) includes syntax, projection and search work but
+omits outline readiness. install_outline (5394 onward) changes outline identity,
+visibility and potentially header height:
+[[file-rev:5847d397:src/tui/source_view.rs][source readiness]].
+Thus an independent outline result can invalidate the fixture's quiescence
+assumption. This is a code-supported likely cause, not a reproduced failure or
+proof of a production drawing defect. wait_for_outline already supplies a
+test-only readiness wait (2198).
+Duplicate search found the C800 failure note and C755/C781 parity consumers;
+this card owns fixture stabilization.
+
+Allowed paths: =src/tui/tests/frame_present.rs= and existing test-only source fixture helpers.
+Any added readiness/gate hook in source_view is cfg(test) only.
+
+Out of scope: Production waiting semantics, paint invalidation, retention equality, presenter
+behavior, thresholds, serialization of the whole suite and longer
+sleeps/timeouts.
+
+Done when:
+- [ ] A deterministic regression controls outline delivery after syntax
+  readiness and demonstrates that the old fixture can declare itself settled
+  while outline work is outstanding.
+- [ ] The fixture explicitly waits for installed outline and complete relevant
+  syntax/projection results after final geometry, including any refit. Reuse
+  existing test helpers before adding a new hook.
+- [ ] Diagnostic assertions name outstanding readiness and changed
+  geometry/paint facts; settling does not silently consume a real cursor-motion
+  or repaint-parity failure.
+- [ ] The original zero-row unchanged assertion, kept-row assertions and
+  full-repaint oracle remain unchanged at 100 and 54 columns for Org,
+  ordinary/wrapped source and split cases.
+- [ ] The focused regression and repeated full parallel workspace runs pass
+  without time-based waiting or increased timeouts. Record the actual observed
+  cause during implementation.
+- [ ] No production behavior changes. UI testing and measurement are unnecessary
+  for this test-only fixture change.
+
+Stop and record if: The failure occurs after outline, syntax and geometry are explicitly settled;
+the full-repaint oracle disagrees for the same immutable state; or readiness
+requires a production behavior change. Report the evidence for supervisor review
+before changing drawing code.
+
+Supervisor decision (2026-10-21): test-only; a production drawing change needs supervisor approval first.
+
+* TODO Readiness evidence
 :PROPERTIES:
 :ID: org:01a16185-e56c-7026-be74-d564f0fe78cf
 :ADDED: [2026-10-21 Wed 19:52]
 :END:
 
-Find what differs between the two frames when it fails and make the fixture
-wait on that readiness explicitly.
+Add a test-only outline gate and prove the missing readiness condition deterministically.
+
+* TODO Settled fixture
+:PROPERTIES:
+:ID: org:01a16196-7983-7386-9384-09a5bdb0f7ca
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Wait on the required installed results after geometry settles, retaining all existing parity assertions.
+
+* TODO Parallel validation
+:PROPERTIES:
+:ID: org:01a16196-7983-7386-9384-09a47daef9ba
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Exercise the focused and full-suite paths and record the actual cause and limits.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16190-703c-7793-8d44-d63d2ac0dfa1
+:ADDED: [2026-10-21 Wed 20:03]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a16196-7982-70d8-8d88-e4c8ef4c7a68
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+Vetted by the supervisor and merged into the card body.

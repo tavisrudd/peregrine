@@ -42,3 +42,14 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16196-9275-756e-bb7a-12fa1ce2ff43
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Supervisor note (2026-10-21): the Context's raw-thread claim is stale. At
+=5847d397= the code highlight job is a pooled =try_spawn_named= job, but it
+still cancels through a custom =AtomicBool= rather than a =WorkerPermit=. C82
+now depends on this card. Refine into the Codex-ready format before dispatch.

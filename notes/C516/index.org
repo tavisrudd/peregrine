@@ -10,11 +10,20 @@
 :ID: org:01a129c3-a167-7567-a291-85611c1cfc1e
 :ADDED: [2026-10-11 Sun 00:00]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 20:05]--[2026-10-21 Wed 20:06] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 20:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 20:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C516 — Folded point shows on its own heading
 #+date: 2026-10-11
@@ -56,13 +65,105 @@ and source folds, including nested folds, at desktop and phone width. Unfolding
 restores the exact hidden position if the user has not moved in between, under
 the existing hidden-point restoration contract.
 
-* TODO Folded point shows on its own heading
+Refinement (vetted). Current behaviour: The requested policy remains absent at main =5847d397=, but the named location
+is stale. VisibilityState::reconcile (around 205–247) preserves/restores the
+hidden anchor and accepts a producer-supplied proxy; it does not choose a
+heading:
+[[file-rev:5847d397:src/tui/cursor_visibility.rs][visibility reducer]].
+App::project_anchor (451–494) delegates hidden positions to
+RenderOutput::nearest_visible_position:
+[[file-rev:5847d397:src/tui/document_view/position.rs][document adapter]].
+That renderer query (920–950, 1138 onward) selects proved neighboring boundaries
+geometrically, rather than a containing fold heading:
+[[file-rev:5847d397:src/render.rs][nearest visible position]].
+SourceView::project_anchor (7668–7696) independently uses visible.nearest(line):
+[[file-rev:5847d397:src/tui/source_view.rs][source adapter]].
+The same nearest document query has a link-activation caller, so globally
+redefining it would broaden behavior.
+Duplicate search found C513's original observation and the existing restoration
+reducer, not a delivered containing-heading fix.
+
+Allowed paths: =src/tui/cursor_visibility.rs= and the small cursor/window capability in
+=src/tui/motion.rs=; =src/tui/document_view/position.rs= and
+=src/tui/source_view.rs= for producer facts; =src/render.rs= only if needed to
+expose a proved containing-fold anchor without changing generic nearest lookup;
+focused cursor/fold tests; drawing/input context and the window plan User
+decisions.
+
+Out of scope: New mark/history semantics, moving canonical hidden point merely to paint it,
+generic nearest-position changes for links or non-fold concealment, per-mode
+policy copies, and broad fold/index redesign.
+
+Done when:
+- [ ] Record the accepted containing-visible-heading policy under User
+  decisions, reusing an existing decision if present.
+- [ ] A failing-main integration regression folds while point is in a body
+  closer to the next heading and requires the containing heading proxy. Cover
+  Org, Markdown and source, including nested folds and a folded last subtree.
+- [ ] One shared selection rule prefers a producer-proved visible containing
+  fold ancestor. Modes supply small containment/visibility facts; generic code
+  has no mode switches or source scanning.
+- [ ] Other concealment retains its existing nearest-boundary behavior.
+  Section/narrowing limits, absent ancestry and unavailable preparation never
+  invent a heading or source-cell proof.
+- [ ] Unfold without deliberate motion restores exact bytes and affinity. Motion
+  while hidden retires restoration; owner/revision replacement rejects stale
+  anchors. Repeated nested fold/unfold retains the original hidden anchor.
+- [ ] Cursor, current-line marker and position reporting obey the accepted
+  hidden-anchor contract at 100 and 54 columns. Check keyboard folding, nested
+  ancestors, unfold, explicit motion and peer windows in real terminals with
+  opened screenshots.
+- [ ] Warm reconciliation remains allocation-free and indexed; one named
+  retained comparison, folded-cursor A/B, checks affected draw/scroll cost with
+  an A/A null and declared cursor differences.
+- [ ] Standard checks pass and docs describe the actual capability and
+  restoration ownership.
+
+Stop and record if: Containing ancestry cannot be proved from existing indexed mode/fold facts,
+hidden-heading lookup requires a whole-source scan, the change alters link
+landing, or exact restoration needs a new saved-position model. Record the
+missing capability instead of copying behavior in adapters.
+
+* TODO Policy contract
 :PROPERTIES:
 :ID: org:01a129c3-a167-7567-a291-855e01a6e7c4
 :ADDED: [2026-10-11 Sun 00:00]
 :END:
 
-1. Record the accepted containing-heading policy under User decisions in the
-   window plan.
-2. Implement it once in the shared stand-in choice, with regressions for Org,
-   Markdown and source folds.
+Record the existing user decision and add closer-next-heading and nested-fold regressions.
+
+* TODO Containment facts
+:PROPERTIES:
+:ID: org:01a16196-79ab-7206-803b-e66d7fe27148
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Expose visible containing-fold anchors through a small mode capability with explicit unsupported behavior.
+
+* TODO Shared proxy selection
+:PROPERTIES:
+:ID: org:01a16196-79ab-7206-803b-e66c73e8aadb
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Apply one preference rule before geometric fallback while preserving the restoration reducer.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a16196-79ab-7206-803b-e66b8b2fe325
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+
+Check exact restoration, ownership, warm allocations, terminal behavior and the single affected comparison.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16192-9163-728c-b139-90c7702025ae
+:ADDED: [2026-10-21 Wed 20:05]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a16196-79ab-7206-803b-e66ac46537c5
+:ADDED: [2026-10-21 Wed 20:10]
+:END:
+Vetted by the supervisor and merged into the card body.
