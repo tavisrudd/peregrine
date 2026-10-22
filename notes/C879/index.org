@@ -2,16 +2,34 @@
 :PROPERTIES:
 :CARD_ID:  C879
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C759: 4-window cost cut ~73% but candidate still rises 110k->150k (Org) and 105k->200k (Rust) between 1 and 4 windows; Rust tree and scroll timing unmeasured
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a165d6-b64b-709d-b861-4998be3f61b1
 :ADDED: [2026-10-22 Thu 15:58]
+:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 16:00]--[2026-10-22 Thu 16:32] => 0:32
+CLOCK: [2026-10-22 Thu 16:33]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 15:59]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 16:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 16:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 16:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → WAITING [2026-10-22 Thu 16:57]
+  Note: Paused for urgent C880; branch codex/codex-2/C879 keeps 7ee0e5f7 and work in progress
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -56,22 +74,149 @@ Allowed paths: =src/tui/canvas.rs=, =src/tui/cell_map.rs=,
 =docs/context/drawing-and-input.org=.
 
 Done when:
-- [ ] Width and window count separated with numbers.
+- [X] Width and window count separated with numbers.
 - [ ] At fixed active width, per-key instructions with one to four
   windows differ by no more than the unchanged frame rows they add.
 - [ ] Rust tree and scroll timing measured, no regression.
 
-* TODO Separate width from window count
+* DONE Separate width from window count
 :PROPERTIES:
 :ID: org:01a165d6-e3b1-76b5-a4fe-d8c7d8877dd3
 :ADDED: [2026-10-22 Thu 15:59]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 16:18] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+
+The fixed active pane is 84 columns by 47 allocated rows at frame origin.
+Zero neighbours uses an 84 by 48 terminal; one to three neighbours use
+169 by 48. The first split creates an unchanged right column; subsequent
+splits divide that column horizontally, leaving the selected left pane's
+width and height unchanged. The unchanged shared echo row is wider in the
+nonzero-neighbour cases, so comparisons from one to three neighbours also
+isolate that frame-width difference. Setup verifies the active divider at
+column 84 and the number of modelines before counting.
+
+The retained control is main =fed08449=, native, Rust 1.99.0. Counts use the
+C778 closed-loop motion driver, 16 Left/Right keys, CPU 18, three paired
+rounds and a same-binary A/A check after discarded warm-ups. Setup searches
+only the active pane for an ordinary row; measured terminal frames keep
+the full screen and all existing no-coalescing checks.
+
+The fixed-width baseline confirms a neighbour-count effect, independently
+of active width. Median instructions per key across three runs are:
+
+| Surface | Neighbours | Control/key | A/A/key |
+|---------+------------+-------------+---------|
+| Org     |          0 |     108,330 | 108,302 |
+| Org     |          1 |     130,561 | 130,537 |
+| Org     |          2 |     149,690 | 149,688 |
+| Org     |          3 |     169,236 | 169,170 |
+| Rust    |          0 |     103,615 | 103,652 |
+| Rust    |          1 |     139,580 | 139,558 |
+| Rust    |          2 |     164,286 | 164,289 |
+| Rust    |          3 |     187,821 | 187,824 |
+
+The baseline took 105.6 seconds. All keys completed separately, with no
+trace loss or coalescing. These descriptive medians are not a powered
+window-count equivalence claim.
 
 * TODO Remove remaining per-window work
 :PROPERTIES:
 :ID: org:01a165d6-e3b1-76b5-a4fe-d8c646ea8412
 :ADDED: [2026-10-22 Thu 15:59]
 :END:
+
+A 32-key instruction-sampled profile on the four-window Rust control
+finds repeated source layout/readiness work as well as composition and
+proof staging. Samples include =chunk_styled= (10.4%), =layout_for_size=
+(5.6% self) and =first_viewport_ready= (4.3%). The short sample is diagnostic;
+no latency or statistical performance claim follows from its percentages.
+
+First approach: eliminate redundant retained-path work in the allowed
+planning/canvas/cell-map mechanism. Active-body row checks consult their
+own damage first, without walking each peer's chrome list. Body clearing
+visits only the distinct old/new/cursor rows, or no rows for a wholly kept
+body. A peer whose painters were all skipped needs only its initial body
+identity; any painter that ran still triggers the ordinary post-paint
+identity validation. Stable producer order tries the corresponding
+accepted record before the exact-match fallback.
+
+Fermi estimate: at 48 rows with three neighbours, remove the active
+painter's per-row scan across roughly eight peer chrome records, retained
+body-height clearing checks, and three redundant body-identity queries.
+This removes hundreds of record/row checks per key, but leaves the required
+per-peer identity preparation. The measured width-independent slope is
+large enough that source readiness/layout work may need a separate owner
+signal if these shared-path changes are insufficient.
+
+The shared-path changes are committed at =7ee0e5f7=. Formatting, workspace
+tests and clippy pass. Coverage checks reordered paint records, failed
+publication, bounded dirty-row clearing and allocation-free retained
+frames. A producer skipped entirely queries body identity once; a painter
+that changes the body identity still forces the ordinary full repaint.
+The candidate has not yet been measured.
+
+The approved producer shortcut uses the existing exact whole-file cache
+fact, not a new viewport memo. With unchanged demand, all expected chunks
+present and no partial or approximate rows, every source row is already
+available. A viewport, fold, narrowing or mark change cannot create a
+missing row in that immutable whole-file cache. Changed demand still
+updates worker membership; cache retirement, suspension and syntax theme
+changes revoke the complete-cache fact. Incomplete/approximate
+installations cannot use it. Polling and shared frame admission still run.
+
+Fermi estimate: each source request currently walks the visible rows and
+up to 32 rows ahead and behind, probing per-chunk maps even when there is
+no work. The complete-cache fact removes that walk for both the active
+window and all exact cached peers, without changing scheduling or pixels.
+Focused tests cover the fulfilled path, changed demand, missing chunks,
+partial and approximate rows and suspend/resume, with an allocation check.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a165f5-bf2d-7775-8fed-aa6961d782b6
+:ADDED: [2026-10-22 Thu 16:32]
+:END:
+The fixed-width counts establish substantial neighbour overhead. The
+profile and source inspection identify an additional repeated producer
+request scan: frame styling admission calls =visible_rows_styled= for each
+peer, and the source implementation calls =request_visible_with_demand=.
+That function scans visible, ahead and nearby rows and checks chunk maps
+even when there is no missing work. See
+[[file-rev:fed08449:src/tui/frame_state.rs][frame admission]] and
+[[file-rev:fed08449:src/tui/source_view.rs][source styling demand]].
+
+The card limits =frame_state.rs= to planning and does not allow changes to
+source readiness. May the Allowed paths extend to =src/tui/source_view.rs=,
+=src/tui/source_view/readiness.rs=, their tests and
+=docs/context/source-view.org= for a producer-owned fulfilled-demand
+shortcut? Prefer the existing exact complete-cache/readiness facts;
+otherwise key request reuse by the owner's existing viewport, projection,
+cache and demand revisions. Changes to viewport, folds, marks, demand,
+cache installations or worker cancellation must invalidate that proof.
+Pending jobs keep ordinary polling and changed owners keep their normal
+request path. Generic frame code keeps the shared styling capability and
+C759's single paint-record mechanism; pixel equality alone never proves
+styling readiness. No source readiness code has been changed.
+
+Approval: the supervisor approved =src/tui/source_view.rs=,
+=src/tui/source_view/readiness.rs=, their tests and
+=docs/context/source-view.org= for the proposed producer-owned
+fulfilled-demand shortcut. Prefer existing exact complete-cache/readiness
+facts; otherwise use owner revision keys with the listed invalidations.
+The shared styling capability must remain generic, with no view-kind branch.
+
+The owner shortcut is committed at =6eea098c=. Formatting, workspace tests
+and clippy pass. Terminal checks at 100 and 54 columns cover Org and Rust
+splits, motion, divider hover leave and drag release. All four opened
+screenshots show both panes and cleared modeline highlights.
+
+Code is complete. Next: retain the native candidate and run the quick
+gate, fixed-width comparison, Rust tree and scroll gate. Pinned counts
+need no GO; scroll timing still needs one.
 
 * TODO Tree and scroll measurement
 :PROPERTIES:

@@ -1,0 +1,83 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C880
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-22: ov showing the cards list (preview 1ea5281a) hung tmux over ssh on his phone; suspected runaway update or feedback
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1660b-ec50-7221-83e9-70b3f1c57861
+:ADDED: [2026-10-22 Thu 16:56]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 16:57]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C880 — Runaway redraw hangs tmux over SSH
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1660c-1d56-726e-94f8-0645f5e4fd30
+:ADDED: [2026-10-22 Thu 16:57]
+:END:
+
+Tavis (2026-10-22, about 16:50): the viewer showing the cards list
+(=c= runs =ov --frontend-fd 4 cards:org-view/list.org --tui=) hung tmux over
+SSH on his phone; he suspects a runaway update or feedback loop. The process
+was the preview build =1ea5281a= (main =fed08449= with
+[[file:../C759/index.org][C759]], plus [[file:../C875/index.org][C875]] and
+the first [[file:../C879/index.org][C879]] commit), stopped by the
+supervisor; the preview profile entry was removed, so =ov= is main again.
+
+Setting at the time: tmux =window-size latest= and =aggressive-resize on=;
+the phone client is =xterm-256color= at 54 by 29 over SSH, and a desktop
+kitty client at 148 by 88 was attached to the same session. Workers were
+changing card files continuously, so the cards provider sends frequent
+updates. A quick supervisor check with the same build on a private tmux
+server at 160 by 45 and 54 by 30, one client, no card changes, was idle:
+no CPU and no terminal output in five seconds.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1660c-1d56-726e-94f8-064409c3871d
+:ADDED: [2026-10-22 Thu 16:57]
+:END:
+
+Reproduce first, then fix. Try, on a private tmux server: the cards list
+with live card updates (touch or rewrite a card while it is shown);
+=TERM=xterm-256color= at 54 by 29; two clients of different sizes attached
+to one session with =window-size latest= (resize events alternating); the
+damage overlay off. Measure CPU, terminal bytes written per second and
+frames per second; a runaway shows as continuous output while idle. Bisect
+between main =fed08449=, main plus C759 only (already on main), plus C879,
+plus C875.
+
+Allowed paths: whatever the cause points at, after stating it; ask first if
+it is outside the cards provider, the frame planning and presenter, or the
+resize path.
+
+Done when:
+- [ ] The trigger reproduced and the cause stated with evidence.
+- [ ] Fixed, with a regression test (a frame budget or idle-output check:
+  an idle viewer writes nothing after it settles, also under provider
+  updates and resize events).
+- [ ] Checked over a real two-client, phone-sized session.
+
+Stop and record if: it does not reproduce within the budget (record every
+scenario tried).
+
+* TODO Reproduce and bisect
+:PROPERTIES:
+:ID: org:01a1660c-1d56-726e-94f8-0643075dbcd7
+:ADDED: [2026-10-22 Thu 16:57]
+:END:
+
+* TODO Fix and regression
+:PROPERTIES:
+:ID: org:01a1660c-1d55-7023-8884-7dec8e67f62f
+:ADDED: [2026-10-22 Thu 16:57]
+:END:
