@@ -75,7 +75,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C674/index.org][C674]] — Compacted directory chains lose the file name at narrow widths.
 - [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
 - [[file:../C681/index.org][C681]] — Editor waiting-provider test flakes under load.
-- [[file:../C774/index.org][C774]] — Resized directory preview test flakes under load.
 - [[file:../C809/index.org][C809]] — Worker test latest_worker_takes_the_newest_waiting_request flakes in full runs.
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C771/index.org][C771]] — Focus gain skips the full repaint when the screen is intact.
