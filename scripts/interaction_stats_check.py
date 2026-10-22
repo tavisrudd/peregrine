@@ -609,6 +609,114 @@ def check_search_dispatch_owners(binary: Path, width: int, root: Path) -> None:
             print(f"search dispatch {suffix}@{width}: heading owner and pass-through verified")
 
 
+def check_search_insertion(binary: Path, width: int, root: Path) -> None:
+    """Trace actual typed insertions, with slow, cancellation and paste controls."""
+    for suffix in ("org", "rs"):
+        case = root / suffix
+        case.mkdir(parents=True)
+        source = case / f"search.{suffix}"
+        source.write_text("* Search\nneedle text\n" if suffix == "org"
+                          else "// needle text\nfn search() {}\n")
+        config = case / "config/org-view"
+        config.mkdir(parents=True)
+        (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
+        state = case / "state"
+        with Viewer(binary, [source], width, case,
+                    extra_env={"XDG_CONFIG_HOME": str(case / "config"),
+                               "XDG_STATE_HOME": str(state)}) as view:
+            view.wait_text("needle text")
+            drain(view)
+            for delivery, finish in (("burst", b"\r"), ("slow", b"\x07")):
+                view.send(b"\x13")
+                view.wait_text("Isearch")
+                if delivery == "burst":
+                    view.send(b"needle")  # One write, six separate decoded keys.
+                else:
+                    for index, ch in enumerate(b"needle", 1):
+                        view.send(bytes([ch]))
+                        query = "needle"[:index]
+                        view.wait_for(
+                            lambda text, query=query: re.search(
+                                r"[1-9]\d*/[1-9]\d*\s+Isearch[^\n]*: "
+                                + re.escape(query) + r"\s*$", text, re.MULTILINE),
+                            f"ready slow search edit {query}")
+                view.send(finish)
+                view.wait_for(lambda text: "Isearch" not in text,
+                              f"closed {delivery} search")
+
+            # Paste is a different event, and does not insert in native search.
+            view.send(b"\x13")
+            view.wait_text("Isearch")
+            view.send(b"\x1b[200~PASTE\x1b[201~")
+            view.send(b"\x11")  # An unrelated, unbound control key.
+            drain(view)
+            assert re.search(r"Isearch[^\n]*:\s*$", view.text(), re.MULTILINE), view.text()
+            assert "PASTE" not in view.text(), view.text()
+            view.send(b"\x07")
+            view.wait_for(lambda text: "Isearch" not in text, "cancelled paste control")
+            view.send(b"g~")  # Preserve prefix and undefined-sequence evidence.
+            drain(view)
+            view.send(b"gi")
+            view.wait_text("interaction-stats")
+            drain(view)
+            view.execute("interaction-stats-dump")
+            _, report = wait_dump(view, state, set())
+            records = report["retained_event_contexts"]["records"]
+            raw = report["trace"]["records"]
+            keys = [record for record in records if record["type"] == "input_key"]
+
+            def own(event_id: int, kind: str) -> list[dict]:
+                return [record for record in records
+                        if record["event_id"] == event_id and record["type"] == kind]
+
+            starts = [record["event_id"] for record in keys if record["key"] == "C-s"]
+            assert len(starts) == 3, starts
+            all_edits: set[int] = set()
+            for start, finish in zip(starts[:2], ("RET", "C-g")):
+                end = next(record["event_id"] for record in keys
+                           if record["event_id"] > start and record["key"] == finish)
+                edits = [record for record in keys if start < record["event_id"] < end]
+                assert "".join(record["key"] for record in edits) == "needle", edits
+                ids = {record["event_id"] for record in edits}
+                assert len(ids) == len("needle") and ids.isdisjoint(all_edits), edits
+                all_edits.update(ids)
+                for event_id in ids:
+                    commands = own(event_id, "command")
+                    assert len(commands) == 1, (event_id, commands)
+                    assert commands[0]["namespace"] == ["core"], commands
+                    assert commands[0]["mode"] == "minibuffer", commands
+                    assert commands[0]["name"] == "self-insert", commands
+                    assert any(record["status"] == "resolved_command"
+                               for record in own(event_id, "input_disposition")), event_id
+                    assert any(record["name"] == "isearch-mode"
+                               for record in own(event_id, "command_implementation")), event_id
+                commands = own(end, "command")
+                assert len(commands) == 1 and commands[0]["name"] == (
+                    "menu-accept" if finish == "RET" else "menu-cancel"), commands
+
+            for event_id in all_edits:
+                assert len([sample for sample in report["recent_samples"]
+                            if sample["event_id"] == event_id]) == 1, event_id
+                assert len([record for record in raw if record["event_id"] == event_id
+                            and record["type"] == "event_ended"]) == 1, event_id
+            controls = [record for record in keys if record["key"] in {"C-q", "~", "g"}]
+            assert {record["key"] for record in controls} == {"C-q", "~", "g"}, controls
+            for record in controls:
+                assert not own(record["event_id"], "command"), record
+            assert any(record["status"] == "prefix" for control in controls
+                       for record in own(control["event_id"], "input_disposition")), controls
+            assert any(record["status"] == "undefined_sequence" for control in controls
+                       for record in own(control["event_id"], "input_disposition")), controls
+            pastes = [record["event_id"] for record in raw
+                      if record["type"] == "event_started" and record["origin"] == "paste"]
+            assert len(pastes) == 1 and not own(pastes[0], "command"), pastes
+            assert report["trace"]["transport_records_dropped"] == 0
+            assert report["trace"]["old_records_evicted"] == 0
+            assert report["memory_budget"]["pending_event_contexts"]["events_evicted"] == 0
+        print(f"PASS search insertion {suffix}@{width}: burst, slow, cancel, paste and controls",
+              flush=True)
+
+
 def check_entry_dispatch_owner(binary: Path, width: int, root: Path) -> None:
     root.mkdir(parents=True)
     source = root / "entry.org"
@@ -745,6 +853,7 @@ def main() -> None:
             check_startup_population(args.binary.resolve(), width, Path(directory) / f"startup-{width}")
             check_entry_dispatch_owner(args.binary.resolve(), width, Path(directory) / f"entry-owner-{width}")
             check_search_dispatch_owners(args.binary.resolve(), width, Path(directory) / f"search-owner-{width}")
+            check_search_insertion(args.binary.resolve(), width, Path(directory) / f"search-insertion-{width}")
             check_outline_dispatch(args.binary.resolve(), width, Path(directory) / f"outline-{width}")
             check_retention_context(args.binary.resolve(), width, Path(directory) / f"retention-{width}")
             check_dispatch_context(args.binary.resolve(), width, Path(directory) / f"context-{width}")

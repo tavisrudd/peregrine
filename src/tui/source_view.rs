@@ -14769,6 +14769,45 @@ mod tests {
     }
 
     #[test]
+    fn named_shared_insertion_edits_source_search_with_unicode_and_shift() {
+        let link = FileLink {
+            path: "query.rs".into(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let resource = crate::resource::ResourceData::new("// é界A!\n".as_bytes().to_vec(), None);
+        let mut view =
+            SourceView::from_resource(&link, &crate::mode::RUST_MODE, 80, 24, None, resource)
+                .unwrap();
+        view.start_search(false);
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::RUST_MODE,
+            &[Mode::Minibuffer, Mode::Isearch],
+            &[],
+        );
+        for (ch, modifiers) in [
+            ('é', KeyModifiers::NONE),
+            ('界', KeyModifiers::NONE),
+            ('a', KeyModifiers::SHIFT),
+            ('1', KeyModifiers::SHIFT),
+        ] {
+            let key = KeyEvent::new(KeyCode::Char(ch), modifiers);
+            let Resolution::Command(command) = map.feed(key) else {
+                panic!("insertion must be named");
+            };
+            assert!(view.search_input_command(Some(command), Some(key)));
+        }
+        view.wait_for_search_work();
+        assert_eq!(view.search().unwrap().query, "é界A!");
+        assert_eq!(view.search().unwrap().input_cursor, "é界A!".len());
+        assert!(view.search_input_command(Some(Command::InputSelfInsert), None));
+        assert_eq!(view.search().unwrap().query, "é界A!");
+    }
+
+    #[test]
     fn named_source_motion_and_search_match_the_raw_key_adapters() {
         let (named_path, mut named) = numbered_source_view("named-commands", 80);
         let (raw_path, mut raw) = numbered_source_view("raw-commands", 80);

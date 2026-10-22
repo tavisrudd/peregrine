@@ -329,8 +329,12 @@ window owners.
   query editing, matching, selection and completion policy.
   =interpret_search_command= consumes resolved command identities; window adapters
   apply those actions through their existing selection, editing and finish owners.
-  Unbound printable keys supply text only. Text-search TAB completes a word;
-  heading-search TAB selects the next result. M-x retains native search state,
+  Native contents, heading and tree searches resolve printable characters as
+  =core/minibuffer-self-insert=. Its original key payload reaches the shared
+  Unicode editor; each edit retains its own admitted command and EventId.
+  Bracketed paste remains separate and does not insert in native searches.
+  Text-search TAB completes a word; heading-search TAB selects the next result.
+  M-x retains native search state,
   including its cancellation origin, and admits only commands supported by that
   owner. Direct raw-key document adapters are test-only.
   The shared line-number classifier compares logical source lines with the

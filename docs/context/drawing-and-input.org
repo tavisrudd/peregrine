@@ -754,8 +754,12 @@ wake. Tree-only views and viewport previews always answer with point.
   owners; named execution never invents a physical key. Real input needed by a
   delayed operation retains its event and FIFO position.
   Resolved commands are authoritative for ordinary window and native-search
-  input. Unbound keys do not reach a second view decoder; native searches accept
-  only printable unbound text through the shared query editor. Search adapters
+  input. Native contents, heading and tree searches resolve printable typing
+  to =core/minibuffer-self-insert= through the shared typing fallback. Stateful
+  and fresh-key resolution use that same implementation and retain binding
+  evidence. The shared query editor consumes the invoking key as text payload;
+  command admission retains each key's own EventId, including burst followers.
+  Bracketed paste has no native-search insertion binding. Search adapters
   interpret names once and apply existing window actions. M-x retains the active
   native search and checks its specific owner before admitting query commands.
   Org and Markdown M-/ use the same buffer-return command as q; text-search TAB

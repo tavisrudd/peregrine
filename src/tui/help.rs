@@ -214,7 +214,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Pickers and the minibuffer",
-        intro: "These keys work in every picker, search and prompt. Queries use per-term smart case, literal or simple-regex bare terms, explicit literals, /regex/, OR, negation, anchors, fuzzy matching, initialism and annotations (see Searching in the README).",
+        intro: "These keys work in every picker, search and prompt. Native contents, heading and tree searches insert printable text with core/minibuffer-self-insert. Queries use per-term smart case, literal or simple-regex bare terms, explicit literals, /regex/, OR, negation, anchors, fuzzy matching, initialism and annotations (see Searching in the README).",
         commands: &[
             Command::MenuNext,
             Command::MenuPrevious,
@@ -224,6 +224,7 @@ const AREAS: &[Area] = &[
             Command::MenuCancel,
             Command::SelectionStart,
             Command::SelectionEnd,
+            Command::InputSelfInsert,
             Command::InputStart,
             Command::InputEnd,
             Command::InputBackwardChar,

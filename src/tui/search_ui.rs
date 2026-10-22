@@ -56,9 +56,9 @@ pub(super) enum SearchTabAction {
     Ignore,
 }
 
-/// Interpret a resolved command for an active search. Only an unbound
-/// printable key is treated as a character payload; named input commands
-/// never infer their meaning from the physical key that invoked them.
+/// Interpret a resolved command for an active search. Self-insertion takes
+/// its character payload from the invoking key; other named input commands
+/// never infer their meaning from that key.
 pub(super) fn interpret_search_command(
     command: Option<crate::tui::keymap::Command>,
     key: Option<KeyEvent>,
@@ -103,7 +103,8 @@ pub(super) fn interpret_search_command(
         C::IsearchCompleteWord if tab_action == SearchTabAction::Complete => {
             SearchKeyAction::Complete
         }
-        C::InputStart
+        C::InputSelfInsert
+        | C::InputStart
         | C::InputEnd
         | C::InputBackwardChar
         | C::InputForwardChar
@@ -136,7 +137,9 @@ pub(super) fn edit_search_query(
     command: Option<crate::tui::keymap::Command>,
     key: Option<KeyEvent>,
 ) -> QueryEdit {
-    if let Some(command) = command {
+    if let Some(command) =
+        command.filter(|command| *command != crate::tui::keymap::Command::InputSelfInsert)
+    {
         return edit_query_command(query, cursor, command);
     }
     key.filter(|key| is_printable_search_key(*key))

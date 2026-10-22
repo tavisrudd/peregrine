@@ -202,6 +202,7 @@ pub(crate) enum Command {
     WhichKeyHelp,
     SelectionStart,
     SelectionEnd,
+    InputSelfInsert,
     InputStart,
     InputEnd,
     InputBackwardChar,
@@ -1405,24 +1406,32 @@ impl Keymap {
         }
         let resolved = self.resolve_with_evidence(std::iter::once(key.into()));
         if resolved.0 == Resolution::Unbound {
-            if let Some(evidence) = self.typing_fallback(key) {
-                return (
-                    Resolution::Command(Command::EntrySelfInsert),
-                    Some(evidence),
-                );
+            if let Some((command, evidence)) = self.typing_fallback(key) {
+                return (Resolution::Command(command), Some(evidence));
             }
         }
         resolved
     }
 
-    fn typing_fallback(&self, key: KeyEvent) -> Option<ResolutionEvidence> {
+    fn typing_fallback(&self, key: KeyEvent) -> Option<(Command, ResolutionEvidence)> {
         typed_char(key)?;
-        self.state.active.iter().find_map(|scope| match scope {
-            Scope::Minor(mode @ (Mode::EntrySearch | Mode::Zoxide)) => Some(ResolutionEvidence {
-                map: ResolvedMap::Fallback(*mode),
-                sequence_len: 1,
-            }),
-            _ => None,
+        self.state.active.iter().find_map(|scope| {
+            let (mode, command) = match scope {
+                Scope::Minor(mode @ (Mode::EntrySearch | Mode::Zoxide)) => {
+                    (*mode, Command::EntrySelfInsert)
+                }
+                Scope::Minor(mode @ (Mode::Isearch | Mode::HeadingSearch | Mode::TreeSearch)) => {
+                    (*mode, Command::InputSelfInsert)
+                }
+                _ => return None,
+            };
+            Some((
+                command,
+                ResolutionEvidence {
+                    map: ResolvedMap::Fallback(mode),
+                    sequence_len: 1,
+                },
+            ))
         })
     }
 
@@ -1474,10 +1483,10 @@ impl Keymap {
     pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {
         let resolution = self.feed_chord(key.into());
         if resolution == Resolution::Unbound {
-            if let Some(evidence) = self.typing_fallback(key) {
+            if let Some((command, evidence)) = self.typing_fallback(key) {
                 self.last_resolution = Some(evidence);
                 self.last_key_sequence = ResolvedKeySequence::capture(&[key.into()]);
-                return Resolution::Command(Command::EntrySelfInsert);
+                return Resolution::Command(command);
             }
         }
         resolution
@@ -1607,6 +1616,7 @@ impl Command {
             Self::WhichKeyHelp => "Show help for the pending prefix in its menu without cancelling it.",
             Self::SelectionStart => "Select the first result.",
             Self::SelectionEnd => "Select the last result.",
+            Self::InputSelfInsert => "Insert the typed character in the active search query.",
             Self::InputStart => "Move to the start of the input.",
             Self::InputEnd => "Move to the end of the input.",
             Self::InputBackwardChar => "Move back a character.",
@@ -1856,6 +1866,7 @@ impl Command {
         Self::WhichKeyNextPage,
         Self::WhichKeyHelp,
         Self::EntrySelfInsert,
+        Self::InputSelfInsert,
         Self::InputStart,
         Self::InputEnd,
         Self::InputBackwardChar,
@@ -2030,6 +2041,7 @@ impl Command {
             Self::AcceptTree => Id::in_mode(Mode::Tree, "accept"),
             Self::SelectAndHideTree => Id::in_mode(Mode::Tree, "select-and-hide"),
             Self::HideTree => Id::in_mode(Mode::Tree, "hide"),
+            Self::InputSelfInsert => Id::in_mode(Mode::Minibuffer, "self-insert"),
             Self::InputStart => Id::in_mode(Mode::Minibuffer, "start-of-input"),
             Self::InputEnd => Id::in_mode(Mode::Minibuffer, "end-of-input"),
             Self::SelectionStart => Id::in_mode(Mode::Minibuffer, "select-first-result"),
@@ -2299,6 +2311,7 @@ impl Command {
                 | Self::MenuCancel
                 | Self::SelectionStart
                 | Self::SelectionEnd
+                | Self::InputSelfInsert
                 | Self::InputStart
                 | Self::InputEnd
                 | Self::InputBackwardChar
@@ -2528,6 +2541,7 @@ impl Command {
             | Self::WhichKeyHelp
             | Self::EntrySelectRow
             | Self::EntrySelfInsert
+            | Self::InputSelfInsert
             | Self::PreviewScrollUp
             | Self::PreviewScrollDown
             | Self::PreviewOpenPoint
@@ -3979,7 +3993,7 @@ mod tests {
         map.set_modes(&RUST_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
-            Resolution::Unbound
+            Resolution::Command(Command::InputSelfInsert)
         );
     }
 
@@ -4951,10 +4965,12 @@ mod tests {
                 KeyEvent::new(KeyCode::Char('T'), KeyModifiers::NONE),
                 KeyEvent::new(KeyCode::Char('t'), KeyModifiers::SHIFT),
             ] {
-                let expected = if mode == Mode::EntrySearch {
-                    Resolution::Command(Command::EntrySelfInsert)
-                } else {
-                    Resolution::Unbound
+                let expected = match mode {
+                    Mode::EntrySearch => Resolution::Command(Command::EntrySelfInsert),
+                    Mode::Isearch | Mode::HeadingSearch | Mode::TreeSearch => {
+                        Resolution::Command(Command::InputSelfInsert)
+                    }
+                    _ => Resolution::Unbound,
                 };
                 assert_eq!(map.feed(key), expected, "{mode:?}");
             }
@@ -5237,7 +5253,7 @@ mod tests {
         map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE)),
-            Resolution::Unbound
+            Resolution::Command(Command::InputSelfInsert)
         );
     }
 
@@ -5370,7 +5386,7 @@ mod tests {
             for ch in ['g', 's'] {
                 assert_eq!(
                     map.feed(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)),
-                    Resolution::Unbound
+                    Resolution::Command(Command::InputSelfInsert)
                 );
                 assert!(map.which_key_choices().is_none());
             }

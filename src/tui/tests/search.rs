@@ -955,3 +955,99 @@ fn heading_paths_keep_outline_colors_and_line_highlight() {
     assert_eq!(rgb(&line, row[11].bg), Some([38, 38, 38]));
     assert_eq!(rgb(&line, row[12].bg), None);
 }
+
+#[test]
+fn contents_search_printable_events_resolve_shared_insertion() {
+    use crate::tui::interaction_input::InputEvent;
+    use crate::tui::interaction_statistics::Kind;
+    use crate::tui::keymap::{Keymap, Mode, Resolution};
+    use crossterm::event::Event;
+    use std::time::Instant;
+
+    for major in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(major, &[Mode::Minibuffer, Mode::Isearch], &[]);
+        let mut ids = std::collections::HashSet::new();
+        for key in [
+            KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('é'), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('1'), KeyModifiers::SHIFT),
+        ] {
+            let input = InputEvent::observed(Event::Key(key), Kind::Key, Instant::now());
+            assert!(ids.insert(input.stamp.as_ref().unwrap().id));
+            let fresh = map.resolve_single(key);
+            let resolved = map.feed(key);
+            assert_eq!(fresh, resolved);
+            let Resolution::Command(command) = resolved else {
+                panic!("printable contents-search input lacks a command: {key:?}");
+            };
+            assert_eq!(command.identity().mode, Some(Mode::Minibuffer));
+            assert_eq!(command.identity().short, "self-insert");
+            assert_eq!(input.event, Event::Key(key), "raw observation is unchanged");
+            assert_eq!(
+                map.last_key_sequence().unwrap().keys[0].code,
+                KeyCode::Char(crate::tui::keymap::typed_char(key).unwrap())
+            );
+            assert!(map.last_resolution().is_some());
+        }
+        map.bind_kbd_in(
+            crate::tui::keymap::Scope::Minor(Mode::Isearch),
+            "x z",
+            crate::tui::keymap::Command::MenuNext,
+        )
+        .unwrap();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+            Resolution::Prefix
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE)),
+            Resolution::Undefined
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL)),
+            Resolution::Unbound
+        );
+        // Bracketed paste has a distinct delivery contract, outside this fix.
+        assert_eq!(map.feed_paste(), Resolution::Unbound);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)),
+            Resolution::Command(crate::tui::keymap::Command::MenuCancel)
+        );
+    }
+}
+
+#[test]
+fn named_shared_insertion_edits_document_search_with_unicode_and_shift() {
+    use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
+    let mut app = App::new("* Search\né界A!\n", Path::new("query.org"), 80, 24);
+    app.start_search(1);
+    let mut map = Keymap::document_defaults();
+    map.set_modes(
+        &crate::mode::ORG_MODE,
+        &[Mode::Minibuffer, Mode::Isearch],
+        &[],
+    );
+    for (ch, modifiers) in [
+        ('é', KeyModifiers::NONE),
+        ('界', KeyModifiers::NONE),
+        ('a', KeyModifiers::SHIFT),
+        ('1', KeyModifiers::SHIFT),
+    ] {
+        let key = KeyEvent::new(KeyCode::Char(ch), modifiers);
+        let Resolution::Command(command) = map.feed(key) else {
+            panic!("insertion must be named");
+        };
+        assert!(app.search_input_command(Some(command), Some(key)));
+    }
+    assert_eq!(app.search().unwrap().query, "é界A!");
+    assert_eq!(app.search().unwrap().input_cursor, "é界A!".len());
+    assert!(app.search_input_command(Some(Command::InputSelfInsert), None));
+    assert_eq!(app.search().unwrap().query, "é界A!", "no invented payload");
+    // Explicitly rebound printable keys retain their command's behavior.
+    let key = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
+    assert!(app.search_input_command(Some(Command::InputStart), Some(key)));
+    assert_eq!(app.search().unwrap().input_cursor, 0);
+    assert_eq!(app.search().unwrap().query, "é界A!");
+}

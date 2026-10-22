@@ -65,6 +65,10 @@ the contents preview aligned with tree selection. Named execution does not
 invent a physical key or take ownership of mode state. Native text, symbol and
 tree searches receive resolved commands through the shared search interpreter
 and query editor, applying existing source selection and finish operations.
+Printable keys resolve to =core/minibuffer-self-insert=, shared with document
+searches. The editor uses the invoking key's Unicode and shifted text; named
+admission preserves its own EventId for slow and burst typing. Bracketed paste
+does not insert into native search.
 Symbol-search restart clears its query without replacing its origin or fold
 checkpoint. Unbound control keys have no native-search effect.
 
