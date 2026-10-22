@@ -58,8 +58,9 @@ fn command_arity(name: &[u8]) -> usize {
     }
 }
 
-/// How deeply a fragment nests, measured in one pass: open braces, open
-/// `\left` and `\begin` pairs, plus the larger of two chain measures: the
+/// How deeply a fragment nests, measured in one pass: open braces and optional
+/// argument brackets, open `\left` and `\begin` pairs, plus the larger of two
+/// chain measures: the
 /// listed commands and `^`/`_` scripts still waiting for their arguments, and
 /// the current run of commands or scripts with no content between them (which
 /// also catches argument-taking commands missing from `command_arity`). A long
@@ -69,7 +70,10 @@ fn nesting_depth(source: &str) -> usize {
     let bytes = source.as_bytes();
     let mut braces = 0usize;
     let mut delimiters = 0usize;
-    // Argument-taking commands and scripts still open: (brace level, arguments left).
+    // Brace depths at optional argument brackets. Keep their contents in a
+    // separate scope so they cannot consume the command's required arguments.
+    let mut optional = Vec::new();
+    // Argument-taking commands and scripts still open: (scope level, arguments left).
     let mut pending: Vec<(usize, usize)> = Vec::new();
     let mut run = 0usize;
     let mut deepest = 0;
@@ -92,6 +96,7 @@ fn nesting_depth(source: &str) -> usize {
     while index < bytes.len() {
         let byte = bytes[index];
         index += 1;
+        let level = braces + optional.len();
         match byte {
             b'\\' => {
                 let start = index;
@@ -108,53 +113,65 @@ fn nesting_depth(source: &str) -> usize {
                     b"left" | b"begin" => delimiters += 1,
                     b"right" | b"end" => {
                         delimiters = delimiters.saturating_sub(1);
-                        finish_item(&mut pending, braces);
+                        finish_item(&mut pending, level);
                         run = 0;
                     }
                     _ => match command_arity(name) {
                         0 => {
-                            finish_item(&mut pending, braces);
+                            finish_item(&mut pending, level);
                             run += 1;
                         }
                         arity => {
-                            pending.push((braces, arity));
+                            pending.push((level, arity));
                             run += 1;
-                            // Skip an optional argument such as `\sqrt[3]`.
-                            let mut next = index;
-                            while next < bytes.len() && bytes[next] == b' ' {
-                                next += 1;
-                            }
-                            if bytes.get(next) == Some(&b'[') {
-                                while next < bytes.len() && bytes[next] != b']' {
-                                    next += 1;
-                                }
-                                index = (next + 1).min(bytes.len());
+                            // Scan optional arguments, including nested brackets,
+                            // rather than hiding their depth from the guard.
+                            let rest = source[index..].trim_start();
+                            if rest.starts_with('[') {
+                                optional.push(braces);
+                                index = source.len() - rest.len() + 1;
                             }
                         }
                     },
                 }
             }
             b'^' | b'_' => {
-                pending.push((braces, 1));
+                pending.push((level, 1));
                 run += 1;
+            }
+            b'[' if !optional.is_empty() => optional.push(braces),
+            b']' if !optional.is_empty() => {
+                if optional.last() != Some(&braces) {
+                    // A bracket crossing a brace group has no shared scope
+                    // boundary. Reject this malformed input conservatively.
+                    return MAX_MATHML_NESTING + 1;
+                }
+                while pending.last().is_some_and(|top| top.0 >= level) {
+                    pending.pop();
+                }
+                optional.pop();
+                run = 0;
             }
             b'{' => braces += 1,
             b'}' => {
+                if optional.last() == Some(&braces) {
+                    return MAX_MATHML_NESTING + 1;
+                }
                 // Commands left waiting inside the group end with it.
-                while pending.last().is_some_and(|top| top.0 >= braces) {
+                while pending.last().is_some_and(|top| top.0 >= level) {
                     pending.pop();
                 }
                 braces = braces.saturating_sub(1);
-                finish_item(&mut pending, braces);
+                finish_item(&mut pending, braces + optional.len());
                 run = 0;
             }
             b' ' | b'\t' | b'\n' | b'\r' => {}
             _ => {
-                finish_item(&mut pending, braces);
+                finish_item(&mut pending, level);
                 run = 0;
             }
         }
-        deepest = deepest.max(braces + delimiters + pending.len().max(run));
+        deepest = deepest.max(braces + optional.len() + delimiters + pending.len().max(run));
     }
     deepest
 }
@@ -726,6 +743,69 @@ mod tests {
     }
 
     #[test]
+    fn deep_optional_arguments_exceed_the_full_parser_limit() {
+        assert!(nesting_depth(&deep_optional_root()) > MAX_MATHML_NESTING);
+        for index in [
+            format!("{} a", r"\sqrt".repeat(MAX_MATHML_NESTING + 1)),
+            format!("{}a{}", r"\sqrt[".repeat(100), "]{x}".repeat(100)),
+        ] {
+            assert!(nesting_depth(&format!(r"\sqrt[{index}]{{x}}")) > MAX_MATHML_NESTING);
+        }
+    }
+
+    fn deep_optional_root() -> String {
+        let depth = 20_000;
+        format!(r"\sqrt[{}a{}]{{x}}", "{".repeat(depth), "}".repeat(depth))
+    }
+
+    #[test]
+    fn deep_optional_arguments_fall_back_in_a_child_process() {
+        const CHILD: &str = "OV_TEST_DEEP_OPTIONAL_MATH_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let body = deep_optional_root();
+            let expected = render(&body);
+            assert!(expected.contains('x'));
+            assert_eq!(fragment(&format!(r"\({body}\)")), expected);
+            return;
+        }
+        // A regressed admission guard can overflow the parser/MathML walk's
+        // stack. Keep that abort out of the parent test process.
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "latex::tests::deep_optional_arguments_fall_back_in_a_child_process",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "child failed: {}\n{}\n{}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+    }
+
+    #[test]
+    fn optional_arguments_preserve_required_argument_depth() {
+        let body = format!("{} x", r"\sqrt[3]".repeat(MAX_MATHML_NESTING + 1));
+        assert!(nesting_depth(&body) > MAX_MATHML_NESTING);
+        assert_eq!(nesting_depth(r"\sqrt[3]{x}"), 2);
+        // Escaped brackets do not end an optional argument, and whitespace
+        // before it follows the full parser's trim_start rule.
+        assert!(
+            nesting_depth(&format!(
+                "\\sqrt\n[\\]{}a{}]{{x}}",
+                "{".repeat(MAX_MATHML_NESTING + 1),
+                "}".repeat(MAX_MATHML_NESTING + 1),
+            )) > MAX_MATHML_NESTING
+        );
+        assert!(nesting_depth(r"\sqrt[{]}]{x}") > MAX_MATHML_NESTING);
+    }
+
+    #[test]
     fn long_shallow_equations_keep_the_full_renderer() {
         let maxwell = r"\oint_{\partial\Sigma}\boldsymbol{E}\cdot d\boldsymbol{\ell} = -\frac{d}{dt}\iint_{\Sigma}\boldsymbol{B}\cdot d\boldsymbol{S},\quad \oint_{\partial\Sigma}\boldsymbol{B}\cdot d\boldsymbol{\ell} = \mu_0\iint_{\Sigma}\boldsymbol{J}\cdot d\boldsymbol{S} + \mu_0\varepsilon_0\frac{d}{dt}\iint_{\Sigma}\boldsymbol{E}\cdot d\boldsymbol{S},\quad \nabla\cdot\boldsymbol{E} = \frac{\rho}{\varepsilon_0},\quad \nabla\cdot\boldsymbol{B} = 0";
         let row = r"a_{1}^{2} & b_{2}^{2} & c_{3}^{2} & d_{4}^{2} & e_{5}^{2}";
@@ -733,7 +813,8 @@ mod tests {
             r"\begin{{pmatrix}}{}\end{{pmatrix}}",
             [row; 5].join(r" \\ ")
         );
-        for body in [maxwell, matrix.as_str()] {
+        let roots = [r"\sqrt[3]{x}"; 100].join("+");
+        for body in [maxwell, matrix.as_str(), roots.as_str()] {
             let tokens = body
                 .bytes()
                 .filter(|byte| matches!(byte, b'{' | b'\\' | b'^' | b'_'))
