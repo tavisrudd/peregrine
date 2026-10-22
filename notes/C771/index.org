@@ -25,7 +25,6 @@ CLOCK: [2026-10-21 Wed 17:51]--[2026-10-21 Wed 17:53] => 0:02
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
-#+filetags: :parked:
 #+title: C771 — Focus gain skips the full repaint when the screen is intact
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -79,9 +78,11 @@ activation investigation.
 
 Allowed paths: First slice: focus repaint admission in =src/tui.rs= and the typed
 terminal-image policy in =src/tui/presenter.rs=; focused presenter/event-loop
-tests; =docs/context/drawing-and-input.org=; this card. Backend activation
-integration is a proposed separate follow-up, not permission to edit browser
-files here.
+tests; =docs/context/drawing-and-input.org=; this card. The browser
+backend's declaration of the capability is in scope (user, 2026-10-21):
+=src/platform.rs= and the browser adapter in =browser-demo/main.js=, plus
+=browser-demo/check.cjs= for the browser assertion and
+=docs/context/browser-demo.org=.
 
 Out of scope: Skipping size checks or tmux-client refresh, changing explicit =C-l= recovery,
 terminal-release recovery, removing browser readiness frames, mode-specific
@@ -89,7 +90,7 @@ focus behavior, and assuming a successful past write proves the current physical
 screen.
 
 Done when:
-- [ ] Resolve the authority question below before implementation. The skip
+- [ ] The authority question is answered (user decision below). The skip
   condition requires an explicit trusted screen-preservation contract plus an
   accepted compatible image. Unknown damage retains conservative repainting.
 - [ ] A regression fails on main: under the explicitly trusted intact-screen
@@ -118,8 +119,8 @@ as evidence that physical cells are intact.
 User decision (2026-10-21): native terminals keep the full repaint on focus
 gain; a backend that guarantees screen preservation (the browser's in-page
 terminal) declares it through a typed capability and skips it. Browser
-activation integration is a separate follow-up coordinated with C733. Parked
-to revisit later at the user's request.
+activation is in scope: the user wants the skip in browser demos now
+(2026-10-21); coordinate with C733. Native trust is to be revisited later.
 
 * TODO Screen authority decision
 :PROPERTIES:
