@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C826
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a161d3-4e78-75ff-85f3-5c870e64a395
 :ADDED: [2026-10-21 Wed 21:16]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 00:43]--[2026-10-22 Thu 00:49] => 0:06
+CLOCK: [2026-10-22 Thu 00:49]--[2026-10-22 Thu 00:52] => 0:03
+CLOCK: [2026-10-22 Thu 08:08]--[2026-10-22 Thu 08:20] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 00:34]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 00:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 00:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 00:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 00:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 08:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 08:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 08:20]
+  Note: Landed 13b9245a
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -55,26 +82,92 @@ Out of scope: planning, inherited bases ([[file:../C568/index.org][C568]]),
 survey-mode writes.
 
 Done when:
-- [ ] Each replacement is staged in a temporary file beside its destination,
+- [X] Each replacement is staged in a temporary file beside its destination,
   keeps the destination's permissions, and is published by rename after a
   final content check of the destination; symlinked destinations are refused
   or handled by a stated policy.
-- [ ] A regression that injects a write failure leaves every original intact;
+- [X] A regression that injects a write failure leaves every original intact;
   it fails on main.
-- [ ] A regression that changes a destination after planning reports the
+- [X] A regression that changes a destination after planning reports the
   conflict and leaves that file unchanged.
-- [ ] The multi-file failure policy (stop before or after publication) is
+- [X] The multi-file failure policy (stop before or after publication) is
   stated in the command's docs.
 
 Stop and record if: preserving metadata needs platform code beyond permissions,
 or all-or-nothing publication across files proves impractical.
 
-* TODO Staged replace-by-rename publication
+* DONE Staged replace-by-rename publication
 :PROPERTIES:
 :ID: org:01a161d3-4e78-75ff-85f3-5c844f59c969
 :ADDED: [2026-10-21 Wed 21:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 08:19] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
 :END:
 
 Write each replacement to a sibling temporary file, recheck the destination,
 then rename it into place; add fault-injection tests for write failure and a
 concurrent edit.
+
+
+** Implementation and validation
+:PROPERTIES:
+:ID: org:01a16298-e942-738f-a8ca-b97fe0612730
+:ADDED: [2026-10-22 Thu 00:52]
+:END:
+[[file-rev:13b9245a:src/fix_org_links.rs][Application]] stages and syncs every
+replacement before publication, rechecks all originals, then rechecks each destination
+before its atomic rename. Permissions are retained; symlink destinations and
+changed bytes or permissions are refused. Errors identify already replaced
+and untouched paths, and pending temporary files are removed.
+
+[[file-rev:13b9245a:README.md][The command documentation]] states the approved
+policy: staging failures leave every original intact; publication stops on its first
+error and retains earlier replacements. The final checks are optimistic and
+do not exclude a writer changing a path after its last check. Metadata beyond
+permissions is not preserved.
+
+Fault-injection coverage verifies that a partial write to a later staged file
+leaves every original intact. Restoring the original truncating application
+loop behind the same writer seam makes that regression fail: the first file
+has already been replaced when the later write fails. The staged algorithm
+passes. Concurrent edits, rename failure, symlink substitution, permission
+preservation and pending-file cleanup are also covered, including exact paths
+in partial-publication errors.
+
+Formatting, full workspace tests and clippy with warnings denied pass on the
+current main base. Existing CLI tests retain dry-run equivalence, conservative
+repair, idempotence and inspection-failure coverage. The branch is rebased onto
+main and the worktree is clean.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16295-93e2-73e1-a6cc-eac7e9e72636
+:ADDED: [2026-10-22 Thu 00:48]
+:END:
+The all-or-nothing publication stop rule applies. The application loop in
+[[file-rev:b3c95ad8:src/fix_org_links.rs::623][run]] replaces independent paths.
+A sibling temporary file and rename can publish one replacement atomically,
+but separate renames cannot form one filesystem transaction. If a later
+rename fails, earlier replacements remain. Rolling those back could itself
+fail or overwrite a concurrent edit.
+
+Proposed policy: stage, write and sync every replacement before publication,
+then check every original again. Any staging failure or conflict found at
+that point leaves every original intact. During publication, recheck each
+destination immediately before its rename and stop on the first error.
+Previously published files remain replaced; unpublished files remain intact,
+and pending temporary files are removed. Document this partial-publication
+policy and report how many files were already replaced on an error.
+
+May this per-file atomic policy satisfy the gate, with the all-or-nothing
+requirement limited to staging failures? No source changes have been made.
+
+Supervisor answer: approved as proposed. Each file uses a sibling temporary
+file, sync and rename. Stage and sync all replacements, then recheck all
+originals before publishing anything. During publication, recheck each file
+before renaming and stop on the first error. Errors name both already
+replaced and untouched paths; pending temporary files are removed.
+All-or-nothing applies to staging only.

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C825
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:adf5b84a693727103
 :ID: org:01a161d3-4d86-720e-aefe-be7a0e93ef06
 :ADDED: [2026-10-21 Wed 21:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 08:20]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C825 — Sanitized nested errors on CLI stderr
 #+date: 2026-10-21

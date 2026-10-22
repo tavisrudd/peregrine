@@ -587,6 +587,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-22 Thu 08:06] [[file:../C778/index.org][C778]] — Landed fc3465a2 93274a21; baseline in report--motion-baseline.org
 - [2026-10-22 Thu 08:06] [[file:../C780/index.org][C780]] — Landed 2a9f3baf..3f5016c8; fast-core placement verified, latency gain within A/A null
 - [2026-10-22 Thu 08:06] [[file:../C781/index.org][C781]] — Landed 6bc8544a..fddf4268; 105k-124k fewer instructions per key at 170x48
+- [2026-10-22 Thu 08:20] [[file:../C826/index.org][C826]] — Landed 13b9245a
 * meta
 :PROPERTIES:
 :LANE:     org-view
