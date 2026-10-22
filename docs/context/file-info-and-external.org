@@ -145,9 +145,17 @@ including otherwise possible hash shortening.
 
 One worker plans all changes before application. Each Git command has a
 20-second deadline and 64 MiB stdout cap; inspection has five minutes. Regular
-UTF-8 input files are limited to 16 MiB. A Git or file error prevents writes.
-Application verifies every changed file still matches its inspected bytes before
-writing. Safe repairs may coexist with unresolved links; exit statuses distinguish
+UTF-8 input files are limited to 16 MiB. Inspection errors prevent writes.
+Application stages and syncs all replacements in sibling temporary files with
+preserved permissions, then rechecks all originals before the first rename.
+Staging errors and prepublication conflicts leave every original intact.
+Each destination is rechecked before its atomic rename; symlink destinations
+and changed bytes or permissions are refused. These optimistic checks do not
+exclude a writer changing a path after its final check. Publication stops on
+the first error, lists already replaced and untouched paths, and removes pending
+temporary files. Earlier replacements remain published; there is no multi-file
+transaction. Metadata beyond permissions is not preserved.
+Safe repairs may coexist with unresolved links; exit statuses distinguish
 success (0), unresolved links (1) and usage/Git/file errors (2). Dry-run emits the
 same per-link records and summary without application. Ref history is never edited.
 

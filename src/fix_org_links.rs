@@ -4,7 +4,7 @@
 use crate::file_link::{map_path, parsed_file_target};
 use crate::worker::{run_command, WorkerJob, WorkerPermit};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -620,6 +620,110 @@ fn plan(
     })
 }
 
+// Recheck regular files without admitting a replacement symlink. Rename below
+// replaces the directory entry, so even a later symlink swap cannot redirect writes.
+fn check_original(edit: &FileEdit) -> Result<std::fs::Metadata, String> {
+    let metadata = std::fs::symlink_metadata(&edit.path).map_err(|error| error.to_string())?;
+    if !metadata.is_file() {
+        return Err(format!("{} is not a regular file", edit.path.display()));
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(&edit.path)
+        .and_then(|file| file.take(FILE_LIMIT + 1).read_to_end(&mut bytes))
+        .map_err(|error| error.to_string())?;
+    if bytes != edit.original {
+        return Err(format!(
+            "{} changed during link inspection",
+            edit.path.display()
+        ));
+    }
+    Ok(metadata)
+}
+
+fn application_error(edits: &[FileEdit], published: usize, error: String) -> String {
+    let paths = |files: &[FileEdit]| {
+        if files.is_empty() {
+            "  (none)".to_owned()
+        } else {
+            files
+                .iter()
+                .map(|edit| format!("  {}", edit.path.display()))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+    };
+    format!(
+        "{error}\nAlready replaced:\n{}\nLeft untouched by fix-org-links:\n{}",
+        paths(&edits[..published]),
+        paths(&edits[published..])
+    )
+}
+
+fn stage_edits(
+    edits: &[FileEdit],
+    mut write: impl FnMut(&mut std::fs::File, &[u8]) -> io::Result<()>,
+) -> Result<Vec<tempfile::NamedTempFile>, String> {
+    let mut staged = Vec::with_capacity(edits.len());
+    for edit in edits {
+        let mut stage = || -> Result<tempfile::NamedTempFile, String> {
+            let metadata = check_original(edit)?;
+            let mut temporary = tempfile::Builder::new()
+                .prefix(".ov-fix-org-links-")
+                .tempfile_in(edit.path.parent().unwrap_or_else(|| Path::new(".")))
+                .map_err(|error| error.to_string())?;
+            write(temporary.as_file_mut(), &edit.replacement)
+                .and_then(|()| temporary.as_file().set_permissions(metadata.permissions()))
+                .and_then(|()| temporary.as_file().sync_all())
+                .map_err(|error| error.to_string())?;
+            Ok(temporary)
+        };
+        staged.push(stage().map_err(|error| format!("{}: {error}", edit.path.display()))?);
+    }
+    Ok(staged)
+}
+
+fn check_staged(edit: &FileEdit, temporary: &tempfile::NamedTempFile) -> Result<(), String> {
+    let metadata = check_original(edit)?;
+    let staged_metadata = temporary
+        .as_file()
+        .metadata()
+        .map_err(|error| error.to_string())?;
+    if metadata.permissions() != staged_metadata.permissions() {
+        return Err(format!(
+            "{} permissions changed during link inspection",
+            edit.path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn publish_edits(edits: &[FileEdit], staged: Vec<tempfile::NamedTempFile>) -> Result<(), String> {
+    for (published, (edit, temporary)) in edits.iter().zip(staged).enumerate() {
+        check_staged(edit, &temporary)
+            .and_then(|()| {
+                temporary
+                    .persist(&edit.path)
+                    .map(|_| ())
+                    .map_err(|error| format!("{}: {error}", edit.path.display()))
+            })
+            .map_err(|error| application_error(edits, published, error))?;
+    }
+    Ok(())
+}
+
+fn apply_edits(
+    edits: &[FileEdit],
+    write: impl FnMut(&mut std::fs::File, &[u8]) -> io::Result<()>,
+) -> Result<(), String> {
+    // Finish every fallible write before publishing any file. Dropping staged
+    // files removes them on every error path, including a later rename failure.
+    let staged = stage_edits(edits, write).map_err(|error| application_error(edits, 0, error))?;
+    for (edit, temporary) in edits.iter().zip(&staged) {
+        check_staged(edit, temporary).map_err(|error| application_error(edits, 0, error))?;
+    }
+    publish_edits(edits, staged)
+}
+
 pub(crate) fn run(
     paths: Vec<PathBuf>,
     dry_run: bool,
@@ -633,22 +737,186 @@ pub(crate) fn run(
     )
     .wait_result()?;
     if !dry_run {
-        // Check all inputs before any write so a concurrent edit cannot be overwritten.
-        for edit in &plan.edits {
-            if std::fs::read(&edit.path).map_err(|error| error.to_string())? != edit.original {
-                return Err(format!(
-                    "{} changed during link inspection",
-                    edit.path.display()
-                ));
-            }
-        }
-        for edit in &plan.edits {
-            std::fs::write(&edit.path, &edit.replacement).map_err(|error| error.to_string())?;
-        }
+        apply_edits(&plan.edits, |file, bytes| file.write_all(bytes))?;
     }
     io::stdout()
         .lock()
         .write_all(plan.output.as_bytes())
         .map_err(|error| error.to_string())?;
     Ok(i32::from(plan.unresolved != 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edits(root: &Path) -> Vec<FileEdit> {
+        ["first.org", "second.org", "third.org"]
+            .into_iter()
+            .map(|name| {
+                let path = root.join(name);
+                std::fs::write(&path, b"original").unwrap();
+                FileEdit {
+                    path,
+                    original: b"original".to_vec(),
+                    replacement: b"replacement".to_vec(),
+                }
+            })
+            .collect()
+    }
+
+    fn assert_no_temps(root: &Path) {
+        assert_eq!(std::fs::read_dir(root).unwrap().count(), 3);
+    }
+
+    #[test]
+    fn staged_write_failure_keeps_every_original() {
+        let root = tempfile::tempdir().unwrap();
+        let edits = edits(root.path());
+        let mut writes = 0;
+        let error = apply_edits(&edits, |file, bytes| {
+            writes += 1;
+            if writes == 2 {
+                file.write_all(&bytes[..3])?;
+                return Err(io::Error::other("injected write failure"));
+            }
+            file.write_all(bytes)
+        })
+        .unwrap_err();
+        assert!(error.contains("injected write failure"), "{error}");
+        for edit in &edits {
+            assert_eq!(std::fs::read(&edit.path).unwrap(), edit.original);
+            assert!(error.contains(edit.path.to_str().unwrap()), "{error}");
+        }
+        assert_no_temps(root.path());
+    }
+
+    #[test]
+    fn concurrent_edit_after_planning_prevents_publication() {
+        let root = tempfile::tempdir().unwrap();
+        let edits = edits(root.path());
+        let mut writes = 0;
+        let error = apply_edits(&edits, |file, bytes| {
+            file.write_all(bytes)?;
+            writes += 1;
+            if writes == edits.len() {
+                std::fs::write(&edits[0].path, b"user edit")?;
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(error.contains("changed during link inspection"), "{error}");
+        assert!(error.contains("Already replaced:\n  (none)"), "{error}");
+        assert_eq!(std::fs::read(&edits[0].path).unwrap(), b"user edit");
+        for edit in &edits[1..] {
+            assert_eq!(std::fs::read(&edit.path).unwrap(), edit.original);
+        }
+        assert_no_temps(root.path());
+    }
+
+    #[test]
+    fn publication_conflict_reports_replaced_and_untouched_paths() {
+        let root = tempfile::tempdir().unwrap();
+        let edits = edits(root.path());
+        let staged = stage_edits(&edits, |file, bytes| file.write_all(bytes)).unwrap();
+        for (edit, temporary) in edits.iter().zip(&staged) {
+            check_staged(edit, temporary).unwrap();
+        }
+        // Model an edit arriving after preflight, before this file's rename.
+        std::fs::write(&edits[1].path, b"user edit").unwrap();
+        let error = publish_edits(&edits, staged).unwrap_err();
+        let expected = format!(
+            "Already replaced:\n  {}\nLeft untouched by fix-org-links:\n  {}\n  {}",
+            edits[0].path.display(),
+            edits[1].path.display(),
+            edits[2].path.display()
+        );
+        assert!(error.contains(&expected), "{error}");
+        assert_eq!(std::fs::read(&edits[0].path).unwrap(), edits[0].replacement);
+        assert_eq!(std::fs::read(&edits[1].path).unwrap(), b"user edit");
+        assert_eq!(std::fs::read(&edits[2].path).unwrap(), edits[2].original);
+        assert_no_temps(root.path());
+    }
+
+    #[test]
+    fn rename_failure_stops_and_cleans_pending_files() {
+        let root = tempfile::tempdir().unwrap();
+        let edits = edits(root.path());
+        let staged = stage_edits(&edits, |file, bytes| file.write_all(bytes)).unwrap();
+        for (edit, temporary) in edits.iter().zip(&staged) {
+            check_staged(edit, temporary).unwrap();
+        }
+        // Make the second rename fail after preflight without changing its destination.
+        std::fs::remove_file(staged[1].path()).unwrap();
+        let error = publish_edits(&edits, staged).unwrap_err();
+        let expected = format!(
+            "Already replaced:\n  {}\nLeft untouched by fix-org-links:\n  {}\n  {}",
+            edits[0].path.display(),
+            edits[1].path.display(),
+            edits[2].path.display()
+        );
+        assert!(error.contains(&expected), "{error}");
+        assert_eq!(std::fs::read(&edits[0].path).unwrap(), edits[0].replacement);
+        for edit in &edits[1..] {
+            assert_eq!(std::fs::read(&edit.path).unwrap(), edit.original);
+        }
+        assert_no_temps(root.path());
+    }
+
+    #[test]
+    fn successful_publication_replaces_every_file() {
+        let root = tempfile::tempdir().unwrap();
+        let edits = edits(root.path());
+        apply_edits(&edits, |file, bytes| file.write_all(bytes)).unwrap();
+        for edit in &edits {
+            assert_eq!(std::fs::read(&edit.path).unwrap(), edit.replacement);
+        }
+        assert_no_temps(root.path());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn publication_preserves_permissions_including_read_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let edits = edits(root.path());
+        for (edit, mode) in edits.iter().zip([0o444, 0o640, 0o600]) {
+            std::fs::set_permissions(&edit.path, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+        apply_edits(&edits, |file, bytes| file.write_all(bytes)).unwrap();
+        for (edit, mode) in edits.iter().zip([0o444, 0o640, 0o600]) {
+            assert_eq!(
+                std::fs::metadata(&edit.path).unwrap().permissions().mode() & 0o777,
+                mode
+            );
+            assert_eq!(std::fs::read(&edit.path).unwrap(), edit.replacement);
+        }
+        assert_no_temps(root.path());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_swap_after_staging_is_refused_without_touching_target() {
+        let root = tempfile::tempdir().unwrap();
+        let edits = edits(root.path());
+        let mut writes = 0;
+        let error = apply_edits(&edits, |file, bytes| {
+            file.write_all(bytes)?;
+            writes += 1;
+            if writes == edits.len() {
+                std::fs::remove_file(&edits[0].path)?;
+                std::os::unix::fs::symlink(&edits[1].path, &edits[0].path)?;
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(error.contains("not a regular file"), "{error}");
+        assert!(std::fs::symlink_metadata(&edits[0].path)
+            .unwrap()
+            .is_symlink());
+        for edit in &edits[1..] {
+            assert_eq!(std::fs::read(&edit.path).unwrap(), edit.original);
+        }
+        assert_no_temps(root.path());
+    }
 }

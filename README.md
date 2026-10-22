@@ -100,7 +100,19 @@ Files under `tests/`, directories named `fixtures` or `corpus`, and
 such as `SHA` and `REV` are reported as skipped placeholders. Files must be
 regular UTF-8 Org files of at most 16 MiB. Git operations have a 20-second deadline
 and a 64 MiB stdout limit; the complete inspection has a five-minute deadline.
-Inspection errors prevent writes, and changed input files abort application.
+Inspection errors prevent writes. Application stages and syncs every replacement
+in a temporary file beside its destination, preserving file permissions. It
+rechecks every original before publishing anything, then rechecks each file just
+before replacing it by rename. Symlink destinations are refused. These checks
+catch edits made before the final check; they do not lock out concurrent writers.
+
+A staging failure or conflict detected before publication leaves all originals
+intact. Each rename publishes one complete file atomically. If publication fails,
+the command stops: earlier replacements remain, later files are left untouched,
+and pending temporary files are removed. The error lists the paths already
+replaced and those left untouched by the command. Publication across multiple
+files is not a single transaction. Ownership, timestamps and extended attributes
+are not preserved.
 
 An Org file opens interactively. These flags change what `ov` does:
 
