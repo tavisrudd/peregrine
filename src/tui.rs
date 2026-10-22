@@ -3033,9 +3033,38 @@ fn follow_id_elsewhere(origin: &Path, id: &str) -> OpenJob {
     })
 }
 
+// These calls may adopt whole window owners. Their large construction and
+// channel-receive temporaries belong in a transient frame, not in every pass
+// of the resident loop, including passes with no result to collect.
+#[inline(never)]
+fn poll_loop_mode_update(nav: &mut Navigation, screen: ScreenSize) -> Option<navigation::Visit> {
+    nav.poll_mode_update(screen.width, screen.height)
+}
+
+#[inline(never)]
+fn poll_loop_initial_source(nav: &mut Navigation, screen: ScreenSize) -> io::Result<bool> {
+    nav.poll_initial_source(screen)
+}
+
+#[inline(never)]
+fn poll_loop_visit(
+    nav: &mut Navigation,
+    pending: &mut Option<PendingVisit>,
+    screen: ScreenSize,
+) -> Option<navigation::VisitUpdate> {
+    nav.poll_visit(pending, screen)
+}
+
+#[inline(never)]
+fn refresh_loop_generated(data: &crate::mode::SessionData<'_>, nav: &mut Navigation) -> bool {
+    nav.refresh_generated(data)
+}
+
 /// Show what an open job prepared. A failed link is reported in the echo
 /// area; the next stage of an open, such as the file an `id:` link found,
 /// comes back as a job to keep pending.
+// Whole-window adoption must also stay outside the resident loop frame.
+#[inline(never)]
 fn finish_open(
     nav: &mut Navigation,
     messages: &mut MessageLog,
@@ -5172,13 +5201,16 @@ fn run_core_loop(
             runtime.messages.note_echo(status, kind);
         }
         if runtime.navigation.major_mode().generator().is_some()
-            && runtime.navigation.refresh_generated(&session_data(
-                &runtime.messages,
-                &runtime.frame.input.keymap,
-                runtime.navigation.major_mode(),
-                &runtime.navigation_defaults,
-                runtime.frame.input.interaction_timing.snapshot.as_ref(),
-            ))
+            && refresh_loop_generated(
+                &session_data(
+                    &runtime.messages,
+                    &runtime.frame.input.keymap,
+                    runtime.navigation.major_mode(),
+                    &runtime.navigation_defaults,
+                    runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                ),
+                &mut runtime.navigation,
+            )
         {
             runtime.frame.display.timer.log_refreshed();
             runtime.frame.display.redraw = true;
@@ -5430,10 +5462,9 @@ fn run_core_loop(
             && runtime.frame.input.overlay.is_none()
             && runtime.navigation.pending_source_open.is_none();
         if mode_updates_allowed {
-            if let Some(visit) = runtime.navigation.poll_mode_update(
-                runtime.frame.display.requested.width,
-                runtime.frame.display.requested.height,
-            ) {
+            if let Some(visit) =
+                poll_loop_mode_update(&mut runtime.navigation, runtime.frame.display.requested)
+            {
                 runtime
                     .navigation
                     .settle(visit, Return::Reload, &mut pending_visit);
@@ -5477,10 +5508,10 @@ fn run_core_loop(
                 }
             }
             if runtime.navigation.pending_initial_source.is_some() {
-                if runtime
-                    .navigation
-                    .poll_initial_source(runtime.frame.display.requested)?
-                {
+                if poll_loop_initial_source(
+                    &mut runtime.navigation,
+                    runtime.frame.display.requested,
+                )? {
                     if runtime.navigation.pending_initial_source.is_none() {
                         runtime
                             .messages
@@ -5609,10 +5640,11 @@ fn run_core_loop(
                 runtime.frame.display.redraw = true;
                 continue;
             }
-            if let Some(update) = runtime
-                .navigation
-                .poll_visit(&mut pending_visit, runtime.frame.display.requested)
-            {
+            if let Some(update) = poll_loop_visit(
+                &mut runtime.navigation,
+                &mut pending_visit,
+                runtime.frame.display.requested,
+            ) {
                 use navigation::VisitUpdate;
                 match update {
                     VisitUpdate::Retrying { redraw } => {

@@ -1087,12 +1087,14 @@ diagnostic figures, not a terminal frame-latency claim.
   output identical) it cut instructions by 3.7% on =--print= of the render
   ADR, 13.2% on =--print= of the README and 3.0% on =source_scroll_harness=,
   and cycles by 4.7%, 10.0% and 4.6%, against A/A differences under 0.6%.
-  A clean release build takes about twice as long. =cargo build --profile
-  profiling= adds line tables for =perf record --call-graph dwarf=.
+  A clean release build takes about twice as long. The =profiling= profile
+  adds line tables for =perf record --call-graph dwarf=; build it through
+  =scripts/guarded-cargo build --profile profiling=.
   The initialized UI session is heap-owned. The loop lends its retained
   =FrameScratch= to preparation and publication, so a draft transports a
-  storage borrow rather than its layout. Cold picker construction and xref
-  handoff keep their large temporaries in separate call frames. Check both
+  storage borrow rather than its layout. Cold picker construction, resource
+  adoption and xref handoff keep their large temporaries in separate call
+  frames. Check both
   =run_core_loop= and its resident callers when validating DWARF unwinding;
   a large caller frame can also exceed perf's captured user stack.
 - Documents with highlighted code blocks still vary by a few thousand
