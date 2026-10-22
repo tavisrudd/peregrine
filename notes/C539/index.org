@@ -10,11 +10,20 @@
 :ID: org:01a133c5-b33e-70dd-abd9-b755df860853
 :ADDED: [2026-10-12 Mon 22:39]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:36]--[2026-10-21 Wed 19:37] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 19:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C539 — Prepare file-picker project roots on a worker
 #+date: 2026-10-12
@@ -50,19 +59,111 @@ ranks and scan publication. Cancellation, query input, root history and explicit
 roots keep their existing owner and precedence. Shared sidecar reads use one
 bounded regular-file interpretation without duplicate parsers.
 
-* TODO Prepare file-picker project roots on a worker
+Refinement (vetted). Current behaviour: At main =75cf0217=,
+[[file-rev:75cf0217:src/tui/file_picker.rs][starting_at]]
+(543-583) discovers project roots, reads the related-root map, stats
+current/recent candidates and resolves hidden defaults before spawning Project
+scan (1330-1362). All those filesystem operations precede the worker.
+=picker_related_alt_root= (161-201) uses metadata/read_to_string without a
+regular-descriptor check; a FIFO can block even with a small reported size.
+[[file-rev:75cf0217:src/tui/link_resolution.rs][related_map]]
+(139-193) already reads sidecars through the bounded coherent nonblocking
+regular-file reader, but currently interprets only repo/map records. The picker
+duplicates interpretation of alt-root. Share typed parsed sidecar facts while
+keeping each consumer's policy distinct.
+Duplicate search found the explicit [[file:../C344/index.org][C344]] follow-up
+and [[file:../C547/index.org][C547]] list adaptation. This card owns worker
+preparation, not controller extraction. RootPolicy already accepts authoritative
+NavigationContext without discovery in
+[[file-rev:75cf0217:src/tui/root_policy.rs][resolve]]
+(13 onward); preserve that precedence.
+
+Allowed paths: =src/tui/file_picker.rs= and its existing release helper;
+=src/tui/link_resolution.rs= for one permit-required sidecar interpretation and
+tests.
+=src/tui/root_policy.rs= only for a small supplied-facts/worker-discovery seam
+if needed.
+Focused picker/link tests, =docs/context/navigation-and-pickers.org= and
+=docs/context/background-work.org=.
+
+Out of scope: Changing root precedence, list/controller migration, new preview scheduling,
+global sidecar caches, filesystem probing in a new UI helper and unrelated
+buffer-picker root discovery.
+
+Done when:
+- [ ] A failing-on-main constructor regression holds filesystem discovery on an
+  acknowledged worker gate while the UI still opens/edits the picker. Prove no
+  root, recent-path validity, hidden-default or sidecar probe runs on the UI
+  path.
+- [ ] One existing scan WorkerJob first prepares immutable root/policy and
+  seeded label/rank facts, then scans under its permit/deadline. Any
+  initial-seed publication is bounded and owner/generation tagged; no second
+  unowned discovery thread is introduced.
+- [ ] Explicit root wins, then authoritative navigation metadata, related
+  alt-root, project root and parent fallback in their current order. Labels,
+  ranks, hidden default and root history use the same accepted root facts; no
+  provisional labels are published against a guessed root.
+- [ ] Typed query/cursor, explicit selection, root history and acceptance intent
+  survive pending preparation. Late root/scan results cannot rebuild or reset an
+  edited/replaced picker; unavailable selection cannot accept a fabricated
+  target.
+- [ ] One sidecar parser serves both consumers with typed repo/map/alt-root
+  facts. Link resolution ignores alt-root as before; picker nearest/outer-root
+  precedence remains intact. Malformed, oversize/growing, replaced and FIFO
+  sidecars are bounded/rejected through the existing regular snapshot reader.
+- [ ] Deterministic barriers cover slow/cancelled preparation, immediate
+  query/Enter, root change, owner closure and superseded scan. Preserve existing
+  off-thread release ownership and warm zero-allocation idle polling.
+- [ ] Real-terminal checks at 100 and 54 columns cover
+  explicit/navigation/related roots, immediate edits, root history and
+  accept/cancel, with opened screenshots. One retained =bench_ab.py=
+  affected-picker comparison with its A/A null verifies parity/cost.
+
+Stop and record if: Shared interpretation changes followed-link semantics; a pending picker requires
+guessed-root publication; the worker cannot publish prepared facts without
+another owner/scheduler; or a required probe remains on UI. Record the seam
+instead of moving only the obvious sidecar read.
+
+* TODO Constructor and precedence regressions. Gate actual discovery and freeze explicit/navigation/related/project fallback cases.
 :PROPERTIES:
 :ID: org:01a133c5-b33e-70dd-abd9-b752954616b9
 :ADDED: [2026-10-12 Mon 22:39]
 :END:
 
-Capture invocation, navigation metadata, explicit-root policy and recent paths
-without probing disk. Prepare the initial root and seeded candidate facts on
-the existing scan worker, then publish through the picker owner. Preserve user
-query and selection intent while root preparation is pending; do not rebuild
-or reset an already edited picker when a late result arrives.
 
-Regressions cover explicit and navigation roots, related alt-root precedence,
-slow or cancelled discovery, malformed/oversize/FIFO sidecars, immediate typing
-and acceptance, and owner closure. Verify complete frames at phone and desktop
-widths and measure warm polling allocations.
+
+* TODO Shared sidecar facts. Extend the existing bounded reader/parser to expose alt-root facts without changing link policy.
+:PROPERTIES:
+:ID: org:01a1617d-9c57-778a-9a8e-c89ba4deac15
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Worker-owned startup. Move root, seed validation/labels/ranks and hidden defaults before scan work, admitting results under the existing picker owner.
+:PROPERTIES:
+:ID: org:01a1617d-9c57-778a-9a8e-c89a1baa2277
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Acceptance. Verify late-input/cancellation/release barriers, idle allocations and terminal scenarios, then perform the single comparison and update context.
+:PROPERTIES:
+:ID: org:01a1617d-9c57-778a-9a8e-c8992515cd1c
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16178-5717-7610-a702-b148c3ec55c8
+:ADDED: [2026-10-21 Wed 19:37]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1617d-9c57-778a-9a8e-c898e0470de4
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+Vetted by the supervisor and merged into the card body.

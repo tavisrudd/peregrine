@@ -10,11 +10,20 @@
 :ID: org:01a137f0-f22e-73cf-9c64-837c355af523
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:34]--[2026-10-21 Wed 19:35] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 19:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C549 — Vertical and reverse completion displays
 #+date: 2026-10-13
@@ -53,21 +62,112 @@ control/candidate comparison with an A/A null, appropriate picker/scroll cases
 and output parity. New warm row/frame loops get allocation regressions;
 controlled producer barriers prove stale-result and cancellation behavior.
 
-* TODO Vertical and reverse completion displays
+Refinement (vetted). Current behaviour: This is planned presentation work at main =75cf0217=; the shared completion
+controller has not landed.
+[[file-rev:75cf0217:src/tui/window.rs][PanelRequest and PanelRects]]
+(527-530, 574-579) describe active row capacity and fixed prompt/candidate
+rectangles, without a completion-order preference.
+[[file-rev:75cf0217:src/tui/window/responsive.rs][panel allocation]]
+(357-367) already resolves those rectangles centrally. Extend that shared layout
+seam rather than reversing coordinates in each picker.
+[[file-rev:75cf0217:src/tui/search_ui.rs][mouse_selection]]
+(1205-1230) currently maps a painted row directly to an ascending visible
+candidate index. Reverse presentation needs an explicit logical-to-painted
+mapping shared by painting, pointer input and spatial motion.
+[[file-rev:75cf0217:src/tui/frame_present.rs][presentation commit]]
+(554-580) already distinguishes failed output from successful serial
+publication. Candidate hits must use the accepted row mapping, not requested
+layout.
+Duplicate search found the accepted [[file:../C255/index.org][C255]] display
+design, [[file:../C256/index.org][C256]] adaptive placement and
+[[file:../C552/index.org][C552]] temporary completion windows. None implements
+panel order. Keep their placement/lifecycle scope separate.
+
+Allowed paths: Shared completion state/projection modules; =src/tui/window.rs= and
+=src/tui/window/responsive.rs=; =src/tui/frame_state.rs= and
+=src/tui/frame_present.rs= for frame-owned layout/accepted hits.
+=src/tui/search_ui.rs= only for shared row/motion options; =src/tui/keymap.rs=
+and =src/tui/help.rs= for the two named display commands.
+Focused tests, README.md, window-plan display evidence and routed
+drawing/navigation docs.
+
+Out of scope: Buffer display, C256 adaptive placement, new provider adapters, default
+configuration, ranking/filter changes, preview scheduling and lowercase C-v/M-v
+paging.
+
+Done when:
+- [ ] The shared completion/narrowing foundation is available. A failing-on-main
+  integration regression switches one live session to reverse while preserving
+  query, candidate identities, source filter, selection and preview origin.
+- [ ] Session state has current/previous presentation and typed
+  category/invoking-command facts. Repeating the active choice returns to the
+  distinct previous one; initial vertical with no previous choice does nothing.
+  Closing discards temporary preference.
+- [ ] Vertical resolves input/candidates/echo in that order. Reverse uses the
+  same visible logical slice above input, first-ranked candidate adjacent to
+  input, through one painter and one explicit row map.
+- [ ] Arrows/wheel follow painted spatial order while endpoints/ranking remain
+  logical. Counts, query cursor, mouse targets and clipped/tiny layouts consume
+  resolved geometry; source/selection changes never require a private reverse
+  path.
+- [ ] Failed writes leave old accepted candidate IDs/rectangles authoritative.
+  Resize, pending preview and toggles cannot apply a newly requested mapping to
+  old painted rows.
+- [ ] M-V and M-R bind the qualified commands through existing maps/help.
+  Rebinding and M-x invocation use the same handler and do not reset command
+  origin, matching or preview work.
+- [ ] Private-terminal checks at 100 and 54 columns and tiny heights cover
+  repeated toggles, filtering, selection, input cursor/echo, resize, mouse/wheel
+  and pending preview, with opened screenshots.
+- [ ] Warm projection/painting adds no per-row allocation. One retained
+  =bench_ab.py= affected picker/scroll comparison with its A/A null verifies
+  parity/cost, declaring intentional row-order differences.
+
+Stop and record if: The foundation is unavailable; order changes need per-provider painters; the
+current row map cannot be committed with successful presentation; or fallback
+would reset list/preview ownership. Record the shared seam rather than
+incorporating buffer-window placement.
+
+* TODO Session transitions. Add finite transition tests and a live-session identity-preservation regression.
 :PROPERTIES:
 :ID: org:01a137f0-f22e-73cf-9c64-8379887264e2
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
-Add current/previous display preference and typed category/invoking-command
-metadata. Initial vertical order is input/candidates/echo. Reverse uses the
-same candidate slice above input with first-ranked candidate adjacent to it.
-Arrows/wheel follow painted spatial order; endpoints retain logical meaning.
-Repeat the active choice to return to the previous display, including
-vertical. Initial vertical has no distinct previous display and is a no-op. M-V and M-R are uppercase display bindings and do
-not restore the removed lowercase C-v/M-v paging pair.
 
-Frame policy owns capacity and tiny fallback; hits use the last successfully
-presented candidate IDs and rectangles. Check repeated toggles, selection,
-source filter, pending preview, cursor, echo, phone/tiny sizes, resize and
-failed writes. Current C256 placement must consume the same layout seam when
-implemented, without becoming a second controller or new prerequisite here.
+
+
+* TODO Shared geometry and row map. Resolve panel order/capacity centrally and expose one reversible logical-to-painted mapping.
+:PROPERTIES:
+:ID: org:01a1617d-9c04-703e-9872-cbad1c7fd619
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Named presentation. Route both commands, spatial input and accepted pointer hits through that state.
+:PROPERTIES:
+:ID: org:01a1617d-9c04-703e-9872-cbac07fbe41f
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Acceptance. Verify failure/resize/tiny behaviour, terminal scenarios and the single comparison, then document display semantics.
+:PROPERTIES:
+:ID: org:01a1617d-9c04-703e-9872-cbab318c848e
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16176-4b0a-757f-a07a-128ac19cf337
+:ADDED: [2026-10-21 Wed 19:35]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1617d-9c04-703e-9872-cbaa221d852f
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+Vetted by the supervisor and merged into the card body.

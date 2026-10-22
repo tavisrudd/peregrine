@@ -10,11 +10,20 @@
 :ID: org:01a10369-400d-7ae8-a928-8b63bf352fe7
 :ADDED: [2026-10-03 Sat 13:16]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:40]--[2026-10-21 Wed 19:42] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 19:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C329 — Explore retained file versions and change views
 #+date: 2026-10-03
@@ -52,26 +61,97 @@ its ownership, memory/lifecycle costs and tradeoffs, sketch the user interaction
 and identify bounded implementation cards. Distinguish recommendations from
 user decisions and unresolved questions.
 
-* TODO Version retention and change views
+Refinement (vetted). Current behaviour: This remains a design spike at main =75cf0217=. [[file:../C328/index.org][C328]]
+has delivered reload/stale monitoring, so its lifecycle prerequisite is
+satisfied.
+[[file-rev:75cf0217:src/tui/navigation/reload.rs][finish_reload]]
+(385-471) validates the old runtime/resource, installs the replacement under the
+current buffer identity and releases the old shown provider without adding
+navigation history. It does not create user-visible version history.
+[[file-rev:75cf0217:src/tui/buffer_store.rs][admit_resource]]
+(499-538) advances resource applicability when the admitted ResourceData Arc
+changes. Physically retained old interpretations are not automatically eligible
+historical versions; do not reactivate one against the new canonical epoch.
+[[file-rev:75cf0217:src/resource.rs][ResourceData]]
+(171-189) already shares bytes/line starts and captures revision, origin,
+authority and file stamp. Its bytes are the version source; disk rereads and
+rendered rows are not historical evidence.
+Duplicate search found [[file:../C345/index.org][C345]] owns coherent
+retained-file/origin validation, not history. [[file:../C307/index.org][C307]]
+is delivered/rescoped: exact saved-position transfer is now
+[[file:../C357/index.org][C357]], and the bounded position-map work is
+[[file:../C359/index.org][C359]]. Do not assign those algorithms to this spike.
+
+Allowed paths: This card's design findings, or one substantial report under this card if
+needed. Design/context updates only after the proposal is accepted; no runtime
+files or source tests change during the spike.
+
+Out of scope: Version/diff UI implementation, disk snapshots or backups, new watchers,
+saved-position algorithms, rewriting canonical resource identity, versioning
+render/reflow output and claiming performance results without measurement.
+
+Done when:
+- [ ] Recommend a concrete version owner and identity distinct from the live
+  canonical resource epoch, with exact capture/admission and release
+  transitions. Include a small ownership/flow diagram and identify the current
+  reload seam by revision.
+- [ ] Compare a bounded session-owned in-memory ring with Git-backed history and
+  persisted copies. Account separately for retained raw bytes/index/metadata,
+  derived mode caches and active-view pins; do not call an index-entry cap a
+  hard process-memory bound.
+- [ ] Define capture on successfully admitted changed file content, not
+  failed/cancelled/superseded loads, mere stale notifications, mode switches or
+  reflow. Explain no-op reloads, atomic saves, deletion, repeated reloads,
+  kill/eviction and multiple interpretations/windows.
+- [ ] Recommend dedicated read-only previous-version/diff buffers versus
+  in-place change overlays, with named command sketches, return behaviour and
+  explicit source/line correspondence policy. Recommendations remain separate from
+  user decisions.
+- [ ] Propose bounded implementation cards, each with a concrete failing-on-main
+  regression, its actual ownership/identity gate and desktop/phone UI acceptance
+  if visible. The spike itself adds no runtime regression or builds.
+- [ ] Record remaining product choices and request acceptance before any
+  implementation. No timing or memory measurement is required for a design
+  recommendation.
+
+Stop and record if: A proposed old view must reuse the current resource epoch; retention requires
+copied UI/provider state; the memory promise ignores active pins; or comparison
+conflates rendered changes with source changes. Resolve those contracts in the
+design rather than starting implementation.
+
+Supervisor decision (2026-10-21): design spike only; the retention budget, change-view choice and implementation cards go to Tavis for acceptance before any runtime work.
+
+* TODO Admission ledger. Trace successful reload, rejected publication, mode interpretation and eviction to locate one generic content-version capture seam.
 :PROPERTIES:
 :ID: org:01a10369-400b-73b1-80e3-a864d2743d7a
 :ADDED: [2026-10-03 Sat 13:16]
 :END:
 
-Compare bounded in-memory previous snapshots with any justified alternative.
-Define when a version is captured, how many or how much data is retained, what
-happens on buffer close/eviction, and how old versions remain independent of
-subsequent disk changes. Address repeated reloads, atomic saves and deleted files.
 
-Sketch commands to view a prior version, compare it with current content and
-return to ordinary viewing. Compare a dedicated diff buffer with change
-highlighting; distinguish source changes from rendering/reflow changes. Consider
-Org folds, source highlighting, window-local point and the relationship between
-file versions and multiple mode interpretations of one resource.
 
-Provide a small ownership/flow diagram and a recommendation with clear costs,
-limits and remaining decisions. Keep the implementation sequence compatible
-with shared mode capabilities and the existing frame/window/buffer model.
+* TODO Retention alternatives. Specify identity, ring ownership, count/byte admission and pinned-view costs, comparing session retention with Git/persistent alternatives.
+:PROPERTIES:
+:ID: org:01a1617d-9c8a-7476-a412-3e68f4044c58
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Change-view contract. Sketch previous/compare/return commands, independent folds/window point and explicit correspondence for generated diff rows.
+:PROPERTIES:
+:ID: org:01a1617d-9c8a-7476-a412-3e67f98ba655
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Accepted route. Present the diagram, recommendation and bounded implementation cards, then record user decisions before runtime work.
+:PROPERTIES:
+:ID: org:01a1617d-9c8a-7476-a412-3e664759b714
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
 
 * COMMENT grooming
 :PROPERTIES:
@@ -86,3 +166,10 @@ Groomed 2026-10-05 against 7da1fe09.
 - Corrections :: exact saved positions across versions belong to [[file:../C357/index.org][exact saved marks and history]]; align any "jump to changed line" behaviour with that card rather than adding a second position model.
 
 Refined route. Keep the spike short: the output is a one-page recommendation and one or two bounded implementation cards. Tie versions to immutable resource snapshots using [[file:../C306/index.org][buffer and window ownership]], and read [[file-rev:7da1fe09:docs/context/navigation-and-pickers.org][the buffer retention context]] and [[file-rev:7da1fe09:docs/context/render.org][the rendering context]]. A cheap first slice worth evaluating is "show the previous snapshot of this buffer" plus a =git diff=-style unified diff buffer between it and the current snapshot, reusing the existing diff view, before any in-place change highlighting.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1617d-9c8a-7476-a412-3e65d8d63e85
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+Vetted by the supervisor and merged into the card body.

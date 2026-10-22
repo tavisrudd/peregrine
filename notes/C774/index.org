@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C774
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in C773, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,9 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:50]--[2026-10-21 Wed 17:50] => 0:00
+CLOCK: [2026-10-21 Wed 18:58]--[2026-10-21 Wed 19:10] => 0:12
+CLOCK: [2026-10-21 Wed 19:10]--[2026-10-21 Wed 19:19] => 0:09
+CLOCK: [2026-10-21 Wed 19:34]--[2026-10-21 Wed 19:38] => 0:04
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +30,28 @@ CLOCK: [2026-10-21 Wed 17:50]--[2026-10-21 Wed 17:50] => 0:00
 - Card state TODO → STARTED [2026-10-21 Wed 18:57]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- Clock-in [2026-10-21 Wed 18:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 19:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 19:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 19:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 19:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 19:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-21 Wed 19:38]
+  Note: Landed 13f5d71d
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C774 — Resized directory preview test flakes under load
 #+date: 2026-10-21
@@ -90,23 +115,23 @@ production scheduling or frame holds, weakening row parity, and unrelated
 fixture settling loops.
 
 Done when:
-- [ ] A deterministic regression demonstrates the old pending-slot assertion
+- [X] A deterministic regression demonstrates the old pending-slot assertion
   fails when the reload publishes before the polling call returns. Record that
   controlled order separately from the historical failure if its assertion
   remains unavailable.
-- [ ] A test-local provider delegates to real directory scanning but gates
+- [X] A test-local provider delegates to real directory scanning but gates
   reload publication with acknowledged start/release signals. While held, the
   test proves old rows remain installed, geometry is pending and no partial new
   projection is drawable; release and await each required job publication
   explicitly.
-- [ ] Growth and shrink both finish through ordinary geometry/background
+- [X] Growth and shrink both finish through ordinary geometry/background
   adoption and produce the same ANSI-stripped rows as a fresh load at the target
   height. Height coverage is valid, all replacement work is consumed and the
   frame hold is released.
-- [ ] The immediate-completion order also succeeds; correct output cannot
+- [X] The immediate-completion order also succeeds; correct output cannot
   require observing an intermediate pending slot. The fixture uses explicit
   readiness rather than sleeping until a guessed deadline.
-- [ ] The focused test and normal parallel workspace run pass with identical
+- [X] The focused test and normal parallel workspace run pass with identical
   assertions. Any concurrent-build validation requires supervisor coordination;
   do not start an extra build or load generator to manufacture contention. This
   test-only repair needs no screenshots or measurement.
@@ -117,29 +142,119 @@ historical failure instead concerns global theme state; or determinism requires
 changes outside the test/readiness helper. Record evidence and ask rather than
 raising the timeout.
 
-* TODO Controlled ordering
+* DONE Controlled ordering
 :PROPERTIES:
 :ID: org:01a15ff7-f0b3-75ff-a9c4-c9f899f86599
 :ADDED: [2026-10-21 Wed 12:37]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 19:10] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 Distinguish held reload from completion-before-poll and reproduce the pending-slot assumption deterministically.
 
-* TODO Explicit readiness
+The focused test passes with a test-local provider that delegates to real
+preview scanning. An acknowledged channel holds the completed scan before
+publication. While held, the installed rows remain unchanged, geometry is
+pending and the preview frame hold remains active. Releasing the gate and
+waiting on the reload's result before ordinary background polling guarantees
+that the poll consumes the refresh slot. The test then asserts that the slot
+is empty: the former pending-slot assertion is false in this controlled order.
+This establishes the race candidate independently of the historical failure,
+whose exact assertion remains unavailable. Production code is unchanged.
+
+
+* DONE Explicit readiness
 :PROPERTIES:
 :ID: org:01a16119-512c-74d0-b266-61e24b183aef
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 19:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 replace the local sleep loop with job publication/adoption steps, covering scan and final projection.
 
-* TODO Height parity
+Explicit readiness now replaces the local settling deadline and sleeps.
+The approved test-only stage helper preserves a published initial App or
+preparation result for ordinary geometry adoption. The existing entry-window
+wait helper awaits its scheduled facts and projections. The focused test
+passes with both helpers; final readiness requires all replacement slots to
+be consumed and the preview frame hold to be released.
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1615f-ca5d-774d-bc32-6663708cc157
+:ADDED: [2026-10-21 Wed 19:10]
+:END:
+May the allowed paths include a narrow =#[cfg(test)]= publication-wait helper
+on =StageSlot= in
+[[file-rev:f2899339:src/tui/preparation/geometry.rs][the geometry stage]]?
+
+The carrier resize from =Buffer::fit_parked= also starts a geometry stage.
+Its final preparation job is private to =StageSlot=. Existing =recv= consumes
+the slot and exposes only its initial App, while =poll= starts a second worker
+before normal adoption. The entry window's existing =wait_ready= can await
+scan, query and entry projection, but cannot await that separate carrier job.
+
+The proposed helper would block on the initial channel or current preparation
+job and leave its result for ordinary =Buffer::poll_geometry= adoption. It
+would change no production scheduling, frame holds or installation behavior.
+Without that access, removing the remaining local settling loop would require
+polling the carrier speculatively or bypassing ordinary adoption.
+
+The stop rule applied: "determinism requires changes outside the
+test/readiness helper." The controlled-order proof passed before the scope
+extension below was approved.
+
+
+
+Answer (supervisor, 2026-10-21): approved. Allowed paths include a
+=#[cfg(test)]= publication-wait helper on =StageSlot= in
+=src/tui/preparation/geometry.rs=. It may only block until the initial channel
+or the current preparation job has published, leaving the result for ordinary
+=Buffer::poll_geometry= adoption; no production scheduling, frame-hold or
+installation change, and no other production code.
+
+* DONE Height parity
 :PROPERTIES:
 :ID: org:01a16119-512c-74d0-b266-61e101f594f0
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 19:18] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 retain growth/shrink fresh-load comparisons and frame-hold assertions, then run the normal parallel gate.
+
+The test-only fix is committed in
+[[file-rev:13f5d71d:src/tui/entry_view.rs][the controlled-order fixture]],
+with the approved
+[[file-rev:13f5d71d:src/tui/preparation/geometry.rs][publication wait helper]].
+
+Both resize directions pass in the held and immediate-completion orders.
+While reload publication is held, ordinary carrier geometry adoption completes
+without replacing the installed entry rows or releasing the frame. After
+release, the test awaits scan, carrier preparation, query and projection
+publication, verifies height coverage and empty replacement slots, and compares
+ANSI-stripped rows against fresh loads at the target heights. No sleep or
+guessed readiness deadline remains in this fixture.
+
+The focused test and normal parallel workspace suite pass with identical
+assertions. The reviewed fix was rebased onto main 75cf0217, including
+C621's source change. Formatting, the full workspace suite and Clippy with
+warnings denied pass after refreshing the corpus on that base. No test failed
+in this final validation. The docs check found no stale external description of the test.
+No extra concurrent build, synthetic load, screenshot or measurement was
+started; this is a test-only repair.
+
 
 * COMMENT grooming
 :PROPERTIES:

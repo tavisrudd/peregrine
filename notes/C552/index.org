@@ -10,11 +10,20 @@
 :ID: org:01a137f0-f44d-71e3-b7fa-872de0176bc6
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:38]--[2026-10-21 Wed 19:40] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 19:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C552 — Completion buffer display and temporary window lifecycle
 #+date: 2026-10-13
@@ -55,31 +64,122 @@ control/candidate comparison with an A/A null, appropriate picker/scroll cases
 and output parity. New warm row/frame loops get allocation regressions;
 controlled producer barriers prove stale-result and cancellation behavior.
 
-* TODO Completion buffer display and temporary window lifecycle
+Refinement (vetted). Current behaviour: This is new lifecycle work at main =75cf0217=. The Context's horizontal-only
+substrate is stale: [[file:../C381/index.org][C381]] has delivered nested
+mixed-axis splits and resize. Use the current frame tree, retaining the approved
+initial right-side placement rather than inventing another layout.
+[[file-rev:75cf0217:src/tui/navigation/windows.rs][AttachedWindow]]
+(18-29) owns WindowState, WindowAttachment, view, parked view and provider
+owner. Restoring only a FileMark cannot restore that complete assignment.
+=select_parked= (584 onward) swaps the addressed peer into Navigation's selected
+live fields; =split_window= (518 onward) clones an ordinary view. Neither is
+evidence that installing a completion view can leave origin
+selection/keymap/history untouched.
+[[file-rev:75cf0217:src/tui/window.rs][Frame]]
+already owns generational WindowIds and split geometry. =WindowPaint= (1194
+onward) stages/commits auxiliary authority, and frame presentation commits only
+after successful output. Reuse these owners for a temporary lease.
+Duplicate search found the approved [[file:../C255/index.org][C255]] display
+design, unfinished [[file:../C383/index.org][C383]] equal-window rewrite,
+[[file:../C549/index.org][C549]] panel display and
+[[file:../C551/index.org][C551]] multitools. C383 is not automatically required.
+
+Allowed paths: Shared completion projection; =src/tui/navigation/windows.rs= and a focused
+temporary-lease child module; =src/tui/navigation.rs= only for addressed
+attachment/retention APIs.
+=src/tui/window.rs= and existing layout children, =src/tui/buffer_store.rs=,
+=src/tui/frame_state.rs= and =src/tui/frame_present.rs= for ordinary
+window/identity ownership.
+=src/mode.rs= only for the ephemeral generated completion capability;
+keymap/help, focused tests, README.md, window-plan evidence and routed
+drawing/navigation docs.
+
+Out of scope: C383's ownership rewrite, a second window tree, provider-specific completion
+painters, preview scheduling, history reconstruction from paths and new
+placement policy.
+
+Done when:
+- [ ] Before runtime implementation, write the bounded
+  selected-slot/provider-return proof under the task and obtain independent
+  supervisor review. It must show exact assignment ownership, failure cleanup
+  and why origin selection never changes.
+- [ ] A failing-on-main integration regression installs an ephemeral completion
+  projection in an addressed non-origin peer, then restores the identical
+  assignment once, including provider lease, point/search/viewport/folds/history
+  and keymap owner.
+- [ ] One frame-owned lease captures FrameId, origin/temporary WindowRef and
+  either the whole borrowed AttachedWindow or ownership of a newly created leaf.
+  It never borrows/deletes the origin or restores into a recycled/replaced peer.
+- [ ] Borrowed peers and newly created right-hand splits use ordinary frame
+  operations. An addressed install API avoids selecting the peer as a side
+  effect; failed adoption/paint cannot lose its displaced provider or leak a
+  completion registration.
+- [ ] The completion buffer is a read-only projection of the same
+  session/list/painter, with CandidateIds and no fabricated source-byte
+  correspondence. Input stays in the frame minibuffer and preview stays at the
+  captured origin.
+- [ ] M-B toggles the session preference through the shared current/previous
+  policy. Narrow geometry uses vertical while retaining requested buffer
+  preference; widening restores buffer placement without resetting query,
+  filter, selection or origin.
+- [ ] Toggle/accept/cancel, origin/peer closure, buffer replacement, window
+  recycling and failed writes release only lease-owned state. The ephemeral
+  buffer never enters its own source list/history and leaves no live
+  registry/window attachment after close.
+- [ ] Controlled tests cover existing peer/new leaf and restoration under
+  suspended/nested layouts. Private-terminal checks at 100 and 54 columns cover
+  palette/theme, representative other providers, both multitools, quick
+  labels/source filters and resize, with opened screenshots.
+- [ ] Warm projection/drawing allocates zero. One retained =bench_ab.py=
+  affected picker/scroll comparison with its A/A null checks parity/cost.
+
+Stop and record if: The selected-slot proof fails; provider ownership cannot return without
+selecting/mutating origin; a borrowed peer cannot be restored exactly; or a
+broad C383 rewrite is required. Name the exact missing addressed
+operation/dependency and stop before runtime admission.
+
+Supervisor decision (2026-10-21): the lease proof in task 1 is reviewed by the supervisor before any runtime code; C383 is not a prerequisite.
+
+* TODO Lease proof and regression. Specify complete borrowed/new-leaf ownership and obtain independent review before code.
 :PROPERTIES:
 :ID: org:01a137f0-f44d-71e3-b7fa-872af1ddb1dc
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
-Add one bounded lease capturing FrameId, origin WindowRef, temporary
-WindowRef and any borrowed non-origin assignment. Reuse an existing peer or
-create a right-hand split when it fits. Preserve a borrowed peer's provider,
-point, search, viewport, folds and history; never borrow the origin. Keep the entire borrowed AttachedWindow assignment/state/provider owner or
-record the new leaf for deletion. Installing or presenting the temporary
-buffer must not change origin selection, keymap state, navigation history or
-preview owner; expose a narrow addressed attachment operation if needed. No
-second window tree or picker-specific preview system is admitted. Display-only rows
-have candidate identity without fabricated source-byte locations.
 
-Expose core/vertico-multiform-buffer on M-B. At narrow sizes resolve to the
-vertical panel while retaining requested buffer preference; restore the
-completion window on widening. Toggle, accept and cancel release only owned
-temporary state; closing/replacing/recycling origin or peer rejects stale
-restoration. The completion buffer is excluded from its own source list and
-cannot leak into navigation history or registry after close.
 
-Verify all menu families, both multitools, quick labels and source filters,
-existing peer/new split, resized fallback, exact origin/peer restoration,
-owner deletion and failed presentation. Independently review selected-slot
-swapping and provider-return proofs before runtime admission; add no broad
-window rewrite merely to simplify this feature. Record any bounded dependency
-as waiting rather than inventing a private window implementation.
+
+* TODO Addressed lifecycle. Add the smallest ordinary-frame attachment/restore API and generational cleanup guards.
+:PROPERTIES:
+:ID: org:01a1617d-9c7b-779f-a9ec-303df3e754a1
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Shared completion projection. Mount the existing session painter, retain origin input/preview and implement narrow fallback plus M-B preference.
+:PROPERTIES:
+:ID: org:01a1617d-9c7b-779f-a9ec-303cde57e225
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Acceptance. Verify failure/close/recycle restoration, terminal scenarios and the single comparison, then update lifecycle docs.
+:PROPERTIES:
+:ID: org:01a1617d-9c7b-779f-a9ec-303bafd69111
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1617a-d28f-7044-b9b2-1f39347d059a
+:ADDED: [2026-10-21 Wed 19:40]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1617d-9c7b-779f-a9ec-303ad8296023
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+Vetted by the supervisor and merged into the card body.

@@ -40,7 +40,6 @@ The user selected the cursor-motion pilot group (2026-10-21) to follow the
 cards in flight. C778 comes first: every other member depends on it.
 
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
-- [[file:../C778/index.org][C778]] — Interaction records show kept rows; committed motion workload.
 - [[file:../C780/index.org][C780]] — UI thread should stay on fast cores, apart from the collector.
 - [[file:../C783/index.org][C783]] — Event trace flush should not move whole batches or wake per key.
 - [[file:../C781/index.org][C781]] — Kept frames should not clear, copy and diff the whole canvas.
@@ -156,6 +155,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C550/index.org][C550]] — Completion quick jump and exit.
 - [[file:../C539/index.org][C539]] — Worker-prepared project roots.
 - [[file:../C551/index.org][C551]] — General and project selection multitools.
+- [[file:../C815/index.org][C815]] — Project sources and x P enumeration for the selection multitool.
 - [[file:../C552/index.org][C552]] — Completion buffer and temporary window lifecycle.
 - [[file:../C329/index.org][C329]] — Retained file versions and change views.
 - [[file:../C516/index.org][C516]] — Folded point shows on its own heading.

@@ -575,6 +575,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-21 Wed 18:55] [[file:../C769/index.org][C769]] — Landed 6447bca8 91c889a8: definitions bound the wait with a 250 ms grace; references keep priority; errors fall through
 - [2026-10-21 Wed 19:09] [[file:../C622/index.org][C622]] — Already met: all six statistics fit at 54 columns; user chose the compact rows
 - [2026-10-21 Wed 19:20] [[file:../C621/index.org][C621]] — Landed 5c389513: printable isearch keys resolve to core/minibuffer-self-insert
+- [2026-10-21 Wed 19:38] [[file:../C774/index.org][C774]] — Landed 13f5d71d
 * meta
 :PROPERTIES:
 :LANE:     org-view

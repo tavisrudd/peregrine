@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C815
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C551 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1617d-56ca-728b-ac97-3d0c7cbf3ab6
+:ADDED: [2026-10-21 Wed 19:42]
+:DEPENDS_ON: C539 C551
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C539 C551 [2026-10-21 Wed 19:42]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C815 — Project sources and x P enumeration for the selection multitool
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1617d-56ca-728b-ac97-3d0b4f89e0d3
+:ADDED: [2026-10-21 Wed 19:42]
+:END:
+
+[[file:../C551/index.org][C551]] delivers the general selection multitool
+first: buffer, non-file buffer and recent-file sources under =x B=. Its
+refinement split off the project half: Project Files and Project Root sources
+and the =x P= project multitool. The buffer registry snapshot has no project
+association, and generated buffers cannot be assigned to a project from their
+names, so this half needs its own contract.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1617d-56ca-728b-ac97-3d0acb9814d2
+:ADDED: [2026-10-21 Wed 19:42]
+:END:
+
+Depends on C551 and [[file:../C539/index.org][C539]] (worker-prepared project
+roots). Capture the invoking project root before any preview, enumerate files
+through the existing tracked/untracked or directory providers, and require
+explicit project association for generated buffers; never guess it from a
+path or name. Refine into the Codex-ready format before dispatch.
+
+* TODO Project sources and x P enumeration for the selection multitool
+:PROPERTIES:
+:ID: org:01a1617d-56ca-728b-ac97-3d09867f893c
+:ADDED: [2026-10-21 Wed 19:42]
+:END:
+
+Refine, then implement project association, root capture and Git and non-Git
+enumeration on C551's shared composition.

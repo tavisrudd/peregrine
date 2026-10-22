@@ -10,11 +10,20 @@
 :ID: org:01a137f0-f2fd-7192-bdf3-044df8de9319
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:35]--[2026-10-21 Wed 19:36] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 19:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C550 — Completion quick jump and exit
 #+date: 2026-10-13
@@ -51,19 +60,114 @@ control/candidate comparison with an A/A null, appropriate picker/scroll cases
 and output parity. New warm row/frame loops get allocation regressions;
 controlled producer barriers prove stale-result and cancellation behavior.
 
-* TODO Completion quick jump and exit
+Refinement (vetted). Current behaviour: This is new completion behaviour at main =75cf0217=; C546/C549's controller and
+reversible presented-row mapping are not implemented here.
+[[file-rev:75cf0217:src/tui/search_ui.rs][mouse_selection]]
+(1205-1230) currently selects through visible indices, which is insufficient for
+immutable quick labels after candidate publication.
+[[file-rev:75cf0217:src/tui/preview.rs][Preview acceptance]]
+(771 onward and 1947 onward) already owns readiness, origin restoration and
+guarded acceptance. Quick-exit must invoke that ordinary effect route rather
+than accepting a copied row index.
+[[file-rev:75cf0217:src/tui/keymap.rs][transient bindings]]
+uses named commands and ordered maps; which_key_choices (1154 onward) derives
+choices from the active binding data. Reuse that mechanism for label input, with
+typed session/candidate ownership.
+Duplicate search found only this card and the approved
+[[file:../C255/index.org][C255]] quick-selection design.
+[[file:../C548/index.org][C548]] owns source-prefix recovery; its C-q
+literal-prefix binding wins while that transient is active.
+[[file:../C549/index.org][C549]] owns row order, not quick selection.
+
+Allowed paths: Shared completion state/row-projection modules; =src/tui/search_ui.rs= only for
+neutral label-prefix painting options.
+=src/tui/keymap.rs=, =src/tui/overlay.rs= and =src/tui/help.rs= for named quick
+commands/transient metadata.
+=src/tui/frame_present.rs= only for committing/revoking the existing presented
+candidate map.
+Focused tests, README.md and routed drawing/navigation docs.
+
+Out of scope: New acceptance/preview code, changing ranking/query/source state, raw-key loops,
+quick selection of headers, buffer-window lifecycle and source-prefix behaviour
+changes.
+
+Done when:
+- [ ] C549's presented mapping is available. A failing-on-main integration
+  regression activates quick mode on a real shared list and selects the exact
+  labelled candidate while leaving query bytes/cursor unchanged.
+- [ ] M-q invokes jump and C-q invokes exit through named commands. Jump
+  selects/previews through ordinary effects; exit uses normal guarded acceptance
+  and pending readiness. Source narrowing's active C-q binding retains
+  precedence.
+- [ ] Label data captures session, accepted presentation generation and
+  CandidateId. Reserve one/two label cells before paint; label only selectable
+  rows in painted order. Counts 0, 1, 26, 27 and 676 have deterministic, unique,
+  prefix-free labels; larger slices cap at 676 with ordinary paging.
+- [ ] Label input is admitted only for the successfully painted label map.
+  Failed writes cannot activate requested labels; publication, query/source
+  change, resize or owner replacement revokes them before another key can
+  retarget a label.
+- [ ] Escape/C-g leaves completion open. Invalid input/no matches produces a
+  notice without query insertion; partial two-key input cannot leak into search
+  editing. A fresh invocation captures the newest accepted slice.
+- [ ] Controlled barriers cover pending preview/Enter, late candidate
+  reorder/removal, recycled origin/window, failed output and cancellation.
+  Accepted identity/origin agrees with the painted label, not a later index.
+- [ ] Reverse order, mouse selection, paging and repeated invocation preserve
+  logical selection and normal preview behaviour. Warm labels/painting use
+  bounded retained storage without per-row allocation.
+- [ ] Private-terminal checks at 100 and 54 columns cover one/two-key input,
+  jump/exit, invalid keys, cancel, reverse display, pending preview and source
+  transient precedence, with opened screenshots.
+- [ ] One retained =bench_ab.py= affected-picker comparison with its A/A null
+  verifies ordinary-mode parity/cost; quick labels are an intentional new
+  display.
+
+Stop and record if: A stable accepted candidate map is unavailable; key handling requires synthetic
+keys or a private provider loop; quick-exit bypasses Preview's owner/readiness
+checks; or labels can become active before their successful paint. Record the
+missing seam rather than weakening identity checks.
+
+* TODO Label and ownership regressions. Cover alphabet boundaries, presented generation and immutable candidate targeting.
 :PROPERTIES:
 :ID: org:01a137f0-f2fd-7192-bdf3-044a6cff00ec
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
-Bind M-q to jump and C-q to exit. Up to 26 visible candidates get one
-lowercase letter; larger slices get prefix-free two-letter labels. Headers
-are not candidates. More than 676 selectable rows requires a capped quick
-slice and ordinary paging. Reserve label width before painting.
 
-Escape/C-g abandons quick mode only. Invalid keys/no matches keep completion
-open with a notice. Candidate publication, resize, query or source changes
-revoke labels before further input; late rows cannot retarget a painted key.
-Exercise one/two-key paths, invalid keys, no matches, cancel, reverse ordering,
-mouse selection and pending preview/Enter. Accepted target must match label
-identity and the captured origin, including owner recycling and failed output.
+
+
+* TODO Named transient. Build metadata bindings and bounded label storage, keeping query editing outside label input.
+:PROPERTIES:
+:ID: org:01a1617d-9c46-7696-9b93-0ba9a1b775c2
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Shared effects and publication. Route jump/exit through ordinary selection/acceptance and commit or revoke label maps with presentation.
+:PROPERTIES:
+:ID: org:01a1617d-9c46-7696-9b93-0ba85c7d000c
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Acceptance. Verify race barriers, both row orders and terminal scenarios, then run the single comparison and update docs.
+:PROPERTIES:
+:ID: org:01a1617d-9c45-71f7-9204-73db796682f0
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16177-2d88-7187-b7d1-3cde88891e21
+:ADDED: [2026-10-21 Wed 19:36]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1617d-9c45-71f7-9204-73da7ae7d45f
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+Vetted by the supervisor and merged into the card body.

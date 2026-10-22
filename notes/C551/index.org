@@ -10,11 +10,20 @@
 :ID: org:01a137f0-f39f-7738-a845-31ff1d1df06c
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:37]--[2026-10-21 Wed 19:38] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 19:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C551 — General and project selection multitools
 #+date: 2026-10-13
@@ -56,37 +65,129 @@ control/candidate comparison with an A/A null, appropriate picker/scroll cases
 and output parity. New warm row/frame loops get allocation regressions;
 controlled producer barriers prove stale-result and cancellation behavior.
 
-* TODO General and project selection multitools
+Refinement (vetted). Current behaviour: This is planned mixed selection at main =75cf0217=, but C387 is already
+delivered.
+[[file-rev:75cf0217:src/tui/navigation/buffer_list.rs][buffer_list]]
+(125 onward) supplies a read-only frame-tree-ordered snapshot, including
+narrow-suspended peers. BufferEntry (69-78) retains key, optional BufferId,
+origin and shown window. Reuse it instead of Navigation::buffer_paths or path
+reconstruction.
+The design's statement that C387 ordering is undecided is stale:
+=buffer_list_order= (32-46) records the chosen invoking-recency,
+peer-tree-order, registry-remainder order.
+[[file-rev:75cf0217:src/tui/buffer_store.rs][live_buffers]]
+(598-626) currently excludes noncanonical registrations. Its public snapshot is
+not yet proof that distinct indirect BufferIds sharing a resource can all
+participate. BufferEntry also has no project association; project filtering
+cannot be guessed from generated-buffer names.
+[[file-rev:75cf0217:src/tui/navigation/windows.rs][WindowState]]
+(8-17) retains each window's bounded file_history.
+[[file-rev:75cf0217:src/tui/navigation.rs][remember]]
+(1195-1205) deduplicates and trims that history. Mixed selection must snapshot
+it, never create another history authority.
+Duplicate search found prerequisites [[file:../C387/index.org][C387]],
+[[file:../C539/index.org][C539]] and [[file:../C550/index.org][C550]], plus
+[[file:../C547/index.org][C547]] provider adaptation. Reuse their registry,
+root, list and preview interfaces.
+
+Recommended split: First slice: general Buffer File, Buffer Non-file and Recent composition under x
+B, with supported visibility metadata. Project Files/Root sources and x P
+project enumeration require a separately refined second slice; do not claim the
+complete general/project gate after delivering only registry/history
+composition.
+
+Allowed paths: =src/tui/completion/providers/= and shared completion state;
+=src/tui/navigation/buffer_list.rs=, =src/tui/navigation.rs= and
+=src/tui/navigation/windows.rs= for read-only snapshots and guarded reuse.
+=src/tui/buffer_store.rs= only for a reviewed identity/applicability snapshot
+extension; no private registry.
+=src/tui/overlay.rs=, =src/tui/keymap.rs= and =src/tui/help.rs= for general
+command integration.
+Focused tests, README.md and routed navigation/background/drawing docs.
+
+Out of scope: Project scanning/association, new persisted history, changing C387 order,
+guessing generated-buffer paths, moving preview ownership, changing
+consult-buffers semantics and new completion displays.
+
+Done when:
+- [ ] The shared provider/quick/narrowing foundation is available and the
+  general-only slice is accepted. A failing-on-main integration regression
+  invokes core/consult-buffer on x B and composes registry/history destinations
+  with overlapping memberships.
+- [ ] Review the snapshot's handling of canonical/indirect identities before
+  extension. Preserve live applicability, killed/recycled ID rejection and
+  temporary-preview exclusions; distinct live indirect BufferIds remain distinct
+  destinations.
+- [ ] Traverse invoking history then all live peer histories in frame tree
+  order. Deduplicate ResourceKey including revision, retain each resource's
+  newest FileMark, and preserve other memberships/provenance independently of
+  destination identity.
+- [ ] Prefer an extant applicable BufferId over path reload for overlap,
+  including under Recent narrowing. Restore the invoking window's buffer state;
+  an unloaded resource uses its retained FileMark as a landing hint.
+  Generated/special resources never become fabricated filesystem opens.
+- [ ] Default visibility and source membership are separate provider facts.
+  Advertise Hidden only with a real supported eligibility capability; active
+  completion/preview identities are excluded regardless of narrowing.
+- [ ] Controlled barriers cover buffer kill/recycle, owner closure, delayed
+  preview and missing recent files. Failure keeps the list usable; cancel
+  restores origin, and successful acceptance occurs once through existing
+  guards.
+- [ ] Existing core/consult-buffers, x b and C-x b retain single-type behaviour.
+  General selection works with source help, quick jump/exit and vertical/reverse
+  at 100 and 54 columns, with opened screenshots.
+- [ ] Warm shared drawing allocates zero. One retained =bench_ab.py=
+  affected-picker comparison with its A/A null checks parity/cost;
+  registry/history snapshot work occurs on invalidation rather than per frame.
+
+Stop and record if: The reviewed snapshot cannot expose required identities without
+reconciling/mutating registry state; newest history ordering lacks comparable
+facts; generated visibility/project scope needs guessed paths; or composition
+requires a second history/preview owner. Record that contract before
+implementing.
+
+Supervisor decision (2026-10-21): accept the recommended split. This card delivers the general x B slice only; the project sources and x P enumeration moved to C815. Keep C387's chosen order. Review the canonical-only live_buffers snapshot before promising distinct indirect buffers; no private registry.
+
+* TODO Snapshot and identity contract. Review canonical/indirect applicability and freeze buffer/history overlap plus visibility tests.
 :PROPERTIES:
 :ID: org:01a137f0-f39f-7738-a845-31fc4b66b500
 :ADDED: [2026-10-13 Tue 18:05]
 :END:
-Deliver general selection first, then project-scoped enumeration as a
-second verified batch. General sources are Buffer File b, Buffer Non-file n,
-Recent r, available Project Files f and Root p, with Hidden SPC explicit only.
-Project sources are Buffers b, Recent r, Files f and Root p. Preserve all
-memberships when deduplicating an open/recent/enumerated destination; accept
-an extant BufferId in preference to reloading its path. Current/buried buffers
-come from C387, recent facts from existing per-window file_history snapshots.
-Deduplicate recent history by ResourceKey and retain its newest FileMark; an
-extant buffer restores its window state even under Recent narrowing, while
-an unloaded resource uses that FileMark as its landing hint. Narrowing does
-not change the acceptance action. Traverse all live windows in frame tree
-order, including narrow-suspended leaves. Do not fabricate persistent history
-or reconstruct generated buffers from paths.
 
-Capture project scope from the invoking WindowRef and C539 root policy before
-preview. Git scans use tracked+untracked, ignored-excluding NUL output;
-non-Git projects reuse directory discovery. No project gives a notice and
-keeps the window. Remote sources appear only when capabilities support them.
-Generated buffers require explicit project association. Root acceptance uses
-the existing directory action. Missing recent targets retain guarded failure
-and cancellation behavior without leaving the list on failure.
 
-Tests cover source order/membership/visibility, overlap, generated buffers,
-canonical destination IDs separate from provider provenance, newest recent
-FileMark retained for unloaded resources, indirect BufferIds kept separate,
-physical versus historical targets, missing files, no/non-Git/Git projects,
-stale project results, owner closure and buffer-state restoration. Check both
-commands alongside single-type pickers, source help, quick jump/exit and
-vertical/reverse. Completion-buffer compatibility is verified later by C552.
+
+* TODO General composition. Merge immutable provider facts while retaining all memberships and newest unloaded-resource landing hints.
+:PROPERTIES:
+:ID: org:01a1617d-9c69-7491-9587-304179f14c42
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Guarded effects. Reuse extant BufferIds or ordinary resource opens through current acceptance/cancel ownership.
+:PROPERTIES:
+:ID: org:01a1617d-9c69-7491-9587-30409f5f1c0a
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* TODO Acceptance and project follow-up. Verify races/UI/allocation/comparison gates, then separately refine project association, C539 scope capture and Git/non-Git enumeration.
+:PROPERTIES:
+:ID: org:01a1617d-9c69-7491-9587-303f7bebcf2c
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16179-a63b-7408-af9e-9e000bd6427e
+:ADDED: [2026-10-21 Wed 19:38]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1617d-9c69-7491-9587-303ecc09c1cf
+:ADDED: [2026-10-21 Wed 19:43]
+:END:
+Vetted by the supervisor and merged into the card body.
