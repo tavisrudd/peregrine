@@ -90,6 +90,9 @@ enum PublicationCause {
 
 /// Reused frame metadata. The runner owns this storage across loop passes;
 /// draft admission transports a borrow instead of copying its layout.
+/// The slot may still hold the previous frame. A new Draft must only be built
+/// after composition has overwritten it for the current frame; Some alone is
+/// never evidence that a new frame has been composed.
 #[derive(Default)]
 pub(super) struct FrameScratch(Option<FrameData>);
 

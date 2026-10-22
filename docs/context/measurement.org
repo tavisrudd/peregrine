@@ -1094,9 +1094,15 @@ diagnostic figures, not a terminal frame-latency claim.
   =FrameScratch= to preparation and publication, so a draft transports a
   storage borrow rather than its layout. Cold picker construction, resource
   adoption and xref handoff keep their large temporaries in separate call
-  frames. Check both
-  =run_core_loop= and its resident callers when validating DWARF unwinding;
-  a large caller frame can also exceed perf's captured user stack.
+  frames. The release loop reserves 12,928 bytes and its session caller
+  6,136 bytes. With =--call-graph dwarf,65528=, profiling-build motion
+  samples can reach =run_interactive=, but most sampled chains remain
+  incomplete. Complete DWARF unwinding is not established: =cli::run=
+  still reserves 77,184 bytes, beyond the captured user stack. Its initial
+  =source= document wrapper remains borrowed by conditional link, narrowing and
+  mark commands; its backing document data is heap-owned. Ordinary
+  Left/Right does not access that wrapper. Do not infer per-key cost from
+  a caller's reserved stack size or use these partial stacks for attribution.
 - Documents with highlighted code blocks still vary by a few thousand
   instructions per run with address randomization off: syntect's own maps
   (its scope repository and the lazily loaded syntax contexts) use the
