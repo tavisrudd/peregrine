@@ -10,11 +10,20 @@
 :ID: org:01a15678-14b7-7018-8a6d-2b7650109650
 :ADDED: [2026-10-19 Mon 16:21]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:47]--[2026-10-21 Wed 17:48] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C678 — Window restore unfolds a folded heading in shared folds
 #+date: 2026-10-19
@@ -45,15 +54,89 @@ Allowed paths: window restore and mark landing in =src/tui/navigation*= and
 split or window switch with point on a folded heading leaves the shared
 folds unchanged in both windows (test plus terminal check).
 
-* TODO Window restore unfolds a folded heading in shared folds
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/tui/navigation/windows.rs][
+Navigation::split_window]] (lines 518–537) restores the origin mark through
+=AttachedWindow::restore= (lines 67–76).
+[[file-rev:f2899339:src/tui/document_view/position.rs][App's LandOnMark
+implementation]] (lines 604–623) pushes that mark through =pop_mark=.
+[[file-rev:f2899339:src/tui.rs][App::pop_mark and reveal_line_ancestors]] (lines
+1420–1498) reveal ancestors with =reveal_target_heading=true= before looking for
+the already-visible heading row. This explains how restoring point on a folded
+heading can change shared folds; the branch is still present. No new terminal
+reproduction was run in this research pass.
+
+Duplicate check: [[file:../C679/index.org][C679]] has the identical title and
+outcome, with no additional scope or evidence. Recommend keeping this more
+specific card and closing C679 as its duplicate. [[file:../C387/index.org][
+C387]] supplies the window ownership context, not a second fix.
+
+Allowed paths: =src/tui/navigation/windows.rs= restore callers; the existing =LandOnMark=
+contract in =src/tui/buffer.rs= and its document adapter in
+=src/tui/document_view/position.rs=; existing mark placement helpers in
+=src/tui.rs= only if shared placement must be factored; focused window/mark
+tests; =docs/context/navigation-and-pickers.org=; this card. The adapter/helper
+paths are a scope clarification needed because the cause is outside the original
+navigation/window paths.
+
+Out of scope: Changing explicit mark jumps, link/search reveal, shared fold ownership,
+introducing window-local fold copies, hidden-point policy redesign, and per-view
+restore copies.
+
+Done when:
+- [ ] A regression fails on main through real split attachment: point on a
+  visible folded heading survives both split axes without changing the canonical
+  fold set, either window's fold view, or the mark ring.
+- [ ] Window switching and returning to a retained buffer preserve the same
+  folded-heading state and independent point/viewport. Test attached peers and
+  folds changed by a peer before restoration.
+- [ ] Restore intent is explicit in the shared landing contract. Ordinary
+  navigation that intentionally reveals hidden targets keeps doing so. A visible
+  saved heading is placed without revealing its body, using existing
+  point/projection correspondence.
+- [ ] At 100 and 54 columns, private-terminal checks and opened screenshots
+  cover split, switch-away/return and folding in a peer; the folded body stays
+  hidden and shared-fold commands still affect both windows.
+
+Stop and record if: The only failing scenario involves a mark hidden by a peer fold rather than a
+visible heading; preserving folds would leave an invalid point; restoration
+needs a new per-mode branch; or shared placement cannot be factored within the
+listed helpers. Record the exact visibility/ownership case instead of copying
+landing behavior.
+
+Decision (supervisor, 2026-10-21): the landing-contract and document-adapter paths above are approved. C679 was already cancelled as a duplicate of this card.
+
+* TODO Fold mutation regression
 :PROPERTIES:
 :ID: org:01a15678-14b7-7018-8a6d-2b73deb3892c
 :ADDED: [2026-10-19 Mon 16:21]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Isolate the split restore chain and compare canonical folds before and after restoring a mark on its visible folded heading.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Shared restore intent
+:PROPERTIES:
+:ID: org:01a16119-50f3-70c9-aa52-396fb12ffd7e
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+distinguish passive restoration from intentional reveal using the generic contract and existing placement machinery.
+
+* TODO Window parity
+:PROPERTIES:
+:ID: org:01a16119-50f3-70c9-aa52-396e8404006e
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+cover peer fold edits and switches, then inspect both terminal widths and document the restoration rule.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16114-faac-77ee-92d8-a9938d7018ad
+:ADDED: [2026-10-21 Wed 17:48]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16119-50f3-70c9-aa52-396dbaf49603
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

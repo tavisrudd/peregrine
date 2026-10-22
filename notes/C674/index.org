@@ -10,11 +10,20 @@
 :ID: org:01a15626-6d0f-7354-b2bb-3de4ad52cdfb
 :ADDED: [2026-10-19 Mon 14:52]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:47]--[2026-10-21 Wed 17:47] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C674 — Compacted directory chains lose the file name at narrow widths
 #+date: 2026-10-19
@@ -41,12 +50,89 @@ Allowed paths: =src/directory/summary.rs= row writing and its tests. Gate:
 at 54 columns a deep compacted chain keeps its final entry visible with its
 match highlight; the elided middle is marked; highlight offsets stay correct.
 
-* TODO Elide the middle of long compacted chains
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/directory/summary.rs][project]]
+(lines 204–270) walks compacted segments from head to tail, appends every label
+and shifts query highlights by character counts. The =columns= input only
+affects content-excerpt placement (lines 303–332); it never bounds the joined
+name. Long ancestors can therefore push the basename beyond the visible row. The
+existing [[file-rev:f2899339:src/directory/tests.rs][
+compacted_chains_end_at_the_deepest_entry_and_matching_directories_keep_rows]]
+(line 577) checks identity, connectors and highlights with short labels, not
+width-aware elision.
+
+Duplicate check: [[file:../C670/index.org][C670]] owns completed single-child
+compaction; [[file:../C676/index.org][C676]] adds completed spread rows and
+directory-prefix faces. Neither elides long chains. Apply the same formatter to
+their joined segments; do not introduce a second tree painter.
+
+Allowed paths: =src/directory/summary.rs= joined-row writing and local helpers;
+=src/directory/tests.rs=; the joined-row description in
+=docs/context/navigation-and-pickers.org=; this card.
+
+Out of scope: Changing logical layout, joining eligibility, discovery, selection identity,
+unjoined names, tree-painter clipping, or content-search matching. A basename
+wider than all remaining cells cannot be kept whole; do not promise that
+impossible case.
+
+Done when:
+- [ ] A regression fails on main: an overflowing deep joined chain projected at
+  54 columns preserves the complete final entry when it fits after
+  connectors/icon, marks removed middle segments and keeps surviving match
+  highlights on the correct characters.
+- [ ] Cover spread rows, wide and combining Unicode, matches on removed and
+  surviving ancestor segments, exact-fit boundaries, and a basename wider than
+  the available cells. Elision uses terminal cells; highlight offsets remain
+  character offsets. Never highlight the elision marker as removed source text.
+- [ ] At 100 columns fitting rows are unchanged; row entry identity, depth,
+  connectors, faces, selection, preview and open target are unchanged at both
+  widths. Path-only and content-query rows use the same joined-name formatter.
+- [ ] Real-terminal checks at 100 and 54 columns, with opened screenshots,
+  confirm the basename and match painting on a deep joined result, then preview
+  and open that exact file.
+- [ ] One named measurement, =joined-directory row A/B=, uses the retained
+  directory projection cohort with A/A null and output parity for fitting rows;
+  intentionally elided rows have explicit expected output. Confirm no new
+  per-frame formatting and bound worker allocations.
+
+Stop and record if: The prefix/icon alone consumes the row; preserving a too-wide basename needs a
+new truncation policy; elision would change candidate identity or require a
+custom painter; or a width-independent logical layout must change. Record the
+exact geometry instead of widening scope.
+
+Decision (supervisor, 2026-10-21): a basename wider than the row even with every ancestor elided keeps today's clipping; the card records the limit. A basename truncation policy would be its own card.
+
+* TODO Joined-label budget
 :PROPERTIES:
 :ID: org:01a15626-6d0f-7354-b2bb-3de1cc6dd204
 :ADDED: [2026-10-19 Mon 14:52]
 :END:
 
-Shorten the middle segments of a compacted row that does not fit, keeping
-the final entry whole, and remap each segment's highlight offsets.
+Derive available cells from actual prefix/icon widths and prepare retained segment ranges with an explicit elision marker.
 
+* TODO Highlight remapping
+:PROPERTIES:
+:ID: org:01a16119-50d9-717d-9d21-d65158745d3e
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+write retained segments with their existing faces and remap only surviving character spans.
+
+* TODO Boundary and UI coverage
+:PROPERTIES:
+:ID: org:01a16119-50d9-717d-9d21-d6504b7372fb
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+add the failing width regression, run the named comparison and inspect both terminal widths.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16114-145d-740f-bb43-11fbed4f1c36
+:ADDED: [2026-10-21 Wed 17:47]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16119-50d9-717d-9d21-d64f14e2beb1
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

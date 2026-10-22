@@ -10,11 +10,20 @@
 :ID: org:01a15fd5-4c0c-76f9-8e97-1cf523c9cb40
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:51]--[2026-10-21 Wed 17:53] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C771 — Focus gain skips the full repaint when the screen is intact
 #+date: 2026-10-21
@@ -41,10 +50,104 @@ Low priority. Allowed paths: the focus handler and presenter. Gate: a focus
 gain with an intact screen sends no full repaint; a focus gain after the
 terminal was overwritten still repaints; tmux check of both.
 
-* TODO Focus gain skips the full repaint when the screen is intact
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/tui.rs][run_core focus handling]]
+(lines 6067–6129) checks terminal size and refreshes tmux clients, then
+invalidates the presenter for every focus-gained event.
+[[file-rev:f2899339:src/tui/presenter.rs][ScreenPresenter::invalidate]] (lines
+421–429) discards its accepted serial and terminal-image authority, forcing the
+next presentation to repaint.
+
+[[file-rev:f2899339:src/tui/presenter.rs][ScreenPresenter::keeps_image]] (lines
+378–383) proves an internally accepted image of the same size and canvas
+generation; it does not observe foreign terminal writes. =resume_screen= (lines
+683–701) already invalidates after an owned terminal release, while
+=refresh_tmux_clients= (lines 703–735) handles client-display recovery
+separately. No existing focus event carries a screen-damage guarantee. Identical
+input events cannot distinguish an intact terminal from one overwritten
+externally.
+
+Duplicate check: [[file:../C561/index.org][C561]] fixed redundant same-size
+resize invalidation and explicitly retained focus recovery.
+[[file:../C103/index.org][C103]] owns completed size checking on focus; do not
+bypass it. [[file:../C733/index.org][C733]] investigates browser
+activation/focus latency. [[file-rev:f2899339:browser-demo/main.js][
+activateScreen]] (lines 93–109) deliberately sends an initial focus/size
+exchange and waits for a subsequent completed frame. Any reduced output must
+still complete that protocol; this card is not a duplicate of the broader
+activation investigation.
+
+Allowed paths: First slice: focus repaint admission in =src/tui.rs= and the typed
+terminal-image policy in =src/tui/presenter.rs=; focused presenter/event-loop
+tests; =docs/context/drawing-and-input.org=; this card. Backend activation
+integration is a proposed separate follow-up, not permission to edit browser
+files here.
+
+Out of scope: Skipping size checks or tmux-client refresh, changing explicit =C-l= recovery,
+terminal-release recovery, removing browser readiness frames, mode-specific
+focus behavior, and assuming a successful past write proves the current physical
+screen.
+
+Done when:
+- [ ] Resolve the authority question below before implementation. The skip
+  condition requires an explicit trusted screen-preservation contract plus an
+  accepted compatible image. Unknown damage retains conservative repainting.
+- [ ] A regression fails on main: under the explicitly trusted intact-screen
+  policy, repeated focus retains accepted image authority and emits no full
+  repaint. A separate damaged/unknown state, changed size, failed write or
+  terminal release still forces recovery.
+- [ ] Trust is immutable backend/session input carried in types, not a mode
+  check, environment lookup on focus, global flag or browser-target conditional
+  in the generic event loop. The one presenter owns accepted-image validity and
+  invalidation.
+- [ ] Private-terminal checks at 100 and 54 columns, with opened screenshots,
+  exercise the trusted intact case and explicitly invalidated overwritten case.
+  Native terminals without a preservation guarantee keep recovery; record this
+  limitation.
+- [ ] One named measurement, =focus repaint traffic A/B=, compares retained
+  control/candidate/null terminal rows and bytes on the same unchanged-focus
+  sequence, preserving completed-frame and cursor parity. No latency claims or
+  extra wall-time run are needed.
+
+Stop and record if: No backend can supply a credible preservation guarantee within scope; detecting
+arbitrary foreign writes requires a terminal query or new platform protocol; the
+browser readiness exchange stalls without full repaint; or recovery after tmux
+reattachment would be weakened. Do not use the presenter's internal cache alone
+as evidence that physical cells are intact.
+
+Open for Tavis (2026-10-21): what proves the physical screen is intact after focus returns. Supervisor recommendation: native terminals keep the full repaint; a backend that guarantees screen preservation (the browser's in-page terminal) declares it through a typed capability and skips it. Browser activation integration is a separate follow-up coordinated with C733. Do not dispatch until this is answered.
+
+* TODO Screen authority decision
 :PROPERTIES:
 :ID: org:01a15fd5-4c0c-76f9-8e97-1cf27b12339d
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
 
-Decide when a focus gain can trust the screen and skip the repaint.
+Document which explicit backend guarantee permits intact focus and which damage events revoke it.
+
+* TODO Shared focus policy
+:PROPERTIES:
+:ID: org:01a16119-5160-7049-9726-f0b313108905
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+preserve the accepted image only under that guarantee while keeping size/client/manual-recovery paths.
+
+* TODO Recovery and traffic coverage
+:PROPERTIES:
+:ID: org:01a16119-5160-7049-9726-f0b2d3eb1e36
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+add trusted/unknown/damaged regressions, inspect both widths and run the one output-traffic comparison.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16118-9c39-75e1-9eeb-8296e04277f7
+:ADDED: [2026-10-21 Wed 17:52]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16119-5160-7049-9726-f0b13afd38ce
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

@@ -10,11 +10,20 @@
 :ID: org:01a15ff7-f0b3-75ff-a9c4-c9fb6653d4f8
 :ADDED: [2026-10-21 Wed 12:37]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:50]--[2026-10-21 Wed 17:50] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C774 — Resized directory preview test flakes under load
 #+date: 2026-10-21
@@ -42,10 +51,101 @@ Allowed paths: the test and the directory preview code it exercises. Gate:
 the test waits on an explicit readiness signal rather than time, and passes
 repeatedly under a concurrent build.
 
-* TODO Resized directory preview test flakes under load
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/tui/entry_view.rs][
+a_resized_directory_preview_loads_the_rows_it_shows_before_drawing]] (lines
+7586–7663) calls =fit_parked= and =poll_background=, then asserts
+=refresh.is_some()= on growth and shrink. Its local settling loop uses a
+ten-second deadline and one-millisecond sleeps.
+
+[[file-rev:f2899339:src/tui/navigation.rs][Buffer::poll_background]] (lines
+310–321) runs =entries.fit= immediately followed by =entries.poll=.
+[[file-rev:f2899339:src/tui/entry_view.rs][EntryWindow::fit and poll]] (lines
+1926–1942 and 2058–2087) can start the reload and consume its ready result in
+that same call. The pending-slot assertion therefore depends on worker
+completion order; a fast successful reload can invalidate it. This is a
+source-proven race candidate, not confirmation of the historical assertion,
+which the card does not identify.
+
+[[file-rev:f2899339:src/tui/entry_view.rs][EntryWindow::wait_ready]] (lines
+1947–1975) already waits for scheduled facts and uses ordinary publication.
+=holding_preview_frame= (lines 2822–2826) includes refresh, query and projection
+jobs. Readiness must cover the replacement projection, not only scan completion.
+
+Duplicate check: searches for this test and preview-height reload helpers found
+no other owning card. [[file:../C681/index.org][C681]] has a separate
+editor-child handshake problem. The related preview implementation already
+records the height-coverage/whole-frame contract in the navigation context;
+preserve that contract.
+
+Allowed paths: The named test and test-local provider/gate helpers in =src/tui/entry_view.rs=;
+this card. Add a narrow test-only readiness helper beside the existing
+=EntryWindow::wait_ready= only if necessary. Production preview code needs
+separate approval if the forced ordering demonstrates a real defect.
+
+Out of scope: Longer sleeps/timeouts, suite-wide serialization, synthetic host load, changing
+production scheduling or frame holds, weakening row parity, and unrelated
+fixture settling loops.
+
+Done when:
+- [ ] A deterministic regression demonstrates the old pending-slot assertion
+  fails when the reload publishes before the polling call returns. Record that
+  controlled order separately from the historical failure if its assertion
+  remains unavailable.
+- [ ] A test-local provider delegates to real directory scanning but gates
+  reload publication with acknowledged start/release signals. While held, the
+  test proves old rows remain installed, geometry is pending and no partial new
+  projection is drawable; release and await each required job publication
+  explicitly.
+- [ ] Growth and shrink both finish through ordinary geometry/background
+  adoption and produce the same ANSI-stripped rows as a fresh load at the target
+  height. Height coverage is valid, all replacement work is consumed and the
+  frame hold is released.
+- [ ] The immediate-completion order also succeeds; correct output cannot
+  require observing an intermediate pending slot. The fixture uses explicit
+  readiness rather than sleeping until a guessed deadline.
+- [ ] The focused test and normal parallel workspace run pass with identical
+  assertions. Any concurrent-build validation requires supervisor coordination;
+  do not start an extra build or load generator to manufacture contention. This
+  test-only repair needs no screenshots or measurement.
+
+Stop and record if: Forced completion order exposes premature draw/release or wrong rows in
+production; a provider gate cannot preserve the real scan/projection path; the
+historical failure instead concerns global theme state; or determinism requires
+changes outside the test/readiness helper. Record evidence and ask rather than
+raising the timeout.
+
+* TODO Controlled ordering
 :PROPERTIES:
 :ID: org:01a15ff7-f0b3-75ff-a9c4-c9f899f86599
 :ADDED: [2026-10-21 Wed 12:37]
 :END:
 
-Find what the test races against and make it wait on that.
+Distinguish held reload from completion-before-poll and reproduce the pending-slot assumption deterministically.
+
+* TODO Explicit readiness
+:PROPERTIES:
+:ID: org:01a16119-512c-74d0-b266-61e24b183aef
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+replace the local sleep loop with job publication/adoption steps, covering scan and final projection.
+
+* TODO Height parity
+:PROPERTIES:
+:ID: org:01a16119-512c-74d0-b266-61e101f594f0
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+retain growth/shrink fresh-load comparisons and frame-hold assertions, then run the normal parallel gate.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16116-e192-70aa-8d1d-c794cb36b081
+:ADDED: [2026-10-21 Wed 17:50]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16119-512c-74d0-b266-61e09c39e64d
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

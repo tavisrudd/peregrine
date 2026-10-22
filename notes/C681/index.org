@@ -10,11 +10,20 @@
 :ID: org:01a1568d-a76f-773c-8cf7-7ff1568ecb84
 :ADDED: [2026-10-19 Mon 16:44]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:48]--[2026-10-21 Wed 17:50] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C681 — Editor waiting-provider test flakes under load
 #+date: 2026-10-19
@@ -41,12 +50,98 @@ child process. Related timing flakes: [[file:../C653/index.org][C653]] and
 Allowed paths: =src/tui/external/editor.rs= tests. Gate: the test passes
 reliably in full runs under load without weakening what it checks.
 
-* TODO Make the waiting-provider test independent of load
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/tui/external/editor.rs][
+waiting_provider_preserves_exact_location_without_blocking_owner_poll]] (lines
+402–470) already waits for the complete expected argument contents, not mere
+file existence. It allocates one five-second deadline before preparation and
+reuses it after releasing the child. Worker scheduling, shell startup, the
+argument-file loop and the allocation assertion all consume the same remaining
+completion budget. Both parent polling loops sleep, and the shell polls the
+release file with a sleep. This confirms elapsed-time coupling, but does not
+establish which phase caused the recorded failure.
+
+[[file-rev:f2899339:src/tui/external/editor.rs][Controller::poll]] (lines
+276–367) explicitly separates preparation and running jobs.
+[[file-rev:f2899339:src/worker.rs][WorkerJob::wait_ready]] (lines 1160–1167)
+already allows tests to await publication while preserving the ordinary owner
+poll. Use that existing seam and an explicit child ready/release handshake
+rather than making a slower machine pass a larger deadline.
+
+Duplicate check: [[file:../C629/index.org][C629]] owns a different
+incomplete-PID publication race and shared PID test support. This test already
+checks full argument contents; do not duplicate that repair.
+[[file:../C653/index.org][C653]] is a completed source-layout fixture race.
+[[file:../C774/index.org][C774]] is a separate preview-readiness test.
+[[file:../C591/index.org][C591]] owns the completed editor behavior being
+protected.
+
+Allowed paths: Only the test module of =src/tui/external/editor.rs=, including local fixture
+helpers and child handshake resources; this card.
+
+Out of scope: Production controller/worker policy, provider deadlines, PID-helper work on
+C629, other flaky tests, longer sleeps, larger timeouts, serializing the whole
+suite, or manufacturing host load.
+
+Done when:
+- [ ] Record a deterministic counterexample to the old fixture's scheduling
+  assumption before replacing it: explicitly control preparation readiness,
+  complete argument publication, child release and result publication. The
+  regression must expose the old elapsed-time dependency rather than merely
+  repeat until a failure occurs.
+- [ ] Preparation publication is awaited through the existing test seam; a child
+  acknowledgement proves complete arguments are available and the child is
+  blocked on parent release. The parent verifies exact line 9, column 4 and the
+  spaced filename before release.
+- [ ] While the acknowledged child is held, owner polling returns pending, never
+  owns the terminal and keeps the existing zero-allocation assertion. After
+  release, await result publication, then consume it through the ordinary
+  controller poll and assert status 4, no resume and no pending request.
+- [ ] Sleeps and the shared five-second success condition are removed from this
+  fixture. A bounded deadlock watchdog may diagnose a broken handshake, but
+  elapsed scheduling time must not establish readiness or success. Cleanup
+  releases/reaps the fixture on failure.
+- [ ] The affected test and normal parallel workspace suite pass with the same
+  assertions. No production behavior changes, UI screenshots or performance
+  measurement are needed.
+
+Stop and record if: A forced ordering exposes a real controller completion/reaping defect;
+deterministic synchronization needs production changes or a new dependency; or
+the recorded failure cannot be distinguished from infrastructure starvation. Do
+not lengthen sleeps, weaken location/allocation assertions, or treat repeated
+green runs as a causal explanation.
+
+* TODO Phase diagnosis
 :PROPERTIES:
 :ID: org:01a1568d-a76f-773c-8cf7-7fee5b58650c
 :ADDED: [2026-10-19 Mon 16:44]
 :END:
 
-Replace the fixed wait with a condition the test can observe, or a
-deadline derived from the operation, keeping the location assertion.
+Identify the failed assertion and express the competing phase orderings with explicit test gates.
 
+* TODO Handshake fixture
+:PROPERTIES:
+:ID: org:01a16119-510a-75f5-8fbb-928b4c3eb078
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+use existing job readiness plus child ready/release acknowledgements, preserving the real command and exact arguments.
+
+* TODO Deterministic validation
+:PROPERTIES:
+:ID: org:01a16119-510a-75f5-8fbb-928a2e6bd545
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+prove the old scheduling assumption fails under the controlled ordering and the synchronized fixture passes, then run normal parallel checks.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16116-3734-7798-a9fe-d54cb732cc64
+:ADDED: [2026-10-21 Wed 17:50]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16119-510a-75f5-8fbb-928943fc4255
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

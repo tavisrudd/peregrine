@@ -10,11 +10,20 @@
 :ID: org:01a156bd-cddc-75b6-a704-abc648eb8686
 :ADDED: [2026-10-19 Mon 17:37]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:50]--[2026-10-21 Wed 17:51] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C683 — Tree selection drifts to an earlier heading on a generated-buffer refresh
 #+date: 2026-10-19
@@ -45,11 +54,94 @@ Allowed paths: =src/tui/document_outline.rs= (=refresh_tree_cache=), its tests,
 selected heading changes length keeps the same heading selected; checked in
 tmux with =g i= in =*interaction-stats*=.
 
-* TODO Keep the selected heading across a regenerated outline
+Refinement (2026-10-21, vetted). Current behaviour: At main =f2899339=, [[file-rev:f2899339:src/tui/document_outline.rs][
+App::refresh_tree_cache]] (lines 958–1000) saves selection and preview as old
+source offsets, then chooses the last new offset at or before each. Inserting
+generated text above a heading can therefore select an earlier heading.
+[[file-rev:f2899339:src/tui/document_view/projection.rs][
+App::carry_window_state]] (lines 517–532) moves the old tree into the
+replacement view and invokes that refresh after invalidating its generation; the
+replacement no longer owns the old outline.
+
+[[file-rev:f2899339:src/tui/document_outline.rs][OutlineItem]] (lines 6–43)
+already exposes whole-title path segments, optional Org ID and preamble
+identity. [[file-rev:f2899339:src/tui/document_view/reload.rs][ReloadMap::new
+identity matching]] (lines 566–598) already uses ID, else full path plus
+preamble, with unique matching. Reuse that identity rule rather than rendered
+labels, shortened titles or raw sibling ordinals. Selection identity must be
+captured while the old outline still exists.
+
+Duplicate check: [[file:../C680/index.org][C680]] deliberately preserves the
+tree across rebuilds but records offset-based selection drift as its limitation.
+[[file:../C701/index.org][C701]] owns completed cached tree-search labels, not
+selection transfer. [[file:../C520/index.org][C520]] owns completed preamble
+identity; retain its distinction. No duplicate selection-remapping task was
+found.
+
+Allowed paths: =src/tui/document_outline.rs=; =src/tui/document_view/projection.rs= only the
+in-place tree transfer; =src/tui/document_view/reload.rs= only
+extracting/reusing its existing outline identity rule; focused tests in
+=src/tui/tests/companion.rs= or =src/tui/tests/tree_search.rs=;
+=docs/context/navigation-and-pickers.org=; this card. These capture/helper paths
+clarify the original scope.
+
+Out of scope: Generated statistics content, source-tree redesign, a new global heading
+registry, structural edits to folds, exact mark/history rebasing, and
+generated-buffer-specific selection behavior.
+
+Done when:
+- [ ] A regression fails on main through an in-place generated refresh: adding
+  text above the selected heading retains that same heading, preview selection
+  and approximate screen row rather than the preceding byte-offset heading.
+- [ ] Identity matches only when unique in the old and new outlines. Cover
+  repeated titles under different parents, ambiguous duplicate paths/IDs,
+  renamed or removed headings and preamble. Missing/ambiguous identity uses the
+  existing bounded offset fallback; sibling position alone is not proof.
+- [ ] Same-outline fold refresh retains the fast existing anchor behavior. A
+  changed outline cannot retain old node-indexed search labels; selection and
+  preview resolve to valid projected entries, preserving shown/focus state.
+- [ ] Real-terminal checks at 100 and 54 columns, with opened screenshots,
+  select Trace transport in the statistics tree, invoke =g i=, and verify the
+  same heading stays selected while the refreshed figures change.
+
+Stop and record if: Old identity cannot be captured within the listed transfer path; matching
+requires an ambiguous-label guess; a selected heading becomes hidden without a
+defined fallback; or the implementation needs mode-name branches or a second
+tree controller. Record the specific counterexample instead of broadening reload
+behavior.
+
+* TODO Identity capture
 :PROPERTIES:
 :ID: org:01a156bd-cddb-751f-a461-8240710e4abf
 :ADDED: [2026-10-19 Mon 17:37]
 :END:
 
-Map the tree selection across an outline rebuild by heading identity rather
-than byte offset, falling back to the offset when the heading is gone.
+Reuse the existing unique outline key and capture selected/previewed identities before transferring the old tree.
+
+* TODO Refresh mapping
+:PROPERTIES:
+:ID: org:01a16119-514d-71ef-9768-d5e489a70ee6
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+resolve those identities against the new projected outline, retaining offset fallback and correct label invalidation.
+
+* TODO Generated refresh coverage
+:PROPERTIES:
+:ID: org:01a16119-514d-71ef-9768-d5e3fa279aa8
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+
+add insertion, ambiguity and removal regressions, then inspect statistics refresh at both widths.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16117-9edf-7130-8e17-c1a768ab6b0a
+:ADDED: [2026-10-21 Wed 17:51]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16119-514d-71ef-9768-d5e2043c1ce4
+:ADDED: [2026-10-21 Wed 17:53]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
