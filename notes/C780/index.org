@@ -10,6 +10,11 @@
 :ID: org:01a16096-cf96-735e-a1a0-e83a7e911c3d
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:CLOCK_SESSION_ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 20:58]--[2026-10-21 Wed 20:59] => 0:01
+CLOCK: [2026-10-21 Wed 20:59]
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -28,6 +33,15 @@
 - Card state TODO → STARTED [2026-10-21 Wed 20:56]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-21 Wed 20:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-21 Wed 20:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-21 Wed 20:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
 :END:
 #+title: C780 — UI thread should stay on fast cores, apart from the collector
 #+date: 2026-10-21
@@ -100,6 +114,33 @@ wall-time run that needs the supervisor's go-ahead.
 
 Extend the existing plan in =affinity.rs= with the fast set; reuse its
 topology reading. Keep the plan pure and testable.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a161c3-6773-772f-91ba-90432b330319
+:ADDED: [2026-10-21 Wed 20:59]
+:END:
+The allowed paths need a narrow expansion for startup wiring. The affinity
+module is private to the worker module, so bootstrap and the collector cannot
+call it without exposing its API through the parent. Linux also passes the UI
+thread's restricted affinity to newly created pool threads; preserving pool
+placement requires restoring the startup mask when those threads start.
+
+May this task also change =src/worker.rs=, =src/worker/pool.rs= and
+=src/tui/interaction_timing.rs=? These changes would expose the typed plan,
+preserve the pool's original placement and pass the collector mask through its
+existing owner. The collector edit would remain confined to startup. This
+avoids adding process-global side channels or putting unrelated methods on
+=WorkerJob= merely to bypass module privacy. No code has changed and no
+measurement has started.
+
+Supervisor answer (2026-10-21): approved, limited to: =src/worker.rs= to
+expose the typed affinity plan; =src/worker/pool.rs= only to restore the
+startup mask when a pool thread starts, so pool placement stays as it is today
+(no lane or sizing change); =src/tui/interaction_timing.rs= only to pass the
+collector mask through its existing owner at startup. Add a test that a pool
+thread started after the UI mask is applied keeps the original placement.
+Expect to rebase over C778, which also edits =interaction_timing.rs=.
 
 * TODO Apply at startup
 :PROPERTIES:

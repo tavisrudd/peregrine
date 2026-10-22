@@ -16,7 +16,7 @@
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
 :END:
-#+title: C364 — Second complete code review
+#+title: C364 — Module-by-module bug hunt
 #+date: 2026-10-05
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -26,7 +26,15 @@
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
 
-A second read-only review of main, like the [[file:../C1/index.org][first code review]], with findings ranked and filed as cards. Split from [[file:../C49/index.org][C49]], whose architecture plan was delivered by [[file:../C299/index.org][C299]] and whose extension design study is parked.
+A second read-only review of main after [[file:../C1/index.org][C1]]'s, this
+time a deep bug hunt module by module. The user asked for it (2026-10-21) to
+follow the research card [[file:../C824/index.org][C824]], on the research
+worker. Findings are written into one report with =file-rev:= links pinned to
+the reviewed revision, so each can be checked and filed as a card. Use the
+finding format of
+[[file-rev:58e35437:notes/C1/report--code-review-2026-09-28.org][the C1 report]]:
+Where, Problem (inputs and the wrong result), Fix, Confidence, then Card once
+the supervisor files one.
 
 * Scope and gate
 :PROPERTIES:
@@ -34,17 +42,113 @@ A second read-only review of main, like the [[file:../C1/index.org][first code r
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
 
-Read-only review of current main across correctness, performance rules and the architecture rules in AGENTS.md. Output: a dated report under this card and one card per accepted finding. Schedule after the current bug wave.
+Research and reading only: no builds, no cargo, no source edits, no commits,
+no measurements and no load generators. Pin every link to the revision named
+in the assignment; when main moves, keep reviewing that revision.
 
-* TODO Second complete code review
+Allowed paths: this card's =index.org= and =notes/C364/report--bug-hunt-2026-10.org=.
+
+Out of scope: fixing anything; style nits and naming; findings already filed
+as an open card (link the card instead, and say whether the card's description
+is still accurate); performance claims without code evidence.
+
+What counts as a finding, in priority order:
+- correctness bugs: wrong output, panics, hangs, lost or corrupted state, races,
+  off-by-one and =usize= underflow at narrow widths, Unicode width errors,
+  cancellation and stale-result admission errors;
+- terminal and file safety: unsanitized output, writes to user files outside
+  survey mode and =fix-org-links=, unbounded reads;
+- violations of the =AGENTS.md= architecture rules (per-mode branching,
+  duplicated behaviour, raw input outside keymaps) and of =performance.org=
+  (allocation or whole-screen work in hot paths, blocking the UI thread,
+  unbounded or uncancellable background work);
+- tests that cannot fail, or that pass for the wrong reason.
+
+Done when:
+- [ ] Each area task below has its section in the report: the modules read,
+  findings ranked =[#A]= (user-visible breakage or data risk), =[#B]= (wrong
+  but recoverable, or a rule violation with real cost) and =[#C]= (latent),
+  and a one-paragraph summary of the area's health.
+- [ ] Every finding has a pinned =file-rev:= link to the exact function, a
+  concrete failure scenario, a suggested fix, and Confidence stated as
+  confirmed by reading (the path is traced end to end), likely, or
+  speculative. No finding without a link.
+- [ ] Duplicates of open cards are linked, not restated.
+- [ ] The report starts with a summary: the top findings across all areas and
+  the areas that need follow-up review.
+- [ ] Prose follows the =AGENTS.md= rules for writing Org and passes the corpus
+  rules in =PROTOCOL.md=.
+
+Stop and record if: an area is too large to finish within its budget (record
+what was covered and what was not, and continue with the next area), or a
+suspected bug can only be confirmed by running code (mark it likely and say
+which test would confirm it).
+
+Budget: about one hour of reading per area; the large files
+(=src/tui/source_view.rs=, =src/render.rs=, =src/tui/frame_state.rs=,
+=src/tui/navigation.rs=, =src/tui.rs=) get a focused pass on their hot paths,
+state transitions and error handling rather than line-by-line reading.
+
+* TODO Terminal safety, CLI and external handoff
 :PROPERTIES:
 :ID: org:01a10f10-2589-722d-a798-22cf1135029c
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Review the routes of =docs/context/file-info-and-external.org= and =docs/context/resource-providers.org=: =src/cli.rs=, =src/main.rs=, =src/headless.rs=, =src/input_safety.rs=, links, pickers that call out, git resources, the frontend transport. Write the area's section of the report and append one mailbox ready line, then continue.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Renderer and documents
+:PROPERTIES:
+:ID: org:01a161c5-03ee-7588-9f60-03da85588fe3
+:ADDED: [2026-10-21 Wed 21:01]
+:END:
+
+Review the routes of =docs/context/render.org=: =src/render.rs=, =src/render/=, =src/document.rs=, =src/org_scan.rs=, =src/folds.rs=, =crates/ov-render= and =crates/ov-text=. Write the area's section of the report and append one mailbox ready line, then continue.
+
+* TODO Source views and highlighting
+:PROPERTIES:
+:ID: org:01a161c5-03ee-7588-9f60-03d9ab7323a9
+:ADDED: [2026-10-21 Wed 21:01]
+:END:
+
+Review the routes of =docs/context/source-view.org=: =src/tui/source_view.rs= and =src/tui/source_view/=, =src/ts_highlight/=, =src/source_outline/=, =src/resource.rs=, =src/mode.rs=. Write the area's section of the report and append one mailbox ready line, then continue.
+
+* TODO Drawing, input and the event loop
+:PROPERTIES:
+:ID: org:01a161c5-03ee-7588-9f60-03d865901e90
+:ADDED: [2026-10-21 Wed 21:01]
+:END:
+
+Review the routes of =docs/context/drawing-and-input.org=: =src/tui.rs=, =src/tui/canvas.rs=, =src/tui/presenter.rs=, =src/tui/frame_state.rs=, =src/tui/keymap.rs=, cursor motion, header, modeline and the interaction statistics code. Write the area's section of the report and append one mailbox ready line, then continue.
+
+* TODO Navigation, pickers and preview
+:PROPERTIES:
+:ID: org:01a161c5-03ee-7588-9f60-03d7ee6f8c35
+:ADDED: [2026-10-21 Wed 21:01]
+:END:
+
+Review the routes of =docs/context/navigation-and-pickers.org=: =src/tui/navigation.rs= and =src/tui/navigation/=, =src/tui/preview.rs=, the file, mark and entry pickers, link activation and resolution, history and marks. Write the area's section of the report and append one mailbox ready line, then continue.
+
+* TODO Background work and measurement code
+:PROPERTIES:
+:ID: org:01a161c5-03ee-7588-9f60-03d686a77916
+:ADDED: [2026-10-21 Wed 21:01]
+:END:
+
+Review the routes of =docs/context/background-work.org= and =docs/context/measurement.org=: =src/worker.rs= and =src/worker/=, file monitoring, async open, readiness, =src/alloc_count.rs= and the test harnesses. Write the area's section of the report and append one mailbox ready line, then continue.
+
+* TODO Browser build and platform
+:PROPERTIES:
+:ID: org:01a161c5-03ee-7588-9f60-03d506b3a54d
+:ADDED: [2026-10-21 Wed 21:01]
+:END:
+
+Review the routes of =docs/context/browser-demo.org=: =browser-demo/= and =src/platform.rs=. Write the area's section of the report and append one mailbox ready line, then continue.
+
+* TODO Summary and ranking
+:PROPERTIES:
+:ID: org:01a161c5-03ee-7588-9f60-03d4ba7aba16
+:ADDED: [2026-10-21 Wed 21:01]
+:END:
+
+Write the report's opening summary and ranking across areas; run =c check=; report ready and wait.
