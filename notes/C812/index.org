@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C812
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Inferred by the C621 review (2026-10-21); not traced
 :CREATED_BY: opus-5.5-medium
@@ -21,6 +21,9 @@
 - DEPENDS_ON (none) → C811 [2026-10-21 Wed 19:31]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- Card state TODO → STARTED [2026-10-21 Wed 23:01]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:23]--[2026-10-21 Wed 19:24] => 0:01
