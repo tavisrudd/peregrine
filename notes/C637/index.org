@@ -10,11 +10,20 @@
 :ID: org:01a151a2-2375-7121-ac92-47e765ee1067
 :ADDED: [2026-10-18 Sun 17:49]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:39]--[2026-10-21 Wed 18:40] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C637 — Tree-sitter colours for the remaining grammar languages
 #+date: 2026-10-18
@@ -45,10 +54,118 @@ injections are deferred to [[file:../C639/index.org][C639]].
 Gate: each language checked side by side with bat at desktop and phone
 widths; differences recorded and accepted by the user.
 
-* TODO Colour each remaining grammar language
+Refinement (2026-10-21, vetted). Current behaviour: At main =2fbac37d=,
+[[file-rev:2fbac37d:src/mode.rs][Highlight]]
+(785-790) defaults to no tree-sitter colour capability. Only Rust supplies it
+(817-844); PYTHON_MODE (1390-1414) still uses SyntaxHighlight("Python") despite
+having the matching outline grammar.
+[[file-rev:2fbac37d:src/ts_highlight.rs][TreeSitterColour]]
+(16-34) exposes only the Rust generated module and a grammar/matcher/capture
+descriptor. The shared source pipeline already consumes this descriptor rather
+than a file-type switch.
+[[file-rev:2fbac37d:src/ts_highlight/generator.rs][generator]]
+includes Python's shipped query in the survey (1439-1443), but the other-grammar
+interpreter evidence at 1825 onward is not verification of generated Python
+code. Each new generated matcher needs its own capture and row oracle.
+C636 has landed: the shared whole parse already publishes outline and colour
+runs. This card remains current for other languages. Duplicate search found
+[[file:../C640/index.org][C640]] owns missing LaTeX/Lean/Nushell queries and
+[[file:../C639/index.org][C639]] owns Rust injections. Neither belongs here.
+Recommended split:
+Treat the remaining languages as separate bounded implementations, as the
+existing one-language-per-commit task implies. Recommend Python as the first
+slice: it has an existing grammar, shipped query, outline capability and survey
+evidence. Other grammar families, including JS/TS query composition and
+injections, need their own slices rather than one large dispatch.
+
+Allowed paths: - =src/mode.rs= for a reusable descriptor-based Highlight adapter and Python
+  capability data.
+- =src/ts_highlight.rs=, =src/ts_highlight/generator.rs= and generated
+  =src/ts_highlight/python.rs=; a Python-only query supplement if an explicitly
+  accepted difference requires it.
+- Python coverage in =src/tui/source_view/highlight.rs= and
+  =src/tui/source_view/highlight/ts_colour/oracle.rs=; focused integration tests
+  in =src/tui/source_view.rs=.
+- README.md, =docs/context/source-view.org= and
+  =docs/context/drawing-and-input.org= for the enabled language and faces.
+
+Out of scope: Other languages in this first slice, new grammar dependencies, injection
+handling, writing missing queries, changing capture precedence, changing the 4
+MiB whole-parse bound, or changing headless/source-block colouring.
+
+Done when:
+- [ ] The supervisor accepts the one-language slice before dispatch. A
+  regression fails on main because Python lacks the tree-sitter colour
+  capability, then passes through the normal mode loader and shared source
+  pipeline.
+- [ ] Python's checked-in matcher is generated from the locked grammar query,
+  appears in freshness/numbering/registration checks, and agrees with Query
+  captures and decoded cell appearance on fixed representative sources.
+- [ ] Fixtures cover decorators, nested declarations, builtins/predicates,
+  Unicode names, multiline strings, malformed/window-boundary syntax and
+  overlapping captures. Compare generated code, not only the survey interpreter.
+- [ ] Whole and first/deep-window paths use the same descriptor and named
+  capture faces. Outline identity remains unchanged; theme/face updates restyle
+  runs without parsing, and cancelled or stale work cannot publish to a
+  replacement view.
+- [ ] Per-language differences from bat are recorded and accepted by the user
+  after side-by-side private-terminal screenshots at 100 and 54 columns. Check
+  normal/deep opens, preview acceptance, theme changes and fold/navigation
+  context; do not require exact bat colour equality.
+- [ ] Warm Python draw/allocation checks retain the existing shared-source
+  bounds. One =bench_ab.py= comparison with its source-scroll workload and A/A
+  null checks affected-path cost; declare the intended colour difference and
+  verify stripped text/geometry parity.
+- [ ] Docs name Python as enabled and keep remaining language work explicit. Do
+  not mark all remaining grammars complete after the first slice.
+
+Stop and record if: The shipped query leaves the supported generator subset; capture/row oracle
+disagrees; Python needs a private parser/service or mode branch in generic code;
+outline and colour grammars differ; or a colour difference needs a user
+decision. Keep the syntect path until the bounded language slice is accepted.
+
+Decision (supervisor, 2026-10-21): Python is this card's slice; the other shipped-query grammars moved to [[file:../C806/index.org][C806]], and missing queries stay with C640.
+
+* TODO Python contract. Freeze representative sources and add mode-capability, capture and decoded-row regressions.
 :PROPERTIES:
 :ID: org:01a151a2-2375-7121-ac92-47e4cc3086bd
 :ADDED: [2026-10-18 Sun 17:49]
 :END:
 
-One language per commit, with its screenshot comparison.
+
+
+* TODO Generated capability. Register the generated Python matcher and supply it through a reusable Highlight descriptor, keeping behaviour in the shared pipeline.
+:PROPERTIES:
+:ID: org:01a16145-d8c6-757b-ab68-561728476662
+:ADDED: [2026-10-21 Wed 18:42]
+:END:
+
+
+
+* TODO Integration parity. Check whole/window publication, retained outline identity, restyling and stale/cancelled requests.
+:PROPERTIES:
+:ID: org:01a16145-d8c6-757b-ab68-56167fb0d0ac
+:ADDED: [2026-10-21 Wed 18:42]
+:END:
+
+
+
+* TODO Acceptance. Run the single comparison and side-by-side terminal checks, record accepted differences and update enabled-language docs.
+:PROPERTIES:
+:ID: org:01a16145-d8c6-757b-ab68-5615d5d0fe02
+:ADDED: [2026-10-21 Wed 18:42]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16144-393a-7087-902c-4fd560a69742
+:ADDED: [2026-10-21 Wed 18:40]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16145-d8c6-757b-ab68-5614ea5261e9
+:ADDED: [2026-10-21 Wed 18:42]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

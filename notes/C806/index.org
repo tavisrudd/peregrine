@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C806
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C637 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16145-882e-7794-93f9-64fad1eb8d1c
+:ADDED: [2026-10-21 Wed 18:41]
+:DEPENDS_ON: C637
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C637 [2026-10-21 Wed 18:42]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+#+title: C806 — Tree-sitter colours for the remaining shipped-query grammars after Python
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16145-882e-7794-93f9-64f9e4af6acc
+:ADDED: [2026-10-21 Wed 18:41]
+:END:
+
+[[file:../C637/index.org][C637]] delivers generated tree-sitter colours for
+Python first. The other grammars with a shipped highlight query still need
+their own slices, one language per commit; JS and TS need query composition and
+injections. Queries for LaTeX, Lean and Nushell, which ship none, belong to
+[[file:../C640/index.org][C640]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16145-882e-7794-93f9-64f879e62bd5
+:ADDED: [2026-10-21 Wed 18:41]
+:END:
+
+Depends on C637. One bounded slice per grammar family, each using the
+generic generation, matching, run publication and drawing that C637 lands; the
+mode supplies only grammar and query descriptors and capture facts. No
+per-language painter or service. Refine each slice before dispatch.
+
+* TODO Tree-sitter colours for the remaining shipped-query grammars after Python
+:PROPERTIES:
+:ID: org:01a16145-882e-7794-93f9-64f715e28320
+:ADDED: [2026-10-21 Wed 18:41]
+:END:
+
+List the remaining shipped-query grammars in order and refine the first
+slice.

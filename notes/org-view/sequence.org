@@ -126,7 +126,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C765/index.org][C765]] — Collector and worker threads yield to the UI thread.
 - [[file:../C656/index.org][C656]] — Peregrine loading screen for huge files.
 - [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.
-- [[file:../C638/index.org][C638]] — Outline parse of large files without piecewise retries.
+- [[file:../C806/index.org][C806]] — Tree-sitter colours for the remaining shipped-query grammars after Python.
 - [[file:../C649/index.org][C649]] — Startup heading jumps, zoom and reload reuse the one source parse.
 - [[file:../C647/index.org][C647]] — Source --print colours with tree-sitter like the viewer.
 - [[file:../C648/index.org][C648]] — Type-at-point highlighter uses the buffer's tree-sitter colours.

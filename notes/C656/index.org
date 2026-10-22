@@ -10,11 +10,20 @@
 :ID: org:01a154ed-9b35-77de-a36b-900c94bbdefe
 :ADDED: [2026-10-19 Mon 09:10]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:38]--[2026-10-21 Wed 18:39] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C656 — Peregrine loading screen for huge files
 #+date: 2026-10-19
@@ -65,11 +74,120 @@ Gate:
   variant. Checked in a terminal at 100 and 54 columns and at a tiny size,
   with the 6 MB single-line file and an ordinary file.
 
-* TODO Size-predicted loading screen
+Refinement (2026-10-21, vetted). Current behaviour: At main =2fbac37d=,
+[[file-rev:2fbac37d:src/tui.rs][run_core]]
+suppresses drawing while the initial source job is pending (5104-5110), polls
+its result (5373-5391), and retains input or accepts quit during that wait
+(6258-6309).
+[[file-rev:2fbac37d:src/tui/bootstrap.rs][run_source]]
+already receives immutable loaded bytes in an Envelope and schedules source
+construction (230-317). Prediction can consume those supplied facts; it need not
+reopen the file or branch on its extension.
+[[file-rev:2fbac37d:src/tui/frame_state.rs][readiness_deadline]]
+(2211 onward) combines existing owner deadlines. Loading feedback should have
+one frame-owned deadline and use the ordinary canvas/presenter, without
+rendering the placeholder as a buffer.
+The requested exception remains unimplemented. Duplicate search found only this
+card and the completed no-placeholder decision on
+[[file:../C624/index.org][C624]]. However,
+[[file-rev:2fbac37d:scripts/deep_open_timing.py][run_case]]
+(137-155) counts every completed frame without the target. A visible art frame
+necessarily increments =frames_before_target= under that definition. The card's
+universal zero-frame gate conflicts with its requested slow-open feedback.
+
+Allowed paths: - =src/tui/bootstrap.rs=, =src/tui/frame_state.rs=, =src/tui/startup_timing.rs=
+  and the pending-startup branches in =src/tui.rs=.
+- One focused =src/tui/startup_loading.rs= module for frame-owned policy, art
+  selection/composition and deterministic tests.
+- Selected approved art files only under =assets/peregrine/=; copy the supplied
+  artwork, with no redraw or generator import.
+- =scripts/deep_open_timing.py= and its focused Python tests for loading-frame
+  classification and the existing startup workload.
+- =docs/context/background-work.org=, =docs/context/ui-testing.org=,
+  =docs/context/drawing-and-input.org=, README.md and the user-decision section
+  of =docs/window-and-position-plan-2026-09-28.org=.
+
+Out of scope: Renaming the application, new art, document/directory/picker loading screens,
+later navigation opens, new background workers, changing source preparation, and
+marking startup complete when art is flushed.
+
+Done when:
+- [ ] Before implementation, resolve the checker contradiction below and record
+  the existing narrow user exception in the window plan. Keep ordinary startup
+  free of loading feedback.
+- [ ] One named startup-size study using =deep_open_timing.py= records the
+  predicted-slow threshold from fixed size/line-shape cases, including ordinary
+  files and the 6 MB single-line case. Use the standard control/candidate/A-A
+  recipe; obtain quiet-host approval for timing. If size alone is unreliable,
+  record that before adding another predictor or study.
+- [ ] A deterministic virtual-clock regression fails on main: a predicted-slow,
+  still-pending source open can present approved art at 36 ms from launch, never
+  earlier. Ready, failed, cancelled or unpredicted opens suppress it; readiness
+  wins a simultaneous deadline.
+- [ ] The frame owner retains only a bounded prediction/deadline/display state.
+  Art uses the shared canvas/presenter and becomes no buffer, major mode,
+  modeline, point or history entry. Its flush cannot complete the startup
+  interaction or publish placeholder resource identity.
+- [ ] Imported art uses validated dimensions and terminal cell widths. Select
+  truecolour, indexed or ASCII fallback through explicit terminal-capability
+  policy, with centring and safe clipping at 100, 54 and tiny terminal sizes.
+  Resizing never rereads assets or allocates per art row on a warm repaint.
+- [ ] The first usable target frame fully replaces the art, including erased
+  margins; typed input is replayed once to that view, quit cancels immediately,
+  and failed opens restore the terminal. No new timer or art redraw continues
+  afterwards.
+- [ ] Real-terminal checks with opened screenshots cover ordinary and
+  forced-held large opens, both standard widths, tiny size, fallbacks, resize,
+  queued input and quit. The checker counts loading feedback separately while
+  retaining zero incorrect/provisional content frames.
+
+Stop and record if: No defensible size threshold separates ordinary and slow opens; required
+artwork/fallbacks are unavailable; prediction requires UI-thread I/O or a new
+whole-file scan; the shared presenter cannot paint loading feedback without
+publishing placeholder identity; or the frame-count gate remains unresolved.
+
+Decisions (supervisor, 2026-10-21): keep =frames_before_target= as the raw observation and add a separately classified loading-frame count (zero for ordinary opens; predicted-slow opens may show only the approved art before the target). Predict from byte size first using the already loaded envelope facts; add line shape only if the threshold study justifies it. The art is composed by the frame and shared presenter.
+
+* TODO Gate and prediction. Confirm feedback accounting and record one bounded startup-size study plus its chosen threshold and limitations before timer implementation.
 :PROPERTIES:
 :ID: org:01a154ed-9b35-77de-a36b-9009e0864ced
 :ADDED: [2026-10-19 Mon 09:10]
 :END:
 
-Measure open time against size, import the art, add the delayed screen for
-predicted-slow opens, and record the decision.
+
+
+* TODO Policy regression. Model prediction, launch-relative deadline, readiness, cancellation and resize in frame-owned state with a virtual clock and held source job.
+:PROPERTIES:
+:ID: org:01a16145-d8b9-7313-8849-81f6c1ce999b
+:ADDED: [2026-10-21 Wed 18:42]
+:END:
+
+
+
+* TODO Art integration. Import only chosen approved assets, select their capability/size variant and compose them through the shared presenter during pending source startup.
+:PROPERTIES:
+:ID: org:01a16145-d8b9-7313-8849-81f5c53a943b
+:ADDED: [2026-10-21 Wed 18:42]
+:END:
+
+
+
+* TODO Acceptance. Verify input, target replacement and startup accounting, run the single study's candidate checks and terminal scenarios, then update the user decision and area docs.
+:PROPERTIES:
+:ID: org:01a16145-d8b9-7313-8849-81f415311f7e
+:ADDED: [2026-10-21 Wed 18:42]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16143-219d-7408-a0e1-adbda80f95db
+:ADDED: [2026-10-21 Wed 18:39]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16145-d8b9-7313-8849-81f34459f60d
+:ADDED: [2026-10-21 Wed 18:42]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

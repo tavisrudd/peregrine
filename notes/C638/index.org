@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C638
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C631 spike follow-up; user decision 2026-10-18: colour with tree-sitter whenever a grammar exists
 :CREATED_BY: opus-5.5-medium
@@ -10,11 +10,24 @@
 :ID: org:01a151a2-23d2-7215-bf1c-662ad9b6ce67
 :ADDED: [2026-10-18 Sun 17:49]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:40]--[2026-10-21 Wed 18:41] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → CANCELLED [2026-10-21 Wed 18:42]
+  Note: Superseded by C636: large Rust opens use the shared whole parse
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C638 — Outline parse of large files without piecewise retries
 #+date: 2026-10-18
@@ -41,10 +54,103 @@ C636 is far off.
 Gate: outline time on the 61k-line fixture near the whole-parse figure, with
 memory bounded, and outlines identical on the existing tests.
 
-* TODO Whole-file outline parse with a memory bound
+* CANCELLED Whole-file outline parse with a memory bound
 :PROPERTIES:
 :ID: org:01a151a2-23d2-7215-bf1c-662792f9896a
 :ADDED: [2026-10-18 Sun 17:49]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-21 Wed 18:42] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
 
 Replace the piecewise retry loop.
+
+Disposition (supervisor, 2026-10-21): superseded by
+[[file:../C636/index.org][C636]]. Ordinary large Rust opens now take the
+shared whole parse within its 4 MiB bound; the remaining piecewise callers are
+recorded in the refinement under grooming. Reopen for one named caller if a
+measured case needs it.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16145-5e5e-75ee-8274-116d5c6a4fff
+:ADDED: [2026-10-21 Wed 18:41]
+:END:
+Codex-ready refinement (2026-10-21), kept as evidence for the disposition:
+Cause or current behaviour:
+Recommendation: the reported ordinary Rust-open problem is superseded by
+[[file:../C636/index.org][C636]]. Do not dispatch the original task unchanged.
+Its Context sentence that C636 may replace this path is stale.
+At main =2fbac37d=,
+[[file-rev:2fbac37d:src/tui/source_view.rs][whole_parse]]
+(1204-1210) selects the shared whole parse when the mode supplies tree-sitter
+colours, the input is not delta rows and its bytes fit the 4 MiB bound.
+[[file-rev:2fbac37d:src/tui/source_view/service.rs][SourceService]]
+configures that work at 79-84. =SourceDemand::start_outline= (484-526) calls the
+existing shared parse rather than the ordinary piecewise outline when that work
+is present.
+[[file-rev:2fbac37d:src/tui/source_view/highlight.rs][parse_whole]]
+(770-832) walks the outline from the same tree when the mode's outline grammar
+matches, then builds colour runs and drops the tree. Rust supplies matching
+grammar capabilities in
+[[file-rev:2fbac37d:src/mode.rs][RUST_MODE]]
+(840-844 and 1365-1377).
+[[file-rev:2fbac37d:scripts/deep_open_timing.py][fixtures]]
+(47-68) identifies the committed deep61k Rust fixture. C636's delivered evidence
+reports the 2.3 MiB fixture moving from the old 1.6-second piecewise path to a
+shared whole parse with bounded input admission. These are historical
+measurements, not a new timing result from this research pass.
+Remaining behaviour:
+[[file-rev:2fbac37d:src/source_outline.rs][Grammar]]
+still uses =symbols_by_piece= (141-188) above 256 KiB for ordinary
+=Symbols::symbols= calls (212-224). It tries cuts and grows the piece when they
+fail. Thus this card is not evidence that piecewise parsing has vanished
+everywhere.
+Non-colour modes, files above the shared-parse bound, headless tree output and
+other direct outline callers remain separate questions. Failure/grammar-mismatch
+fallback in =parse_whole= can also call the ordinary parser. Removing those
+safeguards globally would broaden the task and change the existing memory
+policy.
+Duplicate check:
+C636 owns the delivered shared parse and its size decision.
+[[file:../C637/index.org][C637]] will extend that route to other colour-capable
+modes. [[file:../C655/index.org][C655]] already delivered bounded Rust target
+resolution; do not repeat that work under a new whole-outline optimization.
+Allowed paths:
+No source changes are justified for the original ordinary Rust-open claim. This
+disposition proposal changes only this card.
+Out of scope:
+Deleting the piecewise parser, raising or removing the 4 MiB admission bound,
+optimizing every direct caller, claiming a hard memory bound from the historical
+tree-size estimate, and rerunning historical timing to manufacture a new defect.
+Done when:
+- [ ] The supervisor confirms that the original target was ordinary startup on
+  the cited Rust fixture, then closes this card as superseded by C636 with the
+  call-chain evidence above.
+- [ ] If the intended target is a remaining caller, identify that exact caller,
+  input class, memory policy and current failure before dispatching a separately
+  bounded implementation.
+- [ ] No failing-on-main regression or new measurement is claimed for already
+  delivered behaviour. Existing shared-parse and outline-parity coverage belongs
+  to C636; a new failing regression must describe an actual remaining route
+  before a fix plan is approved.
+Stop and record if:
+The original case names headless output, reload or another direct parser rather
+than ordinary startup; the source exceeds 4 MiB; or the colour/outline grammars
+differ. These invalidate the superseded-case conclusion for that route and
+require explicit retargeting, not automatic parser replacement.
+Ordered small tasks:
+1. Disposition. Confirm the reported caller and close the ordinary-startup case
+   as superseded, without implementation.
+2. Residual scope, only if requested. Select one remaining caller and define its
+   memory/cancellation contract before creating or refining follow-up work.
+Open questions for Tavis:
+Recommend closing the original case as superseded by C636. If a broader
+optimization is still wanted, choose one remaining caller rather than replacing
+all piecewise parsing. A whole-file input cap is not a strict tree-memory bound,
+and removing it needs a separate decision.
+Any follow-up must stay behind the shared Symbols capability and worker
+ownership. Per-language replacement branches in generic callers would violate
+AGENTS.md.
