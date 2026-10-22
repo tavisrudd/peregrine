@@ -635,8 +635,10 @@ fn kept_character_frames_only_stage_compare_and_commit_painted_rows() {
                 assert!((0..session.frame.display.canvas.height())
                     .any(|row| session.frame.display.canvas.has_cluster(row)));
             }
+            // Keep three published surfaces in succession: the full oracle
+            // must not rebuild the canvas between retained frames.
             for command in [ViewCommand::ForwardChar, ViewCommand::BackwardChar,
-                            ViewCommand::ForwardChar, ViewCommand::BackwardChar] {
+                            ViewCommand::ForwardChar] {
                 run_cursor_fixture(&mut session, command, None);
                 let draft = frame_present::prepare(&mut session, false, false).unwrap().unwrap();
                 assert!(session.frame.display.canvas.keeps_body());
@@ -650,8 +652,8 @@ fn kept_character_frames_only_stage_compare_and_commit_painted_rows() {
                 }, &mut TestOutput::new(), draft, None).unwrap();
                 assert_eq!(session.frame.display.presenter.debug_row_work(),
                            (painted, painted, painted), "source={source}, width={width}");
-                frame_present::verify_presented(&mut session, "counted kept frame").unwrap();
             }
+            frame_present::verify_presented(&mut session, "consecutive counted kept frames").unwrap();
         }
     }
 }
