@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C759
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,9 @@
 :ADDED: [2026-10-21 Wed 10:38]
 :GROUPS: C779
 :DEPENDS_ON: C778 C781 C782
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 12:26]--[2026-10-22 Thu 12:29] => 0:03
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -23,6 +26,15 @@
 - DEPENDS_ON (none) → C778 C781 C782 [2026-10-21 Wed 15:56]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- Card state TODO → STARTED [2026-10-22 Thu 12:26]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 12:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 12:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 #+title: C759 — Unchanged windows and panes skip their repaint
 #+date: 2026-10-21
@@ -46,6 +58,17 @@ It builds on [[file:../C781/index.org][C781]] (persistent canvas, diff only
 painted rows) and [[file:../C782/index.org][C782]] (cell proofs per painted
 row); without those, skipping a window's paint still pays the whole-screen
 clear and diff.
+
+Tavis (2026-10-22): cursor movement in one window is slower when there are
+multiple windows. His interaction statistics plot on main =1202417c= shows
+the whole latency band of ordinary motion keys stepping up when a second
+window opens, with resident memory stepping up at the same time. The
+[[file:../C782/index.org][C782]] review found the mechanism from the other
+side: the neighbouring pane repaints every row each frame, so kept body
+rows of the moving window are staged and merged again.
+A second plot shows the band climbing again with each further window, and
+resident memory rising in matching steps: per-key cost grows with the number
+of windows on screen.
 
 * Scope and gate
 :PROPERTIES:
@@ -78,6 +101,18 @@ Done when:
   scrolling in another; screens are identical.
 - [ ] An allocation test covers a frame with two windows where one is
   unchanged.
+- [ ] Tavis: cursor motion does not redraw the modeline or the
+  minibuffer/echo area. A motion key that leaves their text unchanged keeps
+  those rows (no compose, no diff, no write); when a field does change (for
+  example a position readout), only that row is recomposed and only its
+  changed cells are written. Tests assert zero modeline and echo rows written
+  for Left/Right and Up/Down with no visible field change, in one window and
+  in splits.
+- [ ] Per-key cost of motion in one window is independent of how many
+  other unchanged windows are visible: instructions per key with one, two,
+  three and four windows differ by no more than the unchanged frame rows
+  (header, modeline) they add. Resident memory does not grow per window
+  beyond the retained cells of that window.
 - [ ] Measured with the [[file:../C778/index.org][C778]] motion workload in a
   split frame (C-x 3) and with the tree shown, control against candidate, and
   with the scroll harness for no regression.
@@ -99,6 +134,88 @@ Prior art to follow: Emacs redisplay (per-window modification counters skip
 unchanged windows; =try_cursor_movement= is C755's case; desired and current
 glyph matrices compared row by row), ncurses (per-line =firstchar= and
 =lastchar= dirty spans) and tmux (per-pane redraw flags).
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16516-4264-72de-9228-6599af22f90b
+:ADDED: [2026-10-22 Thu 12:28]
+:END:
+
+Proposed design for Tavis's approval; no implementation has started.
+
+Today's behaviour: =window::draw_windows= patches the modeline band and
+the ordinary leaf painter writes its cached modeline text on every frame.
+=frame_present::compose_once= always calls =FrameEcho::paint=, which
+resolves and paints the echo or minibuffer again. Both rows are marked
+painted and staged/diffed even when unchanged. The existing terminal diff
+normally emits no cells for identical rows; motion can legitimately change
+a position notice, selection details or a timed fade. Thus unchanged rows
+already avoid terminal writes, but still pay composition and comparison.
+This is a source inspection, not a terminal run during the build hold.
+
+1. Replace C755's single pending/accepted =PaintRecord= and selected-body
+   damage slot with one capacity-reused frame list, keyed by window and
+   pane/region role. Each visible contents, tree or preview pane has a body
+   record; its header/modeline and the shared echo/minibuffer have records
+   in the same list. Length is bounded by visible allocations, not history.
+2. Producers answer shared paint capabilities with typed identities;
+   generic planning never branches on major mode. Body identity extends
+   the existing witness with every painted input: buffer/snapshot,
+   projection/styling, folds, narrowing, viewport, point/current-line and
+   margin-marker options, hover, search/selection, pulse phase, focus/dim,
+   geometry, theme and canvas generations. Tree/preview identities include
+   provider/outline/row generations, expansion, selection and viewport.
+   Equality means keep; missing proof means paint. C755's existing
+   point-only rule remains the partial-body case of this same mechanism.
+3. Independent chrome identities prevent body motion invalidating chrome.
+   Modelines cover path/mode/lighters, status/details, focus, geometry and
+   faces. Headers cover prepared breadcrumb/buttons, hover and pace phase.
+   Echo covers the resolved priority winner and text/style revision,
+   right notice, prompt/query/selection/cursor, prefix footer and animation
+   phase. Resolve owner state before planning, without reformatting or
+   decoding unchanged rows. Changed fields invalidate only their row;
+   an unchanged prompt still supplies cursor intent.
+4. Keep cells in the existing persistent frame canvas and proofs in its
+   single accepted proof image. No per-window canvas or byte cache. Keep
+   accepted hit metadata for skipped producers. Plan before clearing or
+   painting; unchanged regions skip traversal, clear, patch and dim passes.
+   Carry damage as row spans so a neighbour cannot pull kept columns into
+   staging/diff. Reserve capacity on layout changes; never merge across
+   protected gaps. Preserve wide-glyph and cluster safety rules.
+5. Verify producer identities after drawing; changes after partial reuse
+   force full recomposition. Accept records/cells/hits only after successful
+   output. Abandonment, write failure, invalidation, resize, moved/removed
+   panes, identity resets and overlay coverage revoke affected reuse.
+   Reappearing panes cannot revive stale records.
+6. Extend full-repaint equivalence to splits/tree/picker preview and the
+   listed invalidations. Assert zero compose/stage/diff/write spans for
+   unchanged chrome, and zero modeline/echo rows written on Left/Right
+   and Up/Down in one window and splits with stable chrome. Changing a
+   status/position field must recompose only its row and emit changed
+   cells, with cluster safety preserved. Add the two-window allocation
+   test, quick gate, one-to-four-window/tree counts and scroll comparison.
+
+Memory: there is one frame canvas today, not one terminal image per split.
+Splitting creates an attached view, copies window history, and allocates
+window-local projection, fold/visibility, tree, header/modeline and styling
+cache state. Document windows create renderer/workspace state and may keep
+additional width-specific shared renders; source windows attach a demand
+and keep their own projection/cache indexes. Source bytes and prepared
+buffer facts are shared. These allocations explain mechanisms for stepped
+RSS; their individual contributions are not measured yet. Retaining paint
+must add only bounded metadata over the existing frame cells/proofs. It
+cannot by itself remove existing document-sized per-window projection
+storage. The measurement will separate that existing cost from added
+retention storage, rather than claim every RSS step is a cell cache.
+
+Approval requested for this design and the necessary integration paths:
+=src/tui/cell_map.rs= (replace its single paint record),
+=src/tui/presenter.rs= and =crates/ov-render/src/surface.rs= (damage spans),
+=src/tui/frame_echo.rs=, =src/tui/modeline.rs= and existing document/source
+paint capability implementations (chrome identities), and
+=src/tui/frame_state.rs= (visible-peer planning/tests). These are not all
+explicit in the current Allowed paths. No cache-sharing redesign is
+proposed. Does Tavis approve proceeding with these bounded extensions?
 
 * TODO Per-window records and skipped paint
 :PROPERTIES:

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C868
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: core pinning likely hurts on a busy host, and this box is almost always busy
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a164f2-db12-775c-9464-015ea3625fd9
 :ADDED: [2026-10-22 Thu 11:49]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 11:58]--[2026-10-22 Thu 12:17] => 0:19
+CLOCK: [2026-10-22 Thu 12:21]--[2026-10-22 Thu 12:26] => 0:05
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 11:55]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 11:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 12:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 12:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 12:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-22 Thu 12:26]
+  Note: Keep the pin: medians favour it; p99 unresolved (MDE ~100%); prefcore off by AMD HFI design
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -38,8 +58,9 @@ Zen 5 (5.16 GHz, CPPC highest perf and preferred-core ranking 196), the
 others Zen 5c (3.29 GHz, ranking 125). All cores report =cpu_capacity=
 1024, so utilization clamps do not steer placement here. The amd-pstate
 driver is active with the powersave governor, and
-=/sys/devices/system/cpu/amd_pstate/prefcore= reads =disabled=, so the
-scheduler does not use the preferred-core ranking. =OV_UI_AFFINITY=off=
+=/sys/devices/system/cpu/amd_pstate/prefcore= reads =disabled=. This does
+not establish that scheduler preferences are absent; see the preferred-core
+investigation below. =OV_UI_AFFINITY=off=
 already disables the pin at startup.
 
 Linux has no soft affinity. A preference can come from:
@@ -62,17 +83,17 @@ start-up only), their tests, =docs/context/background-work.org=, and this
 card. A fallback (option 3) needs supervisor approval of its design first.
 
 Done when:
-- [ ] Busy-host comparison on a normally loaded host (other workers
+- [X] Busy-host comparison on a normally loaded host (other workers
   building), same binary: pinned against =OV_UI_AFFINITY=off=, interleaved
   rounds, response-gated input (no fixed send deadline, which aborts under
   load), Org and Rust Left/Right and Up/Down. Report p50, p99 and max with
   confidence intervals, UI run-queue wait per key from schedstat, and the
   fraction of keys on fast cores. Size rounds from the variance; whole
   comparison under ten minutes.
-- [ ] Why prefcore reads disabled on this host and what would enable it
+- [X] Why prefcore reads disabled on this host and what would enable it
   (boot parameter, kernel config, firmware), stated with evidence; no
   system changes without Tavis.
-- [ ] A recommendation with the numbers: keep the pin, default to no pin,
+- [X] A recommendation with the numbers: keep the pin, default to no pin,
   rely on prefcore, or build the fallback. Implement the chosen default if
   it is a small change, with tests.
 
@@ -80,20 +101,234 @@ Stop and record if: the busy-host comparison is inconclusive at the
 budget (report the minimum detectable effect), or enabling prefcore needs
 a system change.
 
-* TODO Busy-host placement comparison
+* DONE Busy-host placement comparison
 :PROPERTIES:
 :ID: org:01a164f3-819d-7617-a54a-444d6ee60b62
 :ADDED: [2026-10-22 Thu 11:50]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 12:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+Predeclared comparison: retained clean release =e14a6672=, same executable
+for default fast-mask, =OV_UI_AFFINITY=off= and fast-mask A/A-null arms.
+Driver CPU 18; viewer starts with all inherited CPUs before its startup
+policy applies. Four cases use Org/Rust, Left/Right and Up/Down at 170 by
+48. Each run has 256 response-gated keys, with unchanged complete-frame,
+input-order, separate-presentation and trace-loss checks. Full usage capture
+is identical across arms so each key retains its CPU endpoint. It adds
+observer cost; this is not the fixed-30-ms latency population.
 
-* TODO Preferred-core availability
+One discarded warm-up and three paired pilot rounds precede variance
+sizing. The run, not the key, is the independent unit. Size from the larger
+pilot SD of paired log run-p99 ratios and A/A ratios, for 90% power against
+a 10% p99 difference at conservative two-sided alpha 0.05/4. Holm corrects
+four case tests. Pilot variance is estimated, not known; the power and MDE
+are conditional on it. A 510-second total cap reserves analysis time and
+limits rounds; inadequate power yields an inconclusive result and MDE,
+not more rounds or a placement change.
+
+Report pooled p50/p99 with pointwise 95% whole-run cluster-bootstrap
+intervals, retaining within-run dependence. The observed maximum has no
+finite distribution-free upper confidence bound for a population maximum.
+Read UI schedstat immediately before each key and after its completed
+frame is observed. Those run-queue deltas include the observer window and
+can contain post-flush work; they are not phase-specific causal waits.
+Record the fraction of CPU endpoints on fast cores and actual masks.
+
+The host remains normally loaded: no build hold or synthetic load. Record
+load average, CPU pressure and build-process inventory each round. The
+assignment explicitly authorizes this busy-host wall-time comparison.
+
+
+
+The bounded comparison is inconclusive. It finished in 382.5 seconds:
+eleven paired rounds per case, plus warm-ups, with 2,816 retained keys per
+arm and case. Every input completed separately with correct masks, complete
+frames and no coalescing or trace loss. No new source or system change.
+
+The pilot's paired log-p99 SDs were 0.654, 0.256, 0.507 and 0.582 in the
+case order below. At the declared effect/power, required rounds were
+more than 200, 106, more than 200 and more than 200. The predeclared safe
+runtime forecast capped each at eleven rounds. Using the completed
+run-level variances, conditional MDEs remain 98–138%, far above 10%.
+Even the best pilot requirement cannot fit the remaining ten-minute budget.
+No extra rounds or workload were added.
+
+Latency is in microseconds. Brackets are pointwise 95% whole-run
+cluster-bootstrap intervals. Maximum is observed only; its distribution-free
+population-maximum interval is bounded below by that observation and has
+no finite upper bound. These are response-gated full-capture observations,
+not fixed-deadline or default-capture production p99 estimates.
+
+| Case    | Arm      | p50 [CI]   | p99 [CI]     | Max |
+|---------+----------+------------+--------------+-----|
+| Org LR  | pin      | 15 [12–21] | 73 [61–78]   | 216 |
+| Org LR  | off      | 22 [19–28] | 95 [72–121]  | 222 |
+| Org LR  | pin null | 14 [11–15] | 73 [57–91]   | 222 |
+| Org UD  | pin      | 20 [16–21] | 124 [89–154] | 955 |
+| Org UD  | off      | 28 [27–35] | 133 [95–170] | 268 |
+| Org UD  | pin null | 20 [16–23] | 97 [72–140]  | 233 |
+| Rust LR | pin      | 14 [11–16] | 77 [60–81]   | 285 |
+| Rust LR | off      | 22 [18–29] | 85 [65–113]  | 366 |
+| Rust LR | pin null | 16 [12–18] | 75 [62–91]   | 260 |
+| Rust UD | pin      | 20 [16–23] | 99 [81–115]  | 613 |
+| Rust UD | off      | 28 [26–37] | 127 [90–145] | 379 |
+| Rust UD | pin null | 21 [18–27] | 104 [84–124] | 279 |
+
+The paired statistic below uses run-p99 log ratios, not pooled quantiles.
+A/A max is the largest absolute paired null ratio deviation. The t tests
+assume independent, approximately normal paired log ratios. Internal-pilot
+sizing and a drifting host limit calibration; these are exploratory,
+model-conditional summaries, not equivalence or superiority claims.
+
+| Case    | Off/pin p99 | A/A max | Holm P | MDE    |
+|---------+-------------+---------+--------+--------|
+| Org LR  | 1.263       | 106.4%  | 0.410  | 98.5%  |
+| Org UD  | 1.125       | 116.5%  | 0.452  | 138.3% |
+| Rust LR | 1.341       | 143.8%  | 0.410  | 120.1% |
+| Rust UD | 1.237       | 127.5%  | 0.410  | 99.0%  |
+
+Run-queue wait is schedstat nanoseconds converted to microseconds per
+observed key window. The following table gives its mean and p99, and the
+fraction of key completion CPU endpoints on fast cores. It is not the
+fraction of elapsed time on those cores. Actual UI masks are fast CPUs
+0–3,12–15 for pin/null and 0–23 for off.
+
+| Case    | Arm      | Mean wait µs/key | Wait p99 µs | Fast endpoints |
+|---------+----------+------------------+-------------+----------------|
+| Org LR  | pin      | 0.149            | 0.000       | 100.0%         |
+| Org LR  | off      | 0.096            | 0.000       | 6.8%           |
+| Org LR  | pin null | 0.058            | 0.000       | 100.0%         |
+| Org UD  | pin      | 9.347            | 308.612     | 100.0%         |
+| Org UD  | off      | 0.057            | 0.000       | 25.2%          |
+| Org UD  | pin null | 0.144            | 1.353       | 100.0%         |
+| Rust LR | pin      | 0.025            | 0.000       | 100.0%         |
+| Rust LR | off      | 0.122            | 1.984       | 21.5%          |
+| Rust LR | pin null | 0.059            | 0.000       | 100.0%         |
+| Rust UD | pin      | 1.688            | 3.286       | 100.0%         |
+| Rust UD | off      | 0.057            | 0.000       | 19.4%          |
+| Rust UD | pin null | 5.865            | 76.205      | 100.0%         |
+
+Off has lower observed vertical-motion queue-window means, but those windows
+include post-flush work. Their p99 duration is 1.3–2.4 ms, much longer than
+the interaction itself. They cannot establish a causal write/composition
+wait. Off places only 6.8–25.2% of endpoints on fast cores, versus 100% for
+pin, and has higher pooled median/p99 values in this sample. The large null
+variation prevents a policy verdict from those point estimates.
+
+The host was not reserved and no synthetic load was generated. One-minute
+load averages ranged from 1.82 to 7.63. Round inventories include concurrent
+Cargo/rustc and repository test processes; the latter reached 573% CPU in
+a snapshot. Build activity and load changed during the comparison. Driver
+and private tmux server used CPU 18. The existing off switch disables
+collector placement too, so this compares the startup policies together.
+
+[[id:org:01a1650a-0393-762c-821f-68c461684c5d][The measurement method]]
+and
+[[id:org:01a1650a-0393-762c-821f-68c2102df878][the self-contained reproduction helper]]
+retain the observer, sizing and analysis details without requiring cache
+artifacts. The executable is clean =e14a6672=, Rust 1.99.0, release, retained
+with the committed retention script. No instruction or cycle claim is made.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1650b-74ca-724b-b3c6-dbc3ae3061b0
+:ADDED: [2026-10-22 Thu 12:16]
+:END:
+The card's stop rule is met: this bounded busy-host comparison is
+inconclusive, with achieved conditional MDEs of 98–138% rather than 10%.
+There is no supported basis here for changing the pin default. I have
+stopped before Preferred-core availability and Placement default, leaving
+source and system settings unchanged.
+
+May the independent read-only prefcore investigation continue despite the
+comparison stop, or should this card close with the inconclusive result?
+Further latency collection would need a revised effect/budget design;
+no retry or additional arm has been started.
+
+Supervisor decision: accept the inconclusive p99 result, retain the pin,
+and continue the independent read-only prefcore investigation for at most
+15 minutes. No further measurement or system change is authorized.
+
+* DONE Preferred-core availability
 :PROPERTIES:
 :ID: org:01a164f3-819d-7617-a54a-444cd7d693a0
 :ADDED: [2026-10-22 Thu 11:50]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 12:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
-* TODO Placement default
+The disabled flag is an intentional AMD HFI handoff, rather than evidence
+that this host lacks scheduler core preferences. The running kernel is
+7.2.4, with =CONFIG_AMD_HFI=y= and =CONFIG_SCHED_MC_PRIO=y=. Its command
+line has no =amd_prefcore=disable=. The ACPI device =AMDI0104:00= is bound
+to =/sys/bus/platform/drivers/amd_hfi=.
+
+In the matching upstream 7.2.4 source,
+[[https://github.com/gregkh/linux/blob/v7.2.4/drivers/cpufreq/amd-pstate.c][amd_pstate_init_prefcore]]
+sets the global prefcore flag false when AMD workload classification and
+compiled-in HFI are present, explicitly selecting HFI instead. That also
+leaves the per-policy hardware-prefcore flag false. Both disabled sysfs
+values match this host. CPPC rankings remain 196 on CPUs 0–3,12–15 and
+125 on the others; equal rankings are not the explanation.
+
+[[https://github.com/gregkh/linux/blob/v7.2.4/drivers/platform/x86/amd/hfi/hfi.c][The HFI driver]]
+requires the heterogeneous-core and workload-class CPU features before
+registering. Its successful probe initializes class rankings, installs
+per-CPU callbacks and schedules ITMT support. The bound device establishes
+that this path was selected. HFI supplies workload-dependent scheduler
+rankings rather than amd-pstate's static CPPC preference.
+[[https://docs.kernel.org/arch/x86/amd-hfi.html][The kernel HFI documentation]]
+describes that mechanism.
+
+[[https://github.com/gregkh/linux/blob/v7.2.4/arch/x86/kernel/itmt.c][The ITMT implementation]]
+exposes its enable control and priorities under =/sys/kernel/debug/x86/=,
+not the old proc sysctl location. Debugfs access is denied to this worker,
+so the current enable value and live HFI ranking table were not verified.
+The bound driver supports the handoff explanation; it does not prove the
+scheduler's current ranking or placement decisions for a given key.
+
+The amd-pstate =prefcore= file is read-only. The 7.2.4 boot parser only
+recognizes =amd_prefcore=disable=; an =enable= argument cannot override
+the HFI handoff. Selecting the older static-prefcore path would require
+booting a kernel without compiled-in AMD HFI, or a reviewed kernel change
+to its selection logic. Unbinding the driver alone does not change the
+compile-time HFI condition. Such a system change needs Tavis and is not
+recommended by this result. No boot, firmware, sysfs, scheduler or kernel
+setting was changed. The read-only investigation stayed within 15 minutes.
+
+* DONE Placement default
 :PROPERTIES:
 :ID: org:01a164f3-819d-7617-a54a-444b003c1e8c
 :ADDED: [2026-10-22 Thu 11:50]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 12:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+
+Keep the existing fast-core pin as the default, per the supervisor's
+decision. No source change is needed. All four pooled medians favor the
+pin: 14–20 microseconds versus 22–28 with affinity off, with confidence
+intervals barely overlapping. Every paired run-p99 ratio also leans in
+that direction (off/pin 1.13–1.34), but the p99 difference is unresolved:
+achieved MDEs are about 100%, not evidence of equivalence or superiority.
+
+The pinned Up/Down maxima, 955 microseconds for Org and 613 for Rust,
+remain an open tail question. The finite sample and large A/A variation
+do not establish their frequency or a causal placement mechanism. Neither
+a dynamic mask fallback nor a system configuration change is justified
+by this bounded comparison. HFI's presence also removes the original
+assumption that a disabled amd-pstate prefcore flag means no scheduler
+preference exists.
+
+This is a notes-only conclusion with no implementation commit. The branch
+is rebased onto current main. Card validation passes. Cargo checks were
+not started during the supervisor's C867 build hold; there is no changed
+source to validate for this card.

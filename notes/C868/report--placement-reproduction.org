@@ -1,0 +1,298 @@
+#+title: Busy-host placement comparison reproduction
+
+* Method
+:PROPERTIES:
+:ID: org:01a1650a-0393-762c-821f-68c461684c5d
+:ADDED: [2026-10-22 Thu 12:15]
+:END:
+This reproduces the bounded comparison recorded under the parent card's
+first task. It imports the committed motion helper at =e14a6672=, retaining
+its startup isolation, complete-frame replay and input/trace validators.
+Only the collector's existing full-usage mode is enabled; no product
+instrumentation or system setting is changed.
+
+One executable supplies the default fast mask, affinity-off candidate and
+fast-mask A/A null. Off disables both UI and collector startup placement,
+so the contrast covers the existing policy pair, not UI placement alone.
+The driver and private tmux server inherit CPU 18; the viewer command
+explicitly restores the full inherited mask before applying its startup
+policy. The measured outcome is admission-to-flush response-gated latency,
+not fixed-30-ms latency, SSH delivery or screen completion.
+
+Schedstat deltas bracket each sent key and observed completed frame. Their
+windows include terminal/observer response delay and can include UI work
+after flush. They must not be assigned as waits inside the interaction.
+Fast-core fractions count full-usage CPU endpoints, not wall-time residency.
+
+The first three rounds estimate run-p99 log-ratio variance; the bounded
+adaptive sample size includes those pilot rounds. MDEs and paired t tests
+are model-conditional exploratory summaries. Approximate normal paired
+logs, independent rounds and stable variance are assumptions; load drift
+and internal-pilot sizing limit their calibration. No equivalence or
+placement superiority is established. Pooled percentile intervals resample
+whole runs, retaining dependence among keys within each run, and are
+pointwise 95% intervals rather than simultaneous policy guarantees.
+
+* Invocation
+:PROPERTIES:
+:ID: org:01a1650a-0393-762c-821f-68c31f732839
+:ADDED: [2026-10-22 Thu 12:15]
+:END:
+Extract the Python block into a new cache scratch directory, then run from
+the repository checkout at the measured revision with Python providing pyte.
+The helper includes setup, collection, analysis and cleanup in its timer.
+It uses only the private =ov-codex-2= tmux socket. The output path must be a
+new task-owned directory; keep the retained executable outside that scratch.
+
+#+begin_src sh
+# Retain the measured clean release once; use the executable path printed.
+scripts/retain-bin.sh e14a6672
+# Set OV_C868_OUT to new cache scratch and extract the Python block there.
+choom -n 1000 -- python3 placement.py RETAINED_BINARY
+#+end_src
+
+* Python helper
+:PROPERTIES:
+:ID: org:01a1650a-0393-762c-821f-68c2102df878
+:ADDED: [2026-10-22 Thu 12:15]
+:END:
+#+begin_src python
+"""Bounded C868 comparison; unchanged committed frame/trace validators."""
+import argparse
+from bisect import bisect_right
+from collections import Counter
+import json
+import math
+import os
+from pathlib import Path
+import random
+import statistics as st
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+sys.path.insert(0, str(Path.cwd()))
+from scripts import bench_ab as ab, bench_motion as m
+
+ROOT = Path(os.environ['OV_C868_OUT']).resolve()
+BIN = Path(sys.argv[1]).resolve()
+CASES = [(s, d) for s in ('docs/context/render.org', 'src/tui.rs') for d in m.DIRECTIONS]
+FAST = {0, 1, 2, 3, 12, 13, 14, 15}
+KEYS = 256
+ALPHA = .05 / (2 * len(CASES))
+EFFECT = .10
+LIMIT = 510
+
+def percentile(values, p):
+    a = sorted(values)
+    return a[max(0, math.ceil(len(a) * p) - 1)]
+
+def clusters_ci(groups, p, repetitions=2000):
+    arrays = [sorted(g) for g in groups]
+    values = sorted(set(v for g in arrays for v in g))
+    rng = random.Random(868 + int(p * 100))
+    estimates = []
+    for _ in range(repetitions):
+        weights = Counter(rng.randrange(len(arrays)) for _ in arrays)
+        target = math.ceil(p * sum(w * len(arrays[i]) for i, w in weights.items()))
+        lo, hi = 0, len(values) - 1
+        while lo < hi:
+            mid = (lo + hi) // 2
+            rank = sum(w * bisect_right(arrays[i], values[mid]) for i, w in weights.items())
+            if rank >= target: hi = mid
+            else: lo = mid + 1
+        estimates.append(values[lo])
+    return [percentile(estimates, .025), percentile(estimates, .975)]
+
+def required(sigma):
+    if sigma <= 0: return None
+    lo, hi = 3, 201
+    if m.paired_power(200, sigma, math.log1p(EFFECT), ALPHA) < .9: return 201
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if m.paired_power(mid, sigma, math.log1p(EFFECT), ALPHA) >= .9: hi = mid
+        else: lo = mid + 1
+    return lo
+
+def mde(n, sigma):
+    if sigma <= 0: return None
+    lo, hi = 0., max(sigma, .1)
+    while m.paired_power(n, sigma, hi, ALPHA) < .9: hi *= 2
+    for _ in range(25):
+        mid = (lo + hi) / 2
+        if m.paired_power(n, sigma, mid, ALPHA) < .9: lo = mid
+        else: hi = mid
+    return math.expm1((lo + hi) / 2)
+
+def host():
+    tasks = subprocess.check_output(['ps', '-eo', 'pid,comm,pcpu'], text=True)
+    return {'loadavg': os.getloadavg(), 'pressure': Path('/proc/pressure/cpu').read_text(),
+            'builds': [line.strip() for line in tasks.splitlines()
+                       if any(v in line for v in ('rustc', 'cargo', 'nix-daemon', 'org_view-', 'cc1'))]}
+
+def run_one(args, env, source, direction, root, arm):
+    before_wall = time.monotonic()
+    view = m.Viewer.__new__(m.Viewer)
+    view.owned, view.counter, view.process_pid = False, None, None
+    completion = None
+    try:
+        target, resource = m.source_target(Path.cwd(), source)
+        env = dict(env)
+        env.pop('OV_UI_AFFINITY', None)
+        env.pop('OV_WORKER_AFFINITY', None)
+        env['OV_INTERACTION_USAGE'] = 'full'
+        if arm == 'candidate': env['OV_UI_AFFINITY'] = 'off'
+        view.__init__(args, BIN, target, (170, 48), root, env)
+        mask = sorted(os.sched_getaffinity(view.process_pid))
+        expected = args.motion_viewer_cpus if arm == 'candidate' else sorted(FAST)
+        if mask != expected: raise m.MotionStop(f'incorrect {arm} placement: {mask}')
+        view.prepare(source)
+        view.start_sender()
+        prior = view.dump()
+        marker = max((r['event_id'] for r in prior['trace']['records']), default=0)
+        view.settle_after_dump()
+        view.begin_frames()
+        completion = m.FrameCompletion(view)
+        keys = list(m.DIRECTIONS[direction]) * (KEYS // 2)
+        queue, windows = [], []
+        proc = Path(f'/proc/{view.process_pid}/task/{view.process_pid}/schedstat')
+        for key in keys:
+            if time.monotonic() > args.motion_deadline: raise m.MotionStop('comparison budget ended')
+            completion.advance()
+            before = completion.position
+            t0 = time.monotonic_ns()
+            q0 = int(proc.read_text().split()[1])
+            view.motion_key(key)
+            completion.completed(key, before)
+            q1 = int(proc.read_text().split()[1])
+            if q1 < q0: raise m.MotionStop('schedstat counter moved backwards')
+            queue.append((q1 - q0) / 1000)
+            windows.append((time.monotonic_ns() - t0) / 1000)
+        time.sleep(.060)
+        view.finish_sender()
+        view.finish_frames()
+        view.replay_frames()
+        report = view.dump()
+        evidence = m.evidence(report, marker, keys, True)
+        if view.frames < len(evidence['presentations']): raise m.MotionStop('missing terminal frames')
+        usage = {r['event_id']: r for r in evidence['ui_thread_usage']}
+        if len(usage) != KEYS: raise m.MotionStop('full CPU placement evidence missing')
+        cpus = [usage[i]['cpu_end'] for i in evidence['event_ids']]
+        if any(c not in args.motion_viewer_cpus for c in cpus): raise m.MotionStop('unknown CPU endpoint')
+        return {'latency_us': evidence['latency_us'], 'queue_window_us': queue,
+                'observer_window_us': windows, 'cpu_end': cpus, 'mask': mask,
+                'presentations': len(evidence['presentations']),
+                'rows_written': evidence['rows_written_per_frame'], 'source': resource,
+                'seconds': time.monotonic() - before_wall}
+    finally:
+        if completion: completion.close()
+        view.close()
+
+def logs(rows, case, numerator):
+    v = {a: [percentile(r['latency_us'], .99) for r in rows
+             if r['case'] == case and r['arm'] == a and r['round'] >= 0] for a in ab.ARMS}
+    return [math.log(n / c) for n, c in zip(v[numerator], v['control'])]
+
+def analyze(rows, planning):
+    result, probabilities = {}, {}
+    for source, direction in CASES:
+        case = source + '/' + direction
+        diff, null = logs(rows, case, 'candidate'), logs(rows, case, 'control-null')
+        sigma = max(st.stdev(diff), st.stdev(null))
+        se = st.stdev(diff) / math.sqrt(len(diff))
+        probabilities[case] = min(1., 2 * m.student_sf(abs(st.mean(diff) / se), len(diff) - 1)) if se else 1.
+        result[case] = {'rounds': len(diff), 'paired_log_sd': st.stdev(diff),
+                        'null_log_sd': st.stdev(null), 'geometric_p99_ratio': math.exp(st.mean(diff)),
+                        'null_max_ratio_deviation': max(abs(math.expm1(v)) for v in null),
+                        'conditional_mde_fraction': mde(len(diff), sigma), 'arms': {}}
+        for arm in ab.ARMS:
+            runs = [r for r in rows if r['case'] == case and r['arm'] == arm and r['round'] >= 0]
+            vals = [v for r in runs for v in r['latency_us']]
+            queues = [v for r in runs for v in r['queue_window_us']]
+            cpus = [v for r in runs for v in r['cpu_end']]
+            result[case]['arms'][arm] = {
+                'keys': len(vals), 'p50': percentile(vals, .5), 'p50_ci': clusters_ci([r['latency_us'] for r in runs], .5),
+                'p99': percentile(vals, .99), 'p99_ci': clusters_ci([r['latency_us'] for r in runs], .99),
+                'max': max(vals), 'population_max_upper_ci': None,
+                'mean_queue_us': st.mean(queues), 'p99_queue_us': percentile(queues, .99),
+                'observer_window_p99_us': percentile([v for r in runs for v in r['observer_window_us']], .99),
+                'fast_endpoint_fraction': sum(v in FAST for v in cpus) / len(cpus),
+                'cpu_end_counts': dict(Counter(cpus)),
+                'rows_written_mean': st.mean(v for r in runs for v in r['rows_written'])}
+    adjusted = m.holm_adjust(probabilities)
+    for case, value in result.items():
+        value['p_two_sided_holm'] = adjusted[case]
+        value['verdict'] = ('different' if adjusted[case] < .05 and
+                            value['conditional_mde_fraction'] is not None and
+                            value['conditional_mde_fraction'] <= EFFECT else 'inconclusive')
+    return result
+
+def main():
+    out = ROOT / 'comparison'
+    out.mkdir()
+    env, faces = ab.benchmark_environment(out)
+    args = SimpleNamespace(cpu=18, motion_unpinned=True, motion_viewer_cpus=sorted(os.sched_getaffinity(0)),
+                           motion_socket='ov-codex-2', aslr=False, timeout=10, motion_deadline=0)
+    rows, planning, inventories = [], {}, []
+    start = time.monotonic()
+    args.motion_deadline = start + LIMIT
+    serial = 0
+    receipt = {'binary': ab.manifest_row(BIN), 'faces': faces, 'driver_cpu': 18,
+               'keys_per_run': KEYS, 'size': [170, 48], 'effect': EFFECT, 'family_alpha': .05,
+               'target_power': .9, 'pacing': 'response-gated', 'usage': 'full',
+               'ci': 'pointwise 95% whole-run cluster bootstrap, 2000 replicates; keys are not independent',
+               'max_ci': 'no finite distribution-free upper bound for population maximum'}
+    try:
+        with m.driver_core(18, unpinned=True), (out / 'raw.jsonl').open('w') as raw:
+            # A warm-up and three-pair pilot precede variance sizing.
+            targets = {source + '/' + direction: 3 for source, direction in CASES}
+            round_index = -1
+            while True:
+                began = time.monotonic()
+                inventories.append(host())
+                for source, direction in CASES[round_index % len(CASES):] + CASES[:round_index % len(CASES)]:
+                    case = source + '/' + direction
+                    if round_index >= targets[case]: continue
+                    order = ab.ARMS if round_index < 0 else ab.ORDERS[round_index % 6]
+                    for arm in order:
+                        serial += 1
+                        row = run_one(args, env, source, direction, out / f'run-{serial:04}', arm)
+                        row.update(case=case, arm=arm, round=round_index)
+                        rows.append(row)
+                        raw.write(json.dumps(row) + '\n'); raw.flush()
+                    print(case, 'round', round_index + 1, '/', targets[case], flush=True)
+                if round_index == 2:
+                    # Use independent run-level contrasts, including the A/A SD.
+                    per_round = time.monotonic() - began
+                    cap = 3 + max(0, int((LIMIT - (time.monotonic() - start) - 35) / (1.25 * per_round)))
+                    for case in targets:
+                        sd = max(st.stdev(logs(rows, case, 'candidate')), st.stdev(logs(rows, case, 'control-null')))
+                        want = required(sd)
+                        targets[case] = min(want or 3, cap)
+                        planning[case] = {'pilot_sd': sd, 'required_rounds': want, 'budget_cap': cap,
+                                          'chosen_rounds': targets[case]}
+                    print('power plan', json.dumps(planning), flush=True)
+                round_index += 1
+                if all(round_index >= n for n in targets.values()): break
+            receipt['cases'] = analyze(rows, planning)
+            receipt['verdict'] = ('inconclusive' if any(c['verdict'] == 'inconclusive' for c in receipt['cases'].values())
+                                  else 'different')
+    except (m.MotionStop, OSError, subprocess.SubprocessError) as error:
+        receipt.update(stopped=str(error), verdict='inconclusive')
+        print('STOP', error, flush=True)
+    finally:
+        receipt.update(elapsed_seconds=time.monotonic() - start, planning=planning, host= inventories)
+        (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
+    print('RESULT', receipt['verdict'], receipt['elapsed_seconds'], flush=True)
+
+if __name__ == '__main__':
+    if '--self-test' in sys.argv:
+        assert percentile([1,2,3,4], .99) == 4
+        assert clusters_ci([[1,2],[1,2],[1,2]], .5) == [1,1]
+        assert clusters_ci([[1,2],[1,2],[1,2]], .99) == [2,2]
+        assert required(.001) == 3
+        assert mde(3, .001) > 0
+        print('analysis checks passed')
+    else: main()
+
+#+end_src

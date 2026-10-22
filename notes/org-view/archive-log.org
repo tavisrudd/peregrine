@@ -597,6 +597,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-22 Thu 11:55] [[file:../C765/index.org][C765]] — Closed early: C867 shows 0.005-0.025 UI involuntary switches per key
 - [2026-10-22 Thu 12:07] [[file:../C785/index.org][C785]] — Landed 1b451215..9dae9911; all six improved, Org LR -2.67%, Rust -14.50% (15% target missed, accepted)
 - [2026-10-22 Thu 12:10] [[file:../C867/index.org][C867]] — Report notes/C867/report--motion-profile-2026-10-22.org; follow-ups C869 C870
+- [2026-10-22 Thu 12:26] [[file:../C868/index.org][C868]] — Keep the pin: medians favour it; p99 unresolved (MDE ~100%); prefcore off by AMD HFI design
 * meta
 :PROPERTIES:
 :LANE:     org-view
