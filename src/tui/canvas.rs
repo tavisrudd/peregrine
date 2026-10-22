@@ -261,6 +261,14 @@ pub(super) struct Canvas {
     remap: Vec<u16>,
     /// Which rows of the selected window's body this frame paints.
     body: BodyDamage,
+    /// The surface itself is reusable only after a successful publication.
+    surface_accepted: bool,
+    accepted_layout: Option<super::window::FrameLayout>,
+    protected_body: Option<Rect>,
+    body_clear_pending: bool,
+    painted_rows: Vec<bool>,
+    body_clusters: Vec<bool>,
+    fresh_clusters: Vec<bool>,
 }
 
 /// One composed frame, compared by tests of kept body rows.
@@ -281,8 +289,8 @@ struct BodyDamage {
     /// Nothing outside the window draws over its body this frame, so its
     /// cells are a record's to describe.
     permitted: bool,
-    /// The presenter holds an accepted image of this canvas's size and
-    /// identities, so kept rows can be filled from it.
+    /// The pending frame protects the accepted surface's size, layout and
+    /// cell identities, so untouched rows can stay in place.
     presented: bool,
     kept: Option<KeptBody>,
     /// The window's own painter is running: only it skips kept rows.
@@ -741,6 +749,13 @@ impl Canvas {
             columns: Vec::new(),
             remap: Vec::new(),
             body: BodyDamage::default(),
+            surface_accepted: false,
+            accepted_layout: None,
+            protected_body: None,
+            body_clear_pending: false,
+            painted_rows: Vec::new(),
+            body_clusters: Vec::new(),
+            fresh_clusters: Vec::new(),
         };
         canvas.begin_frame(width, height);
         canvas
@@ -763,9 +778,15 @@ impl Canvas {
         CanvasRegion { canvas: self, rect }
     }
 
-    /// Clear every cell for a new frame of `width` by `height`. Allocates
-    /// only when the size changes.
+    /// Full frames clear the complete surface; kept frames use the retained
+    /// entry point below and clear only the columns that will be repainted.
     pub(super) fn begin_frame(&mut self, width: usize, height: usize) {
+        self.start_frame(width, height);
+        self.surface.cells_mut().fill(BLANK);
+        self.cluster_rows.fill(false);
+    }
+
+    fn start_frame(&mut self, width: usize, height: usize) {
         self.positions.begin(width, height);
         self.body = BodyDamage::default();
         self.cursor = None;
@@ -777,8 +798,6 @@ impl Canvas {
             self.cluster_rows.resize(self.surface.height(), false);
             self.cluster_rows.truncate(self.surface.height());
         }
-        self.surface.cells_mut().fill(BLANK);
-        self.cluster_rows.fill(false);
         if self.clusters.len() > CLUSTER_ARENA_RESET_AT {
             self.clusters.clear();
             self.cluster_index.clear();
@@ -788,6 +807,76 @@ impl Canvas {
         self.palette.reset_if_full();
         self.plain.clear();
         self.columns.clear();
+        self.surface_accepted = false;
+        self.protected_body = None;
+        self.body_clear_pending = false;
+        self.painted_rows.resize(self.height(), true);
+        self.painted_rows.fill(true);
+        self.body_clusters.resize(self.height(), false);
+        self.fresh_clusters.resize(self.height(), false);
+        self.fresh_clusters.fill(false);
+    }
+
+    /// Protect the accepted selected body until its ordinary paint plan is
+    /// known. Companion and modeline drawing may precede that plan; their
+    /// columns are cleared now, while protected cells remain untouched.
+    pub(super) fn begin_retained_frame(
+        &mut self,
+        width: usize,
+        height: usize,
+        layout: super::window::FrameLayout,
+        presented: bool,
+    ) {
+        let reusable = presented
+            && self.surface_accepted
+            && self.width() == width
+            && self.height() == height
+            && self.accepted_layout == Some(layout);
+        let generation = self.generation();
+        self.start_frame(width, height);
+        if !reusable || generation != self.generation() {
+            self.surface.cells_mut().fill(BLANK);
+            self.cluster_rows.fill(false);
+            return;
+        }
+        let body = layout.rects.body;
+        self.protected_body = Some(body);
+        self.body_clear_pending = true;
+        for y in 0..self.height() {
+            if y >= body.y && y < body.y.saturating_add(body.height) {
+                let left = body.x.min(self.width());
+                let right = body.x.saturating_add(body.width).min(self.width());
+                self.painted_rows[y] = left != 0 || right != self.width();
+                let width = self.width();
+                let row = &mut self.surface.cells_mut()[y * width..(y + 1) * width];
+                row[..left].fill(BLANK);
+                row[right..].fill(BLANK);
+                self.cluster_rows[y] = self.body_clusters[y];
+            } else {
+                self.row_mut(y).fill(BLANK);
+                self.cluster_rows[y] = false;
+            }
+        }
+    }
+
+    /// Accept only the already-composed surface, together with its existing
+    /// paint record. An abandoned draft or failed write cannot authorize reuse.
+    pub(super) fn accept_surface(&mut self) {
+        self.surface_accepted = true;
+        self.accepted_layout = self.positions.pending_paint().map(|record| record.layout);
+    }
+
+    #[cfg(test)]
+    pub(super) fn verified_surface(&mut self) {
+        self.surface_accepted = true;
+    }
+
+    pub(super) fn painted_rows(&self) -> &[bool] {
+        &self.painted_rows
+    }
+
+    pub(super) fn surface(&self) -> &WindowSurface {
+        &self.surface
     }
 
     /// Changes when colour or cluster IDs start meaning other values; the
@@ -806,11 +895,11 @@ impl Canvas {
 
     /// Nothing outside the selected window draws over its body this frame,
     /// so the window records its body paint; with `presented`, the presenter
-    /// holds the accepted image these cells' identities belong to, so the
-    /// frame may also keep presented body rows.
+    /// holds the accepted image these cells' identities belong to, so a
+    /// protected surface may keep presented body rows.
     pub(super) fn permit_kept_body(&mut self, presented: bool) {
         self.body.permitted = true;
-        self.body.presented = presented;
+        self.body.presented = presented && self.protected_body.is_some();
     }
 
     /// Plan the selected window's body before its painter runs. `paint` is
@@ -820,6 +909,28 @@ impl Canvas {
     /// and the cursor's row keep their presented cells; anything else paints
     /// every row. The record is accepted with this frame's cells.
     pub(super) fn plan_body(
+        &mut self,
+        layout: super::window::FrameLayout,
+        paint: Option<(super::cell_map::BodyPaint, Option<usize>)>,
+    ) {
+        self.plan_body_record(layout, paint);
+        if !std::mem::take(&mut self.body_clear_pending) {
+            return;
+        }
+        let body = self
+            .protected_body
+            .expect("a protected body awaits its plan");
+        let columns = body.x.min(self.width())..body.x.saturating_add(body.width).min(self.width());
+        for y in body.y..body.y.saturating_add(body.height).min(self.height()) {
+            if self.body.kept.is_none_or(|kept| kept.paints(y)) {
+                self.row_mut(y)[columns.clone()].fill(BLANK);
+                // Preserve only clusters already drawn outside the body.
+                self.cluster_rows[y] = self.fresh_clusters[y];
+            }
+        }
+    }
+
+    fn plan_body_record(
         &mut self,
         layout: super::window::FrameLayout,
         paint: Option<(super::cell_map::BodyPaint, Option<usize>)>,
@@ -883,6 +994,18 @@ impl Canvas {
         paint: Option<(super::cell_map::BodyPaint, Option<usize>)>,
     ) {
         self.body.painting = false;
+        if let Some(record) = self.positions.pending_paint() {
+            let body = record.layout.rects.body;
+            let columns =
+                body.x.min(self.width())..body.x.saturating_add(body.width).min(self.width());
+            for y in body.y..body.y.saturating_add(body.height).min(self.height()) {
+                if self.body.kept.is_none_or(|kept| kept.paints(y)) {
+                    self.body_clusters[y] = self.row(y)[columns.clone()]
+                        .iter()
+                        .any(|cell| cell.flags & CLUSTER != 0);
+                }
+            }
+        }
         let Some(record) = self.positions.pending_paint() else {
             return;
         };
@@ -965,13 +1088,9 @@ impl Canvas {
         }
     }
 
-    /// Copy the kept body rows back from the presented image, with their
-    /// cell proofs, once every layer of the frame is drawn. `presented`
-    /// returns one row of the presenter's accepted image.
-    pub(super) fn keep_presented_body<'a>(
-        &mut self,
-        presented: impl Fn(usize) -> &'a [StyledCell],
-    ) {
+    /// Cell proofs retain their existing C755 copy path (C782 owns that
+    /// map). Surface cells and cluster facts already persist in the canvas.
+    pub(super) fn keep_presented_body(&mut self) {
         let Some(kept) = self.body.kept else {
             return;
         };
@@ -982,20 +1101,16 @@ impl Canvas {
         else {
             return;
         };
-        let body = kept.body;
-        let columns = body.x..body.x + body.width;
-        for y in body.y..(body.y + body.height).min(self.height()) {
-            if kept.paints(y) {
-                continue;
+        for y in kept.body.y
+            ..kept
+                .body
+                .y
+                .saturating_add(kept.body.height)
+                .min(self.height())
+        {
+            if !kept.paints(y) {
+                self.positions.keep_row(&witness, y);
             }
-            let Some(cells) = presented(y).get(columns.clone()) else {
-                continue;
-            };
-            if cells.iter().any(|cell| cell.flags & CLUSTER != 0) {
-                self.cluster_rows[y] = true;
-            }
-            self.row_mut(y)[columns.clone()].copy_from_slice(cells);
-            self.positions.keep_row(&witness, y);
         }
     }
 
@@ -1097,17 +1212,13 @@ impl Canvas {
         }
     }
 
-    /// The cells, for the presenter to stage; see `ScreenPresenter::present`.
-    pub(super) fn surface_mut(&mut self) -> &mut WindowSurface {
-        &mut self.surface
-    }
-
     pub(super) fn row(&self, y: usize) -> &[StyledCell] {
         let width = self.width();
         &self.surface.cells()[y * width..(y + 1) * width]
     }
 
     fn row_mut(&mut self, y: usize) -> &mut [StyledCell] {
+        self.painted_rows[y] = true;
         let width = self.width();
         &mut self.surface.cells_mut()[y * width..(y + 1) * width]
     }
@@ -1519,6 +1630,7 @@ impl Canvas {
         cell.flags |= CLUSTER;
         cell.arena = GlyphArenaId::from_parts(text.len() as u16, 0);
         self.cluster_rows[y] = true;
+        self.fresh_clusters[y] = true;
         self.building = text;
     }
 
@@ -1961,6 +2073,7 @@ impl Canvas {
     /// Copy `other`, a canvas of the same size, into this one: cells,
     /// clusters and colours.
     pub(super) fn copy_from(&mut self, other: &Canvas) {
+        self.painted_rows.fill(true);
         if other.width() != self.width() || other.height() != self.height() {
             return;
         }

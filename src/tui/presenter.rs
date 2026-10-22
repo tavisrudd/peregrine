@@ -303,10 +303,6 @@ impl Drop for TerminalGuard {
     }
 }
 
-/// The number of separate dirty rectangles a frame tracks; the canvas is
-/// blitted whole, so one is enough.
-const DIRTY_RECTANGLES: usize = 1;
-
 #[derive(Default)]
 pub(super) struct ScreenPresenter {
     composer: Option<FrameComposer>,
@@ -372,22 +368,31 @@ impl ScreenPresenter {
         self.written
     }
 
+    #[cfg(all(test, debug_assertions))]
+    pub(super) fn debug_row_work(&self) -> (usize, usize, usize) {
+        self.composer
+            .as_ref()
+            .expect("a frame was staged")
+            .debug_row_work()
+    }
+
     /// Whether the accepted image can supply cells of `canvas`'s next frame:
     /// a committed image of its size whose colour and cluster identities
     /// are still the canvas's.
     pub(super) fn keeps_image(&self, canvas: &Canvas) -> bool {
         self.composer.as_ref().is_some_and(|composer| {
-            composer.presented()
+            self.accepted_serial.is_some()
+                && composer.presented()
                 && composer.size() == (canvas.width(), canvas.height())
                 && self.id_generation == canvas.generation()
         })
     }
 
-    /// Fill the body rows `canvas` keeps from the accepted image
-    /// ([`Canvas::keep_presented_body`]), before the frame is staged.
+    /// Carry accepted cell proofs for the body rows the canvas keeps. The
+    /// surface cells and cluster facts already remain in place.
     pub(super) fn keep_presented_body(&self, canvas: &mut Canvas) {
-        if let Some(composer) = self.composer.as_ref().filter(|_| self.keeps_image(canvas)) {
-            canvas.keep_presented_body(|row| composer.presented_row(row));
+        if self.keeps_image(canvas) {
+            canvas.keep_presented_body();
         }
     }
 
@@ -459,9 +464,8 @@ impl ScreenPresenter {
 
     /// Write the cells of `canvas` that differ from what the terminal shows,
     /// inside one synchronized update. The terminal's image advances only
-    /// when the whole write succeeds. The canvas's cells move into the
-    /// composer without a copy, so the canvas must be drawn again (after
-    /// `Canvas::begin_frame`) before it is presented again.
+    /// when the whole write succeeds. The canvas retains its surface; only
+    /// painted rows are staged and committed in the composer.
     #[cfg(test)]
     pub(super) fn present(
         &mut self,
@@ -485,7 +489,7 @@ impl ScreenPresenter {
             slot => {
                 self.front_clusters.clear();
                 slot.insert(
-                    FrameComposer::new(width, height, DIRTY_RECTANGLES)
+                    FrameComposer::new(width, height, height.max(1))
                         .map_err(|_| io::Error::other("frame too large"))?,
                 )
             }
@@ -495,7 +499,7 @@ impl ScreenPresenter {
             composer.terminal_state_unknown();
         }
         composer
-            .stage_frame(canvas.surface_mut())
+            .stage_rows(canvas.surface(), canvas.painted_rows())
             .map_err(|_| io::Error::other("canvas does not fit the frame"))?;
         self.written = Written::default();
         let written = write_frame(
@@ -528,6 +532,7 @@ impl ScreenPresenter {
         canvas
             .positions
             .record_cursor(canvas.cursor(), canvas.cursor_point());
+        canvas.accept_surface();
         canvas.positions.completed();
         self.presentation_serial = self.presentation_serial.wrapping_add(1);
         self.accepted_serial = Some(self.presentation_serial);

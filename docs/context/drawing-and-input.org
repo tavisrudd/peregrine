@@ -1603,8 +1603,11 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   text (renderer rows, bat and delta output, labels built from faces) is
   decoded once as it is written, and row effects are style patches over cell
   ranges. =ScreenPresenter::present= stages the canvas in an
-  =ov_render::FrameComposer= by swapping cell buffers (a whole-frame commit
-  swaps front and back too, so a warm frame copies no cells), emits each changed row from its first to its
+  =ov_render::FrameComposer= using its painted-row mask. The canvas surface
+  persists; staging copies only painted rows into the composer's back image,
+  and diff and commit visit only those row spans. Reserved capacity prevents
+  separated spans from merging across untouched rows. Full frames still stage
+  and diff every row. The presenter emits each changed row from its first to its
   last changed cell (a row holding a zero-width cluster, now or on the
   terminal, is written whole from its first column, since terminals may
   size clusters differently), turns trailing default blanks into one erase
@@ -1659,8 +1662,10 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   equals the accepted frame's, the painter skips every body row except the
   old and new point rows and the cursor request row (=CanvasRegion::paints=);
   skipped rows still collect their link hits. After every layer is drawn,
-  =ScreenPresenter::keep_presented_body= copies the kept cells and the
-  accepted cell proofs of the same witness back before staging. The record
+  =ScreenPresenter::keep_presented_body= carries only the accepted cell proofs
+  of the same witness before staging; the retained canvas already holds its
+  cells. The proof map's whole-frame work remains on
+  [[file:../../notes/C782/index.org][C782]]. The record
   lives in the pending cell-map image and is accepted only with a
   successful write. =frame_present= permits a record only when no overlay,
   menu, ghost frame or prefix menu draws over the body, and a body covered
@@ -1674,6 +1679,13 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   character motion costs about 45 per cent fewer instructions
   ([[file:../../notes/C755/index.org][C755]]); other windows are still
   painted every frame ([[file:../../notes/C759/index.org][C759]]).
+  The canvas protects an accepted body only while its frame layout and cell
+  identities match. Other columns clear before drawing; the existing paint
+  record then chooses which protected body rows clear and repaint. Cached body
+  cluster facts avoid scanning kept cells. Only a successful publication accepts
+  this surface. An abandoned private draft, failed write, terminal invalidation,
+  resize or identity reset falls back to a full frame. Debug-only row receipts
+  observe staging, diff access and commit; release workloads omit them.
 
 - =src/tui/frame_rate.rs= owns the shared =FrameRate= policy. =FrameDisplay=
   retains the frame-local selection, initialized from =[display] frame-rate=.
@@ -1779,7 +1791,7 @@ definitions-only project index offers =M-.= without advertising =M-k=.
     its modeline the same way.
   - =warm_kept_body_character_motion_allocates_nothing=: character motion
     in Org and source windows at 100×30 and 54×30 whose frames keep their
-    body rows, including restoring kept cells and proofs.
+    body rows, retaining their cells and carrying their existing proofs.
   - Trees: =warm_document_tree_redraw_does_not_allocate= and
     =warm_source_tree_redraw_does_not_allocate= cover the shared tree draw
     and presenter at 100×30 and 54×30, including selection movement. Visible

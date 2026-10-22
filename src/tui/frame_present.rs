@@ -307,10 +307,23 @@ fn compose_once(
             && layout.panel.candidates.height == 0
             && navigation.window().minibuffer_prompt().is_none(),
     );
-    frame
-        .display
-        .canvas
-        .begin_frame(screen_width, screen_height);
+    let may_keep = keep_body
+        && !ghosting
+        && !menu_active
+        && frame.input.overlay.is_none()
+        && layout.prefix_menu.is_none();
+    if may_keep {
+        let presented = frame.display.presenter.keeps_image(&frame.display.canvas);
+        frame
+            .display
+            .canvas
+            .begin_retained_frame(screen_width, screen_height, layout, presented);
+    } else {
+        frame
+            .display
+            .canvas
+            .begin_frame(screen_width, screen_height);
+    }
     if ghosting {
         // Ghost rows are not the window's projection: a click
         // waits for the real rows.
@@ -324,12 +337,7 @@ fn compose_once(
     }
     // Only the selected window and the frame rows it does not cover are
     // drawn over its body when no overlay, menu or ghost frame is up.
-    if keep_body
-        && !ghosting
-        && !menu_active
-        && frame.input.overlay.is_none()
-        && layout.prefix_menu.is_none()
-    {
+    if may_keep {
         let presented = frame.display.presenter.keeps_image(&frame.display.canvas);
         frame.display.canvas.permit_kept_body(presented);
     }
@@ -482,6 +490,9 @@ pub(super) fn verify_presented(
         .display
         .canvas
         .assert_image(&presented, context);
+    // This test-only full composition has just proved the surface equals the
+    // accepted terminal image; let the next ordinary frame retain it.
+    runtime.frame.display.canvas.verified_surface();
     Ok(())
 }
 
@@ -503,7 +514,8 @@ pub(super) fn publish(
         cause: _cause,
         stage: _,
     } = draft;
-    // Kept body rows take their accepted cells once every layer is drawn.
+    // Kept surface cells remain in place; carry their accepted proofs once
+    // every layer is drawn (the proof-map representation belongs to C782).
     frame
         .display
         .presenter

@@ -564,6 +564,84 @@ fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
     }
 }
 
+/// C781 counts actual row staging, diff access and commit, rather than
+/// terminal output (an unchanged compared row can emit no bytes).
+#[test]
+#[cfg(debug_assertions)]
+fn kept_character_frames_only_stage_compare_and_commit_painted_rows() {
+    for source in [false, true] {
+        for width in [170, 100, 54] {
+            let fixture = Fixture::new(&format!("kept-row-work-{source}-{width}"));
+            if !source {
+                let path = fixture.path("a.org");
+                let text = fs::read_to_string(&path).unwrap()
+                    .replace("paragraph", "paragraph e\u{301} ❤\u{fe0f} 界");
+                fs::write(path, text).unwrap();
+            }
+            let mut session = cursor_test_session(&fixture, width, source);
+            settle_highlighting(&mut session);
+            publish_checked(&mut session, "initial row-work frame");
+            if !source {
+                assert!((0..session.frame.display.canvas.height())
+                    .any(|row| session.frame.display.canvas.has_cluster(row)));
+            }
+            for command in [ViewCommand::ForwardChar, ViewCommand::BackwardChar,
+                            ViewCommand::ForwardChar, ViewCommand::BackwardChar] {
+                run_cursor_fixture(&mut session, command, None);
+                let draft = frame_present::prepare(&mut session, false, false).unwrap().unwrap();
+                assert!(session.frame.display.canvas.keeps_body());
+                let painted = session.frame.display.canvas.painted_rows()
+                    .iter().filter(|row| **row).count();
+                assert!(painted < session.frame.display.surface.height / 2);
+                frame_present::publish(PresentFacets {
+                    navigation: &mut session.navigation,
+                    frame: &mut session.frame,
+                    messages: &mut session.messages,
+                }, &mut TestOutput::new(), draft, None).unwrap();
+                assert_eq!(session.frame.display.presenter.debug_row_work(),
+                           (painted, painted, painted), "source={source}, width={width}");
+                frame_present::verify_presented(&mut session, "counted kept frame").unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+#[cfg(debug_assertions)]
+fn persistent_canvas_rejects_resize_theme_resume_failure_and_unpublished_drafts() {
+    for change in ["resize", "theme", "resume", "failed flush", "unpublished"] {
+        let fixture = Fixture::new(&format!("retained-canvas-{change}"));
+        let mut session = session(&fixture, 100);
+        publish_checked(&mut session, "initial retained surface");
+        assert!(publish_checked(&mut session, "warm retained surface").0);
+        match change {
+            "resize" => {
+                let size = session.lay_out_windows(ScreenSize { width: 54, height: 30 });
+                session.navigation.window_mut().fit(size.width, size.height);
+            }
+            "theme" => { faces::activate_auto_dim("#123456"); }
+            "resume" => session.frame.display.presenter.invalidate(),
+            "failed flush" => {
+                let mut failed = TestOutput::new();
+                failed.fail_flush = true;
+                assert!(present(&mut session, &mut failed).is_err());
+            }
+            "unpublished" => {
+                run_cursor_fixture(&mut session, ViewCommand::LineDown, None);
+                assert!(frame_present::prepare(&mut session, false, false).unwrap().is_some());
+            }
+            _ => unreachable!(),
+        }
+        present(&mut session, &mut TestOutput::new()).unwrap();
+        assert!(!session.frame.display.canvas.keeps_body(), "{change}");
+        let height = session.frame.display.surface.height;
+        assert_eq!(session.frame.display.presenter.debug_row_work(),
+                   (height, height, height), "{change}");
+        frame_present::verify_presented(&mut session, change).unwrap();
+        if change == "theme" { faces::activate(&[]); }
+    }
+}
+
 /// C755: anything besides point that changes what the body shows paints
 /// every row: scrolling, a hovered link, an overlay over the window and the
 /// first frame after it closes.

@@ -110,6 +110,14 @@ pub struct FrameComposer {
     /// `back` holds an older image than `front` after a commit that swapped
     /// the two instead of copying; a partial write must first restore it.
     back_stale: bool,
+    // Debug receipts observe real staging, diff access and commit sites. They
+    // are absent from release builds, including the instruction workload.
+    #[cfg(debug_assertions)]
+    staged_rows: Vec<bool>,
+    #[cfg(debug_assertions)]
+    diff_rows: std::cell::RefCell<Vec<bool>>,
+    #[cfg(debug_assertions)]
+    committed_rows: Vec<bool>,
 }
 
 impl FrameComposer {
@@ -127,7 +135,31 @@ impl FrameComposer {
             initialized: false,
             force_full: true,
             back_stale: false,
+            #[cfg(debug_assertions)]
+            staged_rows: vec![false; height],
+            #[cfg(debug_assertions)]
+            diff_rows: std::cell::RefCell::new(vec![false; height]),
+            #[cfg(debug_assertions)]
+            committed_rows: vec![false; height],
         })
+    }
+
+    /// Rows actually staged, visited by diff and committed in this frame.
+    /// Debug-only accounting keeps instruction comparisons uninstrumented.
+    #[cfg(debug_assertions)]
+    pub fn debug_row_work(&self) -> (usize, usize, usize) {
+        (
+            self.staged_rows.iter().filter(|row| **row).count(),
+            self.diff_rows.borrow().iter().filter(|row| **row).count(),
+            self.committed_rows.iter().filter(|row| **row).count(),
+        )
+    }
+
+    #[cfg(debug_assertions)]
+    fn reset_row_work(&mut self) {
+        self.staged_rows.fill(false);
+        self.diff_rows.get_mut().fill(false);
+        self.committed_rows.fill(false);
     }
 
     pub fn size(&self) -> (usize, usize) {
@@ -161,11 +193,71 @@ impl FrameComposer {
         if window.width != self.width || window.height != self.height {
             return Err(SurfaceError::InvalidRect);
         }
+        #[cfg(debug_assertions)]
+        {
+            self.reset_row_work();
+            self.staged_rows.fill(true);
+        }
         let whole = Rect::new(0, 0, self.width, self.height);
         self.mark_dirty(whole)?;
         std::mem::swap(&mut self.back, &mut window.cells);
         self.back_stale = false;
         self.repair_wide_edges(whole);
+        Ok(())
+    }
+
+    /// Stage complete painted rows from a persistent canvas. Untouched rows
+    /// need neither a restore of `back` nor a cell read from the canvas.
+    /// Capacity must cover the separated row spans, so dirty merging cannot
+    /// pull an unpainted gap into the diff or commit.
+    pub fn stage_rows(
+        &mut self,
+        window: &WindowSurface,
+        painted: &[bool],
+    ) -> Result<(), SurfaceError> {
+        if window.width != self.width
+            || window.height != self.height
+            || painted.len() != self.height
+        {
+            return Err(SurfaceError::InvalidRect);
+        }
+        #[cfg(debug_assertions)]
+        self.reset_row_work();
+        self.dirty.clear();
+        if !self.initialized || self.force_full {
+            #[cfg(debug_assertions)]
+            self.staged_rows.fill(true);
+            self.mark_dirty(Rect::new(0, 0, self.width, self.height))?;
+            self.back.copy_from_slice(&window.cells);
+            self.back_stale = false;
+            self.repair_wide_edges(Rect::new(0, 0, self.width, self.height));
+            return Ok(());
+        }
+        // Reserve outside painting in new(); never grow this list per frame.
+        let spans = painted
+            .iter()
+            .copied()
+            .fold((0, false), |(count, previous), row| {
+                (count + usize::from(row && !previous), row)
+            })
+            .0;
+        if spans > self.dirty.capacity() {
+            return Err(SurfaceError::NeedDirtyCapacity);
+        }
+        for (y, painted) in painted.iter().copied().enumerate() {
+            if painted {
+                #[cfg(debug_assertions)]
+                {
+                    self.staged_rows[y] = true;
+                }
+                let rect = Rect::new(0, y, self.width, 1);
+                self.mark_dirty(rect)?;
+                let start = y * self.width;
+                self.back[start..start + self.width]
+                    .copy_from_slice(&window.cells[start..start + self.width]);
+                self.repair_wide_edges(rect);
+            }
+        }
         Ok(())
     }
 
@@ -378,6 +470,8 @@ impl FrameComposer {
     pub fn commit(&mut self) {
         let whole = Rect::new(0, 0, self.width, self.height);
         if !self.initialized || self.force_full || self.dirty.as_slice() == [whole] {
+            #[cfg(debug_assertions)]
+            self.committed_rows.fill(true);
             std::mem::swap(&mut self.front, &mut self.back);
             self.back_stale = true;
             self.initialized = true;
@@ -387,6 +481,10 @@ impl FrameComposer {
         }
         for rect in &self.dirty {
             for row in rect.y..rect.bottom() {
+                #[cfg(debug_assertions)]
+                {
+                    self.committed_rows[row] = true;
+                }
                 let start = row * self.width + rect.x;
                 self.front[start..start + rect.width]
                     .copy_from_slice(&self.back[start..start + rect.width]);
@@ -412,6 +510,10 @@ impl<'a> Iterator for DiffRuns<'a> {
                 return None;
             }
             let y = self.y;
+            #[cfg(debug_assertions)]
+            {
+                self.frame.diff_rows.borrow_mut()[y] = true;
+            }
             self.y += 1;
             let start = y * self.frame.width;
             return Some(DiffRun {
@@ -448,6 +550,10 @@ impl<'a> Iterator for DiffRuns<'a> {
                 self.rect += 1;
                 self.x = 0;
                 continue;
+            }
+            #[cfg(debug_assertions)]
+            {
+                self.frame.diff_rows.borrow_mut()[self.y] = true;
             }
             let row_start = self.y * self.frame.width;
             let right = rect.right();
@@ -496,6 +602,41 @@ mod tests {
             glyph,
             ..StyledCell::default()
         }
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    fn persistent_rows_never_stage_compare_or_commit_unpainted_gaps() {
+        let mut window = WindowSurface::new(170, 48).unwrap();
+        window.cells_mut().fill(cell(1));
+        let mut frame = FrameComposer::new(170, 48, 48).unwrap();
+        frame.stage_rows(&window, &[true; 48]).unwrap();
+        frame.diff().for_each(drop);
+        frame.commit();
+        for y in [3, 29] {
+            window.cells_mut()[y * 170..(y + 1) * 170].fill(cell(2));
+        }
+        // A staged image must not read this unpainted row, even though it
+        // deliberately disagrees with what was accepted.
+        window.cells_mut()[17 * 170..18 * 170].fill(cell(9));
+        let mut painted = [false; 48];
+        painted[3] = true;
+        painted[29] = true;
+        frame.stage_rows(&window, &painted).unwrap();
+        let rows: Vec<_> = frame.diff().map(|run| run.y).collect();
+        assert_eq!(rows, [3, 29]);
+        frame.commit();
+        assert_eq!(frame.debug_row_work(), (2, 2, 2));
+        assert!(frame
+            .presented_row(17)
+            .iter()
+            .all(|value| *value == cell(1)));
+        assert!(frame.presented_row(3).iter().all(|value| *value == cell(2)));
+        frame.terminal_state_unknown();
+        frame.stage_rows(&window, &painted).unwrap();
+        frame.diff().for_each(drop);
+        frame.commit();
+        assert_eq!(frame.debug_row_work(), (48, 48, 48));
     }
 
     #[test]
