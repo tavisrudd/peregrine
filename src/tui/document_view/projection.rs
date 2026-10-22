@@ -561,6 +561,20 @@ impl App {
 
     /// [`Self::layout_for_size`] with the tree summoned (`tree_shown`) or not.
     fn layout_with_tree(&self, size: ScreenSize, tree_shown: bool) -> window::FrameLayout {
+        let request = self.layout_request(size, tree_shown);
+        let inputs = self.layout_inputs(request);
+        self.layout_cache.get(inputs, || {
+            window::ResponsivePolicy::resolve(request)
+                .with_initial_header(self.initial_headerless_end(), self.top)
+                .with_preview_chrome(inputs.headerless)
+        })
+    }
+
+    pub(in crate::tui) fn layout_request(
+        &self,
+        size: ScreenSize,
+        tree_shown: bool,
+    ) -> window::LayoutRequest {
         let external_menu = self.picker_rows.is_some();
         let mut request = window::LayoutRequest::for_screen(
             size,
@@ -583,15 +597,31 @@ impl App {
         } else {
             self.link_preview_space
         };
-        window::ResponsivePolicy::resolve(request)
-            .with_initial_header(self.initial_headerless_end(), self.top)
-            .with_preview_chrome(
-                (external_menu && self.picker_contents_only)
-                    || self
-                        .entries
-                        .as_ref()
-                        .is_some_and(super::super::entry_view::EntryWindow::headerless),
-            )
+        request
+    }
+
+    pub(in crate::tui) fn layout_inputs(
+        &self,
+        request: window::LayoutRequest,
+    ) -> super::super::header_line::HeaderInputs {
+        super::super::header_line::HeaderInputs {
+            offset: self.cursor,
+            top: self.top,
+            projection: self.view.position_layout(),
+            outline: self.outline_generation,
+            folds: self.fold_generation,
+            narrowing: self
+                .narrowed_to
+                .map(|offset| (offset, self.source_byte_base)),
+            theme: super::super::faces::generation(),
+            geometry: request.into(),
+            pending: self.viewport_preview.is_some(),
+            headerless: (self.picker_rows.is_some() && self.picker_contents_only)
+                || self
+                    .entries
+                    .as_ref()
+                    .is_some_and(super::super::entry_view::EntryWindow::headerless),
+        }
     }
 
     /// The window-local screen row that draws contents row `row`: the

@@ -57,9 +57,51 @@ pub(super) enum HeaderVisibility {
     Always,
 }
 
+/// Cheap immutable header facts. Offsets use the buffer's source coordinates;
+/// geometry and generations invalidate both breadcrumb and layout decisions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct HeaderInputs {
+    pub offset: usize,
+    pub top: usize,
+    pub projection: u64,
+    pub outline: u64,
+    pub folds: u64,
+    pub narrowing: Option<(usize, usize)>,
+    pub theme: u64,
+    pub geometry: super::window::LayoutInputs,
+    pub pending: bool,
+    pub headerless: bool,
+}
+
+#[derive(Clone, Copy)]
+struct HeaderReuse {
+    inputs: HeaderInputs,
+    anchor: HeaderAnchor,
+    terminal: Option<usize>,
+    start: usize,
+    end: usize,
+}
+
 /// The outline question a header asks its buffer. The buffer answers from
 /// the outline its major mode built; entries are indices into it.
 pub(super) trait HeaderOutline {
+    /// No lookup, walk or layout resolution. Uncached adapters may return None.
+    fn header_inputs(&self, _anchor: HeaderAnchor) -> Option<HeaderInputs> {
+        None
+    }
+
+    /// Exact anchor offset needed only after reuse fails. Window-start
+    /// adapters may translate a projected row here rather than on every pass.
+    fn header_anchor_offset(&self, anchor: HeaderAnchor) -> Option<usize> {
+        self.header_inputs(anchor).map(|inputs| inputs.offset)
+    }
+
+    /// The interval containing the anchor in which this terminal node remains
+    /// deepest. Child ranges bound it; compute only after a full entry lookup.
+    fn header_node_range(&self, _entry: usize, _offset: usize) -> Option<(usize, usize)> {
+        None
+    }
+
     fn header_visibility(&self) -> HeaderVisibility {
         HeaderVisibility::Offscreen
     }
@@ -209,6 +251,7 @@ pub(super) struct HeaderLine {
     /// The enclosing entries, innermost first; kept to reuse its storage.
     chain: Vec<usize>,
     ready: bool,
+    reuse: Option<HeaderReuse>,
     /// When a held breadcrumb must show the current state.
     hold_until: Option<Instant>,
     /// A hold ended (`expire`) before a refresh showed the current state:
@@ -267,6 +310,7 @@ impl HeaderLine {
         if self.due().is_none_or(|due| now < due) {
             return false;
         }
+        self.reuse = None;
         self.hold_expired = self.hold_until.take().is_some();
         self.at_window_start = false;
         true
@@ -275,10 +319,44 @@ impl HeaderLine {
     /// Updates the segments from the buffer's outline. Returns whether the
     /// header changed.
     pub(super) fn refresh(&mut self, outline: &dyn HeaderOutline, now: Instant) -> bool {
-        self.chain.clear();
         let anchor = self.anchor(now);
+        let inputs = outline.header_inputs(anchor);
+        if !self.hold_expired && self.due().is_none_or(|due| now < due) {
+            if let (Some(mut inputs), Some(reuse)) = (inputs, self.reuse) {
+                debug_assert_eq!(self.chain.first().copied(), reuse.terminal);
+                let offset = inputs.offset;
+                inputs.offset = reuse.inputs.offset;
+                if inputs == reuse.inputs
+                    && anchor == reuse.anchor
+                    && (anchor == HeaderAnchor::WindowStart
+                        || (offset >= reuse.start && offset < reuse.end))
+                {
+                    return false;
+                }
+            }
+        }
+        self.reuse = None;
+        self.chain.clear();
         self.at_window_start = anchor == HeaderAnchor::WindowStart;
         let mut entry = outline.header_entry(anchor);
+        if let Some(inputs) = inputs {
+            let range = match entry {
+                Some(terminal) => outline
+                    .header_anchor_offset(anchor)
+                    .and_then(|offset| outline.header_node_range(terminal, offset)),
+                // Without an outline node, exact same-line reuse remains safe.
+                None => Some((inputs.offset, inputs.offset.saturating_add(1))),
+            };
+            if let Some((start, end)) = range {
+                self.reuse = Some(HeaderReuse {
+                    inputs,
+                    anchor,
+                    terminal: entry,
+                    start,
+                    end,
+                });
+            }
+        }
         while let Some(current) = entry {
             self.chain.push(current);
             entry = outline.outline_parent(current);
@@ -1244,5 +1322,200 @@ mod tests {
         assert_eq!(header.hit(79), None);
         assert!(header.set_hover(Some(20)));
         assert!(header.row(&outline, 80, start).0.contains("\x1b[4minner"));
+    }
+}
+
+#[cfg(test)]
+mod input_cache_tests {
+    use super::*;
+    use crate::tui::window::{
+        BodyMinimum, CandidateCapacity, LayoutCache, LayoutRequest, PanelSpace, ResponsivePolicy,
+    };
+    use crate::tui::ScreenSize;
+    use std::cell::Cell;
+
+    fn inputs(width: usize) -> HeaderInputs {
+        HeaderInputs {
+            offset: 120,
+            top: 12,
+            projection: 1,
+            outline: 2,
+            folds: 3,
+            narrowing: None,
+            theme: 4,
+            geometry: request(width).into(),
+            pending: false,
+            headerless: false,
+        }
+    }
+
+    fn request(width: usize) -> LayoutRequest {
+        LayoutRequest::for_screen(
+            ScreenSize { width, height: 30 },
+            PanelSpace {
+                active: false,
+                capacity: CandidateCapacity::Exact(0),
+            },
+            BodyMinimum(1),
+            false,
+        )
+    }
+
+    struct Outline {
+        inputs: Cell<HeaderInputs>,
+        lookups: Cell<usize>,
+        visibility: Cell<usize>,
+        ranges: Cell<usize>,
+    }
+
+    impl HeaderOutline for Outline {
+        fn header_inputs(&self, _: HeaderAnchor) -> Option<HeaderInputs> {
+            Some(self.inputs.get())
+        }
+        fn header_entry(&self, _: HeaderAnchor) -> Option<usize> {
+            self.lookups.set(self.lookups.get() + 1);
+            Some(match self.inputs.get().offset {
+                200..300 => 1,
+                400..500 => 2,
+                _ => 0,
+            })
+        }
+        fn header_node_range(&self, entry: usize, offset: usize) -> Option<(usize, usize)> {
+            self.ranges.set(self.ranges.get() + 1);
+            Some(match entry {
+                1 => (200, 300),
+                2 => (400, 500),
+                _ if offset < 200 => (100, 200),
+                _ if offset < 400 => (300, 400),
+                _ => (500, 900),
+            })
+        }
+        fn outline_parent(&self, entry: usize) -> Option<usize> {
+            (entry != 0).then_some(0)
+        }
+        fn entry_on_screen(&self, _: usize) -> bool {
+            self.visibility.set(self.visibility.get() + 1);
+            false
+        }
+        fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
+            label.push_str(["parent", "first child", "second child"][entry]);
+            (entry, entry + 1)
+        }
+    }
+
+    fn outline(width: usize) -> Outline {
+        Outline {
+            inputs: Cell::new(inputs(width)),
+            lookups: Cell::new(0),
+            visibility: Cell::new(0),
+            ranges: Cell::new(0),
+        }
+    }
+
+    #[test]
+    fn header_range_reuses_only_the_same_deepest_node() {
+        for width in [100, 54] {
+            let outline = outline(width);
+            let mut header = HeaderLine::default();
+            let now = Instant::now();
+            assert!(header.refresh(&outline, now));
+            for (offset, expected_node, expected_lookups) in [
+                (130, 0, 1),
+                (220, 1, 2),
+                (250, 1, 2),
+                (420, 2, 3),
+                (450, 2, 3),
+                (600, 0, 4),
+                (650, 0, 4),
+            ] {
+                let before = (
+                    outline.lookups.get(),
+                    outline.visibility.get(),
+                    outline.ranges.get(),
+                );
+                let mut inputs = outline.inputs.get();
+                inputs.offset = offset;
+                outline.inputs.set(inputs);
+                header.refresh(&outline, now);
+                assert_eq!(outline.lookups.get(), expected_lookups);
+                assert_eq!(header.reuse.unwrap().terminal, Some(expected_node));
+                if before.0 == expected_lookups {
+                    assert_eq!(
+                        (
+                            outline.lookups.get(),
+                            outline.visibility.get(),
+                            outline.ranges.get()
+                        ),
+                        before
+                    );
+                }
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for offset in 650..700 {
+                    let mut inputs = outline.inputs.get();
+                    inputs.offset = offset;
+                    outline.inputs.set(inputs);
+                    assert!(!header.refresh(&outline, now));
+                }
+            });
+            assert_eq!(allocations, 0);
+            assert_eq!(outline.lookups.get(), 4);
+        }
+    }
+
+    #[test]
+    fn every_header_and_layout_input_invalidates_without_allocating() {
+        let outline = outline(100);
+        let now = Instant::now();
+        let mut header = HeaderLine::default();
+        header.refresh(&outline, now);
+        let cache = LayoutCache::default();
+        let resolves = Cell::new(0);
+        let resolve = || {
+            resolves.set(resolves.get() + 1);
+            ResponsivePolicy::resolve(request(100))
+        };
+        cache.get(outline.inputs.get(), resolve);
+        let mut changed = outline.inputs.get();
+        let mut keys = Vec::new();
+        changed.offset += 1;
+        keys.push(changed); // Layout's line input, range reuse still applies.
+        changed.top += 1;
+        keys.push(changed);
+        changed.projection += 1;
+        keys.push(changed);
+        changed.outline += 1;
+        keys.push(changed);
+        changed.folds += 1;
+        keys.push(changed);
+        changed.narrowing = Some((100, 900));
+        keys.push(changed);
+        changed.theme += 1;
+        keys.push(changed);
+        changed.geometry = request(54).into();
+        keys.push(changed);
+        changed.pending = true;
+        keys.push(changed);
+        changed.headerless = true;
+        keys.push(changed);
+        for (index, key) in keys.iter().copied().enumerate() {
+            outline.inputs.set(key);
+            let before = outline.lookups.get();
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                cache.get(key, resolve);
+                cache.get(key, resolve);
+                header.refresh(&outline, now);
+                assert!(!header.refresh(&outline, now));
+            });
+            assert_eq!(allocations, 0);
+            assert_eq!(resolves.get(), index + 2);
+            assert_eq!(outline.lookups.get(), before + usize::from(index != 0));
+        }
+        let before = outline.lookups.get();
+        header.note_pace(Some(now + HEADER_HOLD));
+        header.refresh(&outline, now);
+        assert_eq!(outline.lookups.get(), before + 1);
+        header.refresh(&outline, now + HEADER_HOLD);
+        assert_eq!(outline.lookups.get(), before + 2);
     }
 }

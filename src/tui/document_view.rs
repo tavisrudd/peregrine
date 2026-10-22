@@ -174,6 +174,7 @@ pub(super) struct App {
     pub(super) echo_message: Option<Echo>,
     /// The window's header line over this buffer's outline.
     pub(super) header: HeaderLine,
+    pub(super) layout_cache: window::LayoutCache<super::header_line::HeaderInputs>,
     /// The window's modeline, kept between frames.
     pub(super) modeline: ModelineCache,
     /// The `core/survey-mode` lighter the modeline shows after the mode name.
@@ -519,6 +520,7 @@ impl App {
             hover_pointer: None,
             echo_message: None,
             header: HeaderLine::default(),
+            layout_cache: Default::default(),
             modeline: ModelineCache::default(),
             cursor: 0,
             current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::DOCUMENT),

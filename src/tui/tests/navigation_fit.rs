@@ -64,8 +64,63 @@ fn startup_same_size_report_keeps_the_event_loop_projection() {
     use crate::tui::{bootstrap, interaction_input::InputEvent, presenter, run_core_loop};
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
-    const CHILD: &str = "OV_TEST_SAME_SIZE_RESIZE_CHILD";
-    if std::env::var_os(CHILD).is_none() {
+    if !private_loop_terminal(
+        "OV_TEST_SAME_SIZE_RESIZE_CHILD",
+        "tui::tests::navigation_fit::startup_same_size_report_keeps_the_event_loop_projection",
+    ) {
+        return;
+    }
+
+    let path = Path::new("browser-demo/examples/welcome.org");
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        include_str!("../../../browser-demo/examples/welcome.org"),
+        path,
+    );
+    let mut output = presenter::UiOutput::stdout();
+    let guard = presenter::TerminalGuard::new(&output).unwrap();
+    let mut initialized = bootstrap::initialize(
+        &source,
+        path,
+        None,
+        false,
+        bootstrap::Startup::default(),
+        &mut output,
+    )
+    .unwrap();
+    let app = &initialized.runtime.navigation.app;
+    assert_eq!((app.width, app.height), (124, 40));
+    assert_eq!(app.rendered_width, 124);
+    assert_eq!(app.frame_layout().rects.body.width, 124);
+    let projection = app.view.clone();
+    initialized.runtime.frame.input.deferred_event =
+        Some(InputEvent::synthetic(Event::Resize(124, 40)));
+    initialized
+        .runtime
+        .frame
+        .input
+        .typeahead
+        .push_back(InputEvent::synthetic(Event::Key(KeyEvent::new(
+            KeyCode::Char('-'),
+            KeyModifiers::ALT,
+        ))));
+    run_core_loop(&source, None, &mut output, &mut initialized).unwrap();
+    guard.finish().unwrap();
+    assert!(
+        initialized.runtime.navigation.stage_rx.is_none(),
+        "same-size report started a render job"
+    );
+    assert!(
+        std::sync::Arc::ptr_eq(&projection, &initialized.runtime.navigation.app.view),
+        "same-size report replaced the startup projection"
+    );
+}
+
+/// Keep a remaining terminal assertion or process failure isolated from the
+/// test runner. The parent only examines sanitized screen text.
+#[cfg(unix)]
+fn private_loop_terminal(child_env: &str, test_name: &str) -> bool {
+    if std::env::var_os(child_env).is_none() {
         use std::io::Read;
         use std::os::fd::{AsRawFd, FromRawFd};
         use std::process::{Command, Stdio};
@@ -123,12 +178,8 @@ fn startup_same_size_report_keeps_the_event_loop_projection() {
         }
         let mut command = Command::new(std::env::current_exe().unwrap());
         command
-            .args([
-                "--exact",
-                "tui::tests::navigation_fit::startup_same_size_report_keeps_the_event_loop_projection",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
+            .args(["--exact", test_name, "--nocapture"])
+            .env(child_env, "1")
             .env("XDG_CONFIG_HOME", "/dev/null/ov-test-config")
             .env("XDG_STATE_HOME", "/dev/null/ov-test-state")
             .env_remove("TMUX")
@@ -166,7 +217,7 @@ fn startup_same_size_report_keeps_the_event_loop_projection() {
         let text = ov_text::strip_ansi(&String::from_utf8_lossy(&output));
         assert!(status.success(), "{text}");
         assert!(text.contains("1 passed"), "child test did not pass: {text}");
-        return;
+        return false;
     }
 
     // SAFETY: this branch runs only in the fresh child process. Its private
@@ -176,10 +227,24 @@ fn startup_same_size_report_keeps_the_event_loop_projection() {
         assert_eq!(libc::ioctl(libc::STDIN_FILENO, libc::TIOCSCTTY, 0), 0);
     }
 
-    let path = Path::new("browser-demo/examples/welcome.org");
+    true
+}
+
+#[cfg(unix)]
+#[test]
+fn warmed_left_right_event_loop_does_not_allocate() {
+    use crate::tui::{bootstrap, interaction_input::InputEvent, presenter, run_core_loop};
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    if !private_loop_terminal(
+        "OV_TEST_MOTION_LOOP_ALLOCATION_CHILD",
+        "tui::tests::navigation_fit::warmed_left_right_event_loop_does_not_allocate",
+    ) {
+        return;
+    }
+    let path = Path::new("loop-allocation.org");
     let source = crate::document::OutlineDocument::from_source(
         &crate::mode::ORG_MODE,
-        include_str!("../../../browser-demo/examples/welcome.org"),
+        "* Parent\nA short line for horizontal motion.\n",
         path,
     );
     let mut output = presenter::UiOutput::stdout();
@@ -193,30 +258,59 @@ fn startup_same_size_report_keeps_the_event_loop_projection() {
         &mut output,
     )
     .unwrap();
-    let app = &initialized.runtime.navigation.app;
-    assert_eq!((app.width, app.height), (124, 40));
-    assert_eq!(app.rendered_width, 124);
-    assert_eq!(app.frame_layout().rects.body.width, 124);
-    let projection = app.view.clone();
-    initialized.runtime.frame.input.deferred_event =
-        Some(InputEvent::synthetic(Event::Resize(124, 40)));
-    initialized
-        .runtime
-        .frame
-        .input
-        .typeahead
-        .push_back(InputEvent::synthetic(Event::Key(KeyEvent::new(
-            KeyCode::Char('-'),
-            KeyModifiers::ALT,
-        ))));
-    run_core_loop(&source, None, &mut output, &mut initialized).unwrap();
+    let key = |code| {
+        InputEvent::observed(
+            Event::Key(KeyEvent::new(code, KeyModifiers::NONE)),
+            crate::tui::interaction_statistics::Kind::Key,
+            std::time::Instant::now(),
+        )
+    };
+    for pass in 0..6 {
+        // Initialization and synthetic input storage are outside the observed
+        // loop. Warm both presenter buffers and command owners before counting.
+        initialized.root_path = path.to_owned();
+        initialized.recent_files = vec![path.to_owned()];
+        initialized.runtime.frame.input.deferred_event = Some(key(if pass % 2 == 0 {
+            KeyCode::Right
+        } else {
+            KeyCode::Left
+        }));
+        initialized
+            .runtime
+            .frame
+            .input
+            .typeahead
+            .push_back(InputEvent::synthetic(Event::Key(KeyEvent::new(
+                KeyCode::Char('-'),
+                KeyModifiers::ALT,
+            ))));
+        let before = initialized
+            .runtime
+            .navigation
+            .app
+            .point
+            .as_ref()
+            .map(|point| point.byte());
+        if pass < 4 {
+            run_core_loop(&source, None, &mut output, &mut initialized).unwrap();
+        } else {
+            let (result, allocations) = crate::alloc_count::count_allocations(|| {
+                run_core_loop(&source, None, &mut output, &mut initialized)
+            });
+            result.unwrap();
+            assert_eq!(allocations, 0, "horizontal loop pass {pass}");
+            assert_ne!(
+                initialized
+                    .runtime
+                    .navigation
+                    .app
+                    .point
+                    .as_ref()
+                    .map(|point| point.byte()),
+                before,
+                "queued horizontal key must actually move point"
+            );
+        }
+    }
     guard.finish().unwrap();
-    assert!(
-        initialized.runtime.navigation.stage_rx.is_none(),
-        "same-size report started a render job"
-    );
-    assert!(
-        std::sync::Arc::ptr_eq(&projection, &initialized.runtime.navigation.app.view),
-        "same-size report replaced the startup projection"
-    );
 }

@@ -1875,6 +1875,7 @@ pub(super) struct SourceView {
     recenter: RecenterCycle,
     /// The window's header line over this buffer's symbol outline.
     pub(super) header: HeaderLine,
+    layout_cache: super::window::LayoutCache<super::header_line::HeaderInputs>,
     /// The window's modeline, kept between frames.
     modeline: super::ModelineCache,
     comment_links: ProjectionLinks,
@@ -1905,6 +1906,53 @@ impl WithHeader for SourceView {
 /// A source file's symbol outline for its header: the innermost symbol
 /// enclosing contents point and its ancestors.
 impl HeaderOutline for SourceView {
+    fn header_inputs(&self, _anchor: HeaderAnchor) -> Option<super::header_line::HeaderInputs> {
+        let mut inputs = self.layout_inputs(self.layout_request(super::ScreenSize {
+            width: self.width,
+            height: self.height,
+        }));
+        inputs.offset = *self.buffer.line_starts.get(self.point.checked_sub(1)?)?;
+        Some(inputs)
+    }
+
+    fn header_anchor_offset(&self, anchor: HeaderAnchor) -> Option<usize> {
+        let line = match anchor {
+            HeaderAnchor::WindowStart if !self.tree_only() => self.visible.line_at(self.top)?,
+            _ => self.point,
+        };
+        self.buffer.line_starts.get(line.checked_sub(1)?).copied()
+    }
+
+    fn header_node_range(&self, entry: usize, offset: usize) -> Option<(usize, usize)> {
+        let node = self.buffer.outline.get(entry)?;
+        let start_of = |line: usize| {
+            self.buffer
+                .line_starts
+                .get(line.saturating_sub(1))
+                .copied()
+                .unwrap_or(self.buffer.source.len())
+        };
+        let mut start = start_of(node.line);
+        let mut end = start_of(node.end_line.saturating_add(1));
+        // Only a miss walks the descendants. Reuse checks this child-free
+        // interval using offsets alone, including the parent's gaps after children.
+        for child in self.buffer.outline.iter().skip(entry + 1) {
+            if child.depth <= node.depth {
+                break;
+            }
+            let child_start = start_of(child.line);
+            let child_end = start_of(child.end_line.saturating_add(1));
+            if child_end <= offset {
+                start = start.max(child_end);
+            } else if child_start > offset {
+                end = end.min(child_start);
+            } else {
+                return None;
+            }
+        }
+        (start <= offset && offset < end).then_some((start, end))
+    }
+
     fn header_visibility(&self) -> HeaderVisibility {
         HeaderVisibility::Always
     }
@@ -2708,6 +2756,7 @@ impl SourceView {
             tree_projection_dirty: true,
             recenter: RecenterCycle::default(),
             header: HeaderLine::default(),
+            layout_cache: Default::default(),
             modeline: super::ModelineCache::default(),
             comment_links: ProjectionLinks::default(),
             visible_links: Vec::new(),
@@ -2751,6 +2800,17 @@ impl SourceView {
     }
 
     fn layout_for_size(&self, size: super::ScreenSize) -> super::window::FrameLayout {
+        let request = self.layout_request(size);
+        let inputs = self.layout_inputs(request);
+        self.layout_cache.get(inputs, || {
+            super::window::ResponsivePolicy::resolve(request)
+                .with_initial_header(self.initial_headerless_end(), self.top)
+                .with_pending_header(inputs.pending)
+                .with_preview_chrome(inputs.headerless)
+        })
+    }
+
+    fn layout_request(&self, size: super::ScreenSize) -> super::window::LayoutRequest {
         let external_menu = self.external_picker_rows.is_some();
         let tree = self.tree_only();
         let mut request = super::window::LayoutRequest::for_screen(
@@ -2780,10 +2840,25 @@ impl SourceView {
         request.window = self.window_id;
         request.frame = self.frame_id;
         request.tree_share = self.tree_share;
-        super::window::ResponsivePolicy::resolve(request)
-            .with_initial_header(self.initial_headerless_end(), self.top)
-            .with_pending_header(!self.outline_ready)
-            .with_preview_chrome(external_menu && self.picker_contents_only)
+        request
+    }
+
+    fn layout_inputs(
+        &self,
+        request: super::window::LayoutRequest,
+    ) -> super::header_line::HeaderInputs {
+        super::header_line::HeaderInputs {
+            offset: self.point,
+            top: self.top,
+            projection: self.projection_generation,
+            outline: self.outline_generation,
+            folds: self.fold_generation,
+            narrowing: self.zoom_extent(),
+            theme: super::faces::generation(),
+            geometry: request.into(),
+            pending: !self.outline_ready,
+            headerless: self.external_picker_rows.is_some() && self.picker_contents_only,
+        }
     }
 
     pub(super) fn viewport(&self) -> usize {
@@ -5789,7 +5864,13 @@ impl SourceView {
                 self.viewport_readiness.invalidate();
             }
         }
-        self.prepare_visible_large_styles();
+        // Cached readiness proves an idle large-line scan has no work. A live
+        // job must still be polled/cancelled even when the viewport moved.
+        if self.literal_style_job.is_some()
+            || (!self.literal_lines.is_empty() && self.highlighting && !self.first_viewport_ready())
+        {
+            self.prepare_visible_large_styles();
+        }
         if changed {
             self.paint_changed();
         }
@@ -9402,6 +9483,28 @@ mod tests {
             faces::SEARCH_CURRENT_MATCH.get().fg
         );
         assert_ne!(cell.attrs & ov_render::Face::ITALIC, 0);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn header_parent_range_excludes_children_without_allocating() {
+        let (mut view, path) = open_ready("header-parent-range", "rs",
+            "fn outer() {\n let a = 1;\n fn first() {\n  let b = 2;\n }\n let c = 3;\n fn second() {\n  let d = 4;\n }\n let e = 5;\n}\n", None);
+        view.wait_for_outline();
+        let parent = view.symbol_index_at(2).unwrap();
+        assert_ne!(view.symbol_index_at(4), Some(parent));
+        assert_ne!(view.symbol_index_at(8), Some(parent));
+        assert_eq!(view.symbol_index_at(6), Some(parent));
+        let offset = view.buffer.line_starts[5];
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            assert_eq!(
+                view.header_node_range(parent, offset),
+                Some((view.buffer.line_starts[5], view.buffer.line_starts[6]))
+            );
+            view.frame_layout();
+            view.frame_layout();
+        });
+        assert_eq!(allocations, 0);
         std::fs::remove_file(path).unwrap();
     }
 

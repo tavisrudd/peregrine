@@ -1555,6 +1555,16 @@ without constructing mark coordinates or cloning an unchanged path. Only a
 new active file allocates its recent-files path; existing entries are promoted
 without duplicating their order.
 
+Idle loop work uses existing owner signals: pending collector/editor work,
+entry and overlay presence, retained stage commands, visible peer leaves and
+the mode's generator capability. Entry fitting and the preview boundary do not
+build a stand-in layout without an owner. A ready source viewport skips the
+large-line preparation scan; a live style job still receives its ordinary
+polling and offscreen cancellation. Result channels without a reliable ready
+signal retain collection on every pass, as does generic visible-style
+admission. These guards do not infer readiness from the absence of a wake.
+
+
 
 - A rendered Org anchor sigil has its own document pointer-map target. An
   unmodified left click resolves to =core/org-anchor-backlinks=; Ctrl-click
@@ -2137,6 +2147,21 @@ not hide ordinary peers' headers. Accepting or cancelling restores normal chrome
 :ID: org:01a13b94-0c7c-7630-b89a-e779c04a408b
 :ADDED: [2026-10-14 Wed 11:02]
 :END:
+The shared =HeaderOutline= interface supplies cheap source offsets and typed
+projection, outline, fold/narrowing, theme and geometry inputs. The header
+retains its deepest node and a child-free source interval. Point motion inside
+that interval reuses the breadcrumb before entry lookup, visibility checks or
+label work. A changed viewport, generation, anchor policy or due hold performs
+the ordinary computation. Window-start translation runs only after reuse fails;
+unchanged top anchoring does not search the source projection again.
+
+Document and source windows retain the same generic =LayoutCache= from
+=window.rs=. It keys immutable geometry by the complete responsive request and
+header inputs. Repeated queries reuse that geometry; changed inputs resolve it
+before consumers proceed. Initial-header boundary queries run only on a miss,
+with no cache allocation. Stand-in headers without exact source facts keep
+the ordinary uncached behavior.
+
 =header-line= has no background by default. Breadcrumb and companion headers
 retain their text and focus attributes, with the face still available for user
 overrides. Ordinary buffer contents use a first-cell =hl-line= marker after

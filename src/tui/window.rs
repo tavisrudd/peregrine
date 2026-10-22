@@ -27,6 +27,79 @@ pub(super) use responsive::{
 };
 pub(super) use tree::{Axis, WindowTree};
 
+/// A window's typed memo for immutable geometry. Callers supply all policy
+/// inputs and defer expensive header-boundary queries until a cache miss.
+pub(super) struct LayoutCache<K: Copy> {
+    cached: std::cell::Cell<Option<(K, FrameLayout)>>,
+}
+
+impl<K: Copy> Default for LayoutCache<K> {
+    fn default() -> Self {
+        Self {
+            cached: std::cell::Cell::new(None),
+        }
+    }
+}
+
+impl<K: Copy + PartialEq> LayoutCache<K> {
+    pub(super) fn get(&self, key: K, resolve: impl FnOnce() -> FrameLayout) -> FrameLayout {
+        if let Some((previous, layout)) = self.cached.get() {
+            if previous == key {
+                return layout;
+            }
+        }
+        let layout = resolve();
+        self.cached.set(Some((key, layout)));
+        layout
+    }
+}
+
+/// Complete responsive request identity without resolving geometry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct LayoutInputs {
+    frame: FrameId,
+    window: WindowId,
+    surface: Rect,
+    panel: PanelSpace,
+    minimum_body: usize,
+    companion: bool,
+    link_preview: LinkPreviewSpace,
+    link_preview_min_columns: usize,
+    focus_tree: Option<bool>,
+    tree_share: Option<TreeShare>,
+}
+
+impl From<LayoutRequest> for LayoutInputs {
+    fn from(request: LayoutRequest) -> Self {
+        // Exhaustive destructuring keeps new responsive inputs from silently
+        // escaping the cache key when LayoutRequest grows.
+        let LayoutRequest {
+            frame,
+            window,
+            surface,
+            panel,
+            minimum_body,
+            companion,
+            link_preview,
+            link_preview_min_columns,
+            focus_tree,
+            tree_share,
+        } = request;
+        Self {
+            frame,
+            window,
+            surface,
+            panel,
+            minimum_body: minimum_body.0,
+            companion,
+            link_preview,
+            link_preview_min_columns,
+            focus_tree,
+            tree_share,
+        }
+    }
+}
+
 /// Borrowed window input displayed in the frame minibuffer. The window
 /// retains the query and cursor while a frame overlay temporarily owns input.
 #[derive(Clone, Copy)]

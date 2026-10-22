@@ -4406,7 +4406,12 @@ fn run_core_loop(
                 true,
             );
         }
-        if let Some(reply) = runtime.frame.input.interaction_timing.collector.poll() {
+        let collector_reply = if runtime.frame.input.interaction_timing.collector.waiting() {
+            runtime.frame.input.interaction_timing.collector.poll()
+        } else {
+            None
+        };
+        if let Some(reply) = collector_reply {
             match reply {
                 interaction_collector::Reply::Snapshot(snapshot) => {
                     if !runtime.frame.input.has_deferred_input()
@@ -4452,7 +4457,12 @@ fn run_core_loop(
         if exiting {
             runtime.editor.cancel();
         }
-        if let Some(update) = runtime.editor.poll(output)? {
+        let editor_update = if runtime.editor.pending() {
+            runtime.editor.poll(output)?
+        } else {
+            None
+        };
+        if let Some(update) = editor_update {
             if update.resumed {
                 resume_screen(
                     &mut runtime.frame.display.presenter,
@@ -4567,8 +4577,8 @@ fn run_core_loop(
         ) {
             runtime.frame.display.redraw = true;
         }
-        pick_invocation::configure(&mut runtime.navigation);
         if runtime.navigation.primary.pick_invocation.is_some() {
+            pick_invocation::configure(&mut runtime.navigation);
             let Some(entries) = runtime.navigation.app.entries.as_ref() else {
                 return Ok(crate::pick::Outcome::Cancelled);
             };
@@ -4576,7 +4586,8 @@ fn run_core_loop(
                 return Err(io::Error::other(error));
             }
         }
-        if runtime.navigation.source_view.is_none() {
+        if runtime.navigation.source_view.is_none() && runtime.navigation.app.link_preview.is_some()
+        {
             runtime.frame.display.redraw |= runtime.navigation.app.poll_link_preview(
                 !runtime.frame.input.overlay.is_none(),
                 runtime.frame.display.frame_rate.interval(),
@@ -4585,7 +4596,9 @@ fn run_core_loop(
         if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
             preview.set_frame_interval(runtime.frame.display.frame_rate.interval());
         }
-        let entry_layout = runtime.navigation.app.frame_layout();
+        let entry_layout = (runtime.navigation.app.entries.is_some()
+            || matches!(runtime.frame.input.overlay, Overlay::Zoxide(_)))
+        .then(|| runtime.navigation.app.frame_layout());
         let entry_frame_interval = runtime.frame.display.frame_rate.interval();
         if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
             if menu.applicable(&runtime.navigation) {
@@ -4605,7 +4618,7 @@ fn run_core_loop(
         }
         if let Some(entries) = &mut runtime.navigation.app.entries {
             entries.set_preview_frame_interval(entry_frame_interval);
-            entries.fit(entry_layout);
+            entries.fit(entry_layout.expect("entry owner or zoxide admission scheduled layout"));
             runtime.frame.display.redraw |= entries.poll();
             runtime.frame.display.redraw |=
                 entries.poll_selection(runtime.navigation.primary.selection_session.as_mut());
@@ -4670,8 +4683,10 @@ fn run_core_loop(
                 .input
                 .release_search_command(state.map(|(owner, _)| owner), ready);
         }
-        cursor_dispatch::replay_stage_command(runtime);
-        if !runtime.frame.input.has_deferred_input() {
+        if runtime.navigation.stage_wait.is_some() {
+            cursor_dispatch::replay_stage_command(runtime);
+        }
+        if runtime.navigation.stage_wait.is_some() && !runtime.frame.input.has_deferred_input() {
             let (ran, waiting) = run_waiting_command(
                 &mut runtime.navigation,
                 source,
@@ -4797,7 +4812,14 @@ fn run_core_loop(
         }
         // The other windows' reflows land here too, so a frame held for
         // their geometry is released without waiting for input.
-        if runtime.poll_other_window_geometry() {
+        if runtime
+            .frame
+            .display
+            .leaves
+            .iter()
+            .any(|(id, _)| *id != runtime.frame.selection.selected())
+            && runtime.poll_other_window_geometry()
+        {
             runtime.frame.display.redraw = true;
         }
         let point_target = point_information::target(&runtime.navigation);
@@ -5095,13 +5117,15 @@ fn run_core_loop(
         {
             runtime.messages.note_echo(status, kind);
         }
-        if runtime.navigation.refresh_generated(&session_data(
-            &runtime.messages,
-            &runtime.frame.input.keymap,
-            runtime.navigation.major_mode(),
-            &runtime.navigation_defaults,
-            runtime.frame.input.interaction_timing.snapshot.as_ref(),
-        )) {
+        if runtime.navigation.major_mode().generator().is_some()
+            && runtime.navigation.refresh_generated(&session_data(
+                &runtime.messages,
+                &runtime.frame.input.keymap,
+                runtime.navigation.major_mode(),
+                &runtime.navigation_defaults,
+                runtime.frame.input.interaction_timing.snapshot.as_ref(),
+            ))
+        {
             runtime.frame.display.timer.log_refreshed();
             runtime.frame.display.redraw = true;
         }
@@ -5178,7 +5202,10 @@ fn run_core_loop(
             if early_event.is_none() && runtime.apply_divider_drag() {
                 continue;
             }
-            if early_event.is_none() {
+            if early_event.is_none()
+                && (runtime.navigation.app.entries.is_some()
+                    || !runtime.frame.input.overlay.is_none())
+            {
                 let preview_changed = preview::poll_frame_boundary(runtime);
                 runtime.frame.display.redraw |= preview_changed;
             }
@@ -5761,7 +5788,14 @@ fn run_core_loop(
             // The other window's styling comes after every poll of the
             // selected window, so waiting for it never delays the selected
             // window's own results.
-            if runtime.poll_other_windows() {
+            if runtime
+                .frame
+                .display
+                .leaves
+                .iter()
+                .any(|(id, _)| *id != runtime.frame.selection.selected())
+                && runtime.poll_other_windows()
+            {
                 runtime.frame.display.redraw = true;
                 continue;
             }

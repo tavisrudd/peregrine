@@ -184,6 +184,42 @@ impl WithHeader for App {
 /// A document's outline for its header: the heading the cursor (or the
 /// stand-in's line) is in, and its ancestors.
 impl HeaderOutline for App {
+    fn header_inputs(&self, anchor: HeaderAnchor) -> Option<header_line::HeaderInputs> {
+        // Stand-ins lack the document projection's exact source coordinates.
+        if self.viewport_preview.is_some() {
+            return None;
+        }
+        let row = match anchor {
+            HeaderAnchor::WindowStart if !self.tree_only() => self.top,
+            _ => self.cursor,
+        };
+        let line = self.view.source_lines.get(row).copied().flatten()?;
+        let mut inputs = self.layout_inputs(
+            self.layout_request(
+                crate::tui::ScreenSize {
+                    width: self.width,
+                    height: self.height,
+                },
+                self.tree_cache
+                    .as_ref()
+                    .is_some_and(|tree| tree.state.shown),
+            ),
+        );
+        inputs.offset = *self.facts.source_line_offsets.get(line.checked_sub(1)?)?;
+        Some(inputs)
+    }
+
+    fn header_node_range(&self, entry: usize, offset: usize) -> Option<(usize, usize)> {
+        let start = self.outline.get(entry)?.offset;
+        // A heading's following heading starts either a child or the next
+        // sibling/ancestor. The cached interval must stop at that boundary.
+        let end = self
+            .outline
+            .get(entry + 1)
+            .map_or(usize::MAX, |node| node.offset);
+        (start <= offset && offset < end).then_some((start, end))
+    }
+
     fn header_entry(&self, anchor: HeaderAnchor) -> Option<usize> {
         match anchor {
             HeaderAnchor::WindowStart if !self.tree_only() && self.viewport_preview.is_none() => {
