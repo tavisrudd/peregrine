@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C781
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -10,6 +10,12 @@
 :ID: org:01a16096-cfdb-735b-b7e6-d8e381adf1da
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 20:30]--[2026-10-21 Wed 21:11] => 0:41
+CLOCK: [2026-10-21 Wed 21:24]--[2026-10-21 Wed 21:46] => 0:22
+CLOCK: [2026-10-21 Wed 21:47]--[2026-10-21 Wed 22:04] => 0:17
+CLOCK: [2026-10-21 Wed 22:06]--[2026-10-21 Wed 22:26] => 0:20
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -26,6 +32,34 @@
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 - Card state TODO → STARTED [2026-10-21 Wed 20:28]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-21 Wed 20:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 21:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-21 Wed 21:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 21:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-21 Wed 21:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 22:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-21 Wed 22:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 22:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → WAITING [2026-10-21 Wed 22:30]
+  Note: Code landed (6bc8544a..fddf4268); instruction comparison waits for the C778 motion driver
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -57,6 +91,8 @@ UI CPU per key. Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the mot
 Allowed paths: =src/tui/canvas.rs=, =src/tui/presenter.rs=,
 =src/tui/frame_present.rs=, =crates/ov-render/src/surface.rs=, their tests,
 =docs/context/drawing-and-input.org=.
+Review-authorized paths also include the entry-drawing branch in
+=src/tui/document_view/paint.rs= and =crates/ov-render/README.md=.
 
 Out of scope: the cell-proof map (that is [[file:../C782/index.org][C782]]);
 skipping repaint of other windows or panes ([[file:../C759/index.org][C759]]);
@@ -64,17 +100,17 @@ changing which rows a kept frame paints; any change to the paint record from
 C755.
 
 Done when:
-- [ ] The canvas surface persists between frames; a kept frame does not
+- [X] The canvas surface persists between frames; a kept frame does not
   blank or copy rows it does not paint.
-- [ ] The composer receives the set of rows painted this frame (a bitmap or
+- [X] The composer receives the set of rows painted this frame (a bitmap or
   per-row generation) and diffs and commits only those rows; full frames
   still diff everything.
-- [ ] The existing full-repaint equivalence test
+- [X] The existing full-repaint equivalence test
   (=cursor_only_frames_keep_body_rows_and_match_a_full_repaint=) passes
   unchanged, and a new test asserts that a kept Left/Right frame reads and
   writes only the painted rows (count compared cells or rows).
-- [ ] =warm_kept_body_character_motion_allocates_nothing= still passes.
-- [ ] Resize, theme change, focus resume and a failed write still force a
+- [X] =warm_kept_body_character_motion_allocates_nothing= still passes.
+- [X] Resize, theme change, focus resume and a failed write still force a
   full frame (existing tests, plus one for each that lacks one).
 - [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
   (main) against candidate with an A/A null, and recorded under the last task.
@@ -91,22 +127,51 @@ workload is on main. The repaint-parity test can flake on a late outline result
 ([[file:../C817/index.org][C817]]); a single failure that passes on rerun is
 that flake, not this change.
 
-* TODO Persistent canvas surface
+* DONE Persistent canvas surface
 :PROPERTIES:
 :ID: org:01a160ac-d67f-75b3-9832-80ad3f74fef4
 :ADDED: [2026-10-21 Wed 15:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 20:39] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Stop clearing and swapping the canvas for kept frames; clear only rows that
 will be painted. Keep the full clear for full frames.
 
-* TODO Row-scoped diff and commit
+The canvas keeps its accepted cell surface between frames. A matching layout
+protects the selected body until the unchanged C755 paint-record decision
+chooses the rows to repaint. Other columns are cleared normally, including
+companions and parked windows. Kept rows reuse cached cluster facts; only
+painted body rows are scanned for new cluster facts. Cell-proof copying stays
+on the existing path owned by [[file:../C782/index.org][C782]]. No window or view ownership changed.
+
+An unpresented draft cannot authorize surface reuse. A successful terminal
+write accepts the surface with its existing paint record; resize, identity
+resets, invalidation and failed writes retain full-frame fallback.
+
+* DONE Row-scoped diff and commit
 :PROPERTIES:
 :ID: org:01a160ac-d67f-75b3-9832-80ac9193abb9
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 20:39] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 Pass painted rows to the composer and limit =diff= and =commit= to them.
+
+The presenter supplies its painted-row mask to the existing composer. Staging
+copies only those complete rows without restoring the stale back image.
+Reserved dirty capacity preserves separated row spans; diff and commit visit
+those spans only. Unknown terminal state still stages and emits a whole frame.
+Debug-only receipts count actual staging, diff access and commit sites; they
+are absent from release instruction workloads. The unchanged repaint-parity
+test passes across document/source, wrapped and split-window cases.
 
 * TODO Tests and measurement
 :PROPERTIES:
@@ -116,3 +181,126 @@ Pass painted rows to the composer and limit =diff= and =commit= to them.
 
 Add the row-count test, check the forced-full-frame cases, then measure as
 described in C778 and record the result here.
+The unchanged full-repaint equivalence test and warm kept-motion allocation
+regression pass. New frame coverage counts actual row staging, diff access
+and commit at desktop and phone widths in Org and source views; no unpainted
+row is visited. Combining-glyph rows also verify cached cluster facts against
+the full repaint. A 170-by-48 composer fixture preserves unpainted gaps and
+visits only its two painted rows. Resize, theme change, focus/resume
+invalidation, failed flush and an abandoned private draft all force a full
+frame and pass repaint equivalence.
+
+Formatting, workspace tests and clippy with warnings denied pass for the code
+phase. The instruction comparison is intentionally pending the supervisor's
+handoff after the C778 workload lands. No instruction target is claimed and
+no wall-time or latency-distribution measurement has run.
+
+
+One parallel workspace run failed the unchanged-frame assertion in
+frames_that_change_more_than_point_paint_every_row. Its single isolated retry
+passed. This uses the same source fixture and unchanged-frame assumption
+tracked by [[file:../C817/index.org][C817]]; the precise readiness transition
+was not captured. The assertion and fixture remain unchanged.
+
+A private terminal check at 100 and 54 columns covered Org and Rust character
+and line motion, incremental search, resize, focus events and window splits.
+Screen text and opened screenshots showed fitted modelines, the expected
+cursor position and intact combining and wide glyphs, without redraw debris.
+The automatic frame checker passed its scroll, jump, narrow and stage cases.
+Its wrapped-source reference skips scroll-offset, header and colour checks;
+current-line checks still run. Markdown folding produced missing-current-line
+findings at both widths. Unchanged main at =556d4548= reproduced all six
+findings with the same missing-current-line pattern. This is a pre-existing
+folding issue; folding behaviour and the checker remain unchanged.
+
+Code and tests are ready for review at =fddf4268=, rebased onto =26a84fc8=.
+The final formatting, full workspace tests and clippy checks all pass. The
+[[file-rev:fddf4268:src/tui/canvas.rs][persistent canvas]] and
+[[file-rev:fddf4268:crates/ov-render/src/surface.rs][row-scoped composer]]
+implement the code phase. The last task stays open for the C778 comparison;
+no measurement has been started.
+
+Entry painters that bypass the shared window painter plan with no retained
+body record before drawing. This clears protected document rows up front,
+so a directory frame composes once, including when its tree is shown.
+Tree visibility does not add a frame-level retention restriction.
+An omitted plan asserts in debug builds; the recompose remains only as a
+release safety net. The staging boundary also asserts that no body remains
+unplanned. Window and view ownership
+remain unchanged.
+
+The directory regression first accepts a kept document in exactly the
+future directory layout. It then uses the real frame path for the directory
+transition and subsequent frames, counting actual composition passes before
+the full-repaint oracle. This catches extra passes independently of output
+parity. The counter exists only in test builds.
+
+The painted-row regression now publishes three kept frames consecutively
+before invoking the full-repaint oracle. Its staging, diff and commit counts
+are checked on every frame, including the accumulated retained surface.
+
+The render crate README now describes persistent surfaces and painted-row
+staging, diff and commit. The buffer-swapping =FrameComposer::stage_frame=
+API is retained for its current composer-test callers; its doc comment names
+that use and directs the live TUI to =stage_rows=.
+
+The review fixes are separate commits: =96fa93ad= (unplanned body fallback),
+=79e6ff4f= (consecutive kept frames), and =69b2c8ab= (render API docs).
+The original implementation rebases to =6bc8544a=. The branch includes C778's
+motion driver on main; the instruction comparison still awaits the
+supervisor's handoff after this code review round.
+
+The first rebased review round passed formatting, full workspace tests and
+clippy with warnings denied, including the refreshed repository Org corpus
+and the review notes. No test failed in that round. A private terminal
+check at 100 and 54 columns moved in the document, followed its directory
+link and moved within the listing. Opened screenshots show intact directory
+rows and fitted modelines, with no text left from the preceding document.
+Measurement remains unstarted for the next supervisor handoff.
+
+The new regression passed at both widths. Removing the up-front entry plan
+reproduced two composition passes where the test requires one. Restoring the
+plan makes the directory transition and later frames compose once, with full
+repaint equivalence. Debug builds now also reject an omitted body plan before
+any fallback can conceal it.
+
+One parallel review-round run failed the unchanged source-frame assertion in
+=cursor_only_frames_keep_body_rows_and_match_a_full_repaint= at 100 columns;
+its single isolated retry passed. This is the readiness flake tracked by
+[[file:../C817/index.org][C817]], without a reported full-repaint mismatch.
+The same run failed
+=resident_memory_samples_without_allocating_and_follows_growth=: its
+process-wide sample rose from 372752 to 403132 KiB after touching 64 MiB.
+Its single isolated retry passed. The supervisor now tracks this flake on
+[[file:../C850/index.org][C850]]. Both assertions and their fixture/readiness
+code remain unchanged.
+
+Review round two is ready at =6ebc4e8a= on =5fcfd4b3=. The
+[[file-rev:fddf4268:src/tui/document_view/paint.rs][entry body plan]] clears
+before drawing; the directory regression requires one real composition and
+full-repaint equivalence at both widths. The final default parallel workspace
+run passes, including both tests that had failed earlier. Formatting and
+clippy with warnings denied also pass. Private terminal transitions and
+repeated directory keys at 100 and 54 columns retain intact rows and fitted
+modelines in opened screenshots, with no preceding document text left behind.
+Measurement remains unstarted for the supervisor's next handoff.
+
+Review round three removes the tree guard from frame-level body retention.
+The active entry painter plans with no record even when the tree is shown.
+No stale-cell case requiring a new tree restriction was found. A new test
+checks three consecutive kept Left/Right frames with a visible outline
+companion in Org and source views, including full-repaint equivalence and a
+single composition per frame. The fixture settles source outline readiness
+explicitly before checking retention.
+
+Review round three is ready at =fddf4268= on =26a84fc8=. The
+[[file-rev:fddf4268:src/tui/tests/frame_present.rs][tree retention test]]
+passes with visible companions in Org and source at 100 and 170 columns.
+Formatting, full workspace tests and clippy with warnings denied pass after
+the rebase and fresh Org corpus, including the unchanged C755 parity and
+allocation tests and the directory one-composition test.
+Private terminal checks at 100 and 54 columns show intact contents, tree
+rows and modelines in opened screenshots. At 100 columns the tree remains
+beside contents during character motion; at 54 columns its focused view
+returns to contents for character motion. The phone body text equals a forced
+resize repaint. Measurement remains unstarted for the next handoff.

@@ -11,6 +11,14 @@
 :ADDED: [2026-10-21 Wed 14:28]
 :GROUPS: C779
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:44]--[2026-10-21 Wed 19:46] => 0:02
+CLOCK: [2026-10-21 Wed 19:46]--[2026-10-21 Wed 20:10] => 0:24
+CLOCK: [2026-10-21 Wed 20:14]--[2026-10-21 Wed 21:18] => 1:04
+CLOCK: [2026-10-21 Wed 21:22]--[2026-10-21 Wed 21:37] => 0:15
+CLOCK: [2026-10-21 Wed 21:38]--[2026-10-21 Wed 21:43] => 0:05
+CLOCK: [2026-10-21 Wed 22:27]--[2026-10-21 Wed 22:30] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
@@ -22,6 +30,42 @@
 - Card state TODO → STARTED [2026-10-21 Wed 19:43]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-21 Wed 19:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 19:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 19:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 20:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 20:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 21:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 21:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 21:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 21:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 21:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 22:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 22:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 #+title: C778 — Interaction records show kept rows; committed motion workload
 #+date: 2026-10-21
@@ -36,8 +80,8 @@
 Every card in [[file:../C779/index.org][C779]]'s group measures against the same
 motion workload, and today it exists only as an uncommitted script. Interaction
 records also cannot show whether a frame kept the presented body rows
-([[file:../C755/index.org][C755]]), so a slow =forward-char= cannot be told apart
-from a full repaint. This card delivers both; it changes no rendering.
+([[file:../C755/index.org][C755]]), so a slow =forward-char= cannot be told
+apart from a full repaint. This card delivers both; it changes no rendering.
 
 * Scope and gate
 :PROPERTIES:
@@ -55,42 +99,170 @@ Out of scope: any change to what is painted or when; new statistics beyond
 the two fields below; changes to other =bench_ab.py= modes.
 
 Done when:
-- [ ] Each interaction record carries the number of terminal rows written and
+- [X] Each interaction record carries the number of terminal rows written and
   whether the frame kept body rows; the record detail view shows both, and a
   test asserts both for a kept Left/Right frame and a full-repaint frame.
-- [ ] =scripts/bench_ab.py --motion= runs Left/Right along one long row and
+- [X] =scripts/bench_ab.py --motion= runs Left/Right along one long row and
   Up/Down inside the viewport (the top row must not change; the run fails if
   it does) on =docs/context/render.org=, =src/tui.rs= and
   =*interaction-stats*= (opened with =g i=), at 170 by 48 and 54 by 30, one
   key per 30 ms, in a private tmux server, with scratch XDG directories.
-- [ ] It reports per workload and arm: user-mode instructions per key on the
+- [X] It reports per workload and arm: user-mode instructions per key on the
   UI thread (pinned, A/A null included), and from the interaction statistics
   dump the p10, p50, p90 and p99 latency plus rows written per frame.
-- [ ] A short entry in =docs/context/measurement.org= says how to run it.
+- [X] A short entry in =docs/context/measurement.org= says how to run it.
 - [ ] A baseline run on main is recorded under the task below.
 
 Stop and record on the card instead of continuing if: the tmux driving cannot
 keep one key per frame (keys coalesce), or per-thread counting cannot isolate
 the UI thread; describe what you saw.
 
-* TODO Rows written and kept rows in interaction records
+* DONE Rows written and kept rows in interaction records
 :PROPERTIES:
 :ID: org:01a160ac-d604-70e9-b280-779520e38e79
 :ADDED: [2026-10-21 Wed 15:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 20:09] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 
 The frame path already knows how many rows it wrote and whether it kept body
 rows; carry those two values into the record and its detail view.
 
-* TODO Motion workload in bench_ab
+Implemented in
+[[file-rev:66f4a6b4:src/tui/interaction_collector.rs][presentation aggregation]]
+and the
+[[file-rev:66f4a6b4:src/tui/interaction_details.rs][record detail view]].
+The existing terminal-row count and the actual presentation's kept-body flag
+reach each raw presentation and the retained interaction sample. The sample
+and its detail table describe the last observed successful presentation;
+missing evidence is null in the dump and Unknown in the table. Raw records
+still describe each provisional or final attempt separately. Shared frames
+report the same values to each interaction they serve.
+
+The collector bounds pending presentation evidence and retains completed
+samples independently of raw trace eviction. Late evidence updates only its
+exact retained event. The capture record keeps its existing fixed stride;
+paint decisions, frame holds and presentation timing are unchanged.
+
+The separate review fix in
+[[file-rev:9ab75cbd:src/tui/frame_present.rs][presentation reporting]]
+reports false after terminal-region invalidation forces a repaint, even when
+composition had kept the body. Its regression covers desktop and phone widths.
+The approved review also updates the README detail-field description and
+realigns the collector test fixture. Painting and scheduling are unchanged.
+
+Tests check actual kept Left/Right frames and full repaints, raw and retained
+exports, bounded pending evidence, and detail fields after raw trace eviction.
+Warm complete-frame, kept-body and arrow allocation checks pass. The final
+full workspace run, formatting and Clippy with warnings denied pass on main
+bd31ca88 with a refreshed corpus.
+The docs check covers the field names and their semantics.
+
+Private-terminal checks at 100 and 54 columns confirmed true and false kept
+flags in the dump and both values in the detail view. Opened screenshots show
+readable counts and flags, with the longer label wrapping on the phone.
+Task two is implemented below; the baseline is incomplete.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16180-be03-743b-83d9-6864f1101073
+:ADDED: [2026-10-21 Wed 19:46]
+:END:
+May task one also change the typed presentation payload in
+[[file-rev:fbe7c45e:src/event_trace.rs][Record::Presentation]]
+and expose the existing
+[[file-rev:fbe7c45e:src/tui/canvas.rs][Canvas::keeps_body accessor]]?
+Please also confirm that the statistics-view allowance includes
+[[file-rev:fbe7c45e:src/tui/interaction_statistics.rs][the retained Sample and dump]].
+
+The presentation payload already contains written rows, and the collector
+exports them as =rows=. The detail view already totals these counts. Kept-body
+state is private to Canvas; its existing accessor is compiled only for tests.
+The current allowed files cannot read that state in production or add it to
+the typed presentation payload.
+
+Proposed scope: reuse the existing presentation row count, add only the
+requested kept-body boolean to its payload, and remove =#[cfg(test)]= from
+the existing read-only accessor. Carry the two requested values into retained
+interaction records, their dump and detail view, with kept/full-repaint tests.
+No paint decision, scheduling or terminal-output behavior would change.
+These dependencies required the explicit scope extension approved below.
+No measurements or workload implementation preceded that approval.
+
+Supervisor answer (2026-10-21): approved as proposed. Allowed paths gain
+=src/event_trace.rs= for the one kept-body boolean on the presentation payload,
+and =src/tui/canvas.rs= only to drop =#[cfg(test)]= from the existing read-only
+=keeps_body= accessor. The statistics-view allowance includes
+=src/tui/interaction_statistics.rs= (retained Sample and dump). Reuse the
+existing written-row count; nothing that decides paint or timing changes.
+
+* DONE Motion workload in bench_ab
 :PROPERTIES:
 :ID: org:01a160ac-d604-70e9-b280-7794225af8c9
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 21:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
-Follow the existing =--picker= mode's structure for driving tmux and reading
-the statistics dump. Name the binaries through a symlink called =org-view=,
-because other names run in print mode.
+Implemented in
+[[file-rev:8a711f2d:scripts/bench_motion.py][the motion driver]]
+and the isolated
+[[file-rev:22a840bc:scripts/bench_ab.py][bench_ab entry point]].
+The committed mode covers Left/Right on a long row and interior Up/Down on
+all three named surfaces at both sizes. Each viewer uses a private tmux
+server, scratch XDG paths and an executable symlink named =org-view=.
+After counting, terminal replay checks the top body row for each frame. Inputs
+use fixed 30 ms deadlines; a missed deadline stops instead of sending a burst.
+Missing results, shared frames, coalesced outcomes and trace loss also stop.
+
+The whole viewer process is pinned. The acknowledged user-mode counter
+attaches only to its main UI thread with inheritance disabled. Each case uses
+a discarded warm-up and rotating control, candidate and A/A-null arms. The
+report implements completed latency p10/p50/p90/p99, plus instructions per key
+and raw rows per frame.
+Rows include provisional presentations, with a mean and maximum so a full
+repaint preceding a kept final sample remains visible. The
+[[file-rev:8a711f2d:docs/context/measurement.org][measurement recipe]]
+describes the mode, counter boundaries and stop rules.
+
+Formatting, the full workspace suite and Clippy pass. Python checks pass,
+including raw provisional-frame accounting, coalescing rejection, counter
+scope and terminal replay. A four-key instruction-only validation passed all
+twelve cases with a warm-up and all three arms; every raw motion presentation
+was covered by replay, and the top row stayed fixed. This used the same debug
+binary on each arm to validate the driver, not to establish a baseline.
+
+The separate review fix in
+[[file-rev:8a711f2d:scripts/bench_motion.py][driver isolation and cleanup]]
+pins Python to another available core and moves raw terminal replay outside
+the counted loop. The counter starts only after the dump completion echo has
+been cleared and the screen has settled. Tmux ownership precedes session
+creation, so a startup timeout still cleans up its server. All four XDG paths
+are private. Parsed dumps and terminal streams are removed per run, retaining
+only extracted evidence and small configuration and counter files.
+
+Review traced the earlier send deadline failure to driver descheduling.
+The receipt now records the driver core and worst send-start lateness,
+including lateness when the deadline guard stops. Following the fix, all
+four-key cases passed with the driver on core 19 and viewer on core 18. No
+keys coalesced or changed the top row; complete replay covered every raw
+motion presentation. Bulk dumps and terminal streams were absent afterward.
+Worst send-start lateness was 24.6 ms on the loaded host. The Python suite,
+formatting, fresh-corpus workspace tests and Clippy all pass on main bd31ca88.
+No latency percentiles were reported during driver validation. The release
+baseline status is recorded under the task below.
+
+An earlier full workspace run failed the unrelated source-view test
+=approximate_rows_draw_but_stay_requested_until_exact_rows=
+at its approximate-row assertion. It passed once in isolation, and the later
+full workspace run passed. No tracking card was found; no unrelated source
+or card was changed. Private servers and viewers were stopped.
 
 * TODO Baseline on main
 :PROPERTIES:
@@ -98,5 +270,51 @@ because other names run in print mode.
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-Run the workload on main and record the table here; C780 to C789 compare
-against it.
+The quiet-host baseline stopped on its send deadline guard with worst
+lateness of 100.894 ms. The supervisor's stop instruction ends task three's
+measurement budget here: no retry, pacing change or build followed the stop.
+No complete case or measured round finished, so there is no valid instruction
+or latency baseline table. The acceptance checkbox remains open.
+
+| Result                  | Value                                      |
+|-------------------------+--------------------------------------------|
+| Status                  | budget-spent                               |
+| Worst send lateness     | 100.894 ms                                 |
+| Failed stage            | Org Left/Right, 170 by 48, candidate warm-up |
+| Completed measured runs | None                                       |
+| Completed cases         | None                                       |
+
+The attempt used the clean retained main 8a711f2d release binary, Rust 1.99.0
+(b940084d7), the committed motion driver, six rounds and 32 keys per arm.
+Instructions and latency collection were enabled, with viewer core 18,
+driver core 19 and the same binary assigned to control, candidate and null.
+The supervisor held other workers and authorized the quiet-host run. No build
+ran during measurement.
+
+Only the discarded control warm-up completed: all 32 keys had distinct
+presentations, the top row stayed fixed and the fully enabled counter counted
+only the UI thread. The candidate warm-up then missed its deadline and has
+no final dump, so that stopped arm provides no conclusion about coalescing.
+Per-run dumps and terminal streams were removed by the driver. The receipt
+and retained binary remain available for supervisor review; all private
+servers and viewers are stopped.
+
+The earlier instruction-only attempt on a loaded host also stopped before
+any measured arm completed, with 30.155 ms lateness. Neither attempt supplies
+an accepted baseline for later cards.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a161ec-0f84-73df-83a9-907e52760428
+:ADDED: [2026-10-21 Wed 21:43]
+:END:
+May the instruction baseline also wait for quiet-host authorization, then
+rerun the unchanged committed workload? The driver was pinned to core 19,
+yet its first measured arm exceeded the 30 ms deadline while other workers
+were building. No complete baseline case or latency percentile was produced.
+
+Supervisor answer (2026-10-21): the whole baseline waits for a quiet host.
+The supervisor has now held other workers and authorized both instruction
+counts and latency percentiles with the retained release binary. Keep the
+pacing and stop rules unchanged. A missed deadline ends this attempt with a
+budget-spent report and its worst lateness, without retrying.

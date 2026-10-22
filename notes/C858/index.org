@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C858
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a16211-d491-76e7-92a0-e8fe67eb9936
+:ADDED: [2026-10-21 Wed 22:24]
+:END:
+#+title: C858 — Styled source line overlays without eviction
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16212-71ed-73bd-94cf-f337e1cb85d2
+:ADDED: [2026-10-21 Wed 22:25]
+:END:
+
+A source window keeps its projected lines as a shared immutable base plus
+a per-window =styled= map in =ProjectionLines=. Lines styled through the
+ANSI path (non-ASCII rows, which the typed runs do not cover) are
+re-projected and inserted into that map by =prepare_literal_line= and
+=poll_literal_style=, each a full owned =LiteralLine= with its text, rows
+and geometry, although highlighting never changes geometry. Nothing removes
+entries: syntax chunk pruning drops chunks outside the demand window but
+not these overlays, and only a new projection or dropping the window clears
+the map. Scrolling through a large non-ASCII file therefore retains a
+second copy of every visited line's projection, per window. Growth is
+bounded by the file, not unbounded, but it breaks the cache ownership rule
+that derived caches are bounded and immutable facts shared.
+
+Code: [[file-rev:206fe05f:src/tui/source_view/projection.rs][ProjectionLines]],
+[[file-rev:206fe05f:src/tui/source_view/line_layout.rs][poll_literal_style]].
+Verified by reading at 206fe05f; current main has not changed these paths.
+Packing the base rows is [[file:../C617/index.org][C617]]; it does not
+evict overlays.
+Source: [[id:org:01a16211-0373-7738-ac02-7254f858cbaf][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16212-71ed-73bd-94cf-f336cc60ac39
+:ADDED: [2026-10-21 Wed 22:25]
+:END:
+
+Allowed paths: =src/tui/source_view/projection.rs=,
+=src/tui/source_view/line_layout.rs=, the styling paths in
+=src/tui/source_view.rs=, their tests, =docs/context/source-view.org= and
+this card.
+
+Out of scope: packed base rows (C617), the typed ASCII path, projection
+geometry.
+
+Done when:
+- [ ] A bounded-work test that fails on main scrolls a window through many
+  viewports of a non-ASCII source and requires the overlay map to stay
+  within a stated row or byte budget around the viewport.
+- [ ] Returning to an evicted line restyles it and draws the same rows as
+  before eviction (output parity in the test).
+
+Stop and record if: overlays can be replaced by face runs over the shared
+geometry; that is the better fix, record it and ask before taking it.
+
+* TODO Bounded styled overlays
+:PROPERTIES:
+:ID: org:01a16212-71ed-73bd-94cf-f335a4c259d6
+:ADDED: [2026-10-21 Wed 22:25]
+:END:
+
+Evict overlays outside the demand margin when chunks are pruned, clearing
+the line's styled flag so it restyles on return.

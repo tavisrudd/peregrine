@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C859
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a16211-d4d7-75a2-80fa-e9876f48205d
+:ADDED: [2026-10-21 Wed 22:24]
+:END:
+#+title: C859 — Rust nesting scan parent search under parentheses
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16212-71fb-713a-b6fe-ea4fd86eae95
+:ADDED: [2026-10-21 Wed 22:25]
+:END:
+
+The lexical nesting scan for Rust outlines keeps a stack of open
+delimiters, with =None= for parentheses and brackets and =Some(index)= for
+braces. Each =={= finds its parent brace with
+=open.iter().rev().find_map=, walking back over every open parenthesis.
+With P nested parentheses enclosing B sibling blocks the scan costs
+P times B steps for P plus B delimiters. It runs over the whole source on
+the outline worker before bounded resolution picks its parse ranges. Only
+unusual input (generated code, a deep tuple of blocks) triggers it, but it
+breaks the sequential-access rule and a cheap fix exists.
+
+Code: [[file-rev:206fe05f:src/source_outline/nesting.rs][the Rust brace opener in the nesting scan]].
+Verified by reading at 206fe05f; current main has not changed this path.
+Cancellation of the same scan is [[file:../C291/index.org][C291]].
+Source: [[id:org:01a16211-0373-7738-ac02-7253e5c00f8a][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16212-71fb-713a-b6fe-ea4e9481894e
+:ADDED: [2026-10-21 Wed 22:25]
+:END:
+
+Allowed paths: =src/source_outline/nesting.rs= and its tests,
+=docs/context/source-view.org= if it describes the scan, and this card.
+
+Out of scope: cancellation (C291), other languages' scans unless they use
+the same search (list them here).
+
+Done when:
+- [ ] A scaling test that fails on main counts parent-search steps for
+  growing P with B fixed and growing B with P fixed, and requires them to
+  grow linearly in P plus B.
+- [ ] Unbalanced input still falls back as now; the existing outline tests
+  pass.
+
+Stop and record if: another scan in =src/source_outline= shares the pattern;
+list it rather than widening the fix.
+
+* TODO Carried enclosing brace
+:PROPERTIES:
+:ID: org:01a16212-71fb-713a-b6fe-ea4d1aa6776b
+:ADDED: [2026-10-21 Wed 22:25]
+:END:
+
+Push the nearest enclosing brace index with each stack entry (or keep a
+separate brace stack) so a new block reads its parent in constant time.

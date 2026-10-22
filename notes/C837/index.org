@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C837
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
 :ID: org:01a161ed-f675-74f4-8b21-5bed1cfead79
 :ADDED: [2026-10-21 Wed 21:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 22:30]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C837 — Math depth guard for optional arguments
 #+date: 2026-10-21

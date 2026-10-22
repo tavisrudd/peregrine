@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C780
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -10,11 +10,12 @@
 :ID: org:01a16096-cf96-735e-a1a0-e83a7e911c3d
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
-:CLOCK_SESSION_ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:58]--[2026-10-21 Wed 20:59] => 0:01
-CLOCK: [2026-10-21 Wed 20:59]
+CLOCK: [2026-10-21 Wed 20:59]--[2026-10-21 Wed 21:18] => 0:19
+CLOCK: [2026-10-21 Wed 21:22]--[2026-10-21 Wed 22:02] => 0:40
+CLOCK: [2026-10-21 Wed 22:06]--[2026-10-21 Wed 22:11] => 0:05
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -42,6 +43,25 @@ CLOCK: [2026-10-21 Wed 20:59]
 - Clock-in [2026-10-21 Wed 20:59]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-21 Wed 21:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-21 Wed 21:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-21 Wed 22:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-21 Wed 22:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-21 Wed 22:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → WAITING [2026-10-21 Wed 22:30]
+  Note: Code landed (2a9f3baf..3f5016c8); latency measurement waits for the C778 motion driver
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C780 — UI thread should stay on fast cores, apart from the collector
 #+date: 2026-10-21
@@ -62,10 +82,9 @@ UI thread's core, its wakes preempt the frame and add 25 to 65 µs at p50.
 Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 =src/worker/affinity.rs= already reads the sysfs topology and, under
-=OV_WORKER_AFFINITY=pool=, confines pool threads to the slower cores. Its module
-doc records why the UI thread is never pinned: several viewers would land on
-the same core. This card does not pin to one core; it restricts the UI thread
-to the whole fast set, which keeps that property.
+=OV_WORKER_AFFINITY=pool=, confines pool threads to the slower cores. UI
+placement uses the inherited mask's fast set, allowing several viewers to
+spread across that set rather than sharing a single pinned core.
 
 * Scope and gate
 :PROPERTIES:
@@ -82,15 +101,15 @@ Out of scope: per-frame or per-key affinity changes; thread priorities or
 nice values; changing pool lanes; single-class hosts.
 
 Done when:
-- [ ] On a host whose cores report more than one maximum frequency, the UI
+- [X] On a host whose cores report more than one maximum frequency, the UI
   thread's affinity is the set of fastest cores (all of them, SMT siblings
   included), applied once at startup; on any other host nothing changes.
-- [ ] The collector thread's affinity excludes the fastest cores on such a
+- [X] The collector thread's affinity excludes the fastest cores on such a
   host, so it never preempts the UI thread; worker pool placement is
   unchanged unless =OV_WORKER_AFFINITY= says so.
-- [ ] One setting turns this off (an environment variable named like the
+- [X] One setting turns this off (an environment variable named like the
   existing one, documented in =README.md=); the default is on.
-- [ ] Unit tests cover the plan from synthetic topologies: hybrid, uniform,
+- [X] Unit tests cover the plan from synthetic topologies: hybrid, uniform,
   fewer than the minimum cores, unknown frequencies.
 - [ ] Measured with C778's workload unpinned: p50 and p99 for Left/Right on
   Org at 170 by 48 before and after, and the fraction of keys on fast cores
@@ -106,14 +125,25 @@ set the cap at three coding cards plus one research card, so this card starts be
 the measurement waits until C778's motion workload is on main, and it is a
 wall-time run that needs the supervisor's go-ahead.
 
-* TODO Plan the fast set and the collector mask
+* DONE Plan the fast set and the collector mask
 :PROPERTIES:
 :ID: org:01a160ac-d660-71fd-a77a-2ca80eea9d7b
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 21:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
 Extend the existing plan in =affinity.rs= with the fast set; reuse its
 topology reading. Keep the plan pure and testable.
+
+The pure plan intersects the inherited mask with the fastest logical CPUs,
+including SMT siblings, for UI and with the slower CPUs for the collector. Uniform topologies, fewer
+than four physical cores and any unknown maximum frequency produce no plan.
+Synthetic regressions cover each case. The existing optional pool plan keeps
+its previous selection rules.
 
 ** Question for supervisor
 :PROPERTIES:
@@ -142,14 +172,113 @@ collector mask through its existing owner at startup. Add a test that a pool
 thread started after the UI mask is applied keeps the original placement.
 Expect to rebase over C778, which also edits =interaction_timing.rs=.
 
-* TODO Apply at startup
+* DONE Apply at startup
 :PROPERTIES:
 :ID: org:01a160ac-d660-71fd-a77a-2ca71cf43800
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 21:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
 Apply the UI mask on the UI thread before the first frame, and the collector
 mask when the collector thread starts. Log the applied masks once to =*log*=.
+
+Startup carries the typed collector mask through its existing tracker owner.
+Both masks are applied once and checked against the effective kernel masks.
+The collector acknowledges placement before doing aggregation; this cold
+startup acknowledgement is bounded to one second. A placement failure restores
+inherited placement and logs one warning without ending startup.
+There is no added per-key or per-frame affinity work. Pool owners retain the
+original startup mask, and a new pool thread restores it before applying the
+existing optional pool policy. A regression starts a private pool after
+narrowing its creator's affinity and checks the resulting placement.
+
+Functional checks under private tmux confirmed UI CPUs =0-3,12-15=,
+collector CPUs =4-11,16-23= and unchanged pool CPUs =0-23=. With
+=OV_UI_AFFINITY=off= the UI and collector both retain =0-23=. Cursor
+movement and opening the log worked. Screenshots inspected at 100 and 54
+columns showed the applied-mask entry wrapping legibly with the log modeline
+intact. The private server and viewers were stopped. These are placement and
+functional checks; no latency comparison has run.
+
+Validation on the rebased commit: formatting, full workspace tests and
+workspace Clippy with warnings denied pass. The README and background-work
+context describe the setting,
+startup verification and preserved pool placement. Measurement remains open
+until C778 lands and the supervisor authorizes the wall-time run.
+
+An initial full-suite run hit the existing coalescing test's timing assumption
+that
+50 submissions finish before more than two worker runs can start. The
+isolated test and the full-suite rerun passed without code changes; the new
+affinity regressions passed throughout. This remains a validation limitation,
+not a change to coalescing behavior.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a161dc-7d09-7780-89b1-5416c8e7ce68
+:ADDED: [2026-10-21 Wed 21:26]
+:END:
+Every review item passed formatting, full workspace tests and workspace Clippy
+with warnings denied before its commit. The final rebased branch passed all
+three again. The working tree is clean and disposable test artifacts are gone.
+Measurement remains deferred.
+
+Merge verification on =206fe05f= passed formatting, the full workspace test
+suite with the refreshed Org corpus, and workspace Clippy with warnings denied.
+The approved source is unchanged; head =3f5016c8= is ready for fast-forward.
+Measurement still waits for the quiet-host window after C778's baseline.
+
+Review commits on =206fe05f=: inherited-mask handling =5294c249=,
+dedicated and child placement =67b55fdc=, best-effort restoration =5529f25a=,
+startup-wiring coverage =fa187e79= and range formatting =3f5016c8=.
+
+The supervisor's review replaces the original affinity-failure stop rule:
+placement failure now restores inherited placement and logs a warning, while
+runtime restoration is best-effort. Preferred-core frequency classes, the
+optional pool policy's inherited-mask handling and unreadable topology remain
+outside this review round.
+
+- The plan respects the inherited CPU mask. Narrowed, disjoint and partially
+  overlapping synthetic masks are covered. Failed placement restores the
+  inherited mask and becomes one startup warning instead of an abort.
+
+- Dedicated workers, persistent services and opener waiters restore the
+  startup mask. Opener and editor commands restore it only in the child;
+  pre-exec performs no allocation or locking. The disk-log writer starts
+  before UI narrowing. An isolated subprocess regression checks dedicated
+  threads, services and children without changing the parent mask.
+
+- Restoration failure is best-effort for pool and dedicated threads. A shared
+  warning ticket delivers the first failure through the existing background
+  notice queue. A private-pool regression forces restoration failure twice,
+  proves both jobs finish and checks that only one notice is reported.
+
+- The startup-wiring regression calls =apply_ui=, which preserves the original
+  mask through the real pool-owner API, before starting a pool job. It checks
+  the worker's original placement and the UI's retained narrowed placement.
+  Its process isolation keeps shared test pools untouched.
+
+- Applied masks use compact CPU ranges. Formatter regressions cover a single
+  CPU, consecutive ranges and gaps. The log entry is readable in inspected
+  screenshots at 100 and 54 columns.
+
+Private-tmux review checks confirmed unchanged slow-only =4-7= and fast-only
+=0-3= parent masks. An inherited =0-1,4-5= mask produced UI =0-1= and collector
+=4-5=, while pool and disk-log threads retained =0-1,4-5=. On the unrestricted
+launch, pool and disk-log threads, the opener waiter and both external-program
+stubs retained =0-23=. The UI and collector retained their intended fast/slow
+sets; the off switch left both unchanged. Opener and editor handoffs completed.
+The private server and viewers were stopped. No latency measurement ran.
+
+Scope note: source-file and directory-launcher startup install telemetry before
+starting the raw terminal-hangup watcher. That separate watcher site is not
+covered by the requested dedicated-worker, opener and disk-log startup changes;
+it can still inherit the UI mask on those launch paths. It waits for terminal
+loss rather than participating in ordinary input handling.
 
 * TODO Measure
 :PROPERTIES:

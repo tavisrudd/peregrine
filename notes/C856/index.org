@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C856
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a1620c-6487-77bd-bc69-c1e023776c9a
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+#+title: C856 — Owned tmux client refresh job
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1620d-0e7b-76a3-b958-ca9262b20224
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+
+Inside tmux, a focus-gained event or a manual refresh calls
+=refresh_tmux_clients=, which submits a detached pool closure through
+=spawn_named=. It runs =tmux list-clients= with =Command::output= and then
+=tmux refresh-client= per client with =Command::status=. No =WorkerJob=
+owns it, no permit can cancel it and neither child wait has a deadline,
+against the AGENTS.md rule that external tools run through
+=WorkerPermit::run= or =run_command=. If the tmux server stalls, each focus
+change or =C-l= adds another stuck job, the pool grows overflow threads,
+and shutdown cannot reap the children. The function also reads =TMUX= and
+=TMUX_PANE= on each call from the input path, which
+[[file:../C415/index.org][C415]] covers.
+
+Code: [[file-rev:206fe05f:src/tui/presenter.rs][refresh_tmux_clients]].
+Verified by reading at 206fe05f; current main has not changed this path.
+[[file:../C771/index.org][C771]] decides when focus gain repaints; this
+card is about how the refresh runs.
+Source: [[id:org:01a16206-9d66-71e8-9ac7-8d0d6e421345][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1620d-0e7b-76a3-b958-ca911ffd9454
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+
+Allowed paths: =src/tui/presenter.rs=, the focus and refresh handling in
+=src/tui.rs= that calls it, the session state that would own the job, their
+tests, =docs/context/background-work.org= and this card.
+
+Out of scope: when focus gain repaints (C771), moving environment reads to
+startup (C415), tmux recovery behaviour.
+
+Done when:
+- [ ] A bounded-work test with a stalled stub =tmux= on =PATH= sends
+  repeated refresh requests and requires at most one live refresh job and
+  one live child, with the child killed at its deadline.
+- [ ] Ending the session cancels and reaps a running refresh.
+- [ ] Focus gain in tmux still refreshes every client of the pane (UI
+  check on a private tmux server).
+
+Stop and record if: coalescing drops a refresh the user needs (a second
+client attached during a stalled run); record the rule chosen.
+
+* TODO Session-owned refresh
+:PROPERTIES:
+:ID: org:01a1620d-0e7b-76a3-b958-ca902b528da6
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+
+Keep one coalescing refresh =WorkerJob= on the session, run both commands
+through its permit with a short deadline, and drop it on shutdown.

@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C854
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a1620c-63fb-7119-b0f5-f785eee850ef
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+#+title: C854 — Org fold planning work on the UI thread
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1620d-0e5b-747f-a6d2-05e1d6de299b
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+
+=TAB=, =S-TAB= and =f <digit>= in an Org or Markdown buffer plan the new
+folds on the UI thread before =staged_fold_change= decides whether the
+rendering goes to a worker. That planning is not bounded by the viewport:
+
+- =App::cycle_at_point= runs =element_at= over the section text from its
+  heading to point, so TAB late in a long section rescans the section.
+- On a heading, =cycle_entries= calls =org_scan::entry_shows_text= on every
+  descendant section; a section whose body is only drawers, properties or
+  keywords is scanned to its end, and =opens_drawer= scans the rest of the
+  section for =:END:= on each candidate line.
+- On a list item, =list_items= scans the item's extent into a fresh arena
+  and copies it into another vector.
+- Every path clones the whole fold set; the depth and global commands build
+  whole-outline vectors.
+
+TAB on the root of a large subtree therefore scans most of the document on
+the UI thread on every press, although the document is immutable and these
+facts could be prepared once. This breaks frame and input invariant 2 (no
+parsing on the UI thread) and 5 (the warm path reuses prepared data). No
+latency was measured; a Fermi estimate for a 4 MiB file is several
+milliseconds per press, which is on the order of the 8 ms frame budget.
+
+Code: [[file-rev:206fe05f:src/tui.rs][App::cycle_at_point and cycle_entries]],
+[[file-rev:206fe05f:src/org_scan.rs][element_at and entry_shows_text]],
+[[file-rev:206fe05f:src/tui/visibility_dispatch.rs][run_org_cycle and run_fold_depth]].
+Verified by reading at 206fe05f; current main has not changed these paths.
+The source-view fold debt is on [[file:../C569/index.org][C569]]; ownership
+guards for preparation are on [[file:../C601/index.org][C601]].
+Source: [[id:org:01a16206-9d66-71e8-9ac7-8d105171462e][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1620d-0e5b-747f-a6d2-05e0011ffd65
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+
+Allowed paths: =cycle_at_point=, =cycle_entries=, =narrowed_levels= and the
+fold commands in =src/tui.rs=, =src/tui/visibility_dispatch.rs=, the
+=Elements= capability in =src/mode.rs=, =src/org_scan.rs=, the document
+preparation that already runs on a worker, their tests,
+=docs/context/render.org= and this card.
+
+Out of scope: source-view folds (C569), the staged rendering itself, a new
+scheduler.
+
+Done when:
+- [ ] A scaling test that fails on main holds the viewport and point fixed,
+  doubles the hidden subtree under the heading at point, and requires the
+  UI-side source bytes visited by TAB planning to stay constant (or within
+  a stated bound) rather than double.
+- [ ] TAB on a list item late in a long section visits a bounded number of
+  lines before the item.
+- [ ] Element kind and section-body visibility come from facts prepared
+  with the document, answered through the mode's =Elements= capability.
+- [ ] Fold results are unchanged: the existing cycle, item and depth tests
+  pass, and a UI check at 100 and 54 columns cycles a large subtree.
+
+Stop and record if: preparing body-visibility facts per section costs more
+than the warm preparation budget on the large corpus; record the figures.
+
+* TODO Prepared fold facts
+:PROPERTIES:
+:ID: org:01a1620d-0e5b-747f-a6d2-05df1108ccdf
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+
+Record each section's body-visibility fact and the element kind of each
+line start during document preparation, and have cycle planning read those
+indices instead of rescanning text.

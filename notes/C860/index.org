@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C860
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a16215-90f8-75c0-b4ca-0df6ac6c5503
+:ADDED: [2026-10-21 Wed 22:29]
+:END:
+#+title: C860 — Inline link recovery span passes per line
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16215-d1cc-7529-89d6-5001639de6d6
+:ADDED: [2026-10-21 Wed 22:29]
+:END:
+
+Both renderers re-find bracket links on each line after parsing, because
+the parser misses some. In =classified_line_spans= (and the fused
+renderer's =inline_append=), every =[[...]]= on a line runs an =any= pass
+over all of the line's spans to look for code or literal blockers, then a
+=retain= pass over all of them to replace overlapping spans, even when the
+parser already recognized the link. A line with M valid links therefore
+costs on the order of M squared span visits, and the first recovered link
+also copies the borrowed span slice. The bare-URL helpers (=bare_urls=,
+=bare_urls_in=) and the single-dollar math rescan likewise scan every span
+of the line per candidate. This repeats on each relayout and in table-cell
+conversion and backlinks. It breaks the mandate's sequential-access rule:
+spans are ordered, so one forward pass can carry the active blockers. Lines
+with many links are uncommon, so the practical cost is small; no timing
+was measured.
+
+Code: [[file-rev:206fe05f:src/render.rs][classified_line_spans and bare_urls]],
+[[file-rev:206fe05f:src/render/fused.rs][inline_append and bare_urls_in]].
+Verified by reading at 206fe05f; current main has not changed these paths.
+[[file:../C833/index.org][C833]] covers the URL suffix trimming inside
+=bare_url_len=, a different loop; retaining parsed facts across revisions
+is [[file:../C219/index.org][C219]].
+Source: [[id:org:01a16214-f185-725b-8b56-3b8e9ad3abad][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16215-d1cc-7529-89d6-50000dc88d55
+:ADDED: [2026-10-21 Wed 22:29]
+:END:
+
+Allowed paths: =classified_line_spans=, =bare_urls= and the math rescan in
+=src/render.rs=, =inline_append= and =bare_urls_in= in =src/render/fused.rs=,
+their tests, =docs/context/render.org= and this card.
+
+Out of scope: URL suffix trimming (C833), revision caches (C219), link
+grammar changes.
+
+Done when:
+- [ ] A scaling test that fails on main counts span visits for lines with M
+  and 2M valid bracket links, and for M URLs among blockers, through both
+  renderers, and requires linear growth.
+- [ ] A line whose links the parser already recognized does not copy its
+  span slice.
+- [ ] Rendered output is unchanged: the existing link, emphasis and
+  code-blocker tests and the repository corpus tests pass.
+
+Stop and record if: the two renderers cannot share one forward pass without
+moving code between them; record the split instead of duplicating it.
+
+* TODO One forward pass over ordered spans
+:PROPERTIES:
+:ID: org:01a16215-d1cc-7529-89d6-4fffb3557529
+:ADDED: [2026-10-21 Wed 22:29]
+:END:
+
+Walk the line's ordered spans alongside the link and URL candidates,
+keeping only the spans that contain the current position, and skip
+replacement when the parser already produced the same link span.

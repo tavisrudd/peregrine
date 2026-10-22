@@ -64,9 +64,7 @@ cards in flight. C778 comes first: every other member depends on it.
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
 - [[file:../C826/index.org][C826]] — Atomic writes for fix-org-links.
 - [[file:../C825/index.org][C825]] — Sanitized nested errors on CLI stderr.
-- [[file:../C842/index.org][C842]] — Bounded Elisp grouping walk.
 - [[file:../C840/index.org][C840]] — Source reflow failure recovery.
-- [[file:../C837/index.org][C837]] — Math depth guard for optional arguments.
 - [[file:../C833/index.org][C833]] — Linear URL and drawer date scans.
 - [[file:../C829/index.org][C829]] — External Markdown link fragments.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
@@ -130,6 +128,13 @@ One implementer for the group; each card is its own commit.
 - [[file:../C851/index.org][C851]] — Disk log rotation across viewer processes.
 - [[file:../C852/index.org][C852]] — Isearch harness query prefixes by byte offset.
 - [[file:../C853/index.org][C853]] — Browser memory reuse check with two rounds.
+- [[file:../C854/index.org][C854]] — Org fold planning work on the UI thread.
+- [[file:../C855/index.org][C855]] — Document draw copies the active link pulse.
+- [[file:../C856/index.org][C856]] — Owned tmux client refresh job.
+- [[file:../C857/index.org][C857]] — Partial highlight merges copy rows on the UI thread.
+- [[file:../C858/index.org][C858]] — Styled source line overlays without eviction.
+- [[file:../C859/index.org][C859]] — Rust nesting scan parent search under parentheses.
+- [[file:../C860/index.org][C860]] — Inline link recovery span passes per line.
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C771/index.org][C771]] — Focus gain skips the full repaint when the screen is intact.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.

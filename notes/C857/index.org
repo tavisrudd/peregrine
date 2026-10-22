@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C857
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a16211-d449-7151-8124-db48a44ca6e8
+:ADDED: [2026-10-21 Wed 22:24]
+:END:
+#+title: C857 — Partial highlight merges copy rows on the UI thread
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16212-71c5-77df-84d1-253159f22205
+:ADDED: [2026-10-21 Wed 22:25]
+:END:
+
+When a source view asks the highlight service for only the visible rows of
+a chunk, later scrolling inside that chunk delivers further partial
+results. =SourceDemand::poll= ingests them on the UI thread, and
+=SourceService::merge= combines each with the chunk's earlier rows. The
+earlier rows' =Arc= is still held in the service's ready map, so cloning it
+and calling =Arc::make_mut= deep-copies every row string of the chunk; the
+new rows are then cloned in. =SyntaxChunk::merge_rows= rebuilds the typed
+row, run and face arenas with a linear =offsets.contains= test per row,
+and window installation copies the merged rows once more into the window's
+cache. The per-poll cap bounds the number of results, not their size. This
+breaks frame and input invariants 2 (highlighting work stays off the UI
+thread) and 5 (prepared results are adopted without rebuilding). Complete
+chunks skip the merge, so only partially ready chunks pay it.
+
+Code: [[file-rev:206fe05f:src/tui/source_view/service.rs][SourceService::merge and ingest]],
+[[file-rev:206fe05f:src/tui/source_view/typed_syntax.rs][SyntaxChunk::merge_rows]].
+Verified by reading at 206fe05f; current main has not changed these paths.
+[[file:../C793/index.org][C793]] designs the shared syntax owner;
+[[file:../C756/index.org][C756]] covers per-frame readiness lookups.
+Source: [[id:org:01a16211-0373-7738-ac02-725561c17cfd][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16212-71c5-77df-84d1-2530f6637a6e
+:ADDED: [2026-10-21 Wed 22:25]
+:END:
+
+Allowed paths: =src/tui/source_view/service.rs=,
+=src/tui/source_view/typed_syntax.rs=, chunk installation in
+=src/tui/source_view.rs=, their tests, =docs/context/source-view.org= and
+this card.
+
+Out of scope: the syntax owner design (C793), readiness lookups per frame
+(C756), the highlight worker's chunking.
+
+Done when:
+- [ ] A =count_allocations= regression that fails on main polls successive
+  partial results for one chunk through the service and installs them in
+  two attached windows, and requires allocations and copied row bytes to
+  scale with the new rows only, not the chunk.
+- [ ] The merge happens on the worker, or the UI side only swaps shared
+  immutable rows; the existing partial-readiness tests still pass.
+
+Stop and record if: moving the merge to the worker needs the C793 owner
+first; record the dependency and stop.
+
+* TODO Merge partial rows off the UI thread
+:PROPERTIES:
+:ID: org:01a16212-71c5-77df-84d1-252fd7f16dc1
+:ADDED: [2026-10-21 Wed 22:25]
+:END:
+
+Have the worker publish the merged chunk, or share rows individually so
+the UI adopts them by reference.

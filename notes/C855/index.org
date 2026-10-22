@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C855
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C849 perf sweep finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a1620c-6443-706e-af81-c34484285d43
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+#+title: C855 — Document draw copies the active link pulse
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1620d-0e6b-7074-b62a-beb6e245394b
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+
+After following a link, the landing row pulses for 800 ms. While it is
+active, every document leaf draw clones the =LinkPulse= (=.cloned()= on
+=link_flash=) before its row loop, and the clone copies the pulse's owned
+=needle= =String=: one allocation per frame, whether or not the landing row
+is on screen, about fifty per landing at the 16 ms pulse frame. This breaks
+frame and input invariant 5 (no allocation on the warm redraw path). The
+existing allocation tests miss it: the shared pulse painter test borrows a
+pulse, and the warm document redraw test has no active pulse.
+
+Code: [[file-rev:206fe05f:src/tui/document_view/paint.rs][App::draw_leaf]],
+[[file-rev:206fe05f:src/tui/pulse.rs][LinkPulse]].
+Verified by reading at 206fe05f; current main has not changed these paths.
+Source: [[id:org:01a16206-9d66-71e8-9ac7-8d0f6f7153db][the perf-sweep finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1620d-0e6b-7074-b62a-beb5591171de
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+
+Allowed paths: =src/tui/document_view/paint.rs=, =src/tui/pulse.rs=,
+=src/tui/alloc_regression.rs=, the pulse tests,
+=docs/context/drawing-and-input.org= and this card.
+
+Out of scope: pulse timing and appearance, source-view pulses unless they
+clone the same way (record them here).
+
+Done when:
+- [ ] A =count_allocations= regression that fails on main draws a warmed
+  document repeatedly with an active nonempty pulse, once with the landing
+  row on screen and once off it, and observes zero allocations.
+- [ ] The pulse looks the same at 100 and 54 columns after following an ID
+  link (UI check).
+
+Stop and record if: borrowing the pulse conflicts with the mutable borrows
+the row loop needs; record the borrow split chosen.
+
+* TODO Borrowed pulse in the draw
+:PROPERTIES:
+:ID: org:01a1620d-0e6b-7074-b62a-beb497ead4ad
+:ADDED: [2026-10-21 Wed 22:19]
+:END:
+
+Borrow the pulse's fields for the row loop, or hold its needle in a shared
+immutable label made when the pulse starts.
