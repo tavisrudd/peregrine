@@ -332,6 +332,14 @@ separate allocation cost. Source-worker lifecycle regressions live in
   physical line when the mode supplies comment-link syntax. Windows and width
   projections share those immutable bits; checking for possible comment links
   does not rescan source bytes during drawing.
+- Source styling demand uses the owner's exact whole-file completion fact
+  before scanning visible, nearby or marked rows. Unchanged demand with every
+  chunk present and no partial or approximate rows needs no request scan.
+  That proof covers every viewport, fold, narrowing and mark in the immutable
+  snapshot. Syntax retirement and cancellation clear it; incomplete or
+  approximate installations reject it. Changed demand still reaches the source
+  service. This shortcut does not skip result polling, geometry preparation or
+  the shared frame readiness check, and adds no separate paint-retention path.
 - Retained source windows reconcile the session theme during shared buffer
   geometry polling, even when their size is unchanged. Syntax changes reuse
   the existing highlight demand and readiness hold; face-only changes still

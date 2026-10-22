@@ -1802,6 +1802,9 @@ pub(super) struct SourceView {
     /// Every chunk this view has requested, in order, for tests.
     #[cfg(test)]
     requested: Vec<usize>,
+    /// Count actual demand scans, excluding already fulfilled whole-file demand.
+    #[cfg(test)]
+    request_scans: usize,
     /// Exact row coverage of outstanding viewport-only syntax requests.
     pending_visible: IndexMap<Vec<usize>>,
     request: SourceDemand,
@@ -2702,6 +2705,8 @@ impl SourceView {
             pending: HashSet::new(),
             #[cfg(test)]
             requested: Vec::new(),
+            #[cfg(test)]
+            request_scans: 0,
             pending_visible: IndexMap::default(),
             request: request_tx,
             result: result_rx,
@@ -5400,9 +5405,28 @@ impl SourceView {
     fn request_visible_with_demand(&mut self, demand: HighlightDemand) {
         let scope_changed = self.worker_setup.demand != demand;
         self.worker_setup.demand = demand;
+        if !self.highlighting || self.buffer.total == 0 {
+            return;
+        }
+        // A completed exact whole-file cache covers every viewport, fold and
+        // mark without asking the chunk maps again. Retirement/theme changes
+        // clear fully_cached; partial or approximate installations cannot use
+        // this proof. A changed demand still updates the worker membership.
+        if !scope_changed
+            && self.fully_cached
+            && self.cache.len() == self.buffer.total.div_ceil(CHUNK)
+            && self.partial.is_empty()
+            && self.approximate.is_empty()
+        {
+            return;
+        }
+        #[cfg(test)]
+        {
+            self.request_scans += 1;
+        }
         let viewport_only = demand == HighlightDemand::Visible;
         let first = self.frame_layout().content_top(self.top);
-        if !self.highlighting || self.buffer.total == 0 || self.visible.line_at(first).is_none() {
+        if self.visible.line_at(first).is_none() {
             return;
         }
         let mut needed: Vec<usize> = Vec::new();
@@ -12447,6 +12471,84 @@ mod tests {
             "requested {:?}",
             view.requested
         );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn fulfilled_whole_file_demand_survives_geometry_folds_and_marks_without_scanning() {
+        use super::super::buffer::StyledRows;
+        let source = (0..300)
+            .map(|i| format!("fn sample_{i}() {{\n    let value = {i};\n}}\n"))
+            .collect::<String>();
+        let (mut view, path) = open_ready("fulfilled-demand", "rs", &source, None);
+        view.wait_until("complete exact syntax cache", |view| view.fully_cached);
+        assert!(view.partial.is_empty() && view.approximate.is_empty());
+        let scans = view.request_scans;
+        view.go_to(400);
+        view.push_mark(view.current_mark());
+        view.set_fold(0, Some(true));
+        view.zoom_to(150);
+        view.resize(54, 30);
+        view.wait_until("changed geometry", |view| !view.geometry_pending());
+        assert_eq!(view.request_scans, scans, "all source rows remain exact");
+        assert!(view.visible_rows_styled());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                view.request_visible();
+                assert!(view.visible_rows_styled());
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(view.request_scans, scans);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn whole_file_demand_proof_rejects_changed_demand_and_incomplete_or_retired_rows() {
+        let source = (0..300)
+            .map(|i| format!("fn sample_{i}() {{}}\n"))
+            .collect::<String>();
+        let (mut view, path) = open_ready("fulfilled-demand-invalidation", "rs", &source, None);
+        view.wait_until("complete exact syntax cache", |view| view.fully_cached);
+        view.go_to(1);
+        let mut scans = view.request_scans;
+        // A demand change must reach the source service even with no missing rows.
+        view.request_visible_with_demand(HighlightDemand::Nearby);
+        assert_eq!(view.request_scans, scans + 1);
+        scans = view.request_scans;
+        view.request_visible();
+        assert_eq!(view.request_scans, scans);
+
+        view.cache.remove(&0);
+        view.request_visible();
+        assert_eq!(view.request_scans, scans + 1);
+        assert!(view.requested.contains(&0));
+        assert!(
+            view.pending.contains(&0),
+            "missing exact rows are requested again"
+        );
+        view.wait_until("restored exact chunk", |view| view.cache.contains_key(&0));
+
+        view.partial.insert(0, [false; CHUNK]);
+        scans = view.request_scans;
+        view.request_visible();
+        assert_eq!(view.request_scans, scans + 1);
+        view.partial.clear();
+        view.approximate.insert(0);
+        scans = view.request_scans;
+        view.request_visible();
+        assert_eq!(view.request_scans, scans + 1);
+        view.approximate.clear();
+
+        view.suspend_highlighting();
+        assert!(!view.fully_cached);
+        scans = view.request_scans;
+        view.resume_highlighting();
+        assert!(
+            view.request_scans > scans,
+            "cancellation retires the complete-cache proof"
+        );
+        assert!(!view.pending.is_empty());
         std::fs::remove_file(path).unwrap();
     }
 
