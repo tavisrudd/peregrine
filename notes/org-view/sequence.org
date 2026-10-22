@@ -36,7 +36,6 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C777/index.org][C777]] — Second z may not widen an Org narrowing.
 
 ** 2. Small fixes
 :PROPERTIES:

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C777
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C755 review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Card state TODO → STARTED [2026-10-21 Wed 17:02]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C777 — Second z may not widen an Org narrowing
 #+date: 2026-10-21
@@ -40,6 +43,32 @@ stale cells. Not yet compared against a build before C755.
 Gate: reproduce on main and on a build before C755; if it reproduces, the
 second =z= restores the full document including the title row, with a
 regression test.
+
+Research phase first (supervisor, 2026-10-21): the worker assigned now does
+no builds. It reproduces with the installed =ov= (deployed main), traces the
+cause by reading code, and writes a fix plan. The fix is a later assignment.
+
+Allowed paths (research phase): none in source; writes only this card.
+Read anything.
+
+Out of scope: building, =cargo= of any kind, retaining binaries, source
+edits, measurement, the pre-C755 build comparison (replace it with reading
+=git log -p= for the narrowing code around C755).
+
+Done when:
+- [ ] Reproduced or not, in a private tmux server with the installed =ov= at
+  100 and 54 columns, with exact steps (file, point, keys) and one opened
+  screenshot; screen text recorded under the task.
+- [ ] Cause located: the command(s) bound to =z=, the narrowing state they
+  read and write, and the line(s) where the second =z= fails to widen, as
+  =file-rev:= links at the current main commit.
+- [ ] Whether C755 introduced it, from the history.
+- [ ] A fix plan: the change, which files, and the regression test that
+  would fail on main (unit or event-loop), respecting the generic-interface
+  rules in =AGENTS.md=.
+
+Stop and record if: it does not reproduce in two careful attempts (record the
+steps tried); or the cause needs a user decision on what =z= should do.
 
 * TODO Second z may not widen an Org narrowing
 :PROPERTIES:
