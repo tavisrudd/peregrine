@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C872
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-22: hardware optimizations; release builds target baseline x86-64 (SSE2)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16524-69ea-73cf-8eb6-2c29a5e577c5
+:ADDED: [2026-10-22 Thu 12:44]
+:END:
+#+title: C872 — Release build for the host CPU level
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16524-9048-73dc-b43d-8375bf02a84a
+:ADDED: [2026-10-22 Thu 12:44]
+:END:
+
+Tavis (2026-10-22) asked about hardware optimizations. Release builds set
+no =target-cpu=, so the deployed viewer targets baseline x86-64 (SSE2): the
+compiler vectorizes hot loops (composition, frame diff, text sanitation)
+only with 128-bit SSE2 and cannot use BMI instructions such as =tzcnt=.
+This host is a Ryzen AI 9 HX 370 (Zen 5 and Zen 5c) with AVX2, AVX-512
+F/BW/VL and BMI1/2. One user, so portability to older CPUs matters little;
+the browser build has its own target.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16524-9048-73dc-b43d-83743f7e2b58
+:ADDED: [2026-10-22 Thu 12:44]
+:END:
+
+Measure first: retain release builds of the same main revision at the
+baseline, =x86-64-v3= (AVX2, BMI, FMA) and =x86-64-v4= (AVX-512), and
+compare them with the quick gate (instructions) and one short busy-host
+latency comparison (p50 and p99, under ten minutes). If a level wins, set it
+for the deployed build in the Nix package and =scripts/retain-bin.sh= so
+controls and deploys match, document it, and keep a way to build the
+baseline.
+
+Allowed paths: =flake.nix= (the package's Rust flags), =.cargo/config.toml=
+if needed, =scripts/retain-bin.sh=, =docs/context/measurement.org=,
+README.md (build requirements), this card.
+
+Done when:
+- [ ] The three builds compared with numbers; instruction counts are not
+  comparable across target levels, so the verdict rests on cycles or
+  latency, stated with confidence intervals.
+- [ ] The chosen level set for deploys and retained controls, or a
+  recorded decision to stay on the baseline.
+
+Stop and record if: the Nix build cannot set the flags without breaking
+the browser or test builds.
+
+* TODO Compare target levels
+:PROPERTIES:
+:ID: org:01a16524-9048-73dc-b43d-837353da7ad6
+:ADDED: [2026-10-22 Thu 12:44]
+:END:
+
+* TODO Set the deploy level
+:PROPERTIES:
+:ID: org:01a16524-9048-73dc-b43d-83721a7c3098
+:ADDED: [2026-10-22 Thu 12:44]
+:END:

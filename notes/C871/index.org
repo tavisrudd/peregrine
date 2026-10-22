@@ -78,6 +78,17 @@ known damage instead of searching for it.
    and jump to dirty rows with =trailing_zeros=, so unchanged rows are
    skipped eight at a time without touching their cells. With a dirty bit
    per row instead, a 48-row frame is one =u64= bitset.
+Hardware (host: Ryzen AI 9 HX 370, Zen 5 and Zen 5c; AVX2, AVX-512 F/BW/VL,
+BMI1/2; 48 KiB L1D and 1 MiB L2 per core): an AVX-512 compare covers four
+16-byte cells, and the mask's =tzcnt=/=lzcnt= gives the first and last
+differing cell directly; the UI runs on the full-width Zen 5 cores. Slice
+equality already uses glibc's vectorized =memcmp=, so explicit SIMD mainly
+helps the prefix and suffix trim; use runtime feature detection or the
+build level from [[file:../C872/index.org][C872]]. The two 170 by 48 images
+are about 130 KiB each, beyond L1 but within L2: halving the cell from 16 to
+8 bytes halves the traffic of composition and diff; weigh it against
+[[file:../C869/index.org][C869]]'s cycles-per-instruction findings.
+
 3. Within a written row: one whole-row slice compare; if unequal, prefix
    and suffix scans find the first and last differing cell, and only that
    middle is walked into runs. Inside it, gaps stay open only where moving
