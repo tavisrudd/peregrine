@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C785
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,15 @@
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
 :DEPENDS_ON: C778
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 10:27]--[2026-10-22 Thu 10:58] => 0:31
+CLOCK: [2026-10-22 Thu 10:58]--[2026-10-22 Thu 11:10] => 0:12
+CLOCK: [2026-10-22 Thu 11:14]--[2026-10-22 Thu 11:22] => 0:08
+CLOCK: [2026-10-22 Thu 11:22]--[2026-10-22 Thu 11:28] => 0:06
+CLOCK: [2026-10-22 Thu 11:29]--[2026-10-22 Thu 11:32] => 0:03
+CLOCK: [2026-10-22 Thu 11:36]--[2026-10-22 Thu 11:42] => 0:06
+CLOCK: [2026-10-22 Thu 11:44]--[2026-10-22 Thu 12:06] => 0:22
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +33,52 @@
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 - Card state TODO → STARTED [2026-10-22 Thu 10:23]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 10:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 10:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 10:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 11:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 11:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 11:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 11:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 11:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 11:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 11:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 11:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 11:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 11:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 12:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-22 Thu 12:07]
+  Note: Landed 1b451215..9dae9911; all six improved, Org LR -2.67%, Rust -14.50% (15% target missed, accepted)
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -48,7 +103,8 @@ per-pass overhead that does not depend on the motion:
   two to three times per pass;
 - the frame layout rebuilt about 25 times per key and the header refreshed
   every frame.
-No allocation test covers a loop pass. Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
+No allocation test covered a loop pass. Evidence:
+[[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][The motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
@@ -66,46 +122,307 @@ trace flushing ([[file:../C783/index.org][C783]]); restructuring the loop;
 changing what any check does when it has work.
 
 Done when:
-- [ ] The recent-files update compares a borrowed path and allocates only
+- [X] The recent-files update compares a borrowed path and allocates only
   when the active file changed.
-- [ ] Each owner check that has nothing to do is skipped by a cheap test (a
+- [X] Each owner check that has nothing to do is skipped by a cheap test (a
   pending flag or generation compare), listed on the card with the signal it
   uses; checks without such a signal are listed as left alone.
-- [ ] The frame layout is computed once per pass and passed down; the header
+- [X] The frame layout is computed once per pass and passed down; the header
   refresh is skipped when its inputs (enclosing heading, top, theme) are
   unchanged.
-- [ ] A =count_allocations= test drives one Left/Right loop pass and asserts
+- [X] A =count_allocations= test drives one Left/Right loop pass and asserts
   zero allocations.
-- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
-  (main) against candidate with an A/A null, and recorded under the last task.
+- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload,
+  control (main) against candidate with an A/A null, recorded under the last
+  task.
   Target: at least 15 per cent fewer instructions per key.
 
 Stop and record if: a check has no reliable signal for "nothing to do";
 leave it running every pass and list it rather than inventing one.
 
-* TODO Recent files without allocation
+* DONE Recent files without allocation
 :PROPERTIES:
 :ID: org:01a160ac-d700-723d-a32a-050124dcdb81
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 10:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Skip idle owner checks
+Cost estimate: each motion pass constructs and discards a full file mark to
+compare one path. Borrowing the same selected path removes the path/revision
+clones and avoids mark construction; only switching the active file needs a
+new recent-files path. Idle owner calls and repeated layout/header work are
+separate fixed costs in the following tasks.
+
+Recent-file updates borrow the same physical/member path that file marks use.
+They do not construct coordinates or clone an unchanged path. Regression
+coverage observes zero allocations on repeated unchanged-file updates and one
+path allocation when the active file changes, at desktop and phone widths.
+Included-member selection, unmapped host rows, source-view stand-ins and
+recent-file ordering retain their existing semantics.
+
+
+* DONE Skip idle owner checks
 :PROPERTIES:
 :ID: org:01a160ac-d700-723d-a32a-0500e537dfb5
 :ADDED: [2026-10-21 Wed 15:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 10:58] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Work through the checks in loop order; for each, record the signal used or
 why it stays.
 
-* TODO Layout once per pass, header only on change
+The idle-owner guards are committed with the shared layout/header fast path
+at =abeecdd7=. Validation and measurement results are under the final task.
+
+The draft guards idle owners with existing state, in loop order:
+- Interaction settling, trace flush and wake origins retain their existing
+  bounded state checks; trace flushing belongs to C783.
+- Collector replies use =waiting()=; an idle collector has no requested reply.
+- Diagnostic dump polling already tests its optional job internally.
+- Editor polling uses =pending()= across preparation, execution and reclaim.
+- Startup provider and shutdown checks retain their existing pending/service
+  guards. File monitoring keeps resource identity reconciliation and result
+  collection: no reliable ready bit is exposed.
+- Survey reload and lighter reconciliation keep their internal landing and
+  resource-identity checks; there is no independent changed-state signal.
+- Entry opening already tests its optional opening job. Picker configuration
+  now runs only with an invocation; picker completion keeps its pending flag.
+- Passive link preview uses companion presence. Overlay preview setters and
+  zoxide/native entry polling already use their optional owners. Native entry
+  layout is prepared only for an entry owner or zoxide admission, preserving
+  its original placement before menu collection.
+- Held search commands already use their pending slot. Cursor-stage replay and
+  waiting visibility commands now require =stage_wait=.
+- Typeahead, window wait and input focus retain their existing slot/owner
+  checks. Panel reconciliation, tree-share application and exact fitting stay
+  active: no complete changed-input generation is available at this boundary.
+- Parked geometry and background polls now require a visible nonselected leaf.
+- Point information still reconciles exact owner/point identity. A deadline
+  alone cannot detect changed point or clear a prior result. Diagnostics keep
+  their internal once-only claim flag; startup buffer polling uses its slot.
+- Which-key, landing/header/echo fades, wheel ramp, confirmations, file info
+  and transient notices already use optional owners or deadlines.
+- Panic/external notices keep collection: there is no reliable public pending
+  bit. Disk logging already uses disk presence; render fallback uses its
+  internal unreported flag. Echo/path reconciliation retains identity checks.
+- Generated refresh now requires the mode's generator capability before
+  session preparation. Recent files use the preceding task's borrowed path.
+- Frame-boundary preview collection now requires an entry or overlay owner;
+  a plain motion avoids the unrelated document stand-in layout.
+- Frontend requests, mode updates and async opens keep their existing owner
+  checks. A provider deadline alone cannot prove no unsolicited update.
+- File-picker scans, mark labels, previews and chooser jobs already use overlay
+  variants, job slots or waiting flags before collection/waits.
+- Source result collection remains active: shared-service and subscriber
+  channels expose no reliable ready bit. Cached viewport readiness skips only
+  the large-line preparation scan; an active style job still receives its
+  ordinary polling and cancellation.
+- Source cache pruning also stays active. It has no saved viewport/cache/mark
+  generation proving a prune has no work. With more than sixteen retained
+  chunks and no full pass, it builds temporary mark/visible chunk sets on
+  every poll; guarding it only by new results could miss retirement after a
+  viewport or mark change.
+- Generic visible-style admission stays active. Its trait has no immutable
+  readiness generation; an empty hold timestamp cannot prove rows are ready
+  after a point, viewport, theme or producer change.
+
+For C867: a document breadcrumb visibility check invokes both =frame_layout=
+and =viewport_height= for each segment. The latter computes layout again, so
+unchanged headers repeat work proportional to breadcrumb depth. Source result
+collection also takes the shared service mutex and can admit a bounded result
+batch; no mutex-wait or wall-time inference is made from those static facts.
+
+
+* DONE Layout once per pass, header only on change
 :PROPERTIES:
 :ID: org:01a160ac-d700-723d-a32a-04ff990d2f4f
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 11:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Loop allocation test and measurement
+Same-line Left/Right must return before header entry lookup, breadcrumb walks,
+visibility checks or header-related layout. Tavis explicitly requires that
+short circuit. Viewport, outline and theme changes must invalidate the result,
+as must a change between point and window-start anchoring or a hold deadline.
+
+Tavis additionally requires range reuse: retain the previous deepest outline
+node and a source-offset interval in which it remains deepest, bounded by
+child ranges. With unchanged projection, outline, fold/narrowing, theme,
+anchor policy and width inputs, point/top inside that interval must return
+using integer comparisons only. Entry lookup, visibility and breadcrumb work
+resume only at a boundary or input change. Regression coverage must exercise
+within-node motion, child and sibling entry, return to the parent, and each
+changed generation. The shared interface supplies these facts per buffer.
+
+The header retains the deepest node and a contiguous source interval bounded
+by its children. Within that interval, stable inputs return before lookup,
+visibility and label work. Source parent gaps after children are covered;
+document intervals stop at the next heading. Empty outlines retain exact-line
+reuse. Top changes, geometry/generation changes and due anchor/hold transitions
+invalidate the result. Source top-row translation runs only after reuse fails.
+Document preview stand-ins without exact source facts stay uncached.
+
+One generic typed layout cache serves both adapters. Complete responsive
+requests are destructured exhaustively into the key, alongside projection,
+outline, folds/narrowing, theme, top and header policy, excluding point.
+Repeated stable queries resolve once; changed facts resolve before consumers
+proceed.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a164c3-cb33-71f7-b536-f3ea5b00cc36
+:ADDED: [2026-10-22 Thu 10:58]
+:END:
+The same-line short circuit needs a cheap input query on =HeaderOutline=.
+That interface currently exposes enclosing-entry and visibility queries, but
+not the line/top/projection state needed to return before those queries.
+The document implementation is in an excluded file, and the source
+implementation is outside the allowed =poll_preparation= function.
+
+Approve the following narrow expansion for the shared cache and its adapters?
+- =src/tui/document_view/chrome.rs=: expose cheap header input facts.
+- =src/tui/source_view.rs=: its header adapter, layout query, and cache storage
+  and initialization, in addition to the already allowed preparation function.
+- =src/tui/document_view.rs= and =src/tui/document_view/projection.rs=: retain
+  and query the document window's layout cache.
+- =src/tui/window.rs=: one shared typed layout-cache implementation.
+
+The header compares line/top, existing projection/outline generations, theme,
+anchor policy and deadlines before entry lookup or visibility work. Documents
+already expose =RenderOutput::position_layout=; source windows already retain
+projection and outline generations. The layout cache reuses a resolved layout
+for identical typed inputs, including existing header/preview policy, and
+recomputes after an input changes. Existing callers borrow that result; the
+loop need not be restructured. No raw pointer or process-global cache is needed.
+
+The approved expansion reaches nested layout resolutions without restructuring
+the loop. Recent-file borrowing is committed at =1b451215=; stable layout,
+header ranges, idle guards and the real-loop allocation regression are at
+=abeecdd7=. The next step is the quick gate after its C782 verdict fix lands.
+
+
+Supervisor approved the expansion above. Input facts belong on the shared
+=HeaderOutline= interface, with defaults where sensible and no view-kind
+branch. One generic typed cache in =window.rs= must cover line, top,
+projection/outline generation, theme, anchor policy and width, with regression
+coverage proving that each changed input recomputes without per-pass allocation.
+The shared input method, typed cache and invalidation coverage are implemented.
+
+* DONE Loop allocation test and measurement
 :PROPERTIES:
 :ID: org:01a160ac-d700-723d-a32a-04fe22a435a8
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 12:07] \\
+  Target missed (Org LR -2.67%, Rust -14.50%); accepted by supervisor: all six improved, no regression
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+
+Fix round =9dae9911= completes the reviewed =abeecdd7= and =1b451215=
+implementation. The branch is rebased onto current main =e14a6672=, including
+C782's compact proofs. The quick gate improves every case, but none reaches
+the 15 per cent target.
+The exact results and target shortfall are recorded below. Final formatting, fresh-corpus workspace tests and Clippy pass on current
+main =e14a6672=.
+
+The real event-loop allocation fixture shares one driver between Org and a
+small Rust buffer with nested functions. Org Left/Right and source
+Left/Right/Up/Down allocate zero per counted pass; every counted key must move
+the published source point. Observed input preserves ordinary publication
+permits. Synthetic keys alone cannot prove physical cursor movement.
+
+The layout key excludes point. Repeated point-only motion retains resolved
+geometry, while top, producer generations, folds/narrowing, theme, header
+policy and complete responsive inputs invalidate it. Regression coverage
+proves each changed input recomputes without allocation. Header point/range
+and anchor checks precede context comparisons, with cheap facts before the
+full responsive request. Child/sibling/parent transitions retain the expected
+breadcrumb behavior.
+
+Source reflow already invalidates viewport readiness: =adopt_projection=
+calls =paint_changed= before geometry changes, and that method invalidates
+=viewport_readiness=. No additional invalidation is needed.
+
+Formatting, fresh-corpus workspace tests and Clippy pass after the latest
+rebase. One earlier run
+hit =worker::tests::latest_worker_takes_the_newest_waiting_request=,
+tracked by [[file:../C809/index.org][C809]].
+It passed when rerun alone once, and the following full workspace run passed.
+
+Private-terminal acceptance at 100 and 54 columns covered Org and Rust motion,
+fast-scroll header return to point, resize, search cancellation, tree toggling
+and split/focus commands. All four screenshots were opened: breadcrumbs,
+syntax, contents and modelines stayed aligned without visible stale cells.
+The read-only supervisor review also found no stale header or layout across
+folds, reload, late outline, theme, top-only or child/sibling/parent moves.
+
+The one prescribed quick comparison finished in 190.5 seconds, using retained
+Rust 1.99.0 release arms and UI-thread user instructions pinned to core 17.
+Control is =e122efb5=. The measured candidate's product files are byte-identical
+to =9dae9911=; intervening rebases changed notes only. Current main =e14a6672=
+also has the control's product files unchanged. This comparison excludes
+C784/C782 gains. Reproduction uses those committed product revisions with the
+quick gate from =70d0eb84=.
+
+All six cases are =improved= after Holm correction across the joint family of
+18 regression, improvement and equivalence claims. The unit is a paired run,
+with 16 separately completed keys per run and one discarded warm-up per arm.
+The committed pilot sizes the rounds for 90 per cent power at a one per cent
+regression. Table counts are median instructions per key; change is the paired
+geometric mean. AA max is the largest null deviation, and MDE is the
+conservative per-case minimum detectable effect. Every null stays below the
+0.5 per cent diagnostic limit. Stats motion stays off chart areas, and its
+screen guard passed.
+
+| Case            | n | Control | Candidate | Change  | AA max | MDE    |
+|-----------------+---+---------+-----------+---------+--------+--------|
+| Org 170x48 LR   | 4 | 145,754 | 141,872   | -2.67%  | 0.011% | 0.499% |
+| Rust 170x48 LR  | 4 | 159,696 | 136,528   | -14.50% | 0.034% | 0.791% |
+| Stats 170x48 LR | 3 | 141,079 | 135,980   | -3.61%  | 0.010% | 0.240% |
+| Org 54x30 UD    | 8 | 149,532 | 145,646   | -2.60%  | 0.107% | 0.905% |
+| Rust 54x30 UD   | 6 | 163,373 | 150,022   | -8.18%  | 0.056% | 0.869% |
+| Stats 54x30 UD  | 6 | 137,807 | 131,582   | -4.52%  | 0.028% | 0.784% |
+
+The 15 per cent target is not met. The largest gain is Rust Left/Right at
+14.50 per cent; Org motion improves by about 2.6 per cent. No extra comparison,
+round or tuning experiment was added. The implementation and the positive
+instruction results are ready for a supervisor decision on that target.
+
+Implementation:
+[[file-rev:1b451215:src/tui/mark_ring.rs][Recent-file borrowing]],
+[[file-rev:abeecdd7:src/tui/header_line.rs][Shared header reuse]],
+[[file-rev:9dae9911:src/tui/window.rs][Point-free layout key]], and
+[[file-rev:9dae9911:src/tui/tests/navigation_fit.rs][Real-loop regressions]].
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a164d9-2f83-7099-b251-d1f8a6d44db5
+:ADDED: [2026-10-22 Thu 11:21]
+:END:
+
+Resolved: the supervisor approved measurement with the improved verdict rule
+landed at =70d0eb84=. No comparison ran before that rule landed.
+
+The measured gains require an acceptance decision: accept the reviewed code
+with these improvements despite the missed 15 per cent target, or keep the
+card open for further work? The measurement acceptance checkbox and this task
+remain open. The prescribed single comparison is complete; no further run or
+target change is authorized by this result alone.
+
+Final revision is =9dae9911=, rebased onto =e14a6672=. Formatting, fresh-corpus
+workspace tests and all-target Clippy with warnings denied pass. The worktree
+is clean, and the quick driver stopped its private tmux server.

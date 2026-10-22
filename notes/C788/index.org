@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C788
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -26,6 +26,9 @@
 - DEPENDS_ON C778 → C778 C783 [2026-10-21 Wed 15:55]
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
+- Card state TODO → STARTED [2026-10-22 Thu 12:07]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C788 — The event loop's large stack frame and moves should shrink
 #+date: 2026-10-21
