@@ -1,0 +1,96 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C875
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-22: a toggleable overlay that briefly tints repainted cells faint red, from the differ's output or optionally the compositor; a no-op unless on
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16540-1698-7573-a072-9ea66a648b81
+:ADDED: [2026-10-22 Thu 13:14]
+:DEPENDS_ON: C759
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C759 [2026-10-22 Thu 13:14]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C875 — Repaint damage overlay
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16540-4a4e-73ed-9c90-58393a7173c1
+:ADDED: [2026-10-22 Thu 13:14]
+:END:
+
+Tavis (2026-10-22): a repaint damage overlay that can be turned on to see
+what gets painted for various actions. It briefly changes the background of
+repainted cells to a faint red, based on the frame differ's output (cells
+actually written to the terminal) or, optionally, the compositor (cells
+painted or staged before the diff). It must be a no-op unless on.
+
+It is the visual check for [[file:../C759/index.org][C759]] (unchanged
+windows and chrome skip their repaint) and
+[[file:../C871/index.org][C871]] (cheapest frame diff): cursor motion
+should light up no modeline, echo or neighbouring window cells.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16540-4a4e-73ed-9c90-5838f6430779
+:ADDED: [2026-10-22 Thu 13:14]
+:END:
+
+A named command in the right keymap (for example
+=core/toggle-damage-overlay=, with a doc string, listed in =M-x= and
+=*help*=) cycles off, differ, compositor. When on, after each frame the
+cells in that frame's damage get a faint red background that fades back to
+normal over a short interval (a few hundred milliseconds); a later frame
+that damages the same cell restarts its fade.
+
+Design requirements:
+- Off costs nothing measurable: one flag check per frame, no allocation,
+  no extra traversal or write. Verified with the quick gate (equivalence)
+  and an allocation test.
+- The overlay's own tint and fade writes are not recorded as damage, so it
+  never shows itself or feeds back into the next frame's diff; the
+  retained images and proofs stay those of the real frame.
+- Tinting blends the cell's own background toward red (faint, readable in
+  light and dark themes) through the face system, not raw colours.
+- Wide glyphs and kept rows stay intact; turning the overlay off restores
+  every tinted cell.
+
+Allowed paths: =src/tui/presenter.rs=, =src/tui/frame_present.rs=,
+=crates/ov-render/src/surface.rs= (read access to the diff runs and the
+staged damage only), the command, keymap and help files, faces,
+README.md and =docs/context/drawing-and-input.org=, their tests. Lands
+after C759 so it reads C759's damage spans.
+
+Done when:
+- [ ] Both sources work: differ shows written cells, compositor shows
+  staged or painted cells, for cursor motion, scrolling, typing in the
+  minibuffer, hover, splits and the tree, checked in a private tmux at
+  desktop and phone width with opened screenshots.
+- [ ] Off is a no-op (quick gate equivalence, allocation test).
+- [ ] Tests: overlay writes excluded from damage; fade restores cells;
+  toggling off mid-fade restores everything.
+
+* TODO Overlay command and damage sources
+:PROPERTIES:
+:ID: org:01a16540-4a4e-73ed-9c90-5837fe4e5512
+:ADDED: [2026-10-22 Thu 13:14]
+:END:
+
+* TODO Fade and restore without feedback
+:PROPERTIES:
+:ID: org:01a16540-4a4e-73ed-9c90-5836cc9d6056
+:ADDED: [2026-10-22 Thu 13:14]
+:END:
+
+* TODO Checks and measurement
+:PROPERTIES:
+:ID: org:01a16540-4a4e-73ed-9c90-583588a8b415
+:ADDED: [2026-10-22 Thu 13:14]
+:END:
