@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C869
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C867 ranked waste 4: CPU-dominated tail keys with no switch
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16505-2fca-77eb-af22-779a6b35224f
+:ADDED: [2026-10-22 Thu 12:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 12:10]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C869 — Per-key CPU variance on uncontended motion
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16505-6d16-7326-896d-76aa04d2a46d
+:ADDED: [2026-10-22 Thu 12:10]
+:END:
+
+In [[file:../C867/report--motion-profile-2026-10-22.org][the C867 motion profile]], most slow cursor keys stay on the CPU: Org Left/Right
+dispatch grows from about 21 to 107 µs and composition from 28 to 79 µs in
+the slowest one percent, with no context switch, no run-queue delay and zero
+rows written. Wide Stats Up/Down reached 645 µs with 642 µs of CPU. The
+profile could not separate extra instructions, cache misses, actual clock
+frequency and interrupts per key. Tavis cares most about p99.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16505-6d16-7326-896d-76a98a02dfaa
+:ADDED: [2026-10-22 Thu 12:10]
+:END:
+
+Measurement first, on main after [[file:../C782/index.org][C782]] and
+[[file:../C785/index.org][C785]] (both landed): per key, pair user
+instructions with cycles, cache and TLB misses, branch misses and the
+actual frequency (APERF/MPERF or cycles over time), plus idle-state exits
+before the key, on the C778 motion workload. Hardware counters are
+available (=perf_event_paranoid= -1 until reboot). Under ten minutes of
+measurement.
+
+Allowed paths: this card and its report; source changes only for a
+measurement hook the supervisor approves.
+
+Done when:
+- [ ] For the slowest one percent against median keys: whether the extra
+  time is more instructions (a code path), more cycles per instruction
+  (cache or frequency), or interrupts, with the numbers.
+- [ ] Each cause mapped to an existing card or proposed as a new one.
+
+Stop and record if: per-key counter attribution needs instrumentation
+in the viewer; propose the hook first.
+
+* TODO Per-key counter pairing
+:PROPERTIES:
+:ID: org:01a16505-6d16-7326-896d-76a8fec2920d
+:ADDED: [2026-10-22 Thu 12:10]
+:END:
+
+* TODO Tail cause breakdown
+:PROPERTIES:
+:ID: org:01a16505-6d16-7326-896d-76a7bf7cf972
+:ADDED: [2026-10-22 Thu 12:10]
+:END:

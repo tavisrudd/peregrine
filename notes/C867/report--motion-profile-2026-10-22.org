@@ -1,0 +1,756 @@
+#+title: Cursor motion profile after the first wave, 2026-10-22
+
+* Outcome
+:PROPERTIES:
+:ID: org:01a164d9-4c50-7659-8e17-14100a85f7db
+:ADDED: [2026-10-22 Thu 11:22]
+:END:
+The first wave removes substantial work, but kept frames still have variable
+UI execution cost. Wide Org Left/Right uses about 250,000 UI instructions per
+key, compared with about 380,000 in the previous profile; wide Rust is about
+247,000 versus 650,000. These are descriptive historical comparisons, not
+controlled speedup estimates. No source changes were made for this profile.
+
+The main Org cohort has p50 89.7 µs and p99 278.6 µs. Dispatch and composition
+both grow substantially in its slowest one percent. Three of its four tail
+keys have no involuntary switch or measured run-queue increment. The maximum
+has two involuntary switches, a core migration and 26.9 µs of queue delay,
+but also 306.3 µs of recorded CPU time. Scheduling adds to some outliers; it
+does not explain most of the observed tail by itself.
+
+Across all twelve cohorts, thirteen of the forty-eight tail keys have an
+involuntary switch and none has a voluntary switch inside the interaction.
+Several extreme frames remain almost entirely on CPU. Their precise cause
+within CPU execution remains unresolved: these probes cannot separate extra
+instructions, cache misses, instantaneous frequency and interrupt effects
+per key. Do not label the unexplained remainder as a scheduling wait.
+
+The clean final Org diagnostic, with original wakers and IRQs captured, has
+p50 55.6 µs [53.5–57.4] and p99 141.6 µs [122.3–326.9], with a 326.9 µs
+maximum. This separate cohort is not pooled with the earlier observations.
+Its largest key includes 16.0 µs of runnable delay behind the kernel worker
+handling terminal output, while 305.3 µs is recorded CPU time. The handoff
+includes kernel workers before UI admission and between output and tmux;
+these costs were absent from the old viewer-only thread inventory.
+
+The baseline code priorities are the proof-map work on
+[[file:../C782/index.org][C782]]
+and fixed loop/header work on
+[[file:../C785/index.org][C785]].
+C782 landed at =e122efb5= while analysis was in progress; this profile's
+retained baseline predates that work. Its measured saving belongs to C782,
+not this report. The new evidence does not justify moving ordinary motion
+to another thread.
+
+* Measurement boundary
+:PROPERTIES:
+:ID: org:01a164d9-4c50-7659-8e17-140ff7e03e0a
+:ADDED: [2026-10-22 Thu 11:22]
+:END:
+The retained executable is clean main =67784db75355=, Rust 1.99.0, release,
+built by =scripts/retain-bin.sh 67784db7=. Its SHA-256 is:
+
+#+begin_example
+776015eaa3af85a9c507cfdac4a2c6f754b14c37b4eb0c221a6092a285f17c26
+#+end_example
+
+The run covers Org, Rust and statistics text at 170 by 48 and 54 by 30, with
+both Left/Right and Up/Down. Each primary cohort has 400 alternating keys at
+fixed 30 ms deadlines. Collection, including the separate default Org and
+sampled Org diagnostics, took 209.2 seconds. The supervisor granted the
+quiet-host window and held other workers' builds until collection finished.
+
+The committed workload helper selects an interior row in
+[[file-rev:67784db7:docs/context/render.org][the Org workload]]
+and
+[[file-rev:67784db7:src/tui.rs][the Rust workload]].
+Workload SHA-256 values are:
+
+#+begin_example
+Org:  8c8f099b045dce99fcc919afebcb8452780ece104b4eb235fa3081167399139d
+Rust: 8ae6e61a7439cf22237a9d1c1999c296e479997473dcefb162bb4e751dc3b113
+#+end_example
+
+Statistics point stays beside Lost trace records, away from charts. Every
+cohort retained a distinct completed/presented interaction per key, no
+coalescing or transport loss, unchanged top row and no chart detail pane.
+All motion presentations kept their body. Horizontal motion wrote no rows;
+vertical motion wrote a small number of highlight rows, recorded below.
+
+Production affinity was preserved: UI CPUs 0–3,12–15; collector CPUs
+4–11,16–23; pool and other services 0–23. All captured UI endpoints name the
+same fast frequency class, maximum 5,157,895 kHz. The driver and private tmux
+server were pinned to CPU 20. This avoids deliberately placing the collector
+on the UI core. It also means these are production-placement latency
+observations, not a pinned-core instruction regression comparison.
+
+Full interaction usage was enabled for the primary cohorts. It adds four
+UI statistics syscalls and one collector memory read per key. The separate
+default Org run had p50 211.4 µs and p99 309.8 µs, versus 89.7/278.6 µs in the
+earlier full cohort. The runs were sequential and unpaired, so this does not
+show that default capture is slower: time/core/cache state changed. Full
+capture and the observer must not be treated as zero-overhead instrumentation.
+
+Per-thread perf counted instructions:u, cycles:u, context-switches,
+cpu-migrations and page-faults with inheritance off and acknowledged enable
+and disable boundaries. Active thread counters report 100% enabled.
+Software migration counters
+were user-filtered under the original permission boundary and report zero;
+those zeros do not negate the migrations seen in usage core endpoints.
+Kernel
+instructions are excluded. Sleeping threads show not-counted hardware
+counters; their zero schedstat runtime is reported separately, not converted
+into a measured zero instruction count.
+
+Proc snapshots bracket each key, with a requested 2 ms post-send delay and
+serial reads of all thread files. Actual tail windows span 4.9–6.4 ms,
+including snapshot overhead. Across all keys the largest window was 37.2 ms;
+the largest recorded submission lateness was 7.7 ms, below the helper's
+30 ms abort threshold. All keys were retained. These observer delays can
+change cache warmth and placement, so the nominal pace is not an exact
+inter-arrival guarantee. Windows can contain post-flush work. Schedstat
+runtime and queue-wait deltas, status voluntary/nonvoluntary switches, and
+stat fault/core fields therefore describe bounded windows, not exact phase
+membership. Run totals also include loop work after publication and periodic
+background activity. They are amortized costs per key, not causal charges.
+
+Permissions initially limited the profile to proc and user-mode counters.
+Tavis subsequently enabled scheduler and syscall tracing. The completed
+passes took 209.2 seconds initially, 207.0 seconds for twelve traced cohorts,
+and 18.9 seconds for the final Org waker/IRQ diagnostic: 435.1 seconds total.
+An excluded metadata-permission attempt took 17.2 seconds. Another attempt
+missed a key deadline while deploy activity overlapped; Tavis authorized its
+single retry. Even including that attempt's 30-second bound and the short
+syscall diagnostics, timed collection stayed below ten minutes. Permission
+waits, builds and offline analysis are not timed collection.
+
+The scheduler pass recorded sched_switch, sched_wakeup and
+sched_migrate_task system-wide, plus UI-only read/write entry/exit and thread
+CPU-clock entries, using perf's monotonic clock. The final Org pass added
+sched_waking and generic IRQ/softirq entry/exit. All completed captures have
+zero PERF_RECORD_LOST and LOST_SAMPLES counts, verified from the recorded
+stream, and complete movement evidence in their dumps.
+
+Earlier scheduler cohorts contain pre-existing repository test activity;
+they are not fully quiet despite the build hold and the no-rustc check.
+The final authorized retry contains no rustc or nix-daemon runtime scheduler
+events in its key window. The deploy-overlapping attempt is excluded, not
+pooled or silently retried. No source or privilege changes were made by this
+worker.
+
+The initial pass lacked exact switch and wake timing. The later pass resolves
+scheduler intervals; original waker identity is established in the final
+Org pass by sched_waking. Sched_wakeup alone can execute in remote interrupt
+context and name an interrupted task rather than the initiating waker.
+Do not attribute wake requests to that incidental task. Detailed results
+follow under Scheduler attribution and Original wakers below.
+
+* Latency and tail precision
+:PROPERTIES:
+:ID: org:01a164d9-4c50-7659-8e17-140ee4923d3e
+:ADDED: [2026-10-22 Thu 11:22]
+:END:
+Times are admission to successful frame flush, after terminal decoding.
+They exclude the sender, initial tmux delivery, and input waiting before
+admission. They do not measure SSH or display completion.
+
+The intervals below are pointwise nominal 95% order-statistic intervals,
+assuming independent identically distributed keys. With 400 observations,
+p50 uses ranks 180–221 and p99 uses ranks 392–400. Core changes and temporal
+clustering weaken that assumption; these are not dependence-robust intervals.
+Only about four keys represent each top percent. The wide intervals do not
+establish a stable production p99. Maximum means observed maximum; there is
+no finite distribution-free upper confidence bound for a population maximum.
+
+| Case | Surface | Size   | Axis | p50 µs [CI]         | p99 µs [CI]         | Max µs | Rows  |
+|------+---------+--------+------+---------------------+---------------------+--------+-------|
+| 00   | Org     | 170x48 | LR   | 89.7 [86.9–91.5]    | 278.6 [257.9–349.9] | 349.9  | 0     |
+| 01   | Org     | 170x48 | UD   | 91.0 [85.5–95.2]    | 263.6 [258.5–309.9] | 309.9  | 3     |
+| 02   | Rust    | 170x48 | LR   | 87.9 [80.8–95.7]    | 282.0 [276.3–299.0] | 299.0  | 0     |
+| 03   | Rust    | 170x48 | UD   | 102.5 [97.5–110.8]  | 313.3 [295.2–393.4] | 393.4  | 3     |
+| 04   | Stats   | 170x48 | LR   | 84.3 [80.4–91.8]    | 283.7 [272.7–303.0] | 303.0  | 0     |
+| 05   | Stats   | 170x48 | UD   | 272.2 [271.1–273.6] | 344.6 [326.6–645.2] | 645.2  | 2,4,3 |
+| 06   | Org     | 54x30  | LR   | 193.5 [183.4–197.9] | 250.9 [242.3–263.1] | 263.1  | 0     |
+| 07   | Org     | 54x30  | UD   | 173.8 [124.1–205.2] | 277.7 [261.2–287.8] | 287.8  | 2     |
+| 08   | Rust    | 54x30  | LR   | 191.7 [174.5–195.3] | 252.6 [251.0–335.7] | 335.7  | 0     |
+| 09   | Rust    | 54x30  | UD   | 210.9 [200.3–215.2] | 292.9 [277.4–539.5] | 539.5  | 3     |
+| 10   | Stats   | 54x30  | LR   | 217.7 [216.0–218.9] | 264.9 [258.6–547.2] | 547.2  | 0     |
+| 11   | Stats   | 54x30  | UD   | 232.0 [225.7–234.7] | 335.7 [286.2–354.2] | 354.2  | 2,4,3 |
+
+* Median and tail phases
+:PROPERTIES:
+:ID: org:01a164d9-4c50-7659-8e17-140da6230e82
+:ADDED: [2026-10-22 Thu 11:22]
+:END:
+Median cohort means the forty keys around the cohort median. Tail means the
+four slowest keys. Each cell gives median-band / tail median in microseconds.
+Phase spans are clipped to the interaction and unioned within phase; repeated
+task and readiness spans are included. Component medians need not add to the
+median total. No key has an attributed worker-task or FPS-wait span.
+
+| Case | Dispatch   | Task       | Ready     | Composite  | Encode    | Write     | CPU         | Off CPU  |
+|------+------------+------------+-----------+------------+-----------+-----------+-------------+----------|
+| 00   | 20.7/106.6 | 13.9/48.6  | 16.5/29.1 | 28.3/79.4  | 3.6/9.0   | 5.1/9.2   | 90.3/292.7  | 0.0/5.5  |
+| 01   | 21.7/78.5  | 12.1/46.0  | 15.7/24.1 | 31.4/86.9  | 4.8/12.0  | 4.8/10.5  | 92.5/273.3  | 0.0/3.7  |
+| 02   | 21.3/83.6  | 16.1/45.8  | 13.8/24.7 | 27.1/101.2 | 3.5/10.1  | 5.1/19.7  | 88.8/267.1  | 0.0/22.4 |
+| 03   | 24.4/84.7  | 16.8/46.7  | 14.0/24.1 | 34.3/141.0 | 5.5/13.5  | 5.2/22.6  | 101.8/300.0 | 0.0/23.3 |
+| 04   | 20.7/68.2  | 14.0/46.0  | 14.0/49.2 | 25.9/89.7  | 4.0/13.4  | 4.9/21.7  | 84.2/281.9  | 0.0/9.1  |
+| 05   | 75.2/74.8  | 44.5/45.8  | 23.6/32.1 | 92.6/137.0 | 13.3/28.7 | 21.0/19.6 | 272.9/348.4 | 0.0/7.8  |
+| 06   | 66.2/72.8  | 42.3/45.3  | 10.7/12.4 | 53.9/87.2  | 6.6/7.0   | 10.3/21.7 | 192.6/234.7 | 0.0/18.1 |
+| 07   | 62.6/104.4 | 36.9/48.4  | 8.8/10.8  | 47.7/62.6  | 8.1/9.9   | 9.4/20.3  | 173.1/258.5 | 0.0/21.4 |
+| 08   | 63.2/73.4  | 41.8/47.5  | 10.0/11.1 | 57.3/78.0  | 7.1/7.6   | 10.2/19.2 | 192.9/243.1 | 0.0/36.9 |
+| 09   | 67.3/144.0 | 43.2/60.5  | 9.4/10.9  | 68.4/73.9  | 10.7/11.2 | 9.9/17.9  | 212.1/275.8 | 0.0/27.5 |
+| 10   | 72.0/135.8 | 45.6/101.0 | 10.4/19.4 | 58.7/107.9 | 7.4/12.2  | 21.0/22.1 | 216.6/387.1 | 0.0/8.8  |
+| 11   | 73.8/75.2  | 44.1/68.6  | 10.2/29.2 | 71.5/75.3  | 10.9/10.9 | 18.4/24.6 | 232.3/307.6 | 0.0/38.9 |
+
+Off CPU is max(0, usage-wall minus thread-CPU delta), using the usage record's
+own endpoints. CPU and root-wall endpoints differ slightly because reading
+the counters costs time; negative differences are clamped, and small
+residuals are not reliable evidence of blocking. Residual off-CPU time with
+no switch or queue delay cannot be assigned to a lock or worker.
+
+For Org Left/Right, dispatch grows from 20.7 to 106.6 µs and composition from
+28.3 to 79.4 µs. Task work grows from 13.9 to 48.6 µs. These phases account for
+most of the difference before terminal writing. All keys still keep their
+body and write zero body rows. One representative 294 µs tail key has no
+switch or run-queue increment; a larger maximum combines slow UI work and
+preemption. There is no evidence of a worker result blocking these motions.
+
+The former preview observation of 72 µs dispatch and 78 µs composition lies
+inside the slow-band behaviour reproduced here. It does not require a body
+repaint. Same-class core endpoints also do not imply equal execution speed:
+the first Org cohort uses four fast cores, and even a single core contains
+both quick and slow keys. Instantaneous frequency and per-key cache counters
+were not captured, so cold state is a hypothesis, not an attributed cause.
+
+The following table examines each cohort's four tail keys. Queue time is a
+window delta; faults can occur after the frame. A counted switch/migration
+is evidence of scheduling activity, not the identity of the competing task.
+
+| Case | Keys with involuntary switch | Endpoint migrations | Minor/major faults in windows | Largest write span µs |
+|------+------------------------------+---------------------+-------------------------------+-----------------------|
+| 00   | 1                            | 1                   | 4/0                           | 20.8                  |
+| 01   | 1                            | 1                   | 1/0                           | 20.5                  |
+| 02   | 0                            | 0                   | 1/0                           | 21.5                  |
+| 03   | 2                            | 2                   | 1/0                           | 26.8                  |
+| 04   | 0                            | 0                   | 0/0                           | 24.6                  |
+| 05   | 1                            | 1                   | 0/1                           | 21.9                  |
+| 06   | 0                            | 0                   | 0/0                           | 22.9                  |
+| 07   | 0                            | 0                   | 2/0                           | 60.5                  |
+| 08   | 3                            | 2                   | 0/0                           | 75.0                  |
+| 09   | 1                            | 0                   | 0/0                           | 28.3                  |
+| 10   | 0                            | 0                   | 1/0                           | 25.2                  |
+| 11   | 4                            | 4                   | 0/0                           | 98.2                  |
+
+Notable maxima:
+- Stats wide Up/Down: 645.2 µs, including 491.5 µs composition and 642.2 µs
+  recorded CPU, with no interaction switch. Its wider proc window contains
+  one major fault; the probe cannot place that fault inside composition.
+- Rust phone Up/Down: 539.5 µs, spread across dispatch, task and composition,
+  with 534.6 µs CPU and no switch. Neither row output nor queue delay explains
+  this spike.
+- Stats phone Left/Right: 547.2 µs, including 202.2 µs dispatch and 147.8 µs
+  composition, with 531.4 µs CPU and no switch.
+- Stats phone Up/Down: 354.2 µs, including 98.2 µs write, one involuntary
+  switch and a fast-core migration. Its window records 22.7 µs queue wait;
+  this supports a scheduling contribution, not a proved terminal backpressure
+  stall. No interaction has a voluntary switch proving a blocking write.
+
+* Thread costs
+:PROPERTIES:
+:ID: org:01a164d9-4c50-7659-8e17-140c652e2595
+:ADDED: [2026-10-22 Thu 11:22]
+:END:
+The table includes every active viewer role and the private tmux server.
+Instructions are thousands per key; CPU and queue time are microseconds per
+key. V/N are voluntary/involuntary switches per key. M and F are perf
+migrations and page faults per key. Whole-run counters include the gaps.
+They cannot assign a file-monitor tick or terminal-server CPU to a specific
+interaction. Tmux includes control-client command parsing and pipe-pane
+observation; its cost is not all unavoidable viewer terminal work.
+
+| Case | Thread       | Kinst | CPU µs | Queue µs | V/N         | M     | F     |
+|------+--------------+-------+--------+----------+-------------+-------+-------|
+| 00   | UI           | 249.8 | 156.8  | 0.1      | 1.000/0.005 | 0.000 | 0.030 |
+| 00   | Collector    | 12.3  | 78.7   | 0.1      | 1.000/0.000 | 0.000 | 1.153 |
+| 00   | File monitor | 0.1   | 2.8    | 0.0      | 0.060/0.000 | 0.000 | 0.000 |
+| 00   | Tmux         | 121.5 | 458.0  | 30.8     | 3.215/0.010 | 0.000 | 0.015 |
+| 01   | UI           | 301.8 | 130.3  | 0.1      | 1.000/0.010 | 0.000 | 0.022 |
+| 01   | Collector    | 12.3  | 78.8   | 0.0      | 1.000/0.000 | 0.000 | 1.153 |
+| 01   | File monitor | 0.1   | 2.7    | 0.0      | 0.060/0.000 | 0.000 | 0.000 |
+| 01   | Tmux         | 160.4 | 443.2  | 31.5     | 3.223/0.010 | 0.000 | 0.025 |
+| 02   | UI           | 246.7 | 173.8  | 0.2      | 1.000/0.018 | 0.000 | 0.022 |
+| 02   | Collector    | 12.3  | 83.9   | 0.0      | 1.000/0.003 | 0.000 | 1.153 |
+| 02   | File monitor | 0.1   | 2.6    | 0.0      | 0.060/0.003 | 0.000 | 0.000 |
+| 02   | Tmux         | 121.6 | 446.6  | 42.6     | 3.152/0.022 | 0.000 | 0.022 |
+| 03   | UI           | 283.7 | 205.1  | 0.7      | 1.000/0.022 | 0.000 | 0.020 |
+| 03   | Collector    | 12.3  | 88.3   | 0.1      | 1.000/0.003 | 0.000 | 1.153 |
+| 03   | File monitor | 0.1   | 3.5    | 0.0      | 0.060/0.003 | 0.000 | 0.000 |
+| 03   | Tmux         | 174.4 | 488.3  | 40.3     | 3.205/0.072 | 0.000 | 0.025 |
+| 04   | UI           | 218.8 | 183.4  | 0.5      | 1.000/0.020 | 0.000 | 0.015 |
+| 04   | Collector    | 12.3  | 87.4   | 0.3      | 1.000/0.010 | 0.000 | 1.153 |
+| 04   | Tmux         | 121.4 | 470.9  | 40.7     | 3.165/0.025 | 0.000 | 0.015 |
+| 05   | UI           | 250.5 | 345.6  | 0.7      | 1.000/0.015 | 0.000 | 0.010 |
+| 05   | Collector    | 12.3  | 71.5   | 0.0      | 1.000/0.000 | 0.000 | 1.153 |
+| 05   | Tmux         | 161.2 | 371.1  | 32.3     | 3.223/0.000 | 0.000 | 0.022 |
+| 06   | UI           | 126.7 | 230.7  | 0.2      | 1.000/0.013 | 0.000 | 0.022 |
+| 06   | Collector    | 12.3  | 80.8   | 0.0      | 1.000/0.000 | 0.000 | 1.153 |
+| 06   | File monitor | 0.1   | 4.0    | 0.0      | 0.060/0.000 | 0.000 | 0.000 |
+| 06   | Tmux         | 121.5 | 420.3  | 31.6     | 3.190/0.000 | 0.000 | 0.022 |
+| 07   | UI           | 156.8 | 213.0  | 0.6      | 1.000/0.018 | 0.000 | 0.022 |
+| 07   | Collector    | 12.3  | 90.5   | 5.7      | 1.000/0.000 | 0.000 | 1.153 |
+| 07   | File monitor | 0.1   | 3.4    | 0.0      | 0.060/0.003 | 0.000 | 0.000 |
+| 07   | Tmux         | 144.4 | 486.9  | 49.8     | 3.175/0.007 | 0.000 | 0.025 |
+| 08   | UI           | 138.6 | 229.8  | 0.4      | 1.000/0.015 | 0.000 | 0.013 |
+| 08   | Collector    | 12.3  | 92.9   | 0.1      | 1.000/0.010 | 0.000 | 1.153 |
+| 08   | File monitor | 0.1   | 3.2    | 0.0      | 0.060/0.000 | 0.000 | 0.000 |
+| 08   | Tmux         | 121.1 | 488.1  | 35.4     | 3.152/0.113 | 0.000 | 0.028 |
+| 09   | UI           | 169.3 | 263.2  | 0.2      | 1.000/0.010 | 0.000 | 0.028 |
+| 09   | Collector    | 12.3  | 75.6   | 0.4      | 1.000/0.000 | 0.000 | 1.153 |
+| 09   | File monitor | 0.1   | 4.5    | 0.0      | 0.060/0.000 | 0.000 | 0.000 |
+| 09   | Tmux         | 173.3 | 399.9  | 25.4     | 3.240/0.000 | 0.000 | 0.020 |
+| 10   | UI           | 122.0 | 292.6  | 0.3      | 1.000/0.013 | 0.000 | 0.007 |
+| 10   | Collector    | 12.3  | 71.8   | 0.0      | 1.000/0.003 | 0.000 | 1.153 |
+| 10   | Tmux         | 121.2 | 369.8  | 41.3     | 3.240/0.190 | 0.000 | 0.022 |
+| 11   | UI           | 144.2 | 264.1  | 0.6      | 1.000/0.025 | 0.000 | 0.013 |
+| 11   | Collector    | 12.3  | 83.1   | 0.0      | 1.000/0.003 | 0.000 | 1.153 |
+| 11   | Tmux         | 160.1 | 442.2  | 34.4     | 3.208/0.003 | 0.000 | 0.022 |
+
+All pool threads, the terminal watcher and the settled Rust highlight service
+have zero schedstat runtime and no switches in every primary cohort. No new
+thread appeared between the beginning and end inventories. Source outline
+preparation had already settled; there is no outline-worker span caused by
+these keys. Presenter, composition, encoding and terminal writing all execute
+on the UI thread, so there is no separate presenter thread to charge.
+
+Collector usage is about 12,300 user instructions per key in full mode. Its
+one voluntary park per key agrees with the post-write wake observed below.
+The file monitor wakes about 0.06 times per key independently of motion and
+does not publish a worker span into an arrow-key interaction. These are
+background observations, not proof of absence of cache-line interference.
+
+* Handoff and system calls
+:PROPERTIES:
+:ID: org:01a164d9-4c50-7659-8e17-140b32c373af
+:ADDED: [2026-10-22 Thu 11:22]
+:END:
+A typical wide Org Left/Right key takes 89.697 µs from admission to flush on
+fast core 14, with no switch or measured queue delay. Its recorded phases are:
+
+| Owner | Phase       | Start µs | End µs |
+|-------+-------------+----------+--------|
+| UI    | Queue       | 0.0      | 0.7    |
+| UI    | Dispatch    | 0.7      | 21.3   |
+| UI    | Task        | 21.3     | 32.2   |
+| UI    | RenderReady | 32.2     | 32.8   |
+| UI    | Task        | 32.8     | 34.8   |
+| UI    | RenderReady | 34.8     | 35.6   |
+| UI    | Composite   | 35.6     | 65.0   |
+| UI    | Task        | 65.0     | 66.6   |
+| UI    | RenderReady | 66.6     | 80.9   |
+| UI    | Encode      | 80.9     | 84.8   |
+| UI    | Write       | 84.8     | 89.7   |
+
+The handoff order supported by the probes is:
+
+#+begin_example
+persistent sender -> private tmux -> tty input readable -> UI read/decode
+    -> admission -> dispatch -> task/readiness -> compose -> encode
+    -> UI write and flush -> frame complete
+    -> UI futex wake -> collector drain -> collector park
+UI terminal write -> tmux reads terminal output -> pipe-pane observer
+#+end_example
+
+The phase table timestamps only the UI interval. Pre-admission transport,
+tmux consumption and collector scheduling do not have shared tracepoint
+CPU-start timestamps. In this key's 5.34 ms proc window, the collector used
+80.0 µs CPU; this cannot be inserted as an 80 µs wait in the 89.7 µs frame.
+No matching worker handoff occurs in the interaction trace.
+
+A separate, intrusive strace diagnostic used 32 Org arrows per mode after the
+quiet-host latency run. Its times are not pooled with the latency cohorts.
+Default UI totals are 32 reads, 32 writes, 32 futex wakes and 96 polls: six
+syscalls per key. Full mode adds 64 thread-clock reads and 64 getrusage calls:
+ten per key. Default makes no statistics syscalls. In the older profile the
+UI made eleven per key: four usage calls and a second collector wake remained.
+
+The default collector makes 32 futex waits and two periodic pread64 memory
+reads during the one-second diagnostic. Full mode makes 32 waits and 32 memory
+reads. The file monitor makes two statx calls and two nanosleeps. Pool,
+terminal-watch and settled source workers make no calls in that interval.
+Tmux syscall totals were not captured by this launcher; its perf/proc costs
+are measured, and exact kernel wake attribution remains unavailable.
+
+One default trace shows write at offset 0, futex wake at +124 µs and the
+collector's memory read at +330 µs. The UI wake returns one waiter and names
+the same futex address on which the collector waits. This establishes a
+post-write collector notification. Those offsets include ptrace overhead;
+they are an ordering example, not ordinary-frame latency. No lock/channel
+wait before flush is present in this diagnostic.
+
+* Remaining waste
+:PROPERTIES:
+:ID: org:01a164d9-4c50-7659-8e17-140a45f657a7
+:ADDED: [2026-10-22 Thu 11:22]
+:END:
+The separate user-mode sampling run has 839 UI samples, no lost samples and
+no call graph. Symbols identify sampled instruction pointers, not exclusive
+source-level ownership after inlining. The largest UI leaf shares are publish
+11.1%, run_core_loop 11.0%, Canvas::start_frame 7.6%, memmove 4.5%, and canvas
+text writing 3.1%. Small buckets have substantial sampling uncertainty.
+The sample was taken in a separate cohort and is not used to explain an
+individual primary p99 event.
+
+1. Proof-image preparation and retained-row proof copying: first code
+   priority, already owned by
+   [[file:../C782/index.org][C782]].
+   The profile still samples start_frame and publication heavily, while
+   [[file-rev:67784db7:src/tui/canvas.rs][Canvas::start_frame]]
+   calls positions.begin and
+   [[file-rev:67784db7:src/tui/frame_present.rs][publish]]
+   carries kept-body proofs. The published shares include other work, so
+   adding them is not a predicted saving. Counted instructions and the
+   static proof-map sweeps identify a concrete target despite zero row writes.
+2. Fixed loop, header and readiness work: next code priority, owned by
+   [[file:../C785/index.org][C785]].
+   Dispatch/task/readiness remain large both at the median and in the tail.
+   The sampled loop share is 11.0%. The main loop still constructs a whole
+   file location before comparing recent paths. This profile did not count
+   allocations or repeated layout calls anew; those remain the card's own
+   validation responsibility.
+3. Large loop stack and moves remain on
+   [[file:../C788/index.org][C788]].
+   Disassembly of the retained binary reserves 0x80 bytes, probes 0x1e000
+   more, then reserves 0x580: 0x1e600 bytes (121.5 KiB), before saved
+   registers and alignment.
+   The UI sample attributes 4.5% to memmove, without call stacks to divide
+   proof copies from other moves. C783 removed trace transport copies, but
+   this static footprint still deserves C788's own layout and allocation
+   investigation; it is not proved to cause an individual slow key.
+4. Busy-host scheduling belongs to
+   [[file:../C868/index.org][C868]].
+   S00 directly observes fast-core run-queue delay behind repository tests.
+   This supports the need for C868's placement comparison, but this profile
+   did not compare the affinity off switch and cannot choose that policy.
+   Treat uncontended same-class execution variability as a separate proposed
+   follow-up if
+   C782/C785 do not explain the remaining spread. Pair per-key user cycles
+   and instructions with actual frequency/idle-state observations and,
+   if access becomes available, scheduler/interrupt intervals. The 539–645 µs
+   CPU-dominated maxima and growth across several phases justify this probe.
+   Exact PMU/phase association would need additional instrumentation or
+   tracing; neither was added under this measurement-only card.
+5. Shared atomics and reference-count traffic remain on
+   [[file:../C787/index.org][C787]].
+   No cache-coherence probe here proves their cost or tail contribution.
+   Keep this hypothesis below measured proof/loop work rather than assigning
+   the unexplained off-CPU residual to it.
+
+6. Terminal-worker preemption is a proposed follow-up, not a proved
+   removable cost. The final trace shows a kernel output worker running on
+   the UI core during write, adding 16 µs to the maximum. A second tail key
+   loses 42.6 µs to a timer-woken kernel worker during composition. Attribute
+   those intervals to their observed scheduler competitors, not a blocking
+   channel. Investigate this handoff before proposing any scheduling or
+   global kernel-worker affinity change; none is authorized here.
+
+The collector and terminal server add real CPU cost, but the collector is
+placed away from the UI and notified after flush. There is no evidence for
+reintroducing a pre-flush wake or worker barrier. Terminal output does have
+a kernel-worker handoff; a runnable write-phase switch does not by itself
+show terminal backpressure.
+
+* Scheduler attribution
+:PROPERTIES:
+:ID: org:01a164f6-6584-74dc-9b99-cf7044f50c80
+:ADDED: [2026-10-22 Thu 11:53]
+:END:
+S00–S11 are the second pass, independent of the earlier 00–11 cohorts. The
+same order-statistic intervals and dependence limits apply. Runnable time
+is measured between switch-out with R state and the next switch-in, following
+migration events to the destination core. Blocked state is distinguished
+from remaining runnable. All medians in the table are per-key values; tail
+means the four slowest keys. No tail key has a blocked interval inside the
+admitted interaction. Input queue delay before admission is separate.
+
+| Case | p50 µs [CI]         | p99 µs [CI]          | Max µs | Runnable middle/tail µs | Tail runnable keys |
+|------+---------------------+----------------------+--------+-------------------------+--------------------|
+| S00  | 165.6 [162.9–169.0] | 676.6 [611.6–1536.3] | 1536.3 | 0.0/469.8               | 2                  |
+| S01  | 166.4 [140.8–187.1] | 688.7 [635.0–1003.6] | 1003.6 | 0.0/23.3                | 2                  |
+| S02  | 247.5 [241.9–249.4] | 301.1 [297.2–418.8]  | 418.8  | 0.0/0.0                 | 1                  |
+| S03  | 120.2 [111.2–135.3] | 510.8 [358.1–721.1]  | 721.1  | 0.0/0.0                 | 0                  |
+| S04  | 86.0 [82.9–108.1]   | 575.2 [448.5–668.2]  | 668.2  | 0.0/0.0                 | 0                  |
+| S05  | 116.1 [106.3–133.4] | 671.9 [608.9–750.7]  | 750.7  | 0.0/0.0                 | 0                  |
+| S06  | 70.9 [67.5–78.0]    | 511.1 [494.7–546.7]  | 546.7  | 0.0/0.0                 | 0                  |
+| S07  | 95.1 [77.8–120.8]   | 500.2 [296.5–573.9]  | 573.9  | 0.0/0.0                 | 0                  |
+| S08  | 221.1 [219.6–222.0] | 607.1 [483.7–768.7]  | 768.7  | 0.0/0.0                 | 1                  |
+| S09  | 91.7 [84.4–97.2]    | 300.4 [282.6–586.5]  | 586.5  | 0.0/0.0                 | 0                  |
+| S10  | 70.8 [67.6–75.8]    | 452.4 [343.4–633.4]  | 633.4  | 0.0/0.0                 | 0                  |
+| S11  | 80.6 [73.7–88.7]    | 531.2 [437.5–665.6]  | 665.6  | 0.0/0.0                 | 0                  |
+
+The next table compares phase medians for the middle forty keys and the
+four tail keys in these same scheduler cohorts. Phase union and endpoint
+rules are the same as in the first pass. Large write spans are wall time;
+scheduler evidence, rather than that phase label, decides whether they
+represent blocking or runnable preemption.
+
+| Case | Dispatch   | Task       | Ready     | Composite  | Encode   | Write      |
+|------+------------+------------+-----------+------------+----------+------------|
+| S00  | 47.1/119.3 | 30.0/78.6  | 19.9/44.1 | 45.7/159.0 | 5.9/14.1 | 14.6/520.6 |
+| S01  | 44.8/202.7 | 25.1/114.1 | 18.4/67.9 | 50.0/199.1 | 7.9/29.2 | 11.9/63.7  |
+| S02  | 70.6/97.4  | 44.0/97.4  | 22.3/22.1 | 73.8/75.3  | 8.1/8.3  | 26.2/29.6  |
+| S03  | 29.8/172.7 | 20.1/102.6 | 14.8/57.0 | 39.1/184.9 | 6.4/29.2 | 8.8/26.2   |
+| S04  | 20.3/180.4 | 12.7/131.9 | 14.3/61.1 | 26.4/196.7 | 4.1/24.5 | 7.4/24.4   |
+| S05  | 27.4/207.9 | 15.7/116.3 | 14.4/57.6 | 40.0/220.3 | 6.4/36.4 | 8.4/78.3   |
+| S06  | 21.3/179.0 | 13.4/123.0 | 6.9/27.5  | 19.5/137.0 | 2.6/17.4 | 7.2/28.7   |
+| S07  | 29.0/188.1 | 17.8/112.0 | 7.0/25.0  | 25.9/158.8 | 4.6/24.5 | 7.9/28.1   |
+| S08  | 71.3/218.7 | 43.7/132.6 | 9.7/30.0  | 58.4/145.2 | 6.6/18.7 | 29.9/64.5  |
+| S09  | 25.6/138.0 | 16.6/93.9  | 7.0/24.2  | 29.0/135.3 | 4.5/21.7 | 7.1/20.7   |
+| S10  | 20.5/186.2 | 13.2/116.8 | 6.3/27.0  | 20.4/146.1 | 3.1/18.3 | 7.0/41.3   |
+| S11  | 21.8/212.3 | 13.0/115.1 | 5.9/25.2  | 26.2/168.5 | 4.8/26.5 | 6.7/52.2   |
+
+Only six of the forty-eight traced tail keys have an in-frame runnable
+switch; none blocks. Named competitors and durations are:
+- S00 maximum, 1,536.3 µs: 1,417.0 µs runnable in write. A renderer test runs
+  for 1,405.5 µs and a kernel worker for 11.5 µs. This is pre-existing test
+  interference, not terminal backpressure. Another 1,189.4 µs key loses
+  939.6 µs to a renderer test, kernel worker and foreign pool thread.
+- S01 maximum, 1,003.6 µs: 370.4 µs runnable during composition behind
+  kworker/2:2. Another tail key loses 46.6 µs to that worker during write.
+- S02 has one 31.4 µs migration/runnable interval during task work: 18.7 µs
+  in migration/0 and 12.7 µs before dispatch on the idle destination core.
+- S08 has one 52.1 µs interval during dispatch: 14.0 µs in migration/0 and
+  38.1 µs before dispatch on the idle destination core.
+
+Idle destination time is a dispatch delay, not CPU consumed by a competitor.
+The foreign pool thread is not this viewer's pool. Other tail keys, including
+large S03–S07 and S09–S11 frames, have no in-frame switch. Scheduler traces
+cannot divide their remaining execution into cache misses, clock-frequency
+changes, extra instructions and unrecorded interrupt categories. No causal
+worker wait is inferred from those residuals.
+
+Every case has all 400 read completions, 400 frame writes and 800 thread-clock
+entries. Let E be the dump epoch on perf's monotonic clock. Each key gives:
+
+#+begin_example
+E >= read_exit - root_start
+E >= write_exit - root_end
+E <= admission_clock_entry - root_start
+E <= completion_clock_entry - root_end
+#+end_example
+
+Intersecting all keys' bounds gives 0.6–1.1 µs-wide epoch intervals across
+these cases. The analysis uses each interval's midpoint; boundaries closer
+than half that width are uncertain. This join uses observed syscall ordering,
+not an assumed wall-clock conversion or matching by approximate key pace.
+
+The pool, terminal watcher, syntax and file-monitor inventories have no
+causal worker span belonging to a motion. The scheduler timeline does not
+create a missing dependency merely because one runs concurrently. Presenter
+work remains on the UI thread. Exact original wake requestors in this pass
+are qualified because sched_wakeup can be deferred; the final diagnostic
+below resolves that distinction for the detailed handoff.
+
+* Original wakers and interrupts
+:PROPERTIES:
+:ID: org:01a164f6-6584-74dc-9b99-cf6fde76e1e0
+:ADDED: [2026-10-22 Thu 11:53]
+:END:
+W00 is the final 400-key wide Org Left/Right diagnostic, adding sched_waking
+and generic IRQ/softirq entry/exit. Its retry was explicitly authorized after
+the deploy-overlapping attempt missed a fixed deadline. The successful
+retry has no build-process scheduler events and no lost trace records.
+
+p50 is 55.6 µs with nominal 95% interval 53.5–57.4 µs; p99 is 141.6 µs with
+interval 122.3–326.9 µs. The observed maximum is 326.9 µs; it has no finite
+population-maximum upper confidence bound. Four tail observations remain
+insufficient to call this a stable p99. This population is separate from the
+first two passes and must not be used as a paired speedup estimate.
+
+| Phase       | Middle µs | Tail µs |
+|-------------+-----------+---------|
+| Dispatch    | 10.4      | 39.7    |
+| Task        | 8.2       | 29.1    |
+| RenderReady | 12.3      | 21.3    |
+| Composite   | 16.9      | 65.5    |
+| Encode      | 2.2       | 5.3     |
+| Write       | 4.3       | 8.4     |
+
+The four slowest keys are:
+
+| Root µs | CPU µs | Runnable µs | Blocked µs | Recorded IRQ/softirq µs | Main difference                             |
+|---------+--------+-------------+------------+-------------------------+---------------------------------------------|
+| 147.8   | 146.8  | 0.0         | 0.0        | 0.0                     | CPU growth across dispatch/task/composition |
+| 150.4   | 150.8  | 0.0         | 0.0        | 0.0                     | CPU growth across dispatch/task/composition |
+| 151.6   | 104.5  | 42.6        | 0.0        | 5.2                     | 42.6 µs kworker/2:2 during composition      |
+| 326.9   | 305.3  | 16.0        | 0.0        | 0.0                     | 16.0 µs output worker during write          |
+
+Generic device IRQ and softirq overlap occurs in eighty keys, with median
+zero, p99 3.1 µs and maximum 5.2 µs. The 151.6 µs tail key contains 4.7 µs
+TIMER and 0.5 µs RCU softirq before the timer-woken worker preempts it. This
+accounts for only part of its excess. Local APIC interrupt vectors, NMIs and
+all interrupt handler categories were not captured, so zero in this column
+does not mean no interrupt overhead of any kind.
+
+Original wake requests identify these links in every final key:
+- The input wake originates from a kernel worker, not directly from tmux:
+  kworker/u98:4 for 200 keys, u98:3 for 101 and u98:1 for 99. Tmux first wakes
+  that worker, which then requests the UI wake.
+- The UI originates all 400 collector wake requests after the frame flush.
+  Median request time is 4.1 µs after flush. The collector's runnable-to-run
+  delay has median 2.0 µs and is outside the completed frame.
+- UI write requests wake a kernel worker, which requests the tmux wake.
+  Those output workers are kworker/u97:0, u97:1 and u97:2. In 399 keys the
+  request-to-next-park interval could be fully bounded; the remaining key
+  lacks a complete matched interval, not proof of no output work.
+
+The input workers use about 10.5 µs of scheduled CPU per key on average; the
+matched output intervals use about 4.6 µs. These intervals may include other
+queued kernel work. They are bounded handoff costs, not exclusive function
+costs. Kernel-worker instructions were not counted by the original user-mode
+PMU probe and remain unavailable. This is an additional actor class beyond
+the owned-process thread table, not a separate presenter implementation.
+
+A representative key, event 1556, has no preemption or generic IRQ overlap.
+The common epoch bound is 0.88 µs wide. All offsets below are relative to
+its admitted root, with roughly +/-0.44 µs alignment uncertainty.
+
+| Offset µs | Actor                | Event                            |
+|-----------+----------------------+----------------------------------|
+| -18.8     | Tmux, CPU 20         | Requests input-worker wake       |
+| -16.9     | Input worker, CPU 4  | Starts running                   |
+| -14.6     | Input worker, CPU 4  | Requests UI wake                 |
+| -11.0     | Remote CPU 2         | UI becomes runnable              |
+| -9.6      | UI, CPU 2            | Starts running                   |
+| -1.3      | UI, CPU 2            | Input read returns               |
+| 0.0       | UI, CPU 2            | Admission begins                 |
+| 53.8      | UI, CPU 2            | Requests output-worker wake      |
+| 55.6      | UI, CPU 2            | Frame flush complete             |
+| 56.5      | Output worker, CPU 0 | Starts running                   |
+| 57.8      | Output worker, CPU 0 | Requests tmux wake               |
+| 59.7      | UI, CPU 2            | Requests collector wake          |
+| 63.1      | Remote CPU 10        | Collector becomes runnable       |
+| 64.5      | Collector, CPU 10    | Starts running                   |
+| 94.5      | Tmux, CPU 20         | Requests pipe-pane observer wake |
+| 107.2     | Collector, CPU 10    | Parks                            |
+
+The input-worker handoff precedes statistics admission, so it is omitted
+from root p50/p99. The example's first tmux wake request to completed write
+spans about 74.3 µs, versus 55.6 µs for the admitted interaction. The output
+worker and tmux can run concurrently with the collector; adding their CPU
+times serially would invent a blocking chain.
+
+For the 326.9 µs maximum, output-worker wake is requested at +298.2 µs.
+The UI switches out still runnable at +306.5 µs; kworker/u97:0 runs on the
+same fast core 12 for 16.0 µs, requesting tmux wake during that interval.
+The UI resumes at +322.5 µs and completes flush at +326.9 µs. The collector
+is requested only at +342.9 µs. This is an observed output-side scheduling
+handoff contributing to write latency, not collector preemption or a blocked
+write. Its 305.3 µs CPU time still dominates the maximum.
+
+In contrast, the 147.8 and 150.4 µs tail keys never switch out inside the
+frame and have no measured generic IRQ overlap. Their phase growth remains
+CPU execution variability. The trace resolves handoff ordering without
+turning that unexplained variation into a claim about cache or frequency.
+
+* Scheduler reproduction
+:PROPERTIES:
+:ID: org:01a164f6-6584-74dc-9b99-cf6e9caea1b8
+:ADDED: [2026-10-22 Thu 11:53]
+:END:
+Use the retained revision and workload block above. After the viewport is
+settled, start an acknowledged disabled perf recording, enable before the
+first scheduled key, disable after the cohort, and stop with SIGINT so the
+trace metadata is finalized. System-wide recording is needed to identify
+the other task on the UI core; limit syscall events to the UI TID.
+
+#+begin_src sh
+# Scheduler event set for the twelve-case pass; requires readable tracefs.
+perf record -a --clockid mono -m 256 --delay=-1 \
+  --control fd:CONTROL,ACK -o TRACE.data \
+  -e sched:sched_switch -e sched:sched_wakeup -e sched:sched_migrate_task
+# Add each UI syscall event with its own common_pid filter.
+# Events: sys_enter_read, sys_exit_read, sys_enter_write, sys_exit_write,
+#         sys_enter_clock_gettime. Filter: common_pid == UI_TID.
+# The final Org diagnostic also adds the original waker and generic IRQs.
+# Events: sched:sched_waking, irq:irq_handler_entry, irq:irq_handler_exit,
+#         irq:softirq_entry, irq:softirq_exit.
+# Decode after SIGINT and use the monotonic clock bounds documented above.
+perf script --ns -i TRACE.data -F tid,cpu,time,event,trace
+#+end_src
+
+Join a switch-out to the same TID's next switch-in, following intervening
+migration events. Split runnable intervals by core and intersect them with
+that core's scheduled tasks. Match sched_waking to sched_wakeup for original
+request versus runnable publication, then to switch-in for dispatch. Pair
+IRQ entry/exit by CPU and vector, and clip to UI-running parts of the root.
+Keep cohort families separate and retain every key rather than trimming
+observed tails or rerunning at a slower pace.
+
+* Reproduction
+:PROPERTIES:
+:ID: org:01a164d9-4c50-7659-8e17-140954df2f7a
+:ADDED: [2026-10-22 Thu 11:22]
+:END:
+Run reproduction from a checkout of =67784db7= so both the committed helper
+and the input files match the measured revision. Use Python containing pyte. The following reruns the same twelve fixed-deadline workloads and
+exports full phase and CPU records. It does not recreate the historical
+scheduler decisions or the proc observer's perturbation.
+
+#+begin_src sh
+# Retain the measured release source with the pinned toolchain.
+scripts/retain-bin.sh 67784db7
+# Inspect the loop prologue without running a workload.
+objdump -d --demangle ~/.cache/org-view/bin/org-view-67784db75355 | \
+  rg -A19 -m1 '<org_view::tui::run_core_loop>:'
+# Provide pyte to the Python workload driver.
+nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [p.pyte])'
+# Run the following Python block under choom after a quiet-host go-ahead.
+#+end_src
+
+#+begin_src python
+from pathlib import Path
+from types import SimpleNamespace
+import json, os, sys, tempfile
+sys.path.insert(0, 'scripts')
+import bench_motion as motion
+repo = Path.cwd()
+base = Path(tempfile.mkdtemp(prefix='motion-profile-',
+    dir=Path.home() / '.cache/org-view/tmp'))
+binary = Path.home() / '.cache/org-view/bin/org-view-67784db75355'
+allowed = sorted(os.sched_getaffinity(0))
+args = SimpleNamespace(cpu=20, timeout=12, aslr=False,
+    motion_unpinned=True, motion_viewer_cpus=allowed,
+    motion_socket='ov-motion-profile', motion_keys=400,
+    motion_instructions_only=False)
+with motion.driver_core(20, unpinned=True):
+    for size in motion.SIZES:
+        for surface in motion.SURFACES:
+            for direction in motion.DIRECTIONS:
+                label = f'{size[0]}-{surface.replace("/", "_")}-{direction}'
+                row = motion.run_case(args, binary, surface, direction,
+                    size, base / label,
+                    {**os.environ, 'OV_INTERACTION_USAGE': 'full'}, repo)
+                (base / (label + '.json')).write_text(json.dumps(row))
+#+end_src
+
+For the thread table, inventory viewer and private tmux TIDs after settling.
+Attach perf with --no-inherit --per-thread -t TIDS and the events below,
+using --delay=-1 and --control fd:CONTROL,ACK. Acknowledge enable before the
+first scheduled key and disable after the cohort. Read each TID's schedstat,
+status and stat immediately before and after the run; subtract and divide by
+400. Per-key windows use the same reads before sending and after a 2 ms gap.
+Do not interpret these wider windows as scheduler traces.
+
+#+begin_example
+instructions:u,cycles:u,context-switches,cpu-migrations,page-faults
+/proc/PID/task/TID/schedstat
+/proc/PID/task/TID/status
+/proc/PID/task/TID/stat
+#+end_example
+
+The separate symbol sample attaches perf record --no-inherit -t TIDS
+-e cycles:u -F 9999 for one additional Org Left/Right cohort. The syscall
+launcher runs the same viewer under strace -D -ff -qq -ttt -T, with private
+configuration and state, and filters each thread's calls to the 32-key send
+window. Do not pool either diagnostic's latency with the primary cohorts.

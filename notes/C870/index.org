@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C870
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C867 ranked waste 6: kernel output worker preempts the UI during write
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16505-300c-715f-9e08-b6c49ea2d725
+:ADDED: [2026-10-22 Thu 12:10]
+:END:
+#+title: C870 — Terminal output kernel worker on the UI core
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16505-6d25-7453-973a-ce7741122766
+:ADDED: [2026-10-22 Thu 12:10]
+:END:
+
+In [[file:../C867/report--motion-profile-2026-10-22.org][the C867 motion profile]], the final Org trace shows a kernel worker handling terminal
+output running on the UI core during the write phase, adding 16 µs to the
+slowest key, and a timer-woken kernel worker taking 42.6 µs during
+composition of another tail key. The handoff from the viewer's terminal
+write through the pty to the tmux server passes through kernel workers that
+the viewer's own thread inventory did not show.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16505-6d25-7453-973a-ce76209d352a
+:ADDED: [2026-10-22 Thu 12:10]
+:END:
+
+Investigation first: which kernel worker runs (tty flip-buffer work,
+workqueue name, its CPU and why it lands on the UI core), how often per key,
+and what the viewer can change without system-wide settings (write size and
+batching, where the write happens, pty behaviour). No kernel or system
+setting changes without Tavis.
+
+Allowed paths: this card and its notes; a viewer change only after the
+supervisor approves its design.
+
+Done when:
+- [ ] The worker, its trigger and its placement, with trace evidence.
+- [ ] A recommendation: viewer-side change, a system setting for Tavis to
+  decide, or no action, with the expected effect on p99.
+
+* TODO Identify the output worker
+:PROPERTIES:
+:ID: org:01a16505-6d25-7453-973a-ce758fadad5a
+:ADDED: [2026-10-22 Thu 12:10]
+:END:
+
+* TODO Recommendation
+:PROPERTIES:
+:ID: org:01a16505-6d25-7453-973a-ce749e3556bc
+:ADDED: [2026-10-22 Thu 12:10]
+:END:

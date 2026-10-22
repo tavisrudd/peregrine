@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C867
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: after C783, C784, C786 land, a new perf profile of cursor-movement costs and timing including all related threads
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,66 @@
 :ADDED: [2026-10-22 Thu 09:52]
 :DEPENDS_ON: C784 C786
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 11:02]--[2026-10-22 Thu 11:02] => 0:00
+CLOCK: [2026-10-22 Thu 11:05]--[2026-10-22 Thu 11:09] => 0:04
+CLOCK: [2026-10-22 Thu 11:09]--[2026-10-22 Thu 11:25] => 0:16
+CLOCK: [2026-10-22 Thu 11:26]--[2026-10-22 Thu 11:28] => 0:02
+CLOCK: [2026-10-22 Thu 11:28]--[2026-10-22 Thu 11:31] => 0:03
+CLOCK: [2026-10-22 Thu 11:32]--[2026-10-22 Thu 11:41] => 0:09
+CLOCK: [2026-10-22 Thu 11:42]--[2026-10-22 Thu 12:07] => 0:25
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C784 C786 [2026-10-22 Thu 09:52]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 - Card state TODO → STARTED [2026-10-22 Thu 10:59]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 11:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 11:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 11:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 11:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 11:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 11:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 11:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 11:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 11:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 11:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 11:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 11:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 11:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 12:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 12:10]
+  Note: Report notes/C867/report--motion-profile-2026-10-22.org; follow-ups C869 C870
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -85,40 +140,289 @@ runs use the fixed-deadline mode and ask the supervisor for a quiet-host
 go-ahead first.
 
 Done when:
-- [ ] A per-thread table of cost and timing per key, by case, against the
+- [X] A per-thread table of cost and timing per key, by case, against the
   2026-10-21 profile where comparable.
-- [ ] A handoff timeline for one typical key: which thread runs when, from
+- [X] A handoff timeline for one typical key: which thread runs when, from
   input read to terminal write, including cross-thread wakes.
-- [ ] A tail breakdown: for each case, the p50, p99 and maximum with
+- [X] A tail breakdown: for each case, the p50, p99 and maximum with
   confidence intervals, and the attributed causes of the slowest keys.
-- [ ] A ranked list of the remaining waste with the evidence and technique
+- [X] A ranked list of the remaining waste with the evidence and technique
   that found it, each mapped to an existing group card or proposed as a new
   one (the supervisor files cards).
-- [ ] Reproduction commands with committed revisions and scripts.
+- [X] Reproduction commands with committed revisions and scripts.
 
 Stop and record if: a needed probe requires source changes (record it for a
 card instead), or a tool needs privileges this host does not grant.
 
-* TODO Per-thread profile
+* DONE Per-thread profile
 :PROPERTIES:
 :ID: org:01a16487-ac5d-746a-ab59-41b03de3c93a
 :ADDED: [2026-10-22 Thu 09:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 11:57] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-* TODO Tail analysis
+
+Completed the retained-release profile at =67784db7= without source changes.
+Initial collection took 209.2 seconds, scheduler/syscall collection 207.0,
+and the final original-waker/IRQ diagnostic 18.9. Completed captures total
+435.1 seconds; bounded excluded attempts and syscall diagnostics keep total
+timed collection below ten minutes. Every timed hold was released through
+the mailbox before offline analysis.
+
+The
+[[id:org:01a164d9-4c50-7659-8e17-140c652e2595][thread tables]]
+cover the UI, collector, monitor and tmux. The
+[[id:org:01a164f6-6584-74dc-9b99-cf6fde76e1e0][waker trace]]
+adds the kernel workers on input/output delivery, with bounded scheduled
+CPU and unavailable kernel instruction counts explicitly distinguished.
+Pool, terminal-watch and settled source services stayed idle. No presenter
+thread exists. Default syscall diagnostics show six UI calls per key;
+full capture adds four usage calls. Collector wake requests follow flush.
+
+Validation found an existing emacsclient fixture failure with
+ExecutableFileBusy; the next full workspace run and clippy passed.
+Validation after rebasing onto the landed C782 also passed. A later
+notes-only rebase run hit the worker fixture's callback-count assertion:
+latest_worker_takes_the_newest_waiting_request expects at most two starts
+while sending fifty requests and sleeping 5 ms inside each callback. That
+bound depends on producer scheduling; no production change was made. One
+bounded full workspace rerun passed with six test threads. Final formatting,
+workspace tests and all-target clippy passed after the current-main rebase. The report
+also renders successfully at 54 and 100 columns, and c check passes. The
+measured source remains the retained first-wave revision, not that rebase.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a164c7-92ef-7115-8a6c-72f1927deb6a
+:ADDED: [2026-10-22 Thu 11:02]
+:END:
+The requested thread-by-thread wake attribution and p99 off-CPU causes need
+scheduler evidence. On this host, the following capability check fails:
+
+#+begin_src sh
+# Probe scheduler-event access without running a motion workload.
+perf record -e sched:sched_switch -o /dev/null -- true
+#+end_src
+
+Perf reports "No permissions to read" the sched_switch event under
+=/sys/kernel/tracing/events/=. The tracefs event directories are also
+inaccessible. A separate =perf stat -e instructions:u -- true= succeeds.
+This meets the card's "tool needs privileges" stop condition; no privilege
+change or substitute probe was attempted.
+
+Can scheduler trace access be made available, or should the gate accept a
+reduced profile that labels wake origins and exact off-CPU attribution
+unknown? The latter could use existing interaction spans, user-mode perf
+counts/samples and proc thread counters, but cannot establish why a given
+tail key was descheduled. The quiet-host measurement request will follow
+once the scope and necessary probes are settled.
+
+Supervisor answer: proceed with reduced attribution now. Use per-thread
+schedstat runtime, run-queue wait and timeslices; status switch counts and
+allowed CPUs; user-mode perf counters and permitted software events; full
+interaction CPU/switch deltas and collector records. Explain each method's
+limits. Scheduler tracing may be added only if access is later granted.
+
+** Quiet-host request
+:PROPERTIES:
+:ID: org:01a164cd-bb83-77b9-98a2-f2d470e0f960
+:ADDED: [2026-10-22 Thu 11:09]
+:END:
+Prepared run: one retained main release at =67784db7=, twelve cases covering
+Org, Rust and plain statistics text at both sizes and both motion axes.
+Each case has 400 fixed-deadline keys, 30 ms apart. Production placement is
+preserved: the UI uses C780's fast set; the observer runs on CPU 20. Per-thread
+perf counters cover the viewer and private tmux server; proc snapshots around
+keys bound runtime, run-queue wait, switches and faults. Full capture supplies
+exact UI usage and phase records. A default Org cohort checks the observation
+boundary, and a separate Org CPU sample avoids interrupting the primary tail
+cohort. Collection has a 510-second deadline, including setup and cleanup.
+
+Each p99 has only about four tail observations; report exact order-statistic
+intervals and limited precision. A population maximum has no finite
+nonparametric upper confidence bound, so maxima will be reported as observed
+values, with that limitation. Two-millisecond proc windows may include work
+after the frame, so they cannot prove a particular worker delayed that frame.
+No wake origin or exact cross-thread schedule will be invented without
+scheduler tracing. Ready for the quiet-host go-ahead before collection.
+
+** Scheduler access question
+:PROPERTIES:
+:ID: org:01a164dc-c51b-72ab-8e74-79598a3b2663
+:ADDED: [2026-10-22 Thu 11:25]
+:END:
+Tavis approved adding scheduler switch, wakeup and migration timelines, with
+a new quiet-host request before running. Planned additional collection uses
+the same twelve 400-key cases and should keep total timed collection below
+ten minutes, including the completed 209.2-second pass.
+
+The capability check still fails before recording. The paranoid setting is
+now -1 and tracefs directories are mode 0755, but these files are root:root
+mode 0440 and unreadable to UID 1000:
+
+#+begin_example
+/sys/kernel/tracing/events/sched/sched_switch/id
+/sys/kernel/tracing/events/sched/sched_switch/format
+#+end_example
+
+=perf record -a --clockid mono -e sched:sched_switch -- true= reports
+"No permissions to read" the event. Can the event id and format files for
+sched_switch, sched_wakeup and sched_migrate_task also be made readable?
+The planned phase alignment additionally uses filtered read/write and
+thread-clock syscall tracepoint id/format files. No permission change or
+additional timed run was attempted. The current report retains the completed
+reduced-attribution results while this expanded timeline remains pending.
+
+Supervisor granted readable tracepoint files. Capability checks now succeed
+for sched_switch, sched_wakeup, sched_migrate_task and the filtered UI
+read/write and clock syscall events. The additional pass repeats twelve
+400-key fixed-deadline cohorts with the same retained executable and
+production placement. System-wide scheduler events identify competitors on
+UI cores; filtered UI syscall boundaries align each key with its phase
+records. A 280-second added-collection deadline keeps total timed collection
+below ten minutes. No per-key proc reader runs in this pass. Awaiting a new
+quiet-host go-ahead before collection.
+
+** Trace metadata question
+:PROPERTIES:
+:ID: org:01a164e1-bdb9-7300-93b5-35747574ab08
+:ADDED: [2026-10-22 Thu 11:31]
+:END:
+The traced run stopped after its first 400-key Org cohort. Scheduler and UI
+syscall events recorded, but perf script and perf evlist reject the output
+as incompatible, with "broken or missing trace data". The private viewer
+and perf recorder are stopped; the remaining eleven cohorts did not start.
+
+A bounded strace capability probe confirms perf reads the selected event
+formats and header_page/header_event, then fails opening:
+
+#+begin_example
+/sys/kernel/tracing/printk_formats: EACCES (root:root mode 0440)
+#+end_example
+
+The resulting recording lacks usable trace metadata even though perf stat
+works. Can printk_formats also be made readable? No kernel symbols or root
+execution are requested. Before another timed attempt, verify a tiny record
+can be decoded, then request a fresh quiet-host go-ahead. The completed
+reduced-attribution report remains valid; scheduler attribution is pending.
+
+** Waker-origin request
+:PROPERTIES:
+:ID: org:01a164eb-51f0-70fe-9914-0944c30bc1a1
+:ADDED: [2026-10-22 Thu 11:41]
+:END:
+All twelve traced cohorts completed and decoded in 207.0 seconds, with zero
+kernel lost records and complete UI read/write/usage boundaries. The mailbox
+released build holds immediately afterward. Dump and perf clocks align within
+0.7–1.2 µs-wide intervals. Early cohorts contain repository test competitors;
+these are recorded as interference, not described as fully quiet.
+
+One 1.54 ms Org frame contains 1.42 ms runnable delay in its write phase;
+a renderer test occupies its core for most of that interval. Most other
+top-percent keys have no in-frame scheduler switch and remain CPU dominated.
+No top-percent key blocks inside its frame.
+
+An attribution limit needs one small additional probe: sched_wakeup may run
+in a deferred remote-CPU interrupt, so its current task is not necessarily
+the original waker. Sched_waking captures the request origin. Capability
+checks pass for that event and IRQ/softirq entry/exit. Request one additional
+400-key Org Left/Right cohort, with a 30-second cap, adding these events.
+It will resolve the original waker and interrupt intervals for the detailed
+handoff example. Total completed collection is about seven minutes before
+this probe; this stays below the ten-minute measurement budget. No run starts
+without a new quiet-host go-ahead.
+
+Supervisor granted the final run and one retry if deploy activity overlapped.
+The first attempt missed a deadline and contained runtime rustc/nix-daemon
+samples, so it was excluded. The single authorized retry completed all
+400 keys in 18.9 seconds, decoded with zero lost records and no runtime
+build events. Measurement-finished was mailed immediately. All collection
+is complete; the report contains the resulting original-waker timeline.
+
+* DONE Tail analysis
 :PROPERTIES:
 :ID: org:01a16487-d15e-71dc-b0f1-cbfbb34e5a09
 :ADDED: [2026-10-22 Thu 09:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 11:57] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+The
+[[id:org:01a164d9-4c50-7659-8e17-140ee4923d3e][initial confidence intervals]],
+[[id:org:01a164f6-6584-74dc-9b99-cf7044f50c80][scheduler-attributed cohorts]]
+and
+[[id:org:01a164f6-6584-74dc-9b99-cf6fde76e1e0][final quiet Org diagnostic]]
+remain separate. The final diagnostic has p50 55.6 µs [53.5–57.4], p99
+141.6 µs [122.3–326.9] and maximum 326.9 µs. Four tail observations per case
+and temporal dependence do not establish stable production p99. Maximum
+has no finite distribution-free upper confidence bound.
 
-* TODO Handoff timeline
+Scheduler traces distinguish runnable preemption from blocking. Six of
+forty-eight second-pass tail keys switch out runnable; none blocks. A
+1.54 ms maximum loses 1.42 ms behind a repository renderer test. Other
+large keys remain CPU dominated, so the report does not assign unknown
+cache/frequency effects to scheduling. The clean maximum loses 16 µs to
+its output-side kernel worker but still records 305 µs CPU. Generic IRQ
+and softirq overlap reaches only 5.2 µs per key in the final diagnostic;
+other interrupt categories remain outside the probe.
+
+* DONE Handoff timeline
 :PROPERTIES:
 :ID: org:01a16487-ac5d-746a-ab59-41af43c3081c
 :ADDED: [2026-10-22 Thu 09:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 11:57] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+The
+[[id:org:01a164f6-6584-74dc-9b99-cf6fde76e1e0][timestamped handoff]]
+joins root spans to perf within a 0.88 µs-wide epoch bound for the example.
+Tmux wakes an input kernel worker, which requests the UI wake. The UI runs
+dispatch through frame flush on one thread. Its output wakes a kernel worker
+that wakes tmux, while all 400 collector requests follow flush. The
+representative root lasts 55.6 µs; the first observed tmux handoff to flush
+lasts 74.3 µs. Input handoff time precedes statistics admission.
 
-* TODO Ranked remaining waste
+Sched_waking identifies the original requestor; deferred sched_wakeup can
+name an interrupted task instead. The final diagnostic resolves that
+ambiguity rather than treating incidental wakeup context as the producer.
+The output worker can preempt the UI during write, as directly observed in
+the maximum. Collector work after flush is not added as a serial UI wait.
+
+* DONE Ranked remaining waste
 :PROPERTIES:
 :ID: org:01a16487-ac5d-746a-ab59-41aeff4967ab
 :ADDED: [2026-10-22 Thu 09:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 11:57] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+The
+[[id:org:01a164d9-4c50-7659-8e17-140a45f657a7][ranked findings]]
+map proof work to
+[[file:../C782/index.org][C782]],
+loop/header work to
+[[file:../C785/index.org][C785]],
+the retained 121.5 KiB loop stack to
+[[file:../C788/index.org][C788]],
+busy-host placement to
+[[file:../C868/index.org][C868]]
+and unmeasured atomics to
+[[file:../C787/index.org][C787]].
+C782 landed while this report was being analysed; its own comparison owns
+its saving, and this profile remains pinned to the first-wave source.
+Proposed follow-ups cover per-key CPU/frequency/cache attribution and
+terminal-worker write-phase preemption. The supervisor files new cards;
+no scheduling policy or global kernel-worker affinity change is proposed
+for implementation here. Reproduction uses committed code and documents
+trace clock alignment, permitted probes and all observation limits.
