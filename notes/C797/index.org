@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C797
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C766 review (2026-10-21); predates C766
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16113-3bfa-7225-9670-3734e877468a
+:ADDED: [2026-10-21 Wed 17:46]
+:END:
+#+title: C797 — Resize under a source view refits the hidden document
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16113-3bfa-7225-9670-3733dfc20c9e
+:ADDED: [2026-10-21 Wed 17:46]
+:END:
+
+The document =Event::Resize= arm in =src/tui.rs= (=run_core=) fits
+=navigation.app= even while a source view is on top, whereas
+=fit_shown_document= and =fit_active_view= skip the hidden document in that
+case. A real resize under a source view therefore refits a document the user
+cannot see: before C766 it spawned a render, now it may adopt a retained render
+synchronously on the UI thread. Found by the C766 review; it predates C766.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16113-3bfa-7225-9670-3732ff6f5e4e
+:ADDED: [2026-10-21 Wed 17:46]
+:END:
+
+Allowed paths: the resize arm in =src/tui.rs=, =src/tui/preparation.rs=,
+their tests. Gate: a resize while a source view is shown refits only the shown
+view, and the hidden document fits when it is shown again (as
+=fit_active_view= already handles for hidden views), with a regression test
+that fails on main.
+
+* TODO Resize under a source view refits the hidden document
+:PROPERTIES:
+:ID: org:01a16113-3bfa-7225-9670-37312a25b493
+:ADDED: [2026-10-21 Wed 17:46]
+:END:
+
+Skip the hidden document in the resize arm through the shared fit path,
+with the regression test.
