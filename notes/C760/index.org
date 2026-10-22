@@ -10,11 +10,20 @@
 :ID: org:01a15f9a-b1fc-75ac-94c8-1e3382ec0e3f
 :ADDED: [2026-10-21 Wed 10:55]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:19]--[2026-10-21 Wed 17:22] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C760 — Scrolls reuse retained rows
 #+date: 2026-10-21
@@ -47,11 +56,149 @@ supported terminal and tmux handle it correctly, with a fallback to row
 writes. Acceptance: identical screens; release comparison with the scroll
 harness, including bytes written per scroll at 100 and 54 columns.
 
-* TODO Shift retained rows on scroll
+Refinement (2026-10-21, vetted). Current behaviour: The scroll case remains unimplemented at main =ab222c7d=. The existing
+optimization is selected-window point movement, not general per-window scroll
+reuse. [[file-rev:ab222c7d:src/tui/cell_map.rs][Witness, PaintRecord::same_cells and
+PresentedCells::reusable, lines 50–97 and 328–341]] include viewport top in exact
+paint equality; a top change fails reuse.
+[[file-rev:ab222c7d:src/tui/canvas.rs][Canvas::plan_body and keep_presented_body,
+lines 822–874 and 972–1004]] repaint point/cursor rows and copy accepted
+cells from the same screen row. =keep_row= in cell_map.rs (lines 344–369)
+also copies proofs from the same row under the same witness. A scroll requires
+an explicit source-row/destination-row mapping and a new current witness,
+not weakening equality and retaining old-top pointer authority.
+[[file-rev:ab222c7d:src/tui/window.rs][draw_windows, lines 1285–1298]] plans
+reuse only for the active contents leaf, and
+[[file-rev:ab222c7d:src/tui/frame_present.rs][compose_once, lines 325–335]]
+permits it only outside overlays/ghost/menu/prefix coverage. Retain those
+conservative fallbacks for a first implementation. Broader peer-window retained
+surfaces remain [[file:../C759/index.org][C759]]'s work.
+
+[[file-rev:ab222c7d:src/tui/presenter.rs][ScreenPresenter::present_observed and
+write_frame, lines 496–539 and 560–655]] stage the canvas, emit row diffs and
+commit only after successful output. There is no scroll-region encoding path.
+[[file-rev:ab222c7d:crates/ov-render/src/surface.rs][FrameComposer::diff,
+discard_pending and commit, lines 337–391]] retain the last completed image
+as the diff baseline. Canvas reuse alone should reduce painting work, not
+be credited with terminal byte savings before a separate terminal-scroll step.
+
+The existing harness needs explicit path coverage:
+[[file-rev:ab222c7d:src/tui/source_view/scroll_harness.rs][scroll loop,
+lines 149–183]] begins a canvas and calls view.draw/presenter.present directly;
+it never calls permit_kept_body. Therefore it currently cannot measure the
+runner's retained-body optimization without integration. The existing
+[[file-rev:ab222c7d:src/tui/frame_present.rs][verify_presented]] full-repaint
+oracle compares cells, cursor, clusters and accepted source proofs and should
+remain the correctness reference. No measurements or terminal experiments were
+performed in this refinement.
+
+Allowed paths: =src/tui/canvas.rs=, =src/tui/cell_map.rs=, =src/tui/presenter.rs=,
+=src/tui/frame_present.rs=, =src/tui/window.rs=,
+=src/tui.rs= (existing body-paint adapter only),
+=src/tui/document_view/paint.rs=, =src/tui/source_view.rs=
+(small shared row-proof/draw adapters only),
+=crates/ov-render/src/surface.rs=,
+=src/tui/tests/frame_present.rs=, =src/tui/source_view/scroll_harness.rs=,
+=browser-demo/check.cjs= (terminal compatibility assertion only),
+=docs/context/drawing-and-input.org=, =docs/context/source-view.org=,
+=docs/context/measurement.org=, =docs/context/browser-demo.org=,
+=docs/adr-0001-render-system.org= and this card.
+Use existing inline tests in these files. No terminal vendor edits.
+
+Out of scope: Whole-buffer rendering/index changes, source movement or fold semantics,
+C759's general peer-window surface migration, horizontal scrolling, arbitrary
+rectangular terminal scrolling, new terminal dependencies, and a global
+text-hash/row-cache subsystem. Do not implement Org and source scroll reuse
+separately. Terminal scrolling is a later gated step, never a prerequisite
+for landing the verified canvas improvement.
+
+Done when:
+- [ ] A failing-on-main shared draw regression scrolls a stable accepted
+  viewport by a small signed row delta and proves that only exposed and
+  effect-damaged rows are repainted. The implementation obtains overlap proof
+  through the generic window/body-paint capability, not a mode branch.
+- [ ] Reused cells, styles, cluster-row flags, cursor and source/word proofs
+  equal a full repaint. Proofs are installed under the new witness at their
+  destination rows; moving text alone cannot preserve stale pointer geometry.
+  Old/new point rows, cursor row and other explicitly dirty effects repaint.
+- [ ] Up/down/reversal, wheel/page movement, wrapped Unicode/tabs, EOF/BOF,
+  narrowing, changing header height, folds, hover, pulse, search, async styling,
+  resize and theme/owner changes have correctness/fallback tests. Unknown
+  projection overlap, covered rows and changed geometry use full painting.
+- [ ] The harness exercises the same retained-body admission/copy path as the
+  live frame and asserts reuse actually occurred, while retaining an ordinary
+  full-paint control. It does not add a harness-only scroll optimization.
+- [ ] Canvas step passes the existing full-repaint oracle, failed-flush tests
+  and zero-allocation warm reuse checks before terminal scrolling begins.
+- [ ] Terminal step, if approved, has a failing-on-main byte/virtual-screen
+  regression for a full-terminal-width eligible body region. It emits bounded
+  scroll margins plus up/down movement and exposed rows, restores margins and
+  cursor, and leaves header/modeline/echo and all other windows unchanged.
+  Side-by-side leaves, inline transports, unknown terminal support and covered
+  regions keep ordinary row writes unless separately proved safe.
+- [ ] A terminal scroll is part of the staged complete-frame transaction.
+  Neither the accepted composer image nor cell authority advances before
+  successful flush. Injected short writes/failed flushes invalidate terminal
+  state and force recovery with known margins and a complete repaint.
+- [ ] A named supported-terminal matrix is agreed and tested before enabling
+  the terminal step: direct terminal, private tmux, and the browser's xterm
+  path where supported. Unknown capability always falls back. Screen text,
+  real cursor and opened screenshots at 100 and 54 columns include splits,
+  reverse scroll, resize and quitting after scrolling.
+- [ ] One named comparison protocol, "staged scroll reuse A/B", is applied at
+  each verified step against its retained predecessor with an A/A null and
+  output parity. The existing source_scroll_harness at 100 and 54 columns
+  reports CPU/draw cost separately from emitted bytes per scroll; canvas and
+  terminal effects are recorded separately. Obtain quiet-host approval for
+  frame-time measurements. No unrelated benchmark arms or latency study.
+- [ ] Standard code/docs checks pass; relevant context/ADR evidence records
+  delivered scope and any unsupported terminal fallback. Do not call both
+  steps complete if terminal compatibility remains unproved.
+
+Stop and record if: Overlap cannot be proved from existing owner/projection facts; reusing rows
+requires re-rendering or scanning the whole source; the full-paint oracle
+finds different cells or source proofs; the harness cannot reach the live
+optimization; or the CPU result is not meaningful beyond its null. For the
+terminal step, stop if support cannot be proved for the agreed matrix, a
+partial-width region would scroll a neighbor, or failure recovery cannot
+restore a known terminal state. Record and defer that step rather than infer
+support from TERM or silently weaken presentation atomicity.
+
+Decisions (supervisor, 2026-10-21): a selected-window-only canvas slice before C759 is accepted. The terminal scroll-region step (its done-when items above) moved to [[file:../C792/index.org][C792]]; this card is done when the canvas step is verified and measured.
+
+* TODO Overlap proof and regression
 :PROPERTIES:
 :ID: org:01a15f9a-b1fc-75ac-94c8-1e30ebdad91e
 :ADDED: [2026-10-21 Wed 10:55]
 :END:
 
-Reuse retained rows on small scrolls, then send them with terminal scroll
-regions where safe.
+Define the typed old/new viewport mapping and a baseline-failing repaint-count/full-image test through shared window APIs.
+
+* TODO Canvas row shift
+:PROPERTIES:
+:ID: org:01a160fd-5112-728e-ba3b-a08042b4b47a
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Reuse the accepted overlap with current source proofs, repaint exposed/effect rows, and preserve all existing fallback conditions.
+
+* TODO Canvas validation
+:PROPERTIES:
+:ID: org:01a160fd-5112-728e-ba3b-a07f1619bafe
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Integrate harness admission, verify actual reuse and full-image parity, then run the first stage of the one comparison protocol.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160fc-3ca8-7000-859c-b9b371afdc2d
+:ADDED: [2026-10-21 Wed 17:21]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160fd-5112-728e-ba3b-a07eb0928b86
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

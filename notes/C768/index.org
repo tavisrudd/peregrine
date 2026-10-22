@@ -10,11 +10,20 @@
 :ID: org:01a15fd5-4b15-722d-a196-8be585f02e52
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:15]--[2026-10-21 Wed 17:17] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C768 — Interaction readiness waits only on work the event caused
 #+date: 2026-10-21
@@ -47,10 +56,112 @@ event waits only on the stages it caused; a coalesced Resize and Focus report
 separate completion times; the latency view shows first response next to
 completion. Regression tests cover the coalesced case.
 
-* TODO Interaction readiness waits only on work the event caused
+Refinement (2026-10-21, vetted). Current behaviour: The global-readiness defect remains in main =ab222c7d=.
+[[file-rev:ab222c7d:src/tui/interaction_timing.rs][Observation and Tracker::ready,
+lines 19–33 and 509–550]] retain per-event booleans but set them from the
+same task_ready/render_ready inputs for every pending cohort. Observation has
+no dependency owner/generation describing the work that must finish.
+The runner computes those global inputs in
+[[file-rev:ab222c7d:src/tui.rs][run_core, lines 5111–5123 and 5204–5232]],
+using [[file-rev:ab222c7d:src/tui/interaction_readiness.rs][task_pending and pending,
+lines 7–39]]. =Tracker::complete= (interaction_timing.rs lines 615–641)
+then closes all eligible cohorts together, and the runner calls it only when
+all global work is settled (tui.rs lines 5267–5289 and 5305–5318).
+Changing ready alone therefore cannot fix completion attribution.
+=feedback= and =presentation= (interaction_timing.rs lines 569–612) also
+broadcast a changed flush to every pending event; a generic changed frame is
+not proof that it contains an individual event's response.
+
+The card's "only completion" claim applies to the visible chart, not capture:
+[[file-rev:ab222c7d:src/tui/interaction_statistics.rs][Statistics::dump_json,
+lines 400–408, and explicit_json_export_preserves_paired_observations_and_missing_feedback,
+lines 3375–3418]] already retain/export paired first_response_us and
+completed_result_us. The test explicitly expects no First response text in
+snapshot output. Preserve the existing fields and missing-value semantics.
+No browser reproduction or latency measurement was performed in refinement.
+
+Allowed paths: Original core: =src/tui/interaction_timing.rs=,
+=src/tui/interaction_readiness.rs=, =src/tui/interaction_statistics.rs=,
+=src/tui/interaction_details.rs= and inline tests.
+Proposed necessary additions: =src/tui.rs= (admission/readiness/completion
+callers), =src/tui/frame_present.rs= (actual successful flush evidence),
+=src/tui/frame_state.rs= (bounded frame/window owner facts),
+=src/tui/tests/frame_present.rs=, =docs/context/drawing-and-input.org=,
+=docs/context/measurement.org= and this card. Confirm expansion first.
+Additional producer-owned dependency state is not implicitly allowed. Also the run_core readiness, feedback and completion call sites in =src/tui.rs= (supervisor decision below).
+
+Out of scope: Changing actual scheduling, resizing or frame-hold behavior, reducing runtime
+latency, a new trace collector/schema, [[file:../C745/index.org][C745]]'s preview
+category, and counting worker completion as a painted response. No attribution
+by event kind, current buffer or nearest timestamp.
+
+Done when:
+- [ ] A failing-on-main deterministic two-event/two-flush regression admits
+  Resize and Focus, keeps resize-owned preparation unresolved, publishes the
+  focus response at the first flush, and completes Resize only at its later
+  matching flush. Reverse admission order yields the same owner-specific result.
+- [ ] Readiness and completion consume explicit per-event dependency facts,
+  retaining EventId plus window/runtime/generation where required. Ownerless
+  shared work is not guessed to belong to every pending event. The generic
+  contract and its supported producer coverage are documented before coding.
+- [ ] Ready milestones, first response and final completion all use the same
+  event-specific proof. An unrelated changed frame, failed output, replacement
+  owner, stale generation, no-op and superseded event cannot manufacture a
+  response or a successful completion. Startup/diagnostic gates stay distinct.
+- [ ] The regression checks the actual statistics samples: Focus and Resize
+  have different completion timestamps and each contributes one sample with
+  its own duration; no broad subtraction of overlapping wall time is introduced.
+- [ ] The latency view shows first response beside completion at 100 and 54
+  columns, with unavailable feedback explicit. Existing JSON values remain
+  consistent with those labels and both measures remain distinct populations.
+- [ ] Private-terminal checks inspect paired labels and switched-buffer cases
+  in opened screenshots. An event-loop test covers the two successful flushes
+  without forcing an arbitrary 110-ms delay or changing presentation semantics.
+- [ ] Bounded warm per-event readiness and publication checks allocate nothing;
+  standard code/docs checks pass. No new latency-distribution measurement is
+  required for this correctness gate.
+
+Stop and record if: No producer can prove the event/dependency association within the approved
+paths; fixing it needs another scheduler or unbounded per-stage registry; a
+focus response cannot actually be painted before resize completion; or the
+baseline two-flush regression already passes. Stop before declaring Focus
+always ready by kind or attributing an arbitrary changed frame to it.
+
+Decision (supervisor, 2026-10-21): the run_core readiness, feedback and completion call sites in =src/tui.rs= are approved in addition to the original paths. The fix must state a generic event-to-dependency contract covering every pending owner, not a Resize/Focus special case; if producer ownership needs wider modules, stop and return a second refinement.
+
+* TODO Causal contract and regression
 :PROPERTIES:
 :ID: org:01a15fd5-4b15-722d-a196-8be23bd335db
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
 
-Make readiness per event and show first response next to completion.
+Document the exact owner/generation facts available for Resize/Focus and make the two-flush baseline test fail.
+
+* TODO Per-event completion
+:PROPERTIES:
+:ID: org:01a160fd-50e4-7156-adcb-0efee6b0b0c6
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Extend the bounded tracker API and runner queries to carry those facts through readiness, feedback and committed completion.
+
+* TODO Paired latency display
+:PROPERTIES:
+:ID: org:01a160fd-50e4-7156-adcb-0efda1b4497f
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Reuse captured first_response_us beside completion, test missing/cancelled cases and verify terminal fit without a new timing study.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160f7-b746-72fd-b5f8-0353c539de4c
+:ADDED: [2026-10-21 Wed 17:16]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160fd-50e4-7156-adcb-0efc3bf08131
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

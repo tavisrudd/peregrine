@@ -10,6 +10,9 @@
 :ID: org:01a15f53-d60f-76fb-b073-72f6eb80ca53
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:13]--[2026-10-21 Wed 17:14] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-10-21 Wed 09:38]
   Note: User: may the preview pane stay empty until the first preview in x d and other pickers?
@@ -23,6 +26,12 @@
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C751 — Asynchronous preview readiness for x d and other pickers
 #+date: 2026-10-21
@@ -51,10 +60,112 @@ is ready; never hold the directory tree or the menu's options for a preview.
 Shared entry and preview code; acceptance: the key's own frame under 1 ms, no
 loading labels or flashes, checked in =x d=, =x p= and find-file.
 
-* TODO Selection frame before its preview
+Refinement (2026-10-21, vetted). Current behaviour: At main =ab222c7d=, the zoxide opt-in exists but is not the shared default.
+[[file-rev:ab222c7d:src/tui/preview.rs][PreviewReadiness, AuxiliaryPreview::new,
+interaction_waiting and holding_frame, lines 456–510, 550–555 and 720–724]]
+permit an empty first asynchronous pane, exclude its load from host timing,
+retain a complete old provider on replacement, and still hold refits of a
+shown provider. Clearing an asynchronous pane deliberately restores a hold
+for its next candidate, so merely switching the initial option does not
+establish every later empty-pane case.
+[[file-rev:ab222c7d:src/tui/entry_view.rs][EntryWindow::load_preview_asynchronously,
+interaction_pending and interaction_task_pending, lines 1392–1395 and 2854–2872]]
+already delegate to this option. Only
+[[file-rev:ab222c7d:src/tui/zoxide.rs][menu construction, line 221]] opts in.
+[[file-rev:ab222c7d:src/tui/interaction_readiness.rs][overlay_pending, lines 51–64]]
+and [[file-rev:ab222c7d:src/tui/file_picker.rs][FilePicker::waiting, lines 714–716]]
+still combine host work with preview.waiting(). Keep background polling
+readiness distinct from host-interaction completion.
+
+=x p= is the Org link companion (README's link-preview binding), not the flat
+project picker. [[file-rev:ab222c7d:src/tui/link_preview.rs][Companion::new, waiting
+and holding_frame, lines 97–100 and 236–240]] also use the synchronous
+auxiliary engine. The physical frame gate in
+[[file-rev:ab222c7d:src/tui.rs][run_core, lines 5167–5191]] asks geometry and
+visible-window holds separately from telemetry readiness; both paths need
+coverage. No runtime reproduction or timing was performed in refinement.
+
+Allowed paths: =src/tui/preview.rs=, =src/tui/entry_view.rs=,
+=src/tui/file_picker.rs=, =src/tui/mark_picker.rs=, =src/tui/xref.rs=,
+=src/tui/link_preview.rs=, =src/tui/interaction_readiness.rs=,
+=src/tui/document_view/highlighting.rs=, =src/tui.rs= (existing hold/poll sites),
+=src/tui/tests/frame_present.rs=, =scripts/interaction_stats_check.py=,
+=README.md=, =docs/context/navigation-and-pickers.org=,
+=docs/context/drawing-and-input.org=, =docs/context/background-work.org=,
+=docs/window-and-position-plan-2026-09-28.org= and this card.
+Tests in the listed source modules are in scope; no loader changes.
+
+Out of scope: [[file:../C745/index.org][C745]]'s new preview interaction category, directory
+scan optimization, scheduling redesign, preview content/layout changes,
+weakening painted-target pointer proof, and dropping styling/geometry holds
+for a provider that is actually being painted. No per-picker loading engine.
+
+Done when:
+- [ ] A failing-on-main gated-load regression proves x d can publish its
+  selected row and prompt before the first preview exists. The pane is empty
+  within reserved geometry and its completion paints only a complete candidate.
+- [ ] The same shared policy covers x p and ordinary find-file/directory mode;
+  flat find-project-file, buffer, mark and xref pickers get host-only readiness
+  via their existing adapters, without redefining waiting used for polling.
+- [ ] Replacement preserves the prior complete preview until the new candidate
+  is ready. Tests cover no-preview target, clear/reselect, cache hit, resize,
+  source styling and failed/cancelled load. No false loading label or flash.
+- [ ] Pending acceptance still waits for its selected result; failed flush and
+  stale preview rows retain the existing pointer rejection. Selection input
+  remains usable while a preview worker is gated.
+- [ ] Private-terminal checks at 100 and 54 columns exercise x d, x p and
+  find-file, with opened screenshots; include the separate flat picker and a
+  mark/xref smoke check if their readiness adapters change.
+- [ ] One named measurement, "selection-frame readiness", compares control
+  and candidate with the existing interleaved/A-A comparison recipe on those
+  host updates. Obtain supervisor quiet-host approval; report application
+  host-update-to-flush separately from preview completion and assess the
+  card's under-1-ms target without equating PTY receipt with application time.
+- [ ] Warm policy/polling paths allocate nothing; standard code/docs checks
+  pass, and docs state the policy for first fill, clear and replacement.
+
+Stop and record if: A surface bypasses the shared Preview engine; releasing a hold would paint
+an unready shown provider; exact preview pointer authority cannot be retained;
+the baseline host already publishes before its gated preview; or meeting 1 ms
+requires unrelated scan/render work. Record the finite cause rather than widening
+scope. Do not change automatic inspection semantics without resolving the
+question below; extend shared policy options instead of adding mode branches.
+
+Decisions (supervisor, 2026-10-21): automatic chart and action inspection keeps its current coupled frame hold through an explicit shared option; this card covers ordinary x p and picker previews. The under-1-ms target means application host-update-to-flush latency; PTY timing is supporting observation only.
+
+* TODO Host/preview barriers
 :PROPERTIES:
 :ID: org:01a15f53-d60f-76fb-b073-72f3f4f2834f
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
 
-Use the asynchronous preview opt-in for =x d= and the other pickers.
+Add gated regressions and separate host readiness from polling readiness in the existing shared preview capability/adapters.
+
+* TODO Shared asynchronous policy
+:PROPERTIES:
+:ID: org:01a160fd-50b1-7448-8d25-5641a5ed5f90
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Apply it to entry and link companions and overlay previews, covering clear/reselect while preserving complete providers.
+
+* TODO Publication safety
+:PROPERTIES:
+:ID: org:01a160fd-50b1-7448-8d25-56400331a87c
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Exercise acceptance, styling, resize, failed output and stale-target proof before real-terminal checks and the single comparison.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160f5-ee56-76a1-a228-74c29d60774b
+:ADDED: [2026-10-21 Wed 17:14]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160fd-50b1-7448-8d25-563f7a036b6e
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

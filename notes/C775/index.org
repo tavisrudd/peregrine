@@ -10,11 +10,20 @@
 :ID: org:01a1601b-ba89-7380-b4f8-fd8a2bb757ce
 :ADDED: [2026-10-21 Wed 13:16]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:17]--[2026-10-21 Wed 17:19] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C775 — Remaining per-use threads in opener, source highlighting and directory search
 #+date: 2026-10-21
@@ -50,11 +59,146 @@ search thread starts per query are bounded by a stated cap, or the card records
 why that search keeps its fan-out; no native regression in a control/candidate
 comparison.
 
-* TODO Remaining per-use threads in opener, source highlighting and directory search
+Refinement (2026-10-21, vetted). Current behaviour: Main =ab222c7d= still has the opener and syntax-thread sites, but the card
+combines three materially different units of work.
+[[file-rev:ab222c7d:src/tui/external.rs][spawn_reaped, lines 399–439]]
+spawns a child and a dedicated ov-opener waiter, returning a JoinHandle.
+Its only production caller,
+[[file-rev:ab222c7d:src/tui/external.rs][open_url, lines 270–273]], drops
+that handle immediately. The "caller joins" claim describes the
+spawned_openers_are_reaped test (lines 1047–1056), not the production caller.
+Preserve reaping and error notices, not that test's implementation detail.
+
+[[file-rev:ab222c7d:src/tui/source_view.rs][spawn_highlight_worker and
+highlight_worker_notifying, lines 878–903 and 1228–1380]] keep the colourer,
+queue, parser checkpoints and blocking inbox loop on one dedicated thread.
+[[file-rev:ab222c7d:src/tui/source_view/service.rs][SourceService::start and attach,
+lines 67–136]] already share one worker across attached windows of an
+interpretation. Thus this is not one new syntax thread per window/preview
+when an existing interpretation is reused. A new interpretation still starts
+one. [[file-rev:ab222c7d:src/tui/source_view/highlight.rs][ChunkHighlighter and
+ParserState, lines 231–278]] retain borrowed source/assets and parser state;
+code inspection here does not prove that complete state is Send or safely
+migratable. Moving the unchanged receive loop onto a generic pool thread would
+occupy it for the interpretation's lifetime and merely cause overflow threads.
+
+The directory "fan-out" claim needs a distinction between process count and
+simultaneous work. [[file-rev:ab222c7d:src/directory/content.rs][prefilter,
+lines 679–735]] runs batches serially, at most 128 files or 32 KiB of argument
+bytes each (lines 23–24); each batch waits for bounded_output (lines 653–675),
+which uses WorkerPermit::run_bounded. =Facts::prepare_query_view= at
+[[file-rev:ab222c7d:src/directory/query.rs][lines 270–301]] calls that search
+synchronously on its worker. This is not proof of sixteen concurrent rg jobs.
+[[file-rev:ab222c7d:src/worker.rs][spawn_pipe_reader and process capture,
+lines 684–705 and 802–829]] submit pipe jobs to the I/O pool; reader retirement
+and concurrent owners can still overlap. =pool::submit_to= at
+[[file-rev:ab222c7d:src/worker/pool.rs][lines 203–220]] starts overflow threads
+when no idle slot exists. Its resident cap bounds parked threads, not total
+starts or active threads. Historical counts are not revalidated by this pass.
+
+Allowed paths: First, research/design notes on this card only. Before implementation approve
+one bounded package at a time:
+- Opener: =src/tui/external.rs=, =src/worker.rs=,
+  =src/worker/pool.rs=; if a session-owned job lifetime is required,
+  =src/tui/frame_state.rs= and =src/tui.rs= only for that ownership/polling.
+- Syntax reuse: =src/tui/source_view.rs=,
+  =src/tui/source_view/service.rs=, =src/tui/source_view/highlight.rs=,
+  =src/worker.rs= and =src/worker/pool.rs= only after the ownership design
+  below is accepted. No unsafe Send/Sync implementation.
+- Directory disposition: =src/directory/content.rs=,
+  =src/directory/query.rs=, =src/worker.rs= and =src/worker/pool.rs= only
+  if a measured overlap defect justifies a bounded generic fix.
+Documentation: =docs/context/background-work.org=,
+=docs/context/source-view.org=, =docs/context/file-info-and-external.org=,
+=docs/context/navigation-and-pickers.org= and this card.
+Use existing inline tests; no broad worker/source directory wildcard.
+
+Out of scope: A global hard thread cap, raising every resident cap, dropping output,
+blocking UI on child waits, reparsing whole files on every request, changing
+syntax output, reducing directory coverage to meet a thread target, and new
+browser architecture. Do not combine these into one unreviewable refactor.
+
+Done when:
+- [ ] The supervisor accepts an explicit syntax ownership design before code:
+  either bounded resumable Send state with verified lifetimes, or one resident
+  owner serving multiple parser sessions while retaining thread affinity.
+  Simply submitting each permanent inbox loop to the existing pool is rejected.
+- [ ] A failing-on-main opener reuse regression observes no additional worker
+  start for an isolated external-open operation after pool prewarm. Success,
+  failed launch/exit, cancellation and shutdown retain owned child reaping and
+  the existing notice contract; no Child::wait runs on UI.
+- [ ] A failing-on-main source-preview reuse regression opens distinct source
+  interpretations after warmup without starting another syntax thread, and
+  verifies exact/provisional chunks, checkpoint reuse, retheme, cancellation
+  and independent attached-window demands. Parser state never moves to UI.
+- [ ] Directory results/cancellation/output caps stay identical. Either a
+  documented bound on operation-owned active jobs and additional starts is
+  tested, including overlapping old/new queries and pipe retirement, or the
+  card records why serial batches and bounded parked memory retain their
+  current behavior. Do not confuse a process-count cap with a thread-start cap.
+- [ ] Private terminal checks at 100 and 54 columns inspect source previews,
+  rapid query changes and a logging opener stub, with opened screenshots.
+  Kill all private viewers and children; no real browser/editor is launched.
+- [ ] One named comparison, "warm worker reuse A/B", uses the existing
+  interleaved control/candidate/A-A recipe for the affected operations and
+  source draw path, with output parity, recording native startup/interaction
+  limitations. Obtain quiet-host approval for wall-time portions. No separate
+  browser latency study is added to this card.
+- [ ] Warm scheduling/owner checks allocate nothing where required; standard
+  code/docs checks pass. Do not mark the whole gate complete if syntax sharing
+  remains an unimplemented design decision.
+
+Stop and record if: Parser state cannot safely outlive a finite job or migrate as designed;
+a shared executor would serialize an unbounded parse and starve other visible
+sources; child lifetime requires new unapproved session state; directory work
+is already serial and no narrower overlap cause is found; or no-new-thread
+behavior is demanded under arbitrary concurrent pool exhaustion. Return the
+finite finding instead of holding a resident thread per source or changing
+pool capacity for every user of the generic worker system.
+
+Decisions (supervisor, 2026-10-21): syntax-session reuse moved to the parked card [[file:../C793/index.org][C793]]. This card covers the opener and the directory-search bound or disposition. "No new thread" assumes a prewarmed, otherwise idle pool; state that condition in the docs.
+
+* TODO Ownership decisions
 :PROPERTIES:
 :ID: org:01a1601b-ba89-7380-b4f8-fd87e8a65fc9
 :ADDED: [2026-10-21 Wed 13:16]
 :END:
 
-Move the opener onto the pool, decide how source highlighting can share pool
-threads without losing parser state, and bound directory search fan-out.
+Separate opener completion from directory batching (syntax-session state is C793); settle the exact warmup and concurrency conditions before dispatching an implementation package.
+
+* TODO Opener reuse
+:PROPERTIES:
+:ID: org:01a160fd-50fa-7063-8d61-43af7871cb13
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Replace only the per-open waiter with approved permit-bound pooled ownership and retain reaping/notices through cancellation and shutdown.
+
+* TODO Directory bound or disposition
+:PROPERTIES:
+:ID: org:01a160fd-50fa-7063-8d61-43aebdc989f3
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Trace actual overlap and test a justified bound, or record why current serial batching and overflow behavior remain.
+
+* TODO Combined acceptance
+:PROPERTIES:
+:ID: org:01a160fd-50fa-7063-8d61-43adba8b3f6e
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Verify preview/search/opener behavior, run the single affected-path comparison and update the owning context docs.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160fa-6d4f-740d-8866-f93d5f6262c2
+:ADDED: [2026-10-21 Wed 17:19]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160fd-50fa-7063-8d61-43ac52f80b3a
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

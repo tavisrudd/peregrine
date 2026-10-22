@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C793
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C775 refinement (2026-10-21): agent-proposed architecture, parked until the user promotes it
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a160fc-d0a2-724f-ae7f-62e78a414140
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+#+filetags: :parked:
+#+title: C793 — Shared syntax-session owner for source highlighting threads
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a160fc-d0a2-724f-ae7f-62e6405e2591
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Each source buffer and each source preview starts a dedicated
+=ov-highlight-source= syntax thread that holds thread-affine parser state for
+the buffer's life; in the browser build each is a new Web Worker (about
+50–100 ms to start). The [[file:../C775/index.org][C775]] refinement found the
+service is a persistent actor, unlike the finite per-use threads C775 keeps,
+so reuse needs an ownership design: a typed multi-session owner that runs
+several sessions in bounded turns, rather than unsafe parser migration or one
+occupied pool thread per interpretation. Agent-proposed architecture; parked
+until the user promotes it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a160fc-d0a2-724f-ae7f-62e509a3719d
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Design first: the owner, how one interpretation's checkpoints and each
+window's demand are preserved, bounds on turns and memory, cancellation.
+Allowed paths when promoted: =src/tui/source_view/service.rs=,
+=src/tui/source_view/highlight.rs=, =src/tui/source_view.rs=,
+=src/worker.rs=, =src/worker/pool.rs=, =docs/context/source-view.org=,
+=docs/context/background-work.org=. No unsafe Send or Sync. No per-mode
+scheduler.
+
+* TODO Shared syntax-session owner for source highlighting threads
+:PROPERTIES:
+:ID: org:01a160fc-d0a2-724f-ae7f-62e46d7218f8
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Write the ownership design for the user's review before any code.

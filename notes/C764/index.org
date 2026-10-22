@@ -10,6 +10,9 @@
 :ID: org:01a15fb9-4a80-75b0-9856-66fca1478f83
 :ADDED: [2026-10-21 Wed 11:29]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:14]--[2026-10-21 Wed 17:15] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-10-21 Wed 11:29]
   Note: User: shorter Esc window, instant Esc in pickers/menus, or keep 10 ms and use C-g?
@@ -23,6 +26,12 @@
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C764 — Lone Esc waits 10 ms before acting
 #+date: 2026-10-21
@@ -67,10 +76,110 @@ settings. Acceptance: tests for a split Alt sequence within and past the window,
 a lone Esc at each setting, and the CLI overriding the file; the =Esc wait=
 phase in interaction records matches the setting.
 
-* TODO Configurable Esc window
+Refinement (2026-10-21, vetted). Current behaviour: Main =ab222c7d= still hardcodes 10 ms.
+[[file-rev:ab222c7d:src/tui/key_input.rs][ESC_WINDOW and Decoder::next_within_window,
+lines 32 and 484–492]] pass that constant to Source::poll whenever the
+decoder needs another Alt-sequence constituent. =fold_alt= (lines 442–482)
+can request lookahead twice for an ESC-prefixed arrow; preserve that existing
+grammar rather than replacing it with per-menu Escape handling.
+=Decoder::read_observed= (lines 403–435) stamps the actual completed decoder
+wait on a surviving lone Esc. A queued unrelated event can end that wait
+early, so a recorded duration need not equal the configured maximum.
+The existing =Source= trait makes requested timeouts testable without sleeping.
+
+[[file-rev:ab222c7d:src/tui/config.rs][Config and parse, lines 42–70 and 122–151]]
+have no input setting/table. [[file-rev:ab222c7d:src/cli.rs][Cli and PickCli,
+lines 158–160 and 230–232]] carry fps but no escape-time. The matching
+startup transfer passes through
+[[file-rev:ab222c7d:src/tui/bootstrap.rs][DocumentStartup, Startup, run_frontend,
+run_directory_launcher, run_source and initialize]]; initialize currently
+calls key_input::prepare at line 401. That function (key_input.rs lines
+279–285) reserves decoder capacity and can initialize the same input owner
+with a resolved timeout. The decoder already owns its state behind one Mutex;
+there is no reason to add a separate global timeout atomic or read TMUX per key.
+No tmux-default assumption was independently researched; use the card's user
+choice of 10 ms outside tmux and 1 ms when TMUX is set.
+
+Allowed paths: =src/tui/key_input.rs=, =src/tui/config.rs=, =src/cli.rs=,
+=src/tui/bootstrap.rs=, =src/tui.rs= (startup API re-exports/call plumbing),
+=src/tui/interaction_timing.rs= (existing EscapeWait regression only),
+=README.md=, =docs/context/drawing-and-input.org=,
+=docs/context/file-info-and-external.org=,
+=docs/window-and-position-plan-2026-09-28.org= and this card.
+Use inline tests in those modules; no vendor or keymap changes.
+
+Out of scope: Changing tmux configuration, context-sensitive instant Escape, Alt grammar,
+C-g behavior, per-key environment reads, a new decoder, and reducing delays
+inside vendored crossterm. No generic input behavior branches by picker/mode.
+
+Done when:
+- [ ] Failing-on-main configuration/CLI tests cover [input] escape-time and
+  --escape-time MS, omission, zero, malformed/negative/out-of-range values,
+  and CLI-over-file precedence. Invalid saved values use existing diagnostics.
+- [ ] One startup resolution function tests CLI > config > TMUX default >
+  ordinary default, with TMUX supplied as an explicit captured fact. A zero
+  override remains explicit and is never treated as missing.
+- [ ] All interactive routes (document, source, directory/no-arg launcher,
+  frontend, stdin/peek and ov pick) transfer the resolved value into the same
+  decoder before its first input read. Printing creates no input wait.
+- [ ] Scripted-source regressions fail on main for nondefault settings and
+  verify the exact poll timeout: lone Esc, Alt byte inside/past the window,
+  ESC-prefixed arrow, unrelated events and zero-timeout readiness. No guessed
+  real-time sleeps or signal timing are used for these unit assertions.
+- [ ] EscapeWait remains actual ingress-to-decision time ahead of Queue;
+  a folded Alt key retains one earliest-ingress interaction, and unread
+  followers keep their own timestamps. A configured maximum is not reported
+  as elapsed time when lookahead returns early.
+- [ ] Private-terminal checks at 100 and 54 columns use scratch settings to
+  exercise Esc/C-g cancellation and Alt keys, including CLI override and the
+  tmux default, with opened screenshots. A direct-PTY control verifies the
+  outside-tmux default without changing the user's tmux server.
+- [ ] README documents precedence/defaults beside frame-rate settings;
+  context/decision docs and standard code/docs checks pass. Warm decoder
+  configuration lookup adds no allocation or formatting.
+No latency-distribution measurement is needed; this gate is timeout selection,
+scripted input semantics and trace-phase correctness.
+
+Stop and record if: An interactive path reads input before the value can be installed; passing the
+setting requires unapproved paths; zero cannot preserve already queued Alt
+sequences; or observed delay is below the decoder and needs vendor changes.
+Do not introduce a new process-global side channel or hot-path environment read.
+
+Decisions (supervisor, 2026-10-21): config and CLI share one checked range of 0 to 1000 ms inclusive; values outside it are rejected with an error, not clamped. The default when TMUX is set is exactly 1 ms; an explicit setting always wins.
+
+* TODO Startup precedence
 :PROPERTIES:
 :ID: org:01a15fb9-4a80-75b0-9856-66f928209152
 :ADDED: [2026-10-21 Wed 11:29]
 :END:
 
-Make the Esc window a startup setting with a tmux-aware default.
+Add typed optional milliseconds to config/CLI and a pure resolution test matrix; capture TMUX once as startup input.
+
+* TODO Decoder installation
+:PROPERTIES:
+:ID: org:01a160fd-50cd-7183-b8a4-d98e89216ce9
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Pass the resolved duration through every startup route and store it in the existing decoder owner before prepare/read.
+
+* TODO Boundary acceptance
+:PROPERTIES:
+:ID: org:01a160fd-50cd-7183-b8a4-d98d110146dd
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Test split/queued Alt and lone Escape with scripted polls, then inspect actual terminal cancellation and update docs.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160f6-cc6d-77c5-a9e6-dc3b8ac5e569
+:ADDED: [2026-10-21 Wed 17:15]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160fd-50cd-7183-b8a4-d98c0993bd95
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

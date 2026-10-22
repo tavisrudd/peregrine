@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C772
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -10,11 +10,24 @@
 :ID: org:01a15fd5-4c59-764d-b98e-f3d0c91d7505
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:17]--[2026-10-21 Wed 17:17] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → CANCELLED [2026-10-21 Wed 17:23]
+  Note: Not a defect: program-name alias rule by design; retained binaries need --tui (documented)
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C772 — Native viewer prints and exits inside an agent tmux pane
 #+date: 2026-10-21
@@ -48,11 +61,99 @@ Gate: reproduce or rule out with the recipe in
 =docs/context/ui-testing.org=; if reproduced, the viewer detects the pane as
 a terminal, with a regression test on the detection.
 
-* TODO Native viewer prints and exits inside an agent tmux pane
+* CANCELLED Native viewer prints and exits inside an agent tmux pane
 :PROPERTIES:
 :ID: org:01a15fd5-4c59-764d-b98e-f3cd2ad1a608
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-21 Wed 17:23] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
 
 Confirm the program-name cause, then decide with the user whether other
 program names should open the viewer, or retained binaries get a viewer name.
+
+Disposition (supervisor, 2026-10-21): not a defect. The viewer detects the
+terminal; only binaries named =org-view= or =ov= default to the viewer, so
+retained =org-view-<rev>= binaries print unless given =--tui=, as
+=docs/context/ui-testing.org= documents and the shared checkers do. The alias
+rule stays.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a160f8-9dc3-7038-9608-561665802581
+:ADDED: [2026-10-21 Wed 17:17]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a160f8-9dc3-7038-9608-5615fcfb596b
+:ADDED: [2026-10-21 Wed 17:17]
+:END:
+Cause or current behaviour:
+The "cause unknown" and terminal-detection framing are stale at main
+=ab222c7d=. [[file-rev:ab222c7d:src/cli.rs][is_view_alias, lines 21–28]]
+accepts only basename org-view or ov. =run= reads argv[0] at line 678 and
+[[file-rev:ab222c7d:src/cli.rs][run's interactive decision, lines 832–852]]
+uses stdout.is_terminal correctly, then separately requires that alias unless
+--tui or an initial target requests the viewer. Thus a terminal can be
+correctly detected while a differently named executable prints by policy.
+This matches the reported retained-binary symptom without requiring a tmux
+terminal-detection defect.
+[[file-rev:ab222c7d:scripts/retain-bin.sh][retained filename construction, lines 122–130]]
+uses org-view-<suffix>, which does not match that alias rule.
+[[file-rev:ab222c7d:src/cli.rs][standalone_aliases_default_to_the_interactive_viewer,
+lines 1875–1882]] already tests the alias distinction, including c-org-preview.
+[[file-rev:ab222c7d:docs/context/ui-testing.org][retained-binary guidance, lines 247–252]]
+already explains --tui for renamed retained executables. The shared terminal
+observer [[file-rev:ab222c7d:scripts/core_event_check.py][Viewer.__init__, line 94]]
+adds --tui by default; frame_check.py does so explicitly at line 330.
+This refinement is code/document evidence, not a fresh private-tmux reproduction
+or proof that every external agent checker passes the flag.
+
+Allowed paths:
+This card only until the user chooses a behavior. No source change is justified
+by the current terminal-detection claim. If a specific checker is found omitting
+--tui, refine that exact script and its context documentation separately.
+
+Out of scope:
+Changing all executable names to viewer aliases, renaming retained artifacts,
+a blanket audit/rewrite of checkers, changing stdout terminal detection, and
+changing c-org-preview's documented printing default.
+
+Done when:
+- [ ] Supervisor accepts the program-name policy as the cause of the reported
+  retained-name case, or supplies the original argv/name proving another case.
+- [ ] The product choice is recorded: preserve explicit --tui for renamed
+  executables, or authorize a named alias-policy change with its own scope.
+- [ ] If live confirmation is required, use the same installed executable via
+  different argv[0] values on the private terminal at 100 and 54 columns;
+  compare renamed argv[0], org-view, and renamed argv[0] plus --tui, with
+  opened screenshots, scratch XDG state and no rebuild/retention.
+No failing-on-main regression is proposed for the existing documented policy:
+there is no established defect to encode until desired behavior is selected.
+The existing alias regression should remain. A newly selected retained-name
+viewer default would require a baseline-failing alias/dispatch test, while
+preserving c-org-preview and redirected stdout behavior.
+No measurement is needed.
+
+Stop and record if:
+The original executable was actually named org-view/ov, explicit --tui also
+printed, or the original invocation used a selector that should force the
+viewer. Those facts would invalidate the current explanation and require a
+bounded reproduction assignment instead of assuming an alias problem.
+
+Ordered small tasks:
+1. Disposition decision — accept the documented retained-name explanation or
+   obtain the exact original executable name/argv for a new reproduction.
+2. Narrow follow-up, only if authorized — repair a specifically identified
+   checker invocation or refine an approved alias-policy change; otherwise close
+   the terminal-detection claim without speculative implementation.
+
+Open questions for Tavis:
+Should arbitrary/retained program names default to the viewer on a TTY?
+Recommendation: preserve the documented alias rule and use --tui in checkers;
+the shared observer already does this and retained names preserve revision
+identity. No generic-interface exception is needed for invocation policy.

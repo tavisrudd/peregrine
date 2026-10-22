@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C792
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C760 refinement (2026-10-21): the terminal step of the user's two-step scroll design
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a160fc-d00d-71db-a99d-d6d4d66d8046
+:ADDED: [2026-10-21 Wed 17:22]
+:DEPENDS_ON: C760
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C760 [2026-10-21 Wed 17:23]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+#+title: C792 — Terminal scroll regions for retained-row scrolls
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a160fc-d00d-71db-a99d-d6d3a0bc4a82
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+The second step of the user's two-step scroll design in
+[[file:../C760/index.org][C760]]: after the canvas shifts retained rows, use
+the terminal's scroll region (DECSTBM with scroll up or down, or insert and
+delete line) so moved rows cost no output, as ncurses and Emacs do. Over SSH
+on a phone the byte saving may matter more than the CPU. Split from C760 on
+2026-10-21 because it needs an agreed supported-terminal matrix first.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a160fc-d00d-71db-a99d-d6d28fa1f3a2
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Depends on C760's canvas step. Gate (from C760 and its vetted refinement):
+only full-terminal-width body regions on terminals in an agreed matrix
+(proposed: kitty directly, private tmux, the browser's xterm path) emit scroll
+margins plus scroll movement and the exposed rows; everything else keeps
+ordinary row writes. A terminal scroll is part of the staged complete-frame
+transaction: neither the accepted composer image nor cell authority advances
+before a successful flush, and a failed flush forces recovery with known
+margins and a full repaint. Acceptance: identical screens to row writes;
+bytes per scroll at 100 and 54 columns with the source scroll harness, against
+C760's landed canvas step.
+
+Refine into allowed paths, done-when and stop rules before dispatch; C760's
+vetted refinement (tasks "Terminal capability gate" and "Transactional scroll
+output") is the starting point.
+
+* TODO Terminal scroll regions for retained-row scrolls
+:PROPERTIES:
+:ID: org:01a160fc-d00d-71db-a99d-d6d162b025bd
+:ADDED: [2026-10-21 Wed 17:22]
+:END:
+
+Agree the terminal matrix with the user, then the capability gate,
+transactional scroll output and the byte comparison.
