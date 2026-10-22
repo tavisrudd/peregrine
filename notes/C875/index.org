@@ -57,6 +57,11 @@ Design requirements:
 - The overlay's own tint and fade writes are not recorded as damage, so it
   never shows itself or feeds back into the next frame's diff; the
   retained images and proofs stay those of the real frame.
+- Tavis: rows or regions that the terminal shifts with its own commands
+  (scroll region, index or reverse index, insert or delete line, as
+  [[file:../C760/index.org][C760]]'s scroll reuse will emit) get a faint
+  green tint instead of red, so shifted output is told apart from
+  repainted output; the cells newly painted into the gap stay red.
 - Tinting blends the cell's own background toward red (faint, readable in
   light and dark themes) through the face system, not raw colours.
 - Wide glyphs and kept rows stay intact; turning the overlay off restores
@@ -69,6 +74,10 @@ README.md and =docs/context/drawing-and-input.org=, their tests. Lands
 after C759 so it reads C759's damage spans.
 
 Done when:
+- [ ] Once terminal shifts exist (C760), shifted rows show green and
+  repainted cells red in the same frame. This card does not wait for C760:
+  it leaves a place for the shift source, and the green tint lands with or
+  after C760.
 - [ ] Both sources work: differ shows written cells, compositor shows
   staged or painted cells, for cursor motion, scrolling, typing in the
   minibuffer, hover, splits and the tree, checked in a private tmux at
