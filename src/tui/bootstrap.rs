@@ -320,6 +320,7 @@ pub(crate) fn run_source(
 /// The configuration and the interaction trace recorder, started together.
 pub(super) struct Telemetry {
     config: config::Config,
+    startup_disk_log: Option<disk_log::DiskLog>,
     interaction_timing: super::interaction_timing::Tracker,
     affinity_message: Option<String>,
     affinity_warning: Option<String>,
@@ -327,6 +328,10 @@ pub(super) struct Telemetry {
 
 impl Telemetry {
     fn start() -> io::Result<Self> {
+        // Start this dedicated writer before UI placement, so it inherits the
+        // original mask without changing the writer's queue or lifecycle.
+        let mut config = config::load();
+        let startup_disk_log = config.log_dir.take().map(disk_log::DiskLog::start);
         let (mut affinity, mut affinity_warning) = match crate::worker::UiAffinity::capture() {
             Ok(plan) => (plan, None),
             Err(error) => (None, Some(format!("CPU affinity: {error}"))),
@@ -339,7 +344,6 @@ impl Telemetry {
                 affinity = None;
             }
         }
-        let config = config::load();
         let mut interaction_timing = super::interaction_timing::Tracker::default();
         let collector_warning = interaction_timing
             .start(config.telemetry, affinity.clone())
@@ -349,6 +353,7 @@ impl Telemetry {
         affinity_warning = affinity_warning.or(collector_warning);
         Ok(Self {
             config,
+            startup_disk_log,
             interaction_timing,
             affinity_message,
             affinity_warning,
@@ -409,6 +414,7 @@ pub(super) fn initialize<'a>(
 ) -> io::Result<Initialized<'a>> {
     let Telemetry {
         config,
+        startup_disk_log,
         mut interaction_timing,
         affinity_message,
         affinity_warning,
@@ -610,8 +616,8 @@ pub(super) fn initialize<'a>(
     };
     let keymap = Keymap::document_defaults();
     let mut messages = MessageLog::default();
-    if let Some(dir) = config.log_dir {
-        messages.enable_disk_log(disk_log::DiskLog::start(dir));
+    if let Some(disk_log) = startup_disk_log {
+        messages.enable_disk_log(disk_log);
     }
     if let Some(message) = affinity_message {
         messages.push(message);

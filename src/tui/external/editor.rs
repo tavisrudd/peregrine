@@ -301,6 +301,7 @@ impl Controller {
                     } else {
                         None
                     };
+                    crate::worker::restore_child_affinity(&mut prepared.launch.command);
                     self.running = Some(WorkerJob::spawn_service_waking(
                         "Editor handoff",
                         move |permit| {

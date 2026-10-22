@@ -669,13 +669,39 @@ fn submit_named(
     )
 }
 
+/// Restore the placement inherited by the UI before it narrowed its mask.
+pub(crate) fn restore_startup_affinity() {
+    if let Some(mask) = pool::startup_affinity() {
+        let _ = mask.apply();
+    }
+}
+
+/// Register only the raw placement syscall in the child, keeping the parent
+/// UI mask unchanged and avoiding allocation or locks between fork and exec.
+pub(crate) fn restore_child_affinity(command: &mut Command) {
+    #[cfg(target_os = "linux")]
+    if let Some(mask) = pool::startup_affinity() {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: the hook only fills a stack bitmask and calls the affinity
+        // syscall. It does not allocate, acquire locks or invoke callbacks.
+        unsafe {
+            command.pre_exec(move || mask.set());
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = command;
+}
+
 /// Starts a thread of its own named `name` (`ov-…`), for work that lives as
 /// long as something the session keeps, such as the reader of a language
 /// server connection. A pool thread would stay taken for that whole time.
 pub(crate) fn spawn_dedicated(name: &str, work: impl FnOnce() + Send + 'static) {
     thread::Builder::new()
         .name(name.to_owned())
-        .spawn(work)
+        .spawn(move || {
+            restore_startup_affinity();
+            work();
+        })
         .unwrap_or_else(|error| panic!("could not start thread {name}: {error}"));
 }
 
@@ -1121,7 +1147,10 @@ impl<T: Send + 'static> WorkerJob<T> {
             Some(lane) => pool::submit(lane, Box::new(job)),
             None => thread::Builder::new()
                 .name(thread_name(label))
-                .spawn(job)
+                .spawn(move || {
+                    restore_startup_affinity();
+                    job();
+                })
                 .map(drop),
         };
         if let Err(error) = spawned {

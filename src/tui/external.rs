@@ -400,6 +400,7 @@ pub(super) fn spawn_reaped(
     mut command: Command,
     label: &'static str,
 ) -> io::Result<thread::JoinHandle<io::Result<ExitStatus>>> {
+    crate::worker::restore_child_affinity(&mut command);
     let child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -410,6 +411,7 @@ pub(super) fn spawn_reaped(
     thread::Builder::new()
         .name("ov-opener".to_owned())
         .spawn(move || {
+            crate::worker::restore_startup_affinity();
             let child = waiter_slot
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)

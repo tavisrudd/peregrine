@@ -166,6 +166,11 @@ pub(super) fn preserve_startup_affinity(mask: super::CpuMask) {
     }
 }
 
+/// The original mask retained by the pool owner before UI narrowing.
+pub(super) fn startup_affinity() -> Option<super::CpuMask> {
+    lane(Lane::Normal).startup_affinity.get().cloned()
+}
+
 /// Starts the resident threads of every lane that are not running yet,
 /// parked idle, once per process. The UI thread hands the work to one pool
 /// job (an idle thread when one is parked), so it starts at most one thread

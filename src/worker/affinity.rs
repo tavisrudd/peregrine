@@ -65,8 +65,14 @@ pub(super) fn apply_to_pool_thread() {
 pub(crate) struct CpuMask(pub(super) Vec<u32>);
 
 impl CpuMask {
+    /// The raw placement syscall, also safe in a post-fork pre_exec hook:
+    /// no allocation, mask readback, locks or callbacks.
+    pub(crate) fn set(&self) -> io::Result<()> {
+        pin(&self.0)
+    }
+
     pub(crate) fn apply(&self) -> io::Result<()> {
-        pin(&self.0)?;
+        self.set()?;
         if Self::current()? != *self {
             return Err(io::Error::other("CPU affinity was not applied exactly"));
         }
@@ -175,7 +181,7 @@ impl UiAffinity {
 #[cfg(target_os = "linux")]
 fn pin(mask: &[u32]) -> io::Result<()> {
     if mask.iter().any(|cpu| *cpu >= libc::CPU_SETSIZE as u32) {
-        return Err(io::Error::other("CPU affinity exceeds cpu_set_t capacity"));
+        return Err(io::Error::from_raw_os_error(libc::EINVAL));
     }
     // SAFETY: the initialized C bitmask is filled with bounded CPU indices;
     // sched_setaffinity reads it and 0 names the calling thread.
@@ -250,6 +256,74 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn isolated(case: &str, work: impl FnOnce()) {
+        if std::env::var("OV_AFFINITY_TEST_CASE").as_deref() == Ok(case) {
+            work();
+        } else {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", case, "--nocapture"])
+                .env("OV_AFFINITY_TEST_CASE", case)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn dedicated_threads_and_children_restore_startup_placement() {
+        isolated(
+            "worker::affinity::tests::dedicated_threads_and_children_restore_startup_placement",
+            || {
+                let inherited = CpuMask::current().unwrap();
+                super::super::pool::preserve_startup_affinity(inherited.clone());
+                let status = std::fs::read_to_string("/proc/self/status").unwrap();
+                let expected = status
+                    .lines()
+                    .find(|line| line.starts_with("Cpus_allowed_list:"))
+                    .unwrap();
+                let mut ui = inherited.clone();
+                ui.0.truncate(1);
+                ui.apply().unwrap();
+                let (send, receive) = std::sync::mpsc::channel();
+                super::super::spawn_dedicated("ov-affinity-test", move || {
+                    send.send(CpuMask::current().unwrap()).unwrap();
+                });
+                assert_eq!(
+                    receive
+                        .recv_timeout(std::time::Duration::from_secs(5))
+                        .unwrap(),
+                    inherited
+                );
+                let service =
+                    super::super::WorkerJob::spawn_service("Affinity test service", |_| {
+                        CpuMask::current().map_err(|error| error.to_string())
+                    });
+                assert_eq!(service.wait_result().unwrap(), inherited);
+                let mut command = std::process::Command::new("sh");
+                command.args(["-c", "cat /proc/self/status"]);
+                super::super::restore_child_affinity(&mut command);
+                let child = command.output().unwrap();
+                assert!(child.status.success());
+                let child_status = String::from_utf8(child.stdout).unwrap();
+                assert_eq!(
+                    child_status
+                        .lines()
+                        .find(|line| line.starts_with("Cpus_allowed_list:"))
+                        .unwrap(),
+                    expected
+                );
+                assert_eq!(CpuMask::current().unwrap(), ui);
+            },
+        );
     }
 
     #[test]
