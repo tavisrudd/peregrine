@@ -563,7 +563,7 @@ impl App {
     fn layout_with_tree(&self, size: ScreenSize, tree_shown: bool) -> window::FrameLayout {
         let request = self.layout_request(size, tree_shown);
         let inputs = self.layout_inputs(request);
-        self.layout_cache.get(inputs, || {
+        self.layout_cache.get(inputs.into(), || {
             window::ResponsivePolicy::resolve(request)
                 .with_initial_header(self.initial_headerless_end(), self.top)
                 .with_preview_chrome(inputs.headerless)

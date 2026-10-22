@@ -2157,7 +2157,8 @@ unchanged top anchoring does not search the source projection again.
 
 Document and source windows retain the same generic =LayoutCache= from
 =window.rs=. It keys immutable geometry by the complete responsive request and
-header inputs. Repeated queries reuse that geometry; changed inputs resolve it
+header policy and viewport inputs, excluding point. Moving point inside the
+viewport reuses geometry. Repeated queries reuse it; changed inputs resolve it
 before consumers proceed. Initial-header boundary queries run only on a miss,
 with no cache allocation. Stand-in headers without exact source facts keep
 the ordinary uncached behavior.

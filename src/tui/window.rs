@@ -54,6 +54,50 @@ impl<K: Copy + PartialEq> LayoutCache<K> {
     }
 }
 
+/// Geometry depends on the viewport and producer/policy facts, not point.
+/// Keep the header's point offset exclusively in its range-reuse decision.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct LayoutKey {
+    top: usize,
+    projection: u64,
+    outline: u64,
+    folds: u64,
+    narrowing: Option<(usize, usize)>,
+    theme: u64,
+    pending: bool,
+    headerless: bool,
+    // Compare the larger responsive request after the cheap facts above.
+    geometry: LayoutInputs,
+}
+
+impl From<super::header_line::HeaderInputs> for LayoutKey {
+    fn from(inputs: super::header_line::HeaderInputs) -> Self {
+        let super::header_line::HeaderInputs {
+            offset: _,
+            top,
+            projection,
+            outline,
+            folds,
+            narrowing,
+            theme,
+            geometry,
+            pending,
+            headerless,
+        } = inputs;
+        Self {
+            top,
+            projection,
+            outline,
+            folds,
+            narrowing,
+            theme,
+            pending,
+            headerless,
+            geometry,
+        }
+    }
+}
+
 /// Complete responsive request identity without resolving geometry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct LayoutInputs {

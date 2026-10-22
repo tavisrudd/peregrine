@@ -1875,7 +1875,7 @@ pub(super) struct SourceView {
     recenter: RecenterCycle,
     /// The window's header line over this buffer's symbol outline.
     pub(super) header: HeaderLine,
-    layout_cache: super::window::LayoutCache<super::header_line::HeaderInputs>,
+    layout_cache: super::window::LayoutCache<super::window::LayoutKey>,
     /// The window's modeline, kept between frames.
     modeline: super::ModelineCache,
     comment_links: ProjectionLinks,
@@ -2802,7 +2802,7 @@ impl SourceView {
     fn layout_for_size(&self, size: super::ScreenSize) -> super::window::FrameLayout {
         let request = self.layout_request(size);
         let inputs = self.layout_inputs(request);
-        self.layout_cache.get(inputs, || {
+        self.layout_cache.get(inputs.into(), || {
             super::window::ResponsivePolicy::resolve(request)
                 .with_initial_header(self.initial_headerless_end(), self.top)
                 .with_pending_header(inputs.pending)

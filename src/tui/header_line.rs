@@ -322,14 +322,15 @@ impl HeaderLine {
         let anchor = self.anchor(now);
         let inputs = outline.header_inputs(anchor);
         if !self.hold_expired && self.due().is_none_or(|due| now < due) {
-            if let (Some(mut inputs), Some(reuse)) = (inputs, self.reuse) {
+            if let (Some(inputs), Some(reuse)) = (inputs, self.reuse) {
                 debug_assert_eq!(self.chain.first().copied(), reuse.terminal);
-                let offset = inputs.offset;
-                inputs.offset = reuse.inputs.offset;
-                if inputs == reuse.inputs
-                    && anchor == reuse.anchor
+                // Reject point/range and anchor changes before comparing the
+                // cheap context facts, then the full responsive request.
+                if anchor == reuse.anchor
                     && (anchor == HeaderAnchor::WindowStart
-                        || (offset >= reuse.start && offset < reuse.end))
+                        || (inputs.offset >= reuse.start && inputs.offset < reuse.end))
+                    && super::window::LayoutKey::from(inputs)
+                        == super::window::LayoutKey::from(reuse.inputs)
                 {
                     return false;
                 }
@@ -1469,17 +1470,17 @@ mod input_cache_tests {
         let now = Instant::now();
         let mut header = HeaderLine::default();
         header.refresh(&outline, now);
-        let cache = LayoutCache::default();
+        let cache = LayoutCache::<crate::tui::window::LayoutKey>::default();
         let resolves = Cell::new(0);
         let resolve = || {
             resolves.set(resolves.get() + 1);
             ResponsivePolicy::resolve(request(100))
         };
-        cache.get(outline.inputs.get(), resolve);
+        cache.get(outline.inputs.get().into(), resolve);
         let mut changed = outline.inputs.get();
         let mut keys = Vec::new();
         changed.offset += 1;
-        keys.push(changed); // Layout's line input, range reuse still applies.
+        keys.push(changed); // Point stays out of the layout key.
         changed.top += 1;
         keys.push(changed);
         changed.projection += 1;
@@ -1502,13 +1503,13 @@ mod input_cache_tests {
             outline.inputs.set(key);
             let before = outline.lookups.get();
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
-                cache.get(key, resolve);
-                cache.get(key, resolve);
+                cache.get(key.into(), resolve);
+                cache.get(key.into(), resolve);
                 header.refresh(&outline, now);
                 assert!(!header.refresh(&outline, now));
             });
             assert_eq!(allocations, 0);
-            assert_eq!(resolves.get(), index + 2);
+            assert_eq!(resolves.get(), index + 1);
             assert_eq!(outline.lookups.get(), before + usize::from(index != 0));
         }
         let before = outline.lookups.get();

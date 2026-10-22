@@ -233,8 +233,8 @@ fn private_loop_terminal(child_env: &str, test_name: &str) -> bool {
 #[cfg(unix)]
 #[test]
 fn warmed_left_right_event_loop_does_not_allocate() {
-    use crate::tui::{bootstrap, interaction_input::InputEvent, presenter, run_core_loop};
-    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    use crate::tui::{bootstrap, presenter};
+    use crossterm::event::KeyCode;
     if !private_loop_terminal(
         "OV_TEST_MOTION_LOOP_ALLOCATION_CHILD",
         "tui::tests::navigation_fit::warmed_left_right_event_loop_does_not_allocate",
@@ -258,23 +258,112 @@ fn warmed_left_right_event_loop_does_not_allocate() {
         &mut output,
     )
     .unwrap();
-    let key = |code| {
-        InputEvent::observed(
-            Event::Key(KeyEvent::new(code, KeyModifiers::NONE)),
-            crate::tui::interaction_statistics::Kind::Key,
-            std::time::Instant::now(),
-        )
-    };
-    for pass in 0..6 {
-        // Initialization and synthetic input storage are outside the observed
-        // loop. Warm both presenter buffers and command owners before counting.
+    assert_loop_motion_allocations(
+        &source,
+        &mut output,
+        &mut initialized,
+        path,
+        &[KeyCode::Right, KeyCode::Left],
+        |nav| {
+            (
+                nav.app
+                    .point
+                    .as_ref()
+                    .map_or(usize::MAX, |point| point.byte()),
+                0,
+            )
+        },
+    );
+    guard.finish().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn warmed_source_horizontal_and_vertical_event_loop_does_not_allocate() {
+    use crate::tui::{bootstrap, presenter, FileLink, SourceView};
+    use crossterm::event::KeyCode;
+    if !private_loop_terminal(
+        "OV_TEST_SOURCE_LOOP_ALLOCATION_CHILD",
+        "tui::tests::navigation_fit::warmed_source_horizontal_and_vertical_event_loop_does_not_allocate",
+    ) { return; }
+    let path = std::env::temp_dir().join(format!(
+        "ov-source-loop-allocation-{}.rs",
+        std::process::id()
+    ));
+    std::fs::write(&path, "fn outer() {\n    let first = 1;\n    fn child() {\n        let inner = 2;\n        let later = 3;\n    }\n    let last = 4;\n}\n").unwrap();
+    struct Fixture<'a>(&'a Path);
+    impl Drop for Fixture<'_> {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(self.0);
+        }
+    }
+    let _fixture = Fixture(&path);
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &path);
+    let mut output = presenter::UiOutput::stdout();
+    let guard = presenter::TerminalGuard::new(&output).unwrap();
+    let mut initialized = bootstrap::initialize(
+        &source,
+        &path,
+        None,
+        false,
+        bootstrap::Startup::default(),
+        &mut output,
+    )
+    .unwrap();
+    let mut view = SourceView::open(
+        &FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(4),
+            column: Some(9),
+            search: None,
+        },
+        124,
+        40,
+    )
+    .unwrap();
+    view.wait_for_outline();
+    view.wait_until("source loop fixture readiness", |view| {
+        view.first_viewport_ready() && !view.waiting()
+    });
+    initialized.runtime.navigation.install_initial_source(view);
+    assert_loop_motion_allocations(
+        &source,
+        &mut output,
+        &mut initialized,
+        &path,
+        &[KeyCode::Right, KeyCode::Left, KeyCode::Down, KeyCode::Up],
+        |nav| {
+            let mark = nav.source_view.as_ref().expect("source owner").mark();
+            (mark.line, mark.column)
+        },
+    );
+    guard.finish().unwrap();
+}
+
+/// Exercise the actual loop with observed cursor-publication permits. Warm
+/// every direction before counting, and prove every counted key moved point.
+#[cfg(unix)]
+fn assert_loop_motion_allocations(
+    source: &crate::document::OutlineDocument,
+    output: &mut crate::tui::presenter::UiOutput,
+    initialized: &mut crate::tui::bootstrap::Initialized<'_>,
+    path: &Path,
+    keys: &[crossterm::event::KeyCode],
+    point: impl Fn(&crate::tui::navigation::Navigation) -> (usize, usize),
+) {
+    use crate::tui::{interaction_input::InputEvent, interaction_statistics::Kind, run_core_loop};
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    for pass in 0..keys.len() * 3 {
+        let code = keys[pass % keys.len()];
+        // Fixture storage and ingress observation are outside the loop counter.
         initialized.root_path = path.to_owned();
         initialized.recent_files = vec![path.to_owned()];
-        initialized.runtime.frame.input.deferred_event = Some(key(if pass % 2 == 0 {
-            KeyCode::Right
-        } else {
-            KeyCode::Left
-        }));
+        initialized.runtime.frame.input.deferred_event = Some(InputEvent::observed(
+            Event::Key(KeyEvent::new(code, KeyModifiers::NONE)),
+            Kind::Key,
+            std::time::Instant::now(),
+        ));
         initialized
             .runtime
             .frame
@@ -284,33 +373,20 @@ fn warmed_left_right_event_loop_does_not_allocate() {
                 KeyCode::Char('-'),
                 KeyModifiers::ALT,
             ))));
-        let before = initialized
-            .runtime
-            .navigation
-            .app
-            .point
-            .as_ref()
-            .map(|point| point.byte());
-        if pass < 4 {
-            run_core_loop(&source, None, &mut output, &mut initialized).unwrap();
+        let before = point(&initialized.runtime.navigation);
+        if pass < keys.len() * 2 {
+            run_core_loop(source, None, output, initialized).unwrap();
         } else {
             let (result, allocations) = crate::alloc_count::count_allocations(|| {
-                run_core_loop(&source, None, &mut output, &mut initialized)
+                run_core_loop(source, None, output, initialized)
             });
             result.unwrap();
-            assert_eq!(allocations, 0, "horizontal loop pass {pass}");
+            assert_eq!(allocations, 0, "loop pass {code:?}");
             assert_ne!(
-                initialized
-                    .runtime
-                    .navigation
-                    .app
-                    .point
-                    .as_ref()
-                    .map(|point| point.byte()),
+                point(&initialized.runtime.navigation),
                 before,
-                "queued horizontal key must actually move point"
+                "queued {code:?} must actually move point"
             );
         }
     }
-    guard.finish().unwrap();
 }
