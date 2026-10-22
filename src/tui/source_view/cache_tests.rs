@@ -176,11 +176,71 @@ mod tests {
     }
 
     #[test]
+    fn companion_tree_preserves_retained_body_link_hits() {
+        let (mut view, id) = fixture(170);
+        view.tree.shown = true;
+        view.refresh_companion_projection();
+        assert!(view.frame_layout().companion.is_some());
+        let mut canvas = Canvas::new(170, 30);
+        let mut presenter = ScreenPresenter::default();
+        draw(&mut view, id, &mut canvas, false);
+        presenter.present(&mut io::sink(), &mut canvas).unwrap();
+        let hits = view.visible_links.clone();
+        assert!(!hits.is_empty());
+        for _ in 0..3 {
+            draw(&mut view, id, &mut canvas, true);
+            assert!(canvas.keeps_body());
+            assert_eq!(view.visible_links.len(), hits.len());
+            for (actual, expected) in view.visible_links.iter().zip(&hits) {
+                assert_eq!(actual.row, expected.row);
+                assert_eq!(actual.start, expected.start);
+                assert_eq!(actual.end, expected.end);
+                assert_eq!(actual.target, expected.target);
+            }
+            presenter.keep_presented_body(&mut canvas);
+            presenter.present(&mut io::sink(), &mut canvas).unwrap();
+        }
+        let presented = presenter.presented_image(&canvas);
+        draw(&mut view, id, &mut canvas, false);
+        canvas.assert_image(&presented, "companion tree preserves retained body");
+    }
+
+    #[test]
+    fn source_without_comment_links_skips_candidate_preparation() {
+        let resource = crate::resource::ResourceData::new(
+            b"[[https://example.test][literal]]\n".repeat(64),
+            None,
+        );
+        let link = FileLink {
+            path: Path::new("literal").to_owned(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let view = SourceView::from_resource(
+            &link,
+            &crate::mode::FUNDAMENTAL_MODE,
+            100,
+            30,
+            None,
+            resource,
+        )
+        .unwrap();
+        assert!(view.buffer.comment_link_syntax.is_none());
+        assert!(view.buffer.link_candidates.is_empty());
+        assert!(!view.buffer.may_hold_link(1));
+    }
+
+    #[test]
     fn source_index_caches_use_integer_hashes_and_link_candidates_are_shared() {
         use std::hash::BuildHasher;
         let mut cache = IndexMap::default();
         for index in [0, 1, CHUNK, usize::MAX] {
-            assert_eq!(cache.hasher().hash_one(index), index as u64);
+            assert_eq!(
+                cache.hasher().hash_one(index),
+                (index as u64).wrapping_mul(0x9E3779B97F4A7C15)
+            );
             cache.insert(index, index);
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {

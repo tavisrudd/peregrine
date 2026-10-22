@@ -2521,6 +2521,12 @@ impl SourceView {
             }
         };
         runtime.initialize(&resource);
+        let comment_link_syntax = major_mode.comment_links();
+        let link_candidates = if comment_link_syntax.is_some() {
+            projection::link_candidates(&bytes, &line_starts)
+        } else {
+            Vec::new()
+        };
         let buffer = SourceInterpretation {
             runtime,
             diagnostics,
@@ -2529,7 +2535,7 @@ impl SourceView {
             projections: projection::ProjectionCache::new(),
             resource,
             major_mode,
-            comment_link_syntax: major_mode.comment_links(),
+            comment_link_syntax,
             path: link.path.clone(),
             path_label,
             modified_label,
@@ -2540,7 +2546,7 @@ impl SourceView {
                     .map(|_| std::sync::atomic::AtomicU8::new(0))
                     .collect(),
             ),
-            link_candidates: Arc::new(projection::link_candidates(&bytes, &line_starts)),
+            link_candidates: Arc::new(link_candidates),
             line_starts,
             marks: super::mark_ring::MarkRing::default(),
             outline: Arc::new(Vec::new()),
@@ -6470,9 +6476,9 @@ impl SourceView {
         now: Instant,
     ) -> io::Result<()> {
         // Hit boxes belong to the cells that produced them. Keep those of
-        // retained body rows; every other layer rebuilds its hits below.
+        // retained body rows; the companion tree never owns these hits.
         let body_start = layout.rects.body.y - layout.rects.total.y;
-        {
+        if !layout.tree {
             let body = canvas.region(layout.rects.body);
             self.visible_links.retain(|hit| {
                 hit.row
@@ -15811,9 +15817,9 @@ mod tests {
                 raw.lines().next().unwrap()
             );
             assert!(view.comment_links.is_empty());
-            // Candidate discovery remains neutral even when this interpretation
-            // does not interpret or expose any of the candidate links.
-            assert!(view.buffer.may_hold_link(1));
+            // No candidate scan or index is needed without comment-link syntax.
+            assert!(view.buffer.link_candidates.is_empty());
+            assert!(!view.buffer.may_hold_link(1));
             let mut store = BufferStore::default();
             let registered = store
                 .register(

@@ -25,7 +25,7 @@ pub(in crate::tui) struct SourceInterpretation {
     /// Zero is unknown, one is copied, and two is transformed.
     pub(super) search_identity: Arc<Vec<std::sync::atomic::AtomicU8>>,
     pub(super) line_starts: Arc<Vec<usize>>,
-    /// Neutral candidate bit, prepared once per immutable source snapshot.
+    /// Neutral candidate bits, prepared once when comment-link syntax exists.
     pub(super) link_candidates: Arc<Vec<bool>>,
     pub(super) marks: super::super::mark_ring::MarkRing<SourceMark>,
     pub(super) outline: Arc<Vec<Symbol>>,

@@ -1,4 +1,4 @@
-//! Sparse source-line and syntax-chunk caches with integer identity hashing.
+//! Sparse source-line and syntax-chunk caches with multiplicative integer hashing.
 //! Keys are internal indices, never input-controlled strings.
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -14,7 +14,7 @@ impl Hasher for IndexHasher {
     }
 
     fn write_usize(&mut self, index: usize) {
-        self.0 = index as u64;
+        self.0 = (index as u64).wrapping_mul(0x9E3779B97F4A7C15);
     }
 
     fn write(&mut self, _: &[u8]) {

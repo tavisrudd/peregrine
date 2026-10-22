@@ -265,7 +265,7 @@ document facade. Resize continues to retain source caches and native owners.
   a source position for it.
 
 - =src/tui/source_view/index_cache.rs=: sparse line/chunk caches use integer
-  identity hashing. Literal overrides, parsed links, syntax rows, partial row
+  multiplicative hashing. Literal overrides, parsed links, syntax rows, partial
   coverage and pending viewport requests share this index-keyed map type.
 - =src/tui/source_view/readiness.rs=: caches the viewport readiness answer by
   top, body height, covered rows, geometry status and cache generation. Syntax
@@ -321,6 +321,17 @@ separate allocation cost. Source-worker lifecycle regressions live in
   the existing bounded polling wait; tests gate real job publication and advance
   that clock to verify boundary inclusion, late exclusion, priority and owned
   cancellation without scheduling-dependent sleeps.
+- Source body painting checks the retained-row mask before literal styling,
+  link preparation or horizontal slicing. Kept rows retain their existing link
+  hit boxes with their cells and proofs; repainted rows rebuild their hits.
+  Visible syntax publication, theme changes and prepared large-line styles
+  invalidate the body paint before that mask is planned, so later styling forces
+  a repaint instead of remaining hidden behind retained cells.
+
+  Source interpretation preparation computes a neutral candidate bit for each
+  physical line when the mode supplies comment-link syntax. Windows and width
+  projections share those immutable bits; checking for possible comment links
+  does not rescan source bytes during drawing.
 - Retained source windows reconcile the session theme during shared buffer
   geometry polling, even when their size is unchanged. Syntax changes reuse
   the existing highlight demand and readiness hold; face-only changes still
@@ -900,16 +911,6 @@ underlay while fading the remaining span to its ordinary background.
 :ADDED: [2026-10-14 Wed 12:27]
 :END:
 
-Source body painting checks the retained-row mask before literal styling,
-link preparation or horizontal slicing. Kept rows retain their existing link
-hit boxes with their cells and proofs; repainted rows rebuild their hits.
-Visible syntax publication, theme changes and prepared large-line styles
-invalidate the body paint before that mask is planned, so later styling forces
-a repaint instead of remaining hidden behind retained cells.
-
-Source interpretation preparation computes a neutral candidate bit for each
-physical line. Windows and width projections share those immutable bits;
-checking for possible comment links does not rescan source bytes during drawing.
 Syntax context-only advancement consumes the same base/embedded parse and
 highlight iterators as emitted rows but retains no discarded style-region vector.
 Checkpoint and highlight-stack state remain exact; sparse visible emission still
@@ -932,9 +933,9 @@ continuation indentation, a left =↪=. Faces remain configurable.
 The inherited mode comment-link capability is resolved once into each source
 interpretation. Text, programming and YAML families supply the common comment
 syntax; Fundamental has no capability and preserves all literal Org syntax,
-without source link hits or activation. The raw candidate-line index remains
-neutral across interpretations; projection, styling, search and activation apply
-the interpretation's captured capability.
+without source link hits or activation. The raw candidate-line index is absent
+without that capability and otherwise remains neutral across interpretations;
+projection, styling, search and activation apply the captured capability.
 
 Literal producers supply explicit hidden source spans when enabled comment links omit
 brackets and described targets. Shared evidence validates sorted, disjoint UTF-8
