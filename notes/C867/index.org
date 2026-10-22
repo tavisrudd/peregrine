@@ -1,0 +1,111 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C867
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-22: after C783, C784, C786 land, a new perf profile of cursor-movement costs and timing including all related threads
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16487-8092-76a9-b0b0-10346fff41c8
+:ADDED: [2026-10-22 Thu 09:52]
+:DEPENDS_ON: C784 C786
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C784 C786 [2026-10-22 Thu 09:52]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C867 — Cursor motion profile after the first C779 wave
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16487-ac5d-746a-ab59-41b2a3ba00e4
+:ADDED: [2026-10-22 Thu 09:52]
+:END:
+
+Tavis (2026-10-22): once the first wave of the cursor-motion group lands
+([[file:../C783/index.org][C783]], [[file:../C784/index.org][C784]],
+[[file:../C786/index.org][C786]], with [[file:../C780/index.org][C780]] and
+[[file:../C781/index.org][C781]] before them), profile the costs and timing
+of cursor movement again, including every related thread. The previous
+profile is
+[[file:../C779/report--motion-cost-2026-10-21.org][the motion cost report]];
+this one shows what remains and ranks the next wasted work for the group.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16487-ac5d-746a-ab59-41b12bc245dc
+:ADDED: [2026-10-22 Thu 09:52]
+:END:
+
+Measurement and analysis only: no source changes. Profile one retained
+release binary of main after the wave lands, built with
+=scripts/retain-bin.sh=, on the C778 motion workload (Org, Rust and the
+statistics buffer with the cursor off chart areas; 170 by 48 and 54 by 30;
+Left/Right and Up/Down).
+
+Cover every thread a key touches: the UI thread, the trace collector, the
+presenter and terminal write path, source-view and syntax workers, outline
+and file-monitor threads, the worker pool, and the tmux server side where it
+affects timing. For each thread, per key: on-CPU time and instructions, wake
+ups and who woke it, context switches, system calls, and time from key
+arrival to the frame written.
+
+Allowed paths: =notes/C867/index.org= and
+=notes/C867/report--motion-profile-2026-10-22.org=.
+
+Budget (Tavis): the whole profile takes under ten minutes once the
+release build is ready; pinned or perf-based counts need no quiet-host
+reservation, wall-time latency runs ask first.
+
+Tail focus (Tavis: "pay close attention to p99"): the profile explains the
+slowest keys, not only the average cost. Collect enough keys per case for a
+stable p99 (report its confidence interval; with too few keys say so), and
+for the slowest one percent of keys show what differed from a median key:
+off-CPU time and its cause, preemption or migration, core class and
+frequency, collector or worker wake ups landing in the key's window, page
+faults, lock or channel waits, and terminal write stalls. Wall-time latency
+runs use the fixed-deadline mode and ask the supervisor for a quiet-host
+go-ahead first.
+
+Done when:
+- [ ] A per-thread table of cost and timing per key, by case, against the
+  2026-10-21 profile where comparable.
+- [ ] A handoff timeline for one typical key: which thread runs when, from
+  input read to terminal write, including cross-thread wakes.
+- [ ] A tail breakdown: for each case, the p50, p99 and maximum with
+  confidence intervals, and the attributed causes of the slowest keys.
+- [ ] A ranked list of the remaining waste with the evidence and technique
+  that found it, each mapped to an existing group card or proposed as a new
+  one (the supervisor files cards).
+- [ ] Reproduction commands with committed revisions and scripts.
+
+Stop and record if: a needed probe requires source changes (record it for a
+card instead), or a tool needs privileges this host does not grant.
+
+* TODO Per-thread profile
+:PROPERTIES:
+:ID: org:01a16487-ac5d-746a-ab59-41b03de3c93a
+:ADDED: [2026-10-22 Thu 09:52]
+:END:
+
+* TODO Tail analysis
+:PROPERTIES:
+:ID: org:01a16487-d15e-71dc-b0f1-cbfbb34e5a09
+:ADDED: [2026-10-22 Thu 09:53]
+:END:
+
+* TODO Handoff timeline
+:PROPERTIES:
+:ID: org:01a16487-ac5d-746a-ab59-41af43c3081c
+:ADDED: [2026-10-22 Thu 09:52]
+:END:
+
+* TODO Ranked remaining waste
+:PROPERTIES:
+:ID: org:01a16487-ac5d-746a-ab59-41aeff4967ab
+:ADDED: [2026-10-22 Thu 09:52]
+:END:

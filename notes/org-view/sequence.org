@@ -45,6 +45,7 @@ cards in flight. C778 comes first: every other member depends on it.
 - [[file:../C788/index.org][C788]] — The event loop's large stack frame and moves should shrink.
 - [[file:../C787/index.org][C787]] — Shared state touched per key should not churn atomics or share lines.
 - [[file:../C789/index.org][C789]] — Interaction statistics chart cells should not stall motion.
+- [[file:../C867/index.org][C867]] — Cursor motion profile after the first C779 wave.
 - [[file:../C866/index.org][C866]] — Environment is read only at startup.
 - [[file:../C776/index.org][C776]] — Kept-row frames: tighter paint revision and test gaps.
 - [[file:../C759/index.org][C759]] — Unchanged windows and panes skip their repaint.
