@@ -3,7 +3,7 @@
 //! slower set. Pool placement remains independently opt-in.
 
 use std::{
-    io,
+    fmt, io,
     sync::{
         atomic::{AtomicBool, Ordering},
         OnceLock,
@@ -69,6 +69,31 @@ pub(super) fn apply_to_pool_thread() {
 /// a cpuset restriction cannot silently turn a requested mask into another one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CpuMask(pub(super) Vec<u32>);
+
+impl fmt::Display for CpuMask {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0.is_empty() {
+            return f.write_str("none");
+        }
+        let mut cpus = self.0.iter().copied().peekable();
+        let mut separator = "";
+        while let Some(start) = cpus.next() {
+            let mut end = start;
+            while cpus
+                .peek()
+                .is_some_and(|next| end.checked_add(1) == Some(*next))
+            {
+                end = cpus.next().unwrap();
+            }
+            write!(f, "{separator}{start}")?;
+            if end != start {
+                write!(f, "-{end}")?;
+            }
+            separator = ",";
+        }
+        Ok(())
+    }
+}
 
 impl CpuMask {
     /// The raw placement syscall, also safe in a post-fork pre_exec hook:
@@ -202,14 +227,11 @@ impl UiAffinity {
 
     pub(crate) fn applied_message(&self, collector_applied: bool) -> String {
         if !collector_applied {
-            return format!(
-                "CPU affinity applied: UI {:?}; collector unchanged",
-                self.ui.0
-            );
+            return format!("CPU affinity applied: UI {}; collector unchanged", self.ui);
         }
         format!(
-            "CPU affinity applied: UI {:?}; collector {:?}",
-            self.ui.0, self.collector.0
+            "CPU affinity applied: UI {}; collector {}",
+            self.ui, self.collector
         )
     }
 }
@@ -396,6 +418,19 @@ mod tests {
                 assert_eq!(CpuMask::current().unwrap(), plan.ui);
             },
         );
+    }
+
+    #[test]
+    fn masks_use_compact_cpu_ranges() {
+        for (cpus, expected) in [
+            (vec![], "none"),
+            (vec![4], "4"),
+            (vec![0, 1, 2, 3, 12, 13, 14, 15], "0-3,12-15"),
+            (vec![2, 3, 5, 7, 8], "2-3,5,7-8"),
+            (vec![u32::MAX], "4294967295"),
+        ] {
+            assert_eq!(CpuMask(cpus).to_string(), expected);
+        }
     }
 
     #[test]

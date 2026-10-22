@@ -1842,8 +1842,9 @@ as it was. The menu takes the same completion keys as the theme menus.
 
 On Linux hosts with at least four physical cores and known, differing maximum
 CPU frequencies, the UI thread runs on all fastest cores, including SMT
-siblings. The interaction collector runs on the slower cores. Both masks stay within the inherited CPU mask and are
-applied and checked once at startup and recorded in `*log*`. Set
+siblings. The interaction collector runs on the slower cores. Both masks stay
+within the inherited CPU mask. They are applied and checked once at startup,
+then recorded in `*log*` as CPU ranges such as `0-3,12-15`. Set
 `OV_UI_AFFINITY=off` to disable both placements. Uniform, small and unknown
 CPU topologies keep their existing placement. If either set is empty, placement
 is unchanged. A placement failure logs one warning and keeps inherited placement.

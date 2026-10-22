@@ -121,7 +121,7 @@ frame. The collector receives its typed mask through its existing tracker
 owner, applies it before aggregation, and acknowledges startup. Both effective
 masks are checked against the requested masks; a failure restores inherited
 placement and logs one warning without ending startup. The startup log
-records both applied masks once. The acknowledgement waits at most one second
+records both applied masks once in compact CPU-range form. The acknowledgement waits at most one second
 and carries no aggregation or report work.
 
 The pool owners retain the UI thread's original startup mask before it narrows
