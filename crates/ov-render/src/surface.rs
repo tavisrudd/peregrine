@@ -188,7 +188,8 @@ impl FrameComposer {
     /// Stage `window`, a surface the size of the whole frame, by exchanging
     /// its cells with the staged image instead of copying them. `window`
     /// then holds the cells of an earlier frame, which the caller repaints
-    /// before staging it again.
+    /// before staging it again. Only composer tests currently call this
+    /// swapping API; the live TUI retains its canvas and uses `stage_rows`.
     pub fn stage_frame(&mut self, window: &mut WindowSurface) -> Result<(), SurfaceError> {
         if window.width != self.width || window.height != self.height {
             return Err(SurfaceError::InvalidRect);
