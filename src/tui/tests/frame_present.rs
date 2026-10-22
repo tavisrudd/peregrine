@@ -461,11 +461,12 @@ fn publish_checked(
     (kept, written)
 }
 
-/// Background highlighting installs rows whenever it finishes; settle it so
-/// the frames under test see only the changes they make.
+/// Fit the final allocation, then fence queued syntax publications so the
+/// frames under test see only the changes they make.
 fn settle_highlighting(session: &mut SessionRuntime) {
+    refit(session);
     if let Some(view) = session.navigation.source_view.as_mut() {
-        view.wait_until("settled source highlighting", |view| !view.waiting());
+        view.wait_for_frame_fixture();
     }
 }
 
@@ -526,7 +527,6 @@ fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
                 "source" => rust_session(&fixture, width),
                 _ => rust_session_from_path(&fixture, width, wrapped_fixture(&fixture)),
             };
-            settle_highlighting(&mut session);
             if split {
                 // Side by side where the frame is wide enough, else stacked.
                 let split = if width >= 100 {
@@ -537,10 +537,16 @@ fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
                 assert_eq!(session.run_window_command(split), WindowChange::Refit);
                 refit(&mut session);
             }
+            settle_highlighting(&mut session);
             let context = format!("{name} split={split} width={width}");
             let (kept, _) = publish_checked(&mut session, &format!("{context} first frame"));
             assert!(!kept, "{context}: the first frame paints every row");
+            let source_state = session.navigation.source_view.as_ref()
+                .map(|view| view.frame_fixture_state());
             let (kept, written) = publish_checked(&mut session, &format!("{context} unchanged"));
+            assert_eq!(source_state,
+                session.navigation.source_view.as_ref().map(|view| view.frame_fixture_state()),
+                "{context}: source paint or geometry changed after fixture settlement");
             assert!(kept, "{context}: an unchanged frame keeps its body");
             assert_eq!(written.rows, 0, "{context}: an unchanged frame writes no row");
             let mut kept_frames = 0;

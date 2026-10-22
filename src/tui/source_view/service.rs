@@ -66,6 +66,17 @@ pub(super) struct SourceDemand {
     service: Arc<SourceService>,
     id: u64,
 }
+
+/// Releasing a controlled publication also releases it on assertion failure.
+#[cfg(test)]
+pub(super) struct FixturePublicationGate(mpsc::Sender<()>);
+
+#[cfg(test)]
+impl Drop for FixturePublicationGate {
+    fn drop(&mut self) {
+        let _ = self.0.send(());
+    }
+}
 impl SourceService {
     pub(super) fn start(
         setup: WorkerSetup,
@@ -559,6 +570,54 @@ impl SourceDemand {
             .expect("source service is not poisoned")
             .disconnected
     }
+    #[cfg(test)]
+    pub(super) fn wait_fixture_idle(&self, enqueued: impl FnOnce()) {
+        let (send, receipt) = mpsc::channel();
+        self.service
+            .requests
+            .send(WorkerInput::FixtureFence(send))
+            .unwrap();
+        enqueued();
+        receipt
+            .recv()
+            .expect("source fixture worker ended before its idle fence");
+        let mut state = self
+            .service
+            .state
+            .lock()
+            .expect("source service is not poisoned");
+        while let Ok(result) = state.results.try_recv() {
+            SourceService::ingest(&mut state, result);
+        }
+    }
+
+    /// Hold one valid syntax result on the worker, independently of demand
+    /// readiness, so the fixture regression can control a late publication.
+    #[cfg(test)]
+    pub(super) fn gate_fixture_publication(
+        &self,
+        result: HighlightResult,
+    ) -> FixturePublicationGate {
+        let output = self.service.state.lock().unwrap().subscribers[&self.id]
+            .result
+            .clone();
+        let (entered, entry) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        self.service
+            .requests
+            .send(WorkerInput::FixturePublication(Box::new(move || {
+                let _ = entered.send(());
+                if held.recv().is_ok() {
+                    let _ = output.send(result);
+                }
+            })))
+            .unwrap();
+        entry
+            .recv()
+            .expect("source fixture worker ended before publication gate");
+        FixturePublicationGate(release)
+    }
+
     #[cfg(test)]
     pub(super) fn wait(&self) {
         let mut state = self

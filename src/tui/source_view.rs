@@ -924,6 +924,10 @@ enum WorkerInput {
     /// The colour runs of the whole source from its one parse, or None when
     /// that parse failed.
     Colours(Option<Arc<highlight::ColourRuns>>),
+    #[cfg(test)]
+    FixtureFence(mpsc::Sender<()>),
+    #[cfg(test)]
+    FixturePublication(Box<dyn FnOnce() + Send>),
 }
 
 /// The worker's input: the newest demand, and whole-source colours kept
@@ -931,6 +935,8 @@ enum WorkerInput {
 struct Inbox {
     input: mpsc::Receiver<WorkerInput>,
     colours: Option<Option<Arc<highlight::ColourRuns>>>,
+    #[cfg(test)]
+    fixture_fences: Vec<mpsc::Sender<()>>,
 }
 
 impl Inbox {
@@ -951,10 +957,21 @@ impl Inbox {
             match input {
                 WorkerInput::Demand(request) => demand = Some(request),
                 WorkerInput::Colours(runs) => self.colours = Some(runs),
+                #[cfg(test)]
+                WorkerInput::FixtureFence(fence) => self.fixture_fences.push(fence),
+                #[cfg(test)]
+                WorkerInput::FixturePublication(publish) => publish(),
             }
             message = self.input.try_recv().ok();
         }
         Ok(demand)
+    }
+
+    #[cfg(test)]
+    fn fixture_idle(&mut self) {
+        for fence in self.fixture_fences.drain(..) {
+            let _ = fence.send(());
+        }
     }
 }
 
@@ -1250,12 +1267,16 @@ fn highlight_worker_notifying(
     let mut inbox = Inbox {
         input: requests,
         colours: None,
+        #[cfg(test)]
+        fixture_fences: Vec::new(),
     };
     let mut epoch = 0;
     let chunk_count = total.div_ceil(CHUNK);
     if let Some(rows) = delta_rows {
         // Delta's rows carry delta's colours whatever the syntax theme.
         loop {
+            #[cfg(test)]
+            inbox.fixture_idle();
             let request = match inbox.next(true) {
                 Ok(Some(request)) => request,
                 Ok(None) => continue,
@@ -1343,6 +1364,10 @@ fn highlight_worker_notifying(
     // The interaction behind the newest request, whose chunks it traces.
     let mut request_context = None;
     loop {
+        #[cfg(test)]
+        if pending.is_none() && (idle || queue.is_empty() && full_reported) {
+            inbox.fixture_idle();
+        }
         let message = if pending.is_some() {
             pending.take()
         } else {
@@ -2197,6 +2222,31 @@ impl SourceView {
     #[cfg(test)]
     pub(in crate::tui) fn wait_for_outline(&mut self) {
         self.wait_until("source outline", |view| view.outline_ready);
+    }
+
+    /// Demand readiness can precede a queued syntax publication. Fence the
+    /// worker after fitting, then install all publications preceding its idle
+    /// receipt before accepting the parity fixture's first frame.
+    #[cfg(test)]
+    pub(super) fn wait_for_frame_fixture(&mut self) {
+        self.wait_for_frame_fixture_observed(|| {});
+    }
+
+    #[cfg(test)]
+    fn wait_for_frame_fixture_observed(&mut self, enqueued: impl FnOnce()) {
+        self.wait_for_outline();
+        let ready = |view: &Self| !view.waiting() && view.first_viewport_ready();
+        self.wait_until("source frame syntax and projection", ready);
+        self.request.wait_fixture_idle(enqueued);
+        self.wait_until("source frame fenced publications", ready);
+    }
+
+    #[cfg(test)]
+    pub(super) fn frame_fixture_state(&self) -> (u64, FrameLayout) {
+        assert!(self.outline_ready && !self.waiting() && self.first_viewport_ready(),
+            "source frame fixture: outline={} waiting={} viewport_ready={} projection_pending={} full_pending={} backlog={} paint={} projection={}",
+            self.outline_ready, self.waiting(), self.first_viewport_ready(), self.projection_job.is_some(), self.full_pending, self.results_backlog, self.paint_revision, self.projection_generation);
+        (self.paint_revision, self.frame_layout())
     }
 
     /// Block, with no deadline, until `done` holds, taking each worker
@@ -9549,6 +9599,58 @@ mod tests {
             assert_eq!(resolved.content_top(view.top), view.top);
             std::fs::remove_file(path).unwrap();
         }
+    }
+
+    #[test]
+    fn frame_fixture_fences_syntax_publication_after_demand_is_ready() {
+        #[derive(Debug, PartialEq, Eq)]
+        enum Progress {
+            FenceQueued,
+            Settled,
+        }
+        let source = "fn example() { let word = \"界\"; }\n".repeat(200);
+        let (mut view, path) = open_ready("frame-fixture-fence", "rs", &source, None);
+        view.resize(54, 24);
+        view.wait_for_frame_fixture();
+        let before = view.frame_fixture_state();
+        let late = HighlightResult::Chunk {
+            epoch: view.highlight_epoch,
+            chunk: 0,
+            visible: None,
+            rows: Ok(Arc::clone(&view.cache[&0])),
+            typed: view.typed_cache.get(&0).cloned(),
+            syntax: view.worker_setup.syntax,
+            approximate: false,
+        };
+        let gate = view.request.gate_fixture_publication(late);
+        // The old fixture's predicate returns with a valid syntax result
+        // held on the worker, despite installed outline and final geometry.
+        view.wait_until("old highlighting readiness", |view| !view.waiting());
+        assert_eq!(view.frame_fixture_state(), before);
+
+        let (notify, progress) = mpsc::channel();
+        let settling = WorkerJob::spawn("Source frame fixture fence", move |_| {
+            view.wait_for_frame_fixture_observed(|| notify.send(Progress::FenceQueued).unwrap());
+            notify.send(Progress::Settled).unwrap();
+            Ok(view)
+        });
+        assert_eq!(progress.recv().unwrap(), Progress::FenceQueued);
+        assert_eq!(
+            progress.try_recv(),
+            Err(mpsc::TryRecvError::Empty),
+            "the fixture must wait while syntax publication is gated"
+        );
+        drop(gate);
+        assert_eq!(progress.recv().unwrap(), Progress::Settled);
+        let mut view = settling.wait_result().unwrap();
+        let after = view.frame_fixture_state();
+        assert!(
+            after.0 > before.0,
+            "queued syntax changed paint: {before:?} -> {after:?}"
+        );
+        assert_eq!(after.1, before.1, "syntax did not change final geometry");
+        assert!(!view.poll(), "the fenced publication was already installed");
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
