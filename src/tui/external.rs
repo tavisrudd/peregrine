@@ -368,8 +368,8 @@ pub(super) fn elisp_string(text: &str) -> String {
     result
 }
 
-/// Messages from programs that ran without the terminal and failed after
-/// the viewer stopped waiting for them, for the echo area and `*log*`.
+/// Failures of detached programs and advisory CPU-restoration notices,
+/// delivered to the echo area and `*log*` through the existing notice queue.
 static NOTICES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static NOTICES_PENDING: AtomicBool = AtomicBool::new(false);
 

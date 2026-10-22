@@ -126,13 +126,17 @@ and carries no aggregation or report work.
 
 The pool owners retain the UI thread's original startup mask before it narrows
 placement. New pool threads restore it before applying the independent optional
-pool policy. Dedicated worker and service threads restore that original mask,
-as do external-opener waiters. The disk-log writer starts before UI narrowing.
+pool policy. Restoration is best-effort: a changed cpuset or offline CPU must
+not panic a pool thread or prevent its job. One shared warning ticket reports
+the first restoration failure through the existing background notice queue.
+Dedicated worker and service threads restore that original mask, as do
+external-opener waiters. The disk-log writer starts before UI narrowing.
 Opener and editor commands register a child-only pre-exec restoration using only
-the raw affinity syscall, leaving the parent UI mask unchanged. UI placement
-therefore does not confine background threads or external programs to fast cores. =OV_WORKER_AFFINITY=pool= selects slower cores on a heterogeneous host,
-else all but the first physical core, and does nothing below four physical
-cores. That pool policy remains off by default; on the measured host it made
+the raw affinity syscall, leaving the parent UI mask unchanged. The child hook
+also tolerates restoration failure so external programs still launch. These
+startup sites preserve background and external placement independently of UI.
+=OV_WORKER_AFFINITY=pool= selects slower cores on a heterogeneous host, else all
+but the first physical core, and does nothing below four physical cores. That pool policy remains off by default; on the measured host it made
 frames slower (see [[file:../../notes/C687/index.org][C687]]).
 
 On native targets, =src/worker/terminal_session.rs= runs inherited-stdio programs through a

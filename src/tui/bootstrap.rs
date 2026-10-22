@@ -337,7 +337,7 @@ impl Telemetry {
             Err(error) => (None, Some(format!("CPU affinity: {error}"))),
         };
         if let Some(plan) = &affinity {
-            if let Err(error) = plan.apply_ui() {
+            if let Err(error) = plan.apply_ui(external::push_notice) {
                 affinity_warning = Some(format!(
                     "UI CPU affinity: {error}; using inherited placement"
                 ));

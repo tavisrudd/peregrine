@@ -671,8 +671,8 @@ fn submit_named(
 
 /// Restore the placement inherited by the UI before it narrowed its mask.
 pub(crate) fn restore_startup_affinity() {
-    if let Some(mask) = pool::startup_affinity() {
-        let _ = mask.apply();
+    if let Some(startup) = pool::startup_affinity() {
+        startup.restore();
     }
 }
 
@@ -680,12 +680,16 @@ pub(crate) fn restore_startup_affinity() {
 /// UI mask unchanged and avoiding allocation or locks between fork and exec.
 pub(crate) fn restore_child_affinity(command: &mut Command) {
     #[cfg(target_os = "linux")]
-    if let Some(mask) = pool::startup_affinity() {
+    if let Some(startup) = pool::startup_affinity() {
         use std::os::unix::process::CommandExt;
+        let mask = startup.mask.clone();
         // SAFETY: the hook only fills a stack bitmask and calls the affinity
         // syscall. It does not allocate, acquire locks or invoke callbacks.
         unsafe {
-            command.pre_exec(move || mask.set());
+            command.pre_exec(move || {
+                let _ = mask.set();
+                Ok(())
+            });
         }
     }
     #[cfg(not(target_os = "linux"))]

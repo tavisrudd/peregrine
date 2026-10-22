@@ -77,7 +77,7 @@ struct LanePool {
     lane: Lane,
     state: Mutex<LaneState>,
     resident_cap: usize,
-    startup_affinity: OnceLock<super::CpuMask>,
+    startup_affinity: OnceLock<Arc<super::affinity::StartupAffinity>>,
     /// Threads this lane has started, for tests that check reuse.
     started: AtomicUsize,
 }
@@ -160,14 +160,15 @@ fn lane(lane: Lane) -> &'static LanePool {
 }
 
 /// Retain original placement in each pool before the UI narrows its mask.
-pub(super) fn preserve_startup_affinity(mask: super::CpuMask) {
+pub(super) fn preserve_startup_affinity(mask: super::CpuMask, report: fn(String)) {
+    let startup = Arc::new(super::affinity::StartupAffinity::new(mask, report));
     for kind in [Lane::Normal, Lane::Low, Lane::Io] {
-        let _ = lane(kind).startup_affinity.set(mask.clone());
+        let _ = lane(kind).startup_affinity.set(Arc::clone(&startup));
     }
 }
 
 /// The original mask retained by the pool owner before UI narrowing.
-pub(super) fn startup_affinity() -> Option<super::CpuMask> {
+pub(super) fn startup_affinity() -> Option<Arc<super::affinity::StartupAffinity>> {
     lane(Lane::Normal).startup_affinity.get().cloned()
 }
 
@@ -254,9 +255,8 @@ fn start_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) ->
 }
 
 fn run_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) {
-    if let Some(mask) = pool.startup_affinity.get() {
-        // A failed restoration must not run a job with unintended placement.
-        mask.apply().expect("restore pool startup CPU affinity");
+    if let Some(startup) = pool.startup_affinity.get() {
+        startup.restore();
     }
     super::affinity::apply_to_pool_thread();
     if pool.lane == Lane::Low {
@@ -449,6 +449,38 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn failed_restoration_keeps_running_jobs_and_reports_once() {
+        static WARNINGS: AtomicUsize = AtomicUsize::new(0);
+        fn report(_: String) {
+            WARNINGS.fetch_add(1, Ordering::Relaxed);
+        }
+        let pool = private_pool_of(Lane::Normal, 0);
+        let invalid = super::super::CpuMask(vec![libc::CPU_SETSIZE as u32]);
+        pool.startup_affinity
+            .set(Arc::new(super::super::affinity::StartupAffinity::new(
+                invalid, report,
+            )))
+            .unwrap();
+        let completed = Arc::new(AtomicUsize::new(0));
+        for _ in 0..2 {
+            let (send, receive) = mpsc::channel();
+            let completed = Arc::clone(&completed);
+            submit_to(
+                pool,
+                Box::new(move || {
+                    completed.fetch_add(1, Ordering::Relaxed);
+                    send.send(()).unwrap();
+                }),
+            )
+            .unwrap();
+            receive.recv_timeout(Duration::from_secs(5)).unwrap();
+        }
+        assert_eq!(completed.load(Ordering::Relaxed), 2);
+        assert_eq!(WARNINGS.load(Ordering::Relaxed), 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn pool_started_after_ui_narrowing_restores_original_placement() {
         // A separate creator thread keeps this test's affinity change away
         // from other tests. An overflow-only private pool leaves no idle thread.
@@ -458,7 +490,12 @@ mod tests {
             let expected = super::super::CpuMask::current().unwrap();
             original.apply().unwrap();
             let pool = private_pool_of(Lane::Normal, 0);
-            pool.startup_affinity.set(original.clone()).unwrap();
+            pool.startup_affinity
+                .set(Arc::new(super::super::affinity::StartupAffinity::new(
+                    original.clone(),
+                    |_| {},
+                )))
+                .unwrap();
             let mut narrowed = original.clone();
             narrowed.0.truncate(1);
             narrowed.apply().unwrap();

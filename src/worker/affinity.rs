@@ -2,7 +2,13 @@
 //! Hybrid hosts keep UI work on the whole fast set and the collector on the
 //! slower set. Pool placement remains independently opt-in.
 
-use std::{io, sync::OnceLock};
+use std::{
+    io,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        OnceLock,
+    },
+};
 
 /// Below this many physical cores the plan leaves placement to the kernel.
 const MIN_PHYSICAL_CORES: usize = 4;
@@ -111,6 +117,36 @@ impl CpuMask {
     }
 }
 
+/// Original worker placement and a shared, bounded runtime warning sink.
+/// The pool owners retain this startup configuration; threads only borrow it
+/// while restoring placement. A failed restoration never prevents their work.
+#[derive(Debug)]
+pub(super) struct StartupAffinity {
+    pub(super) mask: CpuMask,
+    report: fn(String),
+    warned: AtomicBool,
+}
+
+impl StartupAffinity {
+    pub(super) fn new(mask: CpuMask, report: fn(String)) -> Self {
+        Self {
+            mask,
+            report,
+            warned: AtomicBool::new(false),
+        }
+    }
+
+    pub(super) fn restore(&self) {
+        if let Err(error) = self.mask.apply() {
+            if !self.warned.swap(true, Ordering::Relaxed) {
+                (self.report)(format!(
+                    "CPU affinity restoration: {error}; continuing with available CPUs"
+                ));
+            }
+        }
+    }
+}
+
 /// The two disjoint masks on a sufficiently large, fully known hybrid host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct UiAffinity {
@@ -156,11 +192,11 @@ impl UiAffinity {
         Ok(Self::plan(&read_topology(), &inherited))
     }
 
-    pub(crate) fn apply_ui(&self) -> io::Result<()> {
+    pub(crate) fn apply_ui(&self, report: fn(String)) -> io::Result<()> {
         // Pool-owned startup state retains the inherited placement before the
         // UI mask can affect newly started threads. Existing pool threads have
         // not inherited the narrowed mask and need no change.
-        super::pool::preserve_startup_affinity(self.inherited.clone());
+        super::pool::preserve_startup_affinity(self.inherited.clone(), report);
         self.ui.apply_or_restore(&self.inherited)
     }
 
@@ -284,7 +320,7 @@ mod tests {
             "worker::affinity::tests::dedicated_threads_and_children_restore_startup_placement",
             || {
                 let inherited = CpuMask::current().unwrap();
-                super::super::pool::preserve_startup_affinity(inherited.clone());
+                super::super::pool::preserve_startup_affinity(inherited.clone(), |_| {});
                 let status = std::fs::read_to_string("/proc/self/status").unwrap();
                 let expected = status
                     .lines()
