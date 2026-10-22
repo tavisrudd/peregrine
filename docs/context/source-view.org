@@ -297,17 +297,22 @@ separate allocation cost. Source-worker lifecycle regressions live in
 * Current implementation and debt
 - Definition and reference searches use the shared
   [[file-rev:6447bca8:src/xref.rs][xref::ask backend controller]]. Backends run
-  concurrently in major-mode priority order. For definitions, a nonempty
-  =Answer::Found= starts =BACKEND_GRACE= (250 ms), bounding the wait for earlier
-  backends; an earlier definite answer within that grace wins. References have
-  no grace and wait for earlier backends to finish, retaining the language
-  server's exact list rather than returning a later lexical list. The search
-  kind supplies this policy through =Search::grace=. Returning drops remaining
-  jobs, so a late answer cannot move an accepted landing. The owning permit is
-  checked on every bounded polling pass, and grace never extends its deadline.
-  Backend errors fall through; only when no backend supplies definite locations
-  or mentions is the first error in priority order reported. Empty results keep
-  the existing no-location outcome.
+  concurrently in major-mode priority order. For definitions, the first nonempty
+  =Answer::Found= or =Answer::Mentions= starts one =BACKEND_GRACE= (250 ms)
+  horizon. Definite answers observed through its boundary take precedence over
+  mentions; backend order selects within each class. Later answers cannot
+  restart or extend that horizon. A definite answer may return earlier once
+  earlier backends finish. References have no grace and wait for earlier
+  backends, retaining the language server's exact list. =Search::grace= supplies
+  that distinction to the same controller. Returning drops remaining jobs, so
+  late answers cannot replace an accepted landing. The owning permit is checked
+  on every bounded polling pass; the horizon never extends its deadline or
+  cancellation. Empty answers and errors do not start the horizon; only when
+  nobody answers is the first error in backend order reported.
+  =BackendClock= supplies policy time and the polling boundary. Production uses
+  the existing bounded polling wait; tests gate real job publication and advance
+  that clock to verify boundary inclusion, late exclusion, priority and owned
+  cancellation without scheduling-dependent sleeps.
 - Retained source windows reconcile the session theme during shared buffer
   geometry polling, even when their size is unchanged. Syntax changes reuse
   the existing highlight demand and readiness hold; face-only changes still

@@ -195,8 +195,8 @@ pub(crate) enum Answer {
     /// over answers from later backends.
     Found(Vec<Location>),
     /// No definition, but these places name the identifier: dumb-jump's
-    /// fallback word search. A later backend that finds definitions answers
-    /// instead.
+    /// fallback word search. A definite answer observed within the definition
+    /// search's usable-answer horizon takes precedence.
     Mentions(Vec<Location>),
     /// This backend found nothing or cannot say; ask the next one.
     Pass,
@@ -287,12 +287,14 @@ pub(crate) struct Found {
 }
 
 /// Ask `mode`'s backends for `search` of the query's identifier. They run
-/// at once, each in its own job. Priority follows backend order. A definite
-/// definition waits at most `BACKEND_GRACE` for earlier backends; references
-/// wait for earlier backends to finish, retaining their exact list. Returning
-/// cancels remaining jobs, so a late answer cannot replace an accepted landing.
-/// Mentions answer only when no backend finds definitions; errors are reported
-/// only when no backend answers. No locations means no backend found any.
+/// at once, each in its own job. A definition search's first nonempty definite
+/// answer or mentions starts one `BACKEND_GRACE` horizon, never extended.
+/// Definite answers observed through its boundary beat mentions; backend order
+/// selects within each class. A definite answer may return earlier once earlier
+/// backends finish. References wait in backend order, retaining their exact list.
+/// Returning cancels remaining jobs; a late answer cannot replace the result.
+/// Errors are reported only when no backend answers. No locations means none
+/// of the backends found any.
 pub(crate) fn find(
     search: Search,
     query: &XrefQuery,
@@ -327,8 +329,8 @@ pub(crate) fn find(
 /// How often the search checks its backends' jobs.
 const BACKEND_POLL: Duration = Duration::from_millis(2);
 
-/// Keep definition backend priority briefly without making a project answer wait
-/// for a cold or stalled language server's full request budgets.
+/// One definition-search horizon from the first usable answer, preserving
+/// priority briefly without waiting through a stalled backend's full budgets.
 const BACKEND_GRACE: Duration = Duration::from_millis(250);
 
 fn ask(
@@ -338,6 +340,27 @@ fn ask(
     permit: &WorkerPermit,
 ) -> Result<Found, String> {
     ask_with_grace(search, backends, query, permit, search.grace())
+}
+
+type BackendJob = (Name, Option<WorkerJob<Answer>>);
+
+/// The controller's policy time and polling boundary. Tests can publish a
+/// gated job and advance time without depending on thread scheduling.
+trait BackendClock {
+    fn now(&self) -> Instant;
+    fn wait(&mut self, jobs: &mut [BackendJob]);
+}
+
+struct SystemClock;
+
+impl BackendClock for SystemClock {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn wait(&mut self, _: &mut [BackendJob]) {
+        std::thread::sleep(BACKEND_POLL);
+    }
 }
 
 fn ask_with_grace(
@@ -350,7 +373,7 @@ fn ask_with_grace(
     let query = Arc::new(query.clone());
     // Starting every backend at once spares a later one the wait for an
     // earlier one's pass; dropping the remaining jobs cancels them.
-    let mut jobs: Vec<_> = backends
+    let jobs: Vec<_> = backends
         .map(|backend| {
             let query = Arc::clone(&query);
             let job =
@@ -360,6 +383,15 @@ fn ask_with_grace(
             (backend.name(), Some(job))
         })
         .collect();
+    ask_jobs(jobs, permit, grace, &mut SystemClock)
+}
+
+fn ask_jobs(
+    mut jobs: Vec<BackendJob>,
+    permit: &WorkerPermit,
+    grace: Option<Duration>,
+    clock: &mut impl BackendClock,
+) -> Result<Found, String> {
     let mut definite = None;
     let mut grace_end = None;
     let mut mentions = None;
@@ -373,13 +405,25 @@ fn ask_with_grace(
             };
             // A completed receiver must not be polled again: it is disconnected.
             *job = None;
+            if let Some(grace) = grace {
+                let observed = clock.now();
+                // The horizon includes its boundary, but no answer observed
+                // later can win or start another priority wait.
+                if grace_end.is_some_and(|end| observed > end) {
+                    break;
+                }
+                if matches!(
+                    &answer,
+                    Ok(Answer::Found(locations) | Answer::Mentions(locations))
+                        if !locations.is_empty()
+                ) {
+                    grace_end.get_or_insert(observed + grace);
+                }
+            }
             match answer {
                 Ok(Answer::Found(locations)) if !locations.is_empty() => {
                     if definite.as_ref().is_none_or(|(first, _)| index < *first) {
                         definite = Some((index, locations));
-                    }
-                    if let Some(grace) = grace {
-                        grace_end.get_or_insert_with(|| Instant::now() + grace);
                     }
                 }
                 Ok(Answer::Mentions(locations)) if !locations.is_empty() => {
@@ -400,14 +444,16 @@ fn ask_with_grace(
         }
         if let Some((index, locations)) = &mut definite {
             if jobs[..*index].iter().all(|(_, job)| job.is_none())
-                || grace_end.is_some_and(|end| Instant::now() >= end)
+                || grace_end.is_some_and(|end| clock.now() >= end)
             {
                 return Ok(Found {
                     locations: std::mem::take(locations),
                     mentions: false,
                 });
             }
-        } else if jobs.iter().all(|(_, job)| job.is_none()) {
+        } else if jobs.iter().all(|(_, job)| job.is_none())
+            || grace_end.is_some_and(|end| clock.now() >= end)
+        {
             return match (mentions, error) {
                 (Some((_, locations)), _) => Ok(Found {
                     locations,
@@ -417,7 +463,7 @@ fn ask_with_grace(
                 _ => Ok(Found::default()),
             };
         }
-        std::thread::sleep(BACKEND_POLL);
+        clock.wait(&mut jobs);
     }
 }
 
@@ -701,5 +747,364 @@ mod tests {
         let started = std::time::Instant::now();
         assert_eq!(lines(ask_chain(&[&PASSES, &FINDS, &SLOW]).unwrap()), [3]);
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+    enum Step {
+        Publish(usize, Result<Answer, String>),
+        Advance(Duration),
+        PublishAfter(Duration, usize, Result<Answer, String>),
+        Signal(std::sync::mpsc::Sender<()>),
+        Wait(std::sync::mpsc::Receiver<()>),
+    }
+
+    struct TestClock {
+        now: Instant,
+        steps: std::collections::VecDeque<Step>,
+        send: Vec<std::sync::mpsc::Sender<Result<Answer, String>>>,
+    }
+
+    impl BackendClock for TestClock {
+        fn now(&self) -> Instant {
+            self.now
+        }
+
+        fn wait(&mut self, jobs: &mut [BackendJob]) {
+            match self
+                .steps
+                .pop_front()
+                .expect("controller exceeded its policy script")
+            {
+                Step::Publish(index, answer) => {
+                    self.send[index].send(answer).unwrap();
+                    jobs[index].1.as_mut().unwrap().wait_ready();
+                }
+                Step::Advance(by) => self.now += by,
+                Step::PublishAfter(by, index, answer) => {
+                    self.now += by;
+                    self.send[index].send(answer).unwrap();
+                    jobs[index].1.as_mut().unwrap().wait_ready();
+                }
+                Step::Signal(send) => send.send(()).unwrap(),
+                Step::Wait(receive) => receive.recv_timeout(Duration::from_secs(2)).unwrap(),
+            }
+        }
+    }
+
+    fn gated_jobs(
+        count: usize,
+        steps: Vec<Step>,
+    ) -> (
+        Vec<BackendJob>,
+        TestClock,
+        Vec<std::sync::mpsc::Receiver<bool>>,
+    ) {
+        let mut jobs = Vec::new();
+        let mut send = Vec::new();
+        let mut stopped = Vec::new();
+        for _ in 0..count {
+            let (publish, receive) = std::sync::mpsc::channel();
+            let (ack, finished) = std::sync::mpsc::channel();
+            // Blocking fake backends use owned service threads so concurrent
+            // tests cannot fill the finite pool with unopened gates.
+            let job = WorkerJob::spawn_service("Gated xref", move |permit| {
+                let answer = loop {
+                    if let Err(error) = permit.check() {
+                        break Err(error);
+                    }
+                    match receive.recv_timeout(Duration::from_millis(2)) {
+                        Ok(answer) => break answer,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            break Err("publisher dropped".into());
+                        }
+                    }
+                };
+                let answer = permit.check().and(answer);
+                let cancelled = permit.cancelled();
+                drop(receive);
+                let _ = ack.send(cancelled);
+                answer
+            });
+            jobs.push((Name::core("xref-gated"), Some(job)));
+            send.push(publish);
+            stopped.push(finished);
+        }
+        (
+            jobs,
+            TestClock {
+                now: Instant::now(),
+                steps: steps.into(),
+                send,
+            },
+            stopped,
+        )
+    }
+
+    fn locations(line: usize) -> Vec<Location> {
+        vec![Location {
+            path: "/repo/mention.rs".into(),
+            line,
+            column: Some(1),
+            snippet: "needle".into(),
+        }]
+    }
+
+    fn mention(line: usize) -> Answer {
+        Answer::Mentions(locations(line))
+    }
+
+    fn defined(line: usize) -> Answer {
+        Answer::Found(locations(line))
+    }
+
+    fn run_script(
+        search: Search,
+        count: usize,
+        steps: Vec<Step>,
+    ) -> (
+        Result<Found, String>,
+        TestClock,
+        Vec<std::sync::mpsc::Receiver<bool>>,
+    ) {
+        let (jobs, mut clock, stopped) = gated_jobs(count, steps);
+        let result = ask_jobs(jobs, &WorkerPermit::for_test(), search.grace(), &mut clock);
+        assert!(
+            clock.steps.is_empty(),
+            "result returned before its scripted boundary"
+        );
+        (result, clock, stopped)
+    }
+
+    fn check_stopped(stopped: &[std::sync::mpsc::Receiver<bool>], cancelled: &[bool]) {
+        assert_eq!(stopped.len(), cancelled.len());
+        for (index, (receive, expected)) in stopped.iter().zip(cancelled).enumerate() {
+            assert_eq!(
+                receive.recv_timeout(Duration::from_secs(2)).unwrap(),
+                *expected,
+                "backend {index}"
+            );
+        }
+    }
+
+    #[test]
+    fn mentions_stop_at_the_usable_answer_horizon_and_cancel_pending_jobs() {
+        let (jobs, mut clock, stopped) = gated_jobs(
+            2,
+            vec![
+                Step::Publish(1, Ok(mention(5))),
+                Step::Advance(BACKEND_GRACE),
+            ],
+        );
+        let found = ask_jobs(
+            jobs,
+            &WorkerPermit::for_test(),
+            Search::Definitions.grace(),
+            &mut clock,
+        )
+        .unwrap();
+        assert!(found.mentions);
+        assert_eq!(found.locations[0].line, 5);
+        assert!(stopped[0].recv_timeout(Duration::from_secs(2)).unwrap());
+        assert!(!stopped[1].recv_timeout(Duration::from_secs(2)).unwrap());
+        assert!(clock.steps.is_empty());
+    }
+    #[test]
+    fn definite_answers_before_and_at_the_mentions_horizon_win() {
+        for elapsed in [BACKEND_GRACE - Duration::from_millis(1), BACKEND_GRACE] {
+            let mut steps = vec![
+                Step::Publish(2, Ok(mention(5))),
+                Step::PublishAfter(elapsed, 1, Ok(defined(9))),
+            ];
+            if elapsed < BACKEND_GRACE {
+                steps.push(Step::Advance(BACKEND_GRACE - elapsed));
+            }
+            let (result, _, stopped) = run_script(Search::Definitions, 3, steps);
+            let found = result.unwrap();
+            assert_eq!((found.locations[0].line, found.mentions), (9, false));
+            check_stopped(&stopped, &[true, false, false]);
+        }
+    }
+
+    #[test]
+    fn a_definite_answer_observed_after_the_mentions_horizon_is_too_late() {
+        let (result, _, stopped) = run_script(
+            Search::Definitions,
+            3,
+            vec![
+                Step::Publish(2, Ok(mention(5))),
+                Step::PublishAfter(BACKEND_GRACE + Duration::from_millis(1), 1, Ok(defined(9))),
+            ],
+        );
+        let found = result.unwrap();
+        assert_eq!((found.locations[0].line, found.mentions), (5, true));
+        check_stopped(&stopped, &[true, false, false]);
+    }
+
+    #[test]
+    fn definite_answers_preserve_backend_order_inside_the_usable_horizon() {
+        let (result, _, stopped) = run_script(
+            Search::Definitions,
+            4,
+            vec![
+                Step::Publish(3, Ok(defined(30))),
+                Step::Publish(2, Ok(defined(20))),
+                Step::Publish(1, Ok(defined(10))),
+                Step::Advance(BACKEND_GRACE),
+            ],
+        );
+        let found = result.unwrap();
+        assert_eq!((found.locations[0].line, found.mentions), (10, false));
+        check_stopped(&stopped, &[true, false, false, false]);
+    }
+
+    #[test]
+    fn earlier_mentions_keep_priority_without_extending_the_first_horizon() {
+        let elapsed = Duration::from_millis(200);
+        let (result, _, stopped) = run_script(
+            Search::Definitions,
+            3,
+            vec![
+                Step::Publish(2, Ok(mention(20))),
+                Step::PublishAfter(elapsed, 1, Ok(mention(10))),
+                Step::Advance(BACKEND_GRACE - elapsed),
+            ],
+        );
+        let found = result.unwrap();
+        assert_eq!((found.locations[0].line, found.mentions), (10, true));
+        check_stopped(&stopped, &[true, false, false]);
+    }
+
+    #[test]
+    fn a_later_definite_answer_cannot_restart_the_mentions_horizon() {
+        let elapsed = Duration::from_millis(200);
+        let (result, _, stopped) = run_script(
+            Search::Definitions,
+            3,
+            vec![
+                Step::Publish(2, Ok(mention(5))),
+                Step::PublishAfter(elapsed, 1, Ok(defined(9))),
+                Step::Advance(BACKEND_GRACE - elapsed),
+            ],
+        );
+        let found = result.unwrap();
+        assert_eq!((found.locations[0].line, found.mentions), (9, false));
+        check_stopped(&stopped, &[true, false, false]);
+    }
+
+    #[test]
+    fn mentions_cannot_extend_a_horizon_started_by_a_definition() {
+        let elapsed = Duration::from_millis(200);
+        let (result, _, stopped) = run_script(
+            Search::Definitions,
+            3,
+            vec![
+                Step::Publish(2, Ok(defined(9))),
+                Step::PublishAfter(elapsed, 1, Ok(mention(5))),
+                Step::Advance(BACKEND_GRACE - elapsed),
+            ],
+        );
+        let found = result.unwrap();
+        assert_eq!((found.locations[0].line, found.mentions), (9, false));
+        check_stopped(&stopped, &[true, false, false]);
+    }
+
+    #[test]
+    fn empty_answers_and_errors_never_start_a_usable_horizon() {
+        let (result, _, stopped) = run_script(
+            Search::Definitions,
+            3,
+            vec![
+                Step::Publish(2, Err("late backend error".into())),
+                Step::Advance(BACKEND_GRACE * 2),
+                Step::Publish(1, Ok(Answer::Mentions(Vec::new()))),
+                Step::Advance(BACKEND_GRACE * 2),
+                Step::Publish(0, Ok(Answer::Found(Vec::new()))),
+            ],
+        );
+        assert_eq!(result, Err("core/xref-gated: late backend error".into()));
+        check_stopped(&stopped, &[false, false, false]);
+
+        let (result, _, stopped) = run_script(
+            Search::Definitions,
+            2,
+            vec![
+                Step::Publish(1, Ok(Answer::Pass)),
+                Step::Advance(BACKEND_GRACE * 2),
+                Step::Publish(0, Ok(Answer::Pass)),
+            ],
+        );
+        assert_eq!(result, Ok(Found::default()));
+        check_stopped(&stopped, &[false, false]);
+
+        let (result, _, stopped) = run_script(
+            Search::Definitions,
+            2,
+            vec![
+                Step::Publish(1, Err("later".into())),
+                Step::Advance(BACKEND_GRACE * 2),
+                Step::Publish(0, Err("earlier".into())),
+            ],
+        );
+        assert_eq!(result, Err("core/xref-gated: earlier".into()));
+        check_stopped(&stopped, &[false, false]);
+    }
+
+    #[test]
+    fn references_still_wait_in_priority_order_past_the_definition_horizon() {
+        let (result, _, stopped) = run_script(
+            Search::References,
+            2,
+            vec![
+                Step::Publish(1, Ok(defined(3))),
+                Step::Advance(BACKEND_GRACE * 2),
+                Step::Publish(0, Ok(defined(9))),
+            ],
+        );
+        let found = result.unwrap();
+        assert_eq!((found.locations[0].line, found.mentions), (9, false));
+        check_stopped(&stopped, &[false, false]);
+    }
+
+    #[test]
+    fn a_cancelled_backend_cannot_replace_completed_mentions() {
+        let (result, clock, stopped) = run_script(
+            Search::Definitions,
+            2,
+            vec![
+                Step::Publish(1, Ok(mention(5))),
+                Step::Advance(BACKEND_GRACE),
+            ],
+        );
+        let found = result.unwrap();
+        check_stopped(&stopped, &[true, false]);
+        assert!(clock.send[0].send(Ok(defined(9))).is_err());
+        assert_eq!((found.locations[0].line, found.mentions), (5, true));
+    }
+
+    #[test]
+    fn parent_cancellation_stops_the_shared_controller_and_its_backends() {
+        let (ready, entered) = std::sync::mpsc::channel();
+        let (release, resume) = std::sync::mpsc::channel();
+        let (done, finished) = std::sync::mpsc::channel();
+        let (jobs, mut clock, stopped) = gated_jobs(
+            2,
+            vec![
+                Step::Publish(1, Ok(mention(5))),
+                Step::Signal(ready),
+                Step::Wait(resume),
+            ],
+        );
+        let parent = WorkerJob::spawn_service("Parent xref", move |permit| {
+            let result = ask_jobs(jobs, permit, Search::Definitions.grace(), &mut clock);
+            done.send(result).unwrap();
+            Ok(())
+        });
+        entered.recv_timeout(Duration::from_secs(2)).unwrap();
+        drop(parent);
+        let _ = release.send(());
+        assert_eq!(
+            finished.recv_timeout(Duration::from_secs(2)).unwrap(),
+            Err("cancelled".into())
+        );
+        check_stopped(&stopped, &[true, false]);
     }
 }

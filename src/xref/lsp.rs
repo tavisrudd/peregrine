@@ -5,7 +5,15 @@
 //! ID and a [`Launcher`] that starts a client process and says whether a
 //! server is already warm for a project root. The backend attaches only to
 //! a warm server, so `M-.` never pays for indexing a project from cold; a
-//! missing, cold, slow or empty server passes to the next backend.
+//! missing, cold or empty server passes. Backends run concurrently under the
+//! shared xref controller: a definition search's first nonempty definite or
+//! mentions result starts a single 250 ms horizon. Definite answers observed
+//! through that boundary beat mentions, with backend order within each class;
+//! later answers cannot extend the horizon or replace the completed result.
+//! A definite answer can return earlier once earlier backends finish. Reference
+//! searches have no grace and wait in backend order, retaining the exact list.
+//! The controller cancels remaining jobs when it completes; this module's
+//! probe, initialization and request budgets are independent upper limits.
 //!
 //! One connection per project root and language lives for the session. The
 //! client process is a [`ServiceChild`], killed with the session. Messages
