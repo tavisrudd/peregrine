@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import argparse
 import datetime as dt
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -24,11 +26,293 @@ DIRECTIONS = {"left-right": ("Left", "Right"), "up-down": ("Up", "Down")}
 KEY_NAMES = {"Left": "<left>", "Right": "<right>", "Up": "<up>", "Down": "<down>"}
 FRAME_END = b"\x1b[?2026l"
 INTERVAL = 0.030
+QUICK_CASES = tuple((surface, "left-right" if size[0] == 170 else "up-down", size)
+                    for size in SIZES for surface in SURFACES)
+QUICK_ORDERS = (0, 3, 4, 1, 2, 5)
+QUICK_KEYS = 16
+PILOT_ROUNDS = 3
+FAMILY_ALPHA = 0.05
+TARGET_POWER = 0.9
+EFFECT_BOUND = 0.01
+NULL_BOUND = 0.005
+# Pinned A/A calibration: clean release 2f0ba403bd53, Rust 1.99.0, CPU 18,
+# 2026-10-22. Preserve the per-run counts so SD/power need no cache artifact.
+PILOT_PAIRS = {
+    'docs/context/render.org@170x48/left-right': ((4143892, 4144343), (4144153, 4144153), (4144131, 4143878)),
+    'src/tui.rs@170x48/left-right': ((7845092, 7845394), (7845091, 7846581), (7845716, 7845072)),
+    '*interaction-stats*@170x48/left-right': ((3648088, 3648113), (3648084, 3648200), (3647845, 3647828)),
+    'docs/context/render.org@54x30/up-down': ((2655534, 2655517), (2658593, 2656877), (2655517, 2655840)),
+    'src/tui.rs@54x30/up-down': ((5165110, 5165139), (5167699, 5165089), (5165173, 5165091)),
+    '*interaction-stats*@54x30/up-down': ((2453008, 2452200), (2451738, 2452071), (2452814, 2452074)),
+}
+PILOT_LOG_SD = {name: statistics.stdev(math.log(n / c) for c, n in pairs)
+                for name, pairs in PILOT_PAIRS.items()}
+PILOT_RUN_SECONDS = {
+    'docs/context/render.org@170x48/left-right': 1.555112,
+    'src/tui.rs@170x48/left-right': 1.606912,
+    '*interaction-stats*@170x48/left-right': 2.207852,
+    'docs/context/render.org@54x30/up-down': 1.487945,
+    'src/tui.rs@54x30/up-down': 1.556344,
+    '*interaction-stats*@54x30/up-down': 1.979204,
+}
+
+
+class QuickPreset(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, True)
+        namespace.motion = True
+        namespace.motion_quick = True
+
+
+def _beta_fraction(a, b, x):
+    """Continued fraction for the regularized incomplete beta (positive a,b)."""
+    tiny = 1e-300
+    c = 1.0
+    d = 1.0 - (a + b) * x / (a + 1)
+    d = 1 / (d if abs(d) > tiny else tiny)
+    value = d
+    for index in range(1, 300):
+        even = 2 * index
+        for coefficient in (index * (b - index) * x / ((a + even - 1) * (a + even)),
+                            -(a + index) * (a + b + index) * x / ((a + even) * (a + even + 1))):
+            d = 1 + coefficient * d
+            c = 1 + coefficient / c
+            d = 1 / (d if abs(d) > tiny else tiny)
+            c = c if abs(c) > tiny else tiny
+            factor = c * d
+            value *= factor
+        if abs(factor - 1) < 1e-13:
+            return value
+    raise ValueError("incomplete beta did not converge")
+
+
+def student_sf(value, df):
+    """Student t upper tail; no normal approximation for short paired cohorts."""
+    if df < 1:
+        raise ValueError("Student t needs positive degrees of freedom")
+    if value < 0:
+        return 1 - student_sf(-value, df)
+    if value == 0:
+        return 0.5
+    x, a, b = df / (df + value * value), df / 2, 0.5
+    if x >= 1:
+        return 0.5
+    scale = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b)
+                     + a * math.log(x) + b * math.log1p(-x))
+    beta = (scale * _beta_fraction(a, b, x) / a if x < (a + 1) / (a + b + 2)
+            else 1 - scale * _beta_fraction(b, a, 1 - x) / b)
+    return max(0.0, min(1.0, beta / 2))
+
+
+@lru_cache(maxsize=256)
+def student_critical(alpha, df):
+    low, high = 0.0, 1.0
+    while student_sf(high, df) > alpha:
+        high *= 2
+    for _ in range(60):
+        middle = (low + high) / 2
+        if student_sf(middle, df) > alpha:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+def _integrate(function, low, high, tolerance=1e-10):
+    def refine(a, b, fa, fm, fb, whole, error, depth):
+        middle = (a + b) / 2
+        fl, fr = function((a + middle) / 2), function((middle + b) / 2)
+        left = (middle - a) * (fa + 4 * fl + fm) / 6
+        right = (b - middle) * (fm + 4 * fr + fb) / 6
+        delta = left + right - whole
+        if depth == 0 or abs(delta) <= 15 * error:
+            return left + right + delta / 15
+        return (refine(a, middle, fa, fl, fm, left, error / 2, depth - 1)
+                + refine(middle, b, fm, fr, fb, right, error / 2, depth - 1))
+    # A fixed mesh prevents a narrow noncentral-t integrand being missed when
+    # the initial interval's endpoints and midpoint all have tiny density.
+    total = 0.0
+    for index in range(128):
+        a, b = low + (high - low) * index / 128, low + (high - low) * (index + 1) / 128
+        fa, fm, fb = function(a), function((a + b) / 2), function(b)
+        total += refine(a, b, fa, fm, fb, (b - a) * (fa + 4 * fm + fb) / 6,
+                        tolerance / 128, 16)
+    return total
+
+
+def paired_power(rounds, sigma, log_effect, alpha):
+    """Exact one-sided noncentral-t power under normal paired log ratios.
+
+    T=(Z+delta)/sqrt(V/df), with independent Z~N(0,1), V~chi-square(df).
+    Integrate its conditional upper tail over sqrt(V/df). This is the same
+    model as a one-sample/paired t power calculation, not a key-level test.
+    """
+    if rounds < 3 or sigma <= 0:
+        raise ValueError("power needs >=3 rounds and positive paired-log SD")
+    df = rounds - 1
+    critical = student_critical(alpha, df)
+    delta = log_effect * math.sqrt(rounds) / sigma
+    normalization = math.log(2) + df / 2 * math.log(df / 2) - math.lgamma(df / 2)
+
+    def integrand(y):
+        if y == 0:
+            return 0.0
+        density = math.exp(normalization + (df - 1) * math.log(y) - df * y * y / 2)
+        return density * math.erfc((critical * y - delta) / math.sqrt(2)) / 2
+
+    return max(0.0, min(1.0, _integrate(integrand, 0, 8)))
+
+
+@lru_cache(maxsize=128)
+def required_rounds(sigma, cases=len(QUICK_CASES)):
+    # Bonferroni's first Holm step is conservative for every claim. The joint
+    # family contains regression and equivalence claims for each case.
+    alpha = FAMILY_ALPHA / (2 * cases)
+    for rounds in range(3, 201):
+        if paired_power(rounds, sigma, math.log1p(EFFECT_BOUND), alpha) >= TARGET_POWER:
+            return rounds
+    raise MotionStop("pilot variance needs more than 200 rounds; quick gate cannot be sized")
+
+
+@lru_cache(maxsize=128)
+def minimum_effect(rounds, sigma, cases=len(QUICK_CASES)):
+    alpha = FAMILY_ALPHA / (2 * cases)
+    low, high = 0.0, max(sigma, math.log1p(EFFECT_BOUND))
+    while paired_power(rounds, sigma, high, alpha) < TARGET_POWER:
+        high *= 2
+    for _ in range(35):
+        middle = (low + high) / 2
+        if paired_power(rounds, sigma, middle, alpha) < TARGET_POWER:
+            low = middle
+        else:
+            high = middle
+    return math.expm1((low + high) / 2)
+
+
+def holm_adjust(values):
+    adjusted, previous = {}, 0.0
+    for rank, (name, value) in enumerate(sorted(values.items(), key=lambda item: item[1])):
+        previous = max(previous, min(1.0, value * (len(values) - rank)))
+        adjusted[name] = previous
+    return adjusted
+
+
+def pilot_sd_upper(sd):
+    """Simultaneous 95% upper SD bounds for the six 3-pair pilot cohorts.
+
+    Under normal paired logs, 2*S^2/sigma^2 is chi-square(2). Its lower-tail
+    quantile is -2*log(1-p). Bonferroni p=.05/6 covers all pilot variances.
+    These bounds size the gate conservatively instead of treating 3-pair
+    sample SDs as known population values. Power remains model-conditional.
+    """
+    if sd <= 0 or not math.isfinite(sd):
+        raise MotionStop("pilot has no positive finite paired SD; power is not estimable")
+    return sd * math.sqrt(2 / (-2 * math.log1p(-0.05 / len(QUICK_CASES))))
+
+
+def quick_power_plan():
+    result = {}
+    for name, sd in PILOT_LOG_SD.items():
+        sigma = pilot_sd_upper(sd)
+        rounds = required_rounds(sigma)
+        budget_rounds = max(3, int(480 / (3 * len(QUICK_CASES) * PILOT_RUN_SECONDS[name])) - 1)
+        result[name] = {"pilot_log_sd": sd, "planning_log_sd": sigma,
+                        "rounds": rounds, "power_at_1_percent": paired_power(
+                            rounds, sigma, math.log1p(EFFECT_BOUND), FAMILY_ALPHA / (2 * len(QUICK_CASES))),
+                        "minimum_detectable_fraction": minimum_effect(rounds, sigma),
+                        "budget_round_cap": budget_rounds,
+                        "budget_minimum_detectable_fraction": minimum_effect(budget_rounds, sigma)}
+    return result
+
+
+def paired_statistics(control, candidate, null, planning_sigma):
+    if not (len(control) == len(candidate) == len(null) and len(control) >= 3):
+        raise MotionStop("quick statistics require >=3 matched per-run values in every arm")
+    if any(not math.isfinite(v) or v <= 0 for values in (control, candidate, null) for v in values):
+        raise MotionStop("quick statistics require positive finite per-run instruction counts")
+    differences = [math.log(a / c) for a, c in zip(candidate, control)]
+    null_differences = [math.log(n / c) for n, c in zip(null, control)]
+    mean, sd = statistics.mean(differences), statistics.stdev(differences)
+    sigma = max(planning_sigma, statistics.stdev(null_differences))
+    lower, upper = math.log1p(-EFFECT_BOUND), math.log1p(EFFECT_BOUND)
+    if sd == 0:
+        # A zero sample variance makes a t statistic undefined, not proof of
+        # equivalence or a zero-uncertainty performance claim.
+        regression, equivalence = 1.0, 1.0
+    else:
+        error = sd / math.sqrt(len(differences))
+        regression = student_sf(mean / error, len(differences) - 1)
+        equivalence = max(student_sf((mean - lower) / error, len(differences) - 1),
+                          student_sf((upper - mean) / error, len(differences) - 1))
+    return {"rounds": len(differences), "mean_log_ratio": mean, "paired_log_sd": sd,
+            "geometric_ratio": math.exp(mean), "null_log_sd": statistics.stdev(null_differences),
+            "null_max_ratio_deviation": max(abs(math.expm1(value)) for value in null_differences),
+            "planning_log_sd": planning_sigma, "mde_log_sd": sigma,
+            "minimum_detectable_fraction": minimum_effect(len(differences), sigma),
+            "design_minimum_detectable_fraction": minimum_effect(len(differences), planning_sigma),
+            "regression_p": regression, "equivalence_p": equivalence}
+
+
+def quick_verdicts(cases):
+    pvalues = {(name, claim): case["statistics"][claim + "_p"]
+               for name, case in cases.items() for claim in ("regression", "equivalence")}
+    corrected = holm_adjust(pvalues)
+    for name, case in cases.items():
+        stats = case["statistics"]
+        stats["regression_p_holm"] = corrected[name, "regression"]
+        stats["equivalence_p_holm"] = corrected[name, "equivalence"]
+        if stats["null_max_ratio_deviation"] >= NULL_BOUND:
+            stats["verdict"] = "inconclusive"
+            stats["reason"] = "A/A spread reaches the 0.5% diagnostic limit"
+        elif stats["regression_p_holm"] < FAMILY_ALPHA:
+            stats["verdict"] = "regress"
+        elif stats["minimum_detectable_fraction"] > EFFECT_BOUND:
+            stats["verdict"] = "inconclusive"
+            stats["reason"] = "live A/A variance no longer supports 90% power at 1%"
+        elif stats["equivalence_p_holm"] < FAMILY_ALPHA:
+            stats["verdict"] = "pass"
+        else:
+            stats["verdict"] = "inconclusive"
+            stats["reason"] = "equivalence within +/-1% is not established"
+
+
+def case_name(surface, direction, size):
+    return f"{surface}@{size[0]}x{size[1]}/{direction}"
+
+
+def configure_quick(args, parser):
+    if not getattr(args, "motion_quick", False):
+        return
+    if args.motion_unpinned:
+        parser.error("the quick gate requires the whole viewer pinned")
+    args.motion_instructions_only = True
+    args.motion_keys = QUICK_KEYS
+    args.timeout = min(args.timeout, 20)
+    if getattr(args, "motion_pilot", False):
+        if args.control.resolve() != args.candidate.resolve():
+            parser.error("the quick pilot requires the same control binary in both arms")
+        args.rounds = PILOT_ROUNDS
+    else:
+        if len(PILOT_LOG_SD) != len(QUICK_CASES):
+            parser.error("quick gate has no committed paired A/A pilot calibration")
+        args.rounds = max(required_rounds(pilot_sd_upper(sd)) for sd in PILOT_LOG_SD.values())
+
+
+def stats_frame_guard(rows, expected):
+    text = "\n".join(rows)
+    if re.search(r"\*interaction-(?:E\d|contributor)", text):
+        raise MotionStop("Stats chart detail pane appeared during cursor motion")
+    if tuple(rows[1:-2]) != expected:
+        raise MotionStop("Stats body changed during cursor motion; a chart detail pane may have opened")
 
 
 def add_arguments(parser):
     parser.add_argument("--motion", action="store_true",
                         help="compare fixed interior cursor workloads on the UI thread only")
+    parser.add_argument("--motion-quick", action=QuickPreset, nargs=0, default=False,
+                        help="default per-card pinned instruction gate; power-sized cases, no latency")
+    parser.add_argument("--motion-pilot", action=QuickPreset, nargs=0, default=False,
+                        help="short pinned A/A calibration for the quick gate (same binary in both arms)")
     parser.add_argument("--motion-keys", type=int, default=32,
                         help="even paced motion key count (default 32)")
     parser.add_argument("--motion-socket", help="private tmux socket (ov- prefix; default unique per process)")
@@ -97,6 +381,76 @@ def send_motion(view, keys):
         view.motion_key(key)
     wait_until(started + len(keys) * INTERVAL + .060)
     return sent, worst
+
+
+class FrameCompletion:
+    """Observe movement frames without commands or dumps in the counted cohort."""
+    def __init__(self, view):
+        import pyte
+        self.view = view
+        self.screen = pyte.Screen(*view.size)
+        self.stream = pyte.Stream(self.screen)
+        self.stream.feed("\x1b[H" + view.initial)
+        x, y = view.initial_cursor
+        self.stream.feed(f"\x1b[{y + 1};{x + 1}H")
+        self.stats_body = tuple(self.screen.display[1:-2])
+        self.pending = b""
+        self.source = view.raw.open("rb", buffering=0)
+        self.advance()
+
+    @property
+    def position(self):
+        return self.screen.cursor.x, self.screen.cursor.y
+
+    def advance(self):
+        self.pending += self.source.read()
+        packets = self.pending.split(FRAME_END)
+        self.pending = packets.pop()
+        for packet in packets:
+            self.stream.feed((packet + FRAME_END).decode("utf-8", errors="replace"))
+            if getattr(self.view, "stats_case", False):
+                stats_frame_guard(self.screen.display, self.stats_body)
+
+    def completed(self, key, before, timeout=2.0):
+        deadline = time.monotonic() + timeout
+        while True:
+            self.advance()
+            x, y = self.position
+            previous_x, previous_y = before
+            if (x, y) != before:
+                expected = {"Left": y == previous_y and x == previous_x - 1,
+                            "Right": y == previous_y and x == previous_x + 1,
+                            "Up": y < previous_y, "Down": y > previous_y}
+                if not expected[key]:
+                    raise MotionStop("completed frame cursor does not match the pending motion key")
+                return
+            if time.monotonic() >= deadline:
+                raise MotionStop("instruction key did not complete a separate movement frame within 2 seconds")
+            time.sleep(.001)
+
+    def close(self):
+        self.source.close()
+
+
+def send_motion_closed(view, keys, completion, *, minimum_gap=0.0):
+    """Next key waits for its predecessor's frame; timeout is only a hang guard.
+
+    The optional minimum gap is a one-time instruction-only pilot diagnostic,
+    never a fixed-deadline latency population. The final dump still checks
+    exact input/interaction counts, separate changed frames and no coalescing.
+    """
+    started = time.monotonic()
+    sent = []
+    for key in keys:
+        if sent and minimum_gap:
+            wait_until(started + sent[-1] / 1000 + minimum_gap)
+        completion.advance()
+        before = completion.position
+        sent.append((time.monotonic() - started) * 1000)
+        view.motion_key(key)
+        completion.completed(key, before)
+    wait_until(time.monotonic() + .060)
+    return sent, None
 
 
 def quantiles(values):
@@ -195,7 +549,7 @@ def direction_comparisons(samples, keys):
     comparisons.extend(compare({"kind": "within_arm", "arm": arm, "keys": list(keys)},
                                aggregate[arm][first], aggregate[arm][second], floor)
                        for arm in samples)
-    return {"method": "absolute aggregate delta greater than worst paired-round A/A delta; descriptive, not a significance test",
+    return {"method": "absolute aggregate delta greater than worst paired-round A/A delta; uncorrected across cases, directions and quantiles; descriptive, not a significance test",
             "null_max_abs_delta_us": noise, "comparisons": comparisons}
 
 
@@ -372,8 +726,11 @@ class Viewer:
             raise MotionStop("pane PID is not the viewer main/UI thread")
 
     def call(self, *args):
+        remaining = getattr(self.args, "motion_deadline", math.inf) - time.monotonic()
+        if remaining <= 0:
+            raise MotionStop("motion budget exhausted; comparison is inconclusive")
         result = subprocess.run(self.tmux + list(args), env=self.environment,
-                                capture_output=True, text=True, timeout=self.args.timeout)
+                                capture_output=True, text=True, timeout=min(self.args.timeout, remaining))
         if result.returncode:
             raise MotionStop("tmux failed: " + result.stderr)
         return result.stdout
@@ -448,14 +805,17 @@ class Viewer:
                                        "#{cursor_x} #{cursor_y}").split()))
 
     def prepare(self, surface):
-        if surface == "*interaction-stats*":
+        self.stats_case = surface == "*interaction-stats*"
+        if self.stats_case:
             # Seed the frozen statistics with the same commands on every arm.
             for key in ("Right", "Left") * 4:
                 self.key(key)
                 time.sleep(.04)
             self.call("send-keys", "-t", self.pane, "g", "i")
             self.wait(lambda text: "Recent interactions" in text, "g i statistics")
-            self.search("Frozen snapshot")
+            # This collector-written paragraph has no chart actions. Check its
+            # preceding row too, since Up/Down alternates above the anchor.
+            self.search("Lost trace records:")
         self.key("C-l")
         previous = self.settle()
         x, y = self.cursor()
@@ -463,10 +823,15 @@ class Viewer:
                       if len(previous.splitlines()[row].rstrip()) >= min(40, self.size[0] - 8)
                       and re.search(r"[A-Za-z]{4}", previous.splitlines()[row])
                       and not any("⠁" <= c <= "⣿" or c in "│─┄" or "▁" <= c <= "█"
-                                  for c in previous.splitlines()[row])]
+                                  for c in previous.splitlines()[row])
+                      and (not self.stats_case or "Lost trace records:" in previous.splitlines()[row])]
         if not candidates:
             raise MotionStop("no long ordinary displayed row inside the viewport")
         target = min(candidates, key=lambda row: abs(row - y))
+        if self.stats_case:
+            preceding = previous.splitlines()[target - 1].strip()
+            if preceding and "Trace transport" not in preceding:
+                raise MotionStop("Stats anchor is not beside the non-chart Trace transport heading")
         for _ in range(self.size[1]):
             before_cursor = self.cursor()
             if before_cursor[1] == target:
@@ -547,11 +912,16 @@ class Viewer:
             raise MotionStop("terminal replay could not establish the initial top row")
         packets = self.raw.read_bytes().split(FRAME_END)
         self.frames = 0
+        stats_body = tuple(screen.display[1:-2])
+        if getattr(self, "stats_case", False):
+            stats_frame_guard(screen.display, stats_body)
         for packet in packets[:-1]:
             stream.feed((packet + FRAME_END).decode("utf-8", errors="replace"))
             self.frames += 1
             if screen.display[1] != top:
                 raise MotionStop("viewport top row changed during interior motion")
+            if getattr(self, "stats_case", False):
+                stats_frame_guard(screen.display, stats_body)
             if not (1 < screen.cursor.y < self.size[1] - 2):
                 raise MotionStop("motion reached a viewport edge")
         if packets[-1]:
@@ -591,9 +961,11 @@ def source_target(repo, surface):
 
 
 def run_case(args, binary, surface, direction, size, root, env, repo):
+    started = time.monotonic()
     target, source = source_target(repo, surface)
     view = Viewer.__new__(Viewer)
     view.owned, view.counter, view.process_pid = False, None, None
+    completion = None
     try:
         view.__init__(args, binary, target, size, root, env)
         view.prepare(surface)
@@ -604,9 +976,15 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
         view.begin_frames()
         counter_cpu = None if getattr(args, "motion_unpinned", False) else args.cpu
         counter = view.counter = Counter(view.process_pid, counter_cpu, root / "instructions.csv")
+        if args.motion_instructions_only:
+            # Parse the initial screen outside counting, then observe only the
+            # existing raw pipe stream. No extra viewer requests are measured.
+            completion = FrameCompletion(view)
         counter.control("enable")
         keys = list(DIRECTIONS[direction]) * (args.motion_keys // 2)
-        sent, worst = send_motion(view, keys)
+        minimum_gap = getattr(args, "motion_pilot_gap", 0.0)
+        sent, worst = (send_motion_closed(view, keys, completion, minimum_gap=minimum_gap)
+                       if args.motion_instructions_only else send_motion(view, keys))
         instructions = counter.finish()
         view.finish_sender()
         view.finish_frames()
@@ -620,13 +998,20 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
                 "counter_command": counter.command, "ui_affinity": counter.ui_affinity,
                 "frames_observed": view.frames,
                 "source": source, "keys": keys, "sent_offsets_ms": sent,
-                "interval_ms": INTERVAL * 1000, "worst_send_lateness_ms": worst,
+                "interval_ms": minimum_gap * 1000 if args.motion_instructions_only else INTERVAL * 1000,
+                "pacing": "completed-frame" if args.motion_instructions_only else "fixed-deadline",
+                "worst_send_lateness_ms": worst,
+                "run_seconds": time.monotonic() - started,
+                "stats_no_detail_pane": True if surface == "*interaction-stats*" else None,
                 "top_row_unchanged": True}
     finally:
+        if completion:
+            completion.close()
         view.close()
 
 
 def run_motion(args, parser, common):
+    configure_quick(args, parser)
     if (args.picker or args.picker_only or args.startup_only or args.control_tests
             or args.candidate_tests or args.tree or args.docs):
         parser.error("--motion runs alone; it cannot be combined with other workload modes")
@@ -654,6 +1039,10 @@ def run_motion(args, parser, common):
 
 
 def run_pinned_motion(args, common, driver_cpu):
+    started = time.monotonic()
+    quick = getattr(args, "motion_quick", False)
+    pilot = getattr(args, "motion_pilot", False)
+    args.motion_deadline = started + (510 if quick else 1740)
     stamp = dt.datetime.now().strftime("%Y%m%dT%H%M%S")
     out = (args.out or common.CACHE / "ab" / f"{stamp}-{args.label}-motion").resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -661,7 +1050,16 @@ def run_pinned_motion(args, common, driver_cpu):
     arms = {"control": args.control.resolve(), "candidate": args.candidate.resolve(),
             "control-null": args.control.resolve()}
     receipt = {"mode": "motion", "sizes": SIZES, "keys_per_run": args.motion_keys,
-               "interval_ms": INTERVAL * 1000, "rounds": args.rounds,
+               "quick_gate": quick, "pilot": pilot,
+               "quick_statistics_model": ({"unit": "per-run paired log ratio",
+                   "family_alpha": FAMILY_ALPHA, "claims": 2 * len(QUICK_CASES),
+                   "correction": "Holm across regression and equivalence claims together",
+                   "planning_alpha": FAMILY_ALPHA / (2 * len(QUICK_CASES)),
+                   "target_power": TARGET_POWER, "effect_bound": EFFECT_BOUND,
+                   "pilot_variance_confidence": 0.95,
+                   "variance_bounds": "simultaneous Bonferroni upper SD bounds from three paired A/A rounds",
+                   "pilot_log_sd": PILOT_LOG_SD} if quick else None),
+               "interval_ms": None if args.motion_instructions_only else INTERVAL * 1000, "rounds": args.rounds,
                "validation_only": args.rounds < 3,
                "viewer_unpinned": args.motion_unpinned,
                "latency_percentiles_reported": not args.motion_instructions_only,
@@ -669,43 +1067,66 @@ def run_pinned_motion(args, common, driver_cpu):
                "counter_boundary": "after dump echo clearing/settling through final drain; excludes setup/dump/replay",
                "rows_source": "unique raw presentation frame/serial, including provisional frames",
                "send_transport": "persistent tmux control client; nonblocking writes; acknowledgements after counting",
+               "pacing": "completed-frame" if args.motion_instructions_only else "fixed-deadline",
+               "pilot_cadence_probe": "candidate uses a response-gated 30 ms minimum gap" if pilot else None,
                "host": {"cpu": args.cpu, "driver_cpu": driver_cpu,
                         "viewer_launch_cpus": viewer_launch_cpus(args), "kernel": os.uname().release},
-               "worst_send_lateness_ms": 0.0,
+               "worst_send_lateness_ms": None if args.motion_instructions_only else 0.0,
                "command": sys.argv,
                "harness": {"helper_sha256": common.sha256_file(Path(__file__)),
                            "driver_sha256": common.sha256_file(Path(common.__file__))},
                "faces": faces,
                "arms": {arm: common.manifest_row(binary) for arm, binary in arms.items()},
                "cases": {}}
+    if quick and not pilot:
+        receipt["power_plan"] = quick_power_plan()
+        forecast = sum(3 * (plan["rounds"] + 1) * PILOT_RUN_SECONDS[name]
+                       for name, plan in receipt["power_plan"].items())
+        receipt["forecast_seconds_with_margin"] = 1.5 * forecast
+        if 1.5 * forecast > 510:
+            receipt.update(verdict="inconclusive", elapsed_seconds=time.monotonic() - started,
+                           stopped="power-sized cohort exceeds the quick budget; see budget MDEs")
+            (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+            return 2
     serial = 0
     try:
         with (out / "raw-motion.jsonl").open("w") as raw:
             for size in SIZES:
                 for surface in SURFACES:
                     for direction in DIRECTIONS:
-                        name = f"{surface}@{size[0]}x{size[1]}/{direction}"
+                        if quick and (surface, direction, size) not in QUICK_CASES:
+                            continue
+                        name = case_name(surface, direction, size)
+                        sigma = pilot_sd_upper(PILOT_LOG_SD[name]) if quick and not pilot else None
+                        rounds = (PILOT_ROUNDS if pilot else required_rounds(sigma)) if quick else args.rounds
                         samples = {arm: [] for arm in arms}
                         loads = []
-                        for round_index in range(-1, args.rounds):
-                            order = common.ARMS if round_index < 0 else common.ORDERS[round_index % 6]
+                        for round_index in range(-1, rounds):
+                            order_index = QUICK_ORDERS[round_index % 6] if quick else round_index % 6
+                            order = common.ARMS if round_index < 0 else common.ORDERS[order_index]
                             loads.append(os.getloadavg())
                             for arm in order:
+                                if time.monotonic() - started > (510 if quick else 1740):
+                                    raise MotionStop("motion budget exhausted; comparison is inconclusive")
+                                args.motion_pilot_gap = INTERVAL if pilot and arm == "candidate" else 0.0
                                 serial += 1
                                 row = run_case(args, arms[arm], surface, direction, size,
                                                out / "runs" / f"{serial:06d}", environment, common.REPO)
-                                receipt["worst_send_lateness_ms"] = max(
-                                    receipt["worst_send_lateness_ms"], row["worst_send_lateness_ms"])
+                                if row["worst_send_lateness_ms"] is not None:
+                                    receipt["worst_send_lateness_ms"] = max(
+                                        receipt["worst_send_lateness_ms"] or 0, row["worst_send_lateness_ms"])
                                 raw.write(json.dumps({"case": name, "round": round_index,
                                                       "arm": arm, **row}) + "\n")
                                 raw.flush()
                                 if round_index >= 0:
                                     samples[arm].append(row)
-                            print(f"motion {name} round {round_index + 1}/{args.rounds}", file=sys.stderr)
+                            print(f"motion {name} round {round_index + 1}/{rounds}", file=sys.stderr)
                         by_arm = {}
                         for arm, rows in samples.items():
                             by_arm[arm] = {
-                                "worst_send_lateness_ms": max(r["worst_send_lateness_ms"] for r in rows),
+                                "worst_send_lateness_ms": max(
+                                    (r["worst_send_lateness_ms"] for r in rows
+                                     if r["worst_send_lateness_ms"] is not None), default=None),
                                 "instructions_per_key": common.summarize([r["instructions_per_key"] for r in rows]),
                                 "latency_us": (quantiles([v for r in rows for v in r["latency_us"]])
                                                if not args.motion_instructions_only else None),
@@ -721,14 +1142,30 @@ def run_pinned_motion(args, common, driver_cpu):
                                 if not args.motion_instructions_only else None),
                             "instruction_ratio": common.ratios(values["candidate"], values["control"]),
                             "null_ratio": common.ratios(values["control-null"], values["control"])}
+                        if quick:
+                            if pilot:
+                                sigma = pilot_sd_upper(statistics.stdev(
+                                    math.log(n / c) for n, c in zip(values["control-null"], values["control"])))
+                            receipt["cases"][name]["statistics"] = paired_statistics(
+                                values["control"], values["candidate"], values["control-null"], sigma)
+                            receipt["cases"][name]["median_run_seconds"] = statistics.median(
+                                row["run_seconds"] for rows in samples.values() for row in rows)
     except (MotionStop, OSError, subprocess.SubprocessError) as error:
         if isinstance(error, MotionStop) and error.worst_send_lateness_ms is not None:
             receipt["worst_send_lateness_ms"] = max(
-                receipt["worst_send_lateness_ms"], error.worst_send_lateness_ms)
+                receipt["worst_send_lateness_ms"] or 0, error.worst_send_lateness_ms)
         receipt["stopped"] = str(error)
+        receipt["elapsed_seconds"] = time.monotonic() - started
+        receipt["verdict"] = "inconclusive"
         (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
         print("motion STOP: " + str(error), file=sys.stderr)
-        return 1
+        return 2 if quick else 1
+    receipt["elapsed_seconds"] = time.monotonic() - started
+    if quick and not pilot:
+        quick_verdicts(receipt["cases"])
+        verdicts = {case["statistics"]["verdict"] for case in receipt["cases"].values()}
+        receipt["verdict"] = ("regress" if "regress" in verdicts else
+                              "inconclusive" if "inconclusive" in verdicts else "pass")
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     lines = ["Motion: UI-thread instructions/key; latency in microseconds; raw rows/frame.",
              "Instruction-only validation; no latency percentiles." if args.motion_instructions_only else
@@ -739,13 +1176,152 @@ def run_pinned_motion(args, common, driver_cpu):
             lines.append(arm + " " + json.dumps(values, sort_keys=True))
         if case["direction_comparisons"]:
             lines.append("direction comparisons " + json.dumps(case["direction_comparisons"], sort_keys=True))
+        if quick:
+            lines.append("paired statistics " + json.dumps(case["statistics"], sort_keys=True))
+    if quick:
+        lines.append(f"Quick {'pilot' if pilot else 'gate'}: {receipt.get('verdict', 'calibration only')}; "
+                     f"{receipt['elapsed_seconds']:.1f} seconds; per-run pairs, no latency.")
     summary = "\n".join(lines) + "\n"
     (out / "summary.txt").write_text(summary)
     print(summary)
-    return 0
+    return {"regress": 1, "inconclusive": 2}.get(receipt.get("verdict"), 0)
 
 
 class MotionTests(unittest.TestCase):
+    numerical_test_sigma = math.log1p(0.0025)
+    def test_closed_loop_waits_for_each_frame_without_a_send_deadline(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        pending, observed = [], []
+        class Completion:
+            position = (8, 8)
+            def advance(self):
+                pass
+            def completed(self, key, before):
+                self_test.assertEqual(pending, [key])
+                self_test.assertEqual(before, self.position)
+                pending.clear()
+                observed.append(key)
+                self.position = (before[0] + (-1 if key == "Left" else 1), before[1])
+        def submit(key):
+            self.assertEqual(pending, [])
+            pending.append(key)
+        self_test = self
+        completion = Completion()
+        # Every sample is 100 ms apart, well beyond the latency deadline, but
+        # instruction validity depends only on one observed movement per key.
+        with patch(__name__ + ".time.monotonic", side_effect=[0, .1, .2, .3, .4, .5]), \
+             patch(__name__ + ".wait_until"):
+            sent, lateness = send_motion_closed(SimpleNamespace(motion_key=submit),
+                                                ["Left", "Right"] * 2, completion)
+        self.assertEqual(observed, ["Left", "Right"] * 2)
+        self.assertEqual(len(sent), 4)
+        self.assertIsNone(lateness)
+
+    def test_completion_observer_needs_the_expected_cursor_frame(self):
+        import io
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        data = io.BytesIO()
+        view = SimpleNamespace(size=(80, 24), initial="plain text", initial_cursor=(8, 8),
+                               raw=Mock(), stats_case=False)
+        view.raw.open.return_value = data
+        observer = FrameCompletion(view)
+        def append(packet):
+            position = data.tell()
+            data.seek(0, 2)
+            data.write(packet)
+            data.seek(position)
+        append(b"\x1b[9;8H" + FRAME_END)
+        observer.completed("Left", (8, 8))
+        self.assertEqual(observer.position, (7, 8))
+        with patch(__name__ + ".time.monotonic", side_effect=[0, 3]):
+            with self.assertRaisesRegex(MotionStop, "within 2 seconds"):
+                observer.completed("Right", (7, 8))
+        append(b"\x1b[8;8H" + FRAME_END)
+        with self.assertRaisesRegex(MotionStop, "does not match"):
+            observer.completed("Right", (7, 8))
+        observer.close()
+
+    def test_short_cohort_student_t_and_noncentral_power(self):
+        # Exact central tails: Cauchy at df=1 and the elementary df=2 CDF.
+        self.assertAlmostEqual(student_sf(1, 1), 0.25, places=12)
+        self.assertAlmostEqual(student_sf(2, 2), (1 - 2 / math.sqrt(6)) / 2, places=12)
+        self.assertAlmostEqual(student_critical(0.05, 4), 2.13184678632665, places=10)
+        # Under a zero noncentrality, independent numerical integration agrees
+        # with the central-t tail, including very short pilot cohorts.
+        for rounds in (3, 5, 10):
+            self.assertAlmostEqual(paired_power(rounds, 0.01, 0, 0.05 / 12), 0.05 / 12, places=8)
+        rounds = required_rounds(self.numerical_test_sigma)
+        self.assertGreaterEqual(paired_power(rounds, self.numerical_test_sigma,
+                                           math.log1p(0.01), 0.05 / 12), 0.9)
+        self.assertLess(paired_power(rounds - 1, self.numerical_test_sigma,
+                                    math.log1p(0.01), 0.05 / 12), 0.9)
+        detectable = minimum_effect(rounds, self.numerical_test_sigma)
+        self.assertAlmostEqual(paired_power(rounds, self.numerical_test_sigma,
+                                           math.log1p(detectable), 0.05 / 12), 0.9, places=8)
+
+    def test_holm_controls_the_joint_claim_family(self):
+        values = holm_adjust({"a": 0.001, "b": 0.02, "c": 0.03, "d": 0.9})
+        self.assertEqual(values, {"a": 0.004, "b": 0.06, "c": 0.06, "d": 0.9})
+
+    def test_committed_pilot_preserves_run_pairs_and_sizes_each_case(self):
+        self.assertEqual(set(PILOT_LOG_SD), {case_name(*case) for case in QUICK_CASES})
+        self.assertAlmostEqual(pilot_sd_upper(1), 10.93157365829251)
+        plan = quick_power_plan()
+        self.assertEqual({name: item["rounds"] for name, item in plan.items()},
+                         dict(zip(PILOT_LOG_SD, (3, 4, 3, 7, 6, 5))))
+        for name, item in plan.items():
+            self.assertEqual(len(PILOT_PAIRS[name]), 3)
+            self.assertGreaterEqual(item["power_at_1_percent"], TARGET_POWER)
+            self.assertLessEqual(item["minimum_detectable_fraction"], EFFECT_BOUND)
+        with self.assertRaisesRegex(MotionStop, "not estimable"):
+            pilot_sd_upper(0)
+
+    def test_quick_gate_needs_equivalence_and_keeps_large_gains_inconclusive(self):
+        control = [100_000] * 5
+        noise = [-10, 7, -3, 13, -7]
+        null = [value + delta for value, delta in zip(control, noise)]
+        candidates = {"same": [v + d for v, d in zip(control, reversed(noise))],
+                      "slower": [v * 1.02 + d for v, d in zip(control, noise)],
+                      "faster": [v * 0.95 + d for v, d in zip(control, noise)],
+                      "constant": control}
+        cases = {key: {"statistics": paired_statistics(control, values, null, self.numerical_test_sigma)}
+                 for key, values in candidates.items()}
+        quick_verdicts(cases)
+        self.assertEqual(cases["same"]["statistics"]["verdict"], "pass")
+        self.assertEqual(cases["slower"]["statistics"]["verdict"], "regress")
+        self.assertEqual(cases["faster"]["statistics"]["verdict"], "inconclusive")
+        self.assertEqual(cases["constant"]["statistics"]["verdict"], "inconclusive")
+        cases["same"]["statistics"]["null_max_ratio_deviation"] = 0.006
+        quick_verdicts(cases)
+        self.assertEqual(cases["same"]["statistics"]["verdict"], "inconclusive")
+
+    def test_quick_preset_is_pinned_and_uses_runs_not_keys_for_power(self):
+        parser = argparse.ArgumentParser()
+        add_arguments(parser)
+        parsed = parser.parse_args(["--motion-quick"])
+        self.assertTrue(parsed.motion and parsed.motion_quick)
+        self.assertEqual(len(QUICK_CASES), 6)
+        self.assertEqual({case[0] for case in QUICK_CASES}, set(SURFACES))
+        self.assertEqual({case[2] for case in QUICK_CASES}, set(SIZES))
+        self.assertEqual({case[1] for case in QUICK_CASES}, set(DIRECTIONS))
+        stats = paired_statistics([100] * 3, [100.01, 99.99, 100],
+                                  [100.02, 100.01, 99.99], self.numerical_test_sigma)
+        self.assertEqual(stats["rounds"], 3)
+
+    def test_stats_guard_rejects_detail_panes_and_any_body_replacement(self):
+        rows = ["header", "Lost trace records: 0", "plain body", "modeline", "echo"]
+        expected = tuple(rows[1:-2])
+        stats_frame_guard(rows, expected)
+        replaced = rows.copy()
+        replaced[2] = "*interaction-E42*"
+        with self.assertRaisesRegex(MotionStop, "detail pane"):
+            stats_frame_guard(replaced, expected)
+        replaced[2] = "detail content without a visible modeline"
+        with self.assertRaisesRegex(MotionStop, "Stats body changed"):
+            stats_frame_guard(replaced, expected)
+
     def report(self):
         return {"recent_samples": [{"event_id": 1, "outcome": "presented", "completed_result_us": 10,
                                     "rows_written": 0, "kept_body_rows": True}],
@@ -876,7 +1452,9 @@ class MotionTests(unittest.TestCase):
         with patch.object(Viewer, "__init__", initialize), \
                 patch(__name__ + ".source_target", return_value=("source", {})), \
                 patch(__name__ + ".Counter", return_value=counter), \
-                patch(__name__ + ".send_motion", side_effect=lambda *_: ([], 1)), \
+                patch(__name__ + ".FrameCompletion", return_value=operations.completion), \
+                patch(__name__ + ".send_motion_closed", side_effect=lambda *_, **_kw: ([], None)), \
+                patch(__name__ + ".send_motion") as latency_send, \
                 patch(__name__ + ".evidence", return_value=result):
             row = run_case(args, Path("/viewer"), "source", "left-right", (54, 30),
                            Path("/unused"), {}, Path("/repo"))
@@ -886,7 +1464,9 @@ class MotionTests(unittest.TestCase):
         self.assertLess(names.index("finish_sender"), names.index("finish_frames"))
         self.assertLess(names.index("finish_frames"), names.index("replay_frames"))
         self.assertEqual(names[-1], "close")
-        self.assertEqual(row["worst_send_lateness_ms"], 1)
+        latency_send.assert_not_called()
+        self.assertIsNone(row["worst_send_lateness_ms"])
+        self.assertEqual(row["pacing"], "completed-frame")
 
     def test_control_sends_are_nonblocking_and_never_spawn_or_wait(self):
         from unittest.mock import Mock, patch

@@ -559,13 +559,141 @@ other stages (jump and zoom cases, first TUI frame, PTY scroll frames, resize
 and wheel bursts) against a given binary; their counter options use the same
 event set.
 
+** Quick instruction gate
+The default per-card regression check is =--motion-quick=. It measures only
+UI-thread user instructions, with the whole viewer pinned to =--cpu=. Other
+workers may build during this check; it needs no quiet-host reservation.
+It selects Org, Rust and Stats at 170 by 48 with Left/Right, and the same
+surfaces at 54 by 30 with Up/Down. Each run has 16 alternating keys. Each
+case discards one warm-up per arm, then pairs control, candidate and an
+identical-control A/A null by round. Rotating orders balance launch order.
+
+#+begin_src sh
+# Default per-card check with retained release binaries and pyte available.
+choom -n 1000 -- python3 scripts/bench_ab.py CONTROL CANDIDATE --motion-quick --cpu 18
+# Recalibrate with the same retained release binary in both positions.
+choom -n 1000 -- python3 scripts/bench_ab.py CONTROL CONTROL --motion-pilot --cpu 18
+#+end_src
+
+Instruction-only input is response-gated: the next key waits for a complete
+terminal frame with the previous key's expected cursor movement. A two-second
+per-key timeout detects hangs; there is no fixed send deadline. The final
+interaction dump must contain exactly one separately completed interaction
+and presentation for every key, with no coalescing or trace loss. The existing
+persistent tmux client sends keys; a persistent pipe-pane reader observes
+frames. Latency mode retains its fixed 30 ms schedule and deadline abort.
+Its measurements describe a different input population and are not pooled
+with response-gated instruction counts.
+
+The analysis unit is one run's instructions per key, paired by round. Keys
+within a run are not independent observations. For each case the statistic
+is the mean paired log ratio, candidate over control. Student t tests assume
+independent, approximately normal, stationary paired log ratios. Regression
+tests use the one-sided null that this mean is at most zero. Equivalence
+uses both one-sided tests (TOST) within ratios 0.99 and 1.01. Holm correction
+at family-wise alpha 0.05 covers the joint family of twelve regression and
+equivalence claims across the six cases. A corrected regression rejection
+takes precedence, even for a precisely measured increase smaller than 1%.
+Otherwise a pass requires corrected equivalence and adequate power; an
+unflagged result is inconclusive. A large improvement outside the equivalence
+bound is also inconclusive under this gate's strict pass definition.
+
+Rounds are chosen for 90% power at a 1% instruction regression using the
+one-sided noncentral-t model. Planning uses alpha 0.05/12, the conservative
+first Holm step. The three-pair pilot has substantial variance uncertainty:
+under the normal model, simultaneous 95% upper SD bounds across six cases
+multiply each sample SD by 10.931574. The multiplier comes from the lower
+0.05/6 quantile of chi-square with two degrees of freedom. These upper bounds
+size the gate; power is conditional on the model and calibration remaining
+applicable. Zero pilot SD cannot size a gate. The implementation uses the
+standard paired/one-sample t power model described by
+[[https://www.statsmodels.org/dev/generated/statsmodels.stats.power.TTestPower.power.html][statsmodels]],
+with standard-library numerical integration and tested central-t tails.
+
+The pinned pilot used release revision =2f0ba403bd53=, Rust 1.99.0, CPU 18,
+on a normally loaded host on 2026-10-22. These are total UI instructions per
+16-key run, before division by keys. C and N use immediate response-gated
+input; P is the identical binary with a response-gated 30 ms minimum gap.
+Each row is one measured round; warm-ups are excluded.
+
+| Surface | Size   | Round |       C |       N |       P |
+|---------+--------+-------+---------+---------+---------|
+| Org     | 170x48 |     1 | 4143892 | 4144343 | 4143915 |
+| Org     | 170x48 |     2 | 4144153 | 4144153 | 4143884 |
+| Org     | 170x48 |     3 | 4144131 | 4143878 | 4143883 |
+| Rust    | 170x48 |     1 | 7845092 | 7845394 | 7845067 |
+| Rust    | 170x48 |     2 | 7845091 | 7846581 | 7845051 |
+| Rust    | 170x48 |     3 | 7845716 | 7845072 | 7845504 |
+| Stats   | 170x48 |     1 | 3648088 | 3648113 | 3647835 |
+| Stats   | 170x48 |     2 | 3648084 | 3648200 | 3647815 |
+| Stats   | 170x48 |     3 | 3647845 | 3647828 | 3649302 |
+| Org     | 54x30  |     1 | 2655534 | 2655517 | 2655528 |
+| Org     | 54x30  |     2 | 2658593 | 2656877 | 2657340 |
+| Org     | 54x30  |     3 | 2655517 | 2655840 | 2655980 |
+| Rust    | 54x30  |     1 | 5165110 | 5165139 | 5165653 |
+| Rust    | 54x30  |     2 | 5167699 | 5165089 | 5165094 |
+| Rust    | 54x30  |     3 | 5165173 | 5165091 | 5168214 |
+| Stats   | 54x30  |     1 | 2453008 | 2452200 | 2452041 |
+| Stats   | 54x30  |     2 | 2451738 | 2452071 | 2452180 |
+| Stats   | 54x30  |     3 | 2452814 | 2452074 | 2452507 |
+
+Pilot sample SDs are for log(N/C). MDE is the smallest instruction increase
+with 90% model-based power at the conservative corrected alpha. The receipt
+records the design MDE and recomputes an MDE using the larger of planning SD
+and the current A/A SD. A current MDE above 1%, any absolute A/A ratio
+deviation reaching 0.5%, or failure to establish equivalence makes the gate
+inconclusive. These checks do not establish normality from a short pilot.
+
+| Surface | Size   | Pilot log SD | Upper log SD | Rounds | Power at 1% |   MDE |
+|---------+--------+--------------+--------------+--------+-------------+-------|
+| Org     | 170x48 |   0.00008605 |   0.00094069 |      3 |       0.939 | 0.91% |
+| Rust    | 170x48 |   0.00013629 |   0.00148985 |      4 |       0.995 | 0.69% |
+| Stats   | 170x48 |   0.00001864 |   0.00020373 |      3 |       1.000 | 0.20% |
+| Org     | 54x30  |   0.00041105 |   0.00449343 |      7 |       0.924 | 0.96% |
+| Rust    | 54x30  |   0.00028891 |   0.00315822 |      6 |       0.985 | 0.80% |
+| Stats   | 54x30  |   0.00026099 |   0.00285300 |      5 |       0.946 | 0.91% |
+
+The cadence probe compares P/C from those same pilot runs. Simultaneous 95%
+Bonferroni intervals across six cases all fit within +/-1%. This bounds a
+cadence effect at that scale, rather than proving exact equality or equality
+with historical fixed-deadline runs.
+
+| Surface | Size   | P/C change | Simultaneous 95% interval |
+|---------+--------+------------+---------------------------|
+| Org     | 170x48 |   -0.0040% |       -0.0287% to +0.0207% |
+| Rust    | 170x48 |   -0.0012% |       -0.0095% to +0.0071% |
+| Stats   | 170x48 |   +0.0085% |       -0.1622% to +0.1796% |
+| Org     | 54x30  |   -0.0100% |       -0.2195% to +0.2000% |
+| Rust    | 54x30  |   +0.0063% |       -0.3373% to +0.3511% |
+| Stats   | 54x30  |   -0.0113% |       -0.1918% to +0.1695% |
+
+The pilot took 135.3 seconds. A separate same-binary validation of the
+calibrated quick gate took 171.7 seconds end to end and passed equivalence
+in every case; its largest absolute A/A deviation was 0.145%. The measured
+host load average was approximately 3 during that validation. The runner
+forecasts time with a 50% margin and refuses an over-budget plan. Its quick
+deadline is 510 seconds, leaving cleanup margin within ten minutes. A budget
+stop is inconclusive, with planned MDEs retained, and is not an invitation
+to add rounds. Exit codes are 0 for pass, 1 for regression, 2 for inconclusive.
+Pilot mode calibrates only and returns no comparison verdict.
+
+Full latency runs are reserved for cards naming a latency goal. Use a pilot
+of paired per-run latency medians to size rounds at the declared effect,
+power 0.9 and Holm-corrected alpha 0.05 across the planned cases. Individual
+key percentiles remain descriptive. If adequate power would require more
+than thirty minutes, report the achievable MDE and an inconclusive result
+instead of a latency verdict. The full runner stops at 29 minutes to leave
+cleanup margin; it does not automatically confer significance on its default
+round count. Wall-time runs still need supervisor quiet-host approval.
+
 ** Interior motion
 =scripts/bench_ab.py CONTROL CANDIDATE --motion= runs Left/Right on a long
 ordinary row and Up/Down inside the viewport on this repository's
 =docs/context/render.org=, =src/tui.rs= and =*interaction-stats*= opened with
 =g i=. Sizes are fixed at 170 by 48 and 54 by 30. It uses a private tmux server,
-scratch XDG directories and an =org-view= executable symlink, sending one key
-every 30 ms without waiting for each response. The Python driver is pinned to
+scratch XDG directories and an =org-view= executable symlink. Latency runs
+send one key every 30 ms without waiting for each response; instruction-only
+runs use response-gated completion. The Python driver is pinned to
 another available core, recorded as =driver_cpu=. The receipt records the worst
 send lateness in milliseconds relative to each scheduled send. Motion keys use
 one persistent =tmux -C= client with output disabled and its size ignored.
@@ -573,9 +701,19 @@ Each timed send is a short nonblocking pipe write; a full or closed queue
 stops immediately. There is no subprocess launch or acknowledgement wait per
 key. The initial handshake and final acknowledgement drain are outside the
 counted window, and the requested terminal size is checked after attachment.
-The raw pipe-pane stream is replayed after counting, outside the paced loop;
-complete terminal frames must keep the top body row unchanged. Missing results, keys sharing a
+Latency mode replays the raw pipe-pane stream after counting, outside the
+paced loop. Instruction-only mode also reads it incrementally for completion;
+both modes replay the finished stream for final validation. Complete frames
+must keep the top body row unchanged. Missing results, keys sharing a
 presentation, coalescing and trace loss stop the run rather than changing pace.
+
+Stats cases anchor on the ordinary =Lost trace records:= paragraph. The
+preceding row must be blank or the plain =Trace transport= heading, keeping
+both horizontal and vertical motion away from chart cells. Crossing a chart
+opens a detail pane and measures that pane's work instead of cursor motion.
+Every complete Stats frame must retain the initial body text and contain no
+detail-buffer label; a changed body aborts. Both terminal sizes were checked
+visually with this setup. This guard applies to quick and full motion runs.
 
 By default =--cpu= pins the whole viewer process, with the driver on another
 available core. =--motion-unpinned= restores the viewer's original inherited
@@ -608,6 +746,8 @@ so correlated shifts of both keys cancel.
 An absolute aggregate difference exceeding that floor is flagged as a median
 shift, tail shift or both. These are descriptive flags, not significance tests;
 being inside the observed null does not establish equivalence.
+The flags are uncorrected across cases, directions and quantiles; isolated
+flags are expected by chance.
 
 =--motion-instructions-only= omits latency distributions. Using
 =--motion-instructions-only --rounds 1 --motion-keys 4= validates the counter
