@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C837
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a161ed-f675-74f4-8b21-5bed1cfead79
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 22:35]--[2026-10-21 Wed 22:57] => 0:22
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 22:30]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-21 Wed 22:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 22:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-21 Wed 23:00]
+  Note: Landed 43cb07bd
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -48,21 +61,56 @@ describes the guard, and this card.
 Out of scope: the local fallback renderer, other LaTeX commands' output.
 
 Done when:
-- [ ] The depth scan counts nesting inside optional arguments, or rejects the
+- [X] The depth scan counts nesting inside optional arguments, or rejects the
   full-parser route when it cannot bound it.
-- [ ] An admission regression with more than the allowed depth inside a root
+- [X] An admission regression with more than the allowed depth inside a root
   index fails on main; a fallback-output check for the same input runs in a
   child process, so a remaining overflow cannot abort the test run.
-- [ ] The existing long-but-shallow equation cases still use the full parser.
+- [X] The existing long-but-shallow equation cases still use the full parser.
 
 Stop and record if: the full parser can recurse on input that a brace and
 command depth count cannot bound, so the guard needs another limit.
 
-* TODO Count optional argument nesting
+* DONE Count optional argument nesting
 :PROPERTIES:
 :ID: org:01a161ed-f674-77d6-a951-a15a49c633f6
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 22:56] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 Scan the optional argument with the same depth accounting as braces instead
 of jumping to its =]=, then add the admission and child-process regressions.
+
+The admission scan counts braces, commands and nested brackets inside optional
+arguments without consuming the enclosing command's required argument. Bracket
+and brace boundaries that cross fall back conservatively. The local renderer
+and its depth limit are unchanged.
+
+The 20,000-group admission regression failed against the unchanged main guard.
+The same fragment matches the local renderer in an isolated child process.
+Long shallow equations, including repeated indexed roots, retain the full
+parser. Escaped brackets, whitespace before an index and required-argument
+chains are covered too.
+
+The deep fragment also completes in =ov --print=, preserving the fallback
+braces and the following paragraph. Desktop and phone terminal views show
+ordinary indexed-root/fraction math normally and the deep index as wrapped
+fallback text; opening and resizing do not abort. Both screenshots were
+inspected.
+
+The first workspace run hit the existing
+[[file:../C809/index.org][worker scheduling flake]]:
+=latest_worker_takes_the_newest_waiting_request= exceeded its callback-count
+assertion. It passed once in isolation, then the next full workspace run passed.
+
+After rebasing onto current main and refreshing the Org corpus, fmt, the full
+workspace tests and Clippy with warnings denied pass. The corpus includes this
+card's current text; plain-output and fused/reference parity checks pass.
+
+Ready for review at =373cf104=:
+[[file-rev:373cf104:src/latex.rs][optional-argument admission and regressions]].
+The branch is based on current main; the final rebase made no further changes.
