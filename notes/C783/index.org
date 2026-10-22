@@ -11,6 +11,10 @@
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
 :DEPENDS_ON: C778
+:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 08:08]
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -26,6 +30,9 @@
 - Card state TODO → STARTED [2026-10-22 Thu 08:08]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 08:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 #+title: C783 — Event trace flush should not move whole batches or wake per key
 #+date: 2026-10-21
@@ -60,9 +67,9 @@ Out of scope: what is traced; trace capacity settings; the statistics view;
 the collector's analysis.
 
 Done when:
-- [ ] An empty flush returns before touching the batch (check the length
+- [X] An empty flush returns before touching the batch (check the length
   through a borrow first).
-- [ ] Batches travel as boxed buffers recycled through a small free list, so
+- [X] Batches travel as boxed buffers recycled through a small free list, so
   a flush moves a pointer, not 24.6 KB; or only the live records are sent,
   whichever is simpler. No allocation per flush in steady state (allocation
   test).
@@ -80,17 +87,61 @@ Stop and record if: delaying the wake changes what the statistics view shows
 for an interaction (for example records arriving a frame late); describe it
 and ask.
 
-* TODO Cheap empty flush and boxed batches
+* DONE Cheap empty flush and boxed batches
 :PROPERTIES:
 :ID: org:01a160ac-d6be-74e1-8f57-ea3b4b4d8b8b
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 08:21] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+
+Implemented in the
+[[file-rev:eb803e80:src/event_trace.rs][recycled transport]].
+Empty flushes borrow only the TLS length. Nonempty flushes copy their live
+prefix into a preallocated box and send a small lease; consuming or rejecting
+the lease returns its box. The fixed TLS array and capacity settings are
+unchanged. Pool contention and exhaustion use existing explicit loss counts.
+Repeated publication, full-queue recovery and empty-flush regressions pass,
+including zero allocations over thousands of reuse cycles. Formatting, the
+full workspace suite and Clippy with warnings denied pass without failures.
+
+
+Estimate before implementation: two fixed-array replacements plus the channel
+copy touch at least about 74 KiB per ordinary key, even when only a small
+prefix is live. A live-prefix copy and pointer-sized channel payload remove
+most of that transport traffic, without changing record capture or queue
+capacity. Empty flushes should touch only the length. At tens of GB/s this is
+a few microseconds of memory work; instruction savings depend on the copy
+implementation and will be read from the required comparison. One collector
+notification after the frame should replace the ordinary two notifications.
+
 
 * TODO One wake per frame after the write
 :PROPERTIES:
 :ID: org:01a160ac-d6be-74e1-8f57-ea3ad0d5212f
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+
+* TODO Quick regression gate
+:PROPERTIES:
+:ID: org:01a1643b-605d-7164-b700-18bb4fa5d908
+:ADDED: [2026-10-22 Thu 08:29]
+:END:
+
+Tavis (2026-10-22): every card needs a performance regression answer in ten
+minutes or less, instead of long benchmark runs. Add a quick preset to the
+motion helper (for example =--motion-quick=): pinned instruction counts only,
+no wall-time latency, a small fixed set of cases (Org, Rust and Stats at
+170 by 48 and 54 by 30, Left/Right and Up/Down where cheap), one warm-up and
+the fewest rounds that keep the A/A null under 0.5 percent, with an A/A null
+and a clear pass or regress verdict per case. Pick the threshold from the
+A/A spread in the motion report. It must finish in under ten minutes
+wall-clock on a normally loaded host; state the measured time. Document it
+in the measurement recipe as the default per-card check, with the full run
+kept for cards that name a latency goal. Use it for this card's measurement.
 
 * TODO Tests and measurement
 :PROPERTIES:
