@@ -362,6 +362,42 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn apply_ui_preserves_placement_for_a_later_pool_thread() {
+        isolated(
+            "worker::affinity::tests::apply_ui_preserves_placement_for_a_later_pool_thread",
+            || {
+                let inherited = CpuMask::current().unwrap();
+                if inherited.0.len() < 2 {
+                    // A single allowed CPU cannot demonstrate narrowing.
+                    return;
+                }
+                apply_to_pool_thread();
+                let expected_worker = CpuMask::current().unwrap();
+                inherited.apply().unwrap();
+                let plan = UiAffinity {
+                    ui: CpuMask(vec![inherited.0[0]]),
+                    collector: CpuMask(inherited.0[1..].to_vec()),
+                    inherited: inherited.clone(),
+                };
+                // Exercise the real UI-to-pool startup wiring, with no direct
+                // mutation of a pool's saved affinity field.
+                plan.apply_ui(|_| {}).unwrap();
+                assert_eq!(CpuMask::current().unwrap(), plan.ui);
+                assert_eq!(
+                    super::super::pool::startup_affinity().unwrap().mask,
+                    inherited
+                );
+                let job = super::super::WorkerJob::spawn("Affinity startup wiring", |_| {
+                    CpuMask::current().map_err(|error| error.to_string())
+                });
+                assert_eq!(job.wait_result().unwrap(), expected_worker);
+                assert_eq!(CpuMask::current().unwrap(), plan.ui);
+            },
+        );
+    }
+
     #[test]
     fn hybrid_ui_and_collector_masks_include_every_sibling() {
         let plan = UiAffinity::plan(&machine(12, 4), &CpuMask((0..24).collect())).unwrap();
