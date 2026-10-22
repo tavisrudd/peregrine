@@ -4397,7 +4397,7 @@ fn run_core_loop(
             .input
             .interaction_timing
             .settle(Instant::now());
-        crate::event_trace::flush();
+        crate::event_trace::flush_deferred();
         for (id, origin) in wake::take_origin_events() {
             runtime.frame.input.interaction_timing.external(
                 id,
@@ -5345,7 +5345,7 @@ fn run_core_loop(
                 );
             }
         }
-        crate::event_trace::flush();
+        crate::event_trace::flush_after_frame();
         if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
             return Ok(crate::pick::Outcome::Cancelled);
         }

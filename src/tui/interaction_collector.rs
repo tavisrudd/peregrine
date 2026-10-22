@@ -1452,6 +1452,83 @@ mod tests {
     use super::*;
     use crate::event_trace::{AttributeValue, EventId, Milestone, Phase, SpanId, SpanKind, Status};
 
+    #[test]
+    fn first_explicit_report_includes_deferred_batches_without_another_frame() {
+        let at = Instant::now();
+        let id = EventId(42);
+        let before_frame = [
+            Record::EventStarted {
+                id,
+                origin: Origin::Key,
+                at,
+            },
+            Record::Command {
+                context: Context::root(id),
+                namespace: &["core"],
+                mode: None,
+                name: "backward-char",
+            },
+        ];
+        let after_frame = [
+            Record::Presentation {
+                id,
+                frame: 1,
+                serial: 1,
+                at,
+                changed: true,
+                rows: 0,
+                bytes: 20,
+                kept_body_rows: true,
+            },
+            Record::EventEnded {
+                id,
+                class: event_trace::EventClass::Interaction,
+                origin: Origin::Key,
+                outcome: event_trace::Outcome::Presented,
+                started: at,
+                ended: at + Duration::from_micros(261),
+                first_response: None,
+            },
+        ];
+        // No frame notification has occurred. A request must drain both accepted
+        // batches now, rather than showing an incomplete interaction until input.
+        for kind in [RequestKind::Snapshot(100), RequestKind::Dump] {
+            let reader = event_trace::reader_with_deferred_batches(&[&before_frame, &after_frame]);
+            let (request, requests) = mpsc::channel();
+            let (replies, reply) = mpsc::sync_channel(1);
+            request
+                .send(Request {
+                    kind,
+                    context: None,
+                })
+                .unwrap();
+            drop(request);
+            let _suppressed = event_trace::suppress();
+            collect(
+                reader,
+                requests,
+                replies,
+                Default::default(),
+                &AtomicBool::new(false),
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+            match reply.try_recv().unwrap() {
+                Reply::Snapshot(snapshot) => assert!(snapshot.projection.contains("backward-char")),
+                Reply::Dump(text) => {
+                    let dump: Value = serde_json::from_str(&text).unwrap();
+                    let samples = dump["recent_samples"].as_array().unwrap();
+                    assert_eq!(samples.len(), 1);
+                    assert_eq!(samples[0]["event_id"], 42);
+                    assert_eq!(samples[0]["outcome"], "presented");
+                    assert_eq!(samples[0]["rows_written"], 0);
+                    assert_eq!(samples[0]["kept_body_rows"], true);
+                }
+                Reply::Error(error) => panic!("{error}"),
+            }
+        }
+    }
+
     fn retained_right(aggregate: &mut Aggregate, id: u64, at: Instant) {
         use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
         let id = EventId(id);

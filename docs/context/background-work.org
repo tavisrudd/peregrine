@@ -208,6 +208,17 @@ never allocates or waits for a buffer or another producer; pool exhaustion,
 producer contention and transport overflow increment the existing lost-record
 counter. Record and queue capacity settings retain their existing meanings.
 
+Publication and notification are separate. The top-of-loop flush queues its
+records without waking the collector; the completed frame/handling boundary
+notifies once for all pending small publications, after terminal output.
+Ordinary worker boundaries defer small-batch notification too. A handling or
+worker batch at half its configured capture capacity may wake immediately,
+so a burst can drain before its final frame. Empty boundaries do not notify
+unless earlier deferred data is pending. Explicit statistics and dump requests
+still wake immediately and drain the accepted prefix before preparing their
+reply, including complete interactions queued without a newer frame.
+
+
 
 Navigation's readiness child owns launch-source collection, geometry retry and
 ordered extra-file publication. The latest OpenJob slot stays single;

@@ -474,11 +474,29 @@ impl Drop for PublishedBatch {
 struct Shared {
     #[cfg(test)]
     published: AtomicU64,
+    #[cfg(test)]
+    notifications: AtomicU64,
+    data_pending: AtomicBool,
     dropped: AtomicU64,
     active: AtomicBool,
     epoch: Instant,
     unix_epoch: SystemTime,
     waker: OnceLock<std::thread::Thread>,
+}
+impl Shared {
+    fn notify(&self) {
+        if let Some(thread) = self.waker.get() {
+            #[cfg(test)]
+            self.notifications.fetch_add(1, Ordering::Relaxed);
+            thread.unpark();
+        }
+    }
+
+    fn notify_pending(&self) {
+        if self.data_pending.swap(false, Ordering::AcqRel) {
+            self.notify();
+        }
+    }
 }
 struct Recorder {
     sender: SyncSender<PublishedBatch>,
@@ -558,6 +576,20 @@ fn transport(capture_capacity: usize, queued_batches: usize) -> (Recorder, Reade
     transport_at(capture_capacity, queued_batches, Instant::now())
 }
 
+#[cfg(test)]
+pub(crate) fn reader_with_deferred_batches(batches: &[&[Record]]) -> Reader {
+    let (recorder, reader) = transport(DEFAULT_CAPTURE_CAPACITY, DEFAULT_QUEUED_BATCHES);
+    BUFFER.with_borrow_mut(|buffer| buffer.len = 0);
+    for records in batches {
+        for record in *records {
+            emit_to(&recorder, *record);
+        }
+        publish_to(&recorder);
+    }
+    assert_eq!(recorder.shared.dropped.load(Ordering::Relaxed), 0);
+    reader
+}
+
 fn transport_at(
     capture_capacity: usize,
     queued_batches: usize,
@@ -580,6 +612,9 @@ fn transport_at(
     let shared = Arc::new(Shared {
         #[cfg(test)]
         published: AtomicU64::new(0),
+        #[cfg(test)]
+        notifications: AtomicU64::new(0),
+        data_pending: AtomicBool::new(false),
         dropped: AtomicU64::new(0),
         active: AtomicBool::new(true),
         epoch,
@@ -641,11 +676,10 @@ fn process_nonce() -> u64 {
     })
 }
 pub(crate) fn notify_collector() {
-    if let Some(thread) = RECORDER
-        .get()
-        .and_then(|recorder| recorder.shared.waker.get())
-    {
-        thread.unpark();
+    if let Some(recorder) = RECORDER.get() {
+        // Explicit requests drain the accepted prefix even without a frame.
+        recorder.shared.data_pending.store(false, Ordering::Release);
+        recorder.shared.notify();
     }
 }
 pub(crate) fn new_event_id() -> EventId {
@@ -823,31 +857,54 @@ fn emit_to(recorder: &Recorder, record: Record) {
         }
     });
 }
-/// Explicit post-dispatch/render boundary; never waits for a consumer or gate.
+/// Publish at a producer boundary. Small batches defer notification until the
+/// frame boundary or an explicit request; a half-full batch wakes the reader.
 pub(crate) fn flush() {
     if let Some(recorder) = RECORDER.get() {
         flush_to(recorder);
     }
 }
+/// The UI's pre-frame boundary must not wake the collector before the write.
+pub(crate) fn flush_deferred() {
+    if let Some(recorder) = RECORDER.get() {
+        publish_to(recorder);
+    }
+}
+/// The loop's completed frame/handling boundary. Wake once for any deferred
+/// publications, including when this thread has no additional records.
+pub(crate) fn flush_after_frame() {
+    if let Some(recorder) = RECORDER.get() {
+        flush_after_frame_to(recorder);
+    }
+}
 /// A coalesced event is still a completed handling boundary. Publish only
-/// near capacity so a long burst need not lose records before its final frame.
+/// at half capacity so a long burst need not wait for its final frame.
 pub(crate) fn post_event() {
     if let Some(recorder) = RECORDER.get() {
         post_event_to(recorder);
     }
 }
 fn post_event_to(recorder: &Recorder) {
-    // Leave room for an ordinary lifecycle and its static command identity.
-    // Capacity remains fixed; larger cohorts report overflow explicitly.
-    if BUFFER.with_borrow(|batch| batch.len >= recorder.capture_capacity.saturating_sub(24)) {
+    if BUFFER.with_borrow(|batch| batch.len >= recorder.capture_capacity.div_ceil(2)) {
         flush_to(recorder);
     }
 }
 
 fn flush_to(recorder: &Recorder) {
+    if publish_to(recorder) >= recorder.capture_capacity.div_ceil(2) {
+        recorder.shared.notify_pending();
+    }
+}
+
+fn flush_after_frame_to(recorder: &Recorder) {
+    publish_to(recorder);
+    recorder.shared.notify_pending();
+}
+
+fn publish_to(recorder: &Recorder) -> usize {
     let len = BUFFER.with_borrow(|buffer| buffer.len);
     if len == 0 {
-        return;
+        return 0;
     }
     // Producers never wait for another producer or the consumer. A bounded
     // pool miss has the same explicit loss accounting as a full transport.
@@ -869,7 +926,7 @@ fn flush_to(recorder: &Recorder) {
             .shared
             .dropped
             .fetch_add(len as u64, Ordering::Relaxed);
-        return;
+        return len;
     };
     BUFFER.with_borrow_mut(|buffer| {
         batch.records[..len].copy_from_slice(&buffer.records[..len]);
@@ -881,17 +938,16 @@ fn flush_to(recorder: &Recorder) {
         recycle: recorder.recycle.clone(),
     };
     if recorder.sender.try_send(publication).is_ok() {
+        recorder.shared.data_pending.store(true, Ordering::Release);
         #[cfg(test)]
         recorder.shared.published.fetch_add(1, Ordering::Release);
-        if let Some(thread) = recorder.shared.waker.get() {
-            thread.unpark();
-        }
     } else {
         recorder
             .shared
             .dropped
             .fetch_add(len as u64, Ordering::Relaxed);
     }
+    len
 }
 
 pub(crate) fn thread_tag() -> u32 {
@@ -1148,6 +1204,66 @@ mod tests {
             assert_eq!(reader.try_recv().unwrap().len, 1);
         }
         assert_eq!(reader.counter_handle().published_count(), 129);
+    }
+
+    #[test]
+    fn small_publications_wake_once_at_the_completed_frame_boundary() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 4);
+        reader.set_current_thread_waker();
+        BUFFER.with_borrow_mut(|buffer| buffer.len = 0);
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for frame in 1..=1024 {
+                emit_to(&recorder, record());
+                publish_to(&recorder); // The top-of-loop boundary.
+                flush_to(&recorder); // An empty worker/handling boundary.
+                assert_eq!(
+                    recorder.shared.notifications.load(Ordering::Relaxed),
+                    frame - 1
+                );
+                emit_to(&recorder, record()); // The terminal write has completed.
+                flush_after_frame_to(&recorder);
+                assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), frame);
+                assert_eq!(reader.try_recv().unwrap().len, 1);
+                assert_eq!(reader.try_recv().unwrap().len, 1);
+                flush_after_frame_to(&recorder);
+                assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), frame);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(reader.counter_handle().dropped_count(), 0);
+    }
+
+    #[test]
+    fn an_empty_frame_boundary_wakes_previously_published_records() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
+        reader.set_current_thread_waker();
+        BUFFER.with_borrow_mut(|buffer| buffer.len = 0);
+        emit_to(&recorder, record());
+        publish_to(&recorder);
+        assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 0);
+        flush_after_frame_to(&recorder);
+        assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 1);
+        assert_eq!(reader.try_recv().unwrap().len, 1);
+    }
+
+    #[test]
+    fn half_full_handling_boundaries_wake_without_waiting_for_a_frame() {
+        for capacity in [MIN_CAPTURE_CAPACITY, 97, DEFAULT_CAPTURE_CAPACITY] {
+            let (recorder, mut reader) = transport(capacity, 2);
+            reader.set_current_thread_waker();
+            BUFFER.with_borrow_mut(|buffer| buffer.len = 0);
+            for _ in 0..capacity.div_ceil(2) - 1 {
+                emit_to(&recorder, record());
+            }
+            post_event_to(&recorder);
+            assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 0);
+            emit_to(&recorder, record());
+            post_event_to(&recorder);
+            assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 1);
+            assert_eq!(reader.try_recv().unwrap().len, capacity.div_ceil(2));
+            flush_after_frame_to(&recorder);
+            assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 1);
+        }
     }
 
     #[test]
