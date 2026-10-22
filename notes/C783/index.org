@@ -143,6 +143,28 @@ wall-clock on a normally loaded host; state the measured time. Document it
 in the measurement recipe as the default per-card check, with the full run
 kept for cards that name a latency goal. Use it for this card's measurement.
 
+Statistics (Tavis: "do the stats re power"; full runs stay under thirty
+minutes):
+- Unit of analysis: the per-run value (instructions per key, or a per-run
+  latency median), paired by round with control and candidate interleaved.
+  Individual keys within a run are not independent samples.
+- Effect: the paired log ratio candidate over control per case. Estimate its
+  standard deviation from a pilot A/A (control against control) and keep the
+  pilot numbers in the measurement recipe.
+- Power: choose rounds so a regression of the stated size (start with 1
+  percent of instructions) is detected with power 0.9 at a family-wise alpha
+  of 0.05, Holm-corrected across the gate's cases. State the minimum
+  detectable effect of every run.
+- Verdict: regress when the corrected one-sided test rejects; pass only by
+  equivalence (both one-sided tests within the bound), otherwise
+  inconclusive. Never report "no difference" from an unflagged result.
+- Latency: excluded from the quick gate. For a latency claim, size rounds
+  from the A/A spread of per-run medians; if the rounds needed exceed thirty
+  minutes, report the minimum detectable effect instead of a verdict.
+- Reread the motion report's directional flags in this light: they are
+  uncorrected across many cases, directions and quantiles, so isolated
+  flags are expected by chance. Add a one-line caveat to that report.
+
 * TODO Tests and measurement
 :PROPERTIES:
 :ID: org:01a160ac-d6be-74e1-8f57-ea395b2a1e67
