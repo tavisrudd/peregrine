@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Retain an org-view executable as a performance control.
 #
-# Usage: scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--force]
+# Usage: scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--baseline] [--force]
 #
 #   REV        revision to build (default HEAD). Built in a detached worktree,
 #              so the executable is reproducible from REV.
@@ -11,9 +11,14 @@
 #   --tests    also retain the test executable of the org-view package, so
 #              the ignored source_scroll_harness can be run from the control.
 #   --profile  cargo profile (default release).
+#   --baseline build for baseline x86-64 instead of this host's CPU. Builds
+#              use -C target-cpu=native by default, like the deployed
+#              package, and native executables carry a -native suffix; the
+#              plain names, like every executable retained before this
+#              change, are baseline builds.
 #   --force    replace an executable already retained under the same name.
 #
-# Executables go to ~/.cache/org-view/bin/org-view-<rev>[-dirty-<hash>] (and
+# Executables go to ~/.cache/org-view/bin/org-view-<rev>[-dirty-<hash>][-native] (and
 # org-view-tests-<...>). Each retained file appends a row to
 # ~/.cache/org-view/bin/MANIFEST.tsv. Builds share ~/.cache/org-view/target.
 # Cargo runs under `choom -n 1000` with CARGO_BUILD_JOBS defaulting to 6,
@@ -35,13 +40,15 @@ tree=0
 tests=0
 profile=release
 force=0
+baseline=0
 while (($#)); do
   case "$1" in
     --tree) tree=1 ;;
     --tests) tests=1 ;;
     --profile) profile="$2"; shift ;;
     --force) force=1 ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    --baseline) baseline=1 ;;
+    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) rev="$1" ;;
   esac
@@ -54,6 +61,7 @@ recipe="scripts/retain-bin.sh"
 ((tree)) && recipe+=" --tree"
 ((tests)) && recipe+=" --tests"
 [[ "$profile" != release ]] && recipe+=" --profile $profile"
+((baseline)) && recipe+=" --baseline"
 ((tree)) || recipe+=" $sha"
 
 if ((tree)); then
@@ -122,6 +130,8 @@ export OV_BUILD_LOCK_FD=7
 # Non-release profiles get their own names, so a debug build is never reused
 # as a release control.
 [[ "$profile" != release ]] && suffix="$suffix-$profile"
+# Native and baseline builds of one revision are different executables.
+((baseline)) || suffix="$suffix-native"
 name="org-view-$suffix"
 tests_name="org-view-tests-$suffix"
 if [[ -e "$bin_dir/$name" && $force == 0 ]] && { ((tests == 0)) || [[ -e "$bin_dir/$tests_name" ]]; }; then
@@ -139,6 +149,14 @@ if ((tree == 0)); then
   [[ -d "$build_dir" ]] && git -C "$repo" worktree remove --force "$build_dir"
   git -C "$repo" worktree add --quiet --detach "$build_dir" "$sha"
   trap cleanup EXIT
+fi
+
+# Match the deployed package (flake.nix): build for this host's CPU unless
+# --baseline asks for the portable target.
+if ((baseline)); then
+  unset RUSTFLAGS
+else
+  export RUSTFLAGS="-C target-cpu=native"
 fi
 
 # guarded-cargo takes the host-wide build lock and applies choom and the job cap.

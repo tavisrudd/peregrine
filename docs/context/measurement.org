@@ -437,13 +437,18 @@ are observer pacing, not UI-thread execution time.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-=scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P]= builds
-=org-view= at =REV= (default =HEAD=) in a detached worktree with the shared
-target directory =~/.cache/org-view/target=, copies it to
-=~/.cache/org-view/bin/org-view-<rev>=, hashes it, and appends a row to
+=scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--baseline]=
+builds =org-view= at =REV= (default =HEAD=) in a detached worktree with the
+shared target directory =~/.cache/org-view/target=, copies it to
+=~/.cache/org-view/bin/org-view-<rev>-native=, hashes it, and appends a row to
 =~/.cache/org-view/bin/MANIFEST.tsv=: time, name, revision, dirty flag with
 the foreign files, =rustc -V=, profile, sha256 and recipe. =--tree= retains
 the working tree as it stands, named with a hash of its diff and marked dirty.
+Builds use =-C target-cpu=native=, as the deployed Nix package does, so a
+control matches what runs; =--baseline= builds for baseline x86-64 under the
+plain name. Executables retained before 2026-10-22 are baseline builds.
+Instruction counts are not comparable across target levels: compare a
+native control with a native candidate.
 =--tests= also retains the test executable, so the ignored
 =source_scroll_harness= can run from the control. A name already retained is
 not rebuilt.

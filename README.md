@@ -20,6 +20,8 @@ the same steps under the host build lock. `make deploy` runs
 with `DEPLOY_CORES` and `DEPLOY_MAX_JOBS`); it builds the committed `main`
 branch of the flake, so uncommitted work is not deployed. It refuses unless the
 installed `org-view` entry's original URL is this repository with `ref=main`.
+The Nix package builds for the host's CPU (`-C target-cpu=native`), so a
+deployed binary may not run on an older machine.
 
 The Nix package installs `org-view`, `ov`, and a `c-org-preview` compatibility
 alias that prints a preview by default, including on a terminal. Pass `--tui`

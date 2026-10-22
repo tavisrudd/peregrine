@@ -28,6 +28,11 @@ This host is a Ryzen AI 9 HX 370 (Zen 5 and Zen 5c) with AVX2, AVX-512
 F/BW/VL and BMI1/2. One user, so portability to older CPUs matters little;
 the browser build has its own target.
 
+Decision (Tavis, 2026-10-22): build for the host CPU by default. The
+supervisor set =RUSTFLAGS= to =-C target-cpu=native= in =flake.nix= and in
+=scripts/retain-bin.sh= (native executables carry a =-native= suffix;
+=--baseline= keeps the portable build). What remains is the measurement.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a16524-9048-73dc-b43d-83743f7e2b58
@@ -62,8 +67,14 @@ the browser or test builds.
 :ADDED: [2026-10-22 Thu 12:44]
 :END:
 
-* TODO Set the deploy level
+* DONE Set the deploy level
 :PROPERTIES:
 :ID: org:01a16524-9048-73dc-b43d-83721a7c3098
 :ADDED: [2026-10-22 Thu 12:44]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 14:24] \\
+  Set by the supervisor at Tavis's request
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:

@@ -35,6 +35,10 @@
             # (about 40 per cent of a deploy). With doCheck turned back on,
             # the tests need git, rg and delta.
             doCheck = false;
+            # One user on one host: build for its CPU (Tavis, 2026-10-22).
+            # scripts/retain-bin.sh does the same, so retained controls match
+            # deploys.
+            RUSTFLAGS = "-C target-cpu=native";
             nativeCheckInputs = [ pkgs.git pkgs.ripgrep pkgs.delta ];
             postInstall = ''
               wrapProgram "$out/bin/org-view" --prefix PATH : "${lib.makeBinPath runtimeTools}"
