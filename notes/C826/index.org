@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C826
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:adf5b84a693727103
+:ID: org:01a161d3-4e78-75ff-85f3-5c870e64a395
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+#+title: C826 — Atomic writes for fix-org-links
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161d3-4e78-75ff-85f3-5c86e4bdde6b
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+=ov fix-org-links= without =--dry-run= compares every planned file against
+its original bytes, then writes each replacement with =std::fs::write= in
+[[file-rev:0a332020:src/fix_org_links.rs][run]]. That call truncates the
+destination before writing, so a failed or short write (a full disk, a quota,
+an interrupt) leaves a truncated or empty Org file, and a failure partway
+through the loop leaves earlier files rewritten and later ones untouched. An
+edit made between the comparison loop and the write is overwritten, and a
+destination replaced by a symlink in that window redirects the write. This is
+the one maintenance command allowed to edit viewed files, so a failure there
+destroys user notes.
+
+[[file:../C568/index.org][C568]]'s gate assumes application already has atomic
+writes; it does not at this revision. See
+[[id:org:01a161d2-2a35-7187-82e8-ca38c32d9c40][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161d3-4e78-75ff-85f3-5c85db7a2a13
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+Allowed paths: src/fix_org_links.rs, a shared atomic-replace helper only if
+one is needed, focused maintenance tests, README.md and
+docs/context/file-info-and-external.org where they describe application, and
+this card.
+
+Out of scope: planning, inherited bases ([[file:../C568/index.org][C568]]),
+survey-mode writes.
+
+Done when:
+- [ ] Each replacement is staged in a temporary file beside its destination,
+  keeps the destination's permissions, and is published by rename after a
+  final content check of the destination; symlinked destinations are refused
+  or handled by a stated policy.
+- [ ] A regression that injects a write failure leaves every original intact;
+  it fails on main.
+- [ ] A regression that changes a destination after planning reports the
+  conflict and leaves that file unchanged.
+- [ ] The multi-file failure policy (stop before or after publication) is
+  stated in the command's docs.
+
+Stop and record if: preserving metadata needs platform code beyond permissions,
+or all-or-nothing publication across files proves impractical.
+
+* TODO Staged replace-by-rename publication
+:PROPERTIES:
+:ID: org:01a161d3-4e78-75ff-85f3-5c844f59c969
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+Write each replacement to a sibling temporary file, recheck the destination,
+then rename it into place; add fault-injection tests for write failure and a
+concurrent edit.

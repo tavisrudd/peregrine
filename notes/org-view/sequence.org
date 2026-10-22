@@ -62,6 +62,8 @@ cards in flight. C778 comes first: every other member depends on it.
 - [[file:../C812/index.org][C812]] — Typing in overlay pickers is attributed to Unknown.
 - [[file:../C817/index.org][C817]] — Cursor-only frame repaint-parity test flakes at 54 columns.
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
+- [[file:../C826/index.org][C826]] — Atomic writes for fix-org-links.
+- [[file:../C825/index.org][C825]] — Sanitized nested errors on CLI stderr.
 
 
 ** 2. Small fixes
@@ -102,6 +104,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C681/index.org][C681]] — Editor waiting-provider test flakes under load.
 - [[file:../C809/index.org][C809]] — Worker test latest_worker_takes_the_newest_waiting_request flakes in full runs.
 - [[file:../C816/index.org][C816]] — Link preview zero-allocation test flakes in full workspace runs.
+- [[file:../C827/index.org][C827]] — Controller snapshot cache byte budget.
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C771/index.org][C771]] — Focus gain skips the full repaint when the screen is intact.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.

@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C827
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:adf5b84a693727103
+:ID: org:01a161d3-4ec3-77d5-a2e9-436faba259a5
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+#+title: C827 — Controller snapshot cache byte budget
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161d3-4ec3-77d5-a2e9-436e55db04e1
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+The controller resource cache in
+[[file-rev:0a332020:src/frontend/transport.rs][Client::read_with_context]]
+promises at most 16 MiB of retained snapshots (=MAX_CACHED_BYTES=; the bound is
+stated in
+[[file-rev:0a332020:docs/context/resource-providers.org][the resource providers context]]).
+A provider may answer an ordinary =fs.read= with text up to the 32 MiB record
+limit, and that path has no per-snapshot text ceiling. When the new snapshot would exceed the budget,
+the cache clears every old snapshot and then inserts the oversized one
+anyway, so the cache holds more than its bound. The total also counts a
+snapshot twice when an alias and its canonical slot share it, so aliases
+evict early. Initial launch envelopes reject text over 16 MiB, so the two
+admission paths disagree. See
+[[id:org:01a161d2-2a34-7375-bb6f-e86f1dff5d81][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161d3-4ec3-77d5-a2e9-436d9ba479db
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+Allowed paths: src/frontend/transport.rs, src/frontend/protocol.rs for a
+shared ceiling, transport tests, docs/context/resource-providers.org and this
+card.
+
+Out of scope: the record limit itself, subprocess output bounds
+([[file:../C343/index.org][C343]]).
+
+Done when:
+- [ ] One snapshot text ceiling applies to launch envelopes and =fs.read=
+  replies, checked before the text is copied.
+- [ ] Cache insertion never leaves retained bytes over =MAX_CACHED_BYTES=, and
+  a snapshot shared by an alias and its canonical slot counts once.
+- [ ] A protocol test returning text just over the ceiling asserts the chosen
+  policy (rejection or uncached admission); it fails on main.
+
+Stop and record if: rejecting large provider text breaks an existing provider
+contract or test fixture.
+
+* TODO One snapshot ceiling and bounded insertion
+:PROPERTIES:
+:ID: org:01a161d3-4ec3-77d5-a2e9-436c7609bdf0
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+Share the launch-envelope text ceiling with =fs.read=, skip caching a
+snapshot that does not fit, and count shared snapshots once.

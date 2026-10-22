@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C825
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:adf5b84a693727103
+:ID: org:01a161d3-4d86-720e-aefe-be7a0e93ef06
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+#+title: C825 — Sanitized nested errors on CLI stderr
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161d3-4d86-720e-aefe-be79c12a62a1
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+Opening a regular file whose name holds ESC, an OSC title command and BEL,
+and whose contents fail binary admission, writes those control bytes raw to
+stderr. [[file-rev:0a332020:src/loading.rs][load_after_snapshot]] prefixes the
+snapshot error with a raw =path.display()=, and the CLI failure printer in
+[[file-rev:0a332020:src/cli.rs][run]] prints a sanitized =display_home_path=
+followed by that unsanitized nested error, so the terminal can act on the
+controls (C3 showed a crafted name retitling a tmux pane). The "target is a directory" message built
+in =read_file_snapshot_after= and the "changed during link inspection" error
+from [[file-rev:0a332020:src/fix_org_links.rs][fix-org-links run]] carry raw
+paths the same way.
+
+[[file:../C3/index.org][C3]] sanitized file names at the display helpers but
+not error text built from raw paths deeper down; CLI stderr has no emission
+backstop like the row painter. See [[id:org:01a161d2-2a35-7187-82e8-ca396d635797][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161d3-4d86-720e-aefe-be785919c0c7
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+Allowed paths: src/cli.rs, src/loading.rs and src/fix_org_links.rs only
+where they build messages, crates/ov-text if a stderr sanitizer belongs there,
+focused CLI tests, docs/context/file-info-and-external.org and this card.
+
+Out of scope: viewer echo-area text (already sanitized at paint), subprocess
+stderr capture (on [[file:../C343/index.org][C343]]), and raw paths kept as data
+for loading and links.
+
+Done when:
+- [ ] Every CLI stderr diagnostic goes through one sanitizing writer, so nested
+  error text cannot emit terminal controls.
+- [ ] A subprocess regression with a controlled file name and binary contents
+  captures stderr and finds no raw ESC or BEL; it fails on main.
+- [ ] The directory-target and link-repair messages are covered by the same
+  writer.
+
+Stop and record if: sanitizing at the writer would mangle intended multi-line
+diagnostics, or a call site must keep raw bytes on stderr.
+
+* TODO Sanitizing CLI diagnostic writer
+:PROPERTIES:
+:ID: org:01a161d3-4d86-720e-aefe-be772a42b096
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+Replace the CLI's direct =eprintln!= of error values with one helper that
+sanitizes the whole message, then add the stderr subprocess regression.
