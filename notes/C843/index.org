@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C843
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a161fd-5b8a-7155-ad8a-3c75f77657c6
+:ADDED: [2026-10-21 Wed 22:02]
+:END:
+#+title: C843 — Text presentation selector cell width
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161fd-5b8a-7155-ad8a-3c749cd62fee
+:ADDED: [2026-10-21 Wed 22:02]
+:END:
+
+A wide emoji base followed by the text presentation selector U+FE0E is one
+column wide under the pinned =unicode-width= 0.2.2: its
+=starts_non_ideographic_text_presentation_seq= table includes U+231A WATCH,
+so ="⌚\u{FE0E}x"= measures two columns. The renderer's =visible_width= and
+=glyph_len= follow that contract. The canvas does not: it gives the watch
+two cells, and its zero-width branch only handles U+FE0F (widening a narrow
+base), so the selector joins the cluster and the =x= lands in cell two. The
+painted row is one column wider than the renderer measured, which shifts
+borders, padding and cursor geometry on any row holding such a sequence.
+
+Code: [[file-rev:0a332020:src/tui/canvas.rs][Canvas::write_text_in and emoji_presentation]].
+Verified by reading at 0a332020; current main has not changed these paths.
+Distinct from [[file:../C347/index.org][C347]] (link hit intervals), but
+both should advance glyphs through one shared contract.
+Source: [[id:org:01a161f5-0978-7433-9aac-7cbda3b6b3bf][the bug-hunt finding]].
+
+Rebase over C781 (persistent canvas, branch =codex/codex-1/C781=) before
+starting: it rewrites =src/tui/canvas.rs=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161fd-5b8a-7155-ad8a-3c73a1d94d86
+:ADDED: [2026-10-21 Wed 22:02]
+:END:
+
+Allowed paths: =src/tui/canvas.rs= and its tests, the glyph helpers in
+=src/render.rs= only where a shared width seam is extracted,
+=docs/context/drawing-and-input.org= and this card.
+
+Out of scope: link hit geometry (C347), new glyph parsers, terminal-specific
+width overrides.
+
+Done when:
+- [ ] A canvas regression that fails on main paints ="⌚\u{FE0E}x"= and
+  requires two returned columns, =x= in cell one, and no wide-cell pair.
+- [ ] Clipping at the limit stays atomic for both selectors, and the
+  existing U+FE0F widening tests still pass.
+- [ ] A framed Org row with the sequence keeps its right border aligned at
+  100 and 54 columns (test plus UI check).
+
+Stop and record if: the fix needs the canvas to re-measure whole clusters
+through =unicode-width= on every glyph, or C781 has already reshaped this
+branch; record the cost or the new seam here first.
+
+* TODO Narrowing on U+FE0E
+:PROPERTIES:
+:ID: org:01a161fd-5b8a-7155-ad8a-3c724c772383
+:ADDED: [2026-10-21 Wed 22:02]
+:END:
+
+Handle U+FE0E in the zero-width branch as the mirror of U+FE0F: when the
+pair measures one column, drop the continuation cell and step back a column,
+asking the same pair-width question the renderer uses.

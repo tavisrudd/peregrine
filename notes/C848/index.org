@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C848
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a161fd-5d4e-70cf-94e9-4659d63118a0
+:ADDED: [2026-10-21 Wed 22:02]
+:END:
+#+title: C848 — Mark label cancellation and highlighting cost
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161fe-8ece-772b-8180-9165a60fe196
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+The mark picker's label worker (=load_mark_sources=, spawned as
+="Mark labels"=) never polls its permit. For a source file without styled
+rows, =highlight_source_mark_line= builds a new bat printer per mark and
+highlights from the start of the file to the marked line, ignoring its
+=_permit=; many marks late in a large file cost one prefix parse each. The
+per-file and per-mark loops have no =permit.check()=, so closing the picker
+does not stop the work, which runs to its end with no receiver. A cancelled
+historical read (=git show= through =WorkerPermit::run=) comes back as an
+error that =.ok()= turns into empty text, so the worker carries on to the
+next file instead of ending. This breaks the background-work rule that long
+loops poll =WorkerPermit::cancelled=.
+
+Code: [[file-rev:0a332020:src/tui/mark_picker.rs][load_mark_sources and highlight_source_mark_line]].
+Verified by reading at 0a332020; current main has not changed these paths.
+Source: [[id:org:01a161fa-f1ee-701a-b31f-4437f5570c99][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161fe-8ece-772b-8180-91641f5953a6
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Allowed paths: =load_mark_sources= and =highlight_source_mark_line= in
+=src/tui/mark_picker.rs=, the shared source highlighter only to reuse it,
+their tests, =docs/context/navigation-and-pickers.org= and this card.
+
+Out of scope: label mode selection (C847), new worker kinds, bat itself.
+
+Done when:
+- [ ] A deterministic regression that fails on main cancels the label job
+  between two marked lines and between two files, and requires no further
+  highlighting unit to start.
+- [ ] A cancelled read ends the job with its cancellation rather than an
+  empty source.
+- [ ] Several marks in one file highlight in one pass over the file, not one
+  prefix parse per mark; an allocation or instruction count check shows it.
+- [ ] The area doc states that one bat parse is cooperative only at its own
+  boundary.
+
+Stop and record if: reusing the source view's highlighter needs a mode or
+theme the worker does not have; record the gap here.
+
+* TODO Cancellable single-pass labels
+:PROPERTIES:
+:ID: org:01a161fe-8ece-772b-8180-9163e7016f55
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Return a fallible result from label preparation, check the permit between
+files and marks, and highlight all of a file's marked lines in one printer
+pass.

@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C844
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a161fd-5bcf-7176-bf7b-9e7b5546f7f1
+:ADDED: [2026-10-21 Wed 22:02]
+:END:
+#+title: C844 — Mark preview visibility restore
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161fe-8e9b-76bb-bdee-52a9cdaf5cc6
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+In the mark picker, previewing a mark in the buffer already on screen takes
+a shortcut: =Preview::select_inner= saves only the window's location as
+=local_origin= and calls =preview_mark= on the live view. For an Org view
+that is the ordinary =LandOnMark= path, =App::pop_mark=, which reveals the
+mark's folded ancestors in the buffer's shared folds, can switch drawers on,
+and widens the window when the mark lies outside its narrowing. Cancelling
+the picker (=Preview::restore=, through =restore_local=) puts back only the
+saved point and viewport. The subtree stays unfolded, drawers stay shown and
+the narrowing is gone, although the user accepted nothing; a peer window on
+the same buffer sees the unfold too.
+
+Code: [[file-rev:0a332020:src/tui/preview.rs][Preview::select_inner and restore_local]],
+[[file-rev:0a332020:src/tui.rs][App::pop_mark]].
+Verified by reading at 0a332020; current main has not changed these paths.
+[[file:../C678/index.org][C678]] covers the same =pop_mark= fold mutation
+on window restore of a visible folded heading; here the trigger is an
+unaccepted preview of a hidden mark, which also loses narrowing and drawer
+state. Source: [[id:org:01a161fa-f1ee-701a-b31f-443b1d858e4c][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161fe-8e9b-76bb-bdee-52a8e655b84b
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Allowed paths: =src/tui/preview.rs=, the =LandOnMark= implementation in
+=src/tui/document_view/position.rs=, =App::pop_mark= in =src/tui.rs= only to
+split landing from its visibility side effects, their tests,
+=docs/context/navigation-and-pickers.org= and this card.
+
+Out of scope: window restore on split or switch (C678), cross-buffer
+previews, source-view mark landing, fold persistence.
+
+Done when:
+- [ ] A regression that fails on main previews a mark inside a folded
+  subtree, cancels, and requires the buffer's folds, drawer setting and
+  window narrowing to equal their state before the picker opened.
+- [ ] Moving the selection from that mark to another and then cancelling
+  gives the same result; accepting still lands on the mark, revealed.
+- [ ] A fold change made in a peer window while the picker is open survives
+  the cancel.
+- [ ] UI check at 100 and 54 columns with =g m= on a hidden mark, then
+  =C-g=.
+
+Stop and record if: the preview needs a fold state separate from the
+buffer's (an indirect buffer or provisional fold overlay); that is a design
+choice to record here before building it.
+
+* TODO Unaccepted preview leaves visibility alone
+:PROPERTIES:
+:ID: org:01a161fe-8e9b-76bb-bdee-52a7c5c27c1a
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Either preview through a provisional visibility the window owns, or record
+the reveals, drawer switch and widening the preview made and undo exactly
+those on cancel, keeping peer edits.

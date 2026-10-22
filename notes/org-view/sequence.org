@@ -70,6 +70,8 @@ cards in flight. C778 comes first: every other member depends on it.
 - [[file:../C833/index.org][C833]] — Linear URL and drawer date scans.
 - [[file:../C829/index.org][C829]] — External Markdown link fragments.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
+- [[file:../C844/index.org][C844]] — Mark preview visibility restore.
+- [[file:../C845/index.org][C845]] — Passive pointer events cancel pending visits.
 
 
 ** 2. Small fixes
@@ -120,6 +122,10 @@ One implementer for the group; each card is its own commit.
 - [[file:../C836/index.org][C836]] — Custom ID labels from canonical properties.
 - [[file:../C838/index.org][C838]] — Drawer wrap width in both renderers.
 - [[file:../C841/index.org][C841]] — Linear comment link scan.
+- [[file:../C843/index.org][C843]] — Text presentation selector cell width.
+- [[file:../C846/index.org][C846]] — Startup buffer reservations and the window buffer bound.
+- [[file:../C847/index.org][C847]] — Mark label mode from loaded content.
+- [[file:../C848/index.org][C848]] — Mark label cancellation and highlighting cost.
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C771/index.org][C771]] — Focus gain skips the full repaint when the screen is intact.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.

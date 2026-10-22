@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C846
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a161fd-5c6f-77a8-a919-1445e99181e4
+:ADDED: [2026-10-21 Wed 22:02]
+:END:
+#+title: C846 — Startup buffer reservations and the window buffer bound
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161fe-8eb6-7668-8738-d509fa459297
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+A window's buffer order (=WindowBuffers=, a =VisitRing= with a limit of 100)
+is meant to stay bounded. Launching with more than 100 distinct file
+arguments breaks that: =StartupBuffers::poll= reserves every resolved path
+through =reserve_background=, which appends with =push_oldest=, and
+=push_oldest= never applies the limit. Every argument is then loaded and
+kept in the background. The first ordinary switch calls =VisitRing::record=,
+which truncates to 100 and drops the oldest reservations. Files still in
+the startup queue at that moment are skipped, because the loader only loads
+paths the ring still lists. Which arguments end up open therefore depends on
+when the user first switches, against the README's argument-order contract.
+
+Code: [[file-rev:0a332020:src/tui/navigation.rs][StartupBuffers::poll and reserve_background]],
+[[file-rev:0a332020:src/tui/visit_ring.rs][VisitRing::push_oldest and record]].
+Verified by reading at 0a332020; current main has not changed these paths.
+Source: [[id:org:01a161fa-f1ee-701a-b31f-44397e7c77c4][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161fe-8eb6-7668-8738-d508f7bc23ee
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Allowed paths: =src/tui/visit_ring.rs=, =StartupBuffers= and
+=reserve_background= in =src/tui/navigation.rs=, their tests, =README.md=
+(startup arguments paragraph), =docs/context/navigation-and-pickers.org= and
+this card.
+
+Out of scope: changing the limit itself, the buffer list (=x b=) ordering,
+memory limits for loaded buffers in general.
+
+Done when:
+- [ ] A regression that fails on main reserves more than the limit through
+  startup, switches before the queue drains, and requires the retained
+  order and the set of loaded files to match one stated policy.
+- [ ] =push_oldest= honours the ring limit, and arguments past the limit
+  are reported in the echo area rather than dropped silently.
+- [ ] README states what happens to arguments past the limit.
+
+Stop and record if: the user wants every argument kept open (raising or
+lifting the limit for startup); that is a policy decision to ask first.
+
+* TODO Bounded startup reservation
+:PROPERTIES:
+:ID: org:01a161fe-8eb6-7668-8738-d5073ae0caa9
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Apply the ring limit at reservation, reserve only the first files that fit,
+and report the rest once planning finishes.

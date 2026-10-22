@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C847
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a161fd-5ce9-72ab-8942-112aecd0d4b4
+:ADDED: [2026-10-21 Wed 22:02]
+:END:
+#+title: C847 — Mark label mode from loaded content
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161fe-8ec2-720e-b2e1-4ff02dcd5f8c
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+The mark picker labels marks in files not on screen with a worker,
+=load_mark_sources=. For a file with no retained buffer it picks the mode
+with =mode_for(path)=, the filename rules only, and reads the text through
+=load_buffer_text=. The buffer loader the preview and a real visit use picks
+the mode with content detection (=mode_for_bytes=: a =-*- mode: -*-= cookie,
+local variables, a shebang, magic, or a provider's MIME type). When the two
+disagree the labels follow the wrong mode: an =.org= file whose cookie
+selects fundamental mode has its COMMENT subtrees and drawers treated as
+hidden, so marks there are left out of the list though the viewer would
+show them; a =.txt= file with an Org cookie gets the reverse. This also
+breaks the rule that only the mode loader picks a mode.
+
+Code: [[file-rev:0a332020:src/tui/mark_picker.rs][load_mark_sources]],
+[[file-rev:0a332020:src/mode/detection.rs][mode_for_bytes]].
+Verified by reading at 0a332020; current main has not changed these paths.
+[[file:../C124/index.org][C124]] is about a manually chosen mode persisting;
+this card needs no manual choice.
+Source: [[id:org:01a161fa-f1ee-701a-b31f-4438fead2391][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161fe-8ec2-720e-b2e1-4fef55736ddc
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Allowed paths: =load_mark_sources= in =src/tui/mark_picker.rs=, the shared
+loading entry point in =src/tui/navigation.rs= or =src/tui.rs= only to expose
+the envelope it already builds, their tests,
+=docs/context/navigation-and-pickers.org= and this card.
+
+Out of scope: label cancellation and highlighting cost (C848), mode
+persistence (C124), the snapshot transaction for retained buffers.
+
+Done when:
+- [ ] A regression that fails on main lists an external mark inside a
+  COMMENT subtree of an =.org= file whose cookie selects fundamental mode,
+  and requires it to be listed; the reverse case (Org cookie in a =.txt=
+  file) hides it.
+- [ ] A provider with a MIME type labels in the mode that type selects.
+- [ ] No call to =mode_for= remains in the label path.
+
+Stop and record if: loading through the envelope reads more than the text
+the label needs (a full document preparation per file); record the cost.
+
+* TODO Labels through the loaded envelope
+:PROPERTIES:
+:ID: org:01a161fe-8ec2-720e-b2e1-4feed86a74aa
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Load external label sources through the same envelope the preview loader
+uses and take its mode, text and styled rows together.

@@ -1,0 +1,137 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C849
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a161fe-9146-7160-af04-736ba5c14f15
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-21 Wed 22:04]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C849 — Performance standards violation sweep
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161fe-9146-7160-af04-736a1137fbe9
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+The user asked (2026-10-21) for a sweep of the code for violations of the
+performance coding standards: the frame and input invariants, data layout and
+cache ownership rules in =performance.org=, and the performance mechanics in
+=AGENTS.md= (background work through =WorkerJob= with cancellation, external
+tools through =WorkerPermit::run=, allocation regressions for per-row and
+per-frame loops). It runs beside the general bug hunt on
+[[file:../C364/index.org][C364]], on its own research worker, and goes deeper
+on performance only.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161fe-9146-7160-af04-736984de7506
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Research and reading only: no builds, no cargo, no source edits, no commits,
+no measurements, no profilers and no load generators. Review the revision named
+in the assignment and pin every =file-rev:= link to it.
+
+Allowed paths: this card's =index.org= and
+=notes/C849/report--perf-sweep-2026-10.org=.
+
+The Codex worker writes findings into the report only: it never runs =c new=,
+=c allocate= or =c deps= and never edits other cards or the sequence. The
+supervisor's Claude sub-agent vets each area's findings and files the cards.
+
+Out of scope: fixing anything; general correctness bugs (those belong to
+C364; link a C364 finding instead of restating it); costs already tracked by
+an open card (link the card, and say whether its description is still
+accurate), in particular the C779 cursor-motion group.
+
+What counts, by =performance.org= section:
+- frame and input invariants: work on the UI thread that can block (file,
+  process or lock waits), allocation, formatting or hashing per row, per frame
+  or per key on warm paths, whole-document or whole-screen passes where a
+  bounded window suffices, per-iteration branches on run-constant facts;
+- data layout and cache ownership: caches without an owner, an invalidation
+  rule or a bound; duplicated caches of the same data; unbounded growth;
+- background work: threads spawned outside =WorkerJob=, loops that never poll
+  =WorkerPermit::cancelled=, external tools not run through =WorkerPermit::run=
+  or =run_command=, missing deadlines, results admitted without a stale check;
+- tests: per-row or per-frame loops without a =count_allocations= regression,
+  and allocation or scaling tests that cannot fail.
+
+Done when:
+- [ ] Each area task has its report section: the modules read, findings
+  ranked =[#A]= (user-visible latency or unbounded resource use),
+  =[#B]= (a rule violation with a real cost on a common path) and =[#C]=
+  (latent or rare-path), and a short paragraph on the area.
+- [ ] Every finding uses the C1 report's form (Where, Problem with the input
+  and the cost, Fix, Confidence) with a pinned =file-rev:= link to the exact
+  function and the =performance.org= rule it breaks. State costs as evidence
+  from the code (what runs per key or per row, how many times); never invent
+  timings.
+- [ ] Open cards and C364 findings are linked, not restated.
+- [ ] The report opens with a summary ranking the top findings across areas.
+- [ ] Prose follows the =AGENTS.md= rules for writing Org and passes the corpus
+  rules in =PROTOCOL.md=.
+
+Stop and record if: a suspected cost can only be confirmed by measuring (mark
+it likely and name the test or counter that would confirm it), or an area runs
+past about an hour of reading (record coverage and move on).
+
+* TODO Event loop, drawing and input
+:PROPERTIES:
+:ID: org:01a161fe-d8c5-7231-9123-65c4ba6b0a21
+:ADDED: [2026-10-21 Wed 22:04]
+:END:
+
+Review =src/tui.rs= =run_core_loop= and per-pass checks, =src/tui/frame_state.rs=, =src/tui/frame_present.rs=, =src/tui/canvas.rs=, =src/tui/presenter.rs=, =src/tui/keymap.rs=, header, modeline and cursor motion. Write the area's section; append one mailbox ready line; continue.
+
+* TODO Source views and highlighting
+:PROPERTIES:
+:ID: org:01a161fe-d8c5-7231-9123-65c3a259c977
+:ADDED: [2026-10-21 Wed 22:04]
+:END:
+
+Review =src/tui/source_view.rs= and =src/tui/source_view/=, =src/ts_highlight/=, =src/source_outline/=. Write the area's section; append one mailbox ready line; continue.
+
+* TODO Renderer and documents
+:PROPERTIES:
+:ID: org:01a161fe-d8c5-7231-9123-65c242457209
+:ADDED: [2026-10-21 Wed 22:04]
+:END:
+
+Review =src/render.rs=, =src/render/=, =src/document.rs=, =src/org_scan.rs=, =src/folds.rs=, =crates/ov-render=, =crates/ov-text=. Write the area's section; append one mailbox ready line; continue.
+
+* TODO Navigation, pickers and preview
+:PROPERTIES:
+:ID: org:01a161fe-d8c5-7231-9123-65c16a020f15
+:ADDED: [2026-10-21 Wed 22:04]
+:END:
+
+Review =src/tui/navigation.rs= and =src/tui/navigation/=, =src/tui/preview.rs=, the file, entry, mark and search pickers, =src/directory/=, link resolution. Write the area's section; append one mailbox ready line; continue.
+
+* TODO Background work, statistics and providers
+:PROPERTIES:
+:ID: org:01a161fe-d8c5-7231-9123-65c01769deb0
+:ADDED: [2026-10-21 Wed 22:04]
+:END:
+
+Review =src/worker.rs= and =src/worker/=, file monitoring, async open, interaction statistics and collector, =src/frontend/=, git resources, CLI output paths. Write the area's section; append one mailbox ready line; continue.
+
+* TODO Summary and ranking
+:PROPERTIES:
+:ID: org:01a161fe-d8c4-7746-911d-de5dd6c74af7
+:ADDED: [2026-10-21 Wed 22:04]
+:END:
+
+Write the opening summary; run =c check=; report ready and wait.

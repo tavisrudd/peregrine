@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C845
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a161fd-5c1f-7165-b914-f16d3a950b13
+:ADDED: [2026-10-21 Wed 22:02]
+:END:
+#+title: C845 — Passive pointer events cancel pending visits
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a161fe-8ea9-703f-96a5-973c109a3a62
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+While a visit is still being prepared on a worker (a reload, a mark-ring or
+history revisit, a =[= or =]= step, a mode switch), =run_core_loop= cancels
+it on any =Event::Key= or =Event::Mouse=. Key releases are filtered earlier
+by =ignored_input=, but pointer motion and button releases are not: a
+=Moved= event over the document body passes routing and the position
+witness check, reaches the cancellation block, drops the job and restores
+the return location. Moving the mouse while a slow reload or revisit is
+loading therefore silently abandons it. With hover tracking on, a resting
+hand on the mouse is enough.
+
+Code: [[file-rev:0a332020:src/tui.rs][run_core_loop, the pending-visit block]]
+(lines 6676–6683), [[file-rev:0a332020:src/tui/input_orchestration.rs][ignored_input]].
+Verified by reading at 0a332020; current main has not changed these paths.
+[[file:../C63/index.org][C63]] covers what a cancelled source revisit
+loses; this card is about which inputs may cancel.
+Source: [[id:org:01a161fa-f1ee-701a-b31f-443ac7c0795d][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a161fe-8ea9-703f-96a5-973b64b3e0cf
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Allowed paths: the pending-visit block in =src/tui.rs=,
+=src/tui/input_orchestration.rs=, runner tests, =README.md= if a cancel rule
+is stated there, =docs/context/drawing-and-input.org= and this card.
+
+Out of scope: mouse input as named commands (C365), retaining a cancelled
+revisit's state (C63), the pending source-open cancellation rule.
+
+Done when:
+- [ ] A runner regression that fails on main holds a reload worker, sends
+  =Moved= and a button =Up= over the body, releases the worker and requires
+  the new snapshot to install.
+- [ ] A key press, click and wheel event still cancel as now, leaving the
+  original snapshot usable.
+- [ ] One predicate decides which inputs cancel a pending visit, shared
+  with the typeahead classification rather than a second list.
+- [ ] UI check at 100 and 54 columns: reload a large file with a gated or
+  slow provider and move the mouse while it loads.
+
+Stop and record if: hover over a link during a pending visit needs to start
+a preview that conflicts with the pending job; record the interaction here.
+
+* TODO Intentional input cancels
+:PROPERTIES:
+:ID: org:01a161fe-8ea9-703f-96a5-973a5e4c3ead
+:ADDED: [2026-10-21 Wed 22:03]
+:END:
+
+Classify passive pointer events (motion, release, drag without a press
+target) as non-cancelling, reusing the classification =typeahead_input=
+already makes.
