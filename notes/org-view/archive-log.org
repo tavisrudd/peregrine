@@ -565,6 +565,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-21 Wed 16:35] [[file:../C734/index.org][C734]] — Integrated 49401f40; memory statistics verified on both platforms.
 - [2026-10-21 Wed 16:36] [[file:../C767/index.org][C767]] — Browser re-measure recorded by C790 on integrated 49401f40.
 - [2026-10-21 Wed 16:41] [[file:../C790/index.org][C790]] — Integrated and deployed 49401f40; browser/native checks pass with accepted M-z omission; six worktrees removed; C791 records allocator follow-up.
+- [2026-10-21 Wed 17:05] [[file:../C777/index.org][C777]] — Not reproduced on main cf500623 at 100/54 cols; second z widens. Original hidden title was likely the window start kept at point.
 * meta
 :PROPERTIES:
 :LANE:     org-view

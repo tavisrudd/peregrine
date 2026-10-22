@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C777
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C755 review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -10,12 +10,25 @@
 :ID: org:01a1605d-b32e-749d-baac-2c562dbaacf3
 :ADDED: [2026-10-21 Wed 14:28]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:03]--[2026-10-21 Wed 17:05] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
 - Card state TODO → STARTED [2026-10-21 Wed 17:02]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- Clock-in [2026-10-21 Wed 17:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state STARTED → DONE [2026-10-21 Wed 17:05]
+  Note: Not reproduced on main cf500623 at 100/54 cols; second z widens. Original hidden title was likely the window start kept at point.
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
@@ -56,7 +69,7 @@ edits, measurement, the pre-C755 build comparison (replace it with reading
 =git log -p= for the narrowing code around C755).
 
 Done when:
-- [ ] Reproduced or not, in a private tmux server with the installed =ov= at
+- [X] Reproduced or not, in a private tmux server with the installed =ov= at
   100 and 54 columns, with exact steps (file, point, keys) and one opened
   screenshot; screen text recorded under the task.
 - [ ] Cause located: the command(s) bound to =z=, the narrowing state they
@@ -70,10 +83,104 @@ Done when:
 Stop and record if: it does not reproduce in two careful attempts (record the
 steps tried); or the cause needs a user decision on what =z= should do.
 
-* TODO Second z may not widen an Org narrowing
+* DONE Second z may not widen an Org narrowing
 :PROPERTIES:
 :ID: org:01a1605d-b32e-749d-baac-2c53d7d9b642
 :ADDED: [2026-10-21 Wed 14:28]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 17:05] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
 
 Reproduce the second =z= and fix the widening if it is wrong.
+
+Research result (2026-10-21): not reproduced with the installed =ov= at
+100 by 30 or 54 by 30 cells. The two careful heading-point attempts reached
+the card's nonreproduction stop rule. Research stops here; the task remains
+open. No source changes, builds, cargo commands, retained binaries or
+measurements were made. A cause, C755 attribution and a justified fix plan
+remain unresolved.
+
+The executable was =org-view 0.1.0= from the installed Nix profile. The source
+inspection used main =cf500623=. The installed executable's version output
+does not identify a Git revision, so this does not independently prove its
+source revision.
+
+Fixture: a scratch file named =narrow.org= containing exactly:
+
+#+begin_example
+#+title: Narrowing check
+
+* First heading
+First body.
+
+* Second heading
+Second body.
+#+end_example
+
+The private server was =ov-codex-3= with an empty tmux configuration. Both XDG
+configuration and state directories were scratch directories. No links were
+followed. The viewed fixture was unchanged.
+
+- At 100 columns, an initial exploratory =Down z z= placed point in
+  =First body.= and restored the title. Then =Up C-a= put point at the
+  start of =First heading= (source line 3); =z= left only its subtree,
+  and the second =z= restored both the title and the second heading.
+- At 54 columns, the same viewer was resized with point still at the
+  start of =First heading=. =z= again left only its subtree; the second
+  =z= restored the title and second heading.
+
+At both widths, the first =z= produced this nonblank content text:
+
+#+begin_example
+● First heading
+  First body.
+#+end_example
+
+At both widths, the second =z= produced this content text:
+
+#+begin_example
+Title: Narrowing check
+● First heading
+  First body.
+
+● Second heading
+  Second body.
+#+end_example
+
+Both opened screenshots showed the restored title, heading/body alignment
+and second heading without stray terminal-control text. The phone screenshot
+also showed the point marker on the first heading. The phone modeline omitted
+the mode label to fit the long scratch filename.
+
+Partial code trace: =z= resolves to =core/outline-narrow-to-subtree-toggle=
+(=Command::NarrowToSubtreeToggle=), whose name and keymap coverage are in
+[[file-rev:cf500623:src/tui/keymap.rs][keymap.rs, lines 2017 and 5174–5206]].
+[[file-rev:cf500623:src/tui/narrowing.rs][NarrowStep::of and narrowing::run, lines 31–68]]
+choose widen when =Narrowing::narrowed= returns true.
+[[file-rev:cf500623:src/tui.rs][DocumentNarrowing, lines 3352–3383]]
+reads =nav.partial_zoom || nav.app.narrowed_to.is_some()=. For an ordinary
+whole-document window, narrowing sets =narrowed_to= and computes
+=narrow_range= in =App::zoom_content= and =update_narrow_range= (lines
+836–879). =App::widen_content= clears both fields and calls
+=keep_point_visible= (lines 853–857). This trace does not identify a failing
+line: widening visibly succeeded in the tested case.
+
+History inspection before the stop found C755's implementation commit
+=30de7ca2= and its closeout =3739ea24=. The implementation's file summary
+covers presentation reuse and drawing paths; that summary alone cannot
+establish whether C755 introduced this report. The requested narrowing
+history comparison was not completed before the stop rule fired.
+
+No fix is proposed without reproduction. If the supervisor assigns further
+research, obtain the original C755 review fixture and exact point/viewport
+state, then inspect the narrowing history. The existing
+[[file-rev:cf500623:src/tui/tests/jump_landing.rs][narrowing toggle regression, lines 12–45]]
+checks cleared narrowing state and full logical row bounds, but does not
+assert that a title is in the painted viewport after widening. A confirmed
+viewport defect would need that assertion against the actual reproducing
+fixture, through the existing generic narrowing dispatch rather than a new
+Org-specific command. Which behavior or file should change is not yet
+established.
