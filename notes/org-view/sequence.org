@@ -132,7 +132,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C647/index.org][C647]] — Source --print colours with tree-sitter like the viewer.
 - [[file:../C648/index.org][C648]] — Type-at-point highlighter uses the buffer's tree-sitter colours.
 - [[file:../C623/index.org][C623]] — Startup record matches the usable-frame definition.
-- [[file:../C622/index.org][C622]] — Interaction statistics at phone width (layout decision first).
 - [[file:../C172/index.org][C172]] — Cache isearch matchers by query.
 - [[file:../C808/index.org][C808]] — Remaining views use the shared query cache and prompt writer.
 - [[file:../C546/index.org][C546]] — Shared completion list and layered maps.
