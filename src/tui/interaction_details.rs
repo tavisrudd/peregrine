@@ -824,6 +824,7 @@ pub(super) struct RecentEvent {
     /// Platform memory in KiB when the collector processed the record; zero
     /// when no sample was taken.
     pub(super) memory_kib: u32,
+    pub(super) presentation: Option<super::interaction_statistics::Presentation>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -1635,9 +1636,23 @@ fn event_details(
             "Stages are named steps inside the tasks above, in start order.".into(),
         ]));
     }
+    table.push(table_row(
+        "Terminal rows written",
+        sample.presentation.map_or_else(
+            || "Unknown".to_owned(),
+            |value| value.rows_written.to_string(),
+        ),
+    ));
+    table.push(table_row(
+        "Kept body rows",
+        sample.presentation.map_or(
+            "Unknown",
+            |value| if value.kept_body_rows { "Yes" } else { "No" },
+        ),
+    ));
     node.body.push(OrgBlock::Table(table));
     if !raw_retained && bounds.is_some() {
-        node.body.push(OrgBlock::Paragraph(vec!["This record's raw trace has expired from the span ring: phase times come from the record's own summary, and worker tasks, milestones and presentation counters are no longer available.".into()]));
+        node.body.push(OrgBlock::Paragraph(vec!["This record's raw trace has expired from the span ring: phase times come from the record's own summary, and worker tasks, milestones and per-attempt presentation counters are no longer available. The last presentation's row count and kept-body flag remain with this record.".into()]));
     }
     if admission.is_some_and(|wait| !wait.is_zero()) {
         node.body.push(OrgBlock::Paragraph(vec!["Before UI admission is the observed origin-to-first-queue-span gap. It is separate from retained UI phases and does not imply trace loss.".into()]));
@@ -2003,6 +2018,7 @@ mod tests {
             outcome: Outcome::Presented,
             elapsed_us,
             memory_kib: 0,
+            presentation: None,
         }
     }
 
@@ -2066,6 +2082,30 @@ mod tests {
         let index = TraceIndex::new(&trace, &permit).unwrap();
         let details = event_details(recent, &index, &permit).unwrap();
         write_document("", [details], 8192, Spacing::Blank).to_string()
+    }
+
+    #[test]
+    fn last_presentation_evidence_survives_expired_raw_trace_in_details() {
+        for (rows, kept) in [(0, true), (30, false)] {
+            let mut recent = sample(3, 7, 900);
+            recent.presentation = Some(super::super::interaction_statistics::Presentation {
+                rows_written: rows,
+                kept_body_rows: kept,
+            });
+            let text = render_event(Vec::new(), recent);
+            for (label, expected) in [
+                ("Terminal rows written", rows.to_string()),
+                ("Kept body rows", if kept { "Yes" } else { "No" }.to_owned()),
+            ] {
+                let line = text.lines().find(|line| line.contains(label)).expect(&text);
+                assert!(
+                    line.split('|').any(|cell| cell.trim() == expected),
+                    "{line}"
+                );
+            }
+        }
+        let text = render_event(Vec::new(), sample(3, 7, 900));
+        assert!(text.lines().filter(|line| line.contains("Unknown")).count() >= 2);
     }
 
     #[test]
@@ -2629,6 +2669,7 @@ mod tests {
                     changed: false,
                     rows: 0,
                     bytes: 20,
+                    kept_body_rows: false,
                 },
                 Record::Presentation {
                     id: EventId(1),
@@ -2638,6 +2679,7 @@ mod tests {
                     changed: true,
                     rows: 2,
                     bytes: 80,
+                    kept_body_rows: false,
                 },
             ],
             recent,
@@ -2841,6 +2883,7 @@ mod tests {
             changed: true,
             rows: 2,
             bytes: 20,
+            kept_body_rows: false,
         };
         let text = render_event(
             vec![
@@ -3080,6 +3123,7 @@ mod tests {
                     changed: true,
                     rows: 1,
                     bytes: 1,
+                    kept_body_rows: false,
                 },
             ],
             sample(1, 309, 100),

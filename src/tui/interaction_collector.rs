@@ -322,6 +322,9 @@ struct Aggregate {
     start_order: VecDeque<event_trace::EventId>,
     pending_ends: HashMap<event_trace::EventId, Record>,
     end_order: VecDeque<event_trace::EventId>,
+    pending_presentations:
+        HashMap<event_trace::EventId, super::interaction_statistics::Presentation>,
+    presentation_order: VecDeque<event_trace::EventId>,
     starts_evicted: u64,
     ends_evicted: u64,
 }
@@ -350,6 +353,8 @@ impl Aggregate {
             start_order: VecDeque::with_capacity(MATCH_CAPACITY),
             pending_ends: HashMap::with_capacity(MATCH_CAPACITY),
             end_order: VecDeque::with_capacity(MATCH_CAPACITY),
+            pending_presentations: HashMap::with_capacity(MATCH_CAPACITY),
+            presentation_order: VecDeque::with_capacity(MATCH_CAPACITY),
             starts_evicted: 0,
             ends_evicted: 0,
         }
@@ -360,6 +365,33 @@ impl Aggregate {
         if let Some(id) = super::interaction_event_context::record_event_id(record) {
             if !self.statistics.observe_context(id, record) {
                 self.pending_contexts.observe(id, record);
+            }
+        }
+        if let Record::Presentation {
+            id,
+            rows,
+            kept_body_rows,
+            ..
+        } = record
+        {
+            let presentation = super::interaction_statistics::Presentation {
+                rows_written: rows,
+                kept_body_rows,
+            };
+            if !self.statistics.observe_presentation(id, presentation) {
+                if !self.pending_presentations.contains_key(&id) {
+                    if self.presentation_order.len() == MATCH_CAPACITY {
+                        let pending = &self.pending_presentations;
+                        self.presentation_order
+                            .retain(|id| pending.contains_key(id));
+                    }
+                    if self.presentation_order.len() == MATCH_CAPACITY {
+                        let old = self.presentation_order.pop_front().unwrap();
+                        self.pending_presentations.remove(&old);
+                    }
+                    self.presentation_order.push_back(id);
+                }
+                self.pending_presentations.insert(id, presentation);
             }
         }
         match record {
@@ -423,6 +455,7 @@ impl Aggregate {
         } = &mut record
         {
             *started = start;
+            let presentation = self.pending_presentations.remove(id);
             if *class == event_trace::EventClass::Interaction {
                 let mut context = self.pending_contexts.take(*id).unwrap_or_default();
                 context.observe(Record::EventEnded {
@@ -442,6 +475,9 @@ impl Aggregate {
                     first_response.map(|at| at.saturating_duration_since(start)),
                     context,
                 );
+                if let Some(presentation) = presentation {
+                    self.statistics.observe_presentation(*id, presentation);
+                }
                 if let Some(kib) = self.memory.as_ref().and_then(ProcessMemory::sample_kib) {
                     self.statistics.record_memory(kib);
                 }
@@ -953,6 +989,7 @@ fn apply_patch(span: &mut Value, record: Record, epoch: Instant, unix_epoch: Sys
             changed,
             rows,
             bytes,
+            kept_body_rows,
             ..
         } => (
             "events",
@@ -964,6 +1001,7 @@ fn apply_patch(span: &mut Value, record: Record, epoch: Instant, unix_epoch: Sys
                     {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
                     {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
                     {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
+                    {"key": "ov.presentation.kept_body_rows", "value": {"boolValue": kept_body_rows}},
                 ],
             }),
         ),
@@ -1175,10 +1213,12 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             changed,
             rows,
             bytes,
+            kept_body_rows,
         } => json!({
             "type": "presentation", "event_id": id.0, "at_ns": ns(at),
             "frame": frame, "serial": serial,
             "changed": changed, "rows": rows, "bytes": bytes,
+            "kept_body_rows": kept_body_rows,
         }),
         Record::Link { context, target } => json!({
             "type": "link", "event_id": context.event_id.0,
@@ -1899,6 +1939,95 @@ mod tests {
     }
 
     #[test]
+    fn pending_presentation_evidence_has_a_fixed_bound() {
+        let at = Instant::now();
+        let mut aggregate = Aggregate::default();
+        for id in 0..=MATCH_CAPACITY as u64 {
+            aggregate.record(Record::Presentation {
+                id: EventId(id),
+                frame: 0,
+                serial: id,
+                at,
+                changed: true,
+                rows: id,
+                bytes: 0,
+                kept_body_rows: true,
+            });
+        }
+        assert_eq!(aggregate.pending_presentations.len(), MATCH_CAPACITY);
+        assert_eq!(aggregate.presentation_order.len(), MATCH_CAPACITY);
+        assert!(!aggregate.pending_presentations.contains_key(&EventId(0)));
+        assert!(aggregate
+            .pending_presentations
+            .contains_key(&EventId(MATCH_CAPACITY as u64)));
+    }
+
+    #[test]
+    fn last_presentation_fields_are_retained_and_unknown_stays_unknown() {
+        let epoch = Instant::now();
+        let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
+            span_capacity: 1,
+            ..super::super::config::Telemetry::default()
+        });
+        for (id, rows, kept) in [(1, 0, true), (2, 30, false), (3, 0, false)] {
+            aggregate.record(Record::EventStarted {
+                id: EventId(id),
+                origin: Origin::Key,
+                at: epoch,
+            });
+            if id != 3 {
+                aggregate.record(Record::Presentation {
+                    id: EventId(id),
+                    frame: 0,
+                    serial: id,
+                    at: epoch,
+                    changed: true,
+                    rows,
+                    bytes: 100,
+                    kept_body_rows: kept,
+                });
+            }
+            aggregate.record(Record::EventEnded {
+                id: EventId(id),
+                class: event_trace::EventClass::Interaction,
+                origin: Origin::Key,
+                outcome: event_trace::Outcome::Presented,
+                started: epoch,
+                ended: epoch + Duration::from_micros(10),
+                first_response: None,
+            });
+        }
+        let mut exported: Value = serde_json::from_str(&aggregate.statistics.dump_json()).unwrap();
+        let records = exported["recent_samples"].as_array().unwrap();
+        assert_eq!(records[0]["rows_written"], 0);
+        assert_eq!(records[0]["kept_body_rows"], true);
+        assert_eq!(records[1]["rows_written"], 30);
+        assert_eq!(records[1]["kept_body_rows"], false);
+        assert!(records[2]["rows_written"].is_null());
+        assert!(records[2]["kept_body_rows"].is_null());
+        assert!(!aggregate
+            .trace
+            .iter()
+            .any(|record| matches!(record, Record::Presentation { .. })));
+        // Late presentation evidence updates the exact retained event only.
+        aggregate.record(Record::Presentation {
+            id: EventId(1),
+            frame: 0,
+            serial: 4,
+            at: epoch,
+            changed: true,
+            rows: 2,
+            bytes: 100,
+            kept_body_rows: false,
+        });
+        exported = serde_json::from_str(&aggregate.statistics.dump_json()).unwrap();
+        assert_eq!(exported["recent_samples"][0]["rows_written"], 2);
+        assert_eq!(exported["recent_samples"][0]["kept_body_rows"], false);
+        assert_eq!(exported["recent_samples"][1]["rows_written"], 30);
+        assert!(aggregate.pending_presentations.is_empty());
+    }
+
+    #[test]
     fn presentation_export_preserves_changed_flag_and_shared_output_counts() {
         let epoch = Instant::now();
         let mut aggregate = Aggregate::default();
@@ -1915,6 +2044,7 @@ mod tests {
             changed: false,
             rows: 0,
             bytes: 20,
+            kept_body_rows: true,
         });
         aggregate.record(Record::EventEnded {
             class: crate::event_trace::EventClass::Interaction,
@@ -1942,6 +2072,7 @@ mod tests {
         assert_eq!(record["serial"], 42);
         assert_eq!(record["rows"], 0);
         assert_eq!(record["bytes"], 20);
+        assert_eq!(record["kept_body_rows"], true);
         let spans = exported["resourceSpans"][0]["scopeSpans"][0]["spans"]
             .as_array()
             .unwrap();
@@ -2673,19 +2804,21 @@ mod tests {
                         changed,
                         rows,
                         bytes,
+                        kept_body_rows,
                     } => (
                         Context::root(id).span_id,
                         "events",
                         json!({
-                            "name": "presentation", "timeUnixNano": unix_ns(at),
-                            "attributes": [
-                                {"key": "ov.presentation.frame", "value": {"intValue": frame.to_string()}},
-                                {"key": "ov.presentation.serial", "value": {"intValue": serial.to_string()}},
-                                {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
-                                {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
-                                {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
-                            ],
-                        }),
+                                "name": "presentation", "timeUnixNano": unix_ns(at),
+                                "attributes": [
+                                    {"key": "ov.presentation.frame", "value": {"intValue": frame.to_string()}},
+                                    {"key": "ov.presentation.serial", "value": {"intValue": serial.to_string()}},
+                                    {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
+                                    {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
+                                    {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
+                        {"key": "ov.presentation.kept_body_rows", "value": {"boolValue": kept_body_rows}},
+                                ],
+                            }),
                     ),
                     Record::Milestone { id, name, at } => (
                         Context::root(id).span_id,
@@ -2800,6 +2933,7 @@ mod tests {
             changed: true,
             rows: 24,
             bytes: 900,
+            kept_body_rows: false,
         });
         // An end whose start never arrived waits in the pending map.
         aggregate.record(Record::EventEnded {

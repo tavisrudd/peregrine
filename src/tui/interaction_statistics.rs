@@ -119,6 +119,14 @@ impl Outcome {
     }
 }
 
+/// The last successful presentation observed for one interaction. Missing
+/// evidence stays unknown rather than implying a zero-row full repaint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Presentation {
+    pub rows_written: u64,
+    pub kept_body_rows: bool,
+}
+
 #[derive(Clone, Copy)]
 struct Sample {
     event_id: Option<crate::event_trace::EventId>,
@@ -130,6 +138,7 @@ struct Sample {
     /// Platform memory in KiB when the collector processed this record;
     /// zero when no sample was taken.
     memory_kib: u32,
+    presentation: Option<Presentation>,
 }
 
 pub(crate) struct Statistics {
@@ -292,6 +301,7 @@ impl Statistics {
             first_response_us,
             outcome,
             memory_kib: 0,
+            presentation: None,
         });
     }
 
@@ -341,9 +351,27 @@ impl Statistics {
         id: crate::event_trace::EventId,
         record: crate::event_trace::Record,
     ) -> bool {
-        let Some(ordinal) = self.recent_index.get(id) else {
+        let Some(sample) = self.sample_mut(id) else {
             return false;
         };
+        sample.context.observe(record);
+        true
+    }
+
+    pub(super) fn observe_presentation(
+        &mut self,
+        id: crate::event_trace::EventId,
+        presentation: Presentation,
+    ) -> bool {
+        let Some(sample) = self.sample_mut(id) else {
+            return false;
+        };
+        sample.presentation = Some(presentation);
+        true
+    }
+
+    fn sample_mut(&mut self, id: crate::event_trace::EventId) -> Option<&mut Sample> {
+        let ordinal = self.recent_index.get(id)?;
         let first = self.version.saturating_sub(self.recent.len() as u64) + 1;
         let offset = usize::try_from(ordinal - first).expect("retained completion ordinal");
         let sample = &mut self.recent[offset];
@@ -352,8 +380,7 @@ impl Statistics {
             Some(id),
             "context index matches its owning sample"
         );
-        sample.context.observe(record);
-        true
+        Some(sample)
     }
 
     /// Explicit cold projection: identity survives independently of raw phases.
@@ -406,6 +433,8 @@ impl Statistics {
             "completed_result_us": (sample.outcome == Outcome::Presented).then_some(sample.elapsed_us),
             "first_response_us": sample.first_response_us,
             "memory_kib": (sample.memory_kib != 0).then_some(sample.memory_kib),
+            "rows_written": sample.presentation.map(|value| value.rows_written),
+            "kept_body_rows": sample.presentation.map(|value| value.kept_body_rows),
         })).collect();
         let kinds: Vec<_> = Kind::ALL.iter().map(|kind| json!({
             "kind": kind,
@@ -477,6 +506,7 @@ impl Statistics {
                 outcome: sample.outcome,
                 elapsed_us: sample.elapsed_us,
                 memory_kib: sample.memory_kib,
+                presentation: sample.presentation,
             })
             .collect()
     }
@@ -2087,6 +2117,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Presented,
                 memory_kib: 0,
+                presentation: None,
             };
             let samples = VecDeque::from([
                 sample(Kind::Startup, startup_us),
@@ -2196,6 +2227,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Presented,
                 memory_kib: 0,
+                presentation: None,
             },
             Sample {
                 context: EventContext::default(),
@@ -2205,6 +2237,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Presented,
                 memory_kib: 0,
+                presentation: None,
             },
             Sample {
                 context: EventContext::default(),
@@ -2214,6 +2247,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Coalesced,
                 memory_kib: 0,
+                presentation: None,
             },
         ]);
         let commands = HashMap::from([
@@ -2258,6 +2292,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Presented,
                 memory_kib: 0,
+                presentation: None,
             })
             .collect();
         let commands = HashMap::from([(crate::event_trace::EventId(3), "core/test-worker".into())]);
@@ -2343,6 +2378,7 @@ mod tests {
                 first_response_us: None,
                 outcome: Outcome::Presented,
                 memory_kib: 0,
+                presentation: None,
             })
             .collect();
         let commands: HashMap<_, _> = (11..=26)

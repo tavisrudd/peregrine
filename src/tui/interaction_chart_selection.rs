@@ -325,6 +325,7 @@ mod tests {
                 outcome: Outcome::Presented,
                 elapsed_us: 100 + index,
                 memory_kib: 0,
+                presentation: None,
             })
             .collect();
         let mut builder = Builder::new(Arc::new(FrozenDetails {
@@ -390,6 +391,7 @@ mod tests {
                     outcome: Outcome::Presented,
                     elapsed_us: 100 + index as u64,
                     memory_kib: 0,
+                    presentation: None,
                 })
                 .collect(),
         });
@@ -431,6 +433,7 @@ mod tests {
                 outcome: Outcome::Presented,
                 elapsed_us,
                 memory_kib: 0,
+                presentation: None,
             })
             .collect();
         let frozen = Arc::new(FrozenDetails {
@@ -531,6 +534,7 @@ mod tests {
                     outcome: Outcome::Presented,
                     elapsed_us: id,
                     memory_kib: 0,
+                    presentation: None,
                 })
                 .collect(),
         });
@@ -584,6 +588,7 @@ mod tests {
                     outcome: Outcome::Presented,
                     elapsed_us: id,
                     memory_kib: 0,
+                    presentation: None,
                 })
                 .collect(),
         });

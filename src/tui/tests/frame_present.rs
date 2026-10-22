@@ -670,3 +670,66 @@ fn warm_kept_body_character_motion_allocates_nothing() {
         }
     }
 }
+
+#[test]
+fn presentation_records_report_kept_character_frames_and_full_repaints() {
+    use super::super::interaction_statistics::Kind;
+    use crate::event_trace::{EventId, Record};
+    let fixture = Fixture::new("presentation-evidence");
+    for width in [100, 54] {
+        let mut session = cursor_test_session(&fixture, width, false);
+        for (index, (code, command)) in [
+            (KeyCode::Right, None),
+            (KeyCode::Right, Some(ViewCommand::ForwardChar)),
+            (KeyCode::Left, Some(ViewCommand::BackwardChar)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if index == 1 {
+                run_cursor_fixture(&mut session, ViewCommand::ForwardChar, None);
+                publish_checked(&mut session, "warm current-line paint");
+            }
+            let now = Instant::now();
+            session.frame.input.interaction_timing.enter(
+                InputEvent::with_stamp(
+                    Event::Key(KeyEvent::new(code, KeyModifiers::NONE)),
+                    Some(super::super::interaction_input::Stamp {
+                        id: index as u64 + 1,
+                        started: now,
+                        kind: Kind::Key,
+                    }),
+                ),
+                now,
+            );
+            if let Some(command) = command {
+                run_cursor_fixture(&mut session, command, None);
+            }
+            session
+                .frame
+                .input
+                .interaction_timing
+                .settle(Instant::now());
+            let (kept, written) = publish_checked(&mut session, "presentation evidence");
+            let expected_kept = index != 0;
+            assert_eq!(kept, expected_kept);
+            if !expected_kept {
+                assert!(written.rows > 0);
+            }
+            assert!(
+                matches!(session.frame.input.interaction_timing.last_presentation,
+                Some(Record::Presentation { id, rows, kept_body_rows, .. })
+                if id == EventId(index as u64 + 1)
+                    && rows == written.rows as u64 && kept_body_rows == expected_kept),
+                "frame evidence: {:?}; expected rows {}, kept {expected_kept}",
+                session.frame.input.interaction_timing.last_presentation,
+                written.rows
+            );
+            session
+                .frame
+                .input
+                .interaction_timing
+                .complete(Instant::now(), true, false);
+        }
+    }
+}

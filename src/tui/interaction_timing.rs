@@ -118,6 +118,8 @@ pub(super) struct Tracker {
     #[cfg(test)]
     last_terminal_phase: Option<Record>,
     #[cfg(test)]
+    pub(super) last_presentation: Option<Record>,
+    #[cfg(test)]
     closed_phases: Vec<(Phase, Instant, Instant)>,
 }
 
@@ -136,6 +138,8 @@ impl Default for Tracker {
             statistics: super::interaction_statistics::Statistics::default(),
             #[cfg(test)]
             last_terminal_phase: None,
+            #[cfg(test)]
+            last_presentation: None,
             // Preallocated and capped so allocation regressions stay exact.
             #[cfg(test)]
             closed_phases: Vec::with_capacity(16),
@@ -592,15 +596,16 @@ impl Tracker {
     }
 
     pub(super) fn presentation(
-        &self,
+        &mut self,
         at: Instant,
         changed: bool,
         frame: super::window::FrameId,
         serial: u64,
         written: super::presenter::Written,
+        kept_body_rows: bool,
     ) {
         for id in self.pending.into_iter().flatten() {
-            trace::emit(Record::Presentation {
+            let record = Record::Presentation {
                 id: EventId(id),
                 frame: frame.0 as u64,
                 serial,
@@ -608,7 +613,13 @@ impl Tracker {
                 changed,
                 rows: written.rows as u64,
                 bytes: written.bytes as u64,
-            });
+                kept_body_rows,
+            };
+            #[cfg(test)]
+            {
+                self.last_presentation = Some(record);
+            }
+            trace::emit(record);
         }
     }
 
@@ -1064,6 +1075,7 @@ mod lifecycle_tests {
             super::super::window::FrameId(0),
             1,
             super::super::presenter::Written { rows: 1, bytes: 32 },
+            false,
         );
         let finish = start + Duration::from_secs(1);
         tracker.complete(finish, false, false);

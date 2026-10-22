@@ -905,7 +905,6 @@ impl Canvas {
     }
 
     /// Whether this frame keeps any presented body rows.
-    #[cfg(test)]
     pub(super) fn keeps_body(&self) -> bool {
         self.body.kept.is_some()
     }

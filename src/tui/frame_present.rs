@@ -567,6 +567,7 @@ pub(super) fn publish(
             .presented_serial()
             .expect("successful presentation has an identity"),
         written,
+        frame.display.canvas.keeps_body(),
     );
     frame.commit_parked_link_witnesses(navigation);
     key_input::accept_terminal_region(output.origin(), frame.display.canvas.height());

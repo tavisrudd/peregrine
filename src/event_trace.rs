@@ -302,6 +302,7 @@ pub(crate) enum Record {
         changed: bool,
         rows: u64,
         bytes: u64,
+        kept_body_rows: bool,
     },
     Link {
         context: Context,

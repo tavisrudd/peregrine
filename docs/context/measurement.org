@@ -93,6 +93,15 @@ than treating automatic policy as universally unpaced.
 The explicit frozen snapshot and dump are background collector work; the hot
 path appends fixed records and flushes only at event/render boundaries.
 
+Each successful presentation exports its existing terminal-row count as =rows=
+and the composed canvas's =kept_body_rows= boolean. Retained interaction samples
+export =rows_written= and =kept_body_rows= for their last observed successful
+presentation; the record detail table shows both. Missing presentation evidence
+is =null= in the dump and Unknown in the detail table. These values survive raw
+trace eviction. They describe one frame, not the sum of provisional and final
+frames; the raw presentation records retain each attempt. A shared frame reports
+the same counts for each interaction it serves, without dividing the output.
+
 Platform memory is sampled on the collector thread, never the UI thread. The
 source is per platform (=ProcessMemory= and =MEMORY_SOURCE= in
 =src/tui/interaction_collector.rs=). On Linux the collector opens
