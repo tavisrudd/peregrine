@@ -205,6 +205,24 @@ impl StageSlot {
             None => StagePoll::Pending,
         }
     }
+    /// Wait for a resize producer or its current preparation to publish,
+    /// leaving admission and installation to the ordinary geometry poll.
+    #[cfg(test)]
+    pub(in crate::tui) fn wait_ready(&mut self) {
+        if self.invalidated {
+            return;
+        }
+        if let Some(job) = self.preparing.as_mut() {
+            job.wait_ready();
+        } else if let Ok(next) = self.receiver.recv() {
+            // Resize producers publish one App and disconnect. Preserve that
+            // result for poll, just as WorkerJob::wait_ready does for its owner.
+            let (send, receive) = mpsc::channel();
+            send.send(next).unwrap();
+            self.receiver = receive;
+        }
+    }
+
     #[cfg(test)]
     pub(in crate::tui) fn adopt_for_test(next: App, app: &mut App) {
         // Legacy projection fixtures supply independently prepared Apps.

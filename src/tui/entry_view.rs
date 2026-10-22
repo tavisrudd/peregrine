@@ -7584,6 +7584,48 @@ mod tests {
     /// shows.
     #[test]
     fn a_resized_directory_preview_loads_the_rows_it_shows_before_drawing() {
+        // EntrySource is retained with a static lifetime by the real controller.
+        // Keep this small test-local provider alive; each gate is taken and freed.
+        struct ReloadGate {
+            started: std::sync::mpsc::Sender<()>,
+            release: std::sync::mpsc::Receiver<()>,
+        }
+        struct ReloadSource {
+            gate: Mutex<Option<ReloadGate>>,
+        }
+        impl EntrySource for ReloadSource {
+            fn load(
+                &self,
+                root: &Path,
+                policy: EntryPolicy,
+                permit: &WorkerPermit,
+            ) -> Result<Arc<dyn EntrySnapshot>, String> {
+                crate::directory::DirectorySource.load(root, policy, permit)
+            }
+            fn selection_metadata(&self) -> bool {
+                crate::directory::DirectorySource.selection_metadata()
+            }
+            fn load_preview(
+                &self,
+                root: &Path,
+                policy: EntryPolicy,
+                rows: usize,
+                permit: &WorkerPermit,
+            ) -> Result<Arc<dyn EntrySnapshot>, String> {
+                let snapshot =
+                    crate::directory::DirectorySource.load_preview(root, policy, rows, permit)?;
+                let gate = self.gate.lock().unwrap().take();
+                if let Some(gate) = gate {
+                    gate.started.send(()).map_err(|error| error.to_string())?;
+                    gate.release.recv().map_err(|error| error.to_string())?;
+                    permit.check()?;
+                }
+                Ok(snapshot)
+            }
+        }
+        let source: &'static ReloadSource = Box::leak(Box::new(ReloadSource {
+            gate: Mutex::new(None),
+        }));
         let fixture = FileFixture::new("taller-directory-preview");
         for top in ["alpha", "beta", "gamma"] {
             // More rows than the tall pane shows, so no height covers all.
@@ -7594,9 +7636,9 @@ mod tests {
                 std::fs::write(directory.join("other.rs"), "fn other() {}\n").unwrap();
             }
         }
-        let prepare = |height| {
+        let prepare = |source: &'static dyn EntrySource, height| {
             prepare_entry_provider(
-                &crate::directory::DirectorySource,
+                source,
                 &crate::mode::DIRECTORY_MODE,
                 &fixture.0,
                 EntryPolicy::default(),
@@ -7620,40 +7662,87 @@ mod tests {
                 .collect()
         };
         let settle = |buffer: &mut Buffer| {
-            let deadline = Instant::now() + Duration::from_secs(10);
             while buffer.geometry_pending() {
+                let Buffer::Document(document) = buffer else {
+                    unreachable!();
+                };
+                let mut waited = false;
+                if let Some(stage) = document.stage_rx.as_mut() {
+                    stage.wait_ready();
+                    waited = true;
+                }
+                waited |= document.app.entries.as_mut().unwrap().wait_ready();
+                assert!(waited, "pending geometry must have a publication to await");
                 buffer.poll_geometry(Duration::ZERO);
                 buffer.poll_background(Duration::ZERO);
-                assert!(Instant::now() < deadline);
-                std::thread::sleep(Duration::from_millis(1));
             }
         };
-        let mut tall = prepare(40);
-        let mut short = prepare(6);
-        let mut buffer = prepare(6);
-        // The load height's slack covers the window chrome below it, so the
-        // first projection needs no second load.
-        for prepared in [&mut tall, &mut buffer] {
-            let entries = prepared.entry_window().unwrap();
+        let mut tall = prepare(&crate::directory::DirectorySource, 40);
+        let mut short = prepare(&crate::directory::DirectorySource, 6);
+        assert_ne!(rows(&mut short), rows(&mut tall));
+        for hold_across_poll in [true, false] {
+            let mut buffer = prepare(source, 6);
+            // The load height's slack covers the window chrome below it, so
+            // the first projection needs no second load.
+            let entries = buffer.entry_window().unwrap();
             assert!(entries.snapshot.covers_rows(entries.size.1));
+            assert!(!entries.snapshot.covers_rows(40));
+            for (height, expected) in [(40, &mut tall), (6, &mut short)] {
+                let previous_rows = rows(&mut buffer);
+                let (started, start) = std::sync::mpsc::channel();
+                let (release, released) = std::sync::mpsc::channel();
+                *source.gate.lock().unwrap() = Some(ReloadGate {
+                    started,
+                    release: released,
+                });
+                buffer.fit_parked(80, height);
+                // Split fit from poll to force both legal completion orders.
+                // The immediate order never polls an unpublished reload.
+                let layout = buffer.frame_layout();
+                buffer.entry_window().unwrap().fit(layout);
+                start.recv().unwrap();
+                if hold_across_poll {
+                    buffer.poll_background(Duration::ZERO);
+                    // Even a completed carrier reflow cannot release a frame
+                    // whose replacement entry facts have not been published.
+                    loop {
+                        let Buffer::Document(document) = &mut buffer else {
+                            unreachable!();
+                        };
+                        let Some(stage) = document.stage_rx.as_mut() else {
+                            break;
+                        };
+                        stage.wait_ready();
+                        buffer.poll_geometry(Duration::ZERO);
+                    }
+                    assert!(buffer.entry_window().unwrap().refresh.is_some());
+                    assert!(buffer.geometry_pending());
+                    assert!(buffer.entry_window().unwrap().holding_preview_frame());
+                    assert_eq!(rows(&mut buffer), previous_rows);
+                }
+                release.send(()).unwrap();
+                buffer
+                    .entry_window()
+                    .unwrap()
+                    .refresh
+                    .as_mut()
+                    .unwrap()
+                    .wait_ready();
+                buffer.poll_background(Duration::ZERO);
+                // The old pending-slot assertion is false in this controlled
+                // order: poll can consume an already published reload.
+                assert!(buffer.entry_window().unwrap().refresh.is_none());
+                settle(&mut buffer);
+                assert!(!buffer.geometry_pending());
+                let entries = buffer.entry_window().unwrap();
+                assert!(entries.snapshot.covers_rows(entries.size.1));
+                assert!(entries.refresh.is_none());
+                assert!(entries.query_job.is_none());
+                assert!(entries.job.is_none());
+                assert!(!entries.holding_preview_frame());
+                assert_eq!(rows(&mut buffer), rows(expected));
+            }
         }
-        assert!(!buffer.entry_window().unwrap().snapshot.covers_rows(40));
-        assert_ne!(rows(&mut buffer), rows(&mut tall));
-        buffer.fit_parked(80, 40);
-        buffer.poll_background(Duration::ZERO);
-        assert!(buffer.entry_window().unwrap().refresh.is_some());
-        assert!(buffer.geometry_pending());
-        settle(&mut buffer);
-        let height = buffer.entry_window().unwrap().size.1;
-        assert!(buffer.entry_window().unwrap().snapshot.covers_rows(height));
-        assert_eq!(rows(&mut buffer), rows(&mut tall));
-        // Shrinking below the covered heights loads for the shorter window.
-        buffer.fit_parked(80, 6);
-        buffer.poll_background(Duration::ZERO);
-        assert!(buffer.entry_window().unwrap().refresh.is_some());
-        settle(&mut buffer);
-        assert_eq!(rows(&mut buffer), rows(&mut short));
-        assert!(buffer.entry_window().unwrap().refresh.is_none());
     }
 
     #[test]
