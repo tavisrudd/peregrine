@@ -149,7 +149,7 @@ lookup. Stop before adding picker/mode-specific lifecycle logic or completing
 at worker delivery. Report unsupported surfaces rather than calling "every
 preview" complete after only zoxide/entry checks.
 
-Decisions (supervisor, 2026-10-21): a preview sample starts at the accepted changed target request and ends at the matching flush; cached target updates count, repeated selection of the requested target does not. Depends on C751. Open for Tavis: whether "All interactions" and command-wide distributions include asynchronous previews (recommendation: keep them separate, show previews in their own category).
+Decisions (supervisor, 2026-10-21): a preview sample starts at the accepted changed target request and ends at the matching flush; cached target updates count, repeated selection of the requested target does not. Depends on C751. User answer (2026-10-21): asynchronous previews are separate from interactions; the "All interactions" and command-wide distributions exclude them, and previews show only in their own category with the triggering command in details.
 
 * TODO Category and cause
 :PROPERTIES:

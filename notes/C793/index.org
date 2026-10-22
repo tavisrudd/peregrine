@@ -10,7 +10,6 @@
 :ID: org:01a160fc-d0a2-724f-ae7f-62e78a414140
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
-#+filetags: :parked:
 #+title: C793 — Shared syntax-session owner for source highlighting threads
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -28,8 +27,8 @@ the buffer's life; in the browser build each is a new Web Worker (about
 service is a persistent actor, unlike the finite per-use threads C775 keeps,
 so reuse needs an ownership design: a typed multi-session owner that runs
 several sessions in bounded turns, rather than unsafe parser migration or one
-occupied pool thread per interpretation. Agent-proposed architecture; parked
-until the user promotes it.
+occupied pool thread per interpretation. Agent-proposed; the user promoted it
+on 2026-10-21.
 
 * Scope and gate
 :PROPERTIES:

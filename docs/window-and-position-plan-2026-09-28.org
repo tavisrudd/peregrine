@@ -1146,13 +1146,20 @@ Zoom is per window, including when two windows display the same buffer.
   is timed until the view's own update is shown; the preview's update is timed
   on its own. Preview updates do not count in the key or mouse interaction
   statistics histograms; they roll up into a separate asynchronous previews
-  category. Work: [[file:../notes/C745/index.org][C745]].
+  category. They are not interactions: the "All interactions" and per-command
+  distributions exclude them (user answer, 2026-10-21). Work:
+  [[file:../notes/C745/index.org][C745]].
 
 - <<decision-picker-async-preview>> User direction, 2026-10-21: in =x d=,
   =x p=, find-file and the other pickers, as in =M-z=, the preview pane may
   stay empty until its preview is ready. The directory tree and the menu's
   options are never held back waiting for a preview. Work:
   [[file:../notes/C751/index.org][C751]].
+
+- <<decision-shared-syntax-owner>> User direction, 2026-10-21: source
+  highlighting moves from one dedicated thread per source buffer or preview to
+  a shared owner that runs several syntax sessions in bounded turns, designed
+  first for review. Work: [[file:../notes/C793/index.org][C793]].
 
 
 ** Compiled startup image
