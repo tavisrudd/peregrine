@@ -10,6 +10,7 @@ use std::{
 struct TestOutput {
     bytes: Vec<u8>,
     fail_flush: bool,
+    region_changed: bool,
     marks: usize,
     first_write: Option<Instant>,
 }
@@ -19,6 +20,7 @@ impl TestOutput {
         Self {
             bytes: Vec::new(),
             fail_flush: false,
+            region_changed: false,
             marks: 0,
             first_write: None,
         }
@@ -51,7 +53,7 @@ impl FrameOutput for TestOutput {
     }
 
     fn region_changed(&self) -> bool {
-        false
+        self.region_changed
     }
 
     fn mark_presented(&mut self, _cursor: Option<(usize, usize)>) {
@@ -731,5 +733,48 @@ fn presentation_records_report_kept_character_frames_and_full_repaints() {
                 .interaction_timing
                 .complete(Instant::now(), true, false);
         }
+    }
+}
+
+#[test]
+fn a_region_change_reports_a_full_presentation_after_kept_composition() {
+    use super::super::interaction_statistics::Kind;
+    use crate::event_trace::{EventId, Record};
+    let fixture = Fixture::new("presentation-region-change");
+    for width in [100, 54] {
+        let mut session = cursor_test_session(&fixture, width, false);
+        publish_checked(&mut session, "initial frame");
+        run_cursor_fixture(&mut session, ViewCommand::ForwardChar, None);
+        publish_checked(&mut session, "warm current-line paint");
+        session.frame.input.interaction_timing.external(
+            EventId(42),
+            Kind::Key,
+            Instant::now(),
+            false,
+        );
+        let draft = frame_present::prepare(&mut session, false, false)
+            .unwrap()
+            .unwrap();
+        assert!(session.frame.display.canvas.keeps_body());
+        let mut output = TestOutput::new();
+        output.region_changed = true;
+        frame_present::publish(
+            PresentFacets {
+                navigation: &mut session.navigation,
+                frame: &mut session.frame,
+                messages: &mut session.messages,
+            },
+            &mut output,
+            draft,
+            None,
+        )
+        .unwrap();
+        let written = session.frame.display.presenter.last_written();
+        assert!(written.rows > 0);
+        assert!(
+            matches!(session.frame.input.interaction_timing.last_presentation,
+            Some(Record::Presentation { id: EventId(42), rows, kept_body_rows: false, .. })
+            if rows == written.rows as u64)
+        );
     }
 }

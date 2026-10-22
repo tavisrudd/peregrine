@@ -515,6 +515,9 @@ pub(super) fn publish(
         .display
         .presenter
         .set_region(output.origin(), output.inline());
+    let kept_body_rows = frame.display.canvas.keeps_body()
+        && frame.display.presenter.presented_serial().is_some()
+        && frame.display.presenter.keeps_image(&frame.display.canvas);
     let composite_done = Instant::now();
     frame
         .input
@@ -567,7 +570,7 @@ pub(super) fn publish(
             .presented_serial()
             .expect("successful presentation has an identity"),
         written,
-        frame.display.canvas.keeps_body(),
+        kept_body_rows,
     );
     frame.commit_parked_link_witnesses(navigation);
     key_input::accept_terminal_region(output.origin(), frame.display.canvas.height());

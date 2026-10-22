@@ -2809,16 +2809,16 @@ mod tests {
                         Context::root(id).span_id,
                         "events",
                         json!({
-                                "name": "presentation", "timeUnixNano": unix_ns(at),
-                                "attributes": [
-                                    {"key": "ov.presentation.frame", "value": {"intValue": frame.to_string()}},
-                                    {"key": "ov.presentation.serial", "value": {"intValue": serial.to_string()}},
-                                    {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
-                                    {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
-                                    {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
-                        {"key": "ov.presentation.kept_body_rows", "value": {"boolValue": kept_body_rows}},
-                                ],
-                            }),
+                            "name": "presentation", "timeUnixNano": unix_ns(at),
+                            "attributes": [
+                                {"key": "ov.presentation.frame", "value": {"intValue": frame.to_string()}},
+                                {"key": "ov.presentation.serial", "value": {"intValue": serial.to_string()}},
+                                {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
+                                {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
+                                {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
+                                {"key": "ov.presentation.kept_body_rows", "value": {"boolValue": kept_body_rows}},
+                            ],
+                        }),
                     ),
                     Record::Milestone { id, name, at } => (
                         Context::root(id).span_id,

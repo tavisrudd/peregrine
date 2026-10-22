@@ -1915,7 +1915,9 @@ each presented event with a sample has one dot below its latency dot, scaled
 between the lowest and highest plotted sample, which label the plot's left
 gutter. Clicking a memory dot, or resting point on it, inspects every event in
 that timeline column. Event details give the sample for that record, and the
-dump gives `memory_kib` per record. The collector reads the process's resident
+dump gives `memory_kib` per record. The detail rows “Terminal rows written” and
+“Kept body rows” describe the last successful frame, exported as `rows_written`
+and `kept_body_rows`. The collector reads the process's resident
 size (`/proc/self/statm` on Linux, `proc_pidinfo` on macOS) when it processes each record, which can trail the frame by a few milliseconds, so the
 plot shows a trend rather than one event's cost. Resident memory also counts
 freed heap the allocator keeps, so it is not live allocation.
