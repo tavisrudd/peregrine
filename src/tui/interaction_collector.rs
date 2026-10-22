@@ -56,8 +56,8 @@ impl Collector {
     pub(super) fn start(
         reader: Reader,
         settings: super::config::Telemetry,
-        affinity: Option<crate::worker::CpuMask>,
-    ) -> Result<Self, String> {
+        affinity: Option<crate::worker::UiAffinity>,
+    ) -> (Self, Option<String>) {
         let (request, receive_request) = mpsc::sync_channel(1);
         let (send_reply, reply) = mpsc::sync_channel(1);
         // The collector must neither create its own worker event nor trace its
@@ -76,12 +76,14 @@ impl Collector {
         let job = WorkerJob::spawn_service("Interaction trace collector", move |permit| {
             let placement = affinity
                 .as_ref()
-                .map_or(Ok(()), |mask| mask.apply())
+                .map_or(Ok(()), |plan| {
+                    plan.collector.apply_or_restore(&plan.inherited)
+                })
                 .map_err(|error| format!("Collector CPU affinity: {error}"));
             if let Some(started) = started {
                 let _ = started.send(placement.clone());
             }
-            placement?;
+
             let _suppressed = event_trace::suppress();
             collect(
                 reader,
@@ -92,20 +94,26 @@ impl Collector {
                 permit,
             )
         });
-        if let Some(startup) = startup {
+        let warning = startup.and_then(|startup| {
             startup
                 .recv_timeout(Duration::from_secs(1))
-                .map_err(|error| format!("Collector CPU affinity acknowledgement: {error}"))??;
-        }
-        Ok(Self {
-            service: Some(Service {
-                request,
-                reply,
-                job,
-                memory_sampling,
-            }),
-            pending: false,
-        })
+                .unwrap_or_else(|error| {
+                    Err(format!("Collector CPU affinity acknowledgement: {error}"))
+                })
+                .err()
+        });
+        (
+            Self {
+                service: Some(Service {
+                    request,
+                    reply,
+                    job,
+                    memory_sampling,
+                }),
+                pending: false,
+            },
+            warning,
+        )
     }
 
     pub(super) fn capture(&mut self, width: usize) -> bool {

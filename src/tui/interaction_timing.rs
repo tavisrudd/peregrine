@@ -151,9 +151,9 @@ impl Tracker {
     pub(super) fn start(
         &mut self,
         settings: super::config::Telemetry,
-        affinity: Option<crate::worker::CpuMask>,
-    ) -> Result<(), String> {
-        self.collector = Collector::start(
+        affinity: Option<crate::worker::UiAffinity>,
+    ) -> Result<Option<String>, String> {
+        let (collector, warning) = Collector::start(
             trace::start_session(
                 settings.capture_capacity,
                 settings.queued_batches,
@@ -161,8 +161,9 @@ impl Tracker {
             )?,
             settings,
             affinity,
-        )?;
-        Ok(())
+        );
+        self.collector = collector;
+        Ok(warning)
     }
 
     /// Register the launch retrospectively, preserving its main-entry timestamp.

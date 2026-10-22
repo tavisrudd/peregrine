@@ -73,6 +73,14 @@ impl CpuMask {
         Ok(())
     }
 
+    /// Attempt placement, restoring the inherited mask if it fails or the
+    /// kernel admits only part of the request. The caller reports the warning.
+    pub(crate) fn apply_or_restore(&self, inherited: &Self) -> io::Result<()> {
+        self.apply().inspect_err(|_| {
+            let _ = pin(&inherited.0);
+        })
+    }
+
     #[cfg(target_os = "linux")]
     pub(super) fn current() -> io::Result<Self> {
         // SAFETY: zeroed cpu_set_t is valid, and the pointer is writable.
@@ -98,14 +106,15 @@ impl CpuMask {
 }
 
 /// The two disjoint masks on a sufficiently large, fully known hybrid host.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct UiAffinity {
     pub(crate) ui: CpuMask,
     pub(crate) collector: CpuMask,
+    pub(crate) inherited: CpuMask,
 }
 
 impl UiAffinity {
-    fn plan(cpus: &[Cpu]) -> Option<Self> {
+    fn plan(cpus: &[Cpu], inherited: &CpuMask) -> Option<Self> {
         let mut cores: Vec<_> = cpus.iter().map(|cpu| cpu.core).collect();
         cores.sort_unstable();
         cores.dedup();
@@ -115,40 +124,47 @@ impl UiAffinity {
         let fastest = cpus.iter().map(|cpu| cpu.max_khz).max()?;
         let ui: Vec<_> = cpus
             .iter()
-            .filter(|cpu| cpu.max_khz == fastest)
+            .filter(|cpu| cpu.max_khz == fastest && inherited.0.contains(&cpu.cpu))
             .map(|cpu| cpu.cpu)
             .collect();
         let collector: Vec<_> = cpus
             .iter()
-            .filter(|cpu| cpu.max_khz < fastest)
+            .filter(|cpu| cpu.max_khz < fastest && inherited.0.contains(&cpu.cpu))
             .map(|cpu| cpu.cpu)
             .collect();
-        (!collector.is_empty()).then_some(Self {
+        (!ui.is_empty() && !collector.is_empty() && ui != inherited.0).then_some(Self {
             ui: CpuMask(ui),
             collector: CpuMask(collector),
+            inherited: inherited.clone(),
         })
     }
 
     /// Capture the setting and topology once before narrowing UI affinity.
-    pub(crate) fn capture() -> Option<Self> {
-        if !cfg!(target_os = "linux") {
-            return None;
+    pub(crate) fn capture() -> io::Result<Option<Self>> {
+        if !cfg!(target_os = "linux")
+            || std::env::var_os("OV_UI_AFFINITY").as_deref() == Some("off".as_ref())
+        {
+            return Ok(None);
         }
-        if std::env::var_os("OV_UI_AFFINITY").as_deref() == Some("off".as_ref()) {
-            return None;
-        }
-        Self::plan(&read_topology())
+        let inherited = CpuMask::current()?;
+        Ok(Self::plan(&read_topology(), &inherited))
     }
 
     pub(crate) fn apply_ui(&self) -> io::Result<()> {
         // Pool-owned startup state retains the inherited placement before the
         // UI mask can affect newly started threads. Existing pool threads have
         // not inherited the narrowed mask and need no change.
-        super::pool::preserve_startup_affinity(CpuMask::current()?);
-        self.ui.apply()
+        super::pool::preserve_startup_affinity(self.inherited.clone());
+        self.ui.apply_or_restore(&self.inherited)
     }
 
-    pub(crate) fn applied_message(&self) -> String {
+    pub(crate) fn applied_message(&self, collector_applied: bool) -> String {
+        if !collector_applied {
+            return format!(
+                "CPU affinity applied: UI {:?}; collector unchanged",
+                self.ui.0
+            );
+        }
         format!(
             "CPU affinity applied: UI {:?}; collector {:?}",
             self.ui.0, self.collector.0
@@ -238,23 +254,62 @@ mod tests {
 
     #[test]
     fn hybrid_ui_and_collector_masks_include_every_sibling() {
-        let plan = UiAffinity::plan(&machine(12, 4)).unwrap();
+        let plan = UiAffinity::plan(&machine(12, 4), &CpuMask((0..24).collect())).unwrap();
         assert_eq!(plan.ui.0, (0..4).chain(12..16).collect::<Vec<_>>());
         assert_eq!(plan.collector.0, (4..12).chain(16..24).collect::<Vec<_>>());
     }
 
     #[test]
     fn ui_placement_requires_a_large_known_hybrid_topology() {
-        assert_eq!(UiAffinity::plan(&machine(8, 8)), None);
-        assert_eq!(UiAffinity::plan(&machine(3, 1)), None);
-        assert_eq!(UiAffinity::plan(&[]), None);
+        assert_eq!(
+            UiAffinity::plan(&machine(8, 8), &CpuMask((0..16).collect())),
+            None
+        );
+        assert_eq!(
+            UiAffinity::plan(&machine(3, 1), &CpuMask((0..6).collect())),
+            None
+        );
+        assert_eq!(UiAffinity::plan(&[], &CpuMask(Vec::new())), None);
         let mut unknown = machine(12, 4);
         unknown[5].max_khz = 0;
-        assert_eq!(UiAffinity::plan(&unknown), None);
+        assert_eq!(
+            UiAffinity::plan(&unknown, &CpuMask((0..24).collect())),
+            None
+        );
         for cpu in &mut unknown {
             cpu.max_khz = 0;
         }
-        assert_eq!(UiAffinity::plan(&unknown), None);
+        assert_eq!(
+            UiAffinity::plan(&unknown, &CpuMask((0..24).collect())),
+            None
+        );
+    }
+
+    #[test]
+    fn ui_plan_intersects_the_inherited_mask() {
+        let cpus = machine(12, 4);
+        let inherited = CpuMask(vec![0, 2, 4, 7, 12, 16]);
+        let plan = UiAffinity::plan(&cpus, &inherited).unwrap();
+        assert_eq!(plan.ui, CpuMask(vec![0, 2, 12]));
+        assert_eq!(plan.collector, CpuMask(vec![4, 7, 16]));
+        assert_eq!(plan.inherited, inherited);
+        // Slow-only, fast-only, entirely unknown and empty inherited masks
+        // cannot supply two useful, disjoint placements.
+        for inherited in [vec![4, 5, 6, 7], vec![0, 1, 12], vec![30, 31], vec![]] {
+            assert_eq!(UiAffinity::plan(&cpus, &CpuMask(inherited)), None);
+        }
+        let partial = UiAffinity::plan(&cpus, &CpuMask(vec![1, 5, 30])).unwrap();
+        assert_eq!(partial.ui, CpuMask(vec![1]));
+        assert_eq!(partial.collector, CpuMask(vec![5]));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn failed_placement_retains_the_inherited_mask() {
+        let inherited = CpuMask::current().unwrap();
+        let invalid = CpuMask(vec![libc::CPU_SETSIZE as u32]);
+        assert!(invalid.apply_or_restore(&inherited).is_err());
+        assert_eq!(CpuMask::current().unwrap(), inherited);
     }
 
     #[cfg(target_os = "linux")]

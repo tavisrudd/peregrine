@@ -112,13 +112,15 @@ lookup's search job, its three backend jobs and the ripgrep readers fit the
 parked threads at once.
 =src/worker/affinity.rs= reads the online sysfs topology. On Linux hosts
 with at least four physical cores and known, differing maximum frequencies,
-its pure =UiAffinity= plan splits all logical CPUs into the fastest set for
-UI and the slower set for the interaction collector. =OV_UI_AFFINITY=off=
+its pure =UiAffinity= plan intersects the inherited CPU mask with the fastest
+set for UI and the slower set for the interaction collector. Empty intersections
+or an unchanged UI mask produce no plan. =OV_UI_AFFINITY=off=
 disables both masks; uniform, small and unknown topologies get no UI plan.
 Bootstrap captures the plan once and applies the UI mask before the first
 frame. The collector receives its typed mask through its existing tracker
 owner, applies it before aggregation, and acknowledges startup. Both effective
-masks must match the requested masks; failure ends startup. The startup log
+masks are checked against the requested masks; a failure restores inherited
+placement and logs one warning without ending startup. The startup log
 records both applied masks once. The acknowledgement waits at most one second
 and carries no aggregation or report work.
 
