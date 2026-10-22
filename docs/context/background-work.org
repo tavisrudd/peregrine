@@ -199,6 +199,16 @@ the bounded transport and context handoff used by workers and typed wakes;
 the collector retains the clock calibration and formats correlated spans using
 OpenTelemetry semantics in a custom JSON report, without an OTLP wire claim.
 
+Capture stays in a fixed TLS array. An empty flush reads only its length.
+Publication copies only the live prefix into a preallocated boxed buffer;
+the bounded channel carries a small lease instead of the whole fixed array.
+Dropping the consumed lease returns its buffer through a bounded free channel.
+The pool holds the accepted queue plus a consumer and producer buffer. Flushing
+never allocates or waits for a buffer or another producer; pool exhaustion,
+producer contention and transport overflow increment the existing lost-record
+counter. Record and queue capacity settings retain their existing meanings.
+
+
 Navigation's readiness child owns launch-source collection, geometry retry and
 ordered extra-file publication. The latest OpenJob slot stays single;
 its captured worker result carries the existing link origin and resource proofs.

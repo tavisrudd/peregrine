@@ -5,11 +5,12 @@ use serde::Serialize;
 use std::{
     cell::{Cell, RefCell},
     marker::PhantomData,
+    ops::Deref,
     rc::Rc,
     sync::{
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         mpsc::{self, Receiver, SyncSender, TryRecvError},
-        Arc, OnceLock,
+        Arc, Mutex, OnceLock,
     },
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
@@ -445,6 +446,31 @@ impl Batch {
         len: 0,
     };
 }
+/// Only this small lease travels through the transport. The fixed TLS
+/// array stays in place; publication copies its live prefix into a pooled box.
+pub(crate) struct PublishedBatch {
+    batch: Option<Box<Batch>>,
+    recycle: SyncSender<Box<Batch>>,
+}
+impl Deref for PublishedBatch {
+    type Target = Batch;
+
+    fn deref(&self) -> &Batch {
+        self.batch
+            .as_deref()
+            .expect("a live publication owns its box")
+    }
+}
+impl Drop for PublishedBatch {
+    fn drop(&mut self) {
+        if let Some(mut batch) = self.batch.take() {
+            // Records are Copy and own no resources. The next live prefix
+            // overwrites them without clearing the unused tail.
+            batch.len = 0;
+            let _ = self.recycle.try_send(batch);
+        }
+    }
+}
 struct Shared {
     #[cfg(test)]
     published: AtomicU64,
@@ -455,7 +481,9 @@ struct Shared {
     waker: OnceLock<std::thread::Thread>,
 }
 struct Recorder {
-    sender: SyncSender<Batch>,
+    sender: SyncSender<PublishedBatch>,
+    recycled: Mutex<Receiver<Box<Batch>>>,
+    recycle: SyncSender<Box<Batch>>,
     capture_capacity: usize,
     shared: Arc<Shared>,
 }
@@ -473,7 +501,7 @@ impl Counters {
     }
 }
 pub(crate) struct Reader {
-    receiver: Receiver<Batch>,
+    receiver: Receiver<PublishedBatch>,
     shared: Arc<Shared>,
     #[cfg(test)]
     received: u64,
@@ -497,7 +525,7 @@ impl Reader {
     pub(crate) fn received_count(&self) -> u64 {
         self.received
     }
-    pub(crate) fn try_recv(&mut self) -> Result<Batch, TryRecvError> {
+    pub(crate) fn try_recv(&mut self) -> Result<PublishedBatch, TryRecvError> {
         let batch = self.receiver.try_recv()?;
         #[cfg(test)]
         {
@@ -536,6 +564,15 @@ fn transport_at(
     epoch: Instant,
 ) -> (Recorder, Reader) {
     let (sender, receiver) = mpsc::sync_channel(queued_batches);
+    // A full accepted queue, one batch being aggregated and one being filled.
+    // This pool is allocated once, not on a producer's flush path.
+    let pool_capacity = queued_batches + 2;
+    let (recycle, recycled) = mpsc::sync_channel(pool_capacity);
+    for _ in 0..pool_capacity {
+        recycle
+            .try_send(Box::new(Batch::EMPTY))
+            .expect("the initial pool fits its channel");
+    }
     let installed = Instant::now();
     let unix_epoch = SystemTime::now()
         .checked_sub(installed.saturating_duration_since(epoch))
@@ -552,6 +589,8 @@ fn transport_at(
     (
         Recorder {
             sender,
+            recycled: Mutex::new(recycled),
+            recycle,
             capture_capacity,
             shared: Arc::clone(&shared),
         },
@@ -806,11 +845,42 @@ fn post_event_to(recorder: &Recorder) {
 }
 
 fn flush_to(recorder: &Recorder) {
-    let batch = BUFFER.with_borrow_mut(|buffer| std::mem::replace(buffer, Batch::EMPTY));
-    if batch.len == 0 {
+    let len = BUFFER.with_borrow(|buffer| buffer.len);
+    if len == 0 {
         return;
     }
-    if recorder.shared.active.load(Ordering::Relaxed) && recorder.sender.try_send(batch).is_ok() {
+    // Producers never wait for another producer or the consumer. A bounded
+    // pool miss has the same explicit loss accounting as a full transport.
+    let pooled = recorder
+        .shared
+        .active
+        .load(Ordering::Relaxed)
+        .then(|| {
+            recorder
+                .recycled
+                .try_lock()
+                .ok()
+                .and_then(|free| free.try_recv().ok())
+        })
+        .flatten();
+    let Some(mut batch) = pooled else {
+        BUFFER.with_borrow_mut(|buffer| buffer.len = 0);
+        recorder
+            .shared
+            .dropped
+            .fetch_add(len as u64, Ordering::Relaxed);
+        return;
+    };
+    BUFFER.with_borrow_mut(|buffer| {
+        batch.records[..len].copy_from_slice(&buffer.records[..len]);
+        batch.len = len;
+        buffer.len = 0;
+    });
+    let publication = PublishedBatch {
+        batch: Some(batch),
+        recycle: recorder.recycle.clone(),
+    };
+    if recorder.sender.try_send(publication).is_ok() {
         #[cfg(test)]
         recorder.shared.published.fetch_add(1, Ordering::Release);
         if let Some(thread) = recorder.shared.waker.get() {
@@ -820,7 +890,7 @@ fn flush_to(recorder: &Recorder) {
         recorder
             .shared
             .dropped
-            .fetch_add(batch.len as u64, Ordering::Relaxed);
+            .fetch_add(len as u64, Ordering::Relaxed);
     }
 }
 
@@ -1000,6 +1070,86 @@ mod tests {
             at: Instant::now(),
         }
     }
+    #[test]
+    fn an_empty_flush_sends_nothing_and_leaves_the_tls_array_in_place() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
+        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        emit_to(&recorder, record());
+        flush_to(&recorder);
+        drop(reader.try_recv().unwrap());
+        let counters = reader.counter_handle();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                flush_to(&recorder);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(counters.published_count(), 1);
+        assert_eq!(counters.dropped_count(), 0);
+        assert!(matches!(reader.try_recv(), Err(TryRecvError::Empty)));
+        // Neither nonempty publication nor empty flushing clears the array.
+        BUFFER.with_borrow(|buffer| {
+            assert_eq!(buffer.len, 0);
+            assert!(matches!(
+                buffer.records[0],
+                Some(Record::EventStarted { .. })
+            ));
+        });
+    }
+
+    #[test]
+    fn many_live_prefix_publications_recycle_without_loss_or_allocation() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 2);
+        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for id in 0..4096 {
+                for offset in 0..3 {
+                    emit_to(
+                        &recorder,
+                        Record::EventStarted {
+                            id: EventId(id * 3 + offset),
+                            origin: Origin::Key,
+                            at: Instant::now(),
+                        },
+                    );
+                }
+                flush_to(&recorder);
+                let batch = reader.try_recv().unwrap();
+                assert_eq!(batch.len, 3);
+                for (offset, record) in batch.records[..batch.len].iter().enumerate() {
+                    assert!(
+                        matches!(record, Some(Record::EventStarted { id: observed, .. })
+                        if observed.0 == id * 3 + offset as u64)
+                    );
+                }
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(reader.counter_handle().published_count(), 4096);
+        assert_eq!(reader.counter_handle().dropped_count(), 0);
+        assert!(std::mem::size_of::<PublishedBatch>() <= 4 * std::mem::size_of::<usize>());
+    }
+
+    #[test]
+    fn rejected_publications_return_their_boxes_for_later_frames() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
+        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        emit_to(&recorder, record());
+        flush_to(&recorder);
+        for _ in 0..128 {
+            emit_to(&recorder, record());
+            flush_to(&recorder);
+        }
+        assert_eq!(reader.counter_handle().dropped_count(), 128);
+        drop(reader.try_recv().unwrap());
+        for _ in 0..128 {
+            emit_to(&recorder, record());
+            flush_to(&recorder);
+            assert_eq!(reader.try_recv().unwrap().len, 1);
+        }
+        assert_eq!(reader.counter_handle().published_count(), 129);
+    }
+
     #[test]
     fn coalesced_event_boundaries_publish_before_capture_overflows_without_allocating() {
         let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, DEFAULT_QUEUED_BATCHES);
