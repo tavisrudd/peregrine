@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C867
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: after C783, C784, C786 land, a new perf profile of cursor-movement costs and timing including all related threads
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,9 @@
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C784 C786 [2026-10-22 Thu 09:52]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Card state TODO → STARTED [2026-10-22 Thu 10:59]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:

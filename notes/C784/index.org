@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C784
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,10 @@
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
 :DEPENDS_ON: C778
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 08:40]--[2026-10-22 Thu 08:42] => 0:02
+CLOCK: [2026-10-22 Thu 08:44]--[2026-10-22 Thu 10:59] => 2:15
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +28,22 @@
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 - Card state TODO → STARTED [2026-10-22 Thu 08:39]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 08:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 08:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 08:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 10:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 10:59]
+  Note: Landed ba9533f9..c193c3b8; zero statistics syscalls per key by default
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -56,14 +76,14 @@ Out of scope: removing the on-CPU, off-CPU, switch and core fields from
 records; collector changes ([[file:../C783/index.org][C783]]).
 
 Done when:
-- [ ] A normal interaction makes at most one statistics system call on the
+- [X] A normal interaction makes at most one statistics system call on the
   UI thread (=sched_getcpu= through the vDSO does not count).
-- [ ] Full thread usage (CPU clock and switch counts at both ends) is still
+- [X] Full thread usage (CPU clock and switch counts at both ends) is still
   captured when an interaction exceeds a budget threshold, or always when a
   documented setting asks for it; records say which applied.
-- [ ] The statistics view still shows on-CPU, off-CPU and core for captured
+- [X] The statistics view still shows on-CPU, off-CPU and core for captured
   records and says when usage was not captured.
-- [ ] Tests cover both paths.
+- [X] Tests cover both paths.
 - [ ] Measured on the [[file:../C778/index.org][C778]] motion workload:
   system calls per key with =strace -c=, and instructions per key, control
   against candidate.
@@ -71,20 +91,266 @@ Done when:
 Stop and record if: a cheap start reading cannot be paired with a later full
 reading to give correct deltas; propose an alternative.
 
-* TODO Cheap default, full capture for slow interactions
+* DONE Cheap default, full capture for slow interactions
 :PROPERTIES:
 :ID: org:01a160ac-d6e0-74be-a54e-395efc54841d
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 09:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- State "TODO"       from "DONE" [2026-10-22 Thu 09:35] \\
+  Review requests partial-capture evidence fixes.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- State "DONE"       from "TODO" [2026-10-22 Thu 10:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-* TODO View and tests
+
+Default interaction admission and completion retain wall-clock and core
+observations without reading thread CPU time or switch counters. The
+startup-only =OV_INTERACTION_USAGE=full= setting restores both endpoint
+readings. Typed capture status survives trace retention and JSON export;
+uncaptured CPU and switch values export as null.
+
+Resident-memory reads belong to the collector. Default busy and optional
+idle sampling share a 500 ms cadence, including failed-read throttling.
+Records retain the latest successful sample and its age when processed.
+Full capture requests a fresh memory reading for each interaction.
+
+The implementation is in
+[[file-rev:c193c3b8:src/tui/interaction_timing.rs][timing configuration]]
+and
+[[file-rev:c193c3b8:src/tui/interaction_collector.rs][collector sampling]].
+Tests cover uncaptured, full and unavailable evidence, exact CPU deltas,
+periodic and forced memory reads, stale-sample age, and allocation-free
+sampling. A source-boundary test permits the environment read only inside
+tracker startup. No existing production per-event environment reads were
+found in the touched files.
+
+** Review feedback
+:PROPERTIES:
+:ID: org:01a16475-901b-7529-a360-3a79a65f7294
+:ADDED: [2026-10-22 Thu 09:33]
+:END:
+Supervisor review finds no capture blockers and requests freshness fixes:
+deduplicate plot dots by sample instant, label overview sample age, and
+update README as the owner of environment settings and memory behaviour.
+Keep known admission core and time on a failed full end read, label events
+admitted without tracing as not captured, and reuse completion's timestamp.
+C783's added collector test needs the new full-usage argument after rebase.
+Send another code-complete entry after the fixes, then run the quick gate
+and strace checks.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16447-7328-747f-ae3c-a01449a5423b
+:ADDED: [2026-10-22 Thu 08:42]
+:END:
+The cheap-start pairing stop rule applies. In
+[[file-rev:f492b363:src/tui/interaction_timing.rs][ThreadUsage::read]],
+CPU time comes from CLOCK_THREAD_CPUTIME_ID and switch counters come from
+getrusage. A single start-time CPU-clock read cannot supply the missing
+switch baseline when a slow interaction ends. A single getrusage read gives
+switch baselines but its tick-scaled CPU estimate cannot be subtracted from
+the exact clock. The existing code explicitly rejects that estimate for
+sub-millisecond events. Reading both baselines already costs two system
+calls at admission, exceeding the normal-interaction gate.
+
+Proposed alternative: default to no thread-usage sampling, with an explicit
+startup setting, =OV_INTERACTION_USAGE=full=, retaining the current exact
+CPU-clock and switch reads at both ends. Normal interactions then make zero
+statistics system calls. The full setting preserves the existing precise
+deltas, including slow interactions, without pretending to recover a missing
+baseline retrospectively. The gate explicitly permits always-full capture
+when a documented setting requests it.
+
+Capture status should be explicit per interaction and in its detail view:
+not captured by default, full capture requested, or unavailable. This needs
+a small typed trace field or record and its JSON export, in addition to the
+allowed timing, statistics/detail and measurement files. May the scope also
+include
+[[file-rev:f492b363:src/event_trace.rs][the trace payload]]
+and only the associated serialization/match handling in
+[[file-rev:f492b363:src/tui/interaction_collector.rs][the collector export]]?
+Collector transport, wake policy and analysis would stay on C783.
+
+May I use this explicit full-capture alternative? No source edits or retained
+build have started. Once approved, retain the control before implementing.
+
+
+Supervisor answer, superseding the earlier CPU-only proposal: Tavis chooses
+zero statistics system calls by default. Fast interactions, including cursor
+motion, read neither CPU clock nor getrusage at admission or completion.
+Only wall-clock timestamps and sched_getcpu remain; capture is not captured.
+=OV_INTERACTION_USAGE=full= restores the existing CPU-clock and switch reads
+at both ends, plus per-interaction resident-memory reads.
+
+Default memory evidence uses the most recent periodic collector sample and
+labels its age. Retain existing idle sampling and refresh while busy at most
+every 500 ms, on the collector only. Full mode restores per-interaction reads.
+Typed capture status has three values: not captured, full and unavailable,
+shown in records and the detail view.
+
+Scope includes the status payload in
+[[file-rev:f492b363:src/event_trace.rs][event_trace.rs]],
+its serialization and match plumbing, and the memory changes in
+[[file-rev:f492b363:src/tui/interaction_collector.rs][the collector]].
+Avoid C783's transport hunks. The gate requires zero default statistics
+syscalls per cursor key under strace and the quick motion gate once landed.
+
+
+Additional rule from Tavis: resolve =OV_INTERACTION_USAGE= once at startup
+into explicit timing state. Event handlers and every per-event path must not
+read environment variables; add a test or assertion for that boundary.
+Record any existing per-event environment reads found in touched files for
+a follow-up instead of widening scope to fix them.
+
+Documentation scope question: review approves the README corrections, now
+implemented. May I also correct only the timing paragraph in
+[[file-rev:f4c70f62:docs/context/drawing-and-input.org][the drawing context]]?
+It still says every event reads CPU clock and getrusage at both ends. The
+prepared paragraph describes default wall/core observations, startup full
+capture and typed status.
+
+Supervisor answer: yes, correct only that timing paragraph, then continue
+the quick gate and strace checks and report ready.
+
+* DONE View and tests
+The review fix deduplicates memory plot dots by physical sample instant.
+Only the first record receiving a sample marks it fresh; later cached copies
+retain their age and value without adding dots. The overview calls it the
+latest sample and gives its age at snapshot time. Failed refreshes therefore
+leave visibly aged evidence. Regression coverage uses repeated identical
+sample instants, equal-valued distinct samples, and an old sample whose age
+survives snapshot and JSON export.
+
+Priority double-count report: bounded probes did not reproduce it in the
+reported preview =8f6e9e0b81fe=, main =f4c70f62=, or this branch. Alternating
+C-b/C-f bursts of 1,280 keys on Org, Rust and plain statistics text retained
+one outcome per key and their command metadata. Probes covered normal
+startup placement, one-core placement, default retention and larger capture
+settings. Enhanced-keyboard press/release reports also produced one
+interaction per press. No presented Unknown category or duplicate event
+identity appeared; the statistics prefix and source timers had expected
+unchanged outcomes. Main's requested retained build succeeded. Tavis no
+longer reproduced the problem and directed work to resume. No causal change
+or reproducing regression is claimed.
+
+The detail view labels default usage as not captured, preserves exact
+on-CPU, off-CPU and switch evidence in full mode, and retains core
+observations in both modes. Memory text gives the cached sample age.
+
+Focused interaction tests, formatting, full workspace tests and clippy
+passed before the implementation commit. Real-terminal checks at 100 and
+54 columns verified default and full capture, readable wrapped tables,
+CPU/core evidence and memory ages. Screenshots were opened and inspected;
+point stayed on text outside chart areas. The private server was stopped.
+JSON from those sessions confirmed null default CPU counters, full-mode
+numeric counters, cached default ages and fresh full-mode memory readings.
+
+Documentation in
+[[file-rev:c193c3b8:docs/context/measurement.org][measurement context]]
+describes the new policy. Supervisor review approves README corrections
+for the capture setting,
+cached memory and sample age. The approved drawing context correction is
+limited to
+[[file-rev:c193c3b8:docs/context/drawing-and-input.org][its timing paragraph]].
+
 :PROPERTIES:
 :ID: org:01a160ac-d6e0-74be-a54e-395d4fd7872a
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 09:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- State "TODO"       from "DONE" [2026-10-22 Thu 09:35] \\
+  Review requests memory freshness and README corrections.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- State "DONE"       from "TODO" [2026-10-22 Thu 10:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-* TODO Measurement
+* DONE Measurement
+The quick instruction gate is available on main at
+[[file-rev:16342770:scripts/bench_ab.py][the driver revision]].
+The retained final control is revision =4daf4b6d=, containing both C783
+and C786. Candidate =25610fc5= adds only C784 to that runtime baseline,
+so the comparison isolates this card from the other first-wave changes.
+The initial pre-edit control was also retained before implementation.
+
+Strace counted only the UI thread, pinned to CPU 20, on the C778 Org
+motion target. Separate 16-key and 32-key response-gated bursts subtract
+fixed setup. Default capture made zero clock_gettime, getrusage and getcpu
+system calls across both entire runs. Full capture added two clock_gettime
+and two getrusage calls per additional key, retaining the paired readings.
+
+| Capture | Keys | clock_gettime calls | getrusage calls | getcpu calls |
+|---------+------+---------------------+-----------------+--------------|
+| Control |   16 |                 152 |             152 |            0 |
+| Control |   32 |                 182 |             182 |            0 |
+| Default |   16 |                   0 |               0 |            0 |
+| Default |   32 |                   0 |               0 |            0 |
+| Full    |   16 |                 152 |             152 |            0 |
+| Full    |   32 |                 184 |             184 |            0 |
+
+The control subtraction gives 3.75 statistics calls per extra key instead
+of exactly four: independently launched setup includes other interactions.
+The harness's exact-control assertion therefore failed; the default-zero
+and full-four assertions passed. The default conclusion does not depend on
+subtraction because both complete runs contain zero statistics syscalls.
+Each burst's dump retained a distinct completed and presented interaction
+per motion key. These counts do not measure latency or collector file I/O.
+
+The quick instruction gate passed equivalence in every case in 180 seconds,
+with its prescribed A/A null and powered round counts. Both arms were clean
+Rust 1.99.0 release builds. The final branch has identical runtime sources
+to measured candidate =25610fc5=; its later differences are notes and the
+approved documentation paragraph.
+
+| Surface | Size   | Instruction change | Largest A/A deviation | Verdict |
+|---------+--------+--------------------+-----------------------+---------|
+| Org     | 170x48 |            -0.107% |                0.011% | pass    |
+| Rust    | 170x48 |            -0.117% |                0.040% | pass    |
+| Stats   | 170x48 |            -0.131% |                0.019% | pass    |
+| Org     | 54x30  |            -0.198% |                0.102% | pass    |
+| Rust    | 54x30  |            -0.190% |                0.049% | pass    |
+| Stats   | 54x30  |            -0.194% |                0.110% | pass    |
+
+These are paired geometric instruction changes, not latency estimates.
+Holm-corrected equivalence holds within +/-1%; planned and live minimum
+detectable effects remain below 1%. Every measured key retained a distinct
+completion and presentation without trace loss or coalescing. No extra
+rounds or wall-time comparison were run.
+
+Reproduce with pyte available, using
+[[file-rev:c193c3b8:scripts/bench_ab.py][the committed quick gate]]:
+
+#+begin_src sh
+# Retain the shared runtime baseline and the final documented candidate.
+scripts/retain-bin.sh 4daf4b6d
+scripts/retain-bin.sh c193c3b8
+# Pin the instruction comparison; the driver includes its A/A null.
+choom -n 1000 -- python3 scripts/bench_ab.py \
+  ~/.cache/org-view/bin/org-view-4daf4b6d0b4c \
+  ~/.cache/org-view/bin/org-view-c193c3b84ab2 --motion-quick --cpu 20
+#+end_src
+
+Rebase onto current main, formatting, full workspace tests and all-target
+clippy with warnings denied passed. Private measurement servers and their
+viewers were stopped.
 :PROPERTIES:
 :ID: org:01a160ac-d6e0-74be-a54e-395c566f7fb9
 :ADDED: [2026-10-21 Wed 15:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 10:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
 :END:
