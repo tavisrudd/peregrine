@@ -24,6 +24,11 @@ use std::{
     time::Instant,
 };
 
+#[cfg(target_os = "linux")]
+#[path = "bootstrap/code_pages.rs"]
+mod code_pages;
+// macOS and browser/WASI builds leave executable residency to their platform.
+
 pub(crate) struct DocumentStartup<'a> {
     pub duplicate: Option<&'a crate::paths::DuplicateId>,
     pub extra_files: &'a [PathBuf],
@@ -376,15 +381,24 @@ pub(super) struct Initialized<'a> {
     pub extras: DeferredExtras<'a>,
 }
 
-/// Extra files may start once, after a usable frame was successfully presented.
+/// Extra files and executable prefaulting may start once, after a usable frame
+/// was successfully presented. The prefault job stays owned until session exit.
 /// The runner keeps the successful-presentation admission site explicit; no
 /// frame is presented while the initial source is still opening.
 #[derive(Default)]
-pub(super) struct DeferredExtras<'a>(Option<&'a [PathBuf]>);
+pub(super) struct DeferredExtras<'a> {
+    files: Option<&'a [PathBuf]>,
+    #[cfg(target_os = "linux")]
+    _code_pages: Option<WorkerJob<()>>,
+}
 
 impl<'a> DeferredExtras<'a> {
     fn new(files: &'a [PathBuf]) -> Self {
-        Self(Some(files))
+        Self {
+            files: Some(files),
+            #[cfg(target_os = "linux")]
+            _code_pages: None,
+        }
     }
 
     /// The first call also starts the worker pool's resident threads, parked:
@@ -393,15 +407,22 @@ impl<'a> DeferredExtras<'a> {
         &mut self,
         start_path: &Path,
     ) -> Option<navigation::StartupBuffers> {
-        if self.0.is_some() {
+        if self.files.is_some() {
             crate::worker::prewarm();
+            #[cfg(target_os = "linux")]
+            {
+                self._code_pages = Some(WorkerJob::spawn(
+                    "Executable code pages",
+                    code_pages::populate,
+                ));
+            }
         }
         self.take_ready()
             .map(|files| navigation::StartupBuffers::start(files, start_path))
     }
 
     fn take_ready(&mut self) -> Option<&'a [PathBuf]> {
-        self.0.take().filter(|files| !files.is_empty())
+        self.files.take().filter(|files| !files.is_empty())
     }
 }
 
