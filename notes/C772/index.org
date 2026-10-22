@@ -95,7 +95,7 @@ rule stays.
 Cause or current behaviour:
 The "cause unknown" and terminal-detection framing are stale at main
 =ab222c7d=. [[file-rev:ab222c7d:src/cli.rs][is_view_alias, lines 21–28]]
-accepts only basename org-view or ov. =run= reads argv[0] at line 678 and
+accepts only basename org-view or ov. =run= reads the program-name argument at line 678 and
 [[file-rev:ab222c7d:src/cli.rs][run's interactive decision, lines 832–852]]
 uses stdout.is_terminal correctly, then separately requires that alias unless
 --tui or an initial target requests the viewer. Thus a terminal can be
@@ -129,8 +129,8 @@ Done when:
 - [ ] The product choice is recorded: preserve explicit --tui for renamed
   executables, or authorize a named alias-policy change with its own scope.
 - [ ] If live confirmation is required, use the same installed executable via
-  different argv[0] values on the private terminal at 100 and 54 columns;
-  compare renamed argv[0], org-view, and renamed argv[0] plus --tui, with
+  different the program-name argument values on the private terminal at 100 and 54 columns;
+  compare renamed the program-name argument, org-view, and renamed the program-name argument plus --tui, with
   opened screenshots, scratch XDG state and no rebuild/retention.
 No failing-on-main regression is proposed for the existing documented policy:
 there is no established defect to encode until desired behavior is selected.
