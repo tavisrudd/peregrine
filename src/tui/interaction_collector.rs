@@ -53,7 +53,11 @@ pub(super) struct Collector {
 }
 
 impl Collector {
-    pub(super) fn start(reader: Reader, settings: super::config::Telemetry) -> Self {
+    pub(super) fn start(
+        reader: Reader,
+        settings: super::config::Telemetry,
+        affinity: Option<crate::worker::CpuMask>,
+    ) -> Result<Self, String> {
         let (request, receive_request) = mpsc::sync_channel(1);
         let (send_reply, reply) = mpsc::sync_channel(1);
         // The collector must neither create its own worker event nor trace its
@@ -61,7 +65,23 @@ impl Collector {
         let _suppressed = event_trace::suppress();
         let memory_sampling = Arc::new(AtomicBool::new(false));
         let sampling = Arc::clone(&memory_sampling);
+        // A startup-only acknowledgement reports placement failures before the
+        // first frame. The collector acknowledges before any aggregation work.
+        let (started, startup) = if affinity.is_some() {
+            let (send, receive) = mpsc::sync_channel(1);
+            (Some(send), Some(receive))
+        } else {
+            (None, None)
+        };
         let job = WorkerJob::spawn_service("Interaction trace collector", move |permit| {
+            let placement = affinity
+                .as_ref()
+                .map_or(Ok(()), |mask| mask.apply())
+                .map_err(|error| format!("Collector CPU affinity: {error}"));
+            if let Some(started) = started {
+                let _ = started.send(placement.clone());
+            }
+            placement?;
             let _suppressed = event_trace::suppress();
             collect(
                 reader,
@@ -72,7 +92,12 @@ impl Collector {
                 permit,
             )
         });
-        Self {
+        if let Some(startup) = startup {
+            startup
+                .recv_timeout(Duration::from_secs(1))
+                .map_err(|error| format!("Collector CPU affinity acknowledgement: {error}"))??;
+        }
+        Ok(Self {
             service: Some(Service {
                 request,
                 reply,
@@ -80,7 +105,7 @@ impl Collector {
                 memory_sampling,
             }),
             pending: false,
-        }
+        })
     }
 
     pub(super) fn capture(&mut self, width: usize) -> bool {

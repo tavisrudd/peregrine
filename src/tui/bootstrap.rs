@@ -321,18 +321,28 @@ pub(crate) fn run_source(
 pub(super) struct Telemetry {
     config: config::Config,
     interaction_timing: super::interaction_timing::Tracker,
+    affinity: Option<crate::worker::UiAffinity>,
 }
 
 impl Telemetry {
     fn start() -> io::Result<Self> {
+        let affinity = crate::worker::UiAffinity::capture();
+        if let Some(plan) = &affinity {
+            plan.apply_ui()
+                .map_err(|error| io::Error::other(format!("UI CPU affinity: {error}")))?;
+        }
         let config = config::load();
         let mut interaction_timing = super::interaction_timing::Tracker::default();
         interaction_timing
-            .start(config.telemetry)
+            .start(
+                config.telemetry,
+                affinity.as_ref().map(|plan| plan.collector.clone()),
+            )
             .map_err(io::Error::other)?;
         Ok(Self {
             config,
             interaction_timing,
+            affinity,
         })
     }
 }
@@ -391,6 +401,7 @@ pub(super) fn initialize<'a>(
     let Telemetry {
         config,
         mut interaction_timing,
+        affinity,
     } = match startup.telemetry {
         Some(telemetry) => telemetry,
         None => Telemetry::start()?,
@@ -591,6 +602,9 @@ pub(super) fn initialize<'a>(
     let mut messages = MessageLog::default();
     if let Some(dir) = config.log_dir {
         messages.enable_disk_log(disk_log::DiskLog::start(dir));
+    }
+    if let Some(plan) = affinity {
+        messages.push(plan.applied_message());
     }
     for problem in config.problems {
         messages.push_warning(format!("Config: {problem}"));

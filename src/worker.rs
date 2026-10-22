@@ -26,6 +26,7 @@ mod wasix_command;
 use wasix_child::OwnedChild;
 
 mod affinity;
+pub(crate) use affinity::{CpuMask, UiAffinity};
 mod pool;
 mod terminal_session;
 use pool::Lane;

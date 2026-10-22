@@ -148,7 +148,11 @@ impl Default for Tracker {
 }
 
 impl Tracker {
-    pub(super) fn start(&mut self, settings: super::config::Telemetry) -> Result<(), &'static str> {
+    pub(super) fn start(
+        &mut self,
+        settings: super::config::Telemetry,
+        affinity: Option<crate::worker::CpuMask>,
+    ) -> Result<(), String> {
         self.collector = Collector::start(
             trace::start_session(
                 settings.capture_capacity,
@@ -156,7 +160,8 @@ impl Tracker {
                 super::LAUNCHED.get().copied().unwrap_or_else(Instant::now),
             )?,
             settings,
-        );
+            affinity,
+        )?;
         Ok(())
     }
 

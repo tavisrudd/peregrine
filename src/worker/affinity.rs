@@ -1,12 +1,8 @@
-//! Optional CPU placement of pool threads.
-//!
-//! Off unless `OV_WORKER_AFFINITY=pool`. Then one plan, computed once from
-//! the sysfs topology, confines every pool thread to a mask of cores away
-//! from the fastest one, so background work leaves a fast core to the UI
-//! thread. The UI thread itself is never pinned: several viewers run at once
-//! and would all land on the same core. Small hosts get no plan.
+//! Startup CPU placement, planned from the online sysfs topology.
+//! Hybrid hosts keep UI work on the whole fast set and the collector on the
+//! slower set. Pool placement remains independently opt-in.
 
-use std::sync::OnceLock;
+use std::{io, sync::OnceLock};
 
 /// Below this many physical cores the plan leaves placement to the kernel.
 const MIN_PHYSICAL_CORES: usize = 4;
@@ -59,25 +55,132 @@ pub(super) fn apply_to_pool_thread() {
             .and_then(|cpus| pool_mask(&cpus))
     });
     if let Some(mask) = plan {
-        pin(mask);
+        let _ = pin(mask);
+    }
+}
+
+/// A calling-thread affinity mask. Applying it verifies the effective mask so
+/// a cpuset restriction cannot silently turn a requested mask into another one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CpuMask(pub(super) Vec<u32>);
+
+impl CpuMask {
+    pub(crate) fn apply(&self) -> io::Result<()> {
+        pin(&self.0)?;
+        if Self::current()? != *self {
+            return Err(io::Error::other("CPU affinity was not applied exactly"));
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn current() -> io::Result<Self> {
+        // SAFETY: zeroed cpu_set_t is valid, and the pointer is writable.
+        let mut set: libc::cpu_set_t = unsafe { std::mem::zeroed() };
+        // SAFETY: the buffer has the declared size; 0 names this thread.
+        if unsafe { libc::sched_getaffinity(0, std::mem::size_of_val(&set), &mut set) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self(
+            (0..libc::CPU_SETSIZE as u32)
+                .filter(|cpu| {
+                    // SAFETY: the CPU index is within this initialized mask.
+                    unsafe { libc::CPU_ISSET(*cpu as usize, &set) }
+                })
+                .collect(),
+        ))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn current() -> io::Result<Self> {
+        Ok(Self(Vec::new()))
+    }
+}
+
+/// The two disjoint masks on a sufficiently large, fully known hybrid host.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct UiAffinity {
+    pub(crate) ui: CpuMask,
+    pub(crate) collector: CpuMask,
+}
+
+impl UiAffinity {
+    fn plan(cpus: &[Cpu]) -> Option<Self> {
+        let mut cores: Vec<_> = cpus.iter().map(|cpu| cpu.core).collect();
+        cores.sort_unstable();
+        cores.dedup();
+        if cores.len() < MIN_PHYSICAL_CORES || cpus.iter().any(|cpu| cpu.max_khz == 0) {
+            return None;
+        }
+        let fastest = cpus.iter().map(|cpu| cpu.max_khz).max()?;
+        let ui: Vec<_> = cpus
+            .iter()
+            .filter(|cpu| cpu.max_khz == fastest)
+            .map(|cpu| cpu.cpu)
+            .collect();
+        let collector: Vec<_> = cpus
+            .iter()
+            .filter(|cpu| cpu.max_khz < fastest)
+            .map(|cpu| cpu.cpu)
+            .collect();
+        (!collector.is_empty()).then_some(Self {
+            ui: CpuMask(ui),
+            collector: CpuMask(collector),
+        })
+    }
+
+    /// Capture the setting and topology once before narrowing UI affinity.
+    pub(crate) fn capture() -> Option<Self> {
+        if !cfg!(target_os = "linux") {
+            return None;
+        }
+        if std::env::var_os("OV_UI_AFFINITY").as_deref() == Some("off".as_ref()) {
+            return None;
+        }
+        Self::plan(&read_topology())
+    }
+
+    pub(crate) fn apply_ui(&self) -> io::Result<()> {
+        // Pool-owned startup state retains the inherited placement before the
+        // UI mask can affect newly started threads. Existing pool threads have
+        // not inherited the narrowed mask and need no change.
+        super::pool::preserve_startup_affinity(CpuMask::current()?);
+        self.ui.apply()
+    }
+
+    pub(crate) fn applied_message(&self) -> String {
+        format!(
+            "CPU affinity applied: UI {:?}; collector {:?}",
+            self.ui.0, self.collector.0
+        )
     }
 }
 
 #[cfg(target_os = "linux")]
-fn pin(mask: &[u32]) {
-    // SAFETY: `set` is a zeroed plain C bitmask filled through libc's own
-    // macros; sched_setaffinity reads it and `0` names the calling thread.
-    unsafe {
+fn pin(mask: &[u32]) -> io::Result<()> {
+    if mask.iter().any(|cpu| *cpu >= libc::CPU_SETSIZE as u32) {
+        return Err(io::Error::other("CPU affinity exceeds cpu_set_t capacity"));
+    }
+    // SAFETY: the initialized C bitmask is filled with bounded CPU indices;
+    // sched_setaffinity reads it and 0 names the calling thread.
+    let result = unsafe {
         let mut set: libc::cpu_set_t = std::mem::zeroed();
         for cpu in mask {
             libc::CPU_SET(*cpu as usize, &mut set);
         }
-        libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &set);
+        libc::sched_setaffinity(0, std::mem::size_of_val(&set), &set)
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
     }
 }
 
 #[cfg(not(target_os = "linux"))]
-fn pin(_mask: &[u32]) {}
+fn pin(_mask: &[u32]) -> io::Result<()> {
+    Ok(())
+}
 
 /// Online CPUs with their core ids and peak frequencies, from sysfs.
 fn read_topology() -> Vec<Cpu> {
@@ -131,6 +234,33 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    #[test]
+    fn hybrid_ui_and_collector_masks_include_every_sibling() {
+        let plan = UiAffinity::plan(&machine(12, 4)).unwrap();
+        assert_eq!(plan.ui.0, (0..4).chain(12..16).collect::<Vec<_>>());
+        assert_eq!(plan.collector.0, (4..12).chain(16..24).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn ui_placement_requires_a_large_known_hybrid_topology() {
+        assert_eq!(UiAffinity::plan(&machine(8, 8)), None);
+        assert_eq!(UiAffinity::plan(&machine(3, 1)), None);
+        assert_eq!(UiAffinity::plan(&[]), None);
+        let mut unknown = machine(12, 4);
+        unknown[5].max_khz = 0;
+        assert_eq!(UiAffinity::plan(&unknown), None);
+        for cpu in &mut unknown {
+            cpu.max_khz = 0;
+        }
+        assert_eq!(UiAffinity::plan(&unknown), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn oversized_masks_are_rejected_without_calling_cpu_set() {
+        assert!(CpuMask(vec![libc::CPU_SETSIZE as u32]).apply().is_err());
     }
 
     #[test]

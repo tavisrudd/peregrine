@@ -110,11 +110,25 @@ every fifteen seconds and otherwise sleeps between checks). It parks its own
 threads, so these waits never take a thread a job could reuse: a definition
 lookup's search job, its three backend jobs and the ripgrep readers fit the
 parked threads at once.
-=src/worker/affinity.rs= plans an optional pool mask from the sysfs topology
-(=OV_WORKER_AFFINITY=pool=): the slower cores on a heterogeneous host, else all
-but the first physical core, none below four physical cores. It is off by
-default; on the measured host it made frames slower (see
-[[file:../../notes/C687/index.org][C687]]).
+=src/worker/affinity.rs= reads the online sysfs topology. On Linux hosts
+with at least four physical cores and known, differing maximum frequencies,
+its pure =UiAffinity= plan splits all logical CPUs into the fastest set for
+UI and the slower set for the interaction collector. =OV_UI_AFFINITY=off=
+disables both masks; uniform, small and unknown topologies get no UI plan.
+Bootstrap captures the plan once and applies the UI mask before the first
+frame. The collector receives its typed mask through its existing tracker
+owner, applies it before aggregation, and acknowledges startup. Both effective
+masks must match the requested masks; failure ends startup. The startup log
+records both applied masks once. The acknowledgement waits at most one second
+and carries no aggregation or report work.
+
+Each pool retains the UI thread's original startup mask before it narrows its
+placement. New pool threads restore that mask before applying the independent
+optional pool policy, so UI placement cannot confine later pool threads to fast
+cores. =OV_WORKER_AFFINITY=pool= selects slower cores on a heterogeneous host,
+else all but the first physical core, and does nothing below four physical
+cores. That pool policy remains off by default; on the measured host it made
+frames slower (see [[file:../../notes/C687/index.org][C687]]).
 
 On native targets, =src/worker/terminal_session.rs= runs inherited-stdio programs through a
 =WorkerPermit= after the sole UI terminal owner transfers a move-only

@@ -1840,11 +1840,20 @@ as it was. The menu takes the same completion keys as the theme menus.
 
 ### Background threads
 
+On Linux hosts with at least four physical cores and known, differing maximum
+CPU frequencies, the UI thread runs on all fastest cores, including SMT
+siblings. The interaction collector runs on the slower cores. Both masks are
+applied and checked once at startup and recorded in `*log*`. Set
+`OV_UI_AFFINITY=off` to disable both placements. Uniform, small and unknown
+CPU topologies keep their existing placement. A placement failure stops startup
+with an error.
+
 Background work runs on a few reused threads, which take the name of the job
-they run (`ov-…`) in `top -H` and in panic reports. `OV_WORKER_AFFINITY=pool`
-confines those threads to the host's slower cores (on a uniform host, to every
-core but the first). It is a measurement switch: on the hosts measured so far
-it made frames slower.
+they run (`ov-…`) in `top -H` and in panic reports. These pool threads retain
+their original CPU placement independently of the UI mask.
+`OV_WORKER_AFFINITY=pool` confines them to the host's slower cores (on a uniform
+host, to every core but the first). It is a measurement switch: on the hosts
+measured so far it made frames slower.
 
 ### Interaction statistics
 

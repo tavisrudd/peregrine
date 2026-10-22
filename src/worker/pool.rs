@@ -19,8 +19,8 @@
 //! While a job runs, the thread carries the job's name (`ov-…`, see
 //! [`super::thread_name`]) for `top -H`; panic reports read it through
 //! [`current_thread_name`]. `OV_WORKER_AFFINITY=pool` confines pool threads
-//! to the cores [`super::affinity`] plans for them; the UI thread is never
-//! pinned.
+//! to the cores [`super::affinity`] plans for them. New pool threads restore
+//! their original placement before applying this optional pool policy.
 //!
 //! [`prewarm`] starts each lane's resident threads parked once the first
 //! frame is out, so later jobs find a warm thread instead of starting one.
@@ -77,6 +77,7 @@ struct LanePool {
     lane: Lane,
     state: Mutex<LaneState>,
     resident_cap: usize,
+    startup_affinity: OnceLock<super::CpuMask>,
     /// Threads this lane has started, for tests that check reuse.
     started: AtomicUsize,
 }
@@ -90,6 +91,7 @@ impl LanePool {
                 resident: 0,
             }),
             resident_cap,
+            startup_affinity: OnceLock::new(),
             started: AtomicUsize::new(0),
         }
     }
@@ -155,6 +157,13 @@ fn lane(lane: Lane) -> &'static LanePool {
         let parallelism = thread::available_parallelism().map_or(2, usize::from);
         LanePool::new(lane, resident(lane, parallelism))
     })
+}
+
+/// Retain original placement in each pool before the UI narrows its mask.
+pub(super) fn preserve_startup_affinity(mask: super::CpuMask) {
+    for kind in [Lane::Normal, Lane::Low, Lane::Io] {
+        let _ = lane(kind).startup_affinity.set(mask.clone());
+    }
 }
 
 /// Starts the resident threads of every lane that are not running yet,
@@ -240,6 +249,10 @@ fn start_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) ->
 }
 
 fn run_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) {
+    if let Some(mask) = pool.startup_affinity.get() {
+        // A failed restoration must not run a job with unintended placement.
+        mask.apply().expect("restore pool startup CPU affinity");
+    }
     super::affinity::apply_to_pool_thread();
     if pool.lane == Lane::Low {
         set_nice(LOW_NICE);
@@ -427,6 +440,38 @@ mod tests {
             assert!(Instant::now() < deadline, "the pool threads never parked");
             thread::yield_now();
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn pool_started_after_ui_narrowing_restores_original_placement() {
+        // A separate creator thread keeps this test's affinity change away
+        // from other tests. An overflow-only private pool leaves no idle thread.
+        thread::spawn(|| {
+            let original = super::super::CpuMask::current().unwrap();
+            super::super::affinity::apply_to_pool_thread();
+            let expected = super::super::CpuMask::current().unwrap();
+            original.apply().unwrap();
+            let pool = private_pool_of(Lane::Normal, 0);
+            pool.startup_affinity.set(original.clone()).unwrap();
+            let mut narrowed = original.clone();
+            narrowed.0.truncate(1);
+            narrowed.apply().unwrap();
+            let (send, receive) = mpsc::channel();
+            submit_to(
+                pool,
+                Box::new(move || {
+                    send.send(super::super::CpuMask::current().unwrap())
+                        .unwrap();
+                }),
+            )
+            .unwrap();
+            let effective = receive.recv_timeout(Duration::from_secs(5)).unwrap();
+            // The optional pool override is independent of UI narrowing.
+            assert_eq!(effective, expected);
+        })
+        .join()
+        .unwrap();
     }
 
     #[test]
