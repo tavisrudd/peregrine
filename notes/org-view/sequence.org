@@ -36,7 +36,6 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C797/index.org][C797]] — Resize under a source view refits the hidden document.
 - [[file:../C800/index.org][C800]] — M-. still waits out a cold language server when dumb-jump finds only mentions.
 
 

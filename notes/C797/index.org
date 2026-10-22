@@ -2,13 +2,28 @@
 :PROPERTIES:
 :CARD_ID:  C797
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C766 review (2026-10-21); predates C766
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :ID: org:01a16113-3bfa-7225-9670-3734e877468a
 :ADDED: [2026-10-21 Wed 17:46]
+:END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 18:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → CANCELLED [2026-10-21 Wed 18:16]
+  Note: Not reachable: source view handles Resize and continues before the document arm
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:14]--[2026-10-21 Wed 18:15] => 0:01
 :END:
 #+title: C797 — Resize under a source view refits the hidden document
 #+date: 2026-10-21
@@ -39,11 +54,108 @@ view, and the hidden document fits when it is shown again (as
 =fit_active_view= already handles for hidden views), with a regression test
 that fails on main.
 
-* TODO Resize under a source view refits the hidden document
+* CANCELLED Resize under a source view refits the hidden document
 :PROPERTIES:
 :ID: org:01a16113-3bfa-7225-9670-37312a25b493
 :ADDED: [2026-10-21 Wed 17:46]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-21 Wed 18:16] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
 
 Skip the hidden document in the resize arm through the shared fit path,
 with the regression test.
+
+Disposition (supervisor, 2026-10-21): not reachable. While a source view is
+shown, =run_core= hands a Resize to the source view's handler and continues
+before the document Resize arm, so a plain source view never refits the hidden
+document. The excluded overlays (mark, zoxide, file pickers, palette, choice)
+take the event in their own handlers first. Checked against main after C766
+(45ac6dbd). Reopen only with a failing event-loop route.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1612d-9722-7432-8c02-d1b067053f3a
+:ADDED: [2026-10-21 Wed 18:15]
+:END:
+Codex-ready refinement (2026-10-21), kept as evidence for the disposition:
+Cause or current behaviour:
+The card is read from the main checkout's working tree; source evidence below is
+from the assigned detached =f65ba254=. Its plain-source premise is not
+reproduced by reading the full dispatch. [[file-rev:f65ba254:src/tui.rs][
+run_core source-view branch]] (lines 8074–8087) admits non-key input when a
+source view is shown. It passes Resize to =handle_in_with_position= (lines
+8198–8204) and unconditionally continues after handling it (lines 8252–8270).
+The later document Resize arm (lines 8723–8768) is therefore not reached for an
+ordinary visible source view.
+
+[[file-rev:f65ba254:src/tui/source_view.rs][source event handler and resize]]
+(lines 6258–6268) refit the source. [[file-rev:f65ba254:src/tui/preparation.rs][
+fit_shown_document and fit_active_view]] (lines 119–133 and 251–286) already
+skip the hidden document. [[file-rev:f65ba254:src/tui/tests/navigation_fit.rs][
+hidden_views_fit_the_screen_when_they_return]] (lines 8–60) covers that helper
+contract, including delayed fitting on return, but not the whole event-loop
+route.
+
+History check: [[file:../C766/index.org][C766]] records the later shared
+document-fitting change. Reading its implementation at =45ac6dbd= confirms the
+early source branch still continues before that changed arm. Merely observing
+that =fit_document= accepts an App does not show a hidden App reaches it.
+
+Assessment: the ordinary source-resize defect is unsupported by this control
+flow. Recommend a finite dispatch audit or no-defect closure, not implementing
+another source check without a failing route. An excluded overlay is a possible
+separate route to inspect, but file/mark/palette overlays have their own
+handlers before the document arm.
+
+Duplicate check: C766 owns same-size document invalidation;
+[[file:../C667/index.org][C667]] records a related resize optimization but not
+this hidden-source claim. No independent reproduced hidden-document resize
+report was found.
+
+Allowed paths:
+This card for the current conclusion; =src/tui/tests/navigation_fit.rs= only if
+a deterministic event-loop regression exposes an actual contrary route.
+Production changes remain conditional on that evidence and limited to the
+original shared resize/fit paths.
+
+Out of scope:
+Adding a redundant branch as an alleged reproduced fix, modifying source layout,
+bypassing frame resize geometry, or changing overlay fitting before identifying
+its owner.
+
+Done when:
+- [X] Read the full ordinary source Resize route and its early continue;
+  distinguish it from directly invoking the lower document handler.
+- [X] Check the existing active-view helper and return-fitting coverage, and
+  distinguish the C766 implementation from this alleged defect.
+- [ ] Either identify a real run_core route that changes the hidden document,
+  with a deterministic failing-on-main regression, or accept this card as not
+  reproduced by the assigned source.
+- [ ] For any reproduced route, assert source dimensions update while hidden App
+  geometry/render identity/stage remain unchanged; removing the source then fits
+  the document through existing return fitting.
+- [ ] Only if behavior changes, inspect private-terminal screenshots at 100 and
+  54 columns for resize and source-to-document return. No performance
+  measurement is required for disposition.
+
+Stop and record if:
+A proposed regression calls the document arm directly while bypassing the actual
+source guard; the only counterexample requires a particular overlay; or no
+reachable failing path is found. Record that limitation rather than widening
+resize policy.
+
+Ordered small tasks:
+1. Dispatch disposition: accept the early-continue evidence or supply the actual
+   source/overlay/input sequence that reaches the document fit.
+2. Conditional regression: exercise that real event-loop route and compare both
+   shown and hidden view identities before any production change.
+3. Conditional shared fix: only after failure is proved, reuse shared shown-view
+   fitting and verify deferred document fit on return.
+
+Open questions for Tavis:
+- Is there a concrete source/overlay sequence beyond plain resize? Recommend
+  closing as not reproduced if none exists. A guard may be reasonable defensive
+  cleanup, but it should not be presented as a failing-on-main bug fix.

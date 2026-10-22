@@ -570,6 +570,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-21 Wed 17:28] [[file:../C704/index.org][C704]] — CANCELLED: Duplicate of C757, which absorbs its long-line gate
 - [2026-10-21 Wed 18:11] [[file:../C766/index.org][C766]] — Landed 45ac6dbd: resize shares the exact document fit; same-size reports start no render
 - [2026-10-21 Wed 18:12] [[file:../C712/index.org][C712]] — CANCELLED: Not a defect: tree selection previews contents, as documented
+- [2026-10-21 Wed 18:16] [[file:../C797/index.org][C797]] — CANCELLED: Not reachable: source view handles Resize and continues before the document arm
 * meta
 :PROPERTIES:
 :LANE:     org-view
