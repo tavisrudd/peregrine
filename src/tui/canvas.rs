@@ -269,6 +269,9 @@ pub(super) struct Canvas {
     painted_rows: Vec<bool>,
     body_clusters: Vec<bool>,
     fresh_clusters: Vec<bool>,
+    /// Actual compose_once calls, without instrumenting release workloads.
+    #[cfg(test)]
+    pub(super) composition_passes: usize,
 }
 
 /// One composed frame, compared by tests of kept body rows.
@@ -756,6 +759,8 @@ impl Canvas {
             painted_rows: Vec::new(),
             body_clusters: Vec::new(),
             fresh_clusters: Vec::new(),
+            #[cfg(test)]
+            composition_passes: 0,
         };
         canvas.begin_frame(width, height);
         canvas
@@ -921,11 +926,15 @@ impl Canvas {
         self.clear_planned_body();
     }
 
-    /// A painter that never supplied a body plan cannot retain cells. Clear
-    /// its protected rows, then ask composition to draw the frame again in
-    /// full: clearing here also discards anything that painter just drew.
+    /// Normal painters must plan before drawing. In release builds, an
+    /// omitted plan clears the protected rows and requests a full recompose
+    /// as a last resort; this also discards anything that painter just drew.
     pub(super) fn finish_body_plan(&mut self) -> bool {
         let unplanned = self.body_clear_pending;
+        debug_assert!(
+            !unplanned,
+            "a protected body must be planned before drawing"
+        );
         self.clear_planned_body();
         unplanned
     }

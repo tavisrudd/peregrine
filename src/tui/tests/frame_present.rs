@@ -564,53 +564,62 @@ fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
     }
 }
 
-/// Entry listings bypass draw_windows and must not inherit a document's
-/// protected body, even when the caller supplies exactly the same layout.
+/// Entry listings bypass draw_windows. A retained document with exactly the
+/// listing's layout must clear before drawing and compose the listing once.
 #[test]
-fn unplanned_directory_body_clears_a_retained_document_with_the_same_layout() {
+fn directory_after_a_kept_document_composes_once_and_matches_a_full_repaint() {
     use super::super::entry_view::{EntryPolicy, EntrySource, EntryWindow, OwnedSnapshot};
     for width in [100, 54] {
-        let fixture = Fixture::new(&format!("unplanned-directory-body-{width}"));
+        let fixture = Fixture::new(&format!("directory-one-composition-{width}"));
         let mut session = session(&fixture, width);
-        publish_checked(&mut session, "initial document");
-        assert!(publish_checked(&mut session, "kept document").0);
-        let layout = session.navigation.app.frame_layout();
-        let canvas = &mut session.frame.display.canvas;
-        let height = canvas.height();
-        canvas.begin_retained_frame(width, height, layout, true);
-        canvas.permit_kept_body(true);
         let policy = EntryPolicy::default();
-        let mut entries = EntryWindow::from_snapshot(
+        session.navigation.app.entries = Some(EntryWindow::from_snapshot(
             &crate::directory::DirectorySource,
             &crate::mode::DIRECTORY_MODE,
             OwnedSnapshot::new(crate::directory::DirectorySource.seed(&fixture.root, policy).unwrap()),
             policy,
             None,
-        );
+        ));
+        let layout = session.frame.place_selected_layout(session.navigation.app.frame_layout());
+        let mut entries = session.navigation.app.entries.take().unwrap();
         entries.fit(layout);
         while entries.wait_ready() {}
-        session.navigation.app.entries = Some(entries);
-        // Hold geometry fixed deliberately: ordinary provider admission may
-        // also change header policy, which would invalidate reuse earlier.
-        session.navigation.app.draw_in(canvas, layout).unwrap();
-        assert!(canvas.finish_body_plan(), "a directory supplies no body plan");
-        let body = layout.rects.body;
-        for y in body.y..body.y + body.height {
-            assert!(canvas.painted_rows()[y]);
-            assert!(ov_text::strip_ansi(&canvas.row_ansi(y)).trim().is_empty());
+        publish_checked(&mut session, "initial document");
+        let buffer = session.frame.display.canvas.positions.buffer;
+        // Paint and accept the document using the future directory layout.
+        // This prevents a header-policy change from invalidating retention
+        // before the entry painter encounters the protected document body.
+        for retained in [false, true] {
+            let canvas = &mut session.frame.display.canvas;
+            let height = canvas.height();
+            if retained {
+                canvas.begin_retained_frame(width, height, layout, true);
+            } else {
+                canvas.begin_frame(width, height);
+            }
+            canvas.positions.buffer = buffer;
+            canvas.permit_kept_body(true);
+            session.navigation.app.draw_in(canvas, layout).unwrap();
+            assert!(!canvas.finish_body_plan());
+            assert_eq!(canvas.keeps_body(), retained);
+            session.frame.display.presenter.present(&mut TestOutput::new(), canvas).unwrap();
         }
-        // The fallback recomposes after clearing, so it preserves the new
-        // listing as well as removing old document cells and cluster facts.
-        canvas.begin_frame(width, height);
-        session.navigation.app.draw_in(canvas, layout).unwrap();
-        assert!((body.y..body.y + body.height)
-            .any(|y| !ov_text::strip_ansi(&canvas.row_ansi(y)).trim().is_empty()));
-        let expected = canvas.image();
-        session.frame.display.presenter.present(&mut TestOutput::new(), canvas).unwrap();
-        canvas.begin_retained_frame(width, height, layout, false);
-        session.navigation.app.draw_in(canvas, layout).unwrap();
-        assert!(!canvas.finish_body_plan());
-        canvas.assert_image(&expected, "directory full-frame fallback");
+        session.navigation.app.entries = Some(entries);
+        // Use the real frame path for the transition and steady-state frames;
+        // count compose_once calls before the full oracle can recompose.
+        for _ in 0..3 {
+            let before = session.frame.display.canvas.composition_passes;
+            let draft = frame_present::prepare(&mut session, false, false).unwrap().unwrap();
+            assert_eq!(session.frame.display.canvas.composition_passes - before, 1);
+            assert!(!session.frame.display.canvas.keeps_body());
+            assert!(session.frame.display.canvas.painted_rows().iter().all(|row| *row));
+            frame_present::publish(PresentFacets {
+                navigation: &mut session.navigation,
+                frame: &mut session.frame,
+                messages: &mut session.messages,
+            }, &mut TestOutput::new(), draft, None).unwrap();
+            frame_present::verify_presented(&mut session, "single-composition directory").unwrap();
+        }
     }
 }
 

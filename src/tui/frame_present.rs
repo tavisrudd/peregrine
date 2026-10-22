@@ -279,6 +279,10 @@ fn compose_once(
         frame,
         messages: _,
     } = facets;
+    #[cfg(test)]
+    {
+        frame.display.canvas.composition_passes += 1;
+    }
     frame
         .input
         .interaction_timing
@@ -309,6 +313,7 @@ fn compose_once(
             && navigation.window().minibuffer_prompt().is_none(),
     );
     let may_keep = keep_body
+        && !layout.tree
         && !ghosting
         && !menu_active
         && frame.input.overlay.is_none()

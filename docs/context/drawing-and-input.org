@@ -1686,9 +1686,12 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   this surface. An abandoned private draft, failed write, terminal invalidation,
   resize or identity reset falls back to a full frame. Debug-only row receipts
   observe staging, diff access and commit; release workloads omit them.
-  If a painter bypasses the body plan (such as an entry listing), composition
-  clears the protected body and draws again in full before staging. The
-  staging boundary asserts that no protected body awaits its plan.
+  Entry listings bypass the shared window painter, so they plan with no
+  retained-body record and clear the protected body before drawing. Tree-only
+  layouts do not protect a body. These paths compose once. An unplanned
+  protected body asserts in debug builds and forces full recomposition only
+  as a release safety net. The staging boundary also asserts that no protected
+  body awaits its plan.
 
 - =src/tui/frame_rate.rs= owns the shared =FrameRate= policy. =FrameDisplay=
   retains the frame-local selection, initialized from =[display] frame-rate=.
