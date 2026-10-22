@@ -602,6 +602,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-22 Thu 13:28] [[file:../C788/index.org][C788]] — Landed 0fd641e8..b4c74751; loop frame 121.5 KiB to 12.9 KiB, all six improved ~0.2%
 - [2026-10-22 Thu 14:03] [[file:../C874/index.org][C874]] — Report report--kernel-composition-2026-10-22.org; follow-ups C876 C877 C878
 - [2026-10-22 Thu 14:49] [[file:../C877/index.org][C877]] — Landed 74a5f1da; 0/1536 first-write faults vs 91; about 129 KiB resident
+- [2026-10-22 Thu 15:59] [[file:../C759/index.org][C759]] — Landed through ceee1bcc; 4-window motion -73%; follow-up C879
+- [2026-10-22 Thu 15:59] [[file:../C876/index.org][C876]] — Landed 42d6bafd 06bfbaec; motion fetch faults 1/1536, rare views 0
 * meta
 :PROPERTIES:
 :LANE:     org-view

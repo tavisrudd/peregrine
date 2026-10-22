@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C876
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C874: an instruction-fetch fault read a cold HeaderLine::draw page through ZFS inside a 522 us composition
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a1656c-8a8b-7747-82c3-90bf7633f135
 :ADDED: [2026-10-22 Thu 14:02]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 14:50]--[2026-10-22 Thu 14:52] => 0:02
+CLOCK: [2026-10-22 Thu 14:55]--[2026-10-22 Thu 15:21] => 0:26
+CLOCK: [2026-10-22 Thu 15:21]--[2026-10-22 Thu 15:37] => 0:16
+CLOCK: [2026-10-22 Thu 15:38]--[2026-10-22 Thu 15:50] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 14:49]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 14:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 14:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 14:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 15:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 15:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 15:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 15:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 15:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-22 Thu 15:59]
+  Note: Landed 42d6bafd 06bfbaec; motion fetch faults 1/1536, rare views 0
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -51,7 +85,7 @@ mapping walk, =src/worker/= if a job type is needed, their tests,
 =docs/context/background-work.org=.
 
 Done when:
-- [ ] Code pages are populated once at startup in the background; no UI
+- [X] Code pages are populated once at startup in the background; no UI
   thread stall.
 - [ ] Instruction-fetch faults on the UI thread during the workload drop to
   zero after startup, measured.
@@ -59,14 +93,217 @@ Done when:
 Stop and record if: populating the text costs noticeable memory or startup
 time, or the mapping cannot be found portably (record platform limits).
 
-* TODO Populate code pages at startup
+* DONE Populate code pages at startup
 :PROPERTIES:
 :ID: org:01a1656c-e846-740e-8d34-4299163c3dc2
 :ADDED: [2026-10-22 Thu 14:03]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 15:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Fault measurement
+The mapping walk has a platform boundary before implementation. Linux's
+loaded ELF program headers expose the relocated readable/executable
+PT_LOAD ranges through libc's =dl_iterate_phdr=, without reading procfs or
+opening the executable. Its documented interface is not standardized.
+The repository also supports macOS and WASIX; macOS has dyld/Mach-O APIs,
+and WASIX has no equivalent native executable text mapping. A Linux-only
+walk would leave those targets unchanged rather than populate their code.
+
+The design removes executable-PTE first touches from keys: a single worker
+populates the main image's readable/executable segments after the first
+successful frame. Cost is one startup job and page population for that
+bounded mapping; no per-key work or additional retained text allocation.
+Pages remain reclaimable and shared through the executable mapping. Exact
+resident bytes and worker time will be measured, not inferred as a latency
+improvement. The UI never joins the job or performs the mapping walk.
+
+The Linux implementation lives in the bootstrap child module and starts
+after the first successful flush through the existing one-shot startup
+token. Its session-owned handle cancels on exit. The worker copies only the main
+image's relocated executable ranges, outside UI code; the loader callback
+finishes before any population call. Requests cover at most 1 MiB, with
+permit checks between them. EINVAL falls back to the weaker readahead hint;
+other failures stay errors in the retained worker result. Tests cover
+mapping bounds, advice selection and worker cancellation without touching
+an entire test executable's code pages.
+
+The native control release and test executable are retained at =42330793=.
+Focused bootstrap tests pass, including the live ELF mapping check and a
+worker blocked in a fake advice call that the caller cancels without
+joining. Fmt, the full workspace suite and Clippy pass with zero warnings.
+Implementation and native candidate =42d6bafd= are retained. The control
+text spans about 11.82 MiB after page rounding; the populated candidate
+text and its clean/shared memory cost are verified under the fault task.
+
+Implementation: [[file-rev:42d6bafd:src/tui/bootstrap/code_pages.rs][Linux code population]]
+and [[file-rev:42d6bafd:src/tui/bootstrap.rs][its one-shot startup admission]].
+The code gate passes; measured residency and startup cost remain under the
+fault task before ticking the card's runtime acceptance items.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16599-c237-74e5-8482-629bb3561941
+:ADDED: [2026-10-22 Thu 14:52]
+:END:
+The stop rule says to stop if the mapping cannot be found portably.
+Approve a Linux-only implementation with a no-op on other targets, or
+require native macOS support in this card as well? The proposed Linux
+worker collects the main executable's readable/executable ELF ranges,
+then uses MADV_POPULATE_READ outside the loader callback, with
+MADV_WILLNEED only when that advice is unavailable. No mlock, synchronous
+UI mapping walk or wait for completion is proposed. A session-owned
+WorkerJob retains cancellation without per-key polling or environment
+reads. No source changes or fault measurements had started when this
+question was raised.
+
+Supervisor approval: Linux only, with a no-op on macOS and browser/WASI.
+Keep the implementation behind =cfg(target_os = "linux")= and document the
+other platforms in one line. This resolves the portability stop; proceed
+with the existing background-job design.
+
+API reference: [[https://man7.org/linux/man-pages/man3/dl_iterate_phdr.3.html][Linux loader iteration]].
+The local libc declarations provide the ELF callback on Linux and dyld
+functions separately on macOS. The existing WorkerJob API can host the
+work without a new job type. The native control retain was queued before
+source edits; its status is kept in scratch notes.
+
+* DONE Fault measurement
 :PROPERTIES:
 :ID: org:01a1656c-e846-740e-8d34-429895d44a9d
 :ADDED: [2026-10-22 Thu 14:03]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 15:59] \\
+  Accepted: 1 fetch fault per 1536 motion keys (control 8, null 16); rare-view first visits 0 vs 173
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+All 42 fault cohorts are complete. The candidate has zero fetch faults
+through both first-visit sequences and one in 1,536 motion keys; the strict
+zero-fault gate remains open. The code and native quick gate pass. The
+remaining decision is whether that residual is acceptable for this
+reclaimable, asynchronous startup optimization.
+
+Both arms use native Rust 1.99.0 release binaries: control =42330793= and
+candidate =42d6bafd=. Each of twelve C778 cases drives 128 alternating
+keys, with the cursor off Stats charts. The two rare-view cases first open
+help, statistics, the command palette and the project file picker from a
+fresh small Org buffer, at 100x30 and 54x30. Each case has control,
+candidate and A/A null, rotating six orders. Viewers use core 17; the
+controller runs elsewhere. Ordered input, separate changed presentations,
+stable motion viewport and zero application trace loss are checked.
+
+UI-TID-only exception and raw-syscall traces have no lost perf records.
+Instruction fetches use the x86 fault error's instruction bit. Motion
+roots and phases are joined through UI CPU-clock syscalls and terminal
+writes, with at most 316 ns midpoint uncertainty. Rare-view totals cover
+the entire first-visit sequence rather than an inferred individual view.
+
+| Case   | Size   | Motion/visits | Control | Candidate | A/A null |
+|--------+--------+---------------+---------+-----------+----------|
+| Org    | 170x48 | Left/Right    |       0 |         0 |        0 |
+| Org    | 170x48 | Up/Down       |       0 |         0 |        0 |
+| Rust   | 170x48 | Left/Right    |       0 |         0 |        0 |
+| Rust   | 170x48 | Up/Down       |       0 |         0 |        0 |
+| Stats  | 170x48 | Left/Right    |       0 |         0 |        0 |
+| Stats  | 170x48 | Up/Down       |       8 |         0 |        8 |
+| Org    | 54x30  | Left/Right    |       0 |         0 |        0 |
+| Org    | 54x30  | Up/Down       |       0 |         1 |        0 |
+| Rust   | 54x30  | Left/Right    |       0 |         0 |        0 |
+| Rust   | 54x30  | Up/Down       |       0 |         0 |        0 |
+| Stats  | 54x30  | Left/Right    |       0 |         0 |        0 |
+| Stats  | 54x30  | Up/Down       |       0 |         0 |        8 |
+| Visits | 100x30 | First visits  |     152 |         0 |       21 |
+| Visits | 54x30  | First visits  |      21 |         0 |       21 |
+
+Motion totals are 8/1/16; rare visits are 173/0/42. The residual is event
+1961, the 116th narrow Org Up/Down key, in Dispatch on Down. Its user fetch
+fault has error =0x14= and lies inside the candidate's executable text,
+resolved through that process's mapping and ELF load headers to
+=Keymap::resolve_with_evidence= in
+[[file-rev:42d6bafd:src/tui/keymap.rs][keymap resolution]].
+All candidate launches had the full 12,108 KiB text mapping resident before
+input, including this cohort. This establishes initial population; it does
+not establish why that later PTE fault occurred or whether it needed I/O.
+The pages remain reclaimable. No instruction-fetch faults were observed
+in either candidate first-visit sequence. Motion has zero first-touch write
+faults in all arms; new-view heap writes are outside this code-page task.
+
+Before launch, DONTNEED is requested for the owned binary's executable
+file range and mincore checks cache residency. This is advisory: controls
+sometimes retain up to 1,177 cached pages; all candidate checks report zero.
+There is no global cache drop or claim of cold ZFS storage. Control/null
+variation is substantial, so the raw counts support a finite fault result,
+not a latency or disk-read estimate.
+
+The first fault segment stopped at the memory gate after 17 cohorts.
+The approved continuation completed five more before a control/null driver
+missed a fixed 30 ms deadline. The supervisor identified a concurrent rustc
+build and approved response-gated input, as used by the quick gate, for only
+the 20 missing cohorts. They completed in 55.7 seconds. Completed cohorts
+were never repeated; interrupted cohorts are excluded. Fault collection
+segments total less than 234 seconds; the quick gate takes 188.6 seconds,
+keeping the comparison under ten minutes. The mixed pacing is suitable
+for fault counts and is not used for wall-time comparisons.
+
+A separate short startup syscall capture identifies twelve successful
+MADV_POPULATE_READ calls on a worker TID distinct from the UI TID. They
+cover exactly 12,398,592 bytes of the relocated executable text, at most
+1 MiB per request, with no fallback and no trace loss. In this single
+instrumented candidate sample the population loop takes 17.05 ms, starts
+at least 50.7 microseconds after the first usable flush and finishes more
+than 2.35 seconds before the first measured key. This is worker wall time,
+not UI startup delay or a distribution. No loader walk, population call or
+completion wait runs on the UI thread. The job's optional application trace
+metadata is absent without ambient context; cost is taken from syscalls.
+
+The initial resident increase was about 8.4 MiB. Supervisor approval permits
+clean, shared, reclaimable text, provided the increase is not anonymous.
+A matched check classifies the growth:
+
+| Snapshot  | RssFile KiB | RssAnon KiB | Text clean KiB | Text anon KiB |
+|-----------+-------------+-------------+----------------+---------------|
+| Control   |        7300 |        8720 |           3968 |             0 |
+| A/A null  |        7300 |        8768 |           3968 |             0 |
+| Candidate |       15400 |        8756 |          12108 |             0 |
+
+RssFile increases by 8,100 KiB. Candidate anonymous memory lies inside the
+48 KiB identical-control range; the text mapping has zero anonymous, dirty
+or locked pages. An earlier separate pair's 4 KiB anonymous difference is
+smaller than that A/A variation. These snapshots classify the text growth,
+without claiming byte-exact accounting of unrelated startup heap variation.
+
+Two simultaneous candidates each have 12,108 KiB Shared_Clean text,
+Private_Clean zero and text PSS 6,053 KiB. The same-executable pages are
+shared, clean, reclaimable and unlocked. Tavis accepted this growth.
+The statistics resident-memory line includes the populated text and counts
+shared resident pages in full for each process.
+
+The quick instruction gate passes all six cases by equivalence. Paired
+changes are -0.006% to +0.017%, inside the 1% bound; the largest A/A
+variation is 0.121%, below its 0.5% limit. There is no per-key job polling,
+environment read or population work.
+
+| Case  | Size   | Motion     | Control | Candidate | Change  |
+|-------+--------+------------+---------+-----------+---------|
+| Org   | 170x48 | Left/Right |  138811 |    138819 | +0.006% |
+| Rust  | 170x48 | Left/Right |  133099 |    133093 | +0.017% |
+| Stats | 170x48 | Left/Right |  132369 |    132360 | +0.007% |
+| Org   | 54x30  | Up/Down    |  143293 |    143307 | -0.006% |
+| Rust  | 54x30  | Up/Down    |  147472 |    147484 | +0.008% |
+| Stats | 54x30  | Up/Down    |  129282 |    129293 | +0.012% |
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a165c9-3761-7133-999b-7007a7f59b9a
+:ADDED: [2026-10-22 Thu 15:44]
+:END:
+The capture is complete, but the zero-fetch-fault gate is not met: one
+candidate motion fault remains after verified initial text residency,
+while both rare-view sequences reach zero. Accept this measured limit of
+reclaimable startup population, or file follow-up work for the residual?
+The runtime checkbox and measurement task remain open pending that decision;
+no extra rounds or broader population changes are proposed.

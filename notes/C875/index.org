@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C875
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: a toggleable overlay that briefly tints repainted cells faint red, from the differ's output or optionally the compositor; a no-op unless on
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,9 @@
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C759 [2026-10-22 Thu 13:14]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Card state TODO → STARTED [2026-10-22 Thu 15:59]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:

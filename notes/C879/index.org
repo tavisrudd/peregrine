@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C879
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C759: 4-window cost cut ~73% but candidate still rises 110k->150k (Org) and 105k->200k (Rust) between 1 and 4 windows; Rust tree and scroll timing unmeasured
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a165d6-b64b-709d-b861-4998be3f61b1
+:ADDED: [2026-10-22 Thu 15:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 15:59]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C879 — Residual per-window motion cost in splits
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a165d6-e3b1-76b5-a4fe-d8c949917db9
+:ADDED: [2026-10-22 Thu 15:59]
+:END:
+
+[[file:../C759/index.org][C759]] (landed 2026-10-22) cut cursor-motion cost
+in splits sharply: four windows fell from 551k to 150k instructions per key
+in Org and from 762k to 200k in Rust. Cost still grows with the window
+count: Org rises from 110k to 150k and Rust from 105k to 200k between one
+and four windows. The active window also narrows as windows are added, so
+part of the growth is width, not window count; the comparison could not
+separate the two. The Rust tree case and the source-scroll timing were not
+measured (the Rust tree setup timed out with its outline still loading).
+Tavis's gate: motion in one window costs the same however many unchanged
+windows are visible.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a165d6-e3b1-76b5-a4fe-d8c8c3b0fdc5
+:ADDED: [2026-10-22 Thu 15:59]
+:END:
+
+First separate width from window count: measure motion in a window of
+fixed width with zero to three unchanged neighbours (for example by
+splitting the other way or fixing the active pane's size), instructions per
+key with the quick gate method. Then remove whatever per-window work
+remains on the per-key path (record list searches, per-window planning,
+dimming, proof lookups), keeping C759's single mechanism. Finish the Rust
+tree case (wait for the outline) and the scroll-harness comparison.
+
+Allowed paths: =src/tui/canvas.rs=, =src/tui/cell_map.rs=,
+=src/tui/window.rs=, =src/tui/frame_present.rs=, =src/tui/frame_state.rs=
+(planning only), the motion helper for the fixed-width cases, their tests,
+=docs/context/drawing-and-input.org=.
+
+Done when:
+- [ ] Width and window count separated with numbers.
+- [ ] At fixed active width, per-key instructions with one to four
+  windows differ by no more than the unchanged frame rows they add.
+- [ ] Rust tree and scroll timing measured, no regression.
+
+* TODO Separate width from window count
+:PROPERTIES:
+:ID: org:01a165d6-e3b1-76b5-a4fe-d8c7d8877dd3
+:ADDED: [2026-10-22 Thu 15:59]
+:END:
+
+* TODO Remove remaining per-window work
+:PROPERTIES:
+:ID: org:01a165d6-e3b1-76b5-a4fe-d8c646ea8412
+:ADDED: [2026-10-22 Thu 15:59]
+:END:
+
+* TODO Tree and scroll measurement
+:PROPERTIES:
+:ID: org:01a165d6-e3b1-76b5-a4fe-d8c5cbd26d8f
+:ADDED: [2026-10-22 Thu 15:59]
+:END:
