@@ -190,6 +190,9 @@ commit card notes only when no worker's fast-forward is pending.
 - "Focus on 779's group only" (2026-10-22): coding workers take only C779
   group cards (C784, C785, C786, C782, ...), avoiding file overlap with
   cards in flight; no other card starts until Tavis says otherwise.
+- Tavis closed the idle research panes codex-3 and codex-5 (2026-10-22);
+  three coding workers remain (codex-1, codex-2, codex-4). A research card
+  needs a relaunched pane, which Tavis approves.
 - Temporary bump (2026-10-21): a second research worker, codex-5 at high
   effort, ran the C849 performance sweep beside C364; it retired when C849
   closed.
