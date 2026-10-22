@@ -5,6 +5,70 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
 #[test]
+fn palette_prefix_sequences_do_not_insert_their_keys() {
+    use crate::mode::ORG_MODE;
+    use crate::tui::command_palette::CommandPalette;
+    use crate::tui::keymap::{Command, Keymap, Mode, Resolution, Scope};
+    use crossterm::event::Event;
+
+    for scope in [
+        Scope::Minor(Mode::CommandPalette),
+        Scope::Minor(Mode::Minibuffer),
+    ] {
+        let mut map = Keymap::document_defaults();
+        map.bind_kbd_in(scope, "C-c a", Command::Help).unwrap();
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette], &[]);
+        let mut palette = CommandPalette::new(&map, &ORG_MODE);
+        let mut app = App::new("* Root\nBody\n", Path::new("x.org"), 100, 30);
+        let mut source = None;
+        let layout = app.frame_layout();
+        let events = [
+            (
+                KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+                Resolution::Prefix,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE),
+                Resolution::Command(Command::Help),
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+                Resolution::Prefix,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE),
+                Resolution::Undefined,
+            ),
+        ];
+        for (key, expected) in events {
+            let resolution = map.feed(key);
+            assert_eq!(resolution, expected);
+            let event = Event::Key(key);
+            assert!(!super::super::early_overlay_consumes(
+                Some(resolution),
+                Some(&event)
+            ));
+            if super::super::early_overlay_consumes(Some(resolution), Some(&event)) {
+                palette.handle(event, &mut app, &mut source, 30, layout);
+            }
+            assert!(palette.query.is_empty(), "{scope:?}: {resolution:?}");
+        }
+        let event = Event::Key(KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE));
+        let Event::Key(key) = event else {
+            unreachable!()
+        };
+        let resolution = map.feed(key);
+        assert_eq!(resolution, Resolution::Command(Command::InputSelfInsert));
+        assert!(super::super::early_overlay_consumes(
+            Some(resolution),
+            Some(&event)
+        ));
+        palette.handle(event, &mut app, &mut source, 30, layout);
+        assert_eq!(palette.query, "界");
+    }
+}
+
+#[test]
 fn view_modes_exclude_each_other() {
     let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
     let mut app = App::new("* Root\n** Child\nText\n", Path::new("x.org"), 80, 24);

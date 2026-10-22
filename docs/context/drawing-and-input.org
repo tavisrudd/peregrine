@@ -767,6 +767,10 @@ wake. Tree-only views and viewport previews always answer with point.
   or preview owner. Later dispatch reuses that resolution and admission; the
   original event still supplies the editing payload. Zoxide paste uses the
   same admission boundary before its existing entry editor consumes the text.
+  Early palette consumption leaves prefix and undefined sequences to ordinary
+  dispatch. Printable keys bound to another command run through that dispatch
+  instead of editing the query. Zoxide's early paste consumer records bindings
+  other than self-insert as unbound.
   Bracketed paste has no native-search insertion binding. Search adapters
   interpret names once and apply existing window actions. M-x retains the active
   native search and checks its specific owner before admitting query commands.

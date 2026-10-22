@@ -4019,6 +4019,21 @@ fn admit_overlay_insertion(
     true
 }
 
+/// Early legacy consumers must leave prefix sequences and rebound text keys
+/// to ordinary command dispatch. Only self-insert authorizes a text payload.
+fn early_overlay_consumes(resolution: Option<KeyResolution>, input: Option<&Event>) -> bool {
+    if matches!(
+        resolution,
+        Some(KeyResolution::Prefix | KeyResolution::Undefined)
+    ) {
+        return false;
+    }
+    if matches!(input, Some(Event::Key(key)) if keymap::typed_char(*key).is_some()) {
+        return resolution == Some(KeyResolution::Command(ViewCommand::InputSelfInsert));
+    }
+    true
+}
+
 /// Apply menu effects; return true when dismissing the initial menu cancels picking.
 fn finish_zoxide_menu(
     mut menu: Box<zoxide::Menu>,
@@ -6154,7 +6169,14 @@ fn run_core_loop(
                     if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
                         let action = match &input {
                             Event::Paste(text) => {
-                                let resolution = runtime.frame.input.keymap.feed_paste();
+                                // This early consumer supports insertion only;
+                                // reject other bindings with explicit evidence.
+                                let resolution = match runtime.frame.input.keymap.feed_paste() {
+                                    resolution @ KeyResolution::Command(
+                                        ViewCommand::InputSelfInsert,
+                                    ) => resolution,
+                                    _ => KeyResolution::Unbound,
+                                };
                                 interaction_context::resolved_keymap(&runtime.frame.input.keymap);
                                 interaction_context::key_resolution(resolution);
                                 if admit_overlay_insertion(runtime, resolution, paste_owner) {
@@ -6845,23 +6867,24 @@ fn run_core_loop(
         // Some overlays consume the event before ordinary command execution.
         // Resolve once while their maps and pre-mutation owner are still active;
         // later dispatch reuses this result rather than feeding the key again.
-        let overlay_resolution =
+        let (overlay_resolution, overlay_insertion_admitted) =
             if runtime.frame.input.overlay.is_menu() && deferred_named.is_none() {
                 runtime.activate_key_modes();
-                event_input.as_ref().and_then(|event| match event {
+                let resolution = event_input.as_ref().and_then(|event| match event {
                     Event::Key(key) if key.kind != KeyEventKind::Release => {
                         Some(runtime.frame.input.resolve_key(*key, from_deferred))
                     }
                     _ => None,
-                })
+                });
+                let insertion_owner = runtime.frame.input.overlay.key_mode();
+                let admitted = resolution.is_some_and(|resolution| {
+                    admit_overlay_insertion(runtime, resolution, insertion_owner)
+                });
+                (resolution, admitted)
             } else {
-                None
+                (None, false)
             };
-        let insertion_owner = runtime.frame.input.overlay.key_mode();
-        let overlay_insertion_admitted = overlay_resolution.is_some_and(|resolution| {
-            admit_overlay_insertion(runtime, resolution, insertion_owner)
-        });
-        let palette_command =
+        let palette_command = if early_overlay_consumes(overlay_resolution, event_input.as_ref()) {
             if let Some(mut palette) = runtime.frame.input.overlay.take_command_palette() {
                 interaction_context::legacy_handler(
                     "command-palette",
@@ -6898,7 +6921,10 @@ fn run_core_loop(
                 }
             } else {
                 None
-            };
+            }
+        } else {
+            None
+        };
         runtime.activate_key_modes();
         let mut picker_command = None;
         let mut admitted_scroll = false;
