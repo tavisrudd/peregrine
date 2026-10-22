@@ -94,7 +94,8 @@ The explicit frozen snapshot and dump are background collector work; the hot
 path appends fixed records and flushes only at event/render boundaries.
 
 Each successful presentation exports its existing terminal-row count as =rows=
-and the composed canvas's =kept_body_rows= boolean. Retained interaction samples
+and =kept_body_rows=, true only when composed body reuse also survives
+presenter or terminal-region invalidation. Retained interaction samples
 export =rows_written= and =kept_body_rows= for their last observed successful
 presentation; the record detail table shows both. Missing presentation evidence
 is =null= in the dump and Unknown in the detail table. These values survive raw
@@ -217,6 +218,8 @@ outside the warm compositing claim.
   correctness fixture provenance.
 - =scripts/retain-bin.sh=, =scripts/bench_ab.py=: retained control executables and the
   interleaved control/candidate comparison; =bench*.py= at the root measure other stages.
+- =scripts/bench_motion.py=: the opt-in interior motion driver, UI-thread counter
+  and raw presentation report used by =bench_ab.py --motion=.
 - =scripts/frame_check.py=: the frame consistency checker. It scrolls the viewer, jumps
   (search, =g e=, =g s=), toggles drawers and folds, and narrows (=z=) then toggles
   drawers and folds inside the narrowing in a pseudo-terminal, and replays every synchronized update with pyte (run
@@ -555,6 +558,39 @@ exact.
 other stages (jump and zoom cases, first TUI frame, PTY scroll frames, resize
 and wheel bursts) against a given binary; their counter options use the same
 event set.
+
+** Interior motion
+=scripts/bench_ab.py CONTROL CANDIDATE --motion= runs Left/Right on a long
+ordinary row and Up/Down inside the viewport on this repository's
+=docs/context/render.org=, =src/tui.rs= and =*interaction-stats*= opened with
+=g i=. Sizes are fixed at 170 by 48 and 54 by 30. It uses a private tmux server,
+scratch XDG directories and an =org-view= executable symlink, sending one key
+every 30 ms without waiting for each response. Replayed complete terminal
+frames must keep the top body row unchanged. Missing results, keys sharing a
+presentation, coalescing and trace loss stop the run rather than changing pace.
+
+The UI main thread is pinned to =--cpu= and counted with =instructions:u=,
+=--no-inherit= and its exact TID. Acknowledged counter enable/disable boundaries
+exclude setup and dumping. Worker instructions are excluded. Every case has a
+discarded warm-up and the existing rotating control/candidate/control-null
+orders. Reports give instructions per key and A/A ratios; completed-result
+latency p10/p50/p90/p99 comes from interaction samples. Rows per frame comes
+from unique raw presentation frame/serial records, including provisional
+repaints before a kept final frame. Its mean, maximum and percentiles retain
+those costs even when the final interaction sample reports kept rows.
+
+=--motion-instructions-only= omits latency distributions. Using
+=--rounds 1 --motion-keys 4= validates the counter driver without a baseline.
+Normal comparisons default to six rounds and 32 keys per run. Wall-time latency
+runs need supervisor coordination. The motion mode does not run or alter the
+print, picker, startup or scroll modes. Regression checks:
+=python3 -m unittest scripts.bench_motion scripts.bench_ab= (use Python with pyte
+for the terminal replay test).
+
+#+begin_src sh
+# Retained binaries; coordinate the quiet host before collecting latency.
+choom -n 1000 -- python3 scripts/bench_ab.py CONTROL CANDIDATE --motion --cpu 18
+#+end_src
 
 ** Picker latency
 :PROPERTIES:

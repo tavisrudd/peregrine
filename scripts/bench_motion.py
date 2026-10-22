@@ -1,0 +1,558 @@
+"""Fixed, interior cursor workloads for bench_ab --motion; other modes stay separate."""
+from __future__ import annotations
+
+import codecs
+import datetime as dt
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import select
+import shlex
+import signal
+import statistics
+import subprocess
+import sys
+import time
+import unittest
+
+SIZES = ((170, 48), (54, 30))
+SURFACES = ("docs/context/render.org", "src/tui.rs", "*interaction-stats*")
+DIRECTIONS = {"left-right": ("Left", "Right"), "up-down": ("Up", "Down")}
+KEY_NAMES = {"Left": "<left>", "Right": "<right>", "Up": "<up>", "Down": "<down>"}
+FRAME_END = b"\x1b[?2026l"
+INTERVAL = 0.030
+
+
+class MotionStop(RuntimeError):
+    """Invalid workload: never retry it with a slower pace or a broader counter."""
+
+
+def quantiles(values):
+    if not values:
+        return None
+    ordered = sorted(values)
+    return {f"p{p}": ordered[max(0, math.ceil(len(ordered) * p / 100) - 1)]
+            for p in (10, 50, 90, 99)}
+
+
+def evidence(report, after, keys, latency):
+    """Use raw transactions for frame costs; samples supply only event outcomes/time."""
+    records = report["trace"]["records"]
+    expected = [KEY_NAMES[key] for key in keys]
+    inputs = sorted((r for r in records if r["type"] == "input_key"
+                     and r["event_id"] > after and r["key"] in KEY_NAMES.values()),
+                    key=lambda r: r["event_id"])
+    if [r["key"] for r in inputs] != expected:
+        raise MotionStop("motion input count/order was lost; cannot prove one key per frame")
+    ids = {r["event_id"] for r in inputs}
+    samples = {s["event_id"]: s for s in report["recent_samples"] if s["event_id"] in ids}
+    if len(samples) != len(keys) or any(s["outcome"] != "presented" for s in samples.values()):
+        raise MotionStop("motion keys coalesced or did not present: " + str(samples))
+    frames = {}
+    served = set()
+    for record in records:
+        if record["type"] != "presentation" or record["event_id"] not in ids:
+            continue
+        identity = (record["frame"], record["serial"])
+        if identity in frames and frames[identity]["event_id"] != record["event_id"]:
+            raise MotionStop("motion keys coalesced into one presentation: " + str(identity))
+        if not isinstance(record.get("kept_body_rows"), bool):
+            raise MotionStop("binary lacks raw presentation kept_body_rows evidence")
+        frames[identity] = record
+        if record["changed"]:
+            served.add(record["event_id"])
+    if served != ids:
+        raise MotionStop("motion key lacks a changed presentation; trace may be incomplete")
+    dropped = report.get("trace", {}).get("transport_records_dropped", 0)
+    if dropped:
+        raise MotionStop("trace transport lost records: " + str(dropped))
+    return {"event_ids": sorted(ids), "presentations": list(frames.values()),
+            "latency_us": ([samples[r["event_id"]]["completed_result_us"] for r in inputs]
+                           if latency else None),
+            "rows_written_per_frame": [r["rows"] for r in frames.values()]}
+
+
+def frame_rows(values):
+    return {**quantiles(values), "mean": statistics.mean(values),
+            "max": max(values), "frames": len(values)}
+
+
+def counter_value(text):
+    rows = [line.split(",") for line in text.splitlines() if ",instructions:u," in line]
+    if len(rows) != 1:
+        raise MotionStop("UI-thread instructions:u counter unavailable: " + text)
+    row = rows[0]
+    if row[0].startswith("<") or not row[0]:
+        raise MotionStop("UI-thread instruction counter was not counted: " + text)
+    if len(row) < 5 or not math.isfinite(float(row[4])) or float(row[4]) != 100.0:
+        raise MotionStop("UI-thread instruction counter was multiplexed: " + text)
+    return int(float(row[0]))
+
+
+class Counter:
+    """One existing thread, with inheritance off; acknowledged measurement boundaries."""
+    def __init__(self, pid, cpu, path):
+        if not sys.platform.startswith("linux") or not Path(f"/proc/{pid}/task/{pid}").is_dir():
+            raise MotionStop("cannot identify the viewer main/UI thread")
+        if os.sched_getaffinity(pid) != {cpu}:
+            raise MotionStop("UI thread is not pinned to the requested core")
+        self.path = path
+        read, self.write = os.pipe()
+        self.ack, ack_write = os.pipe()
+        self.command = ["perf", "stat", "--no-inherit", "--tid", str(pid),
+                        "-e", "instructions:u", "-x,", "--delay=-1",
+                        "--control", f"fd:{read},{ack_write}", "-o", str(path)]
+        try:
+            self.process = subprocess.Popen(self.command, pass_fds=(read, ack_write),
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                            env={**os.environ, "LC_ALL": "C"})
+        except BaseException:
+            os.close(self.write)
+            os.close(self.ack)
+            raise
+        finally:
+            os.close(read)
+            os.close(ack_write)
+
+    def control(self, command):
+        try:
+            os.write(self.write, (command + "\n").encode())
+            readable = select.select([self.ack], [], [], 5)[0]
+            if not readable or b"ack" not in os.read(self.ack, 128):
+                raise MotionStop("UI-thread counter did not acknowledge " + command)
+        except BrokenPipeError as error:
+            raise MotionStop("cannot isolate/count the UI thread with perf") from error
+
+    def finish(self):
+        self.control("disable")
+        self.process.send_signal(signal.SIGINT)
+        _, error = self.process.communicate(timeout=5)
+        if self.process.returncode not in (0, 130, -signal.SIGINT):
+            raise MotionStop("UI-thread perf failed: " + error.decode(errors="replace"))
+        return counter_value(self.path.read_text())
+
+    def close(self):
+        if self.process.poll() is None:
+            self.process.kill()
+            self.process.wait()
+        os.close(self.write)
+        os.close(self.ack)
+
+
+class Viewer:
+    def __init__(self, args, binary, source, size, root, environment):
+        self.args, self.root, self.size = args, root, size
+        self.binary = binary.resolve()
+        self.tmux = ["tmux", "-L", args.motion_socket or f"ov-motion-{os.getpid()}",
+                     "-f", "/dev/null"]
+        self.owned = False
+        self.counter = None
+        self.process_pid = None
+        self.screen = None
+        self.offset = 0
+        self.pending = b""
+        root.mkdir(parents=True)
+        for directory in ("bin", "config/org-view", "state"):
+            (root / directory).mkdir(parents=True)
+        executable = root / "bin/org-view"
+        executable.symlink_to(binary)
+        (root / "config/org-view/config.toml").write_text(
+            "[telemetry]\nspan-capacity = 32768\nrecent-capacity = 4096\nqueued-batches = 64\n")
+        for opener in ("xdg-open", "emacsclient"):
+            stub = root / "bin" / opener
+            stub.write_text("#!/bin/sh\nprintf '%s\\n' \"$*\" >> "
+                            + shlex.quote(str(root / "openers.log")) + "\nexit 1\n")
+            stub.chmod(0o755)
+        self.environment = dict(environment)
+        for key in ("TMUX", "TMUX_PANE"):
+            self.environment.pop(key, None)
+        if subprocess.run(self.tmux + ["list-sessions"], env=self.environment,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+            raise MotionStop("private tmux socket already belongs to a running server")
+        command = [*([] if args.aslr else ["setarch", "-R"]), "taskset", "-c", str(args.cpu),
+                   "choom", "-n", "1000", "--", "env",
+                   "XDG_CONFIG_HOME=" + str(root / "config"),
+                   "XDG_STATE_HOME=" + str(root / "state"),
+                   "PATH=" + str(root / "bin") + ":" + environment["PATH"],
+                   str(executable), "--fps", "none", source]
+        self.pane = self.call("new-session", "-d", "-s", "motion", "-x", str(size[0]),
+                              "-y", str(size[1]), "-P", "-F", "#{pane_id}",
+                              "exec " + shlex.join(command)).strip()
+        self.owned = True
+        self.wait(lambda text: "(" in text and bool(text.strip()), "initial viewport")
+        self.process_pid = int(self.call("display-message", "-p", "-t", self.pane, "#{pane_pid}"))
+        if Path(f"/proc/{self.process_pid}/exe").resolve() != binary.resolve():
+            raise MotionStop("pane PID is not the viewer main/UI thread")
+
+    def call(self, *args):
+        result = subprocess.run(self.tmux + list(args), env=self.environment,
+                                capture_output=True, text=True, timeout=self.args.timeout)
+        if result.returncode:
+            raise MotionStop("tmux failed: " + result.stderr)
+        return result.stdout
+
+    def text(self, ansi=False):
+        return self.call("capture-pane", "-p", *( ["-e"] if ansi else []), "-t", self.pane)
+
+    def wait(self, predicate, description):
+        until = time.monotonic() + self.args.timeout
+        while time.monotonic() < until:
+            text = self.text()
+            if predicate(text):
+                return text
+            time.sleep(.01)
+        raise MotionStop("missing " + description + "\n" + text)
+
+    def key(self, key):
+        self.call("send-keys", "-t", self.pane, key)
+
+    def literal(self, value):
+        self.call("send-keys", "-t", self.pane, "-l", value)
+
+    def named(self, name):
+        self.call("send-keys", "-t", self.pane, "Escape", "x")
+        self.wait(lambda text: "M-x" in text, "M-x command prompt")
+        self.literal(name)
+        self.key("Enter")
+
+    def search(self, phrase):
+        self.key("C-s")
+        self.wait(lambda text: "Isearch" in text, "isearch prompt")
+        self.literal(phrase)
+        self.wait(lambda text: "Isearch" in text and
+                  re.search(r"[1-9]\d*/[1-9]\d*\s+Isearch", text), "ready isearch")
+        self.key("Enter")
+        self.wait(lambda text: "Isearch" not in text, "accepted isearch")
+
+    def dump(self):
+        directory = self.root / "state"
+        previous = set(directory.rglob("*.json"))
+        self.named("interaction-stats-dump")
+        until = time.monotonic() + self.args.timeout
+        while time.monotonic() < until:
+            fresh = set(directory.rglob("*.json")) - previous
+            if fresh:
+                path = fresh.pop()
+                try:
+                    return json.loads(path.read_text())
+                except json.JSONDecodeError:
+                    pass
+            time.sleep(.01)
+        raise MotionStop("interaction dump did not finish")
+
+    def cursor(self):
+        return tuple(map(int, self.call("display-message", "-p", "-t", self.pane,
+                                       "#{cursor_x} #{cursor_y}").split()))
+
+    def prepare(self, surface):
+        if surface == "*interaction-stats*":
+            # Seed the frozen statistics with the same commands on every arm.
+            for key in ("Right", "Left") * 4:
+                self.key(key)
+                time.sleep(.04)
+            self.call("send-keys", "-t", self.pane, "g", "i")
+            self.wait(lambda text: "Recent interactions" in text, "g i statistics")
+            self.search("Frozen snapshot")
+        self.key("C-l")
+        # Wait out setup reflow before interpreting terminal coordinates.
+        previous = self.text()
+        until = time.monotonic() + self.args.timeout
+        stable = time.monotonic()
+        while time.monotonic() - stable < .5:
+            current = self.text()
+            if current != previous:
+                stable, previous = time.monotonic(), current
+            if time.monotonic() > until:
+                raise MotionStop("viewport did not settle before motion")
+            time.sleep(.02)
+        x, y = self.cursor()
+        candidates = [row for row in range(3, self.size[1] - 4)
+                      if len(previous.splitlines()[row].rstrip()) >= min(40, self.size[0] - 8)
+                      and re.search(r"[A-Za-z]{4}", previous.splitlines()[row])
+                      and not any("⠁" <= c <= "⣿" or c in "│─┄" or "▁" <= c <= "█"
+                                  for c in previous.splitlines()[row])]
+        if not candidates:
+            raise MotionStop("no long ordinary displayed row inside the viewport")
+        target = min(candidates, key=lambda row: abs(row - y))
+        for _ in range(self.size[1]):
+            before_cursor = self.cursor()
+            if before_cursor[1] == target:
+                break
+            self.key("Up" if before_cursor[1] > target else "Down")
+            self.wait(lambda _text: self.cursor() != before_cursor, "interior setup motion")
+        else:
+            raise MotionStop("could not place point on the selected interior row")
+        while self.cursor()[0] < 8:
+            before_cursor = self.cursor()
+            self.key("Right")
+            self.wait(lambda _text: self.cursor() != before_cursor, "interior setup column")
+        for key in ("Right", "Left") * 2:
+            before_cursor = self.cursor()
+            self.key(key)
+            self.wait(lambda _text: self.cursor() != before_cursor, "warm current-line paint")
+        x, y = self.cursor()
+        if not (2 <= x < self.size[0] - 3 and 2 <= y < self.size[1] - 3):
+            raise MotionStop(f"motion point is not inside the viewport: {x},{y}")
+        # A row long enough for both adjacent character positions, not a boundary no-op.
+        if len(self.text().splitlines()[y].rstrip()) <= x + 1:
+            raise MotionStop("motion point is not on a sufficiently long row")
+
+    def begin_frames(self):
+        import pyte
+        self.raw = self.root / "motion.ansi"
+        self.raw.touch()
+        self.call("pipe-pane", "-O", "-t", self.pane, "cat >> " + shlex.quote(str(self.raw)))
+        self.screen = pyte.Screen(*self.size)
+        self.stream = pyte.Stream(self.screen)
+        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        self.stream.feed("\x1b[H" + self.text(ansi=True).rstrip("\n").replace("\n", "\r\n"))
+        x, y = self.cursor()
+        self.stream.feed(f"\x1b[{y + 1};{x + 1}H")
+        self.top = self.screen.display[1]
+        if self.top.rstrip() != self.text().splitlines()[1].rstrip():
+            raise MotionStop("terminal replay could not establish the initial top row")
+        self.frames = 0
+
+    def pump(self, until):
+        while True:
+            with self.raw.open("rb") as handle:
+                handle.seek(self.offset)
+                data = handle.read()
+            self.offset += len(data)
+            self.pending += data
+            while FRAME_END in self.pending:
+                packet, self.pending = self.pending.split(FRAME_END, 1)
+                self.stream.feed(self.decoder.decode(packet + FRAME_END))
+                self.frames += 1
+                if self.screen.display[1] != self.top:
+                    raise MotionStop("viewport top row changed during interior motion")
+                if not (1 < self.screen.cursor.y < self.size[1] - 2):
+                    raise MotionStop("motion reached a viewport edge")
+            remaining = until - time.monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(.002, remaining))
+
+    def close(self):
+        if self.counter:
+            self.counter.close()
+        if self.owned:
+            subprocess.run(self.tmux + ["kill-server"], env=self.environment,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if (self.process_pid and Path(f"/proc/{self.process_pid}/exe").resolve()
+                    == self.binary):
+                try:
+                    os.kill(self.process_pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+
+def source_target(repo, surface):
+    path = repo / ("docs/context/render.org" if surface == "*interaction-stats*" else surface)
+    for line, text in enumerate(path.read_text().splitlines(), 1):
+        if (len(text) >= 65 and
+            (text.startswith("//") if path.suffix == ".rs" else
+             bool(re.fullmatch(r"[A-Za-z][A-Za-z ,.;:'()/-]+", text)))):
+            return f"{path}:{line}:12", {"path": str(path), "line": line,
+                                         "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    raise MotionStop("no long ordinary row in " + str(path))
+
+
+def run_case(args, binary, surface, direction, size, root, env, repo):
+    target, source = source_target(repo, surface)
+    view = Viewer.__new__(Viewer)
+    view.owned, view.counter, view.process_pid = False, None, None
+    try:
+        view.__init__(args, binary, target, size, root, env)
+        view.prepare(surface)
+        before = view.dump()
+        marker = max((r["event_id"] for r in before["trace"]["records"]), default=0)
+        view.begin_frames()
+        counter = view.counter = Counter(view.process_pid, args.cpu, root / "instructions.csv")
+        counter.control("enable")
+        keys = list(DIRECTIONS[direction]) * (args.motion_keys // 2)
+        started = time.monotonic()
+        sent = []
+        for index, key in enumerate(keys):
+            view.pump(started + index * INTERVAL)
+            submitted = time.monotonic()
+            if submitted >= started + (index + 1) * INTERVAL:
+                raise MotionStop("driver missed a fixed 30 ms key deadline")
+            sent.append((submitted - started) * 1000)
+            view.key(key)
+        view.pump(started + len(keys) * INTERVAL + .060)
+        instructions = counter.finish()
+        report = view.dump()
+        result = evidence(report, marker, keys, not args.motion_instructions_only)
+        if view.frames < len(result["presentations"]):
+            raise MotionStop("terminal stream missed motion frames; viewport proof is incomplete")
+        return {**result, "instructions_per_key": instructions / len(keys),
+                "instructions": instructions, "ui_tid": view.process_pid,
+                "counter_command": counter.command, "frames_observed": view.frames,
+                "source": source, "keys": keys, "sent_offsets_ms": sent,
+                "interval_ms": INTERVAL * 1000,
+                "top_row_unchanged": True}
+    finally:
+        view.close()
+
+
+def run_motion(args, parser, common):
+    if (args.picker or args.picker_only or args.startup_only or args.control_tests
+            or args.candidate_tests or args.tree or args.docs):
+        parser.error("--motion runs alone; it cannot be combined with other workload modes")
+    if (args.cpu < 0 or args.motion_keys < 4 or args.motion_keys % 2 or args.rounds < 1
+            or not math.isfinite(args.timeout) or args.timeout <= 0):
+        parser.error("motion needs a CPU, an even key count >= 4, positive rounds and timeout")
+    if args.rounds < 3 and not args.motion_instructions_only:
+        parser.error("comparative motion runs need >= 3 rounds; one-round instruction validation is allowed")
+    if args.allow_diff:
+        parser.error("motion stop rules cannot be bypassed with --allow-diff")
+    if args.motion_socket and not re.fullmatch(r"ov-[A-Za-z0-9_-]+", args.motion_socket):
+        parser.error("motion socket must be a private ov- name")
+    try:
+        import pyte  # noqa: F401
+    except ImportError:
+        parser.error("motion requires pyte; see docs/context/measurement.org")
+    stamp = dt.datetime.now().strftime("%Y%m%dT%H%M%S")
+    out = (args.out or common.CACHE / "ab" / f"{stamp}-{args.label}-motion").resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    environment, faces = common.benchmark_environment(out)
+    arms = {"control": args.control.resolve(), "candidate": args.candidate.resolve(),
+            "control-null": args.control.resolve()}
+    receipt = {"mode": "motion", "sizes": SIZES, "keys_per_run": args.motion_keys,
+               "interval_ms": INTERVAL * 1000, "rounds": args.rounds,
+               "validation_only": args.rounds < 3,
+               "latency_percentiles_reported": not args.motion_instructions_only,
+               "counter_scope": "viewer main/UI thread only; instructions:u; no inheritance",
+               "counter_boundary": "enable acknowledgement through final motion drain; excludes setup/dump",
+               "rows_source": "unique raw presentation frame/serial, including provisional frames",
+               "host": {"cpu": args.cpu, "kernel": os.uname().release},
+               "command": sys.argv,
+               "harness": {"helper_sha256": common.sha256_file(Path(__file__)),
+                           "driver_sha256": common.sha256_file(Path(common.__file__))},
+               "faces": faces,
+               "arms": {arm: common.manifest_row(binary) for arm, binary in arms.items()},
+               "cases": {}}
+    serial = 0
+    try:
+        with (out / "raw-motion.jsonl").open("w") as raw:
+            for size in SIZES:
+                for surface in SURFACES:
+                    for direction in DIRECTIONS:
+                        name = f"{surface}@{size[0]}x{size[1]}/{direction}"
+                        samples = {arm: [] for arm in arms}
+                        loads = []
+                        for round_index in range(-1, args.rounds):
+                            order = common.ARMS if round_index < 0 else common.ORDERS[round_index % 6]
+                            loads.append(os.getloadavg())
+                            for arm in order:
+                                serial += 1
+                                row = run_case(args, arms[arm], surface, direction, size,
+                                               out / "runs" / f"{serial:06d}", environment, common.REPO)
+                                raw.write(json.dumps({"case": name, "round": round_index,
+                                                      "arm": arm, **row}) + "\n")
+                                raw.flush()
+                                if round_index >= 0:
+                                    samples[arm].append(row)
+                            print(f"motion {name} round {round_index + 1}/{args.rounds}", file=sys.stderr)
+                        by_arm = {}
+                        for arm, rows in samples.items():
+                            by_arm[arm] = {
+                                "instructions_per_key": common.summarize([r["instructions_per_key"] for r in rows]),
+                                "latency_us": (quantiles([v for r in rows for v in r["latency_us"]])
+                                               if not args.motion_instructions_only else None),
+                                "rows_written_per_frame": frame_rows([v for r in rows for v in r["rows_written_per_frame"]]),
+                            }
+                        values = {arm: [r["instructions_per_key"] for r in rows] for arm, rows in samples.items()}
+                        receipt["cases"][name] = {"arms": by_arm, "loadavg_per_round": loads,
+                            "instruction_ratio": common.ratios(values["candidate"], values["control"]),
+                            "null_ratio": common.ratios(values["control-null"], values["control"])}
+    except (MotionStop, OSError, subprocess.SubprocessError) as error:
+        receipt["stopped"] = str(error)
+        (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        print("motion STOP: " + str(error), file=sys.stderr)
+        return 1
+    (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    lines = ["Motion: UI-thread instructions/key; latency in microseconds; raw rows/frame.",
+             "Instruction-only validation; no latency percentiles." if args.motion_instructions_only else
+             "Latency: p10/p50/p90/p99 from completed interaction samples."]
+    for name, case in receipt["cases"].items():
+        lines.append(name + " instruction ratio=" + str(case["instruction_ratio"]) + " null=" + str(case["null_ratio"]))
+        for arm, values in case["arms"].items():
+            lines.append(arm + " " + json.dumps(values, sort_keys=True))
+    summary = "\n".join(lines) + "\n"
+    (out / "summary.txt").write_text(summary)
+    print(summary)
+    return 0
+
+
+class MotionTests(unittest.TestCase):
+    def report(self):
+        return {"recent_samples": [{"event_id": 1, "outcome": "presented", "completed_result_us": 10,
+                                    "rows_written": 0, "kept_body_rows": True}],
+                "trace": {"records": [
+                    {"type": "input_key", "event_id": 1, "key": "<left>"},
+                    {"type": "presentation", "event_id": 1, "frame": 0, "serial": 1,
+                     "changed": True, "rows": 30, "kept_body_rows": False},
+                    {"type": "presentation", "event_id": 1, "frame": 0, "serial": 2,
+                     "changed": True, "rows": 0, "kept_body_rows": True}]}}
+
+    def test_raw_provisional_repaint_survives_kept_final_sample(self):
+        result = evidence(self.report(), 0, ["Left"], True)
+        self.assertEqual(result["rows_written_per_frame"], [30, 0])
+        self.assertEqual(result["latency_us"], [10])
+
+    def test_frame_mean_includes_provisional_repaint(self):
+        self.assertEqual(frame_rows([30, 0])["mean"], 15)
+        self.assertEqual(frame_rows([30, 0])["max"], 30)
+        self.assertEqual(frame_rows([30, 0])["frames"], 2)
+
+    def test_terminal_replay_rejects_changed_top_row(self):
+        import io
+        from types import SimpleNamespace
+        try:
+            import pyte
+        except ImportError:
+            self.skipTest("pyte is required by the motion mode")
+        for changed in (False, True):
+            view = Viewer.__new__(Viewer)
+            view.size = (54, 30)
+            view.screen = pyte.Screen(*view.size)
+            view.stream = pyte.Stream(view.screen)
+            view.stream.feed("\x1b[2;1Horiginal top\x1b[6;8H")
+            view.top = view.screen.display[1]
+            packet = (b"\x1b[?2026h" + (b"\x1b[2;1Hchanged top " if changed else b"\x1b[6;1Hbody")
+                      + b"\x1b[6;8H" + FRAME_END)
+            view.raw = SimpleNamespace(open=lambda _mode: io.BytesIO(packet))
+            view.offset, view.pending, view.frames = 0, b"", 0
+            view.decoder = codecs.getincrementaldecoder("utf-8")("replace")
+            if changed:
+                with self.assertRaisesRegex(MotionStop, "top row changed"):
+                    view.pump(time.monotonic())
+            else:
+                view.pump(time.monotonic())
+                self.assertEqual(view.frames, 1)
+
+    def test_shared_frame_or_coalesced_key_stops(self):
+        for shared in (True, False):
+            report = self.report()
+            report["trace"]["records"].append({"type": "input_key", "event_id": 2, "key": "<right>"})
+            report["recent_samples"].append({"event_id": 2, "outcome": "presented" if shared else "coalesced"})
+            if shared:
+                report["trace"]["records"].append({**report["trace"]["records"][1], "event_id": 2})
+            with self.assertRaises(MotionStop):
+                evidence(report, 0, ["Left", "Right"], True)
+
+    def test_counter_is_user_mode_fully_enabled_or_fails(self):
+        self.assertEqual(counter_value("123,,instructions:u,999,100.00,,\n"), 123)
+        for text in ("123,,instructions,999,100.00,,", "<not counted>,,instructions:u,999,100,,",
+                     "123,,instructions:u,999,50.0,,"):
+            with self.assertRaises(MotionStop):
+                counter_value(text)
+
+    def test_percentiles_and_instruction_only(self):
+        self.assertEqual(quantiles(list(range(1, 101))), {"p10": 10, "p50": 50, "p90": 90, "p99": 99})
+        self.assertIsNone(evidence(self.report(), 0, ["Left"], False)["latency_us"])

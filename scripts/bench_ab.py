@@ -51,6 +51,12 @@ control's file-picker prompt and candidate's directory Search prompt are
 different surfaces; the report records their timings without output-parity
 claims. Six interleaved A/A rounds use the same arm rotation.
 
+``--motion`` runs only the fixed interior cursor workloads in a private tmux
+server: the UI thread's user instructions/key, A/A null, completed-result
+latency p10/p50/p90/p99, and rows/frame from raw presentation transactions.
+``--motion-instructions-only`` leaves latency distributions disabled for counter
+validation. See docs/context/measurement.org for the workload and stop rules.
+
 The run fails (exit 1) when output hashes or scroll parity differ between
 arms, when an arm has no scroll results for a case, or when a scroll run
 fails, or a picker run misses its final selection/preview, unless
@@ -1163,7 +1169,18 @@ def main() -> int:
                         type=lambda text: [tuple(int(v) for v in size.split("x")) for size in text.split(",")])
     parser.add_argument("--allow-diff", action="store_true",
                         help="exit 0 even when parity fails, an arm is missing, or a scroll/picker run fails")
+    parser.add_argument("--motion", action="store_true",
+                        help="compare fixed interior cursor workloads on the UI thread only")
+    parser.add_argument("--motion-keys", type=int, default=32, help="even paced motion key count (default 32)")
+    parser.add_argument("--motion-socket", help="private tmux socket (ov- prefix; default unique per process)")
+    parser.add_argument("--motion-instructions-only", action="store_true",
+                        help="validate/count motion without collecting latency percentiles")
     args = parser.parse_args()
+    if not args.motion and (args.motion_instructions_only or args.motion_socket or args.motion_keys != 32):
+        parser.error("motion options require --motion")
+    if args.motion:
+        from scripts.bench_motion import run_motion
+        return run_motion(args, parser, sys.modules[__name__])
     args.picker = args.picker or args.picker_only
     if args.startup_only:
         if args.picker or args.control_tests or args.candidate_tests:
