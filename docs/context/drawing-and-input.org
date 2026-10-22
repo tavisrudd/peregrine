@@ -1759,9 +1759,17 @@ admission. These guards do not infer readiness from the absence of a wake.
   drawing. Producer changes during partial paint also force a full pass.
   =frame_present::verify_presented= compares cells, cursor and proofs with
   a full repaint, including the active picker state. The span list is the
-  producer-side source of truth for later diff optimization: today
-  =FrameComposer::diff= still compares front/back cells individually
-  inside those spans. See [[file:../../notes/C759/index.org][window and pane retention]].
+  producer-side source of truth for diffing. A transaction row bitset in
+  =FrameComposer= skips rows with no staged writes, and clears on commit or
+  discard. The presenter selects a portable or AVX-512 comparator once at
+  construction and supplies it through =diff_with=. Exact bulk prefix and
+  suffix trimming examines only staged spans, without a preliminary equality
+  pass or a scan for interior holes. Short vector tails use masked loads;
+  layout assertions keep byte equality equivalent to cell equality. Wide
+  boundaries include either image's adjacent half, and cluster rows retain
+  their whole-row fallback. C759's per-owner output batching and successful
+  flush acceptance stay unchanged. The public =diff()= iterator retains its
+  exact changed-run semantics for other consumers. See [[file:../../notes/C759/index.org][window and pane retention]].
 
 - =src/tui/frame_rate.rs= owns the shared =FrameRate= policy. =FrameDisplay=
   retains the frame-local selection, initialized from =[display] frame-rate=.

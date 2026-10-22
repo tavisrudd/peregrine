@@ -27,9 +27,6 @@ use std::{
     rc::Rc,
 };
 
-// C759 still owns staging. Compile this independent component for its tests
-// and microbenchmark until the approved composer integration can use it.
-#[cfg(test)]
 mod row_compare {
     use super::StyledCell;
     use std::ops::Range;
@@ -39,7 +36,14 @@ mod row_compare {
     #[derive(Clone, Copy)]
     pub(super) struct RowComparator {
         trim: Trim,
+        #[cfg(test)]
         name: &'static str,
+    }
+
+    impl Default for RowComparator {
+        fn default() -> Self {
+            Self::detect()
+        }
     }
 
     impl RowComparator {
@@ -48,6 +52,7 @@ mod row_compare {
             if std::is_x86_feature_detected!("avx512f") {
                 return Self {
                     trim: avx512,
+                    #[cfg(test)]
                     name: "avx512",
                 };
             }
@@ -57,6 +62,7 @@ mod row_compare {
         fn portable() -> Self {
             Self {
                 trim: portable,
+                #[cfg(test)]
                 name: "portable",
             }
         }
@@ -186,6 +192,7 @@ mod row_compare {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use ov_render::FrameComposer;
         use std::hint::black_box;
 
         fn reference(front: &[StyledCell], back: &[StyledCell]) -> Option<Range<usize>> {
@@ -442,6 +449,120 @@ mod row_compare {
                     }
                 }
             }
+        }
+
+        fn frame_fixture(case: &str, width: usize, height: usize) -> FrameComposer {
+            use ov_render::WindowSurface;
+            let mut canvas = WindowSurface::new(width, height).unwrap();
+            let ink = width * 3 / 4;
+            for y in 0..height {
+                for x in 0..ink {
+                    canvas.cells_mut()[y * width + x].glyph = (1 + y * 53 + x % 51) as u32;
+                }
+            }
+            let mut frame = FrameComposer::new(width, height, height).unwrap();
+            frame.stage_rows(&canvas, &vec![true; height]).unwrap();
+            frame.commit();
+            let mut painted = vec![false; height];
+            if case != "noop" {
+                painted[0] = true;
+                painted[height - 2] = true;
+                painted[height - 1] = true;
+            }
+            match case {
+                "noop" => {}
+                "cursor-lr" => painted[height / 2] = true,
+                "cursor-ud" => {
+                    for y in [height / 2, height / 2 + 1] {
+                        painted[y] = true;
+                        for cell in &mut canvas.cells_mut()[y * width..(y + 1) * width] {
+                            cell.bg = 7;
+                        }
+                    }
+                }
+                "scroll" => {
+                    painted.fill(true);
+                    for y in 1..height - 2 {
+                        for x in 0..ink {
+                            canvas.cells_mut()[y * width + x].glyph =
+                                (1 + (y + 1) * 53 + x % 51) as u32;
+                        }
+                    }
+                }
+                "full" => {
+                    painted.fill(true);
+                    frame.terminal_state_unknown();
+                }
+                other => panic!("unknown case {other}"),
+            }
+            frame.stage_rows(&canvas, &painted).unwrap();
+            frame
+        }
+
+        #[inline(never)]
+        fn consume_frame(frame: &FrameComposer, backend: RowComparator) -> (usize, usize) {
+            let mut rows = 0;
+            let mut cells = 0;
+            let trim = |a: &[StyledCell], b: &[StyledCell]| backend.changed(a, b);
+            for run in black_box(frame).diff_with(&trim) {
+                rows += 1;
+                cells += black_box(run.cells).len();
+            }
+            (rows, cells)
+        }
+
+        #[test]
+        fn bulk_frame_diff_repeated_iterations_allocate_nothing() {
+            for (width, height) in [(170, 48), (400, 100)] {
+                for case in ["noop", "cursor-lr", "cursor-ud", "scroll", "full"] {
+                    let frame = frame_fixture(case, width, height);
+                    let backend = RowComparator::detect();
+                    let expected = consume_frame(&frame, backend);
+                    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                        for _ in 0..16 {
+                            assert_eq!(consume_frame(black_box(&frame), backend), expected);
+                        }
+                    });
+                    assert_eq!(allocations, 0);
+                }
+            }
+        }
+
+        #[test]
+        #[ignore = "C871 frame diff microbenchmark; cycles/time need quiet-host approval"]
+        fn frame_diff_harness() {
+            let width: usize = std::env::var("C871_DIFF_WIDTH").unwrap().parse().unwrap();
+            let height = match width {
+                170 => 48,
+                400 => 100,
+                _ => panic!("unknown width"),
+            };
+            let case = std::env::var("C871_DIFF_CASE").unwrap();
+            let iterations: usize = std::env::var("C871_DIFF_ITERS").unwrap().parse().unwrap();
+            let frame = frame_fixture(&case, width, height);
+            let backend = RowComparator::detect();
+            let expected = match case.as_str() {
+                "noop" | "cursor-lr" => (0, 0),
+                "cursor-ud" => (2, width * 2),
+                "scroll" => (height - 3, (width * 3 / 4) * (height - 3)),
+                "full" => (height, width * height),
+                _ => unreachable!(),
+            };
+            assert_eq!(consume_frame(&frame, backend), expected);
+            let mut checksum = 0usize;
+            for _ in 0..100 {
+                checksum ^= consume_frame(&frame, backend).1;
+            }
+            let start = std::time::Instant::now();
+            for _ in 0..iterations {
+                let (rows, cells) = consume_frame(&frame, backend);
+                checksum = checksum.wrapping_add(black_box(rows ^ cells));
+            }
+            let elapsed = start.elapsed().as_nanos();
+            println!(
+                "{} {width} {height} {iterations} {elapsed} {checksum}",
+                case
+            );
         }
 
         #[test]
@@ -785,6 +906,7 @@ impl Drop for TerminalGuard {
 #[derive(Default)]
 pub(super) struct ScreenPresenter {
     composer: Option<FrameComposer>,
+    comparison: row_compare::RowComparator,
     /// Whether each row the terminal shows holds a cluster.
     front_clusters: Vec<bool>,
     id_generation: u64,
@@ -988,6 +1110,7 @@ impl ScreenPresenter {
             canvas,
             &self.front_clusters,
             FrameControls {
+                comparison: self.comparison,
                 clear: !self.initialized,
                 origin: self.origin,
                 inline: self.inline,
@@ -1032,6 +1155,7 @@ impl ScreenPresenter {
 /// and only a whole-row write keeps the rest of that row where it was.
 /// Trailing default blanks at the row end become one erase in line.
 struct FrameControls<F> {
+    comparison: row_compare::RowComparator,
     clear: bool,
     origin: usize,
     inline: bool,
@@ -1114,7 +1238,8 @@ fn write_frame(
     let spans = canvas.damage();
     let mut span_index = 0;
     let mut pending: Option<(usize, usize, usize, Option<usize>)> = None;
-    for run in composer.diff() {
+    let trim = |a: &[StyledCell], b: &[StyledCell]| controls.comparison.changed(a, b);
+    for run in composer.diff_with(&trim) {
         let end = run.x + run.cells.len();
         while spans
             .get(span_index)

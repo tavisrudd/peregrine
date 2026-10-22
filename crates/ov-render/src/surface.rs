@@ -1,5 +1,7 @@
 use crate::StyledCell;
 
+type RowTrim<'a> = dyn Fn(&[StyledCell], &[StyledCell]) -> Option<std::ops::Range<usize>> + 'a;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Rect {
     pub x: usize,
@@ -105,6 +107,8 @@ pub struct FrameComposer {
     front: Vec<StyledCell>,
     back: Vec<StyledCell>,
     dirty: Vec<Rect>,
+    /// Transaction membership, independent of cell equality or scratch freshness.
+    dirty_rows: Vec<u64>,
     initialized: bool,
     force_full: bool,
     /// `back` holds an older image than `front` after a commit that swapped
@@ -132,6 +136,7 @@ impl FrameComposer {
             front: vec![StyledCell::default(); len],
             back: vec![StyledCell::default(); len],
             dirty: Vec::with_capacity(dirty_capacity),
+            dirty_rows: vec![0; height.div_ceil(64)],
             initialized: false,
             force_full: true,
             back_stale: false,
@@ -225,6 +230,7 @@ impl FrameComposer {
         #[cfg(debug_assertions)]
         self.reset_row_work();
         self.dirty.clear();
+        self.dirty_rows.fill(0);
         if !self.initialized || self.force_full {
             #[cfg(debug_assertions)]
             self.staged_rows.fill(true);
@@ -302,8 +308,10 @@ impl FrameComposer {
         #[cfg(debug_assertions)]
         self.reset_row_work();
         self.dirty.clear();
+        self.dirty_rows.fill(0);
         if !self.initialized || self.force_full {
             self.dirty.push(Rect::new(0, 0, self.width, self.height));
+            self.mark_rows(Rect::new(0, 0, self.width, self.height));
             self.back.copy_from_slice(&window.cells);
             self.back_stale = false;
             #[cfg(debug_assertions)]
@@ -332,6 +340,7 @@ impl FrameComposer {
             self.back[base + left..base + right]
                 .copy_from_slice(&window.cells[base + left..base + right]);
             self.dirty.push(Rect::new(left, span.y, right - left, 1));
+            self.mark_rows(Rect::new(left, span.y, right - left, 1));
             #[cfg(debug_assertions)]
             {
                 self.staged_rows[span.y] = true;
@@ -424,6 +433,7 @@ impl FrameComposer {
         }
         let at = self.dirty.partition_point(|other| other.x <= rect.x);
         self.dirty.insert(at, rect);
+        self.mark_rows(rect);
         Ok(())
     }
 
@@ -548,10 +558,51 @@ impl FrameComposer {
             y: if !self.initialized || self.force_full {
                 0
             } else {
-                self.dirty.iter().map(|rect| rect.y).min().unwrap_or(0)
+                self.next_dirty_row(0).unwrap_or(self.height)
             },
             x: 0,
         }
+    }
+
+    fn mark_rows(&mut self, rect: Rect) {
+        if rect.width == 0 || rect.height == 0 {
+            return;
+        }
+        let first = rect.y / 64;
+        let last = (rect.bottom() - 1) / 64;
+        for word in first..=last {
+            let base = word * 64;
+            let from = rect.y.saturating_sub(base);
+            let to = (rect.bottom() - base).min(64);
+            self.dirty_rows[word] |= (u64::MAX << from) & (u64::MAX >> (64 - to));
+        }
+    }
+
+    fn next_dirty_row(&self, from: usize) -> Option<usize> {
+        if from >= self.height {
+            return None;
+        }
+        let mut word = from / 64;
+        let mut bits = self.dirty_rows[word] & (u64::MAX << (from % 64));
+        loop {
+            if bits != 0 {
+                return Some(word * 64 + bits.trailing_zeros() as usize);
+            }
+            word += 1;
+            bits = *self.dirty_rows.get(word)?;
+        }
+    }
+
+    /// Trim each staged span to its first and last changed cell. The callback
+    /// receives equally sized slices inside damage and must return a nonempty,
+    /// in-bounds range, or None for equality. No comparisons visit kept gaps.
+    /// The ordinary diff iterator and its exact changed-run semantics stay intact.
+    pub fn diff_with<'a>(
+        &'a self,
+        trim: &'a RowTrim<'a>,
+    ) -> impl Iterator<Item = DiffRun<'a>> + 'a {
+        let mut runs = self.diff();
+        std::iter::from_fn(move || runs.next_trimmed(Some(trim)))
     }
 
     /// A superseded, unpresented frame is discarded before staging a newer
@@ -569,6 +620,7 @@ impl FrameComposer {
             }
         }
         self.dirty.clear();
+        self.dirty_rows.fill(0);
     }
 
     /// A short or failed terminal write makes its physical contents unknown.
@@ -590,6 +642,7 @@ impl FrameComposer {
             self.initialized = true;
             self.force_full = false;
             self.dirty.clear();
+            self.dirty_rows.fill(0);
             return;
         }
         for rect in &self.dirty {
@@ -604,6 +657,7 @@ impl FrameComposer {
             }
         }
         self.dirty.clear();
+        self.dirty_rows.fill(0);
     }
 }
 
@@ -618,6 +672,12 @@ impl<'a> Iterator for DiffRuns<'a> {
     type Item = DiffRun<'a>;
 
     fn next(&mut self) -> Option<Self::Item> {
+        self.next_trimmed(None)
+    }
+}
+
+impl<'a> DiffRuns<'a> {
+    fn next_trimmed(&mut self, trim: Option<&RowTrim<'_>>) -> Option<DiffRun<'a>> {
         if !self.frame.initialized || self.frame.force_full {
             if self.frame.width == 0 || self.y >= self.frame.height {
                 return None;
@@ -643,12 +703,12 @@ impl<'a> Iterator for DiffRuns<'a> {
                 return None;
             }
             let Some(&rect) = dirty.get(self.rect) else {
-                self.y += 1;
+                self.y = self
+                    .frame
+                    .next_dirty_row(self.y + 1)
+                    .unwrap_or(self.frame.height);
                 self.rect = 0;
                 self.x = 0;
-                if dirty.iter().all(|rect| self.y >= rect.bottom()) {
-                    return None;
-                }
                 continue;
             };
             if self.y < rect.y || self.y >= rect.bottom() {
@@ -670,8 +730,35 @@ impl<'a> Iterator for DiffRuns<'a> {
             }
             let row_start = self.y * self.frame.width;
             let right = rect.right();
-            let front = &self.frame.front[row_start..row_start + right];
+            let front = &self.frame.front[row_start..row_start + self.frame.width];
             let back = &self.frame.back[row_start..row_start + self.frame.width];
+            if let Some(trim) = trim {
+                self.rect += 1;
+                self.x = 0;
+                let Some(range) = trim(&front[rect.x..right], &back[rect.x..right]) else {
+                    continue;
+                };
+                assert!(range.start < range.end && range.end <= rect.width);
+                let mut start = rect.x + range.start;
+                let mut end = rect.x + range.end;
+                // Either image can require the adjacent half, including an old
+                // wide glyph replaced by narrow cells. Staging owns this halo.
+                if start > 0
+                    && (front[start].is_wide_continuation() || back[start].is_wide_continuation())
+                {
+                    start -= 1;
+                }
+                if end < self.frame.width
+                    && (front[end].is_wide_continuation() || back[end].is_wide_continuation())
+                {
+                    end += 1;
+                }
+                return Some(DiffRun {
+                    x: start,
+                    y: self.y,
+                    cells: &back[start..end],
+                });
+            }
             match front[self.x..]
                 .iter()
                 .zip(&back[self.x..right])
@@ -715,6 +802,71 @@ mod tests {
             glyph,
             ..StyledCell::default()
         }
+    }
+
+    #[test]
+    fn bulk_spans_skip_kept_cells_across_bitset_words_and_reset_on_accept_or_discard() {
+        let mut window = WindowSurface::new(12, 130).unwrap();
+        window.cells_mut().fill(cell(1));
+        let mut frame = FrameComposer::new(12, 130, 16).unwrap();
+        frame.stage_rows(&window, &[true; 130]).unwrap();
+        frame.commit();
+        window.cells_mut().fill(cell(9));
+        let rows = [0, 63, 64, 65, 127, 128, 129];
+        let mut spans = Vec::new();
+        for y in rows {
+            for x in [2, 8] {
+                window.cells_mut()[y * 12 + x..y * 12 + x + 2].fill(cell(2));
+                spans.push(Rect::new(x, y, 2, 1));
+            }
+        }
+        frame.stage_spans(&window, &spans).unwrap();
+        let calls = std::cell::Cell::new(0);
+        let trim = |front: &[StyledCell], back: &[StyledCell]| {
+            // Poisoned kept columns and stale scratch gaps must never reach
+            // the comparator, even between two spans on the same row.
+            assert_eq!(front, &[cell(1); 2]);
+            assert_eq!(back, &[cell(2); 2]);
+            calls.set(calls.get() + 1);
+            Some(0..2)
+        };
+        let runs: Vec<_> = frame
+            .diff_with(&trim)
+            .map(|r| (r.y, r.x, r.cells.len()))
+            .collect();
+        let expected: Vec<_> = rows
+            .into_iter()
+            .flat_map(|y| [(y, 2, 2), (y, 8, 2)])
+            .collect();
+        assert_eq!(runs, expected);
+        assert_eq!(calls.get(), spans.len());
+        frame.discard_pending();
+        let never =
+            |_: &[StyledCell], _: &[StyledCell]| panic!("clean or forced rows do not compare");
+        assert_eq!(frame.diff_with(&never).count(), 0);
+        frame.stage_spans(&window, &spans).unwrap();
+        frame.commit();
+        assert_eq!(frame.diff_with(&never).count(), 0);
+        for y in rows {
+            assert_eq!(frame.presented_row(y)[5], cell(1));
+            assert_eq!(frame.presented_row(y)[2], cell(2));
+        }
+        frame.stage_spans(&window, &spans).unwrap();
+        assert_eq!(frame.diff_with(&super::fuzz::reference_trim).count(), 0);
+        frame.commit();
+        assert_eq!(frame.diff_with(&never).count(), 0);
+        frame.terminal_state_unknown();
+        frame.stage_spans(&window, &[]).unwrap();
+        assert_eq!(frame.diff_with(&never).count(), 130);
+        frame.commit();
+        frame.fill(Rect::new(3, 62, 2, 5), cell(7)).unwrap();
+        assert_eq!(
+            frame
+                .diff_with(&super::fuzz::reference_trim)
+                .map(|r| r.y)
+                .collect::<Vec<_>>(),
+            [62, 63, 64, 65, 66]
+        );
     }
 
     #[test]
@@ -1222,8 +1374,27 @@ mod fuzz {
         }
     }
 
+    pub(super) fn reference_trim(
+        front: &[StyledCell],
+        back: &[StyledCell],
+    ) -> Option<std::ops::Range<usize>> {
+        let first = front.iter().zip(back).position(|(a, b)| a != b)?;
+        let last = front.iter().zip(back).rposition(|(a, b)| a != b).unwrap();
+        Some(first..last + 1)
+    }
+
     fn write(frame: &FrameComposer, screen: &mut [Vec<T>]) {
-        for run in frame.diff() {
+        let mut bulk = screen.to_vec();
+        apply_runs(frame.diff_with(&reference_trim), &mut bulk);
+        apply_runs(frame.diff(), screen);
+        assert_eq!(
+            bulk, screen,
+            "bulk and exact runs leave the same terminal image"
+        );
+    }
+
+    fn apply_runs<'a>(runs: impl Iterator<Item = DiffRun<'a>>, screen: &mut [Vec<T>]) {
+        for run in runs {
             assert!(
                 !run.cells[0].is_wide_continuation(),
                 "run starts on continuation {:?}",
