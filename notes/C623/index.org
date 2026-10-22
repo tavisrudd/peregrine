@@ -10,11 +10,20 @@
 :ID: org:01a150af-d68d-77a4-93c7-7c5808a7dca1
 :ADDED: [2026-10-18 Sun 13:24]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:51]--[2026-10-21 Wed 18:52] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C623 — Startup record matches the usable-frame definition
 #+date: 2026-10-18
@@ -61,13 +70,113 @@ work that continues after it as asynchronous, outside the startup statistics.
 =scripts/startup_interaction_check.py= covers the result at desktop and phone
 widths.
 
-* TODO Startup record matches the usable-frame definition
+Refinement (2026-10-21, vetted). Current behaviour: This card is partly stale at main =f06b05c0=. In
+[[file-rev:f06b05c0:src/tui.rs][usable publication]]
+(5267-5281), startup completes only after a non-ghost ready flush; drawing
+remains suppressed during initial source loading (5104-5110).
+[[file:../C624/index.org][C624]] already removed the placeholder.
+[[file-rev:f06b05c0:src/tui/interaction_timing.rs][Tracker]]
+registers startup from the retained main-entry instant (161-173) and closes it
+at the supplied successful-flush timestamp (646-650).
+[[file-rev:f06b05c0:src/tui/interaction_details.rs][retained_duration]]
+(1055-1079) already identifies spans wholly after completion and crossing that
+boundary; its follow-up regression at 2387 onward verifies named later tasks.
+Startup lifetime/statistics should not be rewritten to include those intervals.
+One current gap is more specific:
+[[file-rev:f06b05c0:src/tui/source_view.rs][highlight worker]]
+still starts through a named raw thread (878-892). Setup carries startup context
+and syntax stages (1289-1323); demanded chunks carry request context and named
+stages (1513-1525). Thus syntax work is no longer invisible, but it does not
+acquire the named WorkerTask coverage that ordinary jobs get. A thread-lifetime
+task span would wrongly count idle receive time as work.
+[[file-rev:f06b05c0:scripts/startup_interaction_check.py][run]]
+(20-95) already checks main-entry-to-usable publication and a separate parent
+launch-to-receipt clock. It does not prove named active syntax task intervals or
+every follow-up interval.
+Duplicate search found C624 and the existing startup/follow-up reporting tests.
+[[file:../C622/index.org][C622]] owns any new timeline layout; keep this slice
+to missing syntax attribution.
+
+Allowed paths: - Active-work trace boundaries in =src/tui/source_view.rs= and their tests.
+- =src/worker.rs= only if a small shared named-work trace scope must be exposed;
+  no worker scheduler/lifecycle refactor.
+- =src/tui/interaction_details.rs= for focused startup/follow-up evidence tests.
+- =scripts/startup_interaction_check.py= and its focused tests.
+- =docs/context/background-work.org= and =docs/context/ui-testing.org=.
+
+Out of scope: Changing startup readiness, recording idle service lifetime as work, parent
+process clocks in application records, timeline layout, raw-thread migration,
+and adding already-delivered placeholder suppression.
+
+Done when:
+- [ ] A deterministic regression fails on main for missing named active syntax
+  work under the initiating startup context. Use held/setup/request boundaries
+  rather than elapsed sleeps.
+- [ ] Actual setup and demanded parse/colour work receive named intervals with
+  existing event/span identity. Idle receives and unrelated later requests do
+  not inherit one long startup task span; reused requests retain their own
+  context.
+- [ ] Work crossing or starting after startup completion remains visible as
+  follow-up and contributes nothing past completion to startup phase totals,
+  elapsed time or startup distributions. Exercise both interval shapes with
+  fixed timestamps.
+- [ ] Startup still records exactly one usable successful flush for the ordinary
+  TTY peek and deep-line scenarios. Failure, cancellation and dropped/unretained
+  trace evidence remain explicit rather than fabricating names.
+- [ ] The existing terminal checker covers those two source cases at 100 and 54
+  columns, with real task/stage evidence and opened report screenshots. No new
+  latency measurement campaign is required.
+- [ ] Existing main-entry and parent launch clocks remain separately named. Any
+  remaining launch-clock policy decision is recorded before changing either
+  definition.
+
+Stop and record if: Attribution requires counting service idle time; a late span cannot retain its
+exact owner; reporting needs C622's undecided layout; or fixing the gap requires
+a worker lifecycle refactor. Record the narrower prerequisite rather than
+changing startup waits.
+
+Decision (supervisor, 2026-10-21): the application interval stays at main entry and the external observer interval at pre-spawn launch; a trusted parent-clock contract would be a separate decision.
+
+* TODO Current-gap regression. Capture actual syntax setup and requested work with a deterministic gate, proving the missing named interval.
 :PROPERTIES:
 :ID: org:01a150af-d68d-77a4-93c7-7c55add904e0
 :ADDED: [2026-10-18 Sun 13:24]
 :END:
 
-Give the syntax worker a task span, keep the placeholder flush out of the
-startup record, mark post-startup work as asynchronous on the timeline and
-exclude it from startup statistics, and decide whether startup starts at
-process launch or at main entry.
+
+
+* TODO Named active work. Reuse the shared trace mechanism at active syntax boundaries, retaining request context and avoiding service-lifetime spans.
+:PROPERTIES:
+:ID: org:01a16151-5320-7442-b23c-62d616fb0639
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* TODO Boundary evidence. Verify wholly-late and crossing intervals against existing follow-up/phase aggregation semantics.
+:PROPERTIES:
+:ID: org:01a16151-5320-7442-b23c-62d514f7c259
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* TODO Acceptance. Exercise TTY peek and deep-line startup through the checker and report UI, then document the delivered and still-separate clock policies.
+:PROPERTIES:
+:ID: org:01a16151-5320-7442-b23c-62d49e9d0213
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1614f-3ffb-7679-b0d4-4f704d3cd53b
+:ADDED: [2026-10-21 Wed 18:52]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16151-5320-7442-b23c-62d3efbae4a8
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

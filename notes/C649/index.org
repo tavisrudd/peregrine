@@ -10,11 +10,20 @@
 :ID: org:01a152cf-c157-74e0-85ad-9e6c8d11be8d
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:48]--[2026-10-21 Wed 18:48] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C649 — Startup heading jumps, zoom and reload reuse the one source parse
 #+date: 2026-10-18
@@ -38,10 +47,107 @@ jumps at startup, =--zoom= and reload still run a separate outline parse.
 Gate: those paths reuse the one parse (or its outline) with no second whole
 parse, shown by the stage spans, and outlines identical on existing tests.
 
-* TODO One parse for startup jumps, zoom and reload
+Refinement (2026-10-21, vetted). Current behaviour: At main =f06b05c0=, the card combines different paths. Startup heading lookup in
+[[file-rev:f06b05c0:src/tui/bootstrap.rs][run_source]]
+(270-277) calls =resolve_target_in=, which now uses bounded resolution where
+available. In
+[[file-rev:f06b05c0:src/tui/source_view.rs][zoom_to_target]]
+(3682-3726), a bounded name target returns before the background outline; other
+targets wait for that existing outline. The blanket claim that zoom always runs
+another whole parse is stale after [[file:../C655/index.org][C655]].
+A concrete redundant parse remains in
+[[file-rev:f06b05c0:src/tui/source_view/reload.rs][Map::new]]
+(442-455): it reparses the old snapshot for mapping even if the old view already
+owns a prepared outline. =State::capture_with= (140 onward) captures
+resource/mode/layout but does not retain that outline. =ready_outline= (424-435)
+already waits for the new view's ordinary outline.
+Duplicate search found [[file:../C636/index.org][C636]] owns the shared source
+parse and C655 owns bounded target lookup. [[file:../C638/index.org][C638]] was
+cancelled for its covered startup case. Keep these delivered paths rather than
+replacing bounded lookup with a slower whole-parse wait.
+Recommended split:
+First slice: reuse an already-ready old outline during reload mapping. Startup
+fallback/name-resolution changes need a separately bounded follow-up with an
+actual duplicate-parse case; do not combine all three routes in one
+implementation.
+
+Allowed paths: - =src/tui/source_view/reload.rs= for capture, proof, mapping and tests.
+- =src/tui/source_view.rs= and =src/tui/source_view/service.rs= only to
+  borrow/share the existing prepared outline identity at capture.
+- =docs/context/source-view.org= and =docs/context/background-work.org= for
+  reload ownership.
+
+Out of scope: Startup target resolution, bounded lookup changes, parser heuristics, waiting
+for an unfinished old outline, global parse caches, changing the 4 MiB policy
+and new per-language reload behaviour.
+
+Done when:
+- [ ] The supervisor accepts the reload-only first slice. A regression fails on
+  main: reload an outlined source and count old-snapshot parser invocations
+  through actual mapping; a ready old outline is reused without another parse.
+- [ ] Capture the existing immutable prepared outline with its exact resource
+  and mode interpretation. Reuse only when it belongs to the captured old
+  snapshot; no matching by path, byte length or symbol count alone.
+- [ ] An old outline not yet ready follows the existing worker-side fallback
+  without blocking UI or stealing another window's result. The new outline
+  continues through the new interpretation's ordinary shared parse.
+- [ ] Old/new node mapping, folds, point, narrowed scope, search and peer
+  windows match the current full-parse oracle. Cover equal-sized resource
+  replacement, changed mode, duplicate symbols and cancellation/supersession.
+- [ ] Stage evidence and a deterministic parser counter distinguish old-snapshot
+  reparsing from the required new-snapshot parse; no timing measurement is
+  needed for this slice.
+- [ ] Real-terminal reload checks at 100 and 54 columns preserve point, folds,
+  narrowed contents and tree/search state; open screenshots. Record the narrowed
+  slice and remaining startup questions.
+
+Stop and record if: The retained outline lacks exact snapshot/mode identity; it is mutated in place;
+capture needs a UI-thread parse/copy of all symbols; reload mapping changes
+semantics; or reuse needs another parse/cache owner. Do not broaden into startup
+work.
+
+Decision (supervisor, 2026-10-21): split approved. This card is reuse of an already ready old outline during reload; startup fallback and name resolution moved to [[file:../C807/index.org][C807]].
+
+* TODO Reload regression. Count the real old/new parse boundaries and compare mapping against fresh old-outline preparation.
 :PROPERTIES:
 :ID: org:01a152cf-c157-74e0-85ad-9e6962af94f0
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
 
-Route these paths through the shared whole parse.
+
+
+* TODO Captured outline. Retain the ready immutable facts under exact old interpretation identity, keeping the absent/not-ready fallback explicit.
+:PROPERTIES:
+:ID: org:01a16151-52ca-74e5-87d5-a9c22f1d2df6
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* TODO Mapping reuse. Feed those facts into Map::new and preserve new-view readiness, cancellation and peer restoration guards.
+:PROPERTIES:
+:ID: org:01a16151-52ca-74e5-87d5-a9c18a6691d4
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* TODO Acceptance. Verify mapping/terminal behaviour and document the reload-only outcome plus separately scoped remaining routes.
+:PROPERTIES:
+:ID: org:01a16151-52ca-74e5-87d5-a9c0832386d5
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1614c-03e6-707a-b013-31645a0e7ffa
+:ADDED: [2026-10-21 Wed 18:48]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16151-52ca-74e5-87d5-a9bfb00be159
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

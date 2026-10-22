@@ -9,12 +9,25 @@
 :SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :ID: org:01a152cf-c118-76da-86bf-9d52c7bb30cf
 :ADDED: [2026-10-18 Sun 23:18]
+:DEPENDS_ON: C647
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:50]--[2026-10-21 Wed 18:51] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C647 [2026-10-21 Wed 18:54]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C648 — Type-at-point highlighter uses the buffer's tree-sitter colours
 #+date: 2026-10-18
@@ -39,10 +52,109 @@ so its snippet colours can differ from the buffer's tree-sitter colours since
 Gate: the at-point snippet of a tree-sitter source uses the shared
 tree-sitter colouring and =syntax-*= faces; checked in tmux.
 
-* TODO Shared colouring for type-at-point snippets
+Refinement (2026-10-21, vetted). Current behaviour: At main =f06b05c0=,
+[[file-rev:f06b05c0:src/tui/point_information.rs][Controller::poll]]
+captures the actual source mode (114-115), but supplies only a path and
+syntax-theme name to excerpt colouring (119 and 141). The mode is used for hover
+lookup, then lost for styling.
+[[file-rev:f06b05c0:src/tui/source_view/highlight.rs][highlight_excerpt]]
+(35-76) always loads syntect assets and re-infers the mode from the path. It
+accepts only bounded single-line text, polls cancellation and rejects a styled
+result that changes stripped text. The reported colour mismatch remains current;
+mode re-inference can also disagree with an explicitly selected buffer mode.
+The helper is already shared with
+[[file-rev:f06b05c0:src/directory/summary.rs][append_content_excerpt]]
+(820-845). Preserve that caller's policy instead of adding a separate
+point-information painter. Duplicate search found the C636 open item,
+[[file:../C556/index.org][C556]] delivered hover behaviour, and
+[[file:../C647/index.org][C647]] shared print-row work. Coordinate the same
+row-production seam; do not create two extraction implementations.
+
+Allowed paths: - =src/tui/point_information.rs= for captured appearance/mode facts and tests.
+- =src/tui/source_view/highlight.rs= and
+  =src/tui/source_view/highlight/ts_colour.rs= for the shared bounded
+  excerpt/row adapter and tests.
+- =src/tui.rs= only for its existing excerpt re-export.
+- =src/directory/summary.rs= only if a signature adaptation is needed to
+  preserve its existing caller policy, with unchanged output coverage.
+- =docs/context/source-view.org= and =docs/context/drawing-and-input.org=.
+
+Out of scope: Hover server/protocol changes, multiline documentation, parsing the host file
+for a signature, new grammars, directory preview recolouring, changes to hover
+timing/size bounds, or a private point-information serializer.
+
+Done when:
+- [ ] A regression fails on main: a fixed Rust signature with a named
+  syntax-face override matches the shared tree-sitter row producer rather than
+  syntect. Also use a misleading filename with an explicit source mode to prove
+  that retained mode facts control styling.
+- [ ] The hover worker captures the source's Highlight capability and full
+  SyntaxColours, including face layers, and uses the existing capture/row writer
+  for supported modes. Syntect modes and the directory caller retain their prior
+  policy through explicit inputs, without a generic caller/mode-name switch.
+- [ ] The existing 1,024-byte/single-line admission, exact stripped-text check,
+  panic/plain fallback and WorkerPermit cancellation remain effective. A
+  signature is parsed as a standalone fragment; no host context or artificial
+  wrapper leaks into output.
+- [ ] Theme or face changes restyle cached plain hover text on the existing
+  worker without another LSP query. Old resource, point, window, runtime or
+  appearance results remain rejected by the existing controller ownership
+  checks.
+- [ ] Warm idle poll and echo remain allocation-free. Tree-sitter snippet
+  styling does not load syntect grammar assets; unsupported fragments safely
+  retain plain text.
+- [ ] Controlled-server terminal checks at 100 and 54 columns show the expected
+  type signature colours, named-face changes, narrow fitting and stale-point
+  rejection; open screenshots. No new timing measurement is required.
+
+Stop and record if: The standalone fragment cannot be coloured without changing text; the shared
+writer requires constructing a SourceView; preserving directory policy needs a
+second excerpt implementation; or new mode/file/caller branches enter generic
+code. Record the interface question instead of widening to other snippet
+clients.
+
+Decision (supervisor, 2026-10-21): standalone-fragment styling, as the helper documents. Depends on C647 and reuses its shared row-production interface.
+
+* TODO Appearance regression. Add mode-override and face-sensitive tests through the real excerpt/controller seam, with exact plain-text preservation.
 :PROPERTIES:
 :ID: org:01a152cf-c118-76da-86bf-9d4ff78de742
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
 
-Colour type-at-point snippets through the same capability as the buffer.
+
+
+* TODO Shared excerpt adapter. Carry explicit mode and appearance policy into the existing producer, using its tree-sitter capability and row writer while preserving other caller defaults.
+:PROPERTIES:
+:ID: org:01a16151-5315-71f1-8635-fd33074d6fb4
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* TODO Controller integration. Capture full appearance on the existing hover worker and retain cached-plain restyling and stale-result rejection.
+:PROPERTIES:
+:ID: org:01a16151-5315-71f1-8635-fd32ea9114d5
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* TODO Acceptance. Verify bounds, cancellation, idle allocation and directory parity, then check the controlled terminal scenarios and docs.
+:PROPERTIES:
+:ID: org:01a16151-5315-71f1-8635-fd31ddb8f0d1
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1614e-1b7b-759a-b282-dc2ba5c7ae53
+:ADDED: [2026-10-21 Wed 18:51]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16151-5315-71f1-8635-fd3021c8b0a8
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

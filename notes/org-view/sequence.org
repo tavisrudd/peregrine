@@ -76,6 +76,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
 - [[file:../C681/index.org][C681]] — Editor waiting-provider test flakes under load.
 - [[file:../C774/index.org][C774]] — Resized directory preview test flakes under load.
+- [[file:../C809/index.org][C809]] — Worker test latest_worker_takes_the_newest_waiting_request flakes in full runs.
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C771/index.org][C771]] — Focus gain skips the full repaint when the screen is intact.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.
@@ -128,11 +129,13 @@ One implementer for the group; each card is its own commit.
 - [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.
 - [[file:../C806/index.org][C806]] — Tree-sitter colours for the remaining shipped-query grammars after Python.
 - [[file:../C649/index.org][C649]] — Startup heading jumps, zoom and reload reuse the one source parse.
+- [[file:../C807/index.org][C807]] — Startup outline fallback reuses the one source parse when a duplicate parse is shown.
 - [[file:../C647/index.org][C647]] — Source --print colours with tree-sitter like the viewer.
 - [[file:../C648/index.org][C648]] — Type-at-point highlighter uses the buffer's tree-sitter colours.
 - [[file:../C623/index.org][C623]] — Startup record matches the usable-frame definition.
 - [[file:../C622/index.org][C622]] — Interaction statistics at phone width (layout decision first).
 - [[file:../C172/index.org][C172]] — Cache isearch matchers by query.
+- [[file:../C808/index.org][C808]] — Remaining views use the shared query cache and prompt writer.
 - [[file:../C546/index.org][C546]] — Shared completion list and layered maps.
 - [[file:../C152/index.org][C152]] — One picker row drawing.
 - [[file:../C547/index.org][C547]] — Shared candidate adapters.

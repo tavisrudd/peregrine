@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C809
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Seen by codex-1 on C621 (2026-10-21): fails in the full suite, passes alone
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16152-5dc2-7470-9a35-47e173342e65
+:ADDED: [2026-10-21 Wed 18:55]
+:END:
+#+title: C809 — Worker test latest_worker_takes_the_newest_waiting_request flakes in full runs
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16152-5dc2-7470-9a35-47e0ddcd42fd
+:ADDED: [2026-10-21 Wed 18:55]
+:END:
+
+=worker::tests::latest_worker_takes_the_newest_waiting_request= failed in a
+full workspace run on 2026-10-21 (seen by codex-1 while validating C621) and
+passed when run alone. Like [[file:../C774/index.org][C774]], it is a test that
+depends on scheduling order under load.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16152-5dc2-7470-9a35-47df240be10b
+:ADDED: [2026-10-21 Wed 18:55]
+:END:
+
+Allowed paths: that test and its helpers in =src/worker.rs= or
+=src/worker/pool.rs=. Gate: the test is deterministic (explicit gates or job
+readiness instead of timing), still fails if the worker stops preferring the
+newest waiting request, and passes in repeated full runs. No lengthened sleeps.
+Refine before dispatch.
+
+* TODO Worker test latest_worker_takes_the_newest_waiting_request flakes in full runs
+:PROPERTIES:
+:ID: org:01a16152-5dc2-7470-9a35-47de134dc030
+:ADDED: [2026-10-21 Wed 18:55]
+:END:
+
+Find the timing assumption and make the test deterministic.

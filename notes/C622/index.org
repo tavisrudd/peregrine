@@ -10,11 +10,20 @@
 :ID: org:01a15043-ee2d-767f-854c-3ae0f2730a43
 :ADDED: [2026-10-18 Sun 11:26]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:52]--[2026-10-21 Wed 18:53] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C622 — Interaction statistics table truncated at phone width
 #+date: 2026-10-18
@@ -52,3 +61,80 @@ reachable at 54 columns, and the 100-column layout is unchanged.
 :ID: org:01a15044-2107-762d-83b2-8732f9459b43
 :ADDED: [2026-10-18 Sun 11:26]
 :END:
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1614f-f728-77e7-b423-82814aab1168
+:ADDED: [2026-10-21 Wed 18:53]
+:END:
+Codex-ready refinement (2026-10-21), awaiting the user's layout choice:
+Cause or current behaviour:
+The original four-column/100-microsecond framing is stale by inspection at main
+=f06b05c0=.
+[[file-rev:f06b05c0:src/tui/interaction_statistics.rs][summary_rows]]
+(915-945, 1011-1023) emits all six latency statistics with compact values and a
+width-dependent group-label budget. =compact_us= (881-894) changes units rather
+than printing long decimal values. The 54-column test at 2480-2518 asserts that
+the generated rows fit their 48-cell content budget.
+=distribution_lines= (1121 onward) computes bins from explicit minimum/maximum
+values. Its summary token wrapping (1202 onward) and axis ticks (1303 onward)
+are width-aware. Snapshot construction (575-595) gives each histogram a range
+covering its observed maximum, with a minimum range reaching beyond one frame;
+the axis does not intentionally stop at 100 microseconds.
+The rendered snapshot regression at 2838-2895 checks 54-column output and
+unwrapped histogram bars. These are code and existing-test assertions, not newly
+executed UI evidence. They substantially supersede the original diagnosis; they
+do not prove every possible corpus or live screenshot.
+Duplicate search found only the historical [[file:../C613/index.org][C613]]
+reference and this card. No separate live phone-layout owner was found.
+Allowed paths:
+This card only for the decision/disposition. Do not edit the renderer,
+statistics producer or UI before the user decides whether any remaining layout
+change is wanted.
+Out of scope:
+An implementation plan before that decision, new horizontal-scrolling commands,
+changing percentile populations or histogram math, changing the 100-column
+layout, and treating historical screenshots as current reproduction.
+Done when:
+- [ ] The supervisor accepts the stale-claim evidence or identifies a current
+  54-column example with a missing percentile/value. No failing-on-main
+  regression is claimed without that example.
+- [ ] If the existing compact layout satisfies the original gate, close the card
+  as superseded rather than redesigning it.
+- [ ] If a remaining readability problem is confirmed, Tavis chooses the
+  presentation below before implementation scope, regression and UI acceptance
+  are planned.
+Stop and record if:
+A current screenshot or controlled fixture contradicts the all-percentile fit;
+extreme count/value formatting exceeds the allocated cells; or the desired
+change is full group-name readability rather than missing statistics. Record
+that exact remaining requirement.
+Layout options for Tavis:
+1. Keep compact rows. Preserve the current six-value presentation and 100-column
+   output; accept clipped group labels on the phone. Recommend this for the
+   original reachability gate if current UI checks confirm the code evidence.
+2. Stack each group's values on the phone. Put the group/count above two
+   labelled percentile rows and keep the histogram grid within width, with
+   summary tokens wrapping separately. Recommend this only if full group names
+   or easier reading are still wanted; it adds vertical scrolling while
+   preserving access to every value.
+3. Prioritized columns with an explicit detail route. Show a small subset in the
+   overview and expose all values in one selected-group detail. This needs a
+   discoverable shared inspection route and a separate decision about the
+   default columns; hiding percentiles without that route cannot satisfy the
+   gate.
+Horizontal scrolling would add a generic generated-buffer interaction policy and
+a larger scope than this card. Recommend against introducing it solely for this
+table.
+Ordered small tasks:
+1. Disposition. Review current 54-column evidence against the original
+   reachability requirement.
+2. User decision, only if needed. Select the preferred phone presentation and
+   define which content must be immediately readable; retain desktop output.
+Open questions for Tavis:
+Recommend closing the original truncation claim if the current compact report
+meets the gate. If the request is now improved phone readability, recommend
+stacked labelled values rather than dropping percentiles.
+Any future fitting/scrolling behaviour must use the shared generated-buffer
+renderer and responsive policy. A private statistics view or per-mode
+horizontal-scroll implementation would violate AGENTS.md.

@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C808
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C172 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16150-f63e-71df-a72f-cdaa4e627f9a
+:ADDED: [2026-10-21 Wed 18:54]
+:DEPENDS_ON: C172
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C172 [2026-10-21 Wed 18:54]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+#+title: C808 — Remaining views use the shared query cache and prompt writer
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16150-f63e-71df-a72f-cda96c336bf9
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+[[file:../C172/index.org][C172]] introduces the shared query cache and prompt
+writer and migrates =M-x= end to end. The shared search sessions, tree and
+symbol search and the remaining generic pickers still compile their matchers
+their own way, and the global gate (no matcher compilation while drawing) holds
+only after all of them migrate.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16150-f63e-71df-a72f-cda89481e4c9
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+Depends on C172 (and on C288 if regex range allocation blocks the zero
+allocation gate). One bounded slice per client group, each using the shared
+compiler, range API and prompt writer; each client keeps only its query,
+options and scratch. The final slice asserts the global gate. Refine each slice
+before dispatch.
+
+* TODO Remaining views use the shared query cache and prompt writer
+:PROPERTIES:
+:ID: org:01a16150-f63e-71df-a72f-cda78aec2c6f
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+Migrate search sessions first, then tree and symbol search, then the
+remaining pickers, asserting the global gate last.

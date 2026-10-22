@@ -10,11 +10,20 @@
 :ID:       org:01a0f069-455c-7261-8aca-3c06f12ffff5
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:53]--[2026-10-21 Wed 18:54] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C172 — Cache isearch matchers by query
 #+date: 2026-09-29
@@ -79,13 +88,120 @@ buffer, and every search prompt uses it.
   - One shared label writer draws every search prompt, with no per-frame
     =format!=; prompts unchanged in tmux at 100 and 54 columns.
 
-* TODO Keep the matcher with the query
+Refinement (2026-10-21, vetted). Current behaviour: The core issue remains at main =f06b05c0=, but its implementation map is stale.
+[[file-rev:f06b05c0:src/tui/orderless.rs][orderless]]
+is now a re-export; compilation lives in
+[[file-rev:f06b05c0:src/search_pattern.rs][Orderless]]
+(1121 onward). Query text and QueryOptions are compile inputs, and =ranges_into=
+(1318 onward) accepts reusable output storage.
+Live draw constructors remain in
+[[file-rev:f06b05c0:src/tui/document_view/paint.rs][document paint]]
+(74, 314), source drawing (6507, 6973, 7035), shared outline drawing (534),
+choice-list drawing (280) and file-picker drawing (1153-1154). The theme picker
+uses the shared choice list rather than owning a separate matching painter.
+A bounded representative is
+[[file-rev:f06b05c0:src/tui/command_palette.rs][CommandPalette]]
+whose refresh compiles at 183 and draw compiles again at 333. Draw also
+allocates the counter/prompt (318-321) and range vectors (363). Its test at
+626-659 explicitly permits matcher/prompt allocation per warm frame.
+[[file-rev:f06b05c0:src/tui/search_ui.rs][selection_counter_into]]
+(599-620) already writes into retained storage, so reuse it in a shared
+prompt-label writer rather than inventing another formatter.
+Duplicate search found [[file:../C226/index.org][C226]] already absorbed,
+[[file:../C288/index.org][C288]] owns regex range traversal/scratch,
+[[file:../C718/index.org][C718]] owns per-evaluation literal classification, and
+[[file:../C339/index.org][C339]] owns compile-option semantics. Do not mix these
+algorithms with cache lifetime.
+Recommended split:
+The all-view gate is several implementations. First slice: introduce the shared
+query cache/prompt writer and migrate M-x end to end. Subsequent bounded slices
+migrate shared search sessions, tree/symbol search and the remaining generic
+pickers using that same interface. Keep the global no-draw-compilation gate for
+the final migration, not as a false claim after one caller.
+
+Allowed paths: - =src/tui/orderless.rs= for the common owned QueryMatcher wrapper over the
+  existing compiler; no second query parser.
+- =src/tui/command_palette.rs= for query-refresh ownership, retained scratch and
+  focused allocation/semantic tests.
+- =src/tui/search_ui.rs= for the shared label writer using
+  selection_counter_into.
+- =docs/context/navigation-and-pickers.org= and
+  =docs/context/drawing-and-input.org=.
+
+Out of scope: Migrating every view in the first slice, regex engine changes, changing
+completion ranking/name display, smart-case/PATH policy, global caches and
+asynchronous worker ownership changes.
+
+Done when:
+- [ ] The supervisor accepts the M-x first slice. A counted constructor
+  regression fails on main: query refresh followed by repeated draws compiles
+  more than once; the candidate compiles only when query or options change,
+  before drawing.
+- [ ] QueryMatcher owns its exact text/options key, compiled matcher and
+  reusable range storage. Unchanged input reuses it; edits, deletion,
+  replacement, empty/invalid regex and option-only changes rebuild correctly.
+  Draw borrows prepared state and cannot silently repair a stale query by
+  compiling.
+- [ ] Candidate annotation/name matching, displayed-name highlight offsets,
+  Unicode, regex/affix semantics, qualified names and error behaviour agree with
+  the uncached compiler oracle. Cached scratch cannot leak ranges between
+  candidates.
+- [ ] One shared label writer composes counter, label and direction into
+  caller-owned storage. M-x uses it with retained capacity and preserves the
+  current prompt/cursor; later callers can supply their own label facts without
+  copying formatting.
+- [ ] Repeated warm M-x draws at 100 and 54 columns allocate zero for
+  representative literal and regex queries after scratch capacity is warm.
+  Replace the existing matcher-cost allowance with the actual gate; attribute
+  any remaining engine allocation before deciding whether C288 is a
+  prerequisite.
+- [ ] A focused draw-path guard rejects new compiler construction in the
+  migrated painter. Other live sites remain explicitly assigned to later slices;
+  do not claim the global guard holds yet.
+- [ ] Private-terminal M-x checks at both widths preserve query editing, counts,
+  selection, annotation matching and command acceptance; open screenshots. One
+  =bench_ab.py= affected-scroll comparison with its A/A null checks shared-path
+  regression.
+
+Stop and record if: Public query mutation can reach draw without a refresh; a cache must be
+process-global; zero allocations require C288's regex algorithm work; worker
+ownership requires a new mutable shared matcher; or the migration changes
+matching options to simplify caching. Record a prerequisite rather than widening
+the first slice.
+
+Decision (supervisor, 2026-10-21): split approved. This card introduces the shared query cache and prompt writer and migrates M-x; the remaining views moved to [[file:../C808/index.org][C808]]. If regex range allocation blocks the zero-allocation gate, C288 becomes a prerequisite rather than weakening the gate.
+
+* TODO Ownership regression. Count real compilation through M-x refresh/draw and cover option-only invalidation and stale-query admission.
 :PROPERTIES:
 :ID:       org:01a0f069-456c-7cb3-bbc9-5e23e9ba074a
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
 
-Cache the compiled matcher on query change.
+
+
+* TODO Shared query cache. Add the small retained wrapper and use it in M-x refresh and draw with reusable highlight ranges.
+:PROPERTIES:
+:ID: org:01a16151-532a-70ce-b28d-2034aced2c9e
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* TODO Shared prompt storage. Compose the current M-x label through the generic writer and retained buffer, preserving formatting.
+:PROPERTIES:
+:ID: org:01a16151-532a-70ce-b28d-20333ac9e247
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* TODO Acceptance. Enforce the focused warm-allocation/compile guards, verify terminal semantics and the single comparison, and record later caller migrations.
+:PROPERTIES:
+:ID: org:01a16151-532a-70ce-b28d-20325d3a20cc
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
 
 * COMMENT grooming
 :PROPERTIES:
@@ -116,3 +232,10 @@ Added 2026-10-19 from the hot-loop performance review (main d54d8aa7). Sites tha
 - =src/tui/outline_tree.rs:494-511= (=draw_with_selection=) :: one =Orderless::new= per frame and per row a =strip_ansi= String and a =ranges= Vec (want =ov_text::strip_ansi_into= and =ranges_into=); =outline_tree.rs:38=, =document_outline.rs:71= and =source_view.rs:8054-8068= (=search_text=) allocate a String per entry on each keystroke (want =write_search_text= with a default method). The zero-allocation test near =outline_tree.rs:989= uses =search: None=; add a =Some(search)= variant.
 - =src/tui/command_palette.rs:285= :: matcher per frame, plus per-row =format!= and ranges Vec (the width rescans and per-keystroke =format!= are on the per-key allocations card, C708).
 - =src/tui/mark_picker.rs:1225= and =src/tui/file_picker.rs:1120= :: matcher per frame (the rest of the file picker draw is on its own card, C707).
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16151-532a-70ce-b28d-2031f8577729
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

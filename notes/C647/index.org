@@ -10,11 +10,20 @@
 :ID: org:01a152cf-c0d8-70a5-82d4-85398fd6fa31
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:48]--[2026-10-21 Wed 18:50] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C647 — Source --print colours with tree-sitter like the viewer
 #+date: 2026-10-18
@@ -39,10 +48,110 @@ the two outputs disagree.
 Gate: =--print= of a tree-sitter source uses the same rows as the viewer
 (one row writer), with output parity tests for syntect modes unchanged.
 
-* TODO Tree-sitter rows in source --print
+Refinement (2026-10-21, vetted). Current behaviour: At main =f06b05c0=,
+[[file-rev:f06b05c0:src/headless.rs][print_source_pretty]]
+(134-159) always constructs bat::PrettyPrinter. Its caller in
+[[file-rev:f06b05c0:src/cli.rs][source output]]
+(963-978) supplies the mode's syntax name and syntax theme, but not its
+tree-sitter colour capability or named syntax-face layers. The mismatch remains
+current.
+The existing viewer writer is
+[[file-rev:f06b05c0:src/tui/source_view/highlight.rs][bat_row]]
+(1056 onward), shared by TreeHighlighter rows and syntect rows. Its tree-sitter
+implementation already resolves capture faces and exposes bounded
+window/whole-run row production. Reuse that producer; do not create a second
+tree-sitter-to-ANSI serializer in headless.
+Duplicate search found only the delivered [[file:../C636/index.org][C636]] open
+item and this card. [[file:../C637/index.org][C637]] enables more mode
+descriptors; this card should follow any such descriptor without a language
+list.
+
+Allowed paths: - =src/headless.rs= and the source-output branch in =src/cli.rs=.
+- =src/tui/source_view/highlight.rs= and
+  =src/tui/source_view/highlight/ts_colour.rs= only to expose/reuse the existing
+  shared row producer.
+- =src/tui.rs= and =src/tui/source_view.rs= only for a narrow crate-visible
+  row-production facade, without constructing a view.
+- =tests/output_style.rs=, =tests/source_zoom.rs= and focused producer tests.
+- README.md, =docs/context/source-view.org= and
+  =docs/context/file-info-and-external.org=.
+
+Out of scope: Changing syntect-mode output, source-block colouring, adding languages or
+parsers, viewer navigation state, wrapping policy, new CLI flags, and whole-file
+trees above the existing size bound.
+
+Done when:
+- [ ] A CLI integration regression fails on main for a fixed Rust source and
+  explicit syntax-face override, then matches the shared viewer producer's
+  decoded text/cell styles. Test the real CLI with isolated configuration, not
+  an alternate test serializer.
+- [ ] The mode's Highlight capability selects the producer once. Tree-sitter
+  output uses the existing capture resolution and row writer with the same
+  syntax theme and face layers; other modes keep the existing bat path and
+  output policy.
+- [ ] Whole-file and zoomed source output preserve selection and output framing.
+  Specify whether a zoomed excerpt is coloured with full-source context or the
+  current excerpt context, and test multiline strings/comments at the boundary
+  rather than silently changing that policy.
+- [ ] Plain output emits no styling, redirected/default/pretty policy remains
+  owned by CLI, and syntect-mode fixtures remain byte-identical. Cover EOF
+  with/without newline, empty input, tabs, BOM, CRLF, invalid UTF-8 and control
+  sanitation.
+- [ ] Production parsing runs on the existing WorkerJob boundary with
+  cancellation, and output uses bounded row batches. The headless path creates
+  no App, SourceView, worker service or terminal session solely for formatting,
+  and does not parse a source above 4 MiB as one retained whole tree.
+- [ ] Terminal/viewer side-by-side checks at 100 and 54 columns confirm
+  named-face/theme parity, with opened screenshots; compare content rows before
+  viewer chrome and width-dependent wrapping. No timing measurement is required
+  by this gate.
+
+Stop and record if: Sharing requires a second row serializer, a private per-language headless path,
+UI/session construction, a changed large-file memory policy, or unapproved
+excerpt-context behaviour. Record the seam rather than copying the painter.
+
+Decision (supervisor, 2026-10-21): keep the present excerpt-context policy; broader contextual excerpt highlighting is a separate change if needed. This card defines the shared row-production interface that C648 reuses.
+
+* TODO Output contract. Add real-CLI face-sensitive regressions and define full/excerpt context and final-newline behaviour against existing output.
 :PROPERTIES:
 :ID: org:01a152cf-c0d8-70a5-82d4-8536b8af375b
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
 
-Route =--print= for tree-sitter modes through the viewer's colouring.
+
+
+* TODO Shared row access. Expose a narrow worker-owned row visitor over the existing highlighter/writer, retaining size admission and cancellation.
+:PROPERTIES:
+:ID: org:01a16151-530a-756f-b8d7-a762f270e225
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* TODO CLI routing. Pass mode capability and resolved appearance explicitly; keep non-tree-sitter bat formatting and CLI colour policy intact.
+:PROPERTIES:
+:ID: org:01a16151-530a-756f-b8d7-a761951d6bb3
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* TODO Acceptance. Verify edge cases, unchanged syntect bytes and terminal parity, then update the CLI/source docs.
+:PROPERTIES:
+:ID: org:01a16151-530a-756f-b8d7-a760ac7367d1
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1614d-4fde-7554-a5c1-7bcac08cfb38
+:ADDED: [2026-10-21 Wed 18:50]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16151-530a-756f-b8d7-a75f21fb66af
+:ADDED: [2026-10-21 Wed 18:54]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
