@@ -9,12 +9,25 @@
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a137f0-f15d-747e-84aa-e9740bb5f6e5
 :ADDED: [2026-10-13 Tue 18:04]
+:DEPENDS_ON: C813
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:28]--[2026-10-21 Wed 19:30] => 0:02
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 19:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C813 [2026-10-21 Wed 19:31]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C548 — Completion source narrowing and help
 #+date: 2026-10-13
@@ -51,28 +64,129 @@ control/candidate comparison with an A/A null, appropriate picker/scroll cases
 and output parity. New warm row/frame loops get allocation regressions;
 controlled producer barriers prove stale-result and cancellation behavior.
 
-* TODO Completion source narrowing and help
+Refinement (2026-10-21, vetted). Current behaviour: This is planned behaviour, not a reproduced defect. At main =917e5ee6= no shared
+completion module or SourceId filter is present yet; C546/C547 remain
+prerequisites.
+[[file-rev:917e5ee6:src/tui/keymap.rs][feed_chord]]
+(1502-1527) clears pending input before returning Undefined for an unsupported
+continuation. Adding ordinary prefix bindings cannot recover the literal
+prefix/continuation transaction required by the approved
+[[id:org:01a137f3-7cae-768d-ab91-0a34c136150a][narrowing design]].
+Current provider facts also need care.
+[[file-rev:917e5ee6:src/tui/mark_picker.rs][MarkPicker]]
+(91 onward) has prepared in_scope/eligibility facts, and Ring (53-62)
+distinguishes global/buffer views. Source membership must come from those owner
+facts, not from rendered labels.
+[[file-rev:917e5ee6:src/source_outline.rs][Symbol]]
+(30-50) retains names, scope and label spans but no explicit structural-kind
+field. Do not infer kinds by parsing styled label prefixes.
+Duplicate search found [[file:../C547/index.org][C547]] owns provider
+adaptation, [[file:../C810/index.org][C810]] owns map layering and
+[[file:../C811/index.org][C811]] owns shared insertion. The prefix transaction
+belongs to the completion session, not a new per-picker editor.
+Recommended split:
+First slice: shared filter, prefix transaction and metadata help with an already
+migrated local/global mark adapter as the first actionable provider; singleton
+file completion is a negative control. Refine file/directory and
+structural-symbol membership adapters separately. C547's project-file slice
+alone is not sufficient to supply the required multi-source mark provider.
+
+Allowed paths: =src/tui/completion.rs= and focused children; =src/tui/keymap.rs=,
+=src/tui/overlay.rs= and =src/tui/help.rs= for shared transient resolution/help.
+=src/tui/mark_picker.rs= only for membership facts through the landed adapter;
+=src/tui/search_ui.rs= only to consume shared insertion.
+Focused tests, README.md, =docs/context/navigation-and-pickers.org= and
+=docs/context/drawing-and-input.org=.
+
+Out of scope: New case folding/query grammar, source membership guessed from names, root
+navigation, exposing hidden buffers by default, symbol-kind extraction,
+per-picker key handling and new preview scheduling.
+
+Done when:
+- [ ] Landed C546/C547/C810 interfaces include the mark adapter needed by this
+  first slice. Add a failing-on-main integration regression that narrows two
+  overlapping memberships while retaining the same cached query/options and
+  stable selected identity.
+- [ ] SourceId is stable within the session; candidate membership, source
+  labels/keys, default membership and visibility are explicit provider facts.
+  Filter intersection reuses the C339/C172 matcher and never recompiles solely
+  for source changes.
+- [ ] Selection survives by destination identity when eligible; otherwise use
+  the first eligible candidate or none. Empty membership clears preview through
+  the existing lifecycle, and widening preserves query and any surviving
+  selection.
+- [ ] One owner-tagged pending-prefix transaction records session and source-map
+  generation. Default < arms only with an explicitly actionable map;
+  singleton/unsupported providers insert it ordinarily. Supported continuations
+  resolve through the actual transient map before literal fallback.
+- [ ] Deterministic regressions cover < <, < C-q, < ?, printable fallback
+  inserting both literal characters, Escape/C-g cancelling only the transient,
+  and invalid nonprintable chords cancelling without leaking to contents
+  commands. Rebound printable/nonprintable prefixes and explicit overridden
+  source bindings follow the same rules.
+- [ ] Paste remains literal shared-editor input, including during a pending
+  prefix under the agreed policy below. Query edits, closure, owner replacement
+  and source-map publication cannot replay stale prefix text or activate an
+  obsolete membership.
+- [ ] Help is generated from supported source metadata and actual resolved
+  bindings. At 54 columns show the active source and fitting key/label pairs
+  with paging for the remainder; never display unsupported sources or hide a
+  winning override.
+- [ ] Private-terminal checks at 100 and 54 columns cover marks, singleton file
+  input, overlap/empty sources, asynchronous membership replacement, literal
+  prefix/paste, rebinding and mouse/help navigation, with opened screenshots.
+- [ ] Warm shared filtering/drawing adds no allocations beyond prepared
+  query/result growth. One =bench_ab.py= affected-picker comparison with its A/A
+  null verifies output/cost, declaring the intended new narrowing UI.
+
+Stop and record if: The actionable provider adapter is not landed; prefix recovery requires relying
+on already-discarded Keymap::Undefined input; membership is not tied to stable
+candidate identity; a visible source change needs a private preview scheduler;
+or symbol kinds require label parsing. Record the missing contract instead of
+broadening this slice.
+
+Decisions (supervisor, 2026-10-21): split approved; file, directory and structural-symbol adapters moved to [[file:../C814/index.org][C814]]. Depends on C813's mark adapter. Paste during a printable pending prefix first inserts the retained literal prefix, then the payload through ordinary sanitation; a nonprintable rebound prefix inserts nothing.
+
+* TODO Provider and transaction contract. Confirm landed interfaces, local/global memberships and pending-paste policy; add overlapping-membership and prefix-state regressions.
 :PROPERTIES:
 :ID: org:01a137f0-f15d-747e-84aa-e971c0649df2
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
-Implement core/vertico-narrow, core/vertico-widen and
-core/vertico-narrow-help through a metadata-derived transient map. Default <
-arms narrowing only with an explicit actionable source map (normally two or
-more filterable memberships). A default singleton leaves < as text. < < widens; < C-q inserts literal <; < ? shows source help.
-Escape/C-g cancels only the transient. Unsupported printable continuations
-insert both literal characters through shared editing. Own the pending-prefix
-transaction explicitly: current Keymap::Undefined drops the prefix, so it
-cannot supply this fallback. Invalid nonprintable chords cancel the transient
-without dispatching contents commands. Paste stays literal,
-and menus without actionable source maps retain ordinary < input. A rebound
-nonprintable prefix cancels on unsupported input without synthesizing text.
-Tests cover both printable and nonprintable rebound prefixes. Rebinding uses the
-existing map mechanism.
 
-Adapt file/directory row types, local/global marks and actual symbol kinds.
-Preserve candidate identity across source changes when possible; empty sources
-clear selection/preview through the shared lifecycle. Tests cover literal
-prefixes including supported continuations, query edits, All, removed selection,
-async memberships, rebinding, mouse hits and help paging at phone width.
-Visibility and default membership remain separate; Hidden is explicit only.
+
+
+* TODO Shared filter. Intersect provider membership with the retained matcher, preserving selection/preview authority by identity.
+:PROPERTIES:
+:ID: org:01a16173-258e-773e-a08a-c515824c0eb7
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Transient and help. Own pending input in the completion session, resolve metadata bindings and literal fallback through shared editing, and generate paged help.
+:PROPERTIES:
+:ID: org:01a16173-258e-773e-a08a-c5148831804c
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Acceptance and later adapters. Verify async/owner/UI/allocation/comparison gates; leave file/directory and explicit structural-kind facts for separate bounded slices.
+:PROPERTIES:
+:ID: org:01a16173-258e-773e-a08a-c5131e387799
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16171-d8a9-71e5-be57-0dd28172c095
+:ADDED: [2026-10-21 Wed 19:30]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16173-258e-773e-a08a-c512b7ef4b25
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

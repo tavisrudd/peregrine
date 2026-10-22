@@ -10,6 +10,17 @@
 :ID: org:01a16168-a33d-7173-848b-b6d5836e05ac
 :ADDED: [2026-10-21 Wed 19:20]
 :END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 19:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:21]--[2026-10-21 Wed 19:23] => 0:02
+:END:
 #+title: C811 — One self-insert command for entry search and the minibuffer
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -43,10 +54,112 @@ typing fallback driven by mode data, not a match; interaction attribution and
 editing unchanged, by the existing C621 and entry tests. Refine before
 dispatch.
 
-* TODO One self-insert command for entry search and the minibuffer
+Refinement (2026-10-21, vetted). Current behaviour: At main =917e5ee6=,
+[[file-rev:917e5ee6:src/tui/keymap.rs][typing_fallback]]
+(1416-1436) chooses EntrySelfInsert for entry/zoxide modes and InputSelfInsert
+for native search modes. The mode list and command choice are embedded in
+resolver logic. Both commands have inventory/doc/identity entries (1619, 1651,
+1868-1869, 2044, 2078).
+[[file-rev:917e5ee6:src/tui/entry_view.rs][query insertion]]
+handles typed insertion (2461-2487) and pasted text (2214-2236), then schedules
+provider work. Native search delegates editing through
+[[file-rev:917e5ee6:src/tui/search_ui.rs][edit_search_query]]
+(134-147). Both already use the common Unicode query editor; provider scheduling
+is a separate effect, not a reason for a second self-insert command.
+[[file-rev:917e5ee6:src/tui/help.rs][help generation]]
+has command grouping entries, but enumerates actual key bindings (475-482); a
+printable fallback with no explicit key binding yields no help row. The review's
+help claim remains current.
+Duplicate search found only the delivered [[file:../C621/index.org][C621]]
+attribution work and this follow-up. [[file:../C810/index.org][C810]] changes
+overlay map layering; keep this change compatible without implementing that
+stack here.
+
+Allowed paths: =src/tui/keymap.rs=, =src/tui/search_ui.rs=, self-insert dispatch in
+=src/tui.rs= and =src/tui/entry_view.rs=, =src/tui/help.rs= and focused tests.
+Update direct command references in =src/tui/entry_pointer.rs=,
+=src/tui/pick_invocation.rs=, =src/tui/frame_state.rs=, =src/tui/zoxide.rs= and
+=src/tui/source_view.rs= only for the shared identity/regressions.
+README.md, =docs/context/drawing-and-input.org= and
+=docs/context/navigation-and-pickers.org=.
+
+Out of scope: New editing semantics, raw input fallbacks outside keymaps, universal
+paste-policy changes, entry scheduling, overlay-stack redesign and compatibility
+aliases for the removed command.
+
+Done when:
+- [ ] A regression fails on main because directory and native-search typing
+  resolve to different self-insert identities. Both resolve to the existing
+  core/minibuffer-self-insert identity after merging; entry paste uses that same
+  command with explicit text.
+- [ ] Typing eligibility/command is data on the active mode map or its metadata,
+  with a conservative absent default. The resolver walks precedence and asks for
+  that fact; it does not list mode variants. Explicit bindings, prefixes,
+  modifiers and non-text keys still win before fallback.
+- [ ] One shared insertion operation consumes typed/paste payload and reports
+  the edit. Entry/search adapters retain their own refresh/acceptance effects;
+  Unicode boundaries and existing paste sanitation/newline policy are unchanged.
+- [ ] C621's exactly-once command attribution, winning fallback-map evidence and
+  no-fabricated-key rules hold. Rebinding and mode removal change behaviour
+  through map data; named invocation without insertion payload cannot replay an
+  old character.
+- [ ] Help exposes printable fallback as fallback metadata, not a fabricated
+  concrete key. The merged command appears once with a correct doc string;
+  removed identity references disappear from inventory/help/docs.
+- [ ] Existing entry paste, startup/typeahead, native search and Unicode editing
+  tests pass. Warm fallback resolution/editing introduces no per-key allocation
+  beyond the existing query growth.
+- [ ] Private-terminal checks at 100 and 54 columns cover entry/zoxide and
+  document/source search typing, paste, explicit bindings and interaction
+  reports, with opened screenshots. No new measurement is required.
+
+Stop and record if: A distinct insertion policy cannot be expressed by small editing facts/options;
+merging changes entry paste sanitation or C621 ownership; mode metadata needs a
+parallel registry; or shared dispatch requires raw mode-kind branches. Record
+the reason and ask before retaining a per-view command.
+
+Decision (supervisor, 2026-10-21): merge into =core/minibuffer-self-insert=; if entry insertion truly needs distinct behaviour, record the exact difference and get the user's approval.
+
+* TODO Identity and metadata regression. Compare actual entry/native resolution, explicit-binding precedence and generated help.
 :PROPERTIES:
 :ID: org:01a16168-a33d-7173-848b-b6d23d429dab
 :ADDED: [2026-10-21 Wed 19:20]
 :END:
 
-Decide whether the two commands merge, then move the fallback to mode data.
+
+
+* TODO Shared insertion. Retain the minibuffer identity, route typed/text payload through the common editor and remove duplicate command metadata.
+:PROPERTIES:
+:ID: org:01a16173-2532-7524-bde0-ee7b5a0041ba
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Data-driven fallback. Declare eligibility on mode-map data and expose that fact to resolver evidence/help without synthetic keys.
+:PROPERTIES:
+:ID: org:01a16173-2532-7524-bde0-ee7a0b1f5ce0
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Acceptance. Verify edits, queued input, report ownership and terminal behaviour, then update command documentation.
+:PROPERTIES:
+:ID: org:01a16173-2532-7524-bde0-ee793eb48bae
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1616b-7bfb-7480-ba4f-1ea25e190d68
+:ADDED: [2026-10-21 Wed 19:23]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16173-2532-7524-bde0-ee784824e04a
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

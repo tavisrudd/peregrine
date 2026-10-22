@@ -10,11 +10,20 @@
 :ID:       org:01a0efcf-34d0-7072-9be0-efdab8bf0d99
 :ADDED:    [2026-09-29 Tue 17:55]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:25]--[2026-10-21 Wed 19:27] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 19:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C152 — One picker row drawing
 #+date: 2026-09-29
@@ -44,13 +53,100 @@ ellipsis) do not reach it. Found in the C149 report.
   =notes/file-picker-regression-2026-09-28.md=; a tmux check of =x f= at
   100 and 54 columns.
 
-* TODO File picker rows through draw_result
+Refinement (2026-10-21, vetted). Current behaviour: At main =917e5ee6=,
+[[file-rev:917e5ee6:src/tui/file_picker.rs][draw]]
+(1155-1195) still draws each result with begin_result, optional icon,
+text_mapped, patch_chars and end_result. Path compaction and directory-face
+preparation happen before that sequence.
+[[file-rev:917e5ee6:src/tui/search_ui.rs][draw_result]]
+(1665-1678) owns the ordinary shared row composition and uses
+text_mapped_elided. The file picker therefore still misses that final
+clipping/ellipsis behaviour. Its prefix icon is separate from the mapped label,
+so blindly passing concatenated text would shift highlight coordinates.
+The shared RowCanvas mapping/ellipsis primitive already exists in
+[[file-rev:917e5ee6:src/tui/canvas.rs][text_mapped_elided]]
+(1167 onward). Prefer a small generic row-prefix option over another canvas
+algorithm.
+Duplicate search found the original [[file:../C149/index.org][C149]] ellipsis
+fix and dependent [[file:../C547/index.org][C547]] provider migration. The
+historical file-picker regression note warns about query/filter/cancel/cursor
+failures; it is not a current automated acceptance script.
+
+Allowed paths: =src/tui/search_ui.rs= for shared row options/composition and tests;
+=src/tui/file_picker.rs= for passing prepared label/icon/highlight facts.
+=src/tui/canvas.rs= only for a missing generic mapping/ellipsis test or
+primitive correction demonstrated by the regression.
+Existing picker tests and =docs/context/navigation-and-pickers.org=.
+
+Out of scope: Path-compaction policy, file discovery/ranking, matcher caching,
+completion-controller extraction, icon-mode detection, new row painters and
+flattening typed occurrence/source correspondence into ordinary completion rows.
+
+Done when:
+- [ ] A failing-on-main file-picker regression draws an overlong result at a
+  constrained width and requires the shared final ellipsis/clipping behaviour.
+  Exercise the actual FilePicker painter, not only a newly added helper.
+- [ ] File results call the one shared draw_result composition with explicit
+  borrowed prefix/label/style/highlight options. Path shortening and prepared
+  highlight ranges stay with their existing producer; generic painting never
+  branches on file/picker kind.
+- [ ] Match coordinates refer to the mapped compact label after the optional
+  icon, excluding marker/icon/gap cells. Test hidden compacted segments, match
+  at the clipping boundary, ANSI directory styles, wide/combining glyphs and
+  widths too small for a prefix or ellipsis.
+- [ ] Selected marker/background, unselected style, blank/no-match rows and
+  stale-row clearing agree with the other ordinary completion clients. Existing
+  callers retain their default presentation.
+- [ ] Warm shared row painting allocates zero and the file picker adds no
+  per-row/frame allocations beyond its existing matcher allowance. C172 owns
+  removing that allowance; do not hide new row allocations in it.
+- [ ] Large synthetic-list checks cover typing, spaces, deletion, Esc/C-g,
+  filtering and stable query cursor before performance validation.
+  Private-terminal x f checks at 100 and 54 columns include icons, long paths,
+  narrow clipping and screenshots opened for review.
+- [ ] One =bench_ab.py= affected-picker comparison with its A/A null checks
+  output/cost; declare the intended ellipsis difference and preserve
+  selection/target identity. No extra performance study is needed.
+
+Stop and record if: Shared options require a file-specific renderer branch; path shortening changes
+target identity; mapped highlights hit icon/ellipsis incorrectly; output differs
+beyond intended clipping; or the fix requires C547's controller migration.
+Record the primitive/interface gap rather than retaining a parallel row
+sequence.
+
+Decision (supervisor, 2026-10-21): every picker means the ordinary flat completion rows; source occurrence rows and trees keep their own shared painters. C547 consumes this card's painter.
+
+* TODO Actual file-row regression. Freeze icon/path/highlight facts and demonstrate the missing shared clipping behaviour.
 :PROPERTIES:
 :ID:       org:01a0efcf-34e1-7bb5-a763-4d25b9d8a7ce
 :ADDED:    [2026-09-29 Tue 17:55]
 :END:
 
-Move the file picker's row drawing onto the shared function.
+
+
+* TODO Generic row options. Extend the existing row compositor with neutral prefix facts and correct mapped-label coordinates.
+:PROPERTIES:
+:ID: org:01a16173-256e-74b8-94b8-511995565d3c
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO File delegation. Replace the custom composition sequence while retaining producer shortening/highlight policy and blank rows.
+:PROPERTIES:
+:ID: org:01a16173-256e-74b8-94b8-51182e32767c
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Acceptance. Verify other clients, allocation and historical reliability scenarios, then run the single comparison and terminal checks.
+:PROPERTIES:
+:ID: org:01a16173-256e-74b8-94b8-51177178e23c
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
 
 * COMMENT grooming
 :PROPERTIES:
@@ -76,3 +172,10 @@ FilePicker still calls begin_result/end_result and its own path highlight
 sequence. Reuse C546's borrowed row facts with the shared search_ui painter;
 this card owns that actual row migration and its existing clipping/highlight
 acceptance. C547 consumes the resulting painter without repeating this fix.
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16173-256e-74b8-94b8-5116086a3a0a
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

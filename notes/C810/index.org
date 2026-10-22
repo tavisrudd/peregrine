@@ -43,10 +43,126 @@ that =*help*= and =M-x= list in precedence order; no binding changes meaning
 unless the card says so; regression tests on resolution order. Refine before
 dispatch; any change to which key wins needs the user's OK.
 
-* TODO Overlay map stack, vertico mode and directory binding layers on the shared completion list
+Refinement (2026-10-21, vetted). Current behaviour: At main =917e5ee6=,
+[[file-rev:917e5ee6:src/tui/overlay.rs][key_mode]]
+(86-102) exposes one mode per overlay.
+[[file-rev:917e5ee6:src/tui/input_orchestration.rs][active_minor_modes]]
+(432-463) reconstructs minibuffer-plus-provider maps from a hardcoded mode list;
+MinorModes (468 onward) has three inline slots.
+[[file-rev:917e5ee6:src/tui/keymap.rs][set_modes]]
+(1095-1123) already consumes ordered minor/context slices, innermost last, and
+reverses them for resolution. Minibuffer/Confirm shadow lower maps (1536-1538).
+The resolver does not need a second precedence engine.
+Current precedence:
+- Global and major-mode ancestry are below active contexts/minor maps.
+- Completion/search providers sit above Minibuffer; active contexts and later
+  buffer-specific minor layers may sit above them.
+- Common menu bindings are repeated across provider maps (760-785); generic
+  query editing lives in Minibuffer (827 onward).
+- Find-file C-l and M-h have explicit directory meanings (915, 925). Native
+  isearch direction/TAB semantics remain distinct.
+The accepted [[id:org:01a137f3-7cae-768d-ab91-0a3720691c67][maps design]]
+specifies Minibuffer, Vertico, optional VerticoDirectory, provider and transient
+layers in increasing precedence. C546 has not landed here, so recheck its
+controller interface first.
+Duplicate search found [[file:../C546/index.org][C546]] owns controller
+extraction, [[file:../C811/index.org][C811]] owns insertion metadata and
+[[file:../C812/index.org][C812]] owns picker typing admission.
+[[file:../C547/index.org][C547]] owns later provider adapters; do not migrate
+their effects here.
+
+Allowed paths: =src/tui/overlay.rs=, =src/tui/input_orchestration.rs=, =src/tui/frame_state.rs=
+and =src/tui.rs= only for one retained stack and its existing consumers.
+=src/tui/keymap.rs= and =src/tui/help.rs= for layer declarations, existing
+command binding movement, inventory/evidence and tests.
+=src/tui/completion.rs= and adapters from landed C546 only for capability-owned
+layer facts.
+README.md, =docs/context/drawing-and-input.org= and
+=docs/context/navigation-and-pickers.org=.
+
+Out of scope: New completion displays, provider/job migration, changed key meanings,
+independent resolver/help stacks, raw-event fallback, changing native isearch
+bindings and adding deferred design bindings.
+
+Done when:
+- [ ] C546 is landed. Before code, inventory effective key-to-command winners
+  for affected overlays, including custom overrides, provider-specific C-l/M-h,
+  prefixes, printable insertion and transients. Any changed effective command
+  needs Tavis's explicit approval.
+- [ ] A failing-on-main regression mounts one overlay with Minibuffer, Vertico
+  and a provider layer and proves ordered resolution through the actual
+  resolver. Preserve lower-map shadowing and prefix cancellation on layer
+  changes.
+- [ ] Overlay/controller capabilities expose the ordered layer facts once; frame
+  dispatch, help, M-x availability and winning-map evidence consume that same
+  stack. Remove single-mode reconstructions, including the file-change C-l
+  notice in run_core (4502 onward).
+- [ ] The inline stack has a documented bound large enough for accepted layers
+  plus existing buffer/transient layers. Repeated activation/resolution
+  allocates zero and does not rebuild an unchanged stack.
+- [ ] Common completion movement/accept/cancel bindings move to
+  core/vertico-mode while retaining their existing named implementations.
+  Provider overrides remain above it; native search modes do not acquire Vertico
+  semantics just because they use the minibuffer.
+- [ ] Directory binding-layer migration is a separate bounded second slice after
+  base-stack parity: it must preserve C-l parent, M-h hidden and
+  provider-specific acceptance exactly. Do not claim directory migration
+  complete after palette/theme alone.
+- [ ] Rebinding and named M-x execution reach the same retained owner after
+  overlay closure, with owner/availability revalidation. C811/C812 insertion
+  evidence survives the new stack.
+- [ ] Private-terminal/help checks at 100 and 54 columns preserve editing,
+  precedence, cancellation and provider effects, with opened screenshots. One
+  =bench_ab.py= affected-picker comparison with its A/A null verifies
+  parity/cost.
+
+Stop and record if: C546 is unavailable; a key changes its effective command; the stack cannot
+preserve an existing transient/owner; consumers need separate precedence lists;
+or directory layers require C547's provider migration. Record the conflict and
+obtain the required decision before implementing it.
+
+Decision (supervisor, 2026-10-21): keep existing command identities and every effective key command; where the approved order conflicts with a provider override, keep the current winner and ask the user before changing it.
+
+* TODO Winner inventory. Freeze affected effective bindings and resolve user decisions before any behavioural change.
 :PROPERTIES:
 :ID: org:01a16167-3cda-720c-8d4d-ba04c984d5b9
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
-Inventory current overlay precedence, then expose the map stack.
+
+
+* TODO Base stack. Expose capability-owned ordered layers for C546 palette/theme and route all consumers through the existing resolver.
+:PROPERTIES:
+:ID: org:01a16173-255a-70cd-9d64-2861caf9fa50
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Shared Vertico layer. Move common bindings, verify provider precedence/help/attribution and retain zero-allocation activation.
+:PROPERTIES:
+:ID: org:01a16173-255a-70cd-9d64-2860aefe79cb
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Acceptance and directory slice. Verify base terminal/comparison gates, then separately refine the directory binding migration against the landed provider contract.
+:PROPERTIES:
+:ID: org:01a16173-255a-70cd-9d64-285f9bb0d889
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1616d-e2b4-70dd-9739-e53cf3406794
+:ADDED: [2026-10-21 Wed 19:25]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16173-255a-70cd-9d64-285ee259548c
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

@@ -9,6 +9,21 @@
 :SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :ID: org:01a16168-a38f-7093-9d00-705736f59616
 :ADDED: [2026-10-21 Wed 19:20]
+:DEPENDS_ON: C811
+:END:
+:LOGBOOK:
+- Clock-in [2026-10-21 Wed 19:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C811 [2026-10-21 Wed 19:31]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:23]--[2026-10-21 Wed 19:24] => 0:01
 :END:
 #+title: C812 — Typing in overlay pickers is attributed to Unknown
 #+date: 2026-10-21
@@ -38,10 +53,113 @@ First reproduce: type a word in one burst in each overlay picker and read
 from typing in any picker; regression test on resolution. Refine before
 dispatch.
 
-* TODO Typing in overlay pickers is attributed to Unknown
+Refinement (2026-10-21, vetted). Current behaviour: At main =917e5ee6=,
+[[file-rev:917e5ee6:src/tui/keymap.rs][typing_fallback]]
+(1416-1436) names printable input only for entry/zoxide and native search modes.
+Find-file, buffer/mark search, M-x, xref and ChoiceList are absent.
+[[file-rev:917e5ee6:src/tui/command_palette.rs][handle]]
+(240-281) still edits printable query text directly. The run-core palette branch
+records only a legacy handler before consuming input (6817-6833); ChoiceList has
+the equivalent branch (8306-8318) in
+[[file-rev:917e5ee6:src/tui.rs][overlay dispatch]].
+[[file-rev:917e5ee6:src/tui/interaction_context.rs][legacy_handler]]
+(100-114) deliberately does not invent a named command. The report's
+CommandCategory mapping (735-761) in
+[[file-rev:917e5ee6:src/tui/interaction_statistics.rs][statistics]]
+labels input without retained command metadata Unknown. This supports the
+inferred dispatch gap, but no live picker burst/report reproduction has been
+performed in this research-only refinement.
+Duplicate search found only [[file:../C621/index.org][C621]]'s completed
+native-search repair and this follow-up. [[file:../C811/index.org][C811]] owns
+the shared self-insert identity/data mechanism; [[file:../C546/index.org][C546]]
+and [[file:../C810/index.org][C810]] own controller and overlay-map extraction.
+Reuse those seams without doing their refactors here.
+
+Allowed paths: =src/tui/keymap.rs= for picker-mode fallback metadata and resolution tests.
+=src/tui.rs= and =src/tui/overlay.rs= only for common admission/routing of the
+resolved insertion command.
+Existing entry/native-search self-insert adapters in =src/tui/search_ui.rs= only
+as needed to consume C811's shared payload contract.
+Focused integration tests and =scripts/interaction_stats_check.py= for real
+picker/report observations; README.md and =docs/context/drawing-and-input.org=
+for attribution facts.
+
+Out of scope: Relabelling Unknown in statistics, per-picker trace patches,
+completion-controller extraction, new paste semantics, guessing commands from
+raw characters after dispatch and expanding C811's editing behaviour.
+
+Done when:
+- [ ] Before implementation, type one burst into each listed picker and inspect
+  its retained event/report at 100 and 54 columns. Record command identity,
+  winning map and actual handler; distinguish a dispatch gap from trace eviction
+  or a legitimately unbound key.
+- [ ] A resolution regression fails on main for ordinary printable input in each
+  affected active picker map, then resolves C811's single self-insert command
+  through shared metadata. Explicit bindings and prefixes still take precedence;
+  inactive picker maps do not capture typing.
+- [ ] Common command admission precedes picker consumption and retains the
+  original EventId, input payload and owner. No picker adds its own
+  command-attribution implementation or synthesizes a second input/completion.
+- [ ] Every retained burst keystroke with insertion semantics has the real
+  self-insert command in the report, with one completed/coalesced outcome under
+  the existing lifecycle policy. Unknown remains available for actually unnamed
+  or evicted evidence.
+- [ ] Unicode, modifiers, query cursor/editing, empty matches, selection and
+  acceptance/cancellation are unchanged. Typeahead survives ready-result/overlay
+  transitions only for its admitted owner; stale closed/replaced pickers reject
+  it.
+- [ ] The real report checker covers find-file, buffer search, mark search, M-x,
+  xref and ChoiceList in isolated fixtures, plus entry/native search as
+  controls. Open report/picker screenshots at both widths; no latency
+  measurement is required.
+
+Stop and record if: A picker is already correctly named; the apparent Unknown row is trace loss;
+C811's shared metadata/payload contract is unavailable; or fixing attribution
+requires per-picker command tagging or the full C546/C810 migration. Record the
+precise prerequisite instead of changing the report label.
+
+Decision (supervisor, 2026-10-21): depends on [[file:../C811/index.org][C811]], whose single command overlays declare and consume.
+
+* TODO Live gap classification. Capture bursts and retained ownership evidence for each picker; keep any already-correct cases as controls.
 :PROPERTIES:
 :ID: org:01a16168-a38f-7093-9d00-7054525bb4e1
 :ADDED: [2026-10-21 Wed 19:20]
 :END:
 
-Reproduce per picker, then fix through the shared fallback.
+
+
+* TODO Shared fallback regression. Declare insertion eligibility through C811's mode data and test precedence and inactive modes.
+:PROPERTIES:
+:ID: org:01a16173-2547-71ca-82a5-eb9afb279b29
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Common admission. Route the resolved insertion command with its original payload/identity before existing overlay consumption.
+:PROPERTIES:
+:ID: org:01a16173-2547-71ca-82a5-eb997e1ad574
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Acceptance. Verify all picker reports, editing/typeahead semantics and both terminal widths, then update the attribution context.
+:PROPERTIES:
+:ID: org:01a16173-2547-71ca-82a5-eb98fe3e4465
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1616c-a1cf-713f-91d4-7028fc9d08d4
+:ADDED: [2026-10-21 Wed 19:24]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16173-2547-71ca-82a5-eb97cc5f7cc6
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

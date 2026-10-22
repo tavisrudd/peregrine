@@ -9,12 +9,25 @@
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a137f0-f0ad-7056-8030-af138ff7e971
 :ADDED: [2026-10-13 Tue 18:04]
+:DEPENDS_ON: C152
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 19:27]--[2026-10-21 Wed 19:28] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 19:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 19:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C152 [2026-10-21 Wed 19:31]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C547 — Shared candidate adapters for existing pickers
 #+date: 2026-10-13
@@ -54,21 +67,125 @@ control/candidate comparison with an A/A null, appropriate picker/scroll cases
 and output parity. New warm row/frame loops get allocation regressions;
 controlled producer barriers prove stale-result and cancellation behavior.
 
-* TODO Shared candidate adapters for existing pickers
+Refinement (2026-10-21, vetted). Current behaviour: At main =917e5ee6=,
+[[file-rev:917e5ee6:src/tui/file_picker.rs][FilePicker]]
+(206-249) owns list query, cursor, matches and selection alongside
+provider-specific root/scan/preview state. =refilter= (1047-1074) implements
+list matching with PATH options; draw still compiles another matcher and
+composes rows (1153-1195).
+=selected_path= (829-833) translates the current row to a raw path. =poll_scan=
+(731 onward) merges/ranks new candidates, refilters around a selected path and
+preserves deferred acceptance. These effects must not migrate into the list
+controller.
+Buffer mode uses the same struct but currently receives a path list through
+=marked_buffers_with_navigation= (632-686). That is not evidence that label/path
+alone is an adequate canonical BufferId for the approved completion design.
+The existing
+[[file-rev:917e5ee6:src/tui/preview.rs][Target]]
+(174-181) retains target key, landing, generated text and optional
+preparation/search authority. Continue using Preview and its identity/acceptance
+checks, rather than inventing a second preview scheduler.
+Duplicate search found prerequisites [[file:../C546/index.org][C546]] and
+[[file:../C152/index.org][C152]], plus [[file:../C808/index.org][C808]]'s
+query-cache migration. Coordinate ownership so find-file is converted once.
+[[file:../C810/index.org][C810]] owns layered maps.
+Recommended split:
+First slice: project-file/find-file list adaptation only. Buffer identity
+admission, marks, xrefs and source symbols each have separate lifecycle
+contracts; refine them as later bounded slices rather than grouping all into
+this implementation. C546/C152 have not landed at this revision.
+
+Allowed paths: =src/tui/file_picker.rs= for the project-file provider adapter and tests;
+=src/tui/completion.rs= and focused children only for small capability
+extensions to the landed controller.
+=src/tui/search_ui.rs= only to consume C152's shared row contract.
+=src/tui/overlay.rs= and =src/tui.rs= only for existing provider/effect routing.
+Focused picker tests, README.md and =docs/context/navigation-and-pickers.org=.
+
+Out of scope: Buffer/mark/xref/symbol migrations, EntryWindow discovery/tree/collection, new
+mixed sources, preview scheduling, root/scan/rank algorithms, canonical registry
+redesign and C810 map extraction.
+
+Done when:
+- [ ] C546 and C152 are landed and the project-file first slice is accepted. A
+  failing-on-main draw/refresh count regression demonstrates per-frame
+  compilation in find-file, then proves retained controller matching and shared
+  row projection without draw-time compilation.
+- [ ] The controller owns query, cursor, matched identities, selection and
+  visible range; the provider lends prepared label/path/icon/annotation facts
+  and PATH options. Remove the project's duplicate matching/selection/row loops
+  rather than wrapping them behind a trait.
+- [ ] Candidate destination identity comes from the existing raw resource/target
+  contract, with provider provenance and snapshot/request generation separate.
+  Reordered scans, duplicate labels, sanitization collisions and root changes
+  cannot retarget an accepted row.
+- [ ] Existing root history, hidden preference, provisional/ranked order,
+  explicit/wanted selection and query-edit reset policy remain provider-owned. A
+  scan publication preserves pending Enter where current code does; intentional
+  selection/query changes revoke it.
+- [ ] A controlled scan/preview gate verifies supersession, early Enter,
+  selected-target replacement, cancelled/closed owner and failed presentation.
+  Acceptance uses the captured selected identity and Preview request, never a
+  newly indexed row or guessed path.
+- [ ] Existing large-list off-thread release and bounded ownership remain
+  effective. Warm draws allocate zero through the retained matcher and C152 row
+  interface; draw traverses visible rows only and formats no matching facts per
+  row.
+- [ ] Private-terminal checks at 100 and 54 columns cover large-list
+  typing/deletion, empty/unique results, root history, hidden files, mouse/page
+  selection, preview accept/cancel and exact landing, with opened screenshots.
+- [ ] One =bench_ab.py= retained comparison with its A/A null and affected
+  picker/scroll cases checks output parity and cost. Record later provider
+  migrations as unfinished.
+
+Stop and record if: The landed interfaces cannot represent wanted-selection or pending Enter;
+canonical target identity requires a registry redesign; the controller needs
+file-kind branches or a new scheduler; or the implementation silently changes
+scan acceptance/ranking. Extend the generic fact contract or record the
+prerequisite before proceeding.
+
+Decision (supervisor, 2026-10-21): split approved. Project-file and find-file adaptation is this card; buffers, marks, xrefs and symbols moved to [[file:../C813/index.org][C813]].
+
+* TODO Provider contract. Freeze project-file policy and add compiler-count, scan-reordering and acceptance-barrier regressions.
 :PROPERTIES:
 :ID: org:01a137f0-f0ad-7056-8030-af1080bd53f4
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
-Migrate file/buffer and mark menus as one verified batch, then xref/symbol
-menus as another. Candidate IDs preserve actual resource/runtime identity;
-borrow prepared row facts, annotate sources and retain QueryOptions per provider.
-Expose structural symbol kinds through mode facts and mark scope through
-existing local/global providers. Do not force native contents isearch into a
-flat completion list. EntryWindow lends facts only for actual flat menus.
 
-Preserve file root history/ranking and wanted selection during scans,
-collection behavior, mark locations and xref/symbol initial selection. Exercise
-read-only C23 backlink choices without introducing editing or live preview.
-Tests and terminal checks include worker supersession, early Enter, unique and
-empty results, exact physical landing, preview accept/cancel and owner closure.
-Large file listings retain off-thread release and bounded memory behavior.
+
+
+* TODO Facts adapter. Lend stable identity, prepared row/match facts and options through C546's capabilities, using C152 painting.
+:PROPERTIES:
+:ID: org:01a16173-257d-77b5-bf9f-91e2b06fa9c2
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Controller delegation. Move only shared list state/behaviour, preserving root/scan/Preview effects and ordinary guards.
+:PROPERTIES:
+:ID: org:01a16173-257d-77b5-bf9f-91e11ce7977e
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* TODO Acceptance and later slices. Verify allocation/UI/comparison gates, then separately refine buffer identity, mark scope, xref and symbol adapters.
+:PROPERTIES:
+:ID: org:01a16173-257d-77b5-bf9f-91e08b172420
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16170-72ae-7183-b2d8-2dc2dc76b4ae
+:ADDED: [2026-10-21 Wed 19:28]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16173-257d-77b5-bf9f-91df21c70edd
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C813
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C547 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16172-bd1f-77b9-a6f5-918e1780f59f
+:ADDED: [2026-10-21 Wed 19:31]
+:DEPENDS_ON: C547
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C547 [2026-10-21 Wed 19:31]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+#+title: C813 — Candidate adapters for buffers, marks, xrefs and source symbols
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16172-bd1f-77b9-a6f5-918d4ba322d8
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+[[file:../C547/index.org][C547]] adapts the project-file and find-file list
+to the shared candidate controller first. Buffers, marks, xrefs and source
+symbols each have their own lifecycle and acceptance identity: buffer
+candidates arrive as paths and need a registry-backed adapter. The mark adapter
+is a prerequisite for [[file:../C548/index.org][C548]]'s narrowing.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16172-bd1f-77b9-a6f5-918cefa4b0b0
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+Depends on C547. One bounded slice per candidate family, marks first.
+Providers supply facts and validated intents; Navigation mutations and scan
+jobs stay with their owners; the one shared controller owns list behaviour.
+Refine each slice before dispatch.
+
+* TODO Candidate adapters for buffers, marks, xrefs and source symbols
+:PROPERTIES:
+:ID: org:01a16172-bd1f-77b9-a6f5-918b7808cd45
+:ADDED: [2026-10-21 Wed 19:31]
+:END:
+
+Refine and implement the mark adapter first, then buffers, xrefs and
+symbols.

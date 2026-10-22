@@ -30,6 +30,31 @@ after every compaction.
 
 Live status is in =c=. Remove a card's line when it starts or closes.
 
+** 0. User-selected next
+:PROPERTIES:
+:ID: org:01a16171-ab5e-715d-a6b4-8602c6832dd6
+:ADDED: [2026-10-21 Wed 19:30]
+:END:
+
+The user selected the cursor-motion pilot group (2026-10-21) to follow the
+cards in flight. C778 comes first: every other member depends on it.
+
+- [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
+- [[file:../C778/index.org][C778]] — Interaction records show kept rows; committed motion workload.
+- [[file:../C780/index.org][C780]] — UI thread should stay on fast cores, apart from the collector.
+- [[file:../C783/index.org][C783]] — Event trace flush should not move whole batches or wake per key.
+- [[file:../C781/index.org][C781]] — Kept frames should not clear, copy and diff the whole canvas.
+- [[file:../C782/index.org][C782]] — Cell proofs should be compact and rebuilt only for painted rows.
+- [[file:../C784/index.org][C784]] — Interaction timing should not make four system calls per key.
+- [[file:../C785/index.org][C785]] — The loop pass should skip idle checks and not allocate.
+- [[file:../C786/index.org][C786]] — Source views should not hash and scan every visible row per key.
+- [[file:../C788/index.org][C788]] — The event loop's large stack frame and moves should shrink.
+- [[file:../C787/index.org][C787]] — Shared state touched per key should not churn atomics or share lines.
+- [[file:../C789/index.org][C789]] — Interaction statistics chart cells should not stall motion.
+- [[file:../C776/index.org][C776]] — Kept-row frames: tighter paint revision and test gaps.
+- [[file:../C759/index.org][C759]] — Unchanged windows and panes skip their repaint.
+- [[file:../C765/index.org][C765]] — Collector and worker threads yield to the UI thread.
+
 ** 1. Real bugs
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f981ad65b3b4
@@ -110,21 +135,6 @@ One implementer for the group; each card is its own commit.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
-- [[file:../C778/index.org][C778]] — Interaction records show kept rows; committed motion workload.
-- [[file:../C780/index.org][C780]] — UI thread should stay on fast cores, apart from the collector.
-- [[file:../C783/index.org][C783]] — Event trace flush should not move whole batches or wake per key.
-- [[file:../C781/index.org][C781]] — Kept frames should not clear, copy and diff the whole canvas.
-- [[file:../C782/index.org][C782]] — Cell proofs should be compact and rebuilt only for painted rows.
-- [[file:../C784/index.org][C784]] — Interaction timing should not make four system calls per key.
-- [[file:../C785/index.org][C785]] — The loop pass should skip idle checks and not allocate.
-- [[file:../C786/index.org][C786]] — Source views should not hash and scan every visible row per key.
-- [[file:../C788/index.org][C788]] — The event loop's large stack frame and moves should shrink.
-- [[file:../C787/index.org][C787]] — Shared state touched per key should not churn atomics or share lines.
-- [[file:../C789/index.org][C789]] — Interaction statistics chart cells should not stall motion.
-- [[file:../C776/index.org][C776]] — Kept-row frames: tighter paint revision and test gaps.
-- [[file:../C759/index.org][C759]] — Unchanged windows and panes skip their repaint.
-- [[file:../C765/index.org][C765]] — Collector and worker threads yield to the UI thread.
 - [[file:../C656/index.org][C656]] — Peregrine loading screen for huge files.
 - [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.
 - [[file:../C806/index.org][C806]] — Tree-sitter colours for the remaining shipped-query grammars after Python.
@@ -139,7 +149,9 @@ One implementer for the group; each card is its own commit.
 - [[file:../C810/index.org][C810]] — Overlay map stack, vertico mode and directory binding layers on the shared completion list.
 - [[file:../C152/index.org][C152]] — One picker row drawing.
 - [[file:../C547/index.org][C547]] — Shared candidate adapters.
+- [[file:../C813/index.org][C813]] — Candidate adapters for buffers, marks, xrefs and source symbols.
 - [[file:../C548/index.org][C548]] — Completion source narrowing and help.
+- [[file:../C814/index.org][C814]] — Completion narrowing adapters for files, directories and structural symbols.
 - [[file:../C549/index.org][C549]] — Vertical and reverse completion displays.
 - [[file:../C550/index.org][C550]] — Completion quick jump and exit.
 - [[file:../C539/index.org][C539]] — Worker-prepared project roots.
