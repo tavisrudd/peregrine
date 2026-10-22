@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C853
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a16202-3035-757f-a2cb-3e3ed7b284f2
+:ADDED: [2026-10-21 Wed 22:07]
+:END:
+#+title: C853 — Browser memory reuse check with two rounds
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16202-789e-73a5-b57d-f4b394e974e5
+:ADDED: [2026-10-21 Wed 22:08]
+:END:
+
+The browser preview memory observer runs repeated fixed-data preview rounds
+and, with =--require-reuse=, asserts that the last round's peak guest memory
+is within 16 MiB of round two's. It accepts =--rounds=2=, and then
+=memory.at(-1)= and =memory[1]= are the same entry: the difference is zero
+and the check passes whatever the second round grew. A round whose samples
+carry no =memory_kib= has a peak of minus infinity, which also passes. The
+documented invocation uses =--rounds=10= and the default is three, so the
+reuse figures recorded so far compared distinct rounds; the gap is in what
+the observer accepts. It is a manual check, not part of =make test=.
+
+Code: [[file-rev:0a332020:browser-demo/memory-check.cjs][memory-check.cjs, round validation and the reuse assertion]].
+Verified by reading at 0a332020; current main has not changed this file.
+Source: [[id:org:01a16200-f251-7401-936e-217b9c08ae12][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16202-789e-73a5-b57d-f4b29e233966
+:ADDED: [2026-10-21 Wed 22:08]
+:END:
+
+Allowed paths: =browser-demo/memory-check.cjs=, its existing helper tests,
+=browser-demo/README.md=, =docs/context/browser-demo.org= and this card.
+
+Out of scope: the allocator choice, the 16 MiB tolerance, other browser
+checks.
+
+Done when:
+- [ ] The reuse predicate is a function with a test where growing peaks
+  fail at every accepted round count, and a round without memory samples
+  fails.
+- [ ] =--require-reuse= refuses fewer than three rounds with a clear
+  message.
+
+Stop and record if: the warm-up round count needs to change for the
+recorded figures; ask before changing the documented invocation.
+
+* TODO Reuse check over distinct rounds
+:PROPERTIES:
+:ID: org:01a16202-789e-73a5-b57d-f4b1a437a83b
+:ADDED: [2026-10-21 Wed 22:08]
+:END:
+
+Require at least three rounds with =--require-reuse= and reject rounds with
+no finite peak before comparing.

@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C851
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a16200-ec93-73a3-95e6-ea085640da21
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+#+title: C851 — Disk log rotation across viewer processes
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16201-51b2-7276-8e21-57e27ac6f71b
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+
+The opt-in disk log (=[log] enabled = true=) writes every =ERROR= and =PERF=
+entry of =*log*= to =org-view.jsonl= in the state directory, and every
+viewer process shares that one file. Each process's writer thread keeps its
+own append descriptor and its own size count, and rotates by renaming the
+current file over =org-view.jsonl.1= when its count passes the 4 MiB cap.
+
+With two viewers running (a phone and a desktop session, say), viewer A
+rotates: the old inode becomes =.1= and A opens a fresh current file. Viewer
+B still appends to the old inode, now =.1=, and its count still includes
+that file's earlier bytes. When B's count passes the cap it renames A's new
+current file over =.1=, unlinking the inode B has been writing to. Every
+record in it, A's from before the rotation and B's from after, is gone, and
+neither writer reports anything. The README promises two files holding the
+recent past; with several viewers the retained history can be far shorter
+and records go missing from the middle.
+
+Code: [[file-rev:0a332020:src/tui/disk_log.rs][disk_log::write_all]].
+Verified by reading at 0a332020; current main has not changed this path.
+Source: [[id:org:01a161ff-5de8-70cd-8ec2-59d7f513906b][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16201-51b2-7276-8e21-57e1f388fc93
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+
+Allowed paths: =src/tui/disk_log.rs= and its tests, the =[log]= paragraph of
+=README.md=, =docs/context/background-work.org= and this card.
+
+Out of scope: record content and kinds, the queue limit and drop counting,
+the interaction statistics dump.
+
+Done when:
+- [ ] A deterministic two-writer test that fails on main interleaves two
+  writers across a rotation and requires every record to be in
+  =org-view.jsonl= or =org-view.jsonl.1= until a later rotation drops a
+  whole older file, with both files under the cap.
+- [ ] A writer whose descriptor no longer names the current path reopens
+  it before appending, and rotation decides on the file's real size.
+- [ ] The README states the multi-viewer retention rule.
+
+Stop and record if: correct cross-process rotation needs a lock that can
+block the writer thread for long; per-process log files with a documented
+retention rule are then the alternative to ask about.
+
+* TODO Shared rotation ownership
+:PROPERTIES:
+:ID: org:01a16201-51b2-7276-8e21-57e0cacf3e3d
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+
+Take an advisory lock on the log around the size check, rotation and
+append; under it, compare the held descriptor's inode with the path's and
+reopen when they differ, using the file's length rather than a local count.

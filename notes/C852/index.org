@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C852
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C364 bug hunt finding (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
+:ID: org:01a16200-ecd4-728e-8222-d75b460a1764
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+#+title: C852 — Isearch harness query prefixes by byte offset
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16201-51c0-771e-aade-4246eb68d0d0
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+
+The manual isearch benchmark (an ignored test, never run by
+=make test=) types =OV_ISEARCH_QUERY= one character at a time and measures
+each key's matching on =&query[..index + 1]=, where =index= counts
+characters. That is a byte slice: at the first non-ASCII character the end
+falls inside it and the harness panics, so a query such as =é= or =日本=
+cannot be measured at all. ASCII prefixes before that point are correct, so
+the harness never reports wrong figures; it only fails. The default query is
+ASCII, which hides the defect.
+
+Code: [[file-rev:0a332020:src/tui/tests/bench_harness.rs][isearch_keystroke_harness]].
+Verified by reading at 0a332020; current main has not changed this path.
+Source: [[id:org:01a161ff-5de8-70cd-8ec2-59d6974f41f8][the bug-hunt finding]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16201-51c0-771e-aade-42452927956b
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+
+Allowed paths: =src/tui/tests/bench_harness.rs=,
+=docs/context/measurement.org= if it names the harness's query rules, and
+this card.
+
+Out of scope: whether the harness waits for asynchronous search, other
+harnesses, isearch itself.
+
+Done when:
+- [ ] The typed-prefix computation is a small function with a test that
+  fails on main for an accented, a CJK and a combining-mark query.
+- [ ] The harness runs with =OV_ISEARCH_QUERY=é= on a small fixture.
+
+Stop and record if: another bench harness slices by character index; list
+it here rather than widening the fix.
+
+* TODO Prefix by character boundary
+:PROPERTIES:
+:ID: org:01a16201-51c0-771e-aade-4244733184c6
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+
+Take each prefix end from =char_indices= plus the character's UTF-8 length.

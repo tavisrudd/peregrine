@@ -1,0 +1,1428 @@
+#+title: Module bug hunt — October 2026
+
+* Summary
+:PROPERTIES:
+:ID: org:01a161d2-2a35-7187-82e8-ca3beadae8b0
+:ADDED: [2026-10-21 Wed 21:15]
+:END:
+
+The research pass is complete at =0a332020=. Each area below records its
+source coverage, ranked candidates, existing open-card overlap and limits.
+The strongest risks are destructive maintenance writes, unsanitized CLI
+errors, source geometry incorrectly declared complete after worker failure,
+and display-glyph handling that can omit wrapped text. Repeated suffix
+scans provide concrete unbounded-work paths in renderer and source input.
+The terminal-area findings have already been vetted into
+[[file:../C825/index.org][C825]],
+[[file:../C826/index.org][C826]] and
+[[file:../C827/index.org][C827]]. Other entries remain source-reviewed candidates for the
+supervisor's independent vetting; this report does not create execution work.
+
+** Priority order
+:PROPERTIES:
+:ID: org:01a16202-4544-70cc-949b-01beff03b8fa
+:ADDED: [2026-10-21 Wed 22:07]
+:END:
+
+1. [#A] [[id:org:01a161d2-2a35-7187-82e8-ca38c32d9c40][In-place maintenance writes]] can truncate user notes or overwrite a concurrent
+   edit. [[file:../C826/index.org][Atomic replacement]] is the first repair because its failure can destroy
+   authored data.
+2. [#A] [[id:org:01a161d2-2a35-7187-82e8-ca396d635797][Raw paths in CLI failures]] can send executable terminal controls through a
+   nested diagnostic. [[file:../C825/index.org][The emission-boundary repair]] should cover all nested failures.
+3. [#A] [[id:org:01a161ef-7721-77f7-a456-ed9e9499b2c9][Failed source reflow]] makes partial geometry look complete, causing clipped
+   text or an absent-line indexing panic. Preserve truthful coverage even
+   when background refinement has failed.
+4. [#A] [[id:org:01a161dd-6c3f-7771-b71b-65eb92eeaeca][Long-word glyph splitting]] can overflow and lose visible text. Coordinate
+   its shared advancement fix with [#B]
+   [[id:org:01a161f5-0978-7433-9aac-7cbda3b6b3bf][text-presentation selectors in Canvas]] and the existing link-hit width card.
+5. [#A] [[id:org:01a161d3-8734-71e7-9881-d2edc9995d1a][External Markdown fragments]] are deterministically converted into local
+   file targets. Resolve explicit URI schemes before file fragments.
+6. [#A] [[id:org:01a161da-4d01-7754-8049-0ca624fbb4d0][URL suffix trimming]],
+   [[id:org:01a161dc-9701-7471-891f-896612273312][drawer date lookahead]] and
+   [[id:org:01a161ef-7721-77f7-a456-ed9df70bf88b][source comment links]] repeat full suffix scans. Each has a concrete input
+   family and should gain deterministic examined-work bounds. No runtime
+   slowdown ratio is claimed by this reading-only review.
+7. [#A, likely] [[id:org:01a161e0-82d9-7297-9afd-403a2a88bccf][Math optional-argument depth]] and
+   [[id:org:01a161ef-7720-722d-837c-6d65416e5f24][Elisp grouping recursion]] expose unbounded stack paths. Confirm the exact
+   parser/stack behavior in isolated regressions before fixing or changing
+   their confidence; ordinary panic catching does not prove stack safety.
+
+Among [#B] candidates, prioritize state and loading contracts:
+[[id:org:01a161fa-f1ee-701a-b31f-443b1d858e4c][same-buffer preview visibility]],
+[[id:org:01a161fa-f1ee-701a-b31f-443ac7c0795d][passive-event reload cancellation]],
+[[id:org:01a161ef-7721-77f7-a456-ed9f8c6765ab][outline terminal failures]], and
+[[id:org:01a161da-4d01-7754-8049-0ca461cf9a9b][query snapshot admission]]. The literal-metadata and generated-text findings
+should reuse canonical facts and typed boundaries rather than adding new
+parsers. The controller cache, explicit startup-file reservation bound,
+mark-label mode/cancellation and concurrent log rotation findings are
+independent bounded follow-ups. The browser memory gate can falsely accept
+growth; the [#C] Unicode search-harness defect affects manual diagnostics.
+
+** Follow-up coverage
+:PROPERTIES:
+:ID: org:01a16202-4544-70cc-949b-01bd42b70425
+:ADDED: [2026-10-21 Wed 22:07]
+:END:
+
+- Terminal and provider boundaries: standalone picker serialization, shell
+  adapters and every controller URI grammar need an exhaustive pass.
+- Renderer and source interpretation: complete inline grammar and reference
+  fallback coverage, conversion-position oracles, generated grammar patterns,
+  embedded-language recovery and all outline languages remain unexhausted.
+- Interaction: the large runner/frame modules received focused transition
+  reads. Every command arm, terminal glyph sequence, fatal-signal ordering
+  and inline-terminal failure combination still needs separate coverage.
+- Navigation: full directory query grammar, all entry acceptance/output
+  variants and historical fallback were not exhaustively read. Selected
+  preview/return transitions and stale-result admission received deeper work.
+- Workers and browser: not every PTY observer or source-scan assertion was
+  audited. The pinned SDK's blocked-call cancellation, guest filesystem and
+  reported macOS behavior require investigation in their existing cards.
+
+** Review limits
+:PROPERTIES:
+:ID: org:01a16202-4544-70cc-949b-01bc7f866475
+:ADDED: [2026-10-21 Wed 22:07]
+:END:
+
+All source links are pinned to the assigned revision. No project build,
+Cargo command, source edit, test executable, benchmark, profiler or load
+workload was run. Confidence distinguishes traced defects from likely
+parser/stack consequences; successful static reading is not a runtime
+acceptance result. Validation consists of the report's structural checks
+and =c check=. The compiled Org corpus checks were not run under the
+research-only restriction. Per-area ready notices hand findings to the
+supervisor; card creation, disposition and execution remain there.
+
+* Terminal safety, CLI and external handoff
+:PROPERTIES:
+:ID: org:01a161d2-2a35-7187-82e8-ca3a54f27280
+:ADDED: [2026-10-21 Wed 21:15]
+:END:
+
+Coverage: read the admission and failure paths in
+[[file-rev:0a332020:src/cli.rs][CLI run and stdin loading]],
+[[file-rev:0a332020:src/input_safety.rs][text input]],
+[[file-rev:0a332020:src/loading.rs][snapshot admission]],
+[[file-rev:0a332020:src/headless.rs][printed output]],
+[[file-rev:0a332020:src/git_resource.rs][Git resource execution]],
+[[file-rev:0a332020:src/file_link.rs][file target parsing]],
+[[file-rev:0a332020:src/fix_org_links.rs][link repair]],
+[[file-rev:0a332020:src/frontend/protocol.rs][controller validation]],
+[[file-rev:0a332020:src/frontend/transport.rs][controller transport]],
+[[file-rev:0a332020:src/tui/external.rs][external handoff]] and
+[[file-rev:0a332020:src/tui/external/editor.rs][editor ownership]]. The
+pass follows boundaries, cancellation and errors rather than every CLI flag.
+Standalone picker encoding, shell wrappers and all provider URI grammars
+need a separate exhaustive pass.
+
+The area has substantial shared sanitation, immutable snapshot validation
+and permit-bound process handling. The gaps below sit outside those guarded
+paths: nested error text, maintenance writes and cache admission. Existing
+[[file:../C344/index.org][C344]] still accurately covers synchronous legacy
+historical-link admission. [[file:../C568/index.org][C568]] still owns
+maintenance integration with authored directory bases; it does not cover
+the write failure below. General subprocess output bounds remain on
+[[file:../C343/index.org][C343]].
+
+** [#A] Raw paths in CLI failures
+:PROPERTIES:
+:ID: org:01a161d2-2a35-7187-82e8-ca396d635797
+:ADDED: [2026-10-21 Wed 21:15]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/loading.rs][load_after_snapshot]], lines 180–199;
+  [[file-rev:0a332020:src/cli.rs][run]], lines 924–927.
+- Problem: open a regular Org file whose name contains ESC, an OSC title
+  command and BEL, and whose contents fail binary admission. The loader
+  prefixes the error with raw =path.display()=. CLI prints a sanitized
+  outer path followed by that unsanitized nested error. The nested bytes
+  reach stderr and can execute terminal controls. Source and document
+  sanitation do not protect this failure path. The older filename finding
+  on closed [[file:../C3/index.org][C3]] therefore does not cover this path.
+- Fix: sanitize diagnostic text at the CLI emission boundary, including
+  nested errors. Keep raw paths as data for operations. Add a failing
+  subprocess regression capturing stderr for a controlled filename and
+  binary contents; require no raw ESC or BEL in the diagnostic.
+- Confidence: confirmed by reading. The binary rejection, raw prefix and
+  direct stderr formatting are traced end to end; no terminal run occurred.
+- Card: [[file:../C825/index.org][C825]]
+
+** [#A] In-place maintenance writes
+:PROPERTIES:
+:ID: org:01a161d2-2a35-7187-82e8-ca38c32d9c40
+:ADDED: [2026-10-21 Wed 21:15]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/fix_org_links.rs][run]], lines 636–652.
+- Problem: repair a file with a valid planned change. After comparing all
+  inputs, =std::fs::write= opens each destination with truncation. A failed
+  or short write can leave a truncated document, and an edit after the
+  comparison can be overwritten. Replacing a checked destination with a
+  symlink before its write also redirects the write. Complete preflight
+  does not make application atomic. C568's promised atomic writes are
+  absent at this revision.
+- Fix: stage complete replacements beside their destinations, preserve
+  required metadata, and publish with a documented concurrency policy and
+  final identity/content validation. Avoid following a newly substituted
+  symlink. Test injected write failure and destination replacement between
+  validation and publication; originals must remain intact on failure.
+- Confidence: confirmed by reading for truncate-before-write behavior and
+  the separated comparison/write loops. The failure scenarios require
+  deterministic filesystem hooks to demonstrate in a regression.
+- Card: [[file:../C826/index.org][C826]]
+
+** [#B] Oversized controller cache admission
+:PROPERTIES:
+:ID: org:01a161d2-2a34-7375-bb6f-e86f1dff5d81
+:ADDED: [2026-10-21 Wed 21:15]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/frontend/transport.rs][Client::read_with_context]],
+  lines 864–870 and 954–989; =MAX_CACHED_BYTES= is 16 MiB at line 20.
+- Problem: negotiate a 32 MiB record limit and return one ordinary
+  =fs.read= response containing 20 MiB of text. Ordinary reads have no
+  per-snapshot text ceiling. The cache notices that the new bytes exceed
+  16 MiB and clears old entries, then inserts the oversized snapshot
+  anyway. An alias and its canonical slot can both retain that snapshot.
+  The documented retained-byte bound is therefore not enforced. Initial
+  launch envelopes reject text over 16 MiB, so the two admission paths
+  also differ.
+- Fix: define and enforce one snapshot ceiling before copying response
+  text, and ensure cache insertion cannot exceed its byte budget. Count
+  shared allocations once when accounting aliases. Add a protocol test
+  returning text just over the snapshot ceiling and assert rejection or
+  explicitly bounded uncached admission, according to the chosen policy.
+- Confidence: confirmed by reading. The record ceiling, unchecked text
+  copy, cache clearing and unconditional insertion are traced. No memory
+  measurement was performed.
+- Card: [[file:../C827/index.org][C827]]
+
+* Renderer and documents
+:PROPERTIES:
+:ID: org:01a161d3-8734-71e7-9881-d2ee7bf6e8ae
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+Coverage: focused reads of
+[[file-rev:0a332020:src/render.rs][renderer dispatch, keywords and indexing]],
+[[file-rev:0a332020:src/render/fused.rs][fused reset and publication]],
+[[file-rev:0a332020:src/render/table.rs][table width and literal pipes]],
+[[file-rev:0a332020:src/document.rs][preparation, sections and Markdown links]],
+[[file-rev:0a332020:src/document/structure.rs][canonical structural admission]],
+[[file-rev:0a332020:src/document/origins.rs][origin validation and boundaries]],
+[[file-rev:0a332020:src/document/actions.rs][action admission]],
+[[file-rev:0a332020:src/org_scan.rs][scanner and startup folds]],
+[[file-rev:0a332020:src/folds.rs][fold transitions]],
+[[file-rev:0a332020:crates/ov-text/src/lib.rs][text sanitation]] and
+[[file-rev:0a332020:crates/ov-render/src/surface.rs][surface staging]]. Also
+read the cell representation and reusable paint scratch in the render
+crate. Full inline grammar, conversion recipes and Markdown event handling
+remain follow-up work; this is a focused pass through the large renderers.
+
+Prepared identity, source-run validation and conservative fallback provide
+useful boundaries. Narrow table arithmetic uses saturation and retains a
+minimum cell width; clipping alone does not establish an arithmetic defect.
+The new findings concern semantic admission before layout. Existing
+[[file:../C287/index.org][C287]] still accurately describes repeated failed
+block-closing scans in the shared Org scanner.
+[[file:../C54/index.org][C54]] still owns list continuation membership and
+layout. [[file:../C359/index.org][C359]] owns whole-projection correspondence
+storage and cancellation, and [[file:../C59/index.org][C59]] owns the ANSI
+bridge; those are not new findings here.
+
+** [#A] External Markdown fragments become files
+:PROPERTIES:
+:ID: org:01a161d3-8734-71e7-9881-d2edc9995d1a
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/document.rs][markdown_link_target]], lines
+  2089–2105; projection calls it at line 1729.
+- Problem: a Markdown link to =https://example.org/guide#install= is
+  converted to =file:https://example.org/guide::#install=. Splitting a
+  nonempty path and fragment precedes recognition of a URI scheme, so an
+  external web destination becomes a local file target. Following the
+  rendered link attempts file navigation instead of opening the URL.
+- Fix: preserve explicit external schemes before interpreting a relative
+  file fragment. Keep same-document and relative-file anchors working.
+  Add a failing projection regression for HTTPS and another explicit
+  scheme with fragments, plus a link-activation assertion using an opener
+  stub rather than a real browser.
+- Confidence: confirmed by reading through projection and target
+  construction. No browser or terminal execution occurred.
+- Card: [[file:../C829/index.org][C829]]
+
+** [#B] Literal TODO declarations affect headings
+:PROPERTIES:
+:ID: org:01a161d3-8732-773e-b156-a63bd436c784
+:ADDED: [2026-10-21 Wed 21:16]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/render.rs][TodoKeywords::scan_checked]], lines
+  424–449;
+  [[file-rev:0a332020:src/document/structure.rs][SourceFacts::build_with_context]],
+  lines 420–444;
+  [[file-rev:0a332020:src/document.rs][OutlineDocument::todo_keywords]],
+  lines 674–683.
+- Problem: place a column-zero =#+TODO: WAIT | FINISH= inside a closed Org
+  source or example block, followed outside the block by =* WAIT title=.
+  The keyword scan searches raw line starts without block or literal
+  classification. The example declaration enters the canonical keyword
+  table, so the real heading loses WAIT from its title and gains a task
+  keyword face even though the document declares no such workflow.
+  The shared table makes this consistent across structural and rendered
+  consumers, but consistently wrong.
+- Fix: admit declarations only from actual keyword elements using shared
+  structural/literal classification. Preserve whole-document sharing and
+  avoid a second independent grammar. Add a failing regression with an
+  example declaration and an outside heading, checking both canonical
+  title/keyword facts and rendered title text.
+- Confidence: confirmed by reading. Both canonical structure and deferred
+  print preparation call the raw scan; neither supplies exclusion ranges.
+- Card: [[file:../C830/index.org][C830]]
+
+** [#B] Wide block labels overflow their frame
+:PROPERTIES:
+:ID: org:01a161d6-de0c-77f2-bc6b-4008f632c428
+:ADDED: [2026-10-21 Wed 21:20]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/render/code.rs][CodeBlock::border_mapped_recipe]],
+  lines 446–485;
+  [[file-rev:0a332020:src/render/fused.rs][render_block]], lines 3847–3887.
+- Problem: a source block with a long CJK language label is displayed in
+  an eight-column block. The header takes four Unicode scalar characters
+  from the padded label, rather than four terminal columns. For a label
+  beginning with three CJK characters, the retained space and characters
+  occupy seven columns; the three border cells make the header ten
+  columns wide. Saturating the remaining border padding cannot shrink
+  that text. The same defect exists in both renderer paths and the
+  highlighted cache's shared block writer. A combining or joined label
+  can also be cut inside its displayed glyph.
+- Fix: share one glyph-aware label truncation primitive between the two
+  block writers, reserving frame and fold-marker columns before choosing
+  the label slice. Preserve the existing source proof for the retained
+  slice. Add a failing regression for long CJK labels at narrow widths,
+  then combining and joined labels, across fused, reference and cached
+  headers. Assert terminal width and intact glyph boundaries, not parity
+  alone: both renderers currently share the error.
+- Confidence: confirmed by reading. Both truncation sites count characters;
+  both padding sites measure terminal columns. Existing block Unicode
+  tests exercise content rows and ASCII labels, not this header case.
+- Card: [[file:../C831/index.org][C831]]
+
+** [#B] Prepared EOF coordinates disagree with source coordinates
+:PROPERTIES:
+:ID: org:01a161d6-de0c-77f2-bc6b-40073ead2094
+:ADDED: [2026-10-21 Wed 21:20]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/document/origins.rs][Origin::line_column]],
+  lines 29–45;
+  [[file-rev:0a332020:src/resource.rs][ResourceData::line_column]],
+  lines 193–207;
+  [[file-rev:0a332020:src/navigation_target.rs][ResolvedSource::in_document]],
+  lines 45–81;
+  [[file-rev:0a332020:src/tui.rs][EditInEditor dispatch]], lines 7543–7550.
+- Problem: retain a prepared position at EOF in an identity Org document
+  ending with a newline. For raw text =* H= followed by LF, the resource
+  mapper returns line 2, column 1. The origin mapper instead uses the last
+  stored physical line start and counts through LF, returning line 1,
+  column 5. EOF is admitted by document positions, and startup source
+  resolution explicitly falls back to the final copied endpoint. Editor
+  dispatch and prepared-to-source mark conversion use the wrong origin
+  mapper, so the same raw byte can produce different handoff coordinates
+  depending on its position representation.
+- Fix: delegate validated physical coordinate conversion to the shared
+  resource mapper. Add a failing identity-document EOF regression through
+  prepared origin and editor request capture, including CRLF, Unicode and
+  an empty document. Keep exact byte and boundary affinity unchanged.
+- Confidence: confirmed by reading for the conflicting mapping and its
+  consumers. A startup-to-editor regression should additionally verify
+  that projection reconciliation retains the EOF point in the UI case.
+- Card: [[file:../C832/index.org][C832]]
+
+** [#B] Empty done lists change an active keyword
+:PROPERTIES:
+:ID: org:01a161d6-de0c-77f2-bc6b-4006dfb59eaf
+:ADDED: [2026-10-21 Wed 21:20]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/render.rs][TodoKeywords::declare]], lines 451–478;
+  [[file-rev:0a332020:src/render.rs][declaration regression]],
+  lines 8495–8534;
+  [[file-rev:0a332020:README.md][Org keyword marker contract]], lines 900–918.
+- Problem: declare =#+TODO: OPEN WAIT |=. Both words are before the explicit
+  separator and should have the active marker under the documented
+  side-of-bar rule. Because the done side contains no words, declaration
+  parsing treats WAIT as a bare-list final done state. It therefore gets
+  the completed face and marker. The existing declaration test asserts
+  the same incorrect completed classification for =#+TODO: LATE |=, so
+  that test preserves the defect rather than detecting it.
+- Fix: retain whether a separator was present. Apply the last-word done
+  rule only when the declaration has no separator. Correct the test's
+  explicit-empty-done expectation and cover both declaration forms
+  through rendered marker/face output.
+- Confidence: confirmed by reading against the repository's documented
+  marker contract. No Emacs process or renderer was executed.
+
+Deep-pass duplicate check: the scalar-width link-index defect is already
+accurately covered by [[file:../C347/index.org][C347]]. Row indexing still
+adds scalar widths, while block content and Canvas use joined glyphs.
+The existing card's adjacent-link activation scenario remains applicable;
+it is not another new finding here.
+- Card: [[file:../C830/index.org][C830]]
+
+** [#A] Quadratic URL suffix trimming
+:PROPERTIES:
+:ID: org:01a161da-4d01-7754-8049-0ca624fbb4d0
+:ADDED: [2026-10-21 Wed 21:24]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/render.rs][bare_url_len]], lines 3398–3440;
+  [[file-rev:0a332020:src/render.rs][bare_urls]], lines 3463–3530;
+  [[file-rev:0a332020:src/render/fused.rs][bare_urls_in]], lines 335–397.
+- Problem: render one prose URL beginning with =https://x/= and followed
+  by a long run of unmatched closing parentheses. For each discarded
+  parenthesis, suffix trimming counts opening and closing parentheses
+  across the entire remaining URL again. The repeated scans perform
+  quadratic work in attacker-controlled line length. Both renderers use
+  this helper, with no cancellation inside the loop; moving a render to
+  a worker does not make that loop cancellable. A large input can stall
+  opening or reflow for far longer than an ordinary linear line scan.
+- Fix: compute delimiter balance once, then update it as suffix bytes are
+  removed, preserving the existing punctuation policy. Use a deterministic
+  visited-byte counter regression to prove linear work and exact target
+  boundaries on long balanced and unmatched suffixes. No timing threshold
+  or longer sleep is needed.
+- Confidence: confirmed by reading. The two full-prefix counts occur once
+  for every removed bracket; both production callers are traced. No
+  runtime duration or performance ratio is claimed.
+- Card: [[file:../C833/index.org][C833]]
+
+** [#B] Generated examples escape their literal boundary
+:PROPERTIES:
+:ID: org:01a161da-4d01-7754-8049-0ca52a29442c
+:ADDED: [2026-10-21 Wed 21:24]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/org_node.rs][write_example]], lines 540–548;
+  [[file-rev:0a332020:src/org_node.rs][write_block]], lines 346–367;
+  [[file-rev:0a332020:src/render/code.rs][block_link_labels]], lines 141–193;
+  [[file-rev:0a332020:src/tui/message_log.rs][OrgNode::from]], lines 412–426.
+- Problem: generated example rows are sanitized and indented, but their
+  block delimiters and bracket links are not quoted or marked literal.
+  A multiline log notice with an example-closing line followed by bracket
+  link text terminates its wrapper early; the remaining diagnostic text
+  can become a live link. Even without an early closer, an automatically
+  framed structural paragraph containing a bracket link enters the block
+  link converter, bypassing the free-text serializer's literal contract.
+  The structural serialization test even expects an unquoted internal
+  closer, but checks
+  only emitted source, not rendered literal behavior.
+- Fix: preserve literal text through the shared generated-block writer,
+  including comma quoting of delimiter-like rows and exclusion of
+  unintended link conversion. Keep explicit typed links separate. Add
+  failing rendered-text and link-authority regressions through a log
+  notice and a structural free-text paragraph, with internal closers,
+  comma-prefixed rows and bracket links.
+- Confidence: confirmed by reading through serialization and block
+  conversion. A focused rendered regression should pin the complete
+  malformed-wrapper behavior before selecting the escaping mechanism.
+- Card: [[file:../C834/index.org][C834]]
+- Disposition: the early-closer part is accepted on C834. The claim that
+  bracket links inside an example block become live is rejected by
+  supervisor vetting: example blocks render links as links throughout the
+  viewer, so this is the documented behaviour, not a defect.
+
+** [#B] Query members bypass coherent snapshot loading
+:PROPERTIES:
+:ID: org:01a161da-4d01-7754-8049-0ca461cf9a9b
+:ADDED: [2026-10-21 Wed 21:24]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/query.rs][load]], lines 379–420;
+  [[file-rev:0a332020:src/query.rs][QueryIndex::source]], lines 101–134;
+  [[file-rev:0a332020:src/loading.rs][read_file_snapshot_bounded]],
+  lines 26–38 and 56–98.
+- Problem: query member loading checks pathname metadata, then opens that
+  name separately, reads it, and checks pathname metadata again. It never
+  verifies metadata from the opened descriptor. Replacing the name after
+  the first stat and restoring it before the second can publish another
+  file's bytes with the original file's stamp and source path. Replacing
+  it with a FIFO before open can instead block a worker indefinitely:
+  this path uses blocking open and no permit checks inside its bounded
+  read. The outer dependency recheck observes only the restored pathname
+  and cannot prove where the bytes came from.
+- Fix: use the existing bounded snapshot transaction, which opens with
+  nonblocking admission, rejects nonregular descriptors, compares
+  descriptor and path identity and polls during chunk reads. Preserve
+  the query's strict UTF-8 policy and input budget. Add deterministic
+  replacement and FIFO-admission regressions with filesystem hooks;
+  cancellation must not leave a permanently occupied worker.
+- Confidence: confirmed by reading for the missing descriptor checks and
+  blocking open. Controlled replacement hooks are needed to exercise the
+  races without scheduling assumptions.
+- Card: [[file:../C835/index.org][C835]]
+
+** [#B] Generated file links split filename delimiters
+:PROPERTIES:
+:ID: org:01a161da-4d00-76d2-b2ff-341571372249
+:ADDED: [2026-10-21 Wed 21:24]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/org_node.rs][file_link]], lines 154–170;
+  [[file-rev:0a332020:src/file_link.rs][parsed_file_target]], lines 19–34;
+  [[file-rev:0a332020:src/org_node.rs][file-link tests]],
+  lines 752–774.
+- Problem: generate a link for an absolute file named =/srv/a::b.org=.
+  The writer emits =file:/srv/a::b.org=, optionally followed by its own
+  line selector. The shared target parser splits the first =::=, so
+  following that generated link selects =/srv/a= with a search string
+  rather than the named file. Brackets and invalid path encoding already
+  get conservative plain-label fallback; this unrepresentable delimiter
+  does not. Query results and log opened-file entries use this writer.
+- Fix: validate filename representability before serializing the target,
+  through the shared typed file-target boundary. If no lossless authored
+  form exists, show the ordinary plain label instead. Add a failing
+  round-trip test with delimiter-bearing filenames, with and without a
+  selector, plus ordinary colon and space filenames.
+- Confidence: confirmed by reading. The generated string and the parser's
+  first-delimiter split are direct and use no filesystem assumptions.
+
+Deep-pass duplicate check: [[file:../C348/index.org][C348]] remains
+accurate. Native query entries still exclude COMMENT followed by a space
+but admit the bare COMMENT title. This is linked rather than filed again.
+- Card: [[file:../C834/index.org][C834]]
+
+** [#A] Quadratic drawer date lookahead
+:PROPERTIES:
+:ID: org:01a161dc-9701-7471-891f-896612273312
+:ADDED: [2026-10-21 Wed 21:26]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/render.rs][color_dates_into]], lines 4770–4812;
+  [[file-rev:0a332020:src/render.rs][render_drawer_value_into]],
+  lines 4815–4844;
+  [[file-rev:0a332020:src/render.rs][render_drawer_line_into]],
+  lines 4899–4974.
+- Problem: show a drawer containing a long value made of opening square
+  brackets, with no closing bracket. For every opener, date coloring
+  searches the rest of the value for its closer before checking whether
+  a date prefix exists. Each search fails at the end, producing quadratic
+  work in value length. This shared helper is used by fused and reference
+  drawer rendering. It has no cancellation check, so ordinary reveal or
+  relayout can hold the UI or its worker inside one pathological value.
+- Fix: reuse a bounded forward timestamp recognizer or retain failed
+  lookahead boundaries so each byte is inspected a bounded number of
+  times. Preserve link/date precedence and source proof. Add a failing
+  visited-byte regression for many unclosed brackets and mixed angle/
+  square candidates, plus normal date and neighboring-link output checks.
+- Confidence: confirmed by reading. The full suffix search is inside the
+  per-character loop and precedes the candidate prefix checks. No timing
+  claim or execution is part of this finding.
+- Card: [[file:../C833/index.org][C833]]
+
+** [#B] Literal custom IDs change inferred link labels
+:PROPERTIES:
+:ID: org:01a161dc-9700-76cb-9e6b-52e16164ddbd
+:ADDED: [2026-10-21 Wed 21:26]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/render.rs][custom_id_labels]], lines 3427–3444;
+  [[file-rev:0a332020:src/render.rs][link_label]], lines 3526–3540;
+  [[file-rev:0a332020:src/render.rs][render_reference_with_policy]],
+  lines 6694–6695;
+  [[file-rev:0a332020:src/render/fused.rs][link_labels]],
+  lines 1270–1278.
+- Problem: give heading Real a genuine CUSTOM_ID value =goal=. Under a
+  later heading Fake, place the same property-looking text inside a
+  source block. An unlabeled =[[#goal]]= link then acquires Fake as its
+  displayed label: the label map scans raw lines and the last occurrence
+  wins, with no property-drawer or block validation. Activation still
+  resolves the genuine property on Real, so label and destination disagree.
+  Hash links use reference fallback, making this map the production label
+  authority even when the rest of the document is fused-compatible.
+- Fix: derive inferred custom-ID labels from the canonical validated
+  property/heading facts, retaining their literal and drawer ownership
+  rules. Do not introduce another metadata parser. Add a failing test
+  comparing the displayed label and resolved destination with fake IDs in
+  source blocks, ordinary text and producer literal spans.
+- Confidence: confirmed by reading. The raw scan, overwriting map insert,
+  reference fallback and label lookup are traced; canonical properties
+  independently reject the source-block occurrence.
+- Card: [[file:../C836/index.org][C836]]
+
+** [#A] Long-word wrapping uses scalar widths
+:PROPERTIES:
+:ID: org:01a161dd-6c3f-7771-b71b-65eb92eeaeca
+:ADDED: [2026-10-21 Wed 21:27]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/render.rs][WrapArena::break_word]],
+  lines 5507–5550;
+  [[file-rev:0a332020:src/render.rs][WrapArena::wrap_into]],
+  lines 5320–5440;
+  [[file-rev:0a332020:src/render.rs][glyph_len and visible_width]],
+  lines 5653–5790.
+- Problem: render a single prose word consisting of repeated heart emoji
+  with presentation selector 16, long enough to exceed a 54-column row.
+  Whole-word measurement correctly counts each pair as two columns. The
+  long-word splitter then counts the heart scalar as one and the selector
+  as zero, allowing a row of pairs whose real width exceeds the budget.
+  Canvas clips the overflow, so content is omitted from the visible rows.
+  Joined families can instead be split across row breaks, changing the
+  displayed glyph. This path also wraps heading words. Existing Unicode
+  frame tests exercise code, tables, drawers and centered text, and do not
+  establish correctness for this long unbroken prose case.
+- Fix: use the shared display-glyph traversal and width contract when
+  splitting words, retaining all source runs and active style transitions.
+  Add failing long-word regressions for selectors, joined families,
+  modifiers and combining marks at narrow and desktop widths. Require
+  every original glyph exactly once, no split inside a glyph, and every
+  output row within its allocated width. Check both renderer paths; they
+  share this wrapping primitive.
+- Confidence: confirmed by reading. The word-measurement and splitting
+  algorithms use different units. This differs from open C347's link-hit
+  indexing issue and closed C67's block-content fix.
+- Card: [[file:../C831/index.org][C831]]
+
+** [#A] Math depth guard skips optional arguments
+:PROPERTIES:
+:ID: org:01a161e0-82d9-7297-9afd-403a2a88bccf
+:ADDED: [2026-10-21 Wed 21:31]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/latex.rs][nesting_depth]], lines 115–135;
+  [[file-rev:0a332020:src/latex.rs][fragment]], lines 7–28;
+  [[file-rev:0a332020:src/latex.rs][render_mathml_text and render_math_node]],
+  lines 185–245;
+  [[file-rev:0a332020:src/latex.rs][deep nesting regression]],
+  lines 690–726.
+- Problem: put deeply nested brace groups inside the optional square-root
+  index, followed by an ordinary radicand. The depth scanner skips from
+  the opening square bracket to the first closing square bracket without
+  counting the groups inside it. That fragment therefore passes the
+  shallow-depth gate despite arbitrary nesting in content sent to the
+  full math parser. The resulting MathML is then traversed recursively
+  without a second depth limit. This bypasses the safety boundary added
+  on closed [[file:../C4/index.org][C4]]. Its existing deep cases cover
+  groups, commands, scripts and environments outside optional arguments.
+- Fix: include parsed optional-argument content in the conservative depth
+  proof, or reject the full-parser route when its depth cannot be bounded.
+  Add a failing admission regression with more than the allowed group
+  depth inside a root index. Verify bounded fallback output in an isolated
+  process, so a remaining stack overflow cannot abort the main test run.
+  Preserve the existing long-shallow-equation cases.
+- Confidence: likely. The skipped-depth bypass is confirmed by reading;
+  the exact parser/MathML failure mode and stack limit require an isolated
+  regression, which was not run under this assignment.
+- Card: [[file:../C837/index.org][C837]]
+
+** [#B] Drawer wrapping changes with renderer fallback
+:PROPERTIES:
+:ID: org:01a161e2-d7d1-7764-8eb1-380c700448ad
+:ADDED: [2026-10-21 Wed 21:33]
+:END:
+
+- Where:
+  [[file-rev:0a332020:src/render/fused.rs][render_drawer]], lines 3112–3120;
+  [[file-rev:0a332020:src/render.rs][reference formatted-row width]],
+  lines 8061–8066;
+  [[file-rev:0a332020:src/render.rs][ParagraphLayout::width and columns]],
+  lines 2412–2430;
+  [[file-rev:0a332020:src/render/fused.rs][drawer parity fixtures]],
+  lines 6414–6433.
+- Problem: show a drawer containing a long multiword value in a window
+  wider than the prose fill column. The fused drawer passes the prose
+  fill width to formatting; the reference renderer explicitly gives
+  drawers the allocated row width. At 100 columns with the default
+  80-column fill, the same drawer therefore wraps at different positions.
+  Adding an unrelated unsupported construct can change the renderer and
+  rewrap that otherwise unchanged drawer. The existing 100-column parity
+  fixtures have short drawer values and miss this difference.
+- Fix: give both adapters the same drawer-width policy through their
+  shared formatted-row boundary. Preserve the distinction between prose
+  filling and allocated-width metadata. Add a failing parity regression
+  with a drawer value wider than the fill column, including a custom
+  small fill column and an unrelated fallback trigger. Assert the chosen
+  row boundaries independently as well as comparing the two renderers.
+- Confidence: confirmed by reading. The two width arguments differ and
+  both reach the same wrapping primitive; no rendering was executed.
+- Card: [[file:../C838/index.org][C838]]
+
+** Deep-pass completion
+:PROPERTIES:
+:ID: org:01a161e9-50ec-722f-a284-f02f526a2178
+:ADDED: [2026-10-21 Wed 21:40]
+:END:
+The continuation covered Markdown event collection, line-local edit
+ordering, fence completion, code-span literals, heading reconstruction,
+slug construction and target serialization in
+[[file-rev:0a332020:src/document.rs][markdown_projection]],
+plus admission/cache policy and row transfer in
+[[file-rev:0a332020:src/render/conversion.rs][Facts::intern and Layout]],
+and occurrence filtering and local resolution in
+[[file-rev:0a332020:src/render/backlinks.rs][backlinks]]. No additional
+finding is claimed from these reads. In particular, overlapping edits are
+skipped conservatively, canonical cache reuse compares operations as well
+as range keys, and missing row recipes do not borrow neighboring authority.
+
+The renderer area is ready for independent vetting. The most consequential
+candidates are the suffix-search loops and long-word glyph splitting;
+several semantic metadata scans also bypass canonical literal facts.
+Full inline-parser grammar, every reference fallback construct and the
+conversion-position test oracle remain follow-up review areas. Those
+limits are coverage limits, not additional defect claims.
+
+* Source views and highlighting
+:PROPERTIES:
+:ID: org:01a161ef-7721-77f7-a456-eda008b36000
+:ADDED: [2026-10-21 Wed 21:47]
+:END:
+Coverage: traced syntax request aggregation, epoch/theme admission, partial
+chunk merging and outline delivery in
+[[file-rev:0a332020:src/tui/source_view/service.rs][SourceService]],
+chunk scheduling, readiness and projection adoption in
+[[file-rev:0a332020:src/tui/source_view.rs][SourceView]],
+checkpoint and whole-parse paths in
+[[file-rev:0a332020:src/tui/source_view/highlight.rs][source highlighting]],
+window parsing and capture painting in
+[[file-rev:0a332020:src/tui/source_view/highlight/ts_colour.rs][tree-sitter coloring]],
+and generated matcher traversal in
+[[file-rev:0a332020:src/ts_highlight/runtime.rs][matcher runtime]]. Also read
+[[file-rev:0a332020:src/tui/source_view/projection.rs][literal projection]],
+[[file-rev:0a332020:src/tui/source_view/line_layout.rs][horizontal and styled rows]],
+[[file-rev:0a332020:src/tui/source_view/visibility.rs][shared fold admission]],
+[[file-rev:0a332020:src/tui/source_view/search_work.rs][search captures]],
+[[file-rev:0a332020:src/tui/source_view/reload.rs][reload transfer]],
+[[file-rev:0a332020:src/source_outline.rs][outline dispatch and declarations]],
+[[file-rev:0a332020:src/source_outline/bounded.rs][bounded target parsing]],
+[[file-rev:0a332020:src/source_outline/data.rs][data outlines]],
+[[file-rev:0a332020:src/source_outline/elisp.rs][Elisp outlines]],
+[[file-rev:0a332020:src/source_outline/tags.rs][tags hierarchy]],
+[[file-rev:0a332020:src/mode/detection.rs][mode detection]] and the shared
+physical-coordinate methods in
+[[file-rev:0a332020:src/resource.rs][ResourceData]].
+
+The source path has useful immutable ownership boundaries and substantial
+window/epoch checking. The new concerns concentrate on terminal failure
+states and work hidden inside otherwise bounded preparation units. Existing
+[[file:../C284/index.org][C284]] and
+[[file:../C289/index.org][C289]] still accurately cover compacted data
+navigation names and TOML parent lookup, respectively.
+[[file:../C291/index.org][C291]] still owns cooperative outline cancellation;
+[[file:../C793/index.org][C793]] still owns persistent syntax-thread
+scheduling. [[file:../C169/index.org][C169]] remains accurate about the
+separate source fold implementation. The horizontal endpoint and fold-marker
+routes described by [[file:../C719/index.org][C719]] and
+[[file:../C720/index.org][C720]] remain present. Those are not new findings.
+
+** [#B] Outline failures never finish loading
+:PROPERTIES:
+:ID: org:01a161ef-7721-77f7-a456-ed9f8c6765ab
+:ADDED: [2026-10-21 Wed 21:47]
+:END:
+- Where:
+  [[file-rev:0a332020:src/tui/source_view/service.rs][SourceDemand::start_outline]],
+  lines 474–540;
+  [[file-rev:0a332020:src/tui/source_view/service.rs][SourceDemand::outline]],
+  lines 541–550;
+  [[file-rev:0a332020:src/tui/source_view.rs][tree_unavailable_message and poll]],
+  lines 2162–2168 and 5546–5551.
+- Problem: let an outline job exceed its deadline before sending its
+  PreparedOutline, or fail to start. The service retains its WorkerJob but
+  never polls that job's Result. It also ignores disconnection of the
+  separate outline channel. No outline is installed and no terminal
+  failure state replaces the pending state. Tree commands keep saying
+  that the outline is still loading; reload's ready_outline loop waits
+  until its own deadline instead of observing the completed failure.
+  A panic before whole-parse color publication also leaves syntax waiting
+  for exact rows, since the fallback send lives inside the failed closure.
+- Fix: collect the owned job's terminal result and publish one explicit
+  ready-or-failed outline state. Ensure whole-parse failure resolves its
+  color promise as well, including startup failure and unwinding. Keep
+  ordinary literal source available and report the original diagnostic.
+  Add deterministic failed-start, early-error and panic tests; require
+  pending state to clear and reload to stop waiting without a real timeout.
+- Confidence: confirmed by reading. The success-only side channel, ignored
+  job result and consumer loading predicate are traced end to end. No
+  worker failure was executed. Cooperative interruption remains on C291;
+  this finding concerns admission of an already terminal failure.
+- Card: [[file:../C839/index.org][C839]]
+
+** [#A] Failed reflow declares partial geometry complete
+:PROPERTIES:
+:ID: org:01a161ef-7721-77f7-a456-ed9e9499b2c9
+:ADDED: [2026-10-21 Wed 21:47]
+:END:
+- Where:
+  [[file-rev:0a332020:src/tui/source_view.rs][SourceView::poll]],
+  lines 5533–5542;
+  [[file-rev:0a332020:src/tui/source_view.rs][projection_covers_viewport and project_rows]],
+  lines 3243–3252 and 3149–3160;
+  [[file-rev:0a332020:src/tui/source_view.rs][draw_leaf literal fallback]],
+  lines 6545–6554 and 6626–6670.
+- Problem: resize a large wrapped source, adopt its partial viewport
+  projection, then let the full reflow return an error. The error branch
+  clears projection_window while retaining the partial rows and estimated
+  one-row counts for all other lines. That flag means complete elsewhere:
+  readiness accepts every viewport and the same-width projection fast
+  path returns without preparing more rows. Scroll beyond the retained
+  window to a long physical line. It now takes the unprojected drawing
+  fallback, clipping the line into one row instead of wrapping its text.
+  The current width cannot repair itself through ordinary re-windowing.
+  The same failure after toggling wrapping off is worse:
+  [[file-rev:0a332020:src/tui/source_view/line_layout.rs][prepare_horizontal_row]],
+  lines 204–225, indexes the absent literal line directly and panics when
+  the view moves outside its partial window.
+- Fix: retain truthful partial coverage after failure and choose an
+  explicit bounded recovery policy through the existing projector. A
+  failure may stop automatic full-file retries without claiming that
+  missing lines are prepared. Add a controlled Err reflow regression,
+  then scroll outside the original partial window and require complete
+  wrapped text, valid readiness and preserved point/viewport authority.
+  Repeat with wrapping off and require safe slicing rather than a panic.
+- Confidence: confirmed by reading. The failure assignment, completeness
+  fast paths, estimated row counts and raw single-row fallback are traced.
+  Existing partial-projection tests hold and complete successful jobs;
+  they do not exercise terminal reflow failure.
+- Card: [[file:../C840/index.org][C840]]
+
+** [#A] Comment links repeatedly scan the remaining line
+:PROPERTIES:
+:ID: org:01a161ef-7721-77f7-a456-ed9df70bf88b
+:ADDED: [2026-10-21 Wed 21:47]
+:END:
+- Where:
+  [[file-rev:0a332020:src/tui/source_view.rs][CommentLinks::parse_with_syntax]],
+  lines 608–666;
+  [[file-rev:0a332020:src/tui/source_view.rs][next_bare_url]],
+  lines 523–542;
+  [[file-rev:0a332020:src/tui/source_view/projection.rs][LiteralProjection::prepare_lines]],
+  lines 242–252.
+- Problem: project one source comment consisting of many short valid Org
+  bracket links and no HTTP text. Each iteration finds its next bracket
+  link, but independently calls next_bare_url on the complete remaining
+  suffix. That search reaches line end every time. The total bytes
+  searched grow quadratically with the number of links. Both initial
+  geometry and synchronous viewport re-windowing call this parser before
+  checked literal decoding, so the latter's cancellation checks do not
+  bound this work. A long comment below the partial-window byte budget
+  can therefore monopolize a UI reflow operation.
+- Fix: retain the next bare-URL candidate or a failed-search endpoint while
+  advancing bracket candidates, so each suffix is searched a bounded
+  number of times. Keep the shared comment-link facts and precedence.
+  Add a visited-byte regression for many bracket links with no URL and
+  with one URL at the end; also check mixed link text, hits and source
+  proof. Do not substitute a wall-time threshold for the work bound.
+- Confidence: confirmed by reading. The full suffix search is inside the
+  per-link loop, and viewport projection invokes it synchronously. No
+  latency or instruction measurement was performed.
+- Card: [[file:../C841/index.org][C841]]
+
+** [#A] Elisp grouping depth consumes the worker stack
+:PROPERTIES:
+:ID: org:01a161ef-7720-722d-837c-6d65416e5f24
+:ADDED: [2026-10-21 Wed 21:47]
+:END:
+- Where:
+  [[file-rev:0a332020:src/source_outline/elisp.rs][visit]], lines 69–101;
+  [[file-rev:0a332020:src/mode.rs][EMACS_LISP_MODE]], lines 1663–1674;
+  [[file-rev:0a332020:src/tui/source_view/service.rs][SourceDemand::start_outline]],
+  lines 487–500.
+- Problem: open a valid Elisp file with thousands of nested progn forms
+  around a definition. Each grouping form recursively calls visit for its
+  children, with no explicit stack or depth limit. EMACS_LISP_MODE uses
+  this whole-file walker, including in its outline worker. Input bytes can
+  therefore demand arbitrarily deep native call stacks; eventual stack
+  overflow aborts the process rather than becoming an ordinary caught
+  worker error. Closed [[file:../C282/index.org][C282]] bounded the JSON
+  walker, while this independent recursive walker remains.
+- Fix: walk grouping forms with an explicit heap stack and a documented
+  maximum listing depth, preserving definition order and the existing
+  grouping eligibility. Add a deeply nested valid Elisp regression in an
+  isolated process, then check ordinary definitions inside progn,
+  eval-and-compile and with-eval-after-load. Integrate cancellation through
+  C291's existing permit route rather than creating a second worker.
+- Confidence: likely. The unbounded recursion and worker route are
+  confirmed by reading. The precise nesting needed to overflow, and the
+  parser's tree at that depth, require an isolated regression that this
+  research-only assignment does not run.
+- Card: [[file:../C842/index.org][C842]]
+
+** Coverage limits
+:PROPERTIES:
+:ID: org:01a161ef-7720-722d-837c-6d64dfa1c671
+:ADDED: [2026-10-21 Wed 21:47]
+:END:
+This was a focused pass through source ownership, failure handling,
+projection, Unicode/column adaptation, reload captures and selected outline
+walkers. The successful projection tests exercise narrow and desktop widths
+and preserve point through partial-to-full adoption; their successful job
+results do not establish the failed-job behavior above. Shared syntax tests
+cover partial merging and per-window result replay, rather than admission
+of outline job failure. Every grammar's generated patterns, all embedded
+YAML heuristics and language-specific syntax recovery need separate
+exhaustive passes. No claim of grammar-wide correctness is made.
+
+* Drawing, input and the event loop
+:PROPERTIES:
+:ID: org:01a161f5-0978-7433-9aac-7cbefe755e77
+:ADDED: [2026-10-21 Wed 21:53]
+:END:
+Coverage: traced the complete-frame transaction and flush failure path in
+[[file-rev:0a332020:src/tui/frame_present.rs][frame preparation and publication]],
+[[file-rev:0a332020:src/tui/presenter.rs][ScreenPresenter and write_frame]],
+cell decoding, clipping, cluster storage and kept-row invalidation in
+[[file-rev:0a332020:src/tui/canvas.rs][Canvas]],
+and accepted versus privately composed authority in
+[[file-rev:0a332020:src/tui/cell_map.rs][PresentedCells]]. Read cursor
+continuation and command replay through
+[[file-rev:0a332020:src/tui/cursor_motion.rs][cursor motion]] and
+[[file-rev:0a332020:src/tui/cursor_dispatch.rs][cursor dispatch]],
+plus deferred/search input, visible-window holds and frame ownership in
+[[file-rev:0a332020:src/tui/frame_state.rs][FrameInput and SessionRuntime]].
+Focused reads of
+[[file-rev:0a332020:src/tui.rs][run_core_loop]] covered initial readiness,
+result polling, frame pacing, hold admission and successful publication.
+Also read
+[[file-rev:0a332020:src/tui/keymap.rs][stateful key and pointer resolution]],
+[[file-rev:0a332020:src/tui/header_line.rs][breadcrumb holds and hit layout]],
+[[file-rev:0a332020:src/tui/modeline.rs][modeline fitting]],
+[[file-rev:0a332020:src/tui/terminal_region.rs][inline terminal allocation]],
+[[file-rev:0a332020:src/tui/window/tree.rs][split-tree mutation]],
+[[file-rev:0a332020:src/tui/window/input_region.rs][presented clipping]],
+[[file-rev:0a332020:src/tui/window/responsive/fitting.rs][responsive fitting]],
+[[file-rev:0a332020:src/tui/interaction_timing.rs][snapshot ownership]],
+[[file-rev:0a332020:src/tui/interaction_collector.rs][collector requests]],
+[[file-rev:0a332020:src/tui/interaction_statistics.rs][sample retention and plots]],
+[[file-rev:0a332020:src/tui/interaction_dump.rs][explicit dump writes]] and
+[[file-rev:0a332020:src/tui/frame_rate.rs][frame cadence]].
+
+Successful flush is a useful shared boundary: cells, cursor and pointer
+eligibility are not committed on failed output, and pending cursor work
+uses private composition without replacing accepted pointer proof. The
+largest architectural and hot-path costs are already tracked by
+[[file:../C569/index.org][C569]],
+[[file:../C603/index.org][C603]] and the
+[[file:../C779/index.org][C779 cursor-cost group]], including whole-frame
+clearing/copying and per-input instrumentation. Their descriptions remain
+applicable at the pinned revision. Raw mouse/keymap migration remains on
+[[file:../C365/index.org][C365]] and
+[[file:../C542/index.org][C542]].
+[[file:../C823/index.org][C823]] accurately identifies absent bracketed-paste
+enablement. None of those is filed again here.
+
+** [#B] Text presentation selectors retain wide cells
+:PROPERTIES:
+:ID: org:01a161f5-0978-7433-9aac-7cbda3b6b3bf
+:ADDED: [2026-10-21 Wed 21:53]
+:END:
+- Where:
+  [[file-rev:0a332020:src/tui/canvas.rs][Canvas::write_text_in]],
+  lines 1337–1382;
+  [[file-rev:0a332020:src/tui/canvas.rs][emoji_presentation]],
+  lines 2089–2104;
+  [[file-rev:0a332020:src/render.rs][visible_width and glyph_len]],
+  lines 5653–5690 and 5769–5785.
+- Problem: paint a watch character U+231A followed by text presentation
+  selector U+FE0E, then ASCII x. The shared Unicode string-width contract
+  counts the selected watch as one column and the whole text as two.
+  Canvas first assigns the watch two cells; its zero-width branch only
+  handles widening for U+FE0F and never narrows for U+FE0E. It therefore
+  returns three columns and places x at cell two. Renderer frame and
+  padding widths, cursor geometry and terminal emission now disagree.
+  This occurs on an ordinary unlinked row, independently of C347's
+  adjacent-link interval defect. The watch's width transition is present
+  in the pinned unicode-width dependency's text-presentation table.
+- Fix: make measured and painted glyph advancement share the complete
+  presentation-selector width contract, preserving atomic clipping and
+  copied source proof. Add a direct canvas regression for the selected
+  watch followed by x, then framed Org/source rows at 54 and 100 columns.
+  Require returned columns, actual cell placement, intact wide-cell pairs
+  and the right border to match independently measured glyph widths.
+  Coordinate the common advancement seam with
+  [[file:../C347/index.org][C347]] rather than adding another glyph parser.
+- Confidence: confirmed by reading. The dependency narrows this specific
+  base/selector pair; Canvas has no narrowing branch. Existing canvas
+  selector tests cover widening and unchanged narrow bases, not this case.
+  No terminal or renderer execution occurred.
+- Card: [[file:../C843/index.org][C843]]
+
+** Coverage limits
+:PROPERTIES:
+:ID: org:01a161f5-0978-7433-9aac-7cbc2efc2a9c
+:ADDED: [2026-10-21 Wed 21:53]
+:END:
+The large runner and frame-state modules received focused state-transition
+reads rather than a line-by-line pass. The review did not exhaust every
+command arm, face-composition combination or statistics context record.
+Successful-frame parity tests share Canvas's glyph decoder, so they cannot
+independently detect the width-contract defect above. Full terminal glyph
+emulation, fatal-signal interleavings and every inline resize/transport
+failure combination remain follow-up areas.
+
+* Navigation, pickers and preview
+:PROPERTIES:
+:ID: org:01a161fa-f1ef-778d-b75c-9887da972e14
+:ADDED: [2026-10-21 Wed 21:59]
+:END:
+Coverage: traced preview selection, retained-candidate reuse, pending
+acceptance, cancellation and accepted pointer stamps in
+[[file-rev:0a332020:src/tui/preview.rs][Preview and AuxiliaryPreview]],
+with on-demand proof reconstruction in
+[[file-rev:0a332020:src/tui/preview_point.rs][PointProjection]]. Read shared
+link classification and guarded worker completion in
+[[file-rev:0a332020:src/tui/link_activation.rs][link activation]] and
+[[file-rev:0a332020:src/tui/link_transaction.rs][link transactions]],
+plus startup admission, retention, source/document returns and loading in
+[[file-rev:0a332020:src/tui/navigation.rs][Navigation]],
+[[file-rev:0a332020:src/tui/navigation/readiness.rs][visit collection]],
+[[file-rev:0a332020:src/tui/navigation/reload.rs][reload admission]],
+[[file-rev:0a332020:src/tui/navigation/windows.rs][attached-window reuse]] and
+[[file-rev:0a332020:src/tui/async_open.rs][owned open jobs]]. Also read
+[[file-rev:0a332020:src/tui/mark_picker.rs][mark labels and selection]],
+[[file-rev:0a332020:src/tui/mark_ring.rs][saved locations]],
+[[file-rev:0a332020:src/tui/visit_ring.rs][bounded visit order]],
+[[file-rev:0a332020:src/tui/file_picker.rs][file-picker root and scan lifecycle]],
+[[file-rev:0a332020:src/tui/entry_view.rs][entry query/projection ownership]],
+[[file-rev:0a332020:src/tui/entry_view/selection.rs][collection admission]] and
+[[file-rev:0a332020:src/tui/entry_view/publication.rs][flushed entry evidence]].
+
+The shared preview pipeline keeps selected and displayed providers distinct,
+and file-link completion has a substantial origin guard that rejects stale
+success and failure. The weaker paths are direct same-buffer preview mutation,
+passive input cancellation and older mark-label preparation. Existing
+[[file:../C63/index.org][C63]] remains accurate about cancelled source-resume
+ownership. [[file:../C345/index.org][C345]] remains accurate about retained
+mtime-only validation and separately captured origin metadata.
+[[file:../C695/index.org][C695]] still owns same-key stale mark retention;
+[[file:../C678/index.org][C678]] still owns folded-heading changes during
+ordinary window restore; [[file:../C683/index.org][C683]] still owns generated
+tree selection remapping. [[file:../C539/index.org][C539]] accurately covers
+synchronous file-picker root discovery. These findings are linked rather than
+restated.
+
+** [#B] Same-buffer mark previews leak visibility state
+:PROPERTIES:
+:ID: org:01a161fa-f1ee-701a-b31f-443b1d858e4c
+:ADDED: [2026-10-21 Wed 21:59]
+:END:
+- Where:
+  [[file-rev:0a332020:src/tui/preview.rs][Preview::select_inner]],
+  lines 1455–1476;
+  [[file-rev:0a332020:src/tui/preview.rs][restore_local and restore]],
+  lines 1870–1880 and 1931–1940;
+  [[file-rev:0a332020:src/tui/document_view/position.rs][App::restore_on_mark]],
+  lines 613–625;
+  [[file-rev:0a332020:src/tui.rs][App::pop_mark]], lines 1447–1496.
+- Problem: retain a mark inside a folded subtree, leave point elsewhere in
+  the same Org buffer and preview that mark through the mark picker.
+  The same-buffer shortcut calls ordinary LandOnMark on the installed
+  view. Its pop_mark reveals shared folds and can widen the window when
+  the mark lies outside its narrowing. The preview saves only a FileMark
+  as local_origin. Cancelling restores that position and viewport, without
+  restoring the previous narrowing or undoing preview-driven fold edits.
+  A peer window also observes the unintended shared unfold. This differs
+  from C678's ordinary restore of a visible folded heading: here an
+  unaccepted preview changes another target's visibility.
+- Fix: use the shared preview contract with an explicit provisional or
+  indirect interpretation when landing requires different folds. Preserve
+  the original window scope independently of its saved point. If applying
+  reversible edits, retain attributed undo that preserves concurrent peer
+  changes; do not restore an old whole-buffer fold set. Add cancel and
+  selection-change regressions with a hidden mark and an out-of-scope
+  mark, including a peer edit while the picker is open. The preview-safe
+  ownership requirement is already recorded on
+  [[file:../C319/index.org][C319]].
+- Confidence: confirmed by reading. The direct landing, shared fold reveal,
+  widening and position-only restoration are traced end to end. No picker
+  or terminal execution occurred.
+- Card: [[file:../C844/index.org][C844]]
+
+** [#B] Passive mouse events cancel pending reloads
+:PROPERTIES:
+:ID: org:01a161fa-f1ee-701a-b31f-443ac7c0795d
+:ADDED: [2026-10-21 Wed 21:59]
+:END:
+- Where:
+  [[file-rev:0a332020:src/tui.rs][run_core_loop pending-visit cancellation]],
+  lines 6676–6683;
+  [[file-rev:0a332020:src/tui/input_orchestration.rs][ignored_input]],
+  lines 599–602;
+  [[file-rev:0a332020:src/tui/navigation/reload.rs][prepare_replacement]],
+  lines 162–245 and 389–396.
+- Problem: start an explicit reload whose worker is still preparing, then
+  move the mouse inside the current document body. Ordinary motion reaches
+  the pending-visit cancellation block, whose predicate accepts every
+  Mouse event, including Moved and button release. It drops the reload
+  job and restores the return location even though the event requested no
+  navigation change. A slow reload can therefore be silently cancelled
+  by passive pointer traffic. Key releases are filtered earlier, but
+  pointer motion is not. The source-resume ownership consequence is
+  separately covered by C63; this finding concerns cancellation eligibility.
+- Fix: resolve cancellation from shared intentional-input policy, retaining
+  passive motion and releases while preserving explicit cancel and actual
+  navigation commands. Add a runner-level gated reload regression: send
+  Moved and Up while work is held, release the worker and require the new
+  snapshot to install. Check that explicit cancellation still drops work
+  and leaves the original snapshot usable.
+- Confidence: confirmed by reading. Reload creates PendingVisit, ordinary
+  body motion passes the early ignore filter, and the unconditional Mouse
+  predicate drops that slot. No timing-dependent reproduction was run.
+- Card: [[file:../C845/index.org][C845]]
+
+** [#B] Startup reservations bypass the visit-ring bound
+:PROPERTIES:
+:ID: org:01a161fa-f1ee-701a-b31f-44397e7c77c4
+:ADDED: [2026-10-21 Wed 21:59]
+:END:
+- Where:
+  [[file-rev:0a332020:src/tui/navigation.rs][StartupBuffers::poll]],
+  lines 993–1001;
+  [[file-rev:0a332020:src/tui/navigation.rs][reserve_background]],
+  lines 1351–1364; WindowBuffers uses a limit of 100 at lines 1104–1107;
+  [[file-rev:0a332020:src/tui/visit_ring.rs][push_oldest and record]],
+  lines 69–71 and 116–149.
+- Problem: launch the interactive viewer with substantially more than 100
+  distinct explicit file arguments. Planning reserves every successful
+  path through push_oldest, which never enforces the ring's LIMIT. The
+  window's supposedly bounded buffer-order list grows with the argument
+  count. Its next ordinary switch calls record and truncates the same
+  list to 100, abruptly dropping older explicit reservations. Startup
+  loading checks that list before each load, so a switch during startup
+  can also silently skip the dropped arguments. The behavior depends on
+  when the user navigates, despite the README's argument-order contract.
+- Fix: define explicit-file admission at the shared ring boundary and keep
+  its retention policy consistent across reservation and switching.
+  Report or retain excess requested files according to that policy;
+  do not silently change their fate on the first switch. Add a bounded
+  many-argument regression with a controlled startup queue and a switch
+  before the queue drains, checking both retained order and which files
+  are actually admitted. Closed
+  [[file:../C685/index.org][C685]] supplies the existing history-bound rule.
+- Confidence: confirmed by reading. The unrestricted append, later truncate
+  and reservation-presence load check are all direct. No large invocation
+  or memory measurement was performed.
+- Card: [[file:../C846/index.org][C846]]
+
+** [#B] External mark labels use filename modes
+:PROPERTIES:
+:ID: org:01a161fa-f1ee-701a-b31f-4438fead2391
+:ADDED: [2026-10-21 Wed 21:59]
+:END:
+- Where:
+  [[file-rev:0a332020:src/tui/mark_picker.rs][load_mark_sources]],
+  lines 403–426;
+  [[file-rev:0a332020:src/tui.rs][load_buffer_text]], lines 3200–3239;
+  [[file-rev:0a332020:src/tui/navigation.rs][load_buffer_from_input]],
+  lines 3589–3606.
+- Problem: save a mark in a file with an Org filename whose first-line
+  cookie selects fundamental mode, then list it from another buffer's
+  global mark picker. The label worker selects mode_for(path) and reads
+  text directly instead of using the shared loaded mode envelope. It
+  consequently parses Org metadata and can withhold a mark inside a
+  COMMENT subtree that the actual fundamental-mode viewer displays.
+  The preview loader independently detects the content-selected mode,
+  so label eligibility and the preview's interpretation disagree.
+  Retained current-buffer labels already receive their actual mode.
+- Fix: load external label sources through the shared envelope and retain
+  its admitted mode, resource and styling together. Run metadata and
+  label queries through that mode's capabilities. Add external-mark
+  eligibility tests for conflicting filename/cookie modes and provider
+  MIME selection, with a visible literal COMMENT mark and the reverse
+  document-mode case. This is distinct from
+  [[file:../C124/index.org][C124]]: it occurs without any manual mode
+  choice or buffer-level mode-persistence policy.
+- Confidence: confirmed by reading. The filename-only label path and
+  content-selected preview path are traced to their separate loaders.
+  No mode-selection or picker test was executed.
+- Card: [[file:../C847/index.org][C847]]
+
+** [#B] Mark label highlighting ignores cancellation
+:PROPERTIES:
+:ID: org:01a161fa-f1ee-701a-b31f-4437f5570c99
+:ADDED: [2026-10-21 Wed 21:59]
+:END:
+- Where:
+  [[file-rev:0a332020:src/tui/mark_picker.rs][highlight_source_mark_line]],
+  lines 299–318;
+  [[file-rev:0a332020:src/tui/mark_picker.rs][load_mark_sources]],
+  lines 390–466; the worker closure is at lines 1059–1063.
+- Problem: give the global ring many marks late in one large source file,
+  open the mark picker and cancel after label highlighting begins. Each
+  mark starts a fresh bat printer over the file prefix. The helper takes
+  an unused _permit, and the surrounding per-mark and per-file walks
+  never check cancellation or deadline. After closing the picker, already
+  loaded text can therefore be reparsed for every remaining mark even
+  though the job's receiver is gone. Cancellation of a later file read is
+  also converted into empty source instead of ending the job. WorkerJob
+  ownership alone does not interrupt these loops.
+- Fix: propagate a fallible permit check through label preparation and
+  terminate on cancellation/deadline rather than swallowing it. Reuse the
+  existing worker-side source highlighter/checkpoints for multiple marks
+  instead of reparsing each prefix. Add deterministic cancellation between
+  marked lines and between files; require no later highlighting unit to
+  begin after cancellation. A single library parse remains cooperative at
+  its existing boundary and should be stated as such.
+- Confidence: confirmed by reading. The unused permit, repeated printer
+  construction and unchecked loops are explicit. No performance or
+  cancellation experiment was run.
+- Card: [[file:../C848/index.org][C848]]
+
+** Coverage limits
+:PROPERTIES:
+:ID: org:01a161fa-f1ed-7514-9e4e-6c33886a38c2
+:ADDED: [2026-10-21 Wed 21:59]
+:END:
+This focused pass prioritizes owner transitions, stale-result rejection,
+mark preparation and preview cancellation. Full directory query grammar,
+every entry acceptance variant, selection-output serialization and every
+historical-link fallback require further exhaustive reading. The mark-label
+loader also uses the older direct file-read path, outside the coherent
+snapshot transaction; the renderer area's query-member finding identifies
+the same missing-admission pattern in another consumer. Existing successful
+picker tests do not establish passive-event reload preservation or undo of
+same-buffer preview visibility edits.
+
+* Background work and measurement code
+:PROPERTIES:
+:ID: org:01a161ff-5de8-70cd-8ec2-59d85f1e1fd1
+:ADDED: [2026-10-21 Wed 22:04]
+:END:
+
+Coverage:
+[[file-rev:0a332020:src/worker.rs][worker permits, jobs, latest requests and child capture]],
+[[file-rev:0a332020:src/worker/pool.rs][finite worker pool]],
+[[file-rev:0a332020:src/worker/affinity.rs][worker affinity]],
+[[file-rev:0a332020:src/worker/terminal_session.rs][terminal grants and restoration]],
+[[file-rev:0a332020:src/tui/file_monitor.rs][file subscriptions]],
+[[file-rev:0a332020:src/tui/async_open.rs][asynchronous source preparation]],
+[[file-rev:0a332020:src/tui/navigation/readiness.rs][readiness publication]],
+[[file-rev:0a332020:src/tui/disk_log.rs][optional disk writer]],
+[[file-rev:0a332020:src/alloc_count.rs][allocation and CPU-time helpers]],
+[[file-rev:0a332020:src/test_fixtures.rs][embedded fixtures]],
+[[file-rev:0a332020:src/tui/source_view/scroll_harness.rs][source-scroll harness]],
+[[file-rev:0a332020:src/tui/tests/bench_harness.rs][document benchmark harnesses]],
+[[file-rev:0a332020:scripts/bench_ab.py][comparison admission]],
+[[file-rev:0a332020:scripts/retain-bin.sh][binary retention]], and
+[[file-rev:0a332020:scripts/guarded-cargo][host build guard]]. The pass traced
+publication before notification, job replacement and drop, pool failure,
+process-group cleanup, bounded pipe draining, monitor renewal and stale
+subscription rejection, and benchmark parsing and assertions.
+
+The core worker ownership is explicit: cancellation does not join on UI,
+terminal restoration has its own acknowledgement, and ready results precede
+wakes. Cancellation remains cooperative inside library operations. The
+optional shared disk log has an independent cross-process rotation defect.
+Manual benchmark helpers need the same Unicode boundary discipline as the
+product; their successful ASCII workloads do not exercise that boundary.
+
+Existing debt:
+- [[file:../C343/index.org][Captured subprocess output]] still owns retained-output bounds and complete
+  successful capture. Its original unbounded-channel and stderr-after-exit
+  description is partly stale: pipe channels now have four slots and stderr
+  drains during the run, while uncapped callers still accumulate all output.
+- [[file:../C63/index.org][Cancelled source resumption]] and
+  [[file:../C345/index.org][captured-resource freshness]] remain accurate for the asynchronous adapters.
+- [[file:../C349/index.org][Scroll comparison completeness]] still accurately describes aggregate-only
+  paint parity and incomplete expected-case admission.
+  [[file:../C699/index.org][Cold source-harness setup]] remains relevant to asynchronous geometry.
+- [[file:../C350/index.org][Build job defaults]],
+  [[file:../C698/index.org][timing-based scaling assertions]],
+  [[file:../C798/index.org][source-facts allocation attribution]],
+  [[file:../C799/index.org][mutable viewport corpus]], and
+  [[file:../C809/index.org][latest-worker test scheduling]] remain separate open test/tool repairs.
+- [[file:../C380/index.org][Live split closeout]] already records that monitoring follows the selected
+  window. That limitation remains in the runner's single-resource subscription;
+  the design's earlier all-visible-facade statement is broader than delivery.
+  This is recorded coverage debt rather than a newly discovered worker race.
+
+** [#B] Concurrent log rotation loses live records
+:PROPERTIES:
+:ID: org:01a161ff-5de8-70cd-8ec2-59d7f513906b
+:ADDED: [2026-10-21 Wed 22:04]
+:END:
+
+Where:
+[[file-rev:0a332020:src/tui/disk_log.rs::fn write_all(][disk_log::write_all]]
+(lines 241-298), especially its retained file descriptor, local size counter
+and unconditional rename to =org-view.jsonl.1=.
+
+Problem: two viewers with disk logging enabled share the default state
+file. Both writers can retain the same append descriptor near the size cap.
+Writer A rotates that file to the backup and opens a new current log.
+Writer B later reaches its independently counted cap and renames A's new
+current file over the backup. B still holds the old descriptor, whose
+inode has now been unlinked. Records A and B had appended to that inode
+vanish from both named logs; further writes through another stale
+retained descriptor can also disappear. Neither writer reports failure.
+Append mode does not serialize the rotation transaction or update another
+process's retained descriptor and size. The existing rotation test has
+only one writer and cannot expose this interleaving.
+
+Fix: give shared append and rotation one cross-process ownership policy.
+For example, hold an advisory lock around identity/size validation,
+rotation and append, reopening any descriptor whose inode no longer
+matches the current path. Alternatively use explicitly per-process logs
+with a documented retention policy. Add a deterministic two-writer
+interleaving test that checks record preservation and named-file bounds.
+
+Confidence: confirmed by reading. The rename/descriptor interleaving is
+fully traced; no logging process or filesystem experiment was run.
+
+- Card: [[file:../C851/index.org][C851]]
+
+** [#C] Isolated search harness slices Unicode by character index
+:PROPERTIES:
+:ID: org:01a161ff-5de8-70cd-8ec2-59d6974f41f8
+:ADDED: [2026-10-21 Wed 22:04]
+:END:
+
+Where:
+[[file-rev:0a332020:src/tui/tests/bench_harness.rs::fn isearch_keystroke_harness()][isearch_keystroke_harness]]
+(lines 29-44).
+
+Problem: the manual harness accepts =OV_ISEARCH_QUERY=, iterates
+=query.chars().enumerate()=, then slices =query[..index + 1]=. With
+=OV_ISEARCH_QUERY=é=, the first iteration slices at byte one, inside the
+two-byte scalar, and panics before reporting that key's search work.
+Even where an offset happens to be a boundary, it need not represent the
+prefix already typed. The default ASCII query conceals the defect.
+
+Fix: obtain the prefix end from =char_indices()= plus the current
+character's UTF-8 length, or grow one explicit prefix buffer. Extract a
+small testable prefix iterator and cover accented characters, CJK and
+combining sequences. Keep this repair separate from deciding whether the
+isolated harness should await asynchronous search completion.
+
+Confidence: confirmed by reading. The failing slice follows directly from
+the valid environment input; the harness was not executed.
+
+- Card: [[file:../C852/index.org][C852]]
+
+** Coverage limits
+:PROPERTIES:
+:ID: org:01a161ff-5de8-70cd-8ec2-59d5729ca864
+:ADDED: [2026-10-21 Wed 22:04]
+:END:
+
+The comparison pass checked admission and representative fixtures rather
+than every PTY observer or every architecture source-scan assertion. CPU
+ratio checks are still statistical algorithm proxies; they do not prove
+work bounds. Source-scroll draws use the same Canvas implementation as
+the product, so aggregate parity cannot independently validate terminal
+cell widths. The separate drawing finding covers that shared blind spot.
+No build, test executable, benchmark, profiler or load generator was run.
+
+* Browser build and platform
+:PROPERTIES:
+:ID: org:01a16200-f251-7401-936e-217ca4ee7de0
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+
+Coverage:
+[[file-rev:0a332020:src/platform.rs][platform imports]],
+[[file-rev:0a332020:src/worker/wasix_child.rs][positive-PID child ownership]],
+[[file-rev:0a332020:src/worker/wasix_command.rs][browser command admission]],
+[[file-rev:0a332020:browser-demo/main.js][terminal transport and page lifetime]],
+[[file-rev:0a332020:browser-demo/clock.js][monotonic clock adapter]] and
+[[file-rev:0a332020:browser-demo/clock.test.cjs][clock regressions]],
+[[file-rev:0a332020:browser-demo/build.py][isolated build generation]],
+[[file-rev:0a332020:browser-demo/dependencies.py][verified dependency overrides]],
+[[file-rev:0a332020:browser-demo/prepare.py][asset and corpus assembly]],
+[[file-rev:0a332020:browser-demo/serve.py][loopback server]],
+[[file-rev:0a332020:browser-demo/check.cjs][browser acceptance observer]],
+[[file-rev:0a332020:browser-demo/memory-check.cjs][preview memory observer]],
+[[file-rev:0a332020:browser-demo/memory-probe-check.cjs][allocator observer]],
+[[file-rev:0a332020:browser-demo/memory-probe/src/main.rs][allocator probe]], and
+[[file-rev:0a332020:browser-demo/probe/src/main.rs][primitive probe]]. The pass
+also read the filesystem dependency patches and warm-wake allocation counter.
+
+The browser retains shared viewer behavior and makes unsupported external
+operations explicit. Its child registry synchronizes reaping with emergency
+cancellation, and its clock adapter preserves the original syscall's error
+and memory-growth paths. The largest uncertainties remain in the pinned
+runtime, cancellation during blocked operations and host/guest readiness
+rather than the small import module. The independent memory-observer
+acceptance defect below weakens one supported invocation's verdict.
+
+Existing debt:
+- [[file:../C731/index.org][Repository-corpus path failures]] remains an intermittent investigation.
+  Source inspection does not establish a fix or contradict its passing-run
+  qualification.
+- [[file:../C733/index.org][macOS resize and focus latency]] remains unconfirmed on the reported host.
+  The host counts parsed frames after issuing activation, but that count is
+  not an explicit acknowledgement of the guest's focus/size processing.
+  Buffered earlier output is a limit of that readiness evidence, not proof
+  of the reported delay's cause.
+- [[file:../C770/index.org][Platform consolidation]] still accurately describes scattered WASIX
+  branches and the incomplete ripgrep option-value classifier.
+- [[file:../C791/index.org][Pooled-worker allocator comparison]] still requires a fresh comparison.
+  This review supplies no allocator measurement or recommendation to switch.
+- [[file:../C790/index.org][Browser integration]] explicitly accepts the current =M-z= omission.
+  The native database policy can reject before reaching the synthetic
+  command adapter; its presence alone does not prove a usable browser menu.
+
+** [#B] Two-round memory reuse checks compare the same sample
+:PROPERTIES:
+:ID: org:01a16200-f251-7401-936e-217b9c08ae12
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+
+Where:
+[[file-rev:0a332020:browser-demo/memory-check.cjs][memory-check.cjs]]
+(lines 7-8 and 105-114), specifically round validation, peak grouping and
+its =--require-reuse= assertion.
+
+Problem: =--rounds=2 --require-reuse= is explicitly accepted. The memory
+array then has two entries, so =memory.at(-1)= and =memory[1]= are the same
+entry. The asserted difference is zero for any finite peak, including a
+second round whose guest capacity grew by hundreds of MiB. The observer
+can therefore report successful capacity reuse without comparing two
+distinct rounds. Its otherwise useful command/sample checks do not make
+this final condition sensitive to continuing growth.
+
+Fix: require enough rounds for distinct post-warm-up baseline and final
+samples, or collect a separate warmed baseline before the requested
+rounds. Extract the acceptance predicate and check that deliberately
+growing finite samples fail at every accepted round count. Preserve the
+explicit distinction between linear capacity and outstanding allocations.
+This is separate from the allocator investigation's production decision.
+
+Confidence: confirmed by reading. The supported argument, array length
+and self-subtraction are traced; no browser or memory workload was run.
+
+- Card: [[file:../C853/index.org][C853]]
+
+** Coverage limits
+:PROPERTIES:
+:ID: org:01a16200-f251-7401-936e-217a86b67939
+:ADDED: [2026-10-21 Wed 22:06]
+:END:
+
+The review did not execute JavaScript, instantiate Wasm, fetch packages,
+open a browser or cross-compile. Pinned third-party SDK internals and guest
+filesystem behavior were not exhaustively audited. Browser acceptance
+helpers remain output observers, not proof of physical paint, macOS event
+latency or complete cancellation of blocked runtime calls. Build manifest,
+lockfile and archive handling were inspected statically; build success at
+this revision is not asserted.

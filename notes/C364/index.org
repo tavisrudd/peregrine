@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C364
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-approved in the backlog survey, 2026-10-05; split from C49 (user's 2026-09-28 request)
 :CREATED_BY: opus-5.5-medium
@@ -10,12 +10,26 @@
 :ID: org:01a10f10-2589-722d-a798-22d29cdac50e
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 21:12]--[2026-10-21 Wed 22:15] => 1:03
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
 - Card state TODO → STARTED [2026-10-21 Wed 21:11]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-21 Wed 21:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 22:15]
+  Note: Supervisor closed the clock of a codex-3 session that was restarted at high effort
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state STARTED → DONE [2026-10-21 Wed 22:16]
+  Note: Report notes/C364/report--bug-hunt-2026-10.org; findings filed as C825-C827, C829-C848, C851-C853
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -98,66 +112,118 @@ Budget: about one hour of reading per area; the large files
 =src/tui/navigation.rs=, =src/tui.rs=) get a focused pass on their hot paths,
 state transitions and error handling rather than line-by-line reading.
 
-* TODO Terminal safety, CLI and external handoff
+* DONE Terminal safety, CLI and external handoff
 :PROPERTIES:
 :ID: org:01a10f10-2589-722d-a798-22cf1135029c
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 21:15] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- State "TODO"       from "DONE" [2026-10-21 Wed 21:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- State "DONE"       from "TODO" [2026-10-21 Wed 22:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
 
 Review the routes of =docs/context/file-info-and-external.org= and =docs/context/resource-providers.org=: =src/cli.rs=, =src/main.rs=, =src/headless.rs=, =src/input_safety.rs=, links, pickers that call out, git resources, the frontend transport. Write the area's section of the report and append one mailbox ready line, then continue.
 
-* TODO Renderer and documents
+* DONE Renderer and documents
 :PROPERTIES:
 :ID: org:01a161c5-03ee-7588-9f60-03da85588fe3
 :ADDED: [2026-10-21 Wed 21:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 21:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- State "TODO"       from "DONE" [2026-10-21 Wed 21:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- State "DONE"       from "TODO" [2026-10-21 Wed 22:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
 
 Review the routes of =docs/context/render.org=: =src/render.rs=, =src/render/=, =src/document.rs=, =src/org_scan.rs=, =src/folds.rs=, =crates/ov-render= and =crates/ov-text=. Write the area's section of the report and append one mailbox ready line, then continue.
 
-* TODO Source views and highlighting
+* DONE Source views and highlighting
 :PROPERTIES:
 :ID: org:01a161c5-03ee-7588-9f60-03d9ab7323a9
 :ADDED: [2026-10-21 Wed 21:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 22:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
 
 Review the routes of =docs/context/source-view.org=: =src/tui/source_view.rs= and =src/tui/source_view/=, =src/ts_highlight/=, =src/source_outline/=, =src/resource.rs=, =src/mode.rs=. Write the area's section of the report and append one mailbox ready line, then continue.
 
-* TODO Drawing, input and the event loop
+* DONE Drawing, input and the event loop
 :PROPERTIES:
 :ID: org:01a161c5-03ee-7588-9f60-03d865901e90
 :ADDED: [2026-10-21 Wed 21:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 22:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
 
 Review the routes of =docs/context/drawing-and-input.org=: =src/tui.rs=, =src/tui/canvas.rs=, =src/tui/presenter.rs=, =src/tui/frame_state.rs=, =src/tui/keymap.rs=, cursor motion, header, modeline and the interaction statistics code. Write the area's section of the report and append one mailbox ready line, then continue.
 
-* TODO Navigation, pickers and preview
+* DONE Navigation, pickers and preview
 :PROPERTIES:
 :ID: org:01a161c5-03ee-7588-9f60-03d7ee6f8c35
 :ADDED: [2026-10-21 Wed 21:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 22:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
 
 Review the routes of =docs/context/navigation-and-pickers.org=: =src/tui/navigation.rs= and =src/tui/navigation/=, =src/tui/preview.rs=, the file, mark and entry pickers, link activation and resolution, history and marks. Write the area's section of the report and append one mailbox ready line, then continue.
 
-* TODO Background work and measurement code
+* DONE Background work and measurement code
 :PROPERTIES:
 :ID: org:01a161c5-03ee-7588-9f60-03d686a77916
 :ADDED: [2026-10-21 Wed 21:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 22:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
 
 Review the routes of =docs/context/background-work.org= and =docs/context/measurement.org=: =src/worker.rs= and =src/worker/=, file monitoring, async open, readiness, =src/alloc_count.rs= and the test harnesses. Write the area's section of the report and append one mailbox ready line, then continue.
 
-* TODO Browser build and platform
+* DONE Browser build and platform
 :PROPERTIES:
 :ID: org:01a161c5-03ee-7588-9f60-03d506b3a54d
 :ADDED: [2026-10-21 Wed 21:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 22:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
 
 Review the routes of =docs/context/browser-demo.org=: =browser-demo/= and =src/platform.rs=. Write the area's section of the report and append one mailbox ready line, then continue.
 
-* TODO Summary and ranking
+* DONE Summary and ranking
 :PROPERTIES:
 :ID: org:01a161c5-03ee-7588-9f60-03d4ba7aba16
 :ADDED: [2026-10-21 Wed 21:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 22:11] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 
 Write the report's opening summary and ranking across areas; run =c check=; report ready and wait.
