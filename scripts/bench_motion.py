@@ -68,7 +68,7 @@ def send_motion(view, keys):
             raise MotionStop("driver missed a fixed 30 ms key deadline",
                              worst_send_lateness_ms=worst)
         sent.append((submitted - started) * 1000)
-        view.key(key)
+        view.motion_key(key)
     wait_until(started + len(keys) * INTERVAL + .060)
     return sent, worst
 
@@ -185,6 +185,70 @@ class Counter:
         os.close(self.ack)
 
 
+class ControlSender:
+    """One control client; timed sends only write short, nonblocking commands."""
+    def __init__(self, tmux, pane, root, environment, timeout):
+        if not re.fullmatch(r"%[0-9]+", pane):
+            raise MotionStop("unexpected tmux pane identifier")
+        self.pane, self.timeout = pane, timeout
+        self.path = root / "control.log"
+        self.offset, self.pending, self.ends, self.sent = 0, b"", 0, 0
+        self.process = None
+        self.log = self.path.open("wb", buffering=0)
+        try:
+            self.process = subprocess.Popen(
+                tmux + ["-C", "attach-session", "-t", "motion", "-f", "no-output,ignore-size"],
+                env=environment, stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT)
+            os.set_blocking(self.process.stdin.fileno(), False)
+            self.wait_for(1)
+        except BaseException:
+            self.close()
+            raise
+
+    def send(self, key):
+        if key not in KEY_NAMES:
+            raise MotionStop("unsupported motion key")
+        command = f"send-keys -t {self.pane} {key}\n".encode()
+        try:
+            if os.write(self.process.stdin.fileno(), command) != len(command):
+                raise MotionStop("tmux control command was partially queued")
+        except (BlockingIOError, BrokenPipeError) as error:
+            raise MotionStop("tmux control queue unavailable; refusing to block") from error
+        self.sent += 1
+
+    def wait_for(self, target):
+        until = time.monotonic() + self.timeout
+        while self.ends < target:
+            data = self.path.read_bytes()
+            self.pending += data[self.offset:]
+            self.offset = len(data)
+            while b"\n" in self.pending:
+                line, self.pending = self.pending.split(b"\n", 1)
+                if line.startswith(b"%error "):
+                    raise MotionStop("tmux control command failed: " + data.decode(errors="replace"))
+                if line.startswith(b"%end "):
+                    self.ends += 1
+            if self.ends >= target:
+                return
+            if self.process.poll() is not None or time.monotonic() >= until:
+                raise MotionStop("tmux control client stopped or failed to acknowledge commands")
+            time.sleep(.001)
+
+    def drain(self):
+        self.wait_for(1 + self.sent)
+
+    def close(self):
+        if self.process:
+            self.process.stdin.close()
+            try:
+                self.process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+        self.log.close()
+        self.path.unlink(missing_ok=True)
+
+
 class Viewer:
     def __init__(self, args, binary, source, size, root, environment):
         self.args, self.root, self.size = args, root, size
@@ -193,6 +257,7 @@ class Viewer:
                      "-f", "/dev/null"]
         self.owned = False
         self.counter = None
+        self.sender = None
         self.process_pid = None
         root.mkdir(parents=True)
         for directory in ("bin", "config/org-view", "state", "data", "cache"):
@@ -250,6 +315,20 @@ class Viewer:
 
     def key(self, key):
         self.call("send-keys", "-t", self.pane, key)
+
+    def start_sender(self):
+        self.sender = ControlSender(self.tmux, self.pane, self.root,
+                                    self.environment, self.args.timeout)
+        size = tuple(map(int, self.call("display-message", "-p", "-t", self.pane,
+                                        "#{pane_width} #{pane_height}").split()))
+        if size != self.size:
+            raise MotionStop("control client changed the requested terminal size")
+
+    def motion_key(self, key):
+        self.sender.send(key)
+
+    def finish_sender(self):
+        self.sender.drain()
 
     def literal(self, value):
         self.call("send-keys", "-t", self.pane, "-l", value)
@@ -403,6 +482,8 @@ class Viewer:
 
     def close(self):
         try:
+            if self.sender:
+                self.sender.close()
             if self.counter:
                 self.counter.close()
             if self.owned:
@@ -439,6 +520,7 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
     try:
         view.__init__(args, binary, target, size, root, env)
         view.prepare(surface)
+        view.start_sender()
         before = view.dump()
         marker = max((r["event_id"] for r in before["trace"]["records"]), default=0)
         view.settle_after_dump()
@@ -448,6 +530,7 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
         keys = list(DIRECTIONS[direction]) * (args.motion_keys // 2)
         sent, worst = send_motion(view, keys)
         instructions = counter.finish()
+        view.finish_sender()
         view.finish_frames()
         view.replay_frames()
         report = view.dump()
@@ -502,6 +585,7 @@ def run_pinned_motion(args, common, driver_cpu):
                "counter_scope": "viewer main/UI thread only; instructions:u; no inheritance",
                "counter_boundary": "after dump echo clearing/settling through final drain; excludes setup/dump/replay",
                "rows_source": "unique raw presentation frame/serial, including provisional frames",
+               "send_transport": "persistent tmux control client; nonblocking writes; acknowledgements after counting",
                "host": {"cpu": args.cpu, "driver_cpu": driver_cpu, "kernel": os.uname().release},
                "worst_send_lateness_ms": 0.0,
                "command": sys.argv,
@@ -660,7 +744,7 @@ class MotionTests(unittest.TestCase):
             with self.assertRaises(MotionStop) as stopped:
                 send_motion(view, ["Left"])
             self.assertAlmostEqual(stopped.exception.worst_send_lateness_ms, 31)
-            view.key.assert_not_called()
+            view.motion_key.assert_not_called()
 
     def test_timed_out_new_session_is_owned_and_all_xdg_paths_are_private(self):
         from types import SimpleNamespace
@@ -688,8 +772,8 @@ class MotionTests(unittest.TestCase):
         from unittest.mock import Mock, patch
         operations = Mock()
         def initialize(view, *_args):
-            for name in ("prepare", "dump", "settle_after_dump", "begin_frames",
-                         "finish_frames", "replay_frames", "close"):
+            for name in ("prepare", "start_sender", "dump", "settle_after_dump", "begin_frames",
+                         "finish_sender", "finish_frames", "replay_frames", "close"):
                 setattr(view, name, getattr(operations, name))
             view.process_pid, view.frames = 123, 4
         operations.dump.return_value = {"trace": {"records": []}}
@@ -706,10 +790,75 @@ class MotionTests(unittest.TestCase):
                            Path("/unused"), {}, Path("/repo"))
         names = [call[0] for call in operations.mock_calls]
         self.assertLess(names.index("settle_after_dump"), names.index("counter.control"))
-        self.assertLess(names.index("counter.finish"), names.index("finish_frames"))
+        self.assertLess(names.index("counter.finish"), names.index("finish_sender"))
+        self.assertLess(names.index("finish_sender"), names.index("finish_frames"))
         self.assertLess(names.index("finish_frames"), names.index("replay_frames"))
         self.assertEqual(names[-1], "close")
         self.assertEqual(row["worst_send_lateness_ms"], 1)
+
+    def test_control_sends_are_nonblocking_and_never_spawn_or_wait(self):
+        from unittest.mock import Mock, patch
+        sender = ControlSender.__new__(ControlSender)
+        sender.pane, sender.sent = "%7", 0
+        sender.process = Mock()
+        sender.process.stdin.fileno.return_value = 123
+        command = b"send-keys -t %7 Left\n"
+        with patch.object(os, "write", return_value=len(command)) as write, \
+                patch.object(subprocess, "Popen") as spawn:
+            sender.send("Left")
+            write.assert_called_once_with(123, command)
+            spawn.assert_not_called()
+            sender.process.wait.assert_not_called()
+        self.assertEqual(sender.sent, 1)
+        for result in (BlockingIOError(), BrokenPipeError()):
+            with patch.object(os, "write", side_effect=result):
+                with self.assertRaisesRegex(MotionStop, "refusing to block"):
+                    sender.send("Right")
+        self.assertEqual(sender.sent, 1)
+        with patch.object(os, "write", return_value=1):
+            with self.assertRaisesRegex(MotionStop, "partially queued"):
+                sender.send("Right")
+
+    def test_control_stdin_is_nonblocking_and_a_real_full_pipe_fails_immediately(self):
+        from unittest.mock import MagicMock, Mock, patch
+        read, write = os.pipe()
+        process = Mock()
+        process.stdin = os.fdopen(write, "wb", buffering=0)
+        sender = None
+        try:
+            with patch.object(subprocess, "Popen", return_value=process), \
+                    patch.object(ControlSender, "wait_for"):
+                sender = ControlSender(["tmux", "-L", "ov-codex-2", "-f", "/dev/null"],
+                                       "%1", MagicMock(), {}, 1)
+            self.assertFalse(os.get_blocking(write))
+            while True:
+                try:
+                    os.write(write, b"x" * 4096)
+                except BlockingIOError:
+                    break
+            with self.assertRaisesRegex(MotionStop, "refusing to block"):
+                sender.send("Left")
+            self.assertEqual(sender.sent, 0)
+        finally:
+            if sender:
+                sender.close()
+            else:
+                process.stdin.close()
+            os.close(read)
+
+    def test_control_acknowledgements_and_errors_are_checked_outside_the_loop(self):
+        from unittest.mock import Mock
+        sender = ControlSender.__new__(ControlSender)
+        sender.timeout, sender.offset, sender.pending = 1, 0, b""
+        sender.ends, sender.sent = 0, 1
+        sender.path = Mock()
+        sender.path.read_bytes.return_value = b"%begin 1 1 0\n%end 1 1 0\n%begin 1 2 0\n%end 1 2 0\n"
+        sender.drain()
+        self.assertEqual(sender.ends, 2)
+        sender.offset, sender.ends = 0, 0
+        sender.path.read_bytes.return_value = b"%begin 1 1 0\n%error 1 1 0\n"
+        with self.assertRaisesRegex(MotionStop, "command failed"):
+            sender.drain()
 
     def test_percentiles_and_instruction_only(self):
         self.assertEqual(quantiles(list(range(1, 101))), {"p10": 10, "p50": 50, "p90": 90, "p99": 99})

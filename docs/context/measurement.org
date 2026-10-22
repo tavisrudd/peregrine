@@ -567,7 +567,12 @@ ordinary row and Up/Down inside the viewport on this repository's
 scratch XDG directories and an =org-view= executable symlink, sending one key
 every 30 ms without waiting for each response. The Python driver is pinned to
 another available core, recorded as =driver_cpu=. The receipt records the worst
-send lateness in milliseconds relative to each scheduled send-keys RPC start.
+send lateness in milliseconds relative to each scheduled send. Motion keys use
+one persistent =tmux -C= client with output disabled and its size ignored.
+Each timed send is a short nonblocking pipe write; a full or closed queue
+stops immediately. There is no subprocess launch or acknowledgement wait per
+key. The initial handshake and final acknowledgement drain are outside the
+counted window, and the requested terminal size is checked after attachment.
 The raw pipe-pane stream is replayed after counting, outside the paced loop;
 complete terminal frames must keep the top body row unchanged. Missing results, keys sharing a
 presentation, coalescing and trace loss stop the run rather than changing pace.
