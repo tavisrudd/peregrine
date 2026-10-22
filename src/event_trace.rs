@@ -1,6 +1,6 @@
 //! Process-local causal capture. Event handling only appends Copy records to
 //! fixed TLS storage; explicit boundary flushes submit bounded batches without
-//! waiting. Aggregation, formatting and retention belong to the reader owner.
+//! waiting for channel capacity. Aggregation and retention belong to the reader owner.
 use serde::Serialize;
 use std::{
     cell::{Cell, RefCell},
@@ -8,7 +8,7 @@ use std::{
     ops::Deref,
     rc::Rc,
     sync::{
-        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering},
         mpsc::{self, Receiver, SyncSender, TryRecvError},
         Arc, Mutex, OnceLock,
     },
@@ -477,6 +477,7 @@ struct Shared {
     #[cfg(test)]
     notifications: AtomicU64,
     data_pending: AtomicBool,
+    queued_publications: AtomicUsize,
     dropped: AtomicU64,
     active: AtomicBool,
     epoch: Instant,
@@ -503,6 +504,7 @@ struct Recorder {
     recycled: Mutex<Receiver<Box<Batch>>>,
     recycle: SyncSender<Box<Batch>>,
     capture_capacity: usize,
+    queue_wake_threshold: usize,
     shared: Arc<Shared>,
 }
 #[derive(Clone)]
@@ -545,6 +547,9 @@ impl Reader {
     }
     pub(crate) fn try_recv(&mut self) -> Result<PublishedBatch, TryRecvError> {
         let batch = self.receiver.try_recv()?;
+        self.shared
+            .queued_publications
+            .fetch_sub(1, Ordering::AcqRel);
         #[cfg(test)]
         {
             self.received += 1;
@@ -615,6 +620,7 @@ fn transport_at(
         #[cfg(test)]
         notifications: AtomicU64::new(0),
         data_pending: AtomicBool::new(false),
+        queued_publications: AtomicUsize::new(0),
         dropped: AtomicU64::new(0),
         active: AtomicBool::new(true),
         epoch,
@@ -627,6 +633,7 @@ fn transport_at(
             recycled: Mutex::new(recycled),
             recycle,
             capture_capacity,
+            queue_wake_threshold: queued_batches / 2 + 1,
             shared: Arc::clone(&shared),
         },
         Reader {
@@ -858,13 +865,13 @@ fn emit_to(recorder: &Recorder, record: Record) {
     });
 }
 /// Publish at a producer boundary. Small batches defer notification until the
-/// frame boundary or an explicit request; a half-full batch wakes the reader.
+/// frame boundary or an explicit request; a half-full batch or queue wakes the reader.
 pub(crate) fn flush() {
     if let Some(recorder) = RECORDER.get() {
         flush_to(recorder);
     }
 }
-/// The UI's pre-frame boundary must not wake the collector before the write.
+/// Defer pre-frame notification unless transport pressure needs a drain.
 pub(crate) fn flush_deferred() {
     if let Some(recorder) = RECORDER.get() {
         publish_to(recorder);
@@ -906,8 +913,8 @@ fn publish_to(recorder: &Recorder) -> usize {
     if len == 0 {
         return 0;
     }
-    // Producers never wait for another producer or the consumer. A bounded
-    // pool miss has the same explicit loss accounting as a full transport.
+    // The guard covers only nonblocking try_recv, never copying or sending.
+    // Recover a poisoned guard: the free channel itself remains valid.
     let pooled = recorder
         .shared
         .active
@@ -915,9 +922,10 @@ fn publish_to(recorder: &Recorder) -> usize {
         .then(|| {
             recorder
                 .recycled
-                .try_lock()
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .try_recv()
                 .ok()
-                .and_then(|free| free.try_recv().ok())
         })
         .flatten();
     let Some(mut batch) = pooled else {
@@ -937,11 +945,26 @@ fn publish_to(recorder: &Recorder) -> usize {
         batch: Some(batch),
         recycle: recorder.recycle.clone(),
     };
+    // Reserve before sending: a concurrent reader may receive immediately.
+    // In-flight producers can overestimate queue depth, which only wakes early.
+    recorder
+        .shared
+        .queued_publications
+        .fetch_add(1, Ordering::AcqRel);
     if recorder.sender.try_send(publication).is_ok() {
         recorder.shared.data_pending.store(true, Ordering::Release);
         #[cfg(test)]
         recorder.shared.published.fetch_add(1, Ordering::Release);
+        if recorder.shared.queued_publications.load(Ordering::Acquire)
+            >= recorder.queue_wake_threshold
+        {
+            recorder.shared.notify_pending();
+        }
     } else {
+        recorder
+            .shared
+            .queued_publications
+            .fetch_sub(1, Ordering::AcqRel);
         recorder
             .shared
             .dropped
@@ -1235,7 +1258,7 @@ mod tests {
 
     #[test]
     fn an_empty_frame_boundary_wakes_previously_published_records() {
-        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 2);
         reader.set_current_thread_waker();
         BUFFER.with_borrow_mut(|buffer| buffer.len = 0);
         emit_to(&recorder, record());
@@ -1264,6 +1287,107 @@ mod tests {
             flush_after_frame_to(&recorder);
             assert_eq!(recorder.shared.notifications.load(Ordering::Relaxed), 1);
         }
+    }
+
+    #[test]
+    fn small_publications_wake_a_drain_without_any_frame() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, DEFAULT_QUEUED_BATCHES);
+        reader.set_current_thread_waker();
+        BUFFER.with_borrow_mut(|buffer| buffer.len = 0);
+        let mut notifications = 0;
+        let mut received = 0;
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..DEFAULT_QUEUED_BATCHES * 8 {
+                emit_to(&recorder, record());
+                publish_to(&recorder);
+                let current = recorder.shared.notifications.load(Ordering::Relaxed);
+                if current != notifications {
+                    // The parked collector drains only in response to a wake.
+                    while let Ok(batch) = reader.try_recv() {
+                        received += batch.len;
+                    }
+                    notifications = current;
+                }
+            }
+            recorder.shared.notify_pending();
+            while let Ok(batch) = reader.try_recv() {
+                received += batch.len;
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert!(notifications > 0);
+        assert_eq!(received, DEFAULT_QUEUED_BATCHES * 8);
+        assert_eq!(reader.counter_handle().dropped_count(), 0);
+        assert_eq!(
+            recorder.shared.queued_publications.load(Ordering::Relaxed),
+            0
+        );
+    }
+
+    #[test]
+    fn concurrent_producers_recover_a_poisoned_free_pool_without_losing_batches() {
+        use std::sync::Barrier;
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 2);
+        std::thread::scope(|scope| {
+            let recorder = &recorder;
+            assert!(scope
+                .spawn(move || {
+                    let _guard = recorder.recycled.lock().unwrap();
+                    panic!("test poison while the free channel is still valid");
+                })
+                .join()
+                .is_err());
+        });
+        let begin = Barrier::new(3);
+        let finished = Barrier::new(3);
+        let mut complete = true;
+        std::thread::scope(|scope| {
+            for producer in 0..2 {
+                let (recorder, begin, finished) = (&recorder, &begin, &finished);
+                scope.spawn(move || {
+                    for round in 0..1024 {
+                        begin.wait();
+                        emit_to(
+                            recorder,
+                            Record::EventStarted {
+                                id: EventId(round * 2 + producer),
+                                origin: Origin::Key,
+                                at: Instant::now(),
+                            },
+                        );
+                        publish_to(recorder);
+                        finished.wait();
+                    }
+                });
+            }
+            for round in 0..1024 {
+                begin.wait();
+                finished.wait();
+                let mut seen = [false; 2];
+                while let Ok(batch) = reader.try_recv() {
+                    complete &= batch.len == 1;
+                    let Some(Record::EventStarted { id, .. }) = batch.records[0] else {
+                        complete = false;
+                        continue;
+                    };
+                    if let Some(seen) =
+                        id.0.checked_sub(round * 2)
+                            .and_then(|producer| seen.get_mut(producer as usize))
+                    {
+                        complete &= !*seen;
+                        *seen = true;
+                    } else {
+                        complete = false;
+                    }
+                }
+                complete &= seen == [true; 2];
+            }
+        });
+        // Check after joining so even a failing transport cannot strand a
+        // producer at the next barrier and turn an assertion into a hang.
+        assert!(complete);
+        assert_eq!(reader.counter_handle().dropped_count(), 0);
+        assert_eq!(reader.counter_handle().published_count(), 2048);
     }
 
     #[test]
