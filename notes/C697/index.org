@@ -10,11 +10,20 @@
 :ID: org:01a157a4-cff1-748a-930b-9e1e7562e392
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:00]--[2026-10-21 Wed 18:01] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C697 — Picker release trims only glibc's heap under mimalloc
 #+date: 2026-10-19
@@ -41,11 +50,99 @@ helper fits, =docs/context/navigation-and-pickers.org=. Gate: releasing a large
 picker returns its memory (resident size measured before and after), or the call
 is removed with a note.
 
-* TODO Return picker memory under mimalloc
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/tui/file_picker/release.rs][
+Release::drop]] (lines 45–64) calls =malloc_trim(0)= on a GNU/Linux worker;
+tests only report predicted eligibility and do not trim.
+[[file-rev:f65ba254:src/main.rs][Allocator and PROCESS_ALLOCATOR]] (lines 52–66)
+select mimalloc natively and the runtime system allocator on WASIX. The glibc
+hook therefore cannot reclaim native Rust picker storage.
+
+[[file-rev:f65ba254:src/worker/pool.rs][next_task and return_free_pages]] (lines
+281–297 and 317–332) already force mimalloc collection on each resident worker
+before parking. Overflow workers exit after their task (lines 242–277). =retire=
+in the picker release module (lines 69–81) preserves drop-before-ticket order on
+an existing worker or a finite retirement job. Calling the same collection twice
+is not automatically useful; cross-thread frees also mean the final ticket
+thread is not necessarily the allocation thread.
+
+Duplicate check: [[file:../C687/index.org][C687]] owns the completed
+allocator/pool policy and its forced collection. [[file:../C111/index.org][
+C111]] owns picker lifetime/retirement and the original glibc release hook.
+Neither currently removes this obsolete allocator-specific call. No duplicate
+cleanup card was found.
+
+Recommended first slice: take the card's explicit remove-with-note branch.
+Remove the picker-local glibc trim and retain its worker retirement/lifetime
+fence. Do not promise lower RSS or add another mimalloc call without evidence
+that the existing pool boundary misses useful pages.
+
+Allowed paths: =src/tui/file_picker/release.rs= hook and focused tests;
+=docs/context/navigation-and-pickers.org= and =docs/context/background-work.org=
+for the obsolete trim claim; this card. No pool change is needed for the removal
+branch.
+
+Out of scope: Changing the allocator, pool parking policy, scanning/storage layout,
+final-owner retirement, cross-thread heap reclamation, runtime/browser allocator
+behavior, and an RSS optimization claim.
+
+Done when:
+- [ ] A regression fails on main through the same release-policy dispatch used
+  by production: final picker retirement schedules no picker-specific allocator
+  trim. Observe the dispatch via a test hook, not a platform eligibility boolean
+  that merely restates a cfg.
+- [ ] Existing gated lifetime coverage still proves payload destruction precedes
+  the last ticket, superseded scans and queued results delay final release,
+  parking retains ownership, and UI/thread-creation fallback never performs
+  allocator collection.
+- [ ] Remove only the obsolete trim action. Bulk values still retire on workers;
+  no release completion changes focus, navigation or presenter state.
+- [ ] The card and both context docs say that Rust pages follow the shared
+  allocator/pool policy. No resident-memory improvement is claimed, and no
+  measurement is required for this expressly permitted removal branch.
+- [ ] Private-terminal checks at 100 and 54 columns, with opened screenshots,
+  confirm picker accept, cancel, reopen and parking under the zoxide menu
+  preserve their existing behavior.
+
+Stop and record if: Removing the hook reveals another required release side effect; ownership tests
+cannot retain the last-ticket fence independently; or a lower-RSS outcome
+becomes required instead of the removal branch. A reclamation investigation
+would need one separately named before/after comparison, not an unmeasured extra
+=mi_collect= call.
+
+Decision (supervisor, 2026-10-21): remove the obsolete glibc trim rather than add a second allocator call; no RSS claim without a separate measured investigation.
+
+* TODO Obsolete hook removal
 :PROPERTIES:
 :ID: org:01a157a4-cff1-748a-930b-9e1bdc58bdcf
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
 
-Replace the call with the pool's =mi_collect= helper on the thread that freed the
-memory, or drop it if mimalloc already returns the pages.
+Retain retirement ownership while deleting the glibc action and correcting its eligibility observation.
+
+* TODO Lifetime regression
+:PROPERTIES:
+:ID: org:01a16121-4410-7038-8033-a85bbcd66e6f
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+use the existing channel-gated scans/results to verify final-owner ordering and no UI allocator action.
+
+* TODO Contract update
+:PROPERTIES:
+:ID: org:01a16121-4410-7038-8033-a85a104c01af
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+document shared allocator ownership and inspect picker transitions at both widths.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16120-7403-76c8-bde3-1d00bf0e52f1
+:ADDED: [2026-10-21 Wed 18:01]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16121-4410-7038-8033-a85987157a19
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

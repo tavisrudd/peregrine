@@ -10,11 +10,20 @@
 :ID: org:01a157a4-cf9b-7038-b780-8fc6d99f1aac
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:02]--[2026-10-21 Wed 18:02] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C696 — Memory soak runs collide on a shared fixture directory
 #+date: 2026-10-19
@@ -39,10 +48,87 @@ other's files and both fail.
 Allowed paths: =scripts/memory_soak.py=, =docs/context/measurement.org=.
 Gate: two concurrent soaks both complete.
 
-* TODO Give each soak its own fixture directory
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:scripts/memory_soak.py][main]] (lines
+454–483) uses one default fixture root, prepares it before creating per-session
+scratch, and runs the viewer from that shared root. =prepare_fixture= (lines
+92–109) copies mutable checkout files; =put= (lines 85–89) skips identical
+contents but still rewrites differing contents. That is not isolation when
+concurrent runs read different revisions. Existing PID-qualified tmux sockets
+and private configuration do not protect the fixture files.
+
+The script also creates its session scratch with a default system temporary
+directory (line 472). Put generated fixtures and private session state under one
+explicitly owned per-run cache directory, with cleanup enclosing fixture
+preparation and viewer launch as well as the cycle loop.
+
+Duplicate check: only this card owns the shared =memory-soak= fixture collision.
+[[file:../C698/index.org][C698]] concerns different release-test assumptions;
+[[file:../C699/index.org][C699]] concerns a scroll harness. No reason to change
+their synchronization here.
+
+Allowed paths: =scripts/memory_soak.py= fixture/session ownership and cleanup; focused Python
+tests in =scripts/test_memory_soak.py=; =docs/context/measurement.org=; this
+card. The new test path is a narrow scope clarification.
+
+Out of scope: Changing soak phases, memory sampling or acceptance tolerances, adding
+sleeps/timeouts, permitting two heavy builds, and deleting user-provided fixture
+parents or retained reports.
+
+Done when:
+- [ ] A deterministic regression fails on main: two independently owned run
+  contexts are created and held behind a barrier, use different source contents,
+  and cannot change or remove each other's fixture files. Assert distinct roots
+  and unchanged contents before either context exits.
+- [ ] Default fixtures, configuration, state and opener stubs live in the run's
+  unique cache directory. Setup, child launch, phase failure and normal exit
+  clean up only that owned directory after stopping the private viewer/server.
+- [ ] Define explicit =--fixture= ownership as below; never recursively remove
+  an existing caller directory. Output reports and requested massif snapshots
+  remain outside disposable fixture cleanup.
+- [ ] A coordinated two-run functional smoke completes at desktop and phone
+  width using separate roots and sockets. Completion, isolation and cleanup are
+  the verdicts; memory numbers are not compared and no generated host load or
+  longer waits are introduced.
+- [ ] Document the unique-root behavior and failure cleanup. Python tests cover
+  setup failure and cleanup while the second run remains live.
+
+Stop and record if: A phase depends on a fixed absolute fixture path; safe cleanup requires deleting
+a caller-owned root; wrapper children survive server shutdown; or another shared
+output path causes the failure. Record that specific owner instead of widening
+the fixture repair.
+
+* TODO Run-owned directory
 :PROPERTIES:
 :ID: org:01a157a4-cf9b-7038-b780-8fc3e0d383e8
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
 
-Create a per-run directory (unique suffix) and remove it at exit.
+Create one unique cache context before preparing any generated fixture or session state.
+
+* TODO Lifetime cleanup
+:PROPERTIES:
+:ID: org:01a16127-078d-71c4-ae5a-130001956fba
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+enclose setup and launch in the same cleanup boundary and preserve caller-owned outputs.
+
+* TODO Isolation regression
+:PROPERTIES:
+:ID: org:01a16127-078d-71c4-ae5a-12ff4a743283
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+use barrier-controlled run contexts, then perform the coordinated two-run smoke and update the measurement context.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16121-fb64-7783-acbb-62bf5cdf8e8c
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16127-078d-71c4-ae5a-12fe4de14a9a
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

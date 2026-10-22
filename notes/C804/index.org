@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C804
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C711 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a1612a-ba24-76b4-84c2-4fc0a7ae362c
+:ADDED: [2026-10-21 Wed 18:12]
+:DEPENDS_ON: C711
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C711 [2026-10-21 Wed 18:12]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+#+title: C804 — Checker raw readers and picker waits use the shared settle helper
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1612a-ba24-76b4-84c2-4fbfb0641ace
+:ADDED: [2026-10-21 Wed 18:12]
+:END:
+
+[[file:../C711/index.org][C711]] fixes the shared settle helper's overall
+deadline and moves the simple viewer quiet waits onto it. The checker scripts'
+raw pane readers, fixed-duration measurement windows and picker transport
+acknowledgements still wait their own way; they need reviewed adapters, not a
+mechanical substitution, because measurement windows and protocol waits mean
+different things from a quiet screen.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1612a-ba24-76b4-84c2-4fbe9bdcf771
+:ADDED: [2026-10-21 Wed 18:12]
+:END:
+
+Depends on C711. Allowed paths: the checker scripts under =scripts/= that
+use raw readers or picker acknowledgements, and =docs/context/ui-testing.org=.
+Gate: each remaining wait either uses the shared helper through an explicit
+adapter or is recorded as a deliberate measurement window or protocol wait;
+checker results unchanged at 100 and 54 columns. Refine before dispatch.
+
+* TODO Checker raw readers and picker waits use the shared settle helper
+:PROPERTIES:
+:ID: org:01a1612a-ba24-76b4-84c2-4fbd7637fb9c
+:ADDED: [2026-10-21 Wed 18:12]
+:END:
+
+Inventory the remaining waits, then adapt each one or record why it stays.

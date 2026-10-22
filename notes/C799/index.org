@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C799
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C698 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16120-f392-73aa-aec3-68986fc34829
+:ADDED: [2026-10-21 Wed 18:01]
+:END:
+#+title: C799 — Frozen viewport-corpus parser test for release test builds
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16120-f392-73aa-aec3-68970ff4789e
+:ADDED: [2026-10-21 Wed 18:01]
+:END:
+
+=viewport_rows_parse_only_through_the_viewport_and_match_the_chunk= in
+=src/tui/source_view/highlight.rs= scans the current top-level source files and
+requires a majority of them to have shorter viewport windows, so it depends on
+the changing shape of the repository and was reported failing in release test
+builds. Split from [[file:../C698/index.org][C698]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16120-f392-73aa-aec3-68969f337871
+:ADDED: [2026-10-21 Wed 18:01]
+:END:
+
+Replace the mutable-corpus majority with frozen cases that state explicit
+short-window and full-item expectations. Allowed paths: that test and its
+fixtures in =src/tui/source_view/highlight.rs=. Gate: the test passes in debug
+and release test builds and fails when viewport parsing reads past the
+viewport.
+
+* TODO Frozen viewport-corpus parser test for release test builds
+:PROPERTIES:
+:ID: org:01a16120-f392-73aa-aec3-6895eae83abc
+:ADDED: [2026-10-21 Wed 18:01]
+:END:
+
+Freeze the cases and assert explicit expectations.

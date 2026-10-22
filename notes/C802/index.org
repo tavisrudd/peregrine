@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C802
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C721 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16126-acd2-7054-8c8b-8a72ac40c534
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+#+title: C802 — First tree-search keystroke prepares labels off the UI thread
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16126-acd2-7054-8c8b-8a71eda6cdef
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+The first tree-search keystroke in a document renders every heading's plain
+label on the UI thread: about 3.4 ms at 2,000 headings and about 17 ms at
+10,000. Split from [[file:../C721/index.org][C721]] (after
+[[file:../C701/index.org][C701]] made later keystrokes cheap).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16126-acd2-7054-8c8b-8a707937bdef
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+Prepare the labels on a worker through =WorkerJob=, bounded and
+cancellable. Supervisor decision (2026-10-21): while labels are missing, the
+search keeps the prior complete results or shows an explicit pending state
+until labels are ready; it never reports "no matches" for labels not yet
+prepared, and there is no document-only incremental search semantics. Generic
+over tree entries. Refine into allowed paths, done-when and stop rules before
+dispatch.
+
+* TODO First tree-search keystroke prepares labels off the UI thread
+:PROPERTIES:
+:ID: org:01a16126-acd2-7054-8c8b-8a6f931eb8c6
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+Design the readiness contract, then move first-keystroke label preparation
+to a worker.

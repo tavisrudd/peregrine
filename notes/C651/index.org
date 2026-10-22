@@ -10,11 +10,20 @@
 :ID: org:01a152fb-8c57-7250-a1d2-c193ce3868a4
 :ADDED: [2026-10-19 Mon 00:06]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:02]--[2026-10-21 Wed 18:03] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C651 — Directory mode check expects a slash the 54-column root row cuts off
 #+date: 2026-10-19
@@ -40,13 +49,81 @@ checking [[file:../C646/index.org][C646]].
 Allowed paths: =scripts/directory_mode_check.py=. Gate: the script passes on
 main at 100 and 54 columns and still fails when the root row loses focus.
 
-* TODO Root focus check at phone width
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:scripts/directory_mode_check.py][
+exercise and root_focused]] (lines 62–66) require the root basename plus slash
+anywhere on a marked row. The later root-visible check (lines 83–86) repeats
+that full label requirement without the marker. Both fail if clipping removes
+the basename or trailing slash, even when root selection and visibility are
+correct.
+
+[[file-rev:f65ba254:src/tui/entry_view.rs][EntryWindow::install_projection]]
+(lines 1782–1823) replaces the root row with its sanitized home-relative path,
+icon and final slash. [[file-rev:f65ba254:src/tui/outline_tree.rs][OutlineTree
+row painting]] (lines 540–555) clips that prepared text to the allocated cells
+and puts the selection marker in the first gutter cell. The slash is not
+evidence the checker can require at every width.
+
+Duplicate check: [[file:../C673/index.org][C673]] is the separate content-check
+scope-suffix clipping assumption; it does not repair these root predicates.
+Searches for the initial-root wait and root-label requirement found no other
+owning task.
+
+Allowed paths: =scripts/directory_mode_check.py=, including pure root-row predicate regressions
+alongside its helpers; this card. Do not change the shared PTY observer or
+viewer.
+
+Out of scope: Changing root labels, clipping or directory focus behavior; fixing C673;
+revising the checker's latency/RSS reporting; longer sleeps/timeouts; and
+accepting any row with a selection marker as the root.
+
+Done when:
+- [ ] A deterministic regression fails on main: captured-style 54-column rows
+  whose root path is clipped before its slash still identify the root and its
+  selection correctly. Cover clipping before the basename too, not only deleting
+  the final slash.
+- [ ] Identify the root inside the directory listing using its known displayed
+  path prefix and row/gutter structure, then inspect that row's first-cell
+  selection marker. The root-visible check reuses the same identity predicate
+  without requiring focus.
+- [ ] Negative cases reject a selected child, missing root, a root-looking
+  string in preview/modeline text and a marker on another row. Test the same
+  predicates used by the live checker; do not duplicate their expressions only
+  in tests.
+- [ ] The complete checker passes at 100 and 54 columns on the same binary,
+  retaining initial root focus, root visibility after arrow/wheel traversal and
+  all clear-to-root checks. A deliberate loss of root focus still fails.
+- [ ] Private-terminal review with opened screenshots at both widths confirms
+  the clipped root remains selected, then child selection and root restoration
+  work. No performance measurement or added settling sleep is required.
+
+Stop and record if: No surviving path prefix distinguishes the root from another listing row; the
+actual frame lacks the root or selects the wrong row; or fixing the predicate
+exposes a separate query/preview failure. Record that frame instead of weakening
+the marker or visibility assertions.
+
+* TODO Root-row predicate
 :PROPERTIES:
 :ID: org:01a152fb-8c57-7250-a1d2-c1903554a77b
 :ADDED: [2026-10-19 Mon 00:06]
 :END:
 
-Match the root row by what survives the cut, not the trailing slash.
+Extract one pure visible-root identity check with a separate first-gutter-cell focus check.
+
+* TODO Clipped and misleading rows
+:PROPERTIES:
+:ID: org:01a16127-07a3-7271-8612-d1c75d1009db
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+add failing phone-width cases and negative preview/child-marker counterexamples.
+
+* TODO Checker acceptance
+:PROPERTIES:
+:ID: org:01a16127-07a3-7271-8612-d1c60076ce75
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+run the existing wide/deep scenarios at both widths and inspect the root/child transitions.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -57,3 +134,10 @@ Match the root row by what survives the cut, not the trailing slash.
   alike ("timed out waiting for initial root focus" at 54 columns). The
   fixtures live under =~/.cache/org-view/directory-check-*=, so the cut depends
   on how long that path is on the host.
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16127-07a3-7271-8612-d1c5b52a5943
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

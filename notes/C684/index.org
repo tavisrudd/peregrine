@@ -10,11 +10,20 @@
 :ID: org:01a156c3-e2ac-718d-b102-7f519a57b749
 :ADDED: [2026-10-19 Mon 17:44]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:54]--[2026-10-21 Wed 17:55] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C684 — Tree show waits for an in-flight tree-width render
 #+date: 2026-10-19
@@ -42,11 +51,89 @@ Allowed paths: =src/tui/preparation*=, =src/tui/document_view*=, tests,
 =docs/context/render.org=. Gate: a show summoned while the job runs renders
 once (test counts reflows), and its rows equal a fresh render.
 
-* TODO Hand the in-flight render to the tree show
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/tui/preparation.rs][
+spawn_tree_width_render]] (lines 83–104) renders an unregistered shell, then
+remembers its completed rows. The geometry producer calls
+[[file-rev:f65ba254:src/tui/document_view.rs][App::with_retained_literals]]
+(lines 369–391), which only probes ready rows before rendering. Neither path
+reserves an in-flight key.
+
+[[file-rev:f65ba254:src/tui/preparation/retained.rs][RetainedCache::prepare]]
+(lines 98–187) already serializes production for an equal key on workers, checks
+cancellation while waiting and releases failed ownership. The ready-only =get=
+(lines 80–93) intentionally makes in-flight keys look absent to UI. Use the
+existing generic cache protocol for both producers; do not make the UI wait for
+the low-priority job.
+
+Duplicate check: [[file:../C668/index.org][C668]] records this unfinished-job
+limitation in its delivered prewarming result. [[file:../C662/index.org][C662]]
+owns completed retained rows; [[file:../C684/index.org][this card]] owns joining
+their in-flight production. Searches for the exact producer and equal-key tree
+waits found no other live task.
+
+Allowed paths: =src/tui/preparation.rs= document producers; =src/tui/document_view.rs= retained
+construction; =src/tui/document_view/projection.rs= render-key/install helpers;
+focused tests there; =src/tui/preparation/retained.rs= only if a demonstrated
+protocol gap requires it; =docs/context/render.org= and
+=docs/context/background-work.org=; this card.
+
+Out of scope: New caches, UI waits/locks, source projection changes, new prefetch policy,
+worker-pool changes, and retaining window point, viewport or search state in the
+cache.
+
+Done when:
+- [ ] A regression fails on main with an acknowledged, gated prewarm producer:
+  summon the tree while it owns the same key; both jobs use one actual
+  row-render production and adopt identical shared rows after release. Count row
+  production, not reflow bookkeeping that each window still needs.
+- [ ] Rows, source correspondence and point/viewport placement equal a fresh
+  render. A different width, folds, drawers, prepared revision or theme cannot
+  join the wrong job.
+- [ ] Cancelled/failed prewarming releases the reservation; the foreground
+  worker can produce the key normally. Cancelling the foreground waiter does not
+  cancel a surviving prewarm owner. Cache capacity remains bounded and no UI
+  thread blocks.
+- [ ] Private-terminal checks at 100 and 54 columns, with opened screenshots,
+  cover early tree show, hide/show, resize during prewarming and closing the
+  buffer; phone layout starts no unnecessary side-by-side prewarm.
+
+Stop and record if: Equal keys do not prove equal output, ownership transfer requires keeping a
+cancelled window alive, foreground waiting deadlocks with low-priority
+production, or sharing needs another cache implementation. Record the exact
+ownership/key counterexample rather than changing worker scheduling.
+
+* TODO Producer reservation
 :PROPERTIES:
 :ID: org:01a156c3-e2ac-718d-b102-7f4e0e1b3148
 :ADDED: [2026-10-19 Mon 17:44]
 :END:
 
-Let the show's stage take over or await the running tree-width job rather than
-starting a second render of the same key.
+Route both retained document producers through the existing equal-key worker preparation protocol.
+
+* TODO Cancellation and identity
+:PROPERTIES:
+:ID: org:01a16121-43d5-7648-bcda-1a23eb9b71a2
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+add gated overlap, failure and different-key regressions with actual row-production counts.
+
+* TODO Adoption parity
+:PROPERTIES:
+:ID: org:01a16121-43d5-7648-bcda-1a22ca016404
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+verify geometry/position parity and terminal tree transitions, then update the two ownership descriptions.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1611b-5b8a-7683-8d92-933edb4522f3
+:ADDED: [2026-10-21 Wed 17:55]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16121-43d5-7648-bcda-1a21b2d7706b
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

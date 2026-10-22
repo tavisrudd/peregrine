@@ -9,12 +9,25 @@
 :SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a7c42c6cb79e433a4
 :ID: org:01a15a19-44b5-7702-b38a-7dc51531453e
 :ADDED: [2026-10-20 Tue 09:16]
+:DEPENDS_ON: C717
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:04]--[2026-10-21 Wed 18:05] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C717 [2026-10-21 Wed 18:08]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
 #+title: C714 — Directory query path rebuilding
 #+date: 2026-10-20
@@ -40,16 +53,94 @@ Both run on the worker on every keystroke over up to 50,000 entries. Estimate: p
 
 Allowed paths: =src/directory/= and its tests, =docs/context/resource-providers.org= or the directory section of the context doc that routes =src/directory/=. Depends on [[file:../C713/index.org][C713]] for measurement. Gate: a two-point scaling test at N and 2N entries and fixed depth asserts per-entry instructions or allocations do not grow with depth; a =count_allocations= test on a content query over a fixture with many files and few hits shows no allocation per non-hit entry; =reused_label_ancestry_preserves_nested_unicode_and_sanitized_highlights= and =empty_and_whitespace_file_queries_preserve_content_eligibility_and_ranges= still pass. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Use the directory phase profile with a nonempty query on the nested fixture, and =scripts/directory_mode_check.py= and =scripts/directory_content_check.py= for parity in tmux.
 
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/directory/query.rs][
+Facts::match_entries]] (lines 393–402) still rebuilds each nonempty path
+predicate through [[file-rev:f65ba254:src/directory.rs][
+Facts::write_relative_label]] (lines 479–502), which walks to root, reverses the
+chain and copies every ancestor label. It reuses vector/string capacity, but not
+a sibling's already-written prefix. Empty file predicates already skip that work
+(query lines 386–391).
 
-* TODO Reuse the sibling prefix
+Two claims need updating: the node is already 32 bytes after
+[[file:../C716/index.org][C716]], and label character counts are already cached
+per query (query lines 366–370 and 407–410), from the completed highlight work
+on [[file:../C705/index.org][C705]] and [[file:../C715/index.org][C715]]. Do not
+reimplement those changes.
+
+The separate content route still groups owned hit paths (query lines 299–303)
+and builds a full path for every eligible file/symlink to probe them (lines
+373–384). That is a second job. Recommend the first slice reuse sibling label
+prefixes; split content-hit resolution into a follow-up sharing a single
+raw-path descent helper with the selected-entry follow-up on
+[[file:../C717/index.org][C717]].
+
+Duplicate check: [[file:../C664/index.org][C664]] narrows query candidates; it
+does not reuse label construction within this pass. [[file:../C718/index.org][
+C718]] caches ASCII properties for matching and may later benefit from an
+immutable label representation, but does not own sibling formatting. C713's
+nonempty-query profiler is already delivered.
+
+Allowed paths: First slice: =src/directory/query.rs= scratch and nonempty file-predicate loop;
+=src/directory.rs= existing relative-label helper if a reusable prefix operation
+belongs there; tests in =src/directory/query.rs= and =src/directory/tests.rs=;
+=docs/context/navigation-and-pickers.org=; this card.
+
+Out of scope: Content-hit joining, selection lookup, a whole-snapshot path arena, ASCII
+matcher changes, node packing, empty-query behavior and another character-count
+cache.
+
+Done when:
+- [ ] A regression fails on main: after the first sibling, additional siblings
+  reuse the same parent text/ancestry prefix without repeated parent-chain
+  walks. Test deterministic construction visits at N and 2N siblings and
+  fixed/different depths.
+- [ ] Mixed parents and branches rebuild the correct prefix; a previous
+  directory's appended slash cannot leak into the next sibling. Unicode,
+  sanitized labels, relative ancestry and highlight offsets remain identical to
+  full construction.
+- [ ] Existing nested-ancestry and empty/whitespace content-eligibility
+  regressions pass unchanged. Warm scratch stays bounded and no new per-entry
+  allocation is introduced.
+- [ ] One named measurement, =directory sibling-prefix A/B=, uses the C713
+  nonempty-query nested fixture with retained control/candidate/A/A null,
+  isolating construction from matching and checking output parity. Matching must
+  still inspect deeper path text; do not require its total instructions to be
+  depth-independent.
+- [ ] At 100 and 54 columns, private-terminal checks with opened screenshots
+  cover broad/narrow path queries, directories, sibling selection and query
+  clearing.
+
+Stop and record if: Sibling adjacency does not hold for the processed entries; prefix reuse changes
+sanitation or character offsets; improvement requires the deferred path arena;
+or the desired gate treats longer path matching as constant work. Record the
+specific topology/cost instead of adding a second cache or combining content
+joining.
+
+Decision (supervisor, 2026-10-21): depends on [[file:../C717/index.org][C717]], which owns the shared selected-path descent helper; reuse it rather than writing a second descent.
+
+* TODO Prefix invariant
 :PROPERTIES:
 :ID: org:01a15a1a-426c-7787-a2d6-0f5634d231f7
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
 
-Cheapest step: remember the last parent and the byte length of =text= up to and including its trailing =/=. When =nodes[entry].parent= equals it, truncate to that length and push only the entry's label; pop the last element of =chain= the same way. Fall back to the full walk when the parent changes. Keep a per-node character count instead of recounting labels per ancestor (this also covers the micro-cost noted on [[file:../C705/index.org][C705]]).
+Record parent identity, reusable byte length and ancestry length, with mixed-parent and directory-slash counterexamples.
 
-If the profile shows the walk still matters, build a relative-path arena once per immutable =Facts=: one =String= plus =Vec<u32>= offsets, a per-entry ASCII bit and per-label character counts, held in a =OnceLock= on the snapshot and counted in =retained_bytes= (about 2 MB at 50,000 entries). Each keystroke is then one sequential scan of contiguous bytes. The arena only caches what =write_relative_label= produces, so labels stay sanitized. The same arena gives the Orderless matcher a precomputed ASCII bit (see [[file:../C718/index.org][C718]]).
+* TODO Sibling construction
+:PROPERTIES:
+:ID: org:01a16127-07bf-76a6-a437-1f5536a384ce
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+append only the sibling label when the parent matches and otherwise use the existing full writer.
+
+* TODO Parity and attribution
+:PROPERTIES:
+:ID: org:01a16127-07bf-76a6-a437-1f54aef9781e
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+run the named comparison and terminal checks; document content joining and shared descent as a separate follow-up.
 
 * TODO Content hits without per-entry paths
 :PROPERTIES:
@@ -69,3 +160,10 @@ Invert the join for content queries: ripgrep hits are far fewer than entries, so
   change measured only 3 to 5 percent fewer cycles there. Measuring the
   50,000-entry costs this card and C715 to C717 estimate needs a larger
   fixture size first.
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16127-07bf-76a6-a437-1f53d8952c8c
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

@@ -9,6 +9,13 @@
 :SESSION_ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 :ID: org:01a15fd5-4b76-74f4-a0b7-669f7aaedd0b
 :ADDED: [2026-10-21 Wed 11:59]
+:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 16:50]--[2026-10-21 Wed 17:32] => 0:42
+CLOCK: [2026-10-21 Wed 17:37]--[2026-10-21 Wed 17:39] => 0:02
+CLOCK: [2026-10-21 Wed 17:46]--[2026-10-21 Wed 18:00] => 0:14
+CLOCK: [2026-10-21 Wed 18:00]
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -18,6 +25,27 @@
 - Card state TODO → STARTED [2026-10-21 Wed 16:49]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- Clock-in [2026-10-21 Wed 16:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 17:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 17:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 17:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 17:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-21 Wed 18:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-21 Wed 18:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 #+title: C769 — M-. def search should answer from dumb-jump when LSP is cold/unavailable
 #+date: 2026-10-21
@@ -57,9 +85,13 @@ answer that arrives within the grace still wins. =ask= returns once, so no
 later answer can move a landing. Also: today an error from one backend
 (for example LSP) returns early and hides dumb-jump's answer; an error
 should fall through to the next backend and be reported only when no
-backend answers.
+backend answers. The grace applies to definition searches only; reference
+searches (=M-k=) keep waiting in priority order so the warm language server's
+exact list wins (supervisor review, 2026-10-21).
 
 Allowed paths: =src/xref.rs= and its tests, =docs/context/source-view.org=,
+=docs/context/navigation-and-pickers.org= (xref search order, supervisor
+review 2026-10-21),
 =README.md= only if it describes the search order or budgets.
 
 Out of scope: LSP budgets and ra-multiplex handling in =src/xref/lsp.rs=;
@@ -67,34 +99,109 @@ the browser build; dumb-jump or locals backends themselves; warm-session
 detection.
 
 Done when:
-- [ ] Grace behaviour in =ask=, with the grace as a named constant and a
+- [X] Grace behaviour in =ask=, with the grace as a named constant and a
   doc comment saying why.
-- [ ] Backend errors fall through as above.
-- [ ] Unit tests with fake backends (a stalled higher-priority one, a fast
+- [X] Backend errors fall through as above.
+- [X] Unit tests with fake backends (a stalled higher-priority one, a fast
   lower one): the lower answer returns within the grace, not after the
   stall; a higher answer inside the grace wins; an erroring higher backend
   does not hide a lower answer; all backends empty still gives the existing
   result. Tests must fail on main.
-- [ ] Polling stays bounded and cancellable (permit checked each pass); no
+- [X] Polling stays bounded and cancellable (permit checked each pass); no
   new thread per backend beyond what exists.
-- [ ] Docs check done; no measurement.
+- [X] Docs check done; no measurement.
 
 Stop and record if: fake backends cannot be injected into =ask= without a
 change outside the allowed paths; or the grace interacts with the overall
 search deadline in a way the card does not cover. Record and ask.
 
-* TODO Grace period and error fall-through
+* DONE Grace period and error fall-through
 :PROPERTIES:
 :ID: org:01a15fd5-4b76-74f4-a0b7-669c0d7b38d5
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 16:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 Implement the decision above in =xref::ask=.
 
-* TODO Tests with stalled and failing backends
+The controller retains backend priority while polling all pending jobs. Search
+kind owns the grace policy: definitions allow 250 ms after a definite answer,
+while references keep waiting for earlier backends to retain the exact list.
+An earlier definition can replace the candidate during its grace, without
+restarting the interval. The owning permit is checked each pass, preserving
+cancellation and its existing overall deadline. Completed jobs are removed
+before another poll. Returning drops remaining jobs. Errors are retained in
+priority order and reported only if no definitions or mentions answer.
+
+The navigation and source-view context paragraphs now describe definition-only
+grace and error fall-through for both search kinds. The source-view paragraph
+is a list item and its source pin contains the committed grace constant.
+
+* DONE Tests with stalled and failing backends
 :PROPERTIES:
 :ID: org:01a160df-0fc2-7696-ae38-58f14e59a300
 :ADDED: [2026-10-21 Wed 16:49]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 17:00] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 The unit tests listed under "Done when".
+
+The corpus failure is resolved after refreshing the build-script snapshot.
+Supervisor review added a reference-priority regression and a long injected
+grace for the delayed higher-priority test. Full validation is running for the
+review changes; main is held for the handoff.
+
+Fake backends cover a fast definition against a five-second higher-priority
+stall, an earlier definition arriving during the grace, an error followed by a
+definition or mentions, retained error reporting when nobody answers, and empty
+results. The focused tests pass with the new controller. Substituting the
+original controller from the starting main revision makes the stalled-backend
+and error-fall-through regressions fail: the former chooses the late answer, and
+the latter reports the error instead of returning the available definition.
+
+The reference regression waits for a five-second higher-priority backend and
+checks that its exact answer wins over the fast lower one. The higher-priority
+definition test uses an injected ten-second grace; the definition stall test
+keeps its original margins.
+
+The docs check covers the changed controller contract and the README's search
+order and budgets. No measurements were run, as requested.
+
+Private-terminal checks at 100 and 54 columns used a deliberately stalled
+ra-multiplex executable. =M-.= opened the unique project definition; point could
+move down at the landing, and =q= returned to the origin. Opened screenshots
+showed the name pulse, syntax colors, cursor row and fitted modeline at both
+widths. The private server and its viewers were stopped.
+
+Separate observation: after moving down at the destination in the desktop
+fixture, one =b= left that file displayed. =q= returned correctly. This has not
+been compared against the starting revision and is outside the controller's
+allowed scope.
+
+The full workspace suite passed before commit and again after rebasing. One
+intervening parallel run failed the existing link-preview unchanged-paint
+allocation assertion (two allocations against zero); its isolated rerun and the
+subsequent full suite passed without source changes. That intermittent assertion
+remains a validation limitation outside this card's allowed paths.
+
+The review changes are ready for full validation and a follow-up commit. The
+known C774 directory-preview resize assertion already passed in isolation and
+in the prior full suite. No measurements were run.
+
+** Handoff decision
+:PROPERTIES:
+:ID: org:01a1611e-e96f-7176-bbbd-858b9af8f60f
+:ADDED: [2026-10-21 Wed 17:59]
+:END:
+The supervisor permits formatting and refreshed corpus tests after a rebase
+that adds only prose, when the protected-path diff is empty and Clippy already
+passed on unchanged source. Main is held until C769 lands. The current review
+changes source, so the full checks run once with build.rs touched first.

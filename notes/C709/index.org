@@ -10,11 +10,20 @@
 :ID: org:01a1580c-fe82-7770-8373-5300b95d493d
 :ADDED: [2026-10-19 Mon 23:43]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:08]--[2026-10-21 Wed 18:09] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C709 — Hover-selected link preview loads have no trace owner
 #+date: 2026-10-19
@@ -46,12 +55,89 @@ task under the pointer event that set the hover, shown by a test like
 =preview_load_records_under_the_last_movement_before_it=; hovering allocates
 nothing extra.
 
-* TODO Hover owner for preview loads
+Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=, [[file-rev:f65ba254:src/tui/key_input.rs][
+Decoder::read_observed]] (lines 417–437) already assigns pointer motion a real
+=Kind::Mouse= event and ingress stamp.
+[[file-rev:f65ba254:src/tui/interaction_timing.rs][event_group]] (lines 845–850)
+gives moved events a separate cohort. The card's question about creating a hover
+event is therefore stale: reuse the delivered pointer event; do not mint another
+event.
+
+[[file-rev:f65ba254:src/tui.rs][App::update_hover_in]] (hover-state update,
+lines 2333–2360) installs hover facts without retaining their owner.
+[[file-rev:f65ba254:src/tui/link_preview.rs][companion selection and
+update_placement]] (lines 597–608 and 218–230) retain only cursor-motion
+ownership, then consume it around preview selection on a later poll. The missing
+link is ownership of the hover fact that wins that selection.
+
+Duplicate check: [[file:../C660/index.org][C660]] owns completed point-motion
+attribution and its retained-owner test. Only this card owns the remaining hover
+case. Existing pointer stamps mean ingress/collector redesign is unnecessary.
+
+Allowed paths: =src/tui.rs= existing hover update; =src/tui/link_preview.rs= hover selection
+and deferred owner; focused tests there;
+=docs/context/navigation-and-pickers.org= to remove the recorded hover debt;
+this card.
+
+Out of scope: New event IDs, changing pointer cohorts, retaining unrelated poll-turn
+ownership, tracing idle frames, new preview workers, and per-mode hover
+implementations.
+
+Done when:
+- [ ] A regression fails on main: pointer event A selects a hovered link,
+  polling runs under unrelated event B, and the resulting preview request/worker
+  task retains A's event and admitted command through =DeferredOwner=.
+- [ ] Multiple hover changes before polling select the newest winning fact and
+  its own event. Motion that selects nothing, leaves the body or loses its
+  revision cannot supply a stale owner to a later load.
+- [ ] Hover precedence, retained-hover behavior and cursor fallback stay
+  unchanged. Cursor-motion and mode-enable attribution still pass; geometry-only
+  reprojection cannot borrow the last pointer event.
+- [ ] Owner capture is bounded Copy state with zero extra allocations in the
+  existing warm pointer-motion regression. No new owner is fabricated for
+  synthetic unstamped input.
+- [ ] At 100 and 54 columns, private-terminal checks with opened screenshots
+  exercise hover-triggered previews and inspect one explicit trace dump for
+  pointer-to-worker identity. This is causal validation, not a latency
+  measurement.
+
+Stop and record if: The routed hover no longer carries the original input context; attribution needs
+another interaction root; retained-hover ownership cannot be distinguished from
+a new selection; or a source/document-specific hover copy is proposed. Record
+the owner/fact counterexample instead of guessing from the latest event.
+
+* TODO Hover fact owner
 :PROPERTIES:
 :ID: org:01a1580c-fe82-7770-8373-52fdb773685f
 :ADDED: [2026-10-19 Mon 23:43]
 :END:
 
-Decide whether a hover is its own event (pointer motion may not create one
-today) or reuses the pointer event that delivered it, then capture that owner
-on the companion when hover selects a link, through =DeferredOwner=.
+Retain the delivered pointer's deferred owner beside the fact that changes preview selection.
+
+* TODO Selection handoff
+:PROPERTIES:
+:ID: org:01a1612b-0826-70ca-9e11-2fe194f74470
+:ADDED: [2026-10-21 Wed 18:12]
+:END:
+
+consume that owner only when its fact wins the existing preview request.
+
+* TODO Causal regression
+:PROPERTIES:
+:ID: org:01a1612b-0826-70ca-9e11-2fe0c9270ee2
+:ADDED: [2026-10-21 Wed 18:12]
+:END:
+
+add unrelated-poll, superseded-hover and no-hit cases, then inspect both terminal widths and update the debt note.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16128-3025-77ac-93f1-dd3160e3cf0a
+:ADDED: [2026-10-21 Wed 18:09]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1612b-0825-7698-92e1-1e17f071e2da
+:ADDED: [2026-10-21 Wed 18:12]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

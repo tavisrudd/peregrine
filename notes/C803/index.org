@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C803
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C721 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16126-ad14-7104-a8d4-ffd9495b3133
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+#+title: C803 — Tree search labels for source outlines
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16126-ad14-7104-a8d4-ffd82f843ad4
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+Source trees still strip every cached styled row per keystroke in
+=SourceTreeEntries::search_text= (=src/tui/source_view.rs=), where document
+trees keep plain labels by outline node since
+[[file:../C701/index.org][C701]]. Split from
+[[file:../C721/index.org][C721]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16126-ad14-7104-a8d4-ffd786b177ea
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+Use the same plain-label mechanism for source trees through the shared tree
+entries interface, not a source-only copy. Gate: a later keystroke in a large
+source tree strips no styled rows and allocates per C701's bound; identical
+matches. Refine into allowed paths, done-when and stop rules before dispatch.
+
+* TODO Tree search labels for source outlines
+:PROPERTIES:
+:ID: org:01a16126-ad13-7751-b3f2-0ed2910227e8
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+Carry plain labels for source outline nodes through the shared tree
+entries search.

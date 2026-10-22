@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C801
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C718 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16126-ac8d-7497-ad11-a01d0a8b14cc
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+#+title: C801 — Palette colour lookup without hashing per SGR colour
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16126-ac8d-7497-ad11-a01c0f56096f
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+=Palette::id= in =src/tui/canvas.rs= is a =HashMap<u32, u16>= probed for
+every SGR colour in =apply_sgr= and twice per syntax run (foreground and
+background) in =paint_syntax_slice= in =src/tui/source_view.rs=. Warm frames
+decode rows again, so this is a fixed per-frame cost, estimated from reading
+(not measured) at 20 to 50 us per full frame at 210 by 60. Split from
+[[file:../C718/index.org][C718]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16126-ac8d-7497-ad11-a01b2635aff2
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+Allowed paths: =src/tui/canvas.rs= palette and its callers' lookups in
+=src/tui/source_view.rs=, their tests. Gate: identical output; no hashing per
+colour on warm frames (for example a small direct-mapped front cache or ids
+carried with decoded runs); a count test showing fewer probes; one release
+comparison with the source scroll harness. Refine into done-when and stop rules
+before dispatch.
+
+* TODO Palette colour lookup without hashing per SGR colour
+:PROPERTIES:
+:ID: org:01a16126-ac8c-715a-b52d-0f5aa2b4eb94
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+Measure the current probe count, then remove the per-colour hashing.

@@ -10,11 +10,20 @@
 :ID: org:01a15834-1b26-71bb-8923-889c03ce7637
 :ADDED: [2026-10-20 Tue 00:26]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:11]--[2026-10-21 Wed 18:12] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C711 — Checker scripts share one settle helper
 #+date: 2026-10-20
@@ -43,11 +52,99 @@ Allowed paths: =scripts/= and =docs/context/ui-testing.org=. Gate: one shared
 settle helper used by every checker that waits for quiet, and each changed
 checker passes at 100 and 54 columns.
 
-* TODO One settle helper for the checkers
+Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=, [[file-rev:f65ba254:scripts/core_event_check.py][
+Viewer.settle]] (lines 160–169) is already in the shared observer module most
+checkers import. Its quiet window restarts after each completed frame. Several
+local drains instead use one fixed deadline:
+[[file-rev:f65ba254:scripts/interaction_stats_check.py][drain]] (lines 25–28),
+[[file-rev:f65ba254:scripts/zoxide_check.py][settle]] (lines 36–41) and
+[[file-rev:f65ba254:scripts/directory_mode_check.py][root-to-child observation]]
+(lines 73–74). A frame arriving near their deadline gets almost no subsequent
+quiet period.
+
+The shared helper also returns success if its final read reaches the overall
+timeout before a full quiet interval has elapsed. That boundary needs
+deterministic coverage. Not every drain is a quiet wait: fixed observation
+windows in latency/cursor checkers, raw capture in frame_check and Picker's
+protocol quiet check have separate contracts.
+
+Duplicate check: [[file:../C658/index.org][C658]] introduced the shared helper
+after the mid-wheel click race. [[file:../C651/index.org][C651]] changes root
+identity predicates, not settling. [[file:../C673/index.org][C673]] changes
+content readiness assertions. No other consolidation card was found.
+
+Recommended split: first fix the canonical helper and migrate the simple Viewer
+quiet waits. Leave raw readers, fixed-duration measurement windows and picker
+transport acknowledgements for separately reviewed adapters, not mechanical
+substitution.
+
+Allowed paths: First slice: =scripts/core_event_check.py=; =scripts/test_core_event_check.py=
+deterministic helper tests; quiet waits in =scripts/directory_mode_check.py= and
+=scripts/interaction_stats_check.py=; =docs/context/ui-testing.org=; this card.
+
+Out of scope: Lengthening sleeps/quiet thresholds, changing semantic readiness predicates,
+replacing fixed-duration sampling, migrating every raw terminal reader in one
+patch, and changing viewer pacing.
+
+Done when:
+- [ ] A deterministic fake-clock/frame-reader regression fails on main: a frame
+  just before the overall deadline cannot count as a completed quiet interval.
+  Cover repeated paced frames, true quiet completion and never-quiet failure
+  without real sleeps.
+- [ ] The canonical helper measures silence since the last completed frame,
+  enforces one overall bound and reports failure with useful frame/screen
+  diagnostics. An exited viewer is not accepted merely because no more frames
+  arrived.
+- [ ] Both first-slice callers delegate their quiet wait to that helper; they
+  retain their existing result/focus assertions. The directory checker cannot
+  click a row while the forced burst is still producing frames.
+- [ ] Changed checker scenarios pass at 100 and 54 columns, with
+  private-terminal screenshots opened for directory selection/click behavior. No
+  latency comparison is required; incidental reported timings are not a
+  performance claim.
+- [ ] Record the remaining adapters by contract: fixed observation windows stay
+  fixed; true quiet waits migrate only after preserving reader/error and picker
+  protocol behavior.
+
+Stop and record if: A caller requires exact result readiness rather than quiet, its reader cannot
+distinguish timeout from process exit, or consolidation changes a measurement
+interval. Preserve that caller and record its contract instead of increasing the
+quiet delay.
+
+Decision (supervisor, 2026-10-21): split approved. This card fixes the shared helper and moves the simple viewer quiet waits; raw readers, measurement windows and picker acknowledgements moved to [[file:../C804/index.org][C804]].
+
+* TODO Canonical boundary regression
 :PROPERTIES:
 :ID: org:01a15834-1b26-71bb-8923-8899d70af866
 :ADDED: [2026-10-20 Tue 00:26]
 :END:
 
-Move =Viewer.settle()= into the shared observer module the checkers import
-(or create one), replace each local drain loop with it, and run each checker.
+Drive virtual frame arrivals and clock advances through the actual helper.
+
+* TODO Shared quiet semantics
+:PROPERTIES:
+:ID: org:01a1612b-0830-76ef-870a-b4e59143c669
+:ADDED: [2026-10-21 Wed 18:12]
+:END:
+
+correct the overall-deadline boundary and delegate the two simple Viewer quiet waits.
+
+* TODO Functional migration check
+:PROPERTIES:
+:ID: org:01a1612b-0830-76ef-870a-b4e467d3059f
+:ADDED: [2026-10-21 Wed 18:12]
+:END:
+
+run both widths and document the separately scoped reader/protocol adapters.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1612a-81ec-7542-88ce-6fab9a30fa9c
+:ADDED: [2026-10-21 Wed 18:12]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1612b-0830-76ef-870a-b4e378d9ea45
+:ADDED: [2026-10-21 Wed 18:12]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

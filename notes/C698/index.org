@@ -10,11 +10,20 @@
 :ID: org:01a157a4-d049-739b-aafb-b48b43a50647
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:59]--[2026-10-21 Wed 18:00] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C698 — Allocation and scaling tests fail in release test builds
 #+date: 2026-10-19
@@ -41,11 +50,109 @@ Allowed paths: those tests and the code they measure, =docs/context/measurement.
 Gate: each passes in both debug and release test builds, or is marked debug-only
 with the reason.
 
-* TODO Make the tests profile-independent
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, the three tests still exist, but reading does not establish
+that their failures are release-only or share a cause. No test execution was
+permitted in this research pass; retain the reported failures as historical
+evidence, not a verified optimization diagnosis.
+
+[[file-rev:f65ba254:src/tui/alloc_regression.rs][
+repeated_match_preparation_scales_with_input]] (lines 100–108) times text
+construction, occurrence preparation and result destruction together through
+[[file-rev:f65ba254:src/alloc_count.rs][assert_linear_time]] (lines 100–121).
+That helper compares seven CPU-time ratios against 3.0 and assumes work lasts
+roughly 50 ms. Black-boxing the output already exists; merely adding it again is
+not a fix.
+
+[[file-rev:f65ba254:src/tui/point_information.rs][
+real_source_facts_and_idle_polling_do_not_allocate]] (lines 343–384) uses live
+repository source and exact runtime/resource admission before counting.
+[[file-rev:f65ba254:src/tui/source_view/highlight.rs][
+viewport_rows_parse_only_through_the_viewport_and_match_the_chunk]] (lines
+2025–2069) scans the current top-level source files and requires a majority to
+have shorter viewport windows. Neither assertion proves an optimizer problem;
+the latter also depends on changing corpus shape.
+
+Recommended split: three independent test repairs, not one production
+optimization. Make the first slice the timing-based occurrence scaling test.
+Park the source-facts allocation diagnosis and frozen viewport-corpus diagnosis
+as separate follow-ups, each requiring its actual failing assertion before
+changes.
+
+Duplicate check: only this card names the three failing tests.
+[[file:../C233/index.org][C233]] is related allocation/scaling infrastructure,
+not this profile audit. [[file:../C699/index.org][C699]] owns a different
+harness-layout race; do not conflate it with the synchronous viewport parser
+test.
+
+Allowed paths: First slice: the named scaling test in =src/tui/alloc_regression.rs=; test-only
+work counters at occurrence preparation in =src/search_pattern.rs= and
+=src/tui/search_ui.rs= if necessary; =docs/context/measurement.org=; this card.
+No production behavior changes.
+
+Out of scope: Repairing all three unrelated tests in one patch, changing matcher semantics,
+raising CPU-ratio limits, increasing sleeps or timing repetitions until green,
+and marking semantic correctness/allocation coverage debug-only merely because
+release failed.
+
+Done when:
+- [ ] Record the exact assertion and input of each reported failure in debug and
+  release on the same revision. If a failure cannot be reproduced with identical
+  inputs, state that limit; do not infer allocation elision or inlining from the
+  profile label alone.
+- [ ] A deterministic regression demonstrates the scaling test's old timing
+  verdict is not the algorithmic contract. Replace its wall/CPU pass condition
+  with bounded actual matcher work over N, 2N and 4N fixed inputs, consuming
+  results and checking their occurrence/paint semantics.
+- [ ] Counter coverage rejects an intentionally quadratic work schedule without
+  needing a slow or loaded machine. Count relevant examined input/candidate
+  work, not only the number of output matches; setup, initialization and
+  destruction stay outside the asserted algorithmic budget.
+- [ ] The first-slice regression passes identically in debug and release,
+  independently and in the normal parallel suite. Counter instrumentation is
+  test-only and the other two failures remain explicitly tracked rather than
+  silently excluded.
+- [ ] No UI change, screenshots, added sleep or performance measurement is
+  required for this test-only verdict repair.
+
+Stop and record if: Measured work is actually superlinear; deterministic counters require a
+production algorithm change; the allocation test exposes real owner admission
+failure; or the viewport failure is a parser correctness difference. Split that
+evidence into the owning implementation task instead of weakening assertions.
+
+Decision (supervisor, 2026-10-21): split approved. This card is the timing-based occurrence scaling test; the source-facts allocation test moved to [[file:../C798/index.org][C798]] and the viewport-corpus test to [[file:../C799/index.org][C799]].
+
+* TODO Failure classification
 :PROPERTIES:
 :ID: org:01a157a4-d049-739b-aafb-b4883e3ef8c3
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
 
-Find what differs under optimization (inlining, allocation elision, timing) and
-fix each test's assumption.
+Capture the three precise assertion signatures with fixed revision/input, separating profile effects from corpus or parallel-state effects.
+
+* TODO Deterministic scaling contract
+:PROPERTIES:
+:ID: org:01a16121-4407-7027-bed3-bbbe7bad763e
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+instrument relevant test-only matcher work and replace the mixed CPU-time verdict with input/output-aware bounds.
+
+* TODO Profile validation
+:PROPERTIES:
+:ID: org:01a16121-4407-7027-bed3-bbbdd2d0ecc2
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+run the first slice in both profiles and record the two separate remaining repair routes.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1611f-aaf8-745a-97a5-e62e516cd811
+:ADDED: [2026-10-21 Wed 18:00]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16121-4407-7027-bed3-bbbc78903f99
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

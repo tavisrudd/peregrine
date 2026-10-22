@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C798
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C698 refinement (2026-10-21)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16120-f33c-7240-bb26-044aacad4623
+:ADDED: [2026-10-21 Wed 18:01]
+:END:
+#+title: C798 — Source-facts allocation test fails in release test builds
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16120-f33c-7240-bb26-04490f05837c
+:ADDED: [2026-10-21 Wed 18:01]
+:END:
+
+=real_source_facts_and_idle_polling_do_not_allocate= in
+=src/tui/point_information.rs= was reported failing in release test builds. It
+uses live repository source and exact runtime and resource admission before it
+counts allocations, so the failure may come from fixture readiness rather than
+an optimizer difference. Split from [[file:../C698/index.org][C698]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16120-f33c-7240-bb26-04485015ac4b
+:ADDED: [2026-10-21 Wed 18:01]
+:END:
+
+First obtain the actual failing assertion in a release test build, then fix
+the test or the cause. Keep exact ownership and zero allocations after explicit
+fixture readiness; no lengthened sleeps or relaxed counts. Allowed paths: the
+test and its fixture helpers in =src/tui/point_information.rs=. Refine into
+done-when and stop rules once the assertion is known.
+
+* TODO Source-facts allocation test fails in release test builds
+:PROPERTIES:
+:ID: org:01a16120-f33c-7240-bb26-0447ddf166ae
+:ADDED: [2026-10-21 Wed 18:01]
+:END:
+
+Reproduce the release failure and record the failing assertion here.

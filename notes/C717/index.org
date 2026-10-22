@@ -10,11 +10,20 @@
 :ID: org:01a15a19-45df-71c1-b62f-60636e322c8b
 :ADDED: [2026-10-20 Tue 09:16]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:03]--[2026-10-21 Wed 18:04] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C717 — Directory projection walks
 #+date: 2026-10-20
@@ -40,14 +49,90 @@ The retained walk in =project= (lines 72-80) sets =retained[node] = true= up the
 
 Allowed paths: =src/directory/summary.rs= and its tests. Depends on [[file:../C713/index.org][C713]] for measurement. Gate: existing summary tests pass; a scaling test at N and 2N nodes shows =selected_entry= work follows depth times siblings rather than N; the selection tests in =src/directory/tests.rs= and =entry_view.rs= (=spread_directory_rows_select_*=, =attached_queries_and_selection_*=) pass unchanged. Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Directory phase profile with a broad query and a selected path.
 
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/directory/summary.rs][project
+retained walk]] (lines 72–87) still traverses every matching entry's ancestors
+after they are already marked. =selected_entry= (lines 913–953) still scans all
+nodes and compares parent-chain names. Its parameter is named retained, but the
+caller passes =selection_eligible=, containing matches plus the root-selectable
+policy; a replacement must not select an ancestor that is only retained as
+context.
 
-* TODO Stop the retained walk at a marked ancestor
+The card's 80-byte node cost is stale: [[file:../C716/index.org][C716]]
+delivered 32-byte nodes, verified by the current
+[[file-rev:f65ba254:src/directory.rs][Node representation]]. The repeated walks
+remain, but their old millisecond estimates are not measurements.
+[[file-rev:f65ba254:src/tui/entry_view/path_tree.rs][PathTree::project]] (lines
+149–157) already stops marking at a retained ancestor.
+
+Recommended split: first take only the retained-walk stop. Selection lookup is a
+separate bounded change sharing one raw-path descent helper with
+[[file:../C714/index.org][C714]]; do not duplicate it in summary and content
+joining.
+
+Duplicate check: C716 changed representation, not these traversals.
+[[file:../C749/index.org][C749]] addresses reuse of logical projection across
+width changes, not cold walk work. C714 overlaps the future path-descent helper,
+so coordinate ownership there. [[file:../C713/index.org][C713]] already supplies
+nonempty queries and selected-path measurement; it is no longer a missing
+harness prerequisite.
+
+Allowed paths: First slice: =src/directory/summary.rs= retained marking and test-only visit
+accounting; =src/directory/tests.rs=; =docs/context/navigation-and-pickers.org=
+if its algorithm description changes; this card.
+
+Out of scope: Selection lookup, content-hit path resolution, node packing, query matching,
+width-plan reuse, row formatting, and copying the zoxide tree implementation
+into this module.
+
+Done when:
+- [ ] A regression fails on main: a deep fixture with many sibling matches
+  visits each newly retained ancestor once, plus a bounded check per match,
+  rather than walking the same ancestor chain for every descendant. Use
+  deterministic visit counts at N and 2N, not CPU-time pass thresholds.
+- [ ] Match count, root retention, protected selection, context ancestors and
+  partial/omission rows are unchanged. Include a matching directory that an
+  earlier descendant already retained; stopping the walk cannot skip counting
+  its match.
+- [ ] Existing compact/spread selection and attached-query tests pass unchanged,
+  with output/highlight parity at 100 and 54 columns.
+- [ ] One named measurement, =directory retained-walk A/B=, uses the C713
+  broad-query cohort on the nested N/2N fixture, retained control/candidate and
+  A/A null, reporting projection instructions and output parity. Do not reuse
+  the old 80-byte-node estimate as a result.
+- [ ] Private-terminal checks with opened screenshots at both widths cover broad
+  filtering, selected-path preservation and clearing to root. No user-visible
+  behavior change is expected.
+
+Stop and record if: Already-retained does not imply its ancestors were marked in this projection;
+cancellation would be weakened; visits stay depth-multiplied after the stop; or
+selection lookup must change to realize the claimed gain. Record the
+counterexample rather than combining the separate optimization.
+
+Decision (supervisor, 2026-10-21): this card also owns the shared selected-path descent helper that [[file:../C714/index.org][C714]] reuses; write it once here.
+
+* TODO Retained invariant
 :PROPERTIES:
 :ID: org:01a15a1a-428e-7178-8ce1-456f46414141
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
 
-Add =if retained[node] { break; }= before setting the flag in the loop at =summary.rs= lines 72-80; the root is pre-set. Same result set, no risk. One line.
+Add deterministic parent-visit accounting and broad/deep correctness cases.
+
+* TODO Early stop
+:PROPERTIES:
+:ID: org:01a16127-07b1-704d-8e39-878cf2d43a39
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+stop before re-walking a marked ancestor while preserving match counting and permit checks.
+
+* TODO Parity and attribution
+:PROPERTIES:
+:ID: org:01a16127-07b1-704d-8e39-878bcca36246
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+run the named comparison and terminal filter checks, then record the separate selection-helper route.
 
 * TODO Select by descending from the root
 :PROPERTIES:
@@ -56,3 +141,15 @@ Add =if retained[node] { break; }= before setting the flag in the loop at =summa
 :END:
 
 In =selected_entry=, descend from the root: for each component of the selected path scan the current node's contiguous =children= range comparing packed names, then check =retained= on the final node. Names within a directory are unique. Keep the =CurDir= handling and the =strip_prefix(&facts.root)= rule. The same descent serves content-hit resolution in [[file:../C714/index.org][C714]]; share one helper rather than writing two.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16123-c229-776b-b414-3aeea432e88d
+:ADDED: [2026-10-21 Wed 18:04]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16127-07b1-704d-8e39-878af444a2b7
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

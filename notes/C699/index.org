@@ -10,11 +10,20 @@
 :ID: org:01a157a4-d0a2-7356-9efa-b3959d48df17
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:58]--[2026-10-21 Wed 17:59] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C699 — Scroll harness cold-page row check differs between identical arms
 #+date: 2026-10-19
@@ -40,11 +49,99 @@ Allowed paths: the scroll harness and =scripts/bench_ab.py=,
 =docs/context/measurement.org=. Gate: A/A runs of the harness produce identical
 row checks across many rounds.
 
-* TODO Make the cold-page row check deterministic
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/tui/source_view/scroll_harness.rs][
+run_scroll]] (lines 109–151) opens the source, jumps to the midpoint and waits
+only for a warm case's full cache. Cold movement begins without settled outline
+or projection readiness. Each timed step handles input and then polls workers
+(lines 164–190), so a changing layout can affect subsequent page distances and
+the recorded minimum/maximum physical lines.
+
+[[file-rev:f65ba254:src/tui/source_view.rs][SourceView::layout_for_size]] (line
+2724) reserves no header while the outline is pending; =install_outline= (lines
+5404–5440) rebuilds visibility and preserves/repositions point when that
+changes. Above the projection threshold, initial reflow is another independent
+readiness boundary. These are verified race candidates, not a newly reproduced
+failing run.
+
+[[file-rev:f65ba254:scripts/bench_ab.py][run_scroll parity]] (lines 1098–1105)
+already excludes cold emitted-byte parity and requires equal visited-line
+ranges. Do not remove that check or bless differences with =--allow-diff=.
+
+Duplicate check: [[file:../C653/index.org][C653]] fixed the same pending-header
+fixture issue in frame-state cursor tests, whose fixture now waits for outline
+readiness; this harness has not adopted that contract.
+[[file:../C687/index.org][C687]] records affected cold-page comparisons but owns
+worker pooling. No separate harness-determinism card was found.
+
+Allowed paths: =src/tui/source_view/scroll_harness.rs= and focused test-only readiness helpers
+in =src/tui/source_view.rs= if existing helpers cannot isolate layout readiness;
+=scripts/bench_ab.py= only parity diagnostics/regression coverage;
+=docs/context/measurement.org=; this card.
+
+Out of scope: Production paging, warming the cold case's entire syntax cache, ignoring cold
+line parity, changing input counts or sweep direction, larger deadlines/sleeps,
+and unrelated benchmark cases.
+
+Done when:
+- [ ] A deterministic regression fails on main: force outline/initial-projection
+  publication on either side of the first page step and expose the differing
+  visited-line range. After synchronization both orders start with the same
+  layout and produce the same physical line range.
+- [ ] Establish geometry/outline readiness outside the timed movement interval
+  before midpoint placement and the first input. Assert the intended cold syntax
+  state explicitly; do not accidentally convert cold into warm through a
+  readiness helper.
+- [ ] Replace guessed settling sleeps used by the repaired setup with existing
+  result readiness or a bounded publication gate. Retain visible-syntax checks
+  after the run, and report startup/setup separately from scrolling.
+- [ ] Parser/acceptance regression tests still reject a deliberately altered
+  visited-line range in cold output and altered warm output. Diagnostics name
+  case, arm and differing values; no =--allow-diff= is needed for identical
+  arms.
+- [ ] One named validation, =cold-page deterministic A/A=, repeats the same
+  frozen input at 100 and 54 columns over the ordinary arm rotations. Visited
+  ranges agree in every run without parity overrides. Obtain quiet-host
+  authorization because the existing harness also records wall frame timings; no
+  separate performance improvement is claimed.
+
+Stop and record if: Settling layout necessarily completes all syntax work and erases the cold
+workload; forced publication reveals a production movement bug; line differences
+come from different source bytes or wrap policy; or safe readiness requires
+production changes. Record the changed benchmark boundary instead of weakening
+parity or adding sleeps.
+
+* TODO Publication counterexample
 :PROPERTIES:
 :ID: org:01a157a4-d0a2-7356-9efa-b392caaa0ce5
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
 
-Find the timing the check depends on (likely a background stage landing at a
-varying moment, as in C653) and settle it before recording rows.
+Gate header/initial-projection arrival and isolate which change affects the first page distance.
+
+* TODO Cold setup contract
+:PROPERTIES:
+:ID: org:01a16121-43fd-7269-8226-f355c610cc5b
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+settle layout before timed movement while preserving and asserting cold syntax state.
+
+* TODO Parity enforcement
+:PROPERTIES:
+:ID: org:01a16121-43fd-7269-8226-f3547ca14796
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+cover deliberately wrong ranges, run the one identical-arm validation and document the new setup boundary.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1611e-54ec-7432-b028-f5bcb7c06dda
+:ADDED: [2026-10-21 Wed 17:59]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16121-43fd-7269-8226-f35349921e9e
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

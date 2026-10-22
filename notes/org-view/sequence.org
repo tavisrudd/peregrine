@@ -37,6 +37,7 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :END:
 
 - [[file:../C797/index.org][C797]] — Resize under a source view refits the hidden document.
+- [[file:../C800/index.org][C800]] — M-. still waits out a cold language server when dumb-jump finds only mentions.
 
 
 ** 2. Small fixes
@@ -84,17 +85,22 @@ One implementer for the group; each card is its own commit.
 - [[file:../C695/index.org][C695]] — Marks keep a stale snapshot when their key is loaded again before a switch.
 - [[file:../C699/index.org][C699]] — Scroll harness cold-page row check differs between identical arms.
 - [[file:../C698/index.org][C698]] — Allocation and scaling tests fail in release test builds.
+- [[file:../C798/index.org][C798]] — Source-facts allocation test fails in release test builds.
+- [[file:../C799/index.org][C799]] — Frozen viewport-corpus parser test for release test builds.
 - [[file:../C697/index.org][C697]] — Picker release trims only glibc's heap under mimalloc.
 - [[file:../C696/index.org][C696]] — Memory soak runs collide on a shared fixture directory.
 - [[file:../C651/index.org][C651]] — Directory mode check expects a slash the 54-column root row cuts off.
 - [[file:../C717/index.org][C717]] — Directory projection walks: stop at marked ancestors, descend for the selected path.
 - [[file:../C714/index.org][C714]] — Directory query path rebuilding per keystroke.
 - [[file:../C718/index.org][C718]] — Small per-frame lookup costs in the matcher, palette and source rows.
+- [[file:../C801/index.org][C801]] — Palette colour lookup without hashing per SGR colour.
 - [[file:../C721/index.org][C721]] — Tree search label follow-ups: first keystroke off the UI thread, reflow carry, source trees.
+- [[file:../C802/index.org][C802]] — First tree-search keystroke prepares labels off the UI thread.
+- [[file:../C803/index.org][C803]] — Tree search labels for source outlines.
 - [[file:../C702/index.org][C702]] — Presenter style sequences and per-row style resets.
 - [[file:../C709/index.org][C709]] — Hover-selected link preview loads have no trace owner.
-- [[file:../C712/index.org][C712]] — Wheel over an unfocused tree moves the contents point.
 - [[file:../C711/index.org][C711]] — Checker scripts share one settle helper.
+- [[file:../C804/index.org][C804]] — Checker raw readers and picker waits use the shared settle helper.
 - [[file:../C719/index.org][C719]] — Horizontal end-of-line scroll misses in truncated source views.
 - [[file:../C720/index.org][C720]] — Fold marker hidden by truncation ellipsis.
 

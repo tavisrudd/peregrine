@@ -97,7 +97,7 @@ whole file; the old readiness profile is no longer material; or two bounded
 approaches fail to improve beyond the comparison null. Do not add mode branches
 or skip preparation polling merely to make a ready flag appear stable.
 
-Decision (supervisor, 2026-10-21): one bounded viewport lookup improvement only; a shared or whole-file indexed cache is deferred unless the comparison shows it is still needed.
+Decision (supervisor, 2026-10-21): one bounded viewport lookup improvement only; a shared or whole-file indexed cache is deferred unless the comparison shows it is still needed. It also covers the repeated per-row chunk probes in =draw_leaf= (=cache=, =partial=, =typed_cache=, =fold_markers=) listed on C718.
 
 * TODO Lookup baseline
 :PROPERTIES:

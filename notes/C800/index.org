@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C800
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C769 review (2026-10-21); predates C769
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a16121-d841-72ef-b644-e0275e5d6f12
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+#+title: C800 — M-. still waits out a cold language server when dumb-jump finds only mentions
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16121-d841-72ef-b644-e0264b912da9
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+After [[file:../C769/index.org][C769]], =M-.= returns a lower-priority
+definite answer (=Answer::Found=) after a short grace instead of waiting for a
+cold language server. Mentions (dumb-jump's word-search fallback) do not start
+that grace, so when the language server is cold and dumb-jump finds only
+mentions, the search still waits out the full language-server budgets (probe,
+initialize, definition) before showing them. Found by the C769 review. The
+module doc in =src/xref/lsp.rs= (line 8, "a slow server passes to the next
+backend") is vague now and should be made exact with this change.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16121-d840-77c3-a1fc-b9eb7140b05b
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+Allowed paths: =src/xref.rs=, the module doc of =src/xref/lsp.rs=, their
+tests, =docs/context/source-view.org=. Gate: with a stalled language server and
+mentions-only results, =M-.= shows the mentions within a stated bound, and a
+definite answer that arrives inside that bound still wins; test with fake
+backends. Decide the bound with the supervisor before implementation.
+
+* TODO M-. still waits out a cold language server when dumb-jump finds only mentions
+:PROPERTIES:
+:ID: org:01a16121-d840-77c3-a1fc-b9eae6a24720
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+Choose the mentions bound, then implement it in the shared ask loop with
+fake-backend tests.

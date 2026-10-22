@@ -10,11 +10,20 @@
 :ID: org:01a15a19-4617-74a4-96b6-d93ae0a49230
 :ADDED: [2026-10-20 Tue 09:16]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 18:05]--[2026-10-21 Wed 18:06] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 18:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 18:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C718 — Small per-frame lookup costs
 #+date: 2026-10-20
@@ -42,14 +51,95 @@ Source body rows (=draw_leaf=, =source_view.rs= lines 6517-6528) probe =cache.ge
 
 Allowed paths: =src/search_pattern.rs=, =src/tui/canvas.rs=, =src/tui/source_view.rs= and their tests. Gate: =search_pattern= unit tests pass with unchanged match results and ranges; the warm zero-allocation tests stay at zero; Retain a control with =scripts/retain-bin.sh --tests= before editing and compare with =scripts/bench_ab.py= (interleaved rounds, A/A null, instruction counts, output parity). Use =bench_ab.py --picker-only= and the directory phase profile with a nonempty query (needs [[file:../C713/index.org][C713]]) for the matcher, and the =source_scroll_harness= through =bench_ab.py= with emitted-byte parity for the palette and chunk items. Drop any task whose measured win is inside the A/A null.
 
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/search_pattern.rs][Literal::visit
+and visit_ascii]] (lines 301–351) still call =text.is_ascii()= for each literal
+style and scan for the next first-byte candidate. =Component::matches= (lines
+1001–1013) passes the same text through several styles; =Orderless::ranges_into=
+(line 1318) starts a separate range evaluation. Reusing one classification
+within an evaluation remains possible, but does not by itself share work across
+separate public matches/ranges calls.
 
-* TODO Orderless ASCII check once per candidate
+The other jobs remain distinct: [[file-rev:f65ba254:src/tui/canvas.rs][
+Palette::id]] (lines 113–127) hashes each colour, already using the custom
+=ColorHasher= rather than SipHash (lines 72–89).
+[[file-rev:f65ba254:src/tui/source_view.rs][draw_leaf]] (lines 6574–6586) still
+performs chunk/partial/typed lookups per row, and =paint_syntax_slice= (lines
+7181–7194) resolves chunk colours per run. None of the card's estimated time
+shares were verified by this research pass.
+
+Recommended split: three cards for matcher classification, palette lookup and
+source-row/chunk reuse. First slice here: classify candidate text once per
+literal evaluation. Leave byte-search replacement, persistent ASCII bits and
+palette/chunk caches to separately attributed work rather than combining several
+unmeasured micro-optimizations.
+
+Duplicate check: [[file:../C172/index.org][C172]] owns compiled-query caching
+and [[file:../C288/index.org][C288]] bounded regex range work; both share
+matcher code but not this ASCII classification. [[file:../C714/index.org][C714]]
+proposes a separate label construction change. [[file:../C757/index.org][C757]]
+absorbed C704's repeated comment-link scans, so source chunk work must
+coordinate there. [[file:../C59/index.org][C59]] owns the broader decoded-row
+direction; no duplicate front-cache task was found.
+
+Allowed paths: First slice: =src/search_pattern.rs= internal evaluation context and tests;
+=docs/context/measurement.org= only to document the comparison; this card. Keep
+existing public matcher entry points unless a proven need is recorded.
+
+Out of scope: Palette/front-cache changes, chunk maps, comment-link work, compiled-query
+caching, regex-range redesign, new path arenas and combining a memchr
+replacement with the classification change.
+
+Done when:
+- [ ] A regression fails on main: a multi-component/style literal evaluation
+  classifies a candidate's ASCII property at most once, with deterministic
+  classification counts. Annotation text has its own classification; no result
+  can reuse the main text's flag for different annotation bytes.
+- [ ] Preserve all literal/regex/flex/negative/OR semantics, exact/smart case,
+  Unicode fallback, boundaries and match ranges. Classification is lazy enough
+  that regex-only or short-circuited evaluations do not gain an unnecessary
+  whole-text scan.
+- [ ] Existing warm matcher/range allocation tests remain at zero. The
+  evaluation context is borrowed, stack-owned data, not a process-global cache
+  or per-picker matcher copy.
+- [ ] One named measurement, =matcher classification A/B=, compares the retained
+  picker-only and C713 nonempty-directory matcher cohort with A/A null,
+  instruction counts and result/range parity. Drop the optimization if the gain
+  is inside the null; do not proceed to palette/chunk tasks to manufacture a
+  combined win.
+- [ ] Private-terminal checks with opened screenshots at 100 and 54 columns
+  cover directory filtering, picker annotations and Unicode search with
+  unchanged visible matches.
+
+Stop and record if: The measured gain is inside the null; sharing classification requires a
+persistent corpus cache outside scope; regex/annotation short-circuit behavior
+regresses; or the same result requires mode-specific matcher paths. Record the
+result and leave palette/chunk proposals separate.
+
+Decision (supervisor, 2026-10-21): split approved. This card is matcher classification only. Palette lookup moved to [[file:../C801/index.org][C801]]; the repeated source-row chunk lookups are already covered by [[file:../C756/index.org][C756]].
+
+* TODO Evaluation context
 :PROPERTIES:
 :ID: org:01a15a1a-4298-71de-a630-63a1b5cb815b
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
 
-Compute ASCII-ness once per candidate (a field on the candidate filled in =Orderless::matches=, or a precomputed per-entry bit from the arena in [[file:../C714/index.org][C714]]) and pass it to the literal styles. Replace the first-byte scan with =memchr::memchr2= for the folded case and =memchr::memmem= for exact ASCII needles; the crate is already a dependency. Matching semantics unchanged.
+Carry lazily computed text facts through the shared component/style traversal.
+
+* TODO Semantic and allocation coverage
+:PROPERTIES:
+:ID: org:01a16127-07cd-7028-99d0-2292013c8af2
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+add classification-count counterexamples alongside existing result/range regressions.
+
+* TODO Attributed acceptance
+:PROPERTIES:
+:ID: org:01a16127-07cd-7028-99d0-2291e0809620
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+
+run the named comparison and terminal cases, then record the two separate deferred optimization routes.
 
 * TODO Palette front cache
 :PROPERTIES:
@@ -76,3 +166,10 @@ In =draw_leaf=, hoist the three chunk map lookups and reuse them until =index / 
   around line 5240) allocates its =needed= list on every key while highlighting
   is still running; at phone width that was one allocation every other key. A
   reused buffer on the view would remove it.
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16127-07cd-7028-99d0-229053c56d89
+:ADDED: [2026-10-21 Wed 18:08]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

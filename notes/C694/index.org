@@ -10,11 +10,20 @@
 :ID: org:01a15720-7a2b-7127-aa2d-0e3f36711226
 :ADDED: [2026-10-19 Mon 19:25]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:55]--[2026-10-21 Wed 17:56] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C694 — Stream the statistics dump straight into its file
 #+date: 2026-10-19
@@ -46,11 +55,100 @@ file writer to a temporary file renamed on success (a cancelled dump leaves no
 partial file); output stays byte-identical; peak heap during a dump under
 massif no longer scales with the output size.
 
-* TODO Write the dump through a file writer
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/tui/interaction_collector.rs][
+Aggregate::dump and write_dump]] (lines 476–569) serialize into a growing
+=Vec<u8>= and convert it to =String=. =ErasedSerialize::write= (lines 638–646)
+also requires that vector. =RequestKind::Dump= returns =Reply::Dump(String)=
+(lines 23–32 and 1072–1078); [[file-rev:f65ba254:src/tui.rs][collector reply
+handling]] (lines 4396–4400) hands the entire string to another worker.
+
+[[file-rev:f65ba254:src/tui/interaction_dump.rs][Controller::request]] (lines
+25–77) creates the final filename before writing, so a partial export is
+externally visible until failure cleanup. Existing tests require no replacement
+of earlier exports. Atomic rename must retain that no-clobber behavior; plain
+rename over an existing destination would regress it.
+
+Duplicate check: [[file:../C688/index.org][C688]] is the completed
+record-at-a-time serializer and explicitly leaves the full output buffer to this
+card. No separate streaming-to-file task was found. Its compact span-patch
+index, and the context/statistics preparation in =write_dump=, still allocate
+with retained data: removing the output buffer alone does not prove constant
+total dump heap.
+
+Allowed paths: =src/tui/interaction_collector.rs= dump request, writer abstraction and result;
+=src/tui/interaction_dump.rs= destination transaction/lifecycle; =src/tui.rs=
+their existing wiring; tests in those modules;
+=docs/context/drawing-and-input.org= and =docs/context/background-work.org=;
+this card.
+
+Out of scope: Trace retention/capture, changing JSON schema or field order, moving I/O onto
+UI, parallel collector snapshots, and redesigning span/context indexes to force
+constant total heap.
+
+Done when:
+- [ ] A regression fails on main: dumping a fixed aggregate writes directly
+  through a bounded buffered sink without producing a complete JSON
+  string/vector reply. Existing byte-parity coverage remains exact apart from
+  its already normalized capture timestamp.
+- [ ] The explicit controller transaction creates a private temporary file on a
+  worker, transfers its owned sink to the collector and receives only
+  completion/error. Cancellation belongs to that dump request, not to the
+  persistent collector service. Dropped requests, failed writes/flushes and
+  failed publication remove temporary files without cancelling ordinary
+  collection.
+- [ ] Publish only after successful serialization, flush and cancellation
+  checks, using atomic no-clobber publication in the same directory. A
+  pre-existing export survives; no partial final file is visible. Deterministic
+  gated write/cancel/error tests prove these orderings without sleeps.
+- [ ] One named measurement, =statistics file-dump massif A/B=, uses the
+  existing heap probe at two retained-data sizes, separates live aggregate and
+  compact index/context costs from output buffering, verifies byte parity and
+  demonstrates removal of output-sized staging. Do not claim constant total heap
+  while retained-data scratch still scales.
+- [ ] At 100 and 54 columns, terminal checks with opened screenshots invoke the
+  named dump command, show completion/error, retain ordinary input
+  responsiveness and confirm idle viewing writes no telemetry.
+
+Stop and record if: The controller cannot cancel one request without terminating the collector;
+destination transfer needs another bulk snapshot; atomic publication would
+overwrite prior exports; or the gate requires removing retained-data-sized
+indexes as well as output buffering. Record that separate job rather than
+enlarging this serializer change.
+
+Decision (supervisor, 2026-10-21): the heap gate is removal of the whole export buffer, with the existing compact retained-data scratch accounted separately; constant total extra heap is out of scope.
+
+* TODO Dump transaction
 :PROPERTIES:
 :ID: org:01a15720-7a2b-7127-aa2d-0e3cf73b858a
 :ADDED: [2026-10-19 Mon 19:25]
 :END:
 
-Hand the collector a destination (an open temp file from the controller), stream
-into it, and rename on success.
+Define owned temporary destination, request cancellation and completion acknowledgement across the existing nonblocking controller/collector boundary.
+
+* TODO Generic writer
+:PROPERTIES:
+:ID: org:01a16121-43e7-71ec-bc79-9c108113780d
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+make serialization accept the shared writer interface and stream through the transferred bounded buffer, preserving byte order.
+
+* TODO Atomic publication
+:PROPERTIES:
+:ID: org:01a16121-43e7-71ec-bc79-9c0f411944a4
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+add deterministic cancellation, failure and no-clobber tests, then run the named heap comparison and terminal checks.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1611c-3937-7518-a5d6-ccbb39cf8f69
+:ADDED: [2026-10-21 Wed 17:56]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16121-43e7-71ec-bc79-9c0ebf23a0a4
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

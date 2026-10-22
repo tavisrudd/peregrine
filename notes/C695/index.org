@@ -10,11 +10,20 @@
 :ID: org:01a1572f-3ff4-7531-a565-f95f682e50ce
 :ADDED: [2026-10-19 Mon 19:41]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:56]--[2026-10-21 Wed 17:58] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C695 — Marks keep a stale snapshot when their key is loaded again before a switch
 #+date: 2026-10-19
@@ -43,11 +52,99 @@ Allowed paths: =src/tui/navigation*=, tests,
 =docs/context/navigation-and-pickers.org=. Gate: a test where a key is evicted
 by a preview and reopened before any switch shows the old document freed.
 
-* TODO Release snapshots that belong to a replaced document
+Refinement (2026-10-21, vetted). Current behaviour: At main =f65ba254=, [[file-rev:f65ba254:src/tui/navigation.rs][
+Navigation::release_unloaded_marks]] (lines 2737–2777) collects only
+path/revision keys, then clears exact positions only for absent keys. A new
+document under the same key therefore protects marks of the old document. The
+sweep runs after =switch_buffer= (line 2324) and parked-window deletion in
+[[file-rev:f65ba254:src/tui/navigation/windows.rs][delete_parked]] (lines
+712–721), not at every snapshot replacement.
+
+[[file-rev:f65ba254:src/position.rs][SnapshotPosition::same_snapshot]] (lines
+89–97) already distinguishes prepared revision identity from literal resource
+identity. [[file-rev:f65ba254:src/tui/navigation/reload.rs][
+Navigation::finish_reload]] (replacement block, lines 451–474) intentionally
+installs without exporting marks or changing history. Reload captures retain old
+state for rebasing, so cleanup must follow accepted publication, never
+invalidate an in-flight capture.
+
+Duplicate check: [[file:../C685/index.org][C685]] and [[file:../C686/index.org][
+C686]] are completed key-liveness sweeps; C686 explicitly records this same-key
+stale-snapshot limitation as follow-up. No other document-identity cleanup task
+was found.
+
+Allowed paths: =src/tui/navigation.rs= shared sweep and replacement hooks;
+=src/tui/navigation/windows.rs= owner enumeration;
+=src/tui/navigation/reload.rs= accepted/rejected reload lifecycle; focused tests
+there; =docs/context/navigation-and-pickers.org=; this card. If the sweep needs
+a generic snapshot-identity capability, narrowly allow =src/tui/buffer.rs= and
+existing document/source adapters rather than adding kind branches; that scope
+requires the decision below.
+
+Out of scope: Weakening exact point/search/reload positions, new mark types, changing ring
+limits, immediate cleanup inside preview workers, language-server close policy
+changes, and retaining snapshots merely because their path is loaded.
+
+Done when:
+- [ ] A regression fails on main: retain an old exact mark, evict its document
+  through a preview and reopen the same key before the old switch sweep. After
+  accepted installation, global marks, every window history and window
+  buffer-order list release only stale exact snapshot ownership.
+- [ ] A still-live interpretation of the same key in an attached, parked or
+  buried view protects its own exact marks. Same raw bytes do not imply the same
+  prepared revision; do not choose only one active document per key.
+- [ ] Reload retains the old snapshot through mapping and accepted publication;
+  rejected/cancelled reloads preserve existing exact marks. After successful
+  replacement, stale saved positions downgrade to their existing
+  line/column/anchor/offset fallback.
+- [ ] Demonstrate old ownership disappears using weak witnesses and explicit
+  worker-retirement completion, not sleeps. Current point, search and captured
+  reload state remain exact. A reopened detached mark still lands on its saved
+  coordinates.
+- [ ] At 100 and 54 columns, terminal checks with opened screenshots cover
+  mark-picker listing/jump after eviction/reopen and a live-buffer reload,
+  including a second window.
+
+Stop and record if: The only available witness is a path key; one live key has multiple valid
+prepared owners that cannot be enumerated safely; cleanup would strip a pending
+rebase capture; or identity access requires per-mode navigation branches. Record
+the specific holder and snapshot rather than introducing weak references or
+widening release policy.
+
+Decision (supervisor, 2026-10-21): a small generic snapshot-identity capability is allowed if the existing owner APIs cannot expose prepared and literal identity uniformly, limited to the existing buffer adapters.
+
+* TODO Snapshot ownership set
 :PROPERTIES:
 :ID: org:01a1572f-3ff4-7531-a565-f95ca99b51b3
 :ADDED: [2026-10-19 Mon 19:41]
 :END:
 
-Release by document identity rather than key: a mark whose snapshot is not the
-live document of its key drops it, unless a reload still needs it to rebase.
+Enumerate live interpretation witnesses and keep the existing key set separately for language-server liveness.
+
+* TODO Accepted replacement cleanup
+:PROPERTIES:
+:ID: org:01a16121-43f1-77f9-9096-b99911e2eec1
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+apply the one sweep to saved-location holders after accepted replacement, preserving pending/rejected reload ownership.
+
+* TODO Retention and return coverage
+:PROPERTIES:
+:ID: org:01a16121-43f1-77f9-9096-b9986632c9f2
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+
+add same-key and multiple-owner regressions, await retirement explicitly and inspect mark returns at both widths.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1611d-3a94-733c-b5da-d0d43ecacd44
+:ADDED: [2026-10-21 Wed 17:57]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16121-43f1-77f9-9096-b9974b1d0205
+:ADDED: [2026-10-21 Wed 18:02]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
