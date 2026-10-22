@@ -35,6 +35,16 @@ profile is
 [[file:../C779/report--motion-cost-2026-10-21.org][the motion cost report]];
 this one shows what remains and ranks the next wasted work for the group.
 
+Tavis's observation on the preview build (main with C783, C784 and C786
+merged, 2026-10-22), in Org files: =core/forward-char= over 1352 keys had
+min 24 µs, p50 105 µs, p75 139 µs, p95 216 µs, p99 267 µs and max 366 µs,
+"still quite variable". One 262 µs Right key that wrote no rows and kept its
+body spent 72 µs in dispatch, 43 µs in task/wait, 49 µs in render ready and
+78 µs in composite. The fastest keys take 24 µs, so most of the median and
+tail is variable work on a key whose output does not change. Explain that
+spread phase by phase: compare the phase distributions of median and
+slowest keys on Org Left/Right first.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a16487-ac5d-746a-ab59-41b12bc245dc
