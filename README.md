@@ -1921,7 +1921,10 @@ orange toward dark red; 33 ms and above stay dark red. The 32-step palette uses
 exact recorded timings before display rounding.
 Distribution bars are consistently grey; event-type colors appear only in the
 timeline. Command identity stays with each retained sample even after detailed spans expire.
-Interactive inputs whose command identity was never captured remain Unknown.
+Printable typing in overlay pickers, directory search and native searches is
+recorded as `core/minibuffer-self-insert`, with the active input owner retained.
+Legacy inputs without a named command identify their actual handler when that
+evidence is available; inputs without a retained command or handler remain Unknown.
 Independent File, Timer, Focus and Resize events use `No UI command` categories;
 worker publications without a proven initiating command use `Unattributed worker`. Narrow summaries use command IDs whose
 full names are listed under Details. The timeline reports how many retained
@@ -2153,8 +2156,8 @@ the query.
 The query viewport follows the insertion point when the prompt is too narrow
 to show the full label and query.
 
-Directory and zoxide queries and native contents, heading and tree searches
-share `core/minibuffer-self-insert`. Each typed character retains its own
+Directory, zoxide and overlay picker queries and native contents, heading and
+tree searches share `core/minibuffer-self-insert`. Each typed character retains its own
 command in interaction statistics, including a burst of keys. The command uses the
 shared Unicode query editor and preserves shifted text. Entry paste supplies
 explicit text to that same command, preserving control and newline sanitation;

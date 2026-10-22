@@ -754,8 +754,8 @@ wake. Tree-only views and viewport previews always answer with point.
   owners; named execution never invents a physical key. Real input needed by a
   delayed operation retains its event and FIFO position.
   Resolved commands are authoritative for ordinary window and native-search
-  input. Directory, zoxide and native contents, heading and tree searches
-  resolve printable typing to =core/minibuffer-self-insert=. Each existing
+  input. Directory, zoxide, native contents/heading/tree searches and overlay
+  pickers resolve printable typing to =core/minibuffer-self-insert=. Each existing
   mode-map root stores an optional =typing_command=; absent metadata opts out.
   =set_typing_command= changes that data without a parallel mode registry.
   The resolver walks map precedence after explicit bindings and prefixes;
@@ -763,6 +763,10 @@ wake. Tree-only views and viewport previews always answer with point.
   that implementation and retain the winning fallback-map evidence.
   The shared query editor consumes the invoking key as text payload;
   command admission retains each key's own EventId, including burst followers.
+  Overlay insertion resolves before early legacy consumers mutate their query
+  or preview owner. Later dispatch reuses that resolution and admission; the
+  original event still supplies the editing payload. Zoxide paste uses the
+  same admission boundary before its existing entry editor consumes the text.
   Bracketed paste has no native-search insertion binding. Search adapters
   interpret names once and apply existing window actions. M-x retains the active
   native search and checks its specific owner before admitting query commands.

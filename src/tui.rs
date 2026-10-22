@@ -4005,6 +4005,20 @@ fn open_zoxide_menu(runtime: &mut frame_state::SessionRuntime, query: String, ca
     runtime.frame.display.redraw = true;
 }
 
+/// Overlay consumers keep the original event and editing payload. Admit the
+/// shared insertion command before they mutate their query or preview owner.
+fn admit_overlay_insertion(
+    runtime: &mut frame_state::SessionRuntime,
+    resolution: KeyResolution,
+    owner: Option<KeyMode>,
+) -> bool {
+    if owner.is_none() || resolution != KeyResolution::Command(ViewCommand::InputSelfInsert) {
+        return false;
+    }
+    runtime.admit_owned_command(ViewCommand::InputSelfInsert);
+    true
+}
+
 /// Apply menu effects; return true when dismissing the initial menu cancels picking.
 fn finish_zoxide_menu(
     mut menu: Box<zoxide::Menu>,
@@ -6130,11 +6144,24 @@ fn run_core_loop(
                     runtime.frame.display.canvas.positions.failed();
                     runtime.frame.display.redraw = true;
                 }
+                let paste_owner = if matches!(input, Event::Paste(_)) {
+                    runtime.activate_key_modes();
+                    runtime.frame.input.overlay.key_mode()
+                } else {
+                    None
+                };
                 if !matches!(input, Event::Key(_)) {
                     if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
                         let action = match &input {
                             Event::Paste(text) => {
-                                menu.command_text(ViewCommand::InputSelfInsert, text)
+                                let resolution = runtime.frame.input.keymap.feed_paste();
+                                interaction_context::resolved_keymap(&runtime.frame.input.keymap);
+                                interaction_context::key_resolution(resolution);
+                                if admit_overlay_insertion(runtime, resolution, paste_owner) {
+                                    menu.command_text(ViewCommand::InputSelfInsert, text)
+                                } else {
+                                    zoxide::Action::Keep
+                                }
                             }
                             Event::Mouse(mouse) => {
                                 if matches!(
@@ -6815,6 +6842,25 @@ fn run_core_loop(
             } else {
                 (None, None, false, runtime.frame.display.redraw)
             };
+        // Some overlays consume the event before ordinary command execution.
+        // Resolve once while their maps and pre-mutation owner are still active;
+        // later dispatch reuses this result rather than feeding the key again.
+        let overlay_resolution =
+            if runtime.frame.input.overlay.is_menu() && deferred_named.is_none() {
+                runtime.activate_key_modes();
+                event_input.as_ref().and_then(|event| match event {
+                    Event::Key(key) if key.kind != KeyEventKind::Release => {
+                        Some(runtime.frame.input.resolve_key(*key, from_deferred))
+                    }
+                    _ => None,
+                })
+            } else {
+                None
+            };
+        let insertion_owner = runtime.frame.input.overlay.key_mode();
+        let overlay_insertion_admitted = overlay_resolution.is_some_and(|resolution| {
+            admit_overlay_insertion(runtime, resolution, insertion_owner)
+        });
         let palette_command =
             if let Some(mut palette) = runtime.frame.input.overlay.take_command_palette() {
                 interaction_context::legacy_handler(
@@ -6919,6 +6965,8 @@ fn run_core_loop(
                 }
                 let mut resolution = if let Some(command) = deferred_named.or(palette_command) {
                     KeyResolution::Command(command)
+                } else if let Some(resolution) = overlay_resolution {
+                    resolution
                 } else {
                     runtime
                         .frame
@@ -6947,8 +6995,12 @@ fn run_core_loop(
                     // command; it is not a new admitted interaction.
                     let snapshot_reply = command == ViewCommand::InteractionStats
                         && runtime.frame.input.interaction_timing.snapshot_ready;
-                    let repeated = !snapshot_reply && runtime.frame.input.admit_command(command);
-                    if !snapshot_reply {
+                    let already_admitted =
+                        overlay_insertion_admitted && command == ViewCommand::InputSelfInsert;
+                    let repeated = !snapshot_reply
+                        && !already_admitted
+                        && runtime.frame.input.admit_command(command);
+                    if !snapshot_reply && !already_admitted {
                         interaction_context::command(command, runtime.navigation.telemetry_path());
                     }
                     if command == ViewCommand::RefreshInteractionStats {

@@ -645,6 +645,12 @@ impl Keymap {
             Mode::Isearch,
             Mode::HeadingSearch,
             Mode::TreeSearch,
+            Mode::FindFile,
+            Mode::BufferSearch,
+            Mode::MarkSearch,
+            Mode::CommandPalette,
+            Mode::Xref,
+            Mode::ChoiceList,
         ] {
             map.set_typing_command(mode, Some(Command::InputSelfInsert));
         }
@@ -4993,14 +4999,11 @@ mod tests {
                 KeyEvent::new(KeyCode::Char('T'), KeyModifiers::NONE),
                 KeyEvent::new(KeyCode::Char('t'), KeyModifiers::SHIFT),
             ] {
-                let expected = match mode {
-                    Mode::EntrySearch => Resolution::Command(Command::InputSelfInsert),
-                    Mode::Isearch | Mode::HeadingSearch | Mode::TreeSearch => {
-                        Resolution::Command(Command::InputSelfInsert)
-                    }
-                    _ => Resolution::Unbound,
-                };
-                assert_eq!(map.feed(key), expected, "{mode:?}");
+                assert_eq!(
+                    map.feed(key),
+                    Resolution::Command(Command::InputSelfInsert),
+                    "{mode:?}"
+                );
             }
         }
     }
@@ -5812,6 +5815,12 @@ mod tests {
             Mode::Isearch,
             Mode::TreeSearch,
             Mode::Zoxide,
+            Mode::FindFile,
+            Mode::BufferSearch,
+            Mode::MarkSearch,
+            Mode::CommandPalette,
+            Mode::Xref,
+            Mode::ChoiceList,
         ] {
             map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
             map.feed(key);
@@ -5844,6 +5853,57 @@ mod tests {
             assert_eq!(allocations, 0, "{mode:?}");
             assert!(query.is_empty());
             assert_eq!(cursor, 0);
+        }
+    }
+
+    #[test]
+    fn overlay_typing_uses_shared_fallback_with_binding_and_owner_precedence() {
+        let key = KeyEvent::new(KeyCode::Char('界'), KeyModifiers::NONE);
+        for mode in [
+            Mode::FindFile,
+            Mode::BufferSearch,
+            Mode::MarkSearch,
+            Mode::CommandPalette,
+            Mode::Xref,
+            Mode::ChoiceList,
+        ] {
+            let mut map = Keymap::document_defaults();
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+            let expected = (
+                Resolution::Command(Command::InputSelfInsert),
+                Some(ResolutionEvidence {
+                    map: ResolvedMap::Fallback(mode),
+                    sequence_len: 1,
+                }),
+            );
+            assert_eq!(map.resolve_single_with_evidence(key), expected, "{mode:?}");
+            assert_eq!(map.feed(key), expected.0, "{mode:?}");
+            assert_eq!(map.last_resolution(), expected.1);
+            assert_eq!(
+                map.feed(KeyEvent::new(key.code, KeyModifiers::SHIFT)),
+                expected.0
+            );
+            assert_eq!(
+                map.feed(KeyEvent::new(key.code, KeyModifiers::ALT)),
+                Resolution::Unbound
+            );
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer], &[]);
+            assert_eq!(map.feed(key), Resolution::Unbound, "inactive {mode:?}");
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+            map.bind_kbd_in(Scope::Minor(mode), "界", Command::MenuNext)
+                .unwrap();
+            assert_eq!(map.feed(key), Resolution::Command(Command::MenuNext));
+            assert_eq!(
+                map.last_resolution().unwrap().map,
+                ResolvedMap::Scope(Scope::Minor(mode))
+            );
+            map.bind_kbd_in(Scope::Minor(mode), "z z", Command::MenuPrevious)
+                .unwrap();
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE)),
+                Resolution::Prefix
+            );
+            assert_eq!(map.feed(key), Resolution::Undefined);
         }
     }
 

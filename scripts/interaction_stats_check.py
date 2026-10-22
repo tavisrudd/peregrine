@@ -1,19 +1,32 @@
 #!/usr/bin/env python3
 """Observe in-memory interaction statistics and explicit JSON dumps in a real PTY.
 
-Requires pyte, through core_event_check.Viewer. Every screen assertion observes
-a completed synchronized frame; this does not measure SSH or display latency.
+The PTY observers require pyte through core_event_check.Viewer and inspect
+completed synchronized frames. The overlay observer uses an explicitly named
+private tmux server. Neither mode measures SSH or display latency.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
+import shlex
+import subprocess
 import tempfile
 import time
 
-from core_event_check import Viewer
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core_event_check import Viewer
+
+
+def _viewer(*args, **kwargs):
+    # The private-tmux observer needs no virtual-screen dependency.
+    from core_event_check import Viewer
+    return Viewer(*args, **kwargs)
 
 
 CAPTURE = 256
@@ -201,7 +214,7 @@ def check_dispatch_context(binary: Path, width: int, root: Path) -> None:
     config.mkdir(parents=True)
     (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
     state = root / "state"
-    with Viewer(binary, [source], width, root,
+    with _viewer(binary, [source], width, root,
                 extra_env={"XDG_CONFIG_HOME": str(root / "config"),
                            "XDG_STATE_HOME": str(state)}) as view:
         view.wait_text("fn source_owner")
@@ -264,7 +277,7 @@ def check_pointer_context(binary: Path, width: int, root: Path) -> None:
     config.mkdir(parents=True)
     (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
     state = root / "state"
-    with Viewer(binary, [source], width, root,
+    with _viewer(binary, [source], width, root,
                 extra_env={"XDG_CONFIG_HOME": str(root / "config"),
                            "XDG_STATE_HOME": str(state)}) as view:
         view.wait_text("fn pointer_owner")
@@ -304,7 +317,7 @@ def check_retention_context(binary: Path, width: int, root: Path) -> None:
     root.mkdir()
     state = root / "state"
     readme = Path(__file__).resolve().parents[1] / "README.md"
-    with Viewer(binary, [readme], width, root,
+    with _viewer(binary, [readme], width, root,
                 extra_env={"XDG_STATE_HOME": str(state)}) as view:
         view.wait_text("Org")
         drain(view)
@@ -363,7 +376,7 @@ def check(binary: Path, width: int, root: Path) -> None:
         f"span-capacity = {SPANS}\nrecent-capacity = {RECENT}\n"
     )
     env = {"XDG_STATE_HOME": str(state), "XDG_CONFIG_HOME": str(config)}
-    with Viewer(binary, [source], width, root, extra_env=env) as view:
+    with _viewer(binary, [source], width, root, extra_env=env) as view:
         view.wait_text("value_000")
         view.wait_for(lambda _text: not view.screen.cursor.hidden, "initial source point")
         advance(view, b"\x1b[B", "source movement")
@@ -528,7 +541,7 @@ def check_outline_dispatch(binary: Path, width: int, root: Path) -> None:
             else f"fn Branch_{n}() {{ let value = {n}; }}\n"
             for n in range(10)))
         state = case / "state"
-        with Viewer(binary, [source], width, case,
+        with _viewer(binary, [source], width, case,
                     extra_env={"XDG_STATE_HOME": str(state)}) as view:
             view.wait_text("Branch_0")
             drain(view)
@@ -581,7 +594,7 @@ def check_search_dispatch_owners(binary: Path, width: int, root: Path) -> None:
             f"* Heading_{n}\nBody.\n" if suffix == "org" else f"fn heading_{n}() {{}}\n"
             for n in range(10)))
         state = case / "state"
-        with Viewer(binary, [source], width, case,
+        with _viewer(binary, [source], width, case,
                     extra_env={"XDG_STATE_HOME": str(state)}) as view:
             view.wait_text("Heading_0" if suffix == "org" else "heading_0")
             drain(view)
@@ -621,7 +634,7 @@ def check_search_insertion(binary: Path, width: int, root: Path) -> None:
         config.mkdir(parents=True)
         (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
         state = case / "state"
-        with Viewer(binary, [source], width, case,
+        with _viewer(binary, [source], width, case,
                     extra_env={"XDG_CONFIG_HOME": str(case / "config"),
                                "XDG_STATE_HOME": str(state)}) as view:
             view.wait_text("needle text")
@@ -723,7 +736,7 @@ def check_entry_dispatch_owner(binary: Path, width: int, root: Path) -> None:
     source.write_text("* Entry owner\nBody.\n")
     (root / "other.org").write_text("* Other\n")
     state = root / "state"
-    with Viewer(binary, [source], width, root,
+    with _viewer(binary, [source], width, root,
                 extra_env={"XDG_STATE_HOME": str(state)}) as view:
         view.wait_text("Entry owner")
         drain(view)
@@ -756,7 +769,7 @@ def check_chart_point_preview(binary: Path, width: int, root: Path) -> None:
     root.mkdir()
     source = root / "point.rs"
     source.write_text("fn point() { let value = 1; }\n" * 100)
-    with Viewer(binary, [source], width, root) as view:
+    with _viewer(binary, [source], width, root) as view:
         view.wait_text("fn point")
         for _ in range(12):
             advance(view, b"\x1b[B", "chart sample")
@@ -815,7 +828,7 @@ def check_startup_population(binary: Path, width: int, root: Path) -> None:
     state = root / "state"
     source = root / "startup.rs"
     source.write_text("".join(f"fn startup_row_{n}() {{}}\n" for n in range(100)))
-    with Viewer(binary, [source], width, root,
+    with _viewer(binary, [source], width, root,
                 extra_env={"XDG_STATE_HOME": str(state)}) as view:
         view.wait_text("fn startup_row_0", timeout=15)
         drain(view)
@@ -840,11 +853,283 @@ def check_startup_population(binary: Path, width: int, root: Path) -> None:
     print(f"PASS startup retained separately from All interactions at {width} columns", flush=True)
 
 
+
+class TmuxReportObserver:
+    """An isolated real terminal for command-attribution checks, without timing."""
+
+    def __init__(self, binary: Path, source: Path, width: int, root: Path, socket: str):
+        self.tmux = ["tmux", "-L", socket, "-f", "/dev/null"]
+        self.session = f"stats-{os.getpid()}-{root.name}"
+        self.state = root / "state"
+        config = root / "config/org-view"
+        config.mkdir(parents=True)
+        (config / "config.toml").write_text(
+            "[telemetry]\nspan-capacity = 32768\nrecent-capacity = 1024\n")
+        zoxide = root / "zoxide"
+        zoxide.mkdir()
+        (zoxide / "db.txt").write_text(f"0\t1\t{root}\n")
+        command = shlex.join([
+            "env", f"_ZO_DATA_DIR={zoxide}", f"XDG_CONFIG_HOME={root / 'config'}",
+            f"XDG_STATE_HOME={self.state}", "GIT_CONFIG_GLOBAL=/dev/null",
+            "GIT_CONFIG_NOSYSTEM=1", str(binary), str(source)])
+        self.pane = self.call("new-session", "-d", "-s", self.session,
+                              "-x", str(width), "-y", "30", "-P", "-F",
+                              "#{pane_id}", command).strip()
+        self.pid = int(self.call("display-message", "-p", "-t", self.pane,
+                                 "#{pane_pid}").strip())
+        self.binary = binary
+
+    def call(self, *args: str) -> str:
+        return subprocess.check_output([*self.tmux, *args], text=True)
+
+    def text(self) -> str:
+        return self.call("capture-pane", "-t", self.pane, "-p", "-J")
+
+    def wait(self, predicate, description: str) -> str:
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            text = self.text()
+            if predicate(text):
+                return text
+            time.sleep(0.02)
+        raise AssertionError(f"{description}\n{text}")
+
+    def keys(self, *keys: str) -> None:
+        self.call("send-keys", "-t", self.pane, *keys)
+
+    def type(self, text: str) -> None:
+        self.call("send-keys", "-t", self.pane, "-l", "--", text)
+
+    def execute(self, command: str) -> None:
+        self.keys("M-x")
+        self.wait(lambda text: "M-x:" in text, "command palette")
+        self.type(command)
+        self.keys("Enter")
+
+    def dump(self) -> dict:
+        previous = set(self.state.glob("org-view/interaction-stats-*.json"))
+        self.execute("interaction-stats-dump")
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            for path in set(self.state.glob("org-view/interaction-stats-*.json")) - previous:
+                try:
+                    return json.loads(path.read_text())
+                except json.JSONDecodeError:
+                    pass
+            time.sleep(0.02)
+        raise AssertionError(f"no explicit dump\n{self.text()}")
+
+    def close(self) -> None:
+        subprocess.run([*self.tmux, "kill-session", "-t", self.session],
+                       check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # A vanished terminal must not leave this observer's viewer alive.
+        try:
+            if Path(f"/proc/{self.pid}/exe").resolve() == self.binary:
+                os.kill(self.pid, 9)
+        except ProcessLookupError:
+            pass
+
+
+def check_overlay_insertion_tmux(binary: Path, width: int, root: Path,
+                                 socket: str, screenshots: Path | None) -> None:
+    """Check real resolved insertions, retained owners and original outcomes."""
+    root.mkdir(parents=True)
+    modes = {
+        "find-file": "find-file-mode", "buffer": "buffer-search-mode",
+        "marks": "mark-search-mode", "palette": "command-palette-mode",
+        "xref": "xref-mode", "choice": "choice-list-mode",
+        "entry": "directory-search-mode", "native": "isearch-mode", "zoxide": "zoxide-mode",
+    }
+    for kind, mode in modes.items():
+        case = root / kind
+        case.mkdir()
+        source = case / ("needle.rs" if kind == "xref" else "needle.org")
+        source.write_text("fn needle() {}\nfn caller() { needle(); needle(); }\n"
+                          if kind == "xref" else "* Needle\nneedle body\n* Other\nend body\n")
+        (case / "needle-target.org").write_text("* Target\nneedle destination\n")
+        subprocess.run(["git", "-C", str(case), "init", "-q"], check=True)
+        view = TmuxReportObserver(binary, source, width, case, socket)
+        try:
+            view.wait(lambda text: "fn needle" in text if kind == "xref"
+                      else "needle body" in text, "initial file")
+            def open_prompt() -> str:
+                if kind == "find-file":
+                    view.execute("find-project-file")
+                    prompt = "Find file"
+                elif kind == "buffer":
+                    view.keys("C-x", "b")
+                    prompt = "Buffers"
+                elif kind == "marks":
+                    view.type("ge")
+                    view.wait(lambda text: "end body" in text, "end-of-buffer mark")
+                    view.type("r")
+                    prompt = "Marks:"
+                elif kind == "palette":
+                    view.keys("M-x")
+                    prompt = "M-x:"
+                elif kind == "xref":
+                    view.keys("C-f", "C-f", "C-f", "M-k")
+                    prompt = "References:"
+                elif kind == "choice":
+                    view.execute("set-frame-rate")
+                    prompt = "set-frame-rate:"
+                elif kind == "entry":
+                    view.type("xf")
+                    prompt = "Search:"
+                elif kind == "zoxide":
+                    view.keys("M-z")
+                    prompt = "Zoxide:"
+                else:
+                    view.keys("C-s")
+                    prompt = "Isearch"
+                view.wait(lambda text: prompt in text, f"{kind} prompt")
+                return prompt
+
+            prompt = open_prompt()
+
+            def has_query(text: str, query: str) -> bool:
+                return any(prompt in line and re.search(
+                    re.escape(query) + r"(?:\s+\d+ matches?)?\s*$", line)
+                    for line in text.splitlines())
+
+            if kind == "xref":
+                view.keys("C-u")  # The xref prompt starts with the symbol.
+            view.type("needle")  # One write; six independently decoded events.
+            view.wait(lambda text: has_query(text, "needle"), f"{kind} burst")
+            if screenshots and kind == "palette":
+                screenshots.mkdir(parents=True, exist_ok=True)
+                subprocess.run(["scripts/pane-shot", socket, view.pane,
+                                str(screenshots / f"picker-{width}.png")], check=True)
+            if kind == "zoxide":
+                view.keys("C-u")
+                # Inject a real paste event even when the terminal has not enabled
+                # bracketed paste. Existing sanitation drops newline/control bytes.
+                view.type("\x1b[200~λ\n界\x01é\x1b[201~")
+                view.wait(lambda text: has_query(text, "λ界é"), "zoxide paste payload")
+            # Unicode edits and an unbound modifier retain the established editor.
+            view.keys("C-u")
+            view.type("λ界")
+            view.keys("Left", "BSpace", "C-f", "C-q")
+            view.type("é")
+            view.wait(lambda text: has_query(text, "界é"), f"{kind} Unicode cursor edit")
+            view.keys("C-g")
+            view.wait(lambda text: prompt not in text, f"{kind} cancellation")
+            view.type("Ω")  # The closed picker must no longer capture typing.
+            prompt = open_prompt()
+            if kind in {"find-file", "entry"}:
+                view.type("target")
+            elif kind == "palette":
+                view.type("messages")
+            elif kind == "choice":
+                view.type("auto")
+            view.keys("Down", "Up")  # Selection keeps the query intact.
+            view.keys("Enter")
+            view.wait(lambda text: prompt not in text, f"{kind} acceptance")
+            if kind == "zoxide":
+                view.execute("interaction-stats")
+            else:
+                view.type("gi")
+            view.wait(lambda text: "Interaction latency" in text
+                      and "*interaction-stats*" in text, "adopted frozen report")
+            if screenshots and kind == "palette":
+                subprocess.run(["scripts/pane-shot", socket, view.pane,
+                                str(screenshots / f"report-{width}.png")], check=True)
+            report = view.dump()
+            records = report["retained_event_contexts"]["records"]
+            raw = report["trace"]["records"]
+            keys = [record for record in records if record["type"] == "input_key"]
+            bursts = [keys[i:i + 6] for i in range(len(keys) - 5)
+                      if "".join(record["key"] for record in keys[i:i + 6]) == "needle"]
+            assert len(bursts) == 1, (kind, keys)
+            for key in bursts[0]:
+                event_id = key["event_id"]
+                own = [record for record in records if record["event_id"] == event_id]
+                commands = [record for record in own if record["type"] == "command"]
+                assert len(commands) == 1, (kind, key, commands)
+                assert (commands[0]["namespace"], commands[0]["mode"], commands[0]["name"]) == (
+                    ["core"], "minibuffer", "self-insert"), (kind, commands)
+                maps = [record for record in own if record["type"] == "keymap"]
+                assert any(record.get("kind") == "self-insert fallback" and record.get("name") == mode
+                           for record in maps), (kind, maps)
+                assert any(record["type"] == "owner_mode"
+                           and record["name"] == ("rust-mode" if kind == "xref" else
+                                                  "directory-mode" if kind == "entry" else "org-mode")
+                           for record in own), (kind, event_id, "missing original owner mode")
+                handlers = {
+                    "find-file": "file-picker", "buffer": "file-picker",
+                    "marks": "mark-picker", "palette": "command-palette",
+                    "xref": "xref-picker", "choice": "choice-list",
+                }
+                if kind in handlers:
+                    assert any(record["type"] == "input_disposition"
+                               and record.get("handler") == handlers[kind]
+                               for record in own), (kind, "missing real legacy handler")
+                else:
+                    implementation = "directory-mode" if kind in {"entry", "zoxide"} else mode
+                    assert any(record["type"] == "command_implementation"
+                               and record["name"] == implementation for record in own), (
+                                   kind, "missing real shared handler")
+                outcomes = [record for record in raw if record["event_id"] == event_id
+                            and record["type"] == "event_ended"]
+                assert len(outcomes) == 1, (kind, event_id, outcomes)
+                samples = [sample for sample in report["recent_samples"]
+                           if sample["event_id"] == event_id]
+                assert len(samples) == 1, (kind, event_id, samples)
+            if kind == "zoxide":
+                pastes = [record["event_id"] for record in raw
+                          if record["type"] == "event_started" and record["origin"] == "paste"]
+                assert len(pastes) == 1, pastes
+                commands = [record for record in records if record["type"] == "command"
+                            and record["event_id"] == pastes[0]]
+                assert len(commands) == 1, commands
+                assert (commands[0]["namespace"], commands[0]["mode"], commands[0]["name"]) == (
+                    ["core"], "minibuffer", "self-insert"), commands
+            closed = [record["event_id"] for record in keys if record["key"] == "Ω"]
+            assert len(closed) == 1, (kind, closed)
+            assert not any(record["type"] == "command" and record["event_id"] == closed[0]
+                           for record in records), (kind, closed)
+            # Opening diagnostics replaces the old owner. The following palette
+            # typing must resolve in that new mode, including any burst followers.
+            dump_query = "interaction-stats-dump"
+            replacement = [keys[i:i + len(dump_query)]
+                           for i in range(len(keys) - len(dump_query) + 1)
+                           if "".join(record["key"] for record in keys[i:i + len(dump_query)])
+                           == dump_query]
+            assert len(replacement) == 1, (kind, "missing replacement palette query")
+            for key in replacement[0]:
+                own = [record for record in records if record["event_id"] == key["event_id"]]
+                assert any(record["type"] == "keymap" and record.get("name") == "command-palette-mode"
+                           for record in own), (kind, "stale picker map")
+                assert any(record["type"] == "owner_mode" and record["name"] == "interaction-stats-mode"
+                           for record in own), (kind, "stale resource owner")
+                commands = [record for record in own if record["type"] == "command"]
+                assert len(commands) == 1 and commands[0]["name"] == "self-insert", (
+                    kind, "replacement query command")
+            assert report["trace"]["transport_records_dropped"] == 0
+            assert report["trace"]["old_records_evicted"] == 0
+            assert report["memory_budget"]["pending_event_contexts"]["events_evicted"] == 0
+            print(f"PASS {kind}@{width}: named burst, owner, Unicode edits, close and accept",
+                  flush=True)
+        finally:
+            view.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
     parser.add_argument("--width", type=int, action="append")
+    parser.add_argument("--overlay-tmux-socket", help="private tmux server for overlay insertion checks")
+    parser.add_argument("--overlay-root", type=Path, help="fresh fixture directory for the tmux checks")
+    parser.add_argument("--overlay-screenshots", type=Path)
     args = parser.parse_args()
+    if args.overlay_tmux_socket:
+        if args.overlay_root is None:
+            parser.error("--overlay-root is required with --overlay-tmux-socket")
+        for width in args.width or [100, 54]:
+            check_overlay_insertion_tmux(args.binary.resolve(), width,
+                                         args.overlay_root / str(width),
+                                         args.overlay_tmux_socket, args.overlay_screenshots)
+        return
     cache = Path.home() / ".cache/org-view/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
