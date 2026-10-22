@@ -884,17 +884,31 @@ impl PresentedCells {
     /// The accepted record, when it paints the same body cells as `record`
     /// and the accepted cells still prove its window.
     pub fn reusable(&self, record: &PaintRecord) -> Option<&PaintRecord> {
-        self.accepted.paint.iter().find(|accepted| {
-            self.known
-                && self.accepted.width == self.pending.width
-                && accepted.same_cells(record)
-                && record.body().is_none_or(|paint| {
+        if !self.known || self.accepted.width != self.pending.width {
+            return None;
+        }
+        // Stable frames visit the same bounded producer list in order.
+        // Geometry, unsupported producers and reordered windows can change
+        // that order; the fallback retains the same exact matching rule.
+        self.accepted
+            .paint
+            .get(self.pending.paint.len())
+            .filter(|accepted| accepted.same_cells(record))
+            .or_else(|| {
+                self.accepted
+                    .paint
+                    .iter()
+                    .find(|accepted| accepted.same_cells(record))
+            })
+            .filter(|_| {
+                record.body().is_none_or(|paint| {
                     paint.witness.proven().is_none_or(|witness| {
                         self.accepted.owners.iter().any(|owner| owner == &witness)
                     })
                 })
-        })
+            })
     }
+
     /// Admit a whole kept body once. Only already painted physical rows
     /// need proof merging; untouched rows stay in the accepted image.
     pub fn keep_region(&mut self, witness: &Witness, painted: [Option<usize>; 3]) {
@@ -1347,6 +1361,57 @@ mod tests {
         nav.app.position_witness(id, layout)
     }
     struct Failing;
+    #[test]
+    fn ordered_paint_reuse_still_handles_reordering_changed_keys_and_failed_output() {
+        let nav = navigation("* H\nbody\n");
+        let layout = nav.app.frame_layout();
+        let records: Vec<_> = (0..4)
+            .map(|index| PaintRecord {
+                paint: Paint::Chrome {
+                    owner: PaintScope::Frame(layout.frame),
+                    role: PaintRole::Header,
+                    rect: Rect {
+                        x: index * 10,
+                        y: 0,
+                        width: 10,
+                        height: 1,
+                    },
+                    identity: ChromePaint::Revision(index as u64),
+                },
+                layout,
+                theme: 0,
+                generation: 0,
+                point_row: None,
+                chrome_hot: false,
+            })
+            .collect();
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        for record in &records {
+            cells.record_paint(record.clone());
+        }
+        cells.completed();
+        cells.begin(54, 30);
+        for index in [0, 3, 1, 2] {
+            let record = &records[index];
+            assert!(cells.reusable(record).is_some());
+            cells.record_paint(record.clone());
+        }
+        let mut changed = records[0].clone();
+        changed.theme += 1;
+        assert!(cells.reusable(&changed).is_none());
+        changed = records[0].clone();
+        changed.paint = Paint::Chrome {
+            owner: PaintScope::Frame(layout.frame),
+            role: PaintRole::Header,
+            rect: records[0].rect(),
+            identity: ChromePaint::Revision(99),
+        };
+        assert!(cells.reusable(&changed).is_none());
+        cells.failed();
+        assert!(cells.reusable(&records[0]).is_none());
+    }
+
     #[test]
     fn compact_cells_preserve_full_width_offsets_and_row_ownership() {
         assert_eq!(std::mem::size_of::<Option<Cell>>(), 4);

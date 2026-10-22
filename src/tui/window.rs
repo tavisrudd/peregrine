@@ -1489,7 +1489,7 @@ pub(super) fn draw_windows(
     if body_needed || chrome_needed {
         view.paint_leaf(canvas, layout, now)?;
     }
-    if planned {
+    if planned && (body_needed || chrome_needed || companion_needed) {
         let paint =
             view.body_paint(layout, canvas.positions.buffer, now)
                 .map(|(mut paint, row)| {
@@ -1500,6 +1500,8 @@ pub(super) fn draw_windows(
                     (paint, row)
                 });
         canvas.end_body_paint(paint);
+    } else if planned {
+        canvas.end_kept_body_paint();
     }
     if layout.tree {
         draw_companion_header(canvas, layout.rects.header, companion_focused);
@@ -2221,6 +2223,118 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_undrawn_retained_window_queries_body_once_but_a_painter_still_revalidates() {
+        use crate::tui::cell_map::{BodyPaint, PaintOwner, PaintRole};
+        struct View {
+            paint: BodyPaint,
+            owner: PaintOwner,
+            revision: u64,
+            queries: usize,
+            paints: usize,
+            mutate: bool,
+        }
+        impl WindowPaint for View {
+            fn companion_focused(&self) -> bool {
+                false
+            }
+            fn chrome_paint(
+                &mut self,
+                _: FrameLayout,
+                _: Instant,
+                _: PaintRole,
+            ) -> Option<(PaintOwner, u64)> {
+                Some((self.owner.clone(), self.revision))
+            }
+            fn body_paint(
+                &mut self,
+                _: FrameLayout,
+                _: Option<crate::tui::buffer_store::BufferId>,
+                _: Instant,
+            ) -> Option<(BodyPaint, Option<usize>)> {
+                self.queries += 1;
+                Some((self.paint.clone(), None))
+            }
+            fn paint_leaf(
+                &mut self,
+                canvas: &mut Canvas,
+                layout: FrameLayout,
+                _: Instant,
+            ) -> io::Result<()> {
+                self.paints += 1;
+                for rect in [
+                    layout.rects.header,
+                    layout.rects.body,
+                    layout.rects.modeline,
+                ] {
+                    canvas.region(rect).text(0, 0, "window", rect.width);
+                }
+                if self.mutate {
+                    self.paint.revisions[0] += 1;
+                }
+                Ok(())
+            }
+        }
+        let app = crate::tui::App::new(
+            "* Heading\nordinary body\n",
+            std::path::Path::new("retained.org"),
+            54,
+            30,
+        );
+        let mut layout = app.frame_layout();
+        layout.active = false;
+        let mut view = View {
+            paint: BodyPaint {
+                witness: app.paint_witness(None, layout),
+                decoration: None,
+                search: None,
+                hover: None,
+                revisions: [0; 6],
+            },
+            owner: PaintOwner::default(),
+            revision: 0,
+            queries: 0,
+            paints: 0,
+            mutate: false,
+        };
+        let mut canvas = Canvas::new(54, 30);
+        let draw = |canvas: &mut Canvas, view: &mut View, retained| {
+            canvas.begin_retained_frame(54, 30, layout, retained);
+            canvas.permit_kept_body(retained);
+            draw_windows(view, canvas, layout, Instant::now()).unwrap();
+            assert!(!canvas.finish_body_plan());
+        };
+        draw(&mut canvas, &mut view, false);
+        assert_eq!((view.queries, view.paints), (2, 1));
+        canvas.positions.completed();
+        canvas.verified_surface();
+        // Warm the retained vectors before allocation-counted frames.
+        draw(&mut canvas, &mut view, true);
+        canvas.positions.completed();
+        canvas.verified_surface();
+        let before = canvas.image();
+        for _ in 0..3 {
+            view.queries = 0;
+            view.paints = 0;
+            let (_, allocations) =
+                crate::alloc_count::count_allocations(|| draw(&mut canvas, &mut view, true));
+            assert_eq!(allocations, 0);
+            assert_eq!((view.queries, view.paints), (1, 0));
+            canvas.positions.completed();
+            canvas.verified_surface();
+            canvas.assert_image(&before, "undrawn retained producer");
+        }
+        view.revision += 1;
+        view.mutate = true;
+        view.queries = 0;
+        draw(&mut canvas, &mut view, true);
+        assert_eq!(
+            view.queries, 2,
+            "a chrome painter can change the body identity"
+        );
+        assert!(canvas.kept_body_broken());
+    }
+
     #[test]
     fn covered_prefix_rows_route_to_frame_over_divider_and_parked_window() {
         use crossterm::event::{MouseButton, MouseEventKind};

@@ -1719,6 +1719,13 @@ admission. These guards do not infer readiness from the absence of a wake.
   Stable picker previews can retain their body and search overlay. A
   provisional =PaintWitness= can establish pixel equality without a
   buffer owner; it cannot establish source-hit authority.
+  Stable producer order checks the corresponding accepted record first,
+  with exact-match search retained for changed or reordered allocations.
+  A wholly skipped producer uses its already checked body identity; any
+  producer painter that ran still revalidates the body before acceptance.
+  Cursor-only body clearing visits only the distinct named dirty rows;
+  wholly retained bodies do not walk their height. During a body painter,
+  its own damage record answers row checks before unrelated chrome records.
   Headers and modelines have independent producer-owned revisions, including
   an owner identity so a replacement view cannot collide with a fresh
   cache's revision. Echo identity compares resolved message/notice/prompt

@@ -1245,14 +1245,31 @@ impl Canvas {
             }
         }
         self.body_clear_pending = self.protected_bodies.iter().any(|(_, planned)| !planned);
-        let columns = body.x.min(self.width())..body.x.saturating_add(body.width).min(self.width());
-        for y in body.y..body.y.saturating_add(body.height).min(self.height()) {
-            if self.body.kept.is_none_or(|kept| kept.paints(y)) {
-                self.damage_span(y, columns.start, columns.end);
-                self.row_mut(y)[columns.clone()].fill(BLANK);
-                self.clear_cluster_columns(y, columns.clone());
+        let end = body.y.saturating_add(body.height).min(self.height());
+        if let Some(kept) = self.body.kept {
+            // Cursor-only changes name at most three rows. Entirely kept
+            // peers need no row walk, regardless of their height.
+            let mut rows = kept.painted;
+            rows.sort_unstable();
+            let mut previous = None;
+            for y in rows.into_iter().flatten() {
+                if previous != Some(y) && y >= body.y && y < end {
+                    self.clear_body_row(body, y);
+                }
+                previous = Some(y);
+            }
+        } else {
+            for y in body.y..end {
+                self.clear_body_row(body, y);
             }
         }
+    }
+
+    fn clear_body_row(&mut self, body: Rect, y: usize) {
+        let columns = body.x.min(self.width())..body.x.saturating_add(body.width).min(self.width());
+        self.damage_span(y, columns.start, columns.end);
+        self.row_mut(y)[columns.clone()].fill(BLANK);
+        self.clear_cluster_columns(y, columns);
     }
 
     fn plan_body_record(
@@ -1359,7 +1376,19 @@ impl Canvas {
                 self.body.broken |= self.body.kept.is_some();
             }
         }
-        if self.body.record_index.is_some() {
+        self.finish_body_record();
+    }
+
+    /// No producer painter ran after planning this wholly retained body.
+    /// Its recorded identity still describes the same cells.
+    pub(super) fn end_kept_body_paint(&mut self) {
+        debug_assert!(!self.body_needs_paint());
+        self.finish_body_record();
+    }
+
+    fn finish_body_record(&mut self) {
+        self.body.painting = false;
+        if let Some(index) = self.body.record_index {
             if let Some((kept, record)) = self.body.kept.zip(self.positions.pending_paint_at(index))
             {
                 self.kept_bodies
@@ -1429,6 +1458,15 @@ impl Canvas {
 
     /// Whether a painter drawing `rect` paints frame row `y` this frame.
     fn paints_row(&self, rect: Rect, y: usize) -> bool {
+        // Body and chrome allocations are disjoint. While its producer
+        // runs, this body's own damage decides without scanning peers.
+        if let Some(kept) = self
+            .body
+            .kept
+            .filter(|kept| self.body.painting && kept.body == rect)
+        {
+            return kept.paints(y);
+        }
         if self.kept_chrome.iter().any(|kept| {
             kept.x <= rect.x
                 && kept.y <= y
@@ -1436,13 +1474,6 @@ impl Canvas {
                 && y < kept.y.saturating_add(kept.height)
         }) {
             return false;
-        }
-        if let Some(kept) = self
-            .body
-            .kept
-            .filter(|kept| self.body.painting && kept.body == rect)
-        {
-            return kept.paints(y);
         }
         self.kept_bodies
             .iter()
@@ -2995,6 +3026,45 @@ mod tests {
             width,
             height,
         }
+    }
+
+    #[test]
+    fn retained_body_clears_only_distinct_named_rows_without_allocating() {
+        let mut canvas = Canvas::new(12, 100);
+        let body = rect(1, 2, 8, 96);
+        for y in 0..100 {
+            canvas.text(y, 0, "xxxxxxxxxxxx", 12);
+        }
+        canvas.damage.clear();
+        canvas.protected_body = Some(body);
+        canvas.body.kept = Some(KeptBody {
+            body,
+            painted: [None; 3],
+        });
+        let (_, allocations) =
+            crate::alloc_count::count_allocations(|| canvas.clear_planned_body());
+        assert_eq!(allocations, 0);
+        assert!(canvas.damage().is_empty());
+        assert_eq!(canvas.row_text(50), "xxxxxxxxxxxx");
+
+        canvas.protected_body = Some(body);
+        canvas.body.kept = Some(KeptBody {
+            body,
+            painted: [Some(80), Some(4), Some(4)],
+        });
+        let (_, allocations) =
+            crate::alloc_count::count_allocations(|| canvas.clear_planned_body());
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            canvas.damage(),
+            &[
+                ov_render::Rect::new(1, 4, 8, 1),
+                ov_render::Rect::new(1, 80, 8, 1)
+            ]
+        );
+        assert_eq!(canvas.row_text(4), "x        xxx");
+        assert_eq!(canvas.row_text(80), "x        xxx");
+        assert_eq!(canvas.row_text(50), "xxxxxxxxxxxx");
     }
 
     #[test]
