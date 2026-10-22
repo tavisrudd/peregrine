@@ -127,6 +127,21 @@ impl StyledCell {
 const _: () = assert!(std::mem::size_of::<BaseCell>() == 12);
 const _: () = assert!(std::mem::size_of::<StyledCell>() == 16);
 
+// The terminal presenter's bounded byte/vector comparisons rely on every
+// byte being initialized integer data and on byte equality matching Eq.
+// Assert every offset as well as the stride: no inter-field or tail padding.
+const _: () = {
+    use std::mem::{align_of, offset_of, size_of};
+    assert!(size_of::<GlyphArenaId>() == 4);
+    assert!(align_of::<StyledCell>() == 4);
+    assert!(offset_of!(StyledCell, glyph) == 0);
+    assert!(offset_of!(StyledCell, arena) == 4);
+    assert!(offset_of!(StyledCell, fg) == 8);
+    assert!(offset_of!(StyledCell, bg) == 10);
+    assert!(offset_of!(StyledCell, attrs) == 12);
+    assert!(offset_of!(StyledCell, flags) == 14);
+};
+
 /// A channel-specific face change. Higher-priority layers replace only
 /// channels named by `mask`, preserving syntax colors in other channels.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
