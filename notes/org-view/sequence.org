@@ -60,7 +60,6 @@ cards in flight. C778 comes first: every other member depends on it.
 :END:
 
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
-- [[file:../C826/index.org][C826]] — Atomic writes for fix-org-links.
 - [[file:../C825/index.org][C825]] — Sanitized nested errors on CLI stderr.
 - [[file:../C840/index.org][C840]] — Source reflow failure recovery.
 - [[file:../C833/index.org][C833]] — Linear URL and drawer date scans.

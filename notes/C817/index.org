@@ -2,14 +2,13 @@
 :PROPERTIES:
 :CARD_ID:  C817
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Observed on a C800 workspace run (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a16185-e56c-7026-be74-d5677a1872c3
 :ADDED: [2026-10-21 Wed 19:52]
-:CLOCK_SESSION_ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
 :END:
 :LOGBOOK:
 - Clock-in [2026-10-21 Wed 20:02]
@@ -30,11 +29,32 @@
 - Clock-in [2026-10-21 Wed 23:17]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-21 Wed 23:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-21 Wed 23:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 00:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 00:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 00:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 00:34]
+  Note: Landed 88ff75de; test-only syntax fence
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:02]--[2026-10-21 Wed 20:03] => 0:01
 CLOCK: [2026-10-21 Wed 23:16]--[2026-10-21 Wed 23:16] => 0:00
-CLOCK: [2026-10-21 Wed 23:17]
+CLOCK: [2026-10-21 Wed 23:17]--[2026-10-21 Wed 23:34] => 0:17
+CLOCK: [2026-10-21 Wed 23:35]--[2026-10-22 Thu 00:16] => 0:41
+CLOCK: [2026-10-22 Thu 00:16]--[2026-10-22 Thu 00:33] => 0:17
 :END:
 #+title: C817 — Cursor-only frame repaint-parity test flakes at 54 columns
 #+date: 2026-10-21
@@ -80,30 +100,34 @@ test-only readiness wait (2198).
 Duplicate search found the C800 failure note and C755/C781 parity consumers;
 this card owns fixture stabilization.
 
-Allowed paths: =src/tui/tests/frame_present.rs= and existing test-only source fixture helpers.
-Any added readiness/gate hook in source_view is cfg(test) only.
+Allowed paths: =src/tui/tests/frame_present.rs= and existing test-only source
+fixture helpers. The supervisor additionally approved
+=src/tui/source_view.rs= and =src/tui/source_view/service.rs= for cfg(test)
+worker-idle fence, publication gate and source fixture readiness helpers.
+Production behavior remains outside scope.
 
 Out of scope: Production waiting semantics, paint invalidation, retention equality, presenter
 behavior, thresholds, serialization of the whole suite and longer
 sleeps/timeouts.
 
 Done when:
-- [ ] A deterministic regression controls outline delivery after syntax
-  readiness and demonstrates that the old fixture can declare itself settled
-  while outline work is outstanding.
-- [ ] The fixture explicitly waits for installed outline and complete relevant
+- [X] A deterministic regression controls queued syntax publication after
+  demand readiness and demonstrates that the old fixture can declare itself
+  settled while publication is outstanding. This is the supervisor-approved
+  diagnosis refinement; the existing outline wait remains in place.
+- [X] The fixture explicitly waits for installed outline and complete relevant
   syntax/projection results after final geometry, including any refit. Reuse
   existing test helpers before adding a new hook.
-- [ ] Diagnostic assertions name outstanding readiness and changed
+- [X] Diagnostic assertions name outstanding readiness and changed
   geometry/paint facts; settling does not silently consume a real cursor-motion
   or repaint-parity failure.
-- [ ] The original zero-row unchanged assertion, kept-row assertions and
+- [X] The original zero-row unchanged assertion, kept-row assertions and
   full-repaint oracle remain unchanged at 100 and 54 columns for Org,
   ordinary/wrapped source and split cases.
-- [ ] The focused regression and repeated full parallel workspace runs pass
+- [X] The focused regression and repeated full parallel workspace runs pass
   without time-based waiting or increased timeouts. Record the actual observed
   cause during implementation.
-- [ ] No production behavior changes. UI testing and measurement are unnecessary
+- [X] No production behavior changes. UI testing and measurement are unnecessary
   for this test-only fixture change.
 
 Stop and record if: The failure occurs after outline, syntax and geometry are explicitly settled;
@@ -111,15 +135,22 @@ the full-repaint oracle disagrees for the same immutable state; or readiness
 requires a production behavior change. Report the evidence for supervisor review
 before changing drawing code.
 
-Supervisor decision (2026-10-21): test-only; a production drawing change needs supervisor approval first.
+Supervisor decision (2026-10-21): test-only; a production drawing change
+needs supervisor approval first.
 
-* TODO Readiness evidence
+* DONE Readiness evidence
 :PROPERTIES:
 :ID: org:01a16185-e56c-7026-be74-d564f0fe78cf
 :ADDED: [2026-10-21 Wed 19:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 00:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-Add a test-only outline gate and prove the missing readiness condition deterministically.
+Control queued syntax publication after demand readiness and prove the
+missing worker-idle fence deterministically. Keep the existing outline wait.
 
 ** Question for supervisor
 :PROPERTIES:
@@ -150,21 +181,202 @@ controlled regression. Stay inside the allowed test fixture paths. If the
 cause is a runtime defect, stop and report the evidence for review. Builds
 have resumed; the quiet-host measurement is postponed.
 
-* TODO Settled fixture
+*** Settled-frame failure
+:PROPERTIES:
+:ID: org:01a16251-8fec-706b-84ee-a3a1290acd10
+:ADDED: [2026-10-21 Wed 23:34]
+:END:
+The original unchanged-frame kept-body assertion reproduced at 54 columns
+for ordinary Rust source, with no split, during a full parallel workspace
+run. This was trial 19 of a bounded 100-repetition diagnostic probe. The
+existing outline wait and original parity assertions were retained.
+
+Before the first frame, outline and viewport readiness were true, waiting
+and geometry-pending were false, and the fitted size matched the frame's
+final allocation: 54 columns by 30 rows. The body was 54 columns by 28 rows;
+installed and requested projection widths were both 54. No syntax chunks,
+full pass or result backlog remained pending.
+
+The first frame prepared literal styling, advancing paint revision from 4
+to 20. After that frame and after the failing unchanged frame, the captured
+source states were identical: readiness true, projection generation 1,
+outline generation 1, paint revision 20, the same body and fit, and no
+outstanding work. Both full-repaint oracle checks passed. The unchanged
+frame nevertheless reported that it did not keep its body, failing the
+original assertion before the zero-row assertion.
+
+This meets the stop condition: failure after outline, syntax and geometry
+are explicitly settled. There is no observed late outline or geometry
+result to justify changing fixture settling. No production behavior has
+been changed. The worktree retains uncommitted test-only diagnostics and
+the bounded repetition probe for review; no fix or commit is claimed.
+
+The baseline focused test passed. The diagnostic test also passed 100
+focused repetitions and 100 repetitions alongside a full parallel suite
+before the failing run. An earlier full run passed the target but failed
+an unrelated resident-memory collector assertion; the two later parallel
+runs had no other failures.
+
+Question: may investigation extend into production retention bookkeeping,
+or should this evidence be transferred to a runtime-defect card? Drawing
+changes remain outside this card's authorized scope. Work is paused for the
+supervisor's review; Settled fixture and Parallel validation have not begun.
+
+Supervisor answer (2026-10-21): Keep the runtime question on this card.
+Diagnosis may read all of =src/tui= and add test-only diagnostics anywhere
+there. Check time-dependent decisions and the canvas/presenter state first.
+Use bounded probes and change no production behavior. Before a production
+fix, record the cause with links, propose the fix and exact files, and
+report a question for path approval. If retention is legitimately refused
+by design, explain why and return to a fixture fix in the original scope.
+
+*** Paint revision diagnosis
+:PROPERTIES:
+:ID: org:01a16277-4a87-74ee-922a-3b050860cb6a
+:ADDED: [2026-10-22 Thu 00:15]
+:END:
+The keep-body refusal is consistent with its inputs. A captured failure at
+100 columns had accepted revisions =[11, 0, 1, 0, 1, 100]= and requested
+revisions =[20, 0, 1, 0, 1, 100]=. The witness, hover, layout, theme, canvas
+generation, accepted image and owner authority all matched. The changing
+input was the source paint revision, not a repaint deadline, pulse or
+canvas/presenter identity reset. The same original assertion previously
+reproduced at 54 columns.
+
+The phase and paint-origin trace exposed why the first accepted record was
+older than both subsequently captured source states:
+
+1. The fixture declared readiness at revision 4: installed outline, no
+   pending syntax, geometry, full pass or backlog, correct final allocation.
+2. The first composition prepared seven literal lines through
+   [[file-rev:9f4997ef:src/tui/source_view.rs][prepare_literal_line]],
+   advancing to revision 11. That revision described the accepted body.
+3. The post-composition readiness check in
+   [[file-rev:9f4997ef:src/tui/frame_present.rs][prepare]] polled source work.
+   A late visible chunk reached =store_chunk_rows=, invalidating literal
+   styling and advancing to revision 12; =poll_preparation= advanced to 13.
+   The first preparation and publication snapshots both showed revision 13.
+4. The full-repaint oracle restyled the seven lines and advanced to 20.
+   Its image agreed with the published image. Subsequent source snapshots
+   both showed 20, but the accepted paint record still described revision 11.
+
+Thus identical source snapshots after the oracle did not prove that the
+accepted paint record had that revision. Retention conservatively refused
+an actually changed paint identity. No production fix is proposed.
+
+The current =!waiting()= predicate does not fence queued syntax publication.
+The syntax service may deliver another valid chunk after the fixture sees
+no outstanding demand. Waiting again on that predicate alone cannot prove
+that the next composition has a settled paint identity.
+
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16277-4a87-74ee-922a-3b040d66a4a1
+:ADDED: [2026-10-22 Thu 00:15]
+:END:
+Proposed fixture fix: add an explicit test-only worker-idle fence, then
+poll and install its preceding results after final geometry and refit.
+Reuse the existing outline and result waits, with no sleeps or timeout
+increases. Keep the original zero-row, kept-row and full-repaint assertions.
+Check readiness and accepted paint facts with named diagnostics.
+
+Exact proposed paths:
+- =src/tui/tests/frame_present.rs=: settle after final fit; controlled
+  publication regression and retained parity assertions.
+- =src/tui/source_view.rs=: cfg(test) worker fence/gate protocol and source
+  fixture readiness helper. Production behavior remains unchanged.
+- =src/tui/source_view/service.rs=: a new cfg(test) fence helper that submits
+  the worker marker and waits for its receipt before result draining.
+
+The controlled regression will hold a queued syntax publication after the
+old predicate reports ready, then prove the fixture waits for that
+publication before accepting its baseline frame. A channel handshake will
+control delivery; no scheduling delay will serve as evidence.
+
+May the original fixture scope include the new service helper? That file
+was not explicitly named, and a new fence helper extends its existing
+cfg(test) wait helpers. Diagnosis is complete enough to select this fix;
+implementation is paused for this path decision. All current source edits
+are test-only diagnostic probes, uncommitted. No production behavior has
+been changed.
+
+Supervisor answer (2026-10-22): Approved. Production retention is correct;
+the fixture lacks a queued-syntax publication fence. Allowed paths now
+include =src/tui/source_view.rs= and =src/tui/source_view/service.rs= for
+cfg(test) fence and readiness helpers only. Keep the fix minimal and all
+original assertions. Remove diagnostic probes and repetition harnesses
+unless a named diagnostic belongs to the regression. Add no sleeps or
+timeout changes. Run the fixture and parallel validation tasks, check the
+non-test build through all-target clippy, and rebase main before ready.
+
+The controlled regression holds a valid exact syntax result on the source
+worker after final fit and installed readiness. The old predicate returns
+while that publication remains gated. The fenced helper reports its queued
+fence and cannot report settlement until the gate releases. It then installs
+the result, observes a changed paint revision with unchanged geometry, and
+leaves no result for a later poll. Removing the fence call makes the test
+fail deterministically: settlement arrives before the expected fence event.
+The candidate with the fence passes the focused check.
+
+* DONE Settled fixture
 :PROPERTIES:
 :ID: org:01a16196-7983-7386-9384-09a5bdb0f7ca
 :ADDED: [2026-10-21 Wed 20:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 00:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-Wait on the required installed results after geometry settles, retaining all existing parity assertions.
+Wait on the required installed results after geometry settles, retaining all
+existing parity assertions.
 
-* TODO Parallel validation
+The parity fixture refits the final allocation before waiting for the
+installed outline and required syntax/projection work. A cfg(test) worker
+fence then waits for queued work to reach idle; the service drains preceding
+publications and the view installs them before its first accepted frame.
+The controlled gate is released on assertion failure as well as success.
+
+The unchanged-frame check additionally compares the settled source paint
+revision and complete layout, with named readiness diagnostics. The original
+zero-row, kept-row, row-count and full-repaint assertions remain unchanged
+at both widths for Org, ordinary source, wrapped source and the split case.
+No sleep or timeout was added or changed. Every runtime-file addition is
+cfg(test); no production behavior changed.
+
+* DONE Parallel validation
 :PROPERTIES:
 :ID: org:01a16196-7983-7386-9384-09a47daef9ba
 :ADDED: [2026-10-21 Wed 20:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 00:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-Exercise the focused and full-suite paths and record the actual cause and limits.
+Exercise the focused and full-suite paths and record the actual cause and
+limits.
+
+The focused publication-fence regression and the original parity test pass.
+Three full workspace runs passed in succession with default parallel test
+threads. Formatting and all-target clippy with warnings denied pass; the
+latter also checks the non-test build. The runtime-file additions are all
+cfg(test), and the temporary diagnostic probes and repetition harness are
+absent from the final diff. No UI run or measurement was needed for this
+test-only fixture fix.
+
+Implementation:
+[[file-rev:88ff75de:src/tui/source_view.rs][source fence and regression]],
+[[file-rev:88ff75de:src/tui/source_view/service.rs][service fence helpers]],
+and the
+[[file-rev:88ff75de:src/tui/tests/frame_present.rs][settled parity fixture]].
+
+After rebasing onto current main and refreshing the corpus snapshot,
+formatting, the full workspace suite and all-target clippy with warnings
+denied pass again. The working tree is clean and the documentation search
+and card check pass.
 
 * COMMENT grooming
 :PROPERTIES:
