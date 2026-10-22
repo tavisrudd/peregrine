@@ -10,11 +10,20 @@
 :ID: org:01a15f53-a7d5-76f8-a2d3-4f5f93ff7874
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:30]--[2026-10-21 Wed 17:31] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C748 — Document previews render only the rows the pane shows
 #+date: 2026-10-21
@@ -42,11 +51,106 @@ Acceptance: rendered preview rows identical to today; preview worker cost in
 proportion to the visible rows, release comparison on large Org and Markdown
 files.
 
-* TODO Viewport-bounded Org and Markdown previews
+Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=, the "whole file renders" claim needs qualification.
+[[file-rev:cf48e6ac:src/tui/navigation.rs][load_buffer_from_input,
+lines 3636–3653 and 3694–3703]] prepares the canonical document before
+cropping a Start preview. =preview_end= (lines 3729–3738) caps that crop at
+64 KiB, aligned to a source line, not displayed rows. Files below that cap
+still render whole; initial-target/End paths can also build the whole App.
+[[file-rev:cf48e6ac:src/document.rs][prepare_resource and
+prepare_resource_with_structure, lines 448–476]] request canonical structure.
+Thus cold mode preparation, structural facts and row rendering/indexing are
+separate costs. Limiting row rendering cannot alone make total worker cost
+proportional to visible rows.
+
+Duplicate search: [[file:../C106/index.org][C106]] owns cancellation between
+render batches, not viewport cost; [[file:../C53/index.org][C53]] delivered
+mark context cropping; [[file:../C83/index.org][C83]] delivered whole-block
+viewport safety; [[file:../C665/index.org][C665]] is the source-preview analogue.
+No duplicate owning this document-preview gate was found. Preserve their
+contracts rather than reopening their mechanisms here.
+
+Recommended split:
+Separate bounded row rendering/indexing over an already prepared document from
+bounded cold mode preparation/structure. The latter needs a design for global
+metadata, includes/queries, Markdown conversion and canonical source identity.
+Use the first slice only after its limited outcome is accepted; do not claim
+its speedup closes the current total-worker proportional-cost gate.
+
+Allowed paths: For the first slice: =src/tui/navigation.rs=,
+=src/tui/document_view/projection.rs=, =src/render.rs=,
+=src/render/fused.rs=, =src/tui/tests/frame_present.rs=,
+=docs/context/render.org=, =docs/context/navigation-and-pickers.org= and this card.
+Cold mode preparation, document structure and query providers require a
+separate approved scope. Tests should use the existing renderer parity helpers.
+
+Out of scope: Per-mode preview renderers, slicing raw text at arbitrary lines inside elements,
+changing canonical preparation/origins, mark-context policy, query execution,
+and source-preview work. Do not add a separate preview parser.
+
+Done when:
+- [ ] Supervisor approves the split and names the first-slice cost boundary.
+- [ ] A failing-on-main regression prepares a document once, requests a small
+  pane and proves bounded produced/indexed rows with equality to the visible
+  prefix of the ordinary full render at 100 and 54 columns.
+- [ ] One shared render budget/sink serves Org and Markdown's prepared
+  projection, preserves complete-element context, title/fold rules, drawn link
+  hits and canonical source correspondence, and reports unsupported cases
+  rather than silently truncating malformed syntax.
+- [ ] Long paragraphs, tables, blocks, links and Unicode cross the proposed
+  boundary without changing visible text/style or granting unproved pointer
+  positions. Acceptance/scroll beyond the prepared range uses normal loading.
+- [ ] Superseding selection cancels at the existing worker boundary; the full
+  path remains available and canonical metadata/structure is unchanged.
+- [ ] Private-terminal previews at both widths include opened screenshots,
+  clicking/accepting and cancellation, with logging external-tool stubs.
+- [ ] One named comparison, document-preview A/B, uses retained interleaved/A-A
+  controls on large Org/Markdown files, output parity and separately attributed
+  preparation versus render/index cost. Obtain quiet-host approval before timing.
+  Standard code/docs checks pass; no whole-worker proportional claim is made
+  while canonical preparation still scales with the file.
+
+Stop and record if: The renderer cannot stop without a new parser or block-state architecture;
+canonical correspondence or visible syntax differs; preparation dominates and
+no bounded rendering benefit is measurable; or the user requires the original
+cold-total gate without splitting. Return a design finding rather than a raw
+prefix cut or a mode-specific fallback renderer.
+
+Decision (supervisor, 2026-10-21): split approved. This card bounds row rendering and indexing over an already prepared document and states plainly that it does not meet a total-cost-proportional-to-rows gate; cold mode preparation and structure moved to the parked [[file:../C795/index.org][C795]].
+
+* TODO Boundary regression
 :PROPERTIES:
 :ID: org:01a15f53-a7d5-76f8-a2d3-4f5c4b593604
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
 
-Prepare document previews for the visible rows only, through the shared
-document preparation.
+Isolate prepared-document render/index work from canonical preparation and pin visible-output/source-proof parity.
+
+* TODO Shared row budget
+:PROPERTIES:
+:ID: org:01a1610c-9112-77bf-a21d-2740be8e3ad9
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+implement only the accepted sink/renderer bound, with complete-element safety and explicit fallback.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a1610c-9112-77bf-a21d-273fe05c097e
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+verify UI/parity/cancellation and the one comparison, documenting the unresolved cold-preparation design separately.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16105-6cc7-7065-8647-e3a6f678bdb0
+:ADDED: [2026-10-21 Wed 17:31]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1610c-9112-77bf-a21d-273e2eeeab3f
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

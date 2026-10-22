@@ -10,11 +10,20 @@
 :ID: org:01a15f53-a836-713b-9062-30a7d9442858
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:29]--[2026-10-21 Wed 17:29] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C749 — Width-only tree changes reuse the layout
 #+date: 2026-10-21
@@ -41,10 +50,96 @@ Allowed paths: entry projection in =src/tui/entry_view.rs= and
 =src/directory/=. Acceptance: same rows; no full layout on a width-only change
 or on an invisible discovery completion; release comparison on =~/src=.
 
-* TODO No tree layout when only width changes
+Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=,
+[[file-rev:cf48e6ac:src/tui/entry_view.rs][EntryWindow::schedule_for,
+lines 1491–1588]] reuses query facts when only geometry changes, but still
+calls EntryQuery::project. [[file-rev:cf48e6ac:src/directory/query.rs][Facts::project,
+lines 438–446]] calls summary::project, whose
+[[file-rev:cf48e6ac:src/directory/summary.rs][project, lines 50–127]] rebuilds
+retained/eligible arrays and the logical tree layout before formatting rows.
+That logical selection/layout depends on facts, query, selected entry and
+row budget; columns are a later text-formatting input. =Layout= (lines
+357–373) already separates logical visibility/join decisions from row text.
+No current timing is inferred from C744's historical milliseconds.
+
+Duplicate check: live notes for summary::project, Layout and adopt_geometry
+found [[file:../C664/index.org][C664]] (query narrowing/expansion),
+[[file:../C670/index.org][C670]] (compaction policy), and
+[[file:../C747/index.org][C747]] (initial preview chrome). None owns width-only
+logical-layout reuse. Keep their behavior and scope separate.
+
+Recommended split:
+Use this card's first slice for width-only reuse under the same immutable
+facts/query owner. Put invisible discovery completion in a follow-up: it
+changes facts/revision and needs its own equivalence proof, including counts,
+omission markers and selection. Unchanged painted text alone is insufficient.
+
+Allowed paths: =src/tui/entry_view.rs= (generic projection capability/caller),
+=src/directory/query.rs=, =src/directory/summary.rs=,
+=src/directory/tests.rs=, =docs/context/navigation-and-pickers.org= and this card.
+This is the width-only slice; no scanner or discovery publication changes.
+
+Out of scope: Cross-snapshot discovery reuse, query narrowing/expansion, compaction policy,
+initial pane sizing and a generic mode/type switch in the entry controller.
+
+Done when:
+- [ ] Supervisor accepts the split before implementation.
+- [ ] A failing-on-main counted-layout regression projects the same immutable
+  facts/query/selection/row budget at two widths and proves one logical layout
+  with separate row formatting; results equal independent full projections.
+- [ ] A small generic projection capability/default lets the directory query
+  retain its logical plan without a directory-specific entry-controller branch.
+  Height, selected entry, query, facts revision and layout policy invalidate it.
+- [ ] Narrow/wide labels, joined paths, omission/count rows, Unicode, match
+  spans, initial focus and keyboard/pointer targets remain identical to full
+  projection. Changed height/selection and cancelled jobs take the valid path.
+- [ ] Retained plans have explicit owner/lifetime and bounded capacity; warm
+  drawing/idle polling still do no layout or allocation.
+- [ ] Private-terminal x d checks at 100 and 54 columns exercise first preview
+  narrowing, selection and resize, with opened screenshots. One named
+  comparison, width-only directory A/B on ~/src, uses retained interleaved/A-A
+  controls and output parity; obtain quiet-host approval for timing.
+  Standard code/docs checks pass.
+
+Stop and record if: Width changes logical row selection, a plan needs unbounded per-width copies,
+reuse requires crossing facts revisions, or the baseline already avoids the
+layout pass. Do not skip discovery validation to satisfy the unsplit gate.
+
+Decision (supervisor, 2026-10-21): split approved. This card is width-only reuse under the same facts and query owner; invisible discovery completion moved to [[file:../C794/index.org][C794]].
+
+* TODO Logical-plan regression
 :PROPERTIES:
 :ID: org:01a15f53-a836-713b-9062-30a498a36950
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
 
-Reuse the tree layout across width-only changes and invisible completions.
+Identify exact plan inputs and compare two-width reuse against the full projection oracle.
+
+* TODO Same-owner reuse
+:PROPERTIES:
+:ID: org:01a1610c-90fb-754b-984f-ce63d8cbdebe
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+retain the width-independent plan behind the existing generic query capability; leave formatting and publication ordinary.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a1610c-90fb-754b-984f-ce62178672c5
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+verify geometry/target parity, terminal behavior and the single comparison, then document the separate discovery follow-up.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16103-89b8-74cf-b337-f710e0959d3b
+:ADDED: [2026-10-21 Wed 17:29]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1610c-90fb-754b-984f-ce61ff89fc9b
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

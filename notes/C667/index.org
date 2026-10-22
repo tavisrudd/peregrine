@@ -10,11 +10,27 @@
 :ID: org:01a155ad-0da5-747c-b90a-130772536bb3
 :ADDED: [2026-10-19 Mon 12:39]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:31]--[2026-10-21 Wed 17:33] => 0:02
+CLOCK: [2026-10-21 Wed 17:37]--[2026-10-21 Wed 17:38] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-in [2026-10-21 Wed 17:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C667 — Share retained document rows with search and resize paths
 #+date: 2026-10-19
@@ -47,13 +63,101 @@ Allowed paths: =src/tui/document_view*=, =src/tui/preparation*=, the resize
 handler in =src/tui.rs=, their tests and =docs/context/render.org=. Keep the
 C662 ownership rule: retained renders hold no window state.
 
-* TODO Use retained renders in search, highlights and resize
+Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=, [[file-rev:cf48e6ac:src/tui/document_view/search_worker.rs][
+Corpus and Source::prepare_query]] (lines 36–42 and 181–219) retain a complete
+owned =RenderOutput=. Equal final folds copy it into a new shared wrapper; a new
+projection is copied back into the corpus. [[file-rev:cf48e6ac:src/render.rs][
+RenderOutput::copy_prepared]] (lines 781–814) copies text, indexes and
+correspondence, although [[file-rev:cf48e6ac:src/tui/document_view.rs][
+SharedRender]] (line 25) already represents immutable, worker-retired rows.
+[[file-rev:cf48e6ac:src/tui/document_view/projection.rs][
+App::reflow_with_projection]] (lines 653–723) already accepts those shared rows
+separately from window bookkeeping.
+
+This is three jobs. Recommend making the first slice equal-fold search
+projection sharing, retaining the current corpus key and fold checks.
+Buffer-cache adoption across distinct searches and width-independent code-block
+appearance ownership are separate follow-ups. The latter is not simply another
+row-cache hit: =reflow_with_projection= (lines 727–751) preserves compatible
+window-local highlight caches, requiring equal width and theme.
+
+Duplicate check: the resize branch (unconditional worker at
+[[file-rev:cf48e6ac:src/tui.rs][document Event::Resize]], lines 8758–8766)
+overlaps [[file:../C766/index.org][C766]], whose completed task records a shared
+fit predicate and retained adoption. That delivery is not yet in this main
+snapshot; let that card own the resize change rather than implementing it here.
+[[file:../C668/index.org][C668]] owns completed tree-width prewarming;
+[[file:../C292/index.org][C292]] owns active highlight-worker polling, not
+appearance retention. No separate card found for =copy_prepared= search sharing.
+
+Allowed paths: First slice: =src/tui/document_view/search_worker.rs=; focused document-search
+tests in =src/tui/tests/=; =docs/context/render.org= and
+=docs/context/navigation-and-pickers.org= where their copy contract becomes
+false; this card. Reuse the existing =SharedRender= and projection installer
+without changing their generic interfaces.
+
+Out of scope: Resize fitting, highlight-cache ownership, new caches, cross-search buffer-cache
+integration, matcher behavior, fold policy, and changes to render output or
+position proof.
+
+Done when:
+- [ ] A regression fails on main: repeated query preparation with equal final
+  folds shares the same immutable projection allocation with the retained
+  corpus instead of copying its payload. A fold change gets a different
+  projection; restored folds, drawers, sections, width and theme cannot
+  reuse incompatible rows.
+- [ ] Search selection, repeated matches, empty-query restoration, cancellation
+  and stale publication retain existing semantics; native search state
+  remains window-owned and row retirement uses the existing wrapper.
+- [ ] One named measurement, =document-search projection sharing A/B=,
+  attributes repeated equal-fold preparation on a large document before
+  editing, then compares the same cohort with retained controls, A/A null
+  and output/position parity. Obtain quiet-host authorization for
+  interaction-stat timing. Stop if the stated copy cost is absent; do not
+  add a second cohort for resize or highlights.
+- [ ] At 100 and 54 columns, terminal checks with opened screenshots cover Org
+  and Markdown search, fold reveal, next/previous match, accept and cancel;
+  displayed text and landing positions are unchanged.
+
+Stop and record if: The baseline copy cost is not material in the named cohort; any consumer mutates
+shared prepared rows; sharing requires widening the corpus key or changing
+render proof; or the work requires a new per-mode search implementation. Record
+the ownership or key counterexample rather than copying the behavior.
+
+Decisions (supervisor, 2026-10-21): this card owns same-corpus search projection sharing only. The resize path is owned by [[file:../C766/index.org][C766]]; buffer-owned code-block appearance moved to the parked [[file:../C796/index.org][C796]]. Buffer-cache adoption across distinct searches is not pursued unless the comparison shows it matters.
+
+* TODO Search cost and ownership
 :PROPERTIES:
 :ID: org:01a155ad-0da5-747c-b90a-1304906b4e94
 :ADDED: [2026-10-19 Mon 12:39]
 :END:
 
-Measure each path first; take only those whose cost shows in interaction
-statistics. For highlights, decide whether code-block highlighting is a
-width-independent buffer resource that can be retained with the rows.
+Attribute the existing equal-fold copy and verify all uses of corpus projection remain immutable.
 
+* TODO Shared corpus projection
+:PROPERTIES:
+:ID: org:01a1610c-911d-718f-92b4-f0497c8dc9c6
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Retain =SharedRender= directly and install the same allocation through the existing reflow path, with incompatible folds replacing it normally.
+
+* TODO Search parity and evidence
+:PROPERTIES:
+:ID: org:01a1610c-911d-718f-92b4-f04858369286
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Add the failing regression, run the named comparison and terminal checks, and update the two descriptions of worker copies.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16107-3f23-7727-afd3-86d08bbf5edd
+:ADDED: [2026-10-21 Wed 17:33]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1610c-911d-718f-92b4-f047edb7317d
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

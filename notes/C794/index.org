@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C794
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C749 refinement (2026-10-21): the invisible-discovery half of C749's gate
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a1610c-0861-7011-b8c5-a05b832b51ab
+:ADDED: [2026-10-21 Wed 17:39]
+:DEPENDS_ON: C749
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C749 [2026-10-21 Wed 17:39]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:END:
+#+title: C794 — Skip the tree layout when discovery finishes without a visible change
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1610c-0861-7011-b8c5-a05a8da53587
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+When directory discovery finishes in =x d= without any visible change, the
+entry tree is still laid out again (3 to 4.7 ms of worker time on =~/src=
+with 50,000 nodes, per the C744 x d latency report). Split from
+[[file:../C749/index.org][C749]], which keeps width-only reuse under the same
+facts. A finished discovery changes the facts and their revision, so reuse
+needs its own proof that the visible result is equivalent: counts, omission
+markers and selection included. Unchanged painted text alone is not enough.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1610c-0861-7011-b8c5-a0598d878579
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Depends on C749. Allowed paths: entry projection in =src/tui/entry_view.rs=
+and =src/directory/=. Gate: same rows; no full layout on a discovery
+completion that changes nothing visible, with a test that fails on main;
+release comparison on =~/src=. Refine into done-when and stop rules before
+dispatch.
+
+* TODO Skip the tree layout when discovery finishes without a visible change
+:PROPERTIES:
+:ID: org:01a1610c-0860-7562-8b56-d295bf0ed783
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Define visible equivalence across discovery snapshots, then skip the layout
+when it holds.

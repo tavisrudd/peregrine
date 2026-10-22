@@ -87,11 +87,7 @@ rule stays.
 :ADDED: [2026-10-21 Wed 17:17]
 :END:
 
-** Codex-ready refinement 2026-10-21
-:PROPERTIES:
-:ID: org:01a160f8-9dc3-7038-9608-5615fcfb596b
-:ADDED: [2026-10-21 Wed 17:17]
-:END:
+Codex-ready refinement (2026-10-21), kept as evidence for the disposition:
 Cause or current behaviour:
 The "cause unknown" and terminal-detection framing are stale at main
 =ab222c7d=. [[file-rev:ab222c7d:src/cli.rs][is_view_alias, lines 21–28]]

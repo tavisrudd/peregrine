@@ -10,11 +10,20 @@
 :ID: org:01a15616-0a56-706b-aa8f-a39ed76a6e53
 :ADDED: [2026-10-19 Mon 14:34]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:33]--[2026-10-21 Wed 17:34] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C672 — Share the syntax capture colour table across source views
 #+date: 2026-10-19
@@ -45,11 +54,108 @@ Allowed paths: =src/tui/source_view/highlight*=, its tests and
 warm preview steps; a theme change still recolours every view; no lock on the
 UI thread.
 
-* TODO Cache the capture colour table per theme and grammar
+Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=,
+[[file-rev:cf48e6ac:src/tui/source_view/highlight/ts_colour.rs][Palette::new]]
+(lines 359–393) resolves every capture's TextMate scope and overlays the sparse
+syntax-face attributes.
+[[file-rev:cf48e6ac:src/tui/source_view/highlight/ts_colour.rs][
+TreeColourer::new and TreeColourer::retheme]] (lines 692–712) build a fresh
+palette each time. [[file-rev:cf48e6ac:src/tui/source_view.rs][
+highlight_worker_notifying]] (lines 1291–1307) includes construction within the
+=syntax theme= stage; [[file-rev:cf48e6ac:src/tui/source_view/highlight.rs][
+prefetch_theme]] (lines 107–118) only warms theme deserialization, not this
+table.
+
+The effective inputs are the ordered capture-name table, syntax theme and
+syntax-face overrides. [[file-rev:cf48e6ac:src/tui/faces.rs][SyntaxFaces and
+SyntaxColours]] (lines 1308–1339) already carry immutable interned attributes
+and equality; a worker must not fetch a newer live generation to label an older
+captured request. [[file-rev:cf48e6ac:src/ts_highlight.rs][TreeSitterColour]]
+(lines 28–34) supplies capture names as a capability. Use that identity rather
+than branching on Rust, filenames or mode names. Grammar alone is an
+insufficient key if two matchers number their captures differently.
+
+Duplicate check: [[file:../C665/index.org][C665]] explicitly records this
+remaining per-view palette cost and is the origin, not a second implementation
+route. [[file:../C636/index.org][C636]] owns completed capture styling and
+theme-face semantics; [[file:../C555/index.org][C555]] owns theme restyling, and
+[[file:../C557/index.org][C557]] owns preview line highlighting. Searches for
+=Palette=, =capture_names= and the syntax-theme stage found no separate live
+palette-sharing task.
+
+Allowed paths: =src/tui/source_view/highlight.rs= and
+=src/tui/source_view/highlight/ts_colour.rs=, with tests there;
+=src/tui/source_view.rs= only the worker's palette input and retheme plumbing if
+needed to carry the captured immutable key; =docs/context/source-view.org=; this
+card. The extra worker plumbing is a proposed scope clarification, not
+permission to refactor the worker.
+
+Out of scope: Parser or run sharing, syntect assets, new grammars, generated matchers,
+highlight scheduling, preview caching, moving theme loading onto UI, and removal
+of tracing to make the stage appear faster.
+
+Done when:
+- [ ] A regression fails on main: independent tree highlighters for the same
+  captured colours and ordered capture names share one immutable palette and
+  do not resolve scopes again, including concurrent worker requests.
+- [ ] Different syntax themes, face-only changes and differently ordered capture
+  names cannot reuse the wrong palette. Returning to previously captured
+  colours may reuse their table. Existing exact/approximate row and
+  no-reparse retheme coverage remains valid.
+- [ ] Ownership is explicit: retain only a bounded set of shared immutable
+  tables in the syntax-asset/cache owner, keep parser and row scratch per
+  worker, and acquire/build only on workers. No global current-palette side
+  channel, UI lock or unbounded generation accumulation.
+- [ ] One named measurement, =warm source-preview palette A/B=, compares
+  repeated fresh Rust previews with the same colours using a retained
+  control, A/A null and output parity. Attribute palette construction
+  separately: a cache hit need not delete the =syntax theme= span,
+  but must perform no scope-table rebuild. Quiet-host authorization precedes any
+  latency timing.
+- [ ] At 100 and 54 columns, real-terminal checks with opened screenshots show
+  preview selection, ordinary source windows, syntax-theme changes and a
+  face-only override recolour all visible windows without stale rows.
+
+Stop and record if: The table cost no longer exists in the named baseline; a safe cache needs wider
+owner/lifecycle changes than the listed plumbing; arbitrary theme references
+lack a stable captured identity; or sharing requires a per-mode branch or custom
+preview highlighter. Preserve uncached correctness rather than weakening the
+key.
+
+Decision (supervisor, 2026-10-21): the constructor and retheme plumbing in =src/tui/source_view.rs= is approved, bounded to carrying the already captured styling identity, if the cache cannot be keyed inside the current highlight signatures.
+
+* TODO Captured palette key
 :PROPERTIES:
 :ID: org:01a15616-0a55-70a6-9ff5-a895e2e82bc5
 :ADDED: [2026-10-19 Mon 14:34]
 :END:
 
-Build the table once per theme generation and grammar, share it immutably,
-and measure the warm preview step before and after.
+Define an immutable key from the complete captured styling inputs and capture ordering, with an explicit bounded cache owner.
+
+* TODO Worker palette sharing
+:PROPERTIES:
+:ID: org:01a1610c-9128-762a-a5b3-6950335c7d39
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Route construction and retheme through that cache while retaining local parser and paint scratch.
+
+* TODO Invalidation and preview evidence
+:PROPERTIES:
+:ID: org:01a1610c-9128-762a-a5b3-694fa253078a
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Add the failing sharing regression and key counterexamples, run the named comparison and terminal checks, and update the source context.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16108-238a-7145-9d2d-0eeda6b35e7f
+:ADDED: [2026-10-21 Wed 17:34]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1610c-9128-762a-a5b3-694e9acf6fc9
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

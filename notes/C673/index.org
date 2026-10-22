@@ -10,11 +10,20 @@
 :ID: org:01a15626-6cc7-778f-bd6c-e119b63faa07
 :ADDED: [2026-10-19 Mon 14:52]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:34]--[2026-10-21 Wed 17:36] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C673 — Directory content check times out at 54 columns
 #+date: 2026-10-19
@@ -42,12 +51,104 @@ Allowed paths: =scripts/directory_content_check.py=, and the directory
 content view only if the viewer is at fault. Gate: the check passes at both
 widths on main.
 
-* TODO Find why the 54-column content check never sees its results
+Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=, [[file-rev:cf48e6ac:scripts/directory_content_check.py][
+exercise]] (lines 51–53) requires =2 matches=, =line content= and =HIT_ALPHA=
+together after entering =# alpha beta !excluded=. This expectation cannot hold
+at 54 columns under the existing prompt policy, irrespective of correct results.
+[[file-rev:cf48e6ac:src/tui/search_ui.rs][draw_query_prompt_focused]] (lines
+1373–1454) reserves the prompt, query and cursor: 8 + 22 + 1 = 31 cells.
+[[file-rev:cf48e6ac:src/tui/entry_view.rs][EntryWindow::minibuffer_notice]]
+(lines 1732–1752) requests a nine-cell gap for a match count.
+[[file-rev:cf48e6ac:src/tui/window/responsive/presentation.rs][
+ResponsivePolicy::minibuffer_echo]] (lines 82–90) therefore leaves only 14
+cells. [[file-rev:cf48e6ac:src/tui/frame_echo.rs][draw_minibuffer_prompt]]
+(lines 280–310) clips the notice to that tail; the =line content= suffix cannot
+appear in full.
+
+[[file-rev:cf48e6ac:src/tui/entry_view.rs][DirectoryQueryProjection::status]]
+(lines 596–610) supplies the full scope text, and publication formats count plus
+scope (lines 1870–1890). This establishes a stale checker assumption, not a
+viewer-layout defect. Later waits for the full whole-file scope suffix have the
+same constraint; merely fixing the first wait would leave the checker
+incomplete. The full screen and actual completion have not been reproduced in
+this research pass; this finding is derived from the exact drawing path, not a
+new timing result.
+
+Duplicate check: [[file:../C651/index.org][C651]] is a different
+clipped-root-row predicate in the companion checker, not this scope-notice
+expectation. [[file:../C714/index.org][C714]] consumes this checker for
+query-path parity; it does not own this repair. Searches for
+=directory_content_check=, its wait description and the minibuffer notice
+functions found no other live card owning this failure.
+
+Allowed paths: =scripts/directory_content_check.py=, with a small predicate regression beside
+its helpers; =docs/context/ui-testing.org= only to describe revised semantic
+checks; this card. No viewer changes are justified by the source evidence.
+
+Out of scope: Changing prompt spacing or truncation, directory search or preview behavior,
+fixing [[file:../C651/index.org][C651]], shared PTY harness refactoring, and
+latency measurement.
+
+Done when:
+- [ ] A checker regression fails on main: a valid completed 54-column frame for
+  the long query is accepted despite its clipped scope suffix; wrong count,
+  wrong query, missing expected result or wrong selected preview is
+  rejected. The regression must invoke the actual readiness predicate, not a
+  duplicate expression.
+- [ ] Long-query waits bind the full visible query to expected result
+  identities/count and the matching preview in completed frames. Inspect the
+  status tail rather than accepting count strings from arbitrary document
+  text. Preserve line-vs-whole-file coverage through the different result
+  sets, and separately check full scope labels using a deliberately short
+  query that leaves enough space at both widths.
+- [ ] The entire content checker passes with the installed main binary at 100
+  and 54 columns, including all later scope toggles, query edits, resize,
+  selection, opening/return and preview match-face checks. Keep wrong-result
+  negative cases; do not replace the timeout with a delay or drop the scope
+  assertion entirely.
+- [ ] Real private-terminal checks at both widths show the same long-query
+  result set and selected preview, with opened screenshots confirming the
+  clipped status at phone width. No performance measurement is needed for
+  this checker repair.
+
+Stop and record if: Completed frames show missing/wrong results or preview identity after relaxing
+only the impossible suffix requirement; the full query itself no longer fits;
+later failures reveal a separate input/layout defect; or the script cannot
+distinguish correct output without changing viewer behavior. Record the frame
+and exact failing predicate before requesting a separate viewer scope.
+
+* TODO Phone frame and readiness predicate
 :PROPERTIES:
 :ID: org:01a15626-6cc7-778f-bd6c-e116ee3b3234
 :ADDED: [2026-10-19 Mon 14:52]
 :END:
 
-Decide whether the script's expectation or the viewer's phone layout is
-wrong, from the captured frames, and fix that one.
+Capture the long-query completed frame and extract a narrow predicate that verifies query, status count, result identities and selected preview independently of clipped scope text.
 
+* TODO Scope coverage and negative cases
+:PROPERTIES:
+:ID: org:01a1610c-9133-7458-a770-9e74408dab73
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Keep scope semantics observable through result-set changes, add a short-query scope-label check, and add the failing predicate regression with wrong-result counterexamples.
+
+* TODO Full checker and terminal review
+:PROPERTIES:
+:ID: org:01a1610c-9133-7458-a770-9e73af1700d4
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Run every existing scenario at both widths, inspect screenshots and update the testing context only where its description changes.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16109-842d-770d-a09a-644d6652402c
+:ADDED: [2026-10-21 Wed 17:36]
+:END:
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1610c-9133-7458-a770-9e72356ac0fb
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

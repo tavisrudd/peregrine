@@ -10,11 +10,20 @@
 :ID: org:01a15f53-a892-7609-a54a-3ab2f4c5c4fb
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 17:29]--[2026-10-21 Wed 17:30] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Clock-in [2026-10-21 Wed 17:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-out [2026-10-21 Wed 17:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 :END:
 #+title: C750 — Latency check drives directory selection on real roots
 #+date: 2026-10-21
@@ -40,10 +49,87 @@ Allowed paths: =scripts/interaction_latency_check.py= and
 selection moves on a given real root, separating the key's frame from the
 preview.
 
-* TODO Directory groups on real roots
+Refinement (2026-10-21, vetted). Current behaviour: At main =cf48e6ac=,
+[[file-rev:cf48e6ac:scripts/interaction_latency_check.py][main, lines 440–464]]
+rejects custom-root directory groups. =run= (lines 279–286 and 335–349)
+assumes aa_0000.org/aa_0001.org and BODY_A markers, so removing the rejection
+alone would create invalid predicates. =selected= (lines 107–113) observes
+a painted selection; =observe= (line 125) retains separate condition receipts.
+The report already separates observer fields (lines 392–408), but its manifest
+(lines 115–123) hashes only the source for an external root, not selected files.
+Live-note searches for the script and real-root selection found the originating
+[[file:../C744/index.org][C744]] study and older source-motion work, not a
+second card owning this script extension.
+
+Allowed paths: =scripts/interaction_latency_check.py= (including focused pure-helper tests)
+and =docs/context/measurement.org=, plus this card.
+
+Out of scope: Application timing changes, arbitrary automatic project traversal, real-root
+query/traverse cohorts, fixture creation inside existing roots, and replacing
+deterministic default-corpus predicates with loose text matches.
+
+Done when:
+- [ ] A failing-on-main CLI/helper regression accepts an explicit real-root
+  directory-selection case while preserving rejection of unsupported groups.
+  The case declares two known selectable files, a setup filter if needed,
+  and distinct preview predicates; ambiguous/missing cases fail clearly.
+- [ ] xd-open and the declared next/previous moves use the named existing
+  root without writing fixtures there. Each selected path and expected preview
+  is verified; stale body text cannot count as the next preview's publication.
+- [ ] Host-selection frame, preview receipt and application completed-result
+  evidence are reported separately, with exact command roots and existing
+  loss/missing-completion checks. Neither PTY receipt nor generic redraw is
+  relabeled as application preview completion.
+- [ ] The manifest records the supplied root, case, selected-file hashes and
+  source before/after checks. Default fixture groups remain unchanged.
+- [ ] One named validation run, real-root selection acceptance, exercises
+  xd-open and the declared pair at 100 and 54 columns with bounded samples;
+  obtain supervisor quiet-host approval before wall-time collection. Private
+  terminal screenshots verify the chosen selection and preview. This validates
+  the observer, not a product speedup or a new broad latency study.
+- [ ] Focused Python checks and docs checks pass; no Rust build is required
+  for this script-only implementation.
+
+Stop and record if: Real-root ordering cannot make the declared pair adjacent, the expected preview
+is not uniquely observable, the root changes during the cohort, or exact
+application publication evidence is unavailable. Fail the case rather than
+silently selecting other files or dropping inconvenient samples.
+
+Decision (supervisor, 2026-10-21): explicit declared targets and predicates per real-root case; automatic real-root discovery is a separate observer feature and out of scope.
+
+* TODO Explicit case contract
 :PROPERTIES:
 :ID: org:01a15f53-a892-7609-a54a-3aafc445383a
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
 
-Let the directory groups run on a named real root.
+Factor parser/case validation into testable helpers and add the baseline-failing custom-root selection regression.
+
+* TODO Reused observation path
+:PROPERTIES:
+:ID: org:01a1610c-9108-7372-86bb-6bda78f5fc9f
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+supply case-specific targets/predicates to the existing open/selection flow, retaining root accounting and manifest checks.
+
+* TODO Observer acceptance
+:PROPERTIES:
+:ID: org:01a1610c-9108-7372-86bb-6bd9a486c971
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+run the one approved bounded real-root check and document invocation, evidence boundaries and unsupported groups.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16104-6e35-71bd-853e-2d7bde0ada0e
+:ADDED: [2026-10-21 Wed 17:30]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a1610c-9108-7372-86bb-6bd8dce296dd
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

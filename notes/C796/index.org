@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C796
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C667 refinement (2026-10-21): agent-proposed design, parked until the user promotes it
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a1610c-08df-7527-8b85-c7e54e2d64c5
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+#+filetags: :parked:
+#+title: C796 — Buffer-owned code-block highlights reused across windows and widths
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1610c-08df-7527-8b85-c7e4edc7bfb9
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Code-block highlights in Org and Markdown documents stay per window and are
+rebuilt after a retained render is adopted; the likely cause of the README's
+remaining 1.5 ms tree toggle (the window plan, with fewer code blocks, takes
+0.4 ms). =reflow_with_projection= keeps compatible window-local highlight
+caches only at equal width and theme, so this is not another row-cache hit.
+Split from [[file:../C667/index.org][C667]]. Agent-proposed; parked until the
+user promotes it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1610c-08df-7527-8b85-c7e3bd70f82e
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Design first: buffer-owned, width-independent code appearance shared by
+windows, its invalidation (theme, edits) and memory bound; measure the tree
+toggle before and after. Read =docs/context/render.org= and
+=performance.org=.
+
+* TODO Buffer-owned code-block highlights reused across windows and widths
+:PROPERTIES:
+:ID: org:01a1610c-08df-7527-8b85-c7e2300fc254
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Write the ownership design and the tree-toggle measurement plan for the
+user's review.

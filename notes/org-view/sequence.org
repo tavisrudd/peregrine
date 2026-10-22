@@ -64,6 +64,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle.
 - [[file:../C747/index.org][C747]] — Directory previews prepared at the pane size.
 - [[file:../C749/index.org][C749]] — Width-only tree changes reuse the layout.
+- [[file:../C794/index.org][C794]] — Skip the tree layout when discovery finishes without a visible change.
 - [[file:../C750/index.org][C750]] — Latency check drives directory selection on real roots.
 - [[file:../C748/index.org][C748]] — Document previews render only the rows the pane shows.
 - [[file:../C667/index.org][C667]] — Share retained document rows with search, highlights and resize.

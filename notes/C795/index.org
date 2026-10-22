@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C795
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C748 refinement (2026-10-21): agent-proposed design, parked until the user promotes it
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+:ID: org:01a1610c-08a7-7346-a3b7-eee81e9629df
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+#+filetags: :parked:
+#+title: C795 — Bounded cold preparation for Org and Markdown previews
+#+date: 2026-10-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1610c-08a7-7346-a3b7-eee71a95294d
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Org and Markdown previews prepare the whole canonical document (mode
+preparation and structure) before a Start preview is cropped to 64 KiB, and
+files under that cap render whole. Split from
+[[file:../C748/index.org][C748]], which bounds only row rendering and indexing
+over an already prepared document. Bounding cold preparation needs a design
+for global metadata, includes and queries, Markdown conversion and canonical
+source identity. Agent-proposed; parked until the user promotes it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1610c-08a7-7346-a3b7-eee60994ecd5
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Design first, for the user's review: what a preview may skip, how global
+document facts stay correct, and how a later full open reuses the work. Read
+=docs/context/render.org=. No separate preview parser and no per-mode preview
+renderer.
+
+* TODO Bounded cold preparation for Org and Markdown previews
+:PROPERTIES:
+:ID: org:01a1610c-08a7-7346-a3b7-eee54be83120
+:ADDED: [2026-10-21 Wed 17:39]
+:END:
+
+Write the cold-preparation design for the user's review before any code.
