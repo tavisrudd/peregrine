@@ -291,17 +291,19 @@ separate allocation cost. Source-worker lifecycle regressions live in
 =source_view::embedded_tests=.
 
 * Current implementation and debt
-Definition and reference searches use the shared
-[[file-rev:1de0d36b:src/xref.rs][xref::ask backend controller]].
-Backends run concurrently in major-mode priority order. A nonempty =Answer::Found=
-starts =BACKEND_GRACE= (250 ms), bounding the wait for still-running earlier
-backends; an earlier definite answer within that grace wins. Returning drops
-remaining jobs, so a late language-server answer cannot move an accepted landing.
-The owning permit is checked on every bounded polling pass, and the grace does
-not extend its deadline. Backend errors fall through; only when no backend
-provides definitions or mentions is the first error in priority order reported.
-Empty results retain the existing no-location outcome.
-
+- Definition and reference searches use the shared
+  [[file-rev:6447bca8:src/xref.rs][xref::ask backend controller]]. Backends run
+  concurrently in major-mode priority order. For definitions, a nonempty
+  =Answer::Found= starts =BACKEND_GRACE= (250 ms), bounding the wait for earlier
+  backends; an earlier definite answer within that grace wins. References have
+  no grace and wait for earlier backends to finish, retaining the language
+  server's exact list rather than returning a later lexical list. The search
+  kind supplies this policy through =Search::grace=. Returning drops remaining
+  jobs, so a late answer cannot move an accepted landing. The owning permit is
+  checked on every bounded polling pass, and grace never extends its deadline.
+  Backend errors fall through; only when no backend supplies definite locations
+  or mentions is the first error in priority order reported. Empty results keep
+  the existing no-location outcome.
 - Retained source windows reconcile the session theme during shared buffer
   geometry polling, even when their size is unchanged. Syntax changes reuse
   the existing highlight demand and readiness hold; face-only changes still

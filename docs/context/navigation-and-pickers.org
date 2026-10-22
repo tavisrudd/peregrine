@@ -1126,12 +1126,16 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   worker. =src/xref.rs= asks the buffer's major mode for its ordered
   =XrefBackend= list (=MajorMode::xref_backends=, inherited through the
   lineage, filtered by each backend's =applies=). Every backend starts at once
-  in its own =WorkerJob= with its own deadline; answers are taken in order: the
-  first backend that finds locations answers and dropping the later jobs
-  cancels them (killing =rg=), a pass moves to the next, and an error ends the
-  search with the backend's qualified name before its message. So a name the
-  locals pass cannot resolve does not wait for its parse before =rg= runs. The command is
-  available when an applicable backend supports the requested search kind.
+  in its own =WorkerJob= with its own deadline. For definitions, a definite
+  answer waits at most 250 ms for still-running earlier backends; an earlier
+  definite answer within that grace wins. References have no grace and wait in
+  priority order, preserving the language server's exact list. Returning drops
+  remaining jobs and cancels them (killing =rg=), so a late answer cannot move
+  an accepted landing. Backend errors fall through and are reported with the
+  backend's qualified name only if no backend supplies definite locations or mentions.
+  A name the locals pass cannot resolve does not wait for its parse before
+  =rg= runs. The command is available when an applicable backend supports the
+  requested search kind.
   =XrefBackend::supports= also filters worker dispatch; a definitions-only
   index does not advertise or start a reference search.
 - Each =Location= carries the 1-based character column of the definition's

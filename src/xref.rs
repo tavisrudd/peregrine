@@ -210,6 +210,17 @@ pub(crate) enum Search {
     References,
 }
 
+impl Search {
+    /// References retain the first backend's exact list; only definitions
+    /// bound the wait for an earlier backend once a later one can answer.
+    fn grace(self) -> Option<Duration> {
+        match self {
+            Self::Definitions => Some(BACKEND_GRACE),
+            Self::References => None,
+        }
+    }
+}
+
 /// One way of finding definitions and references. Implementations are
 /// stateless; a
 /// backend's per-mode data (rules, queries, a server command) comes from
@@ -276,8 +287,9 @@ pub(crate) struct Found {
 }
 
 /// Ask `mode`'s backends for `search` of the query's identifier. They run
-/// at once, each in its own job. Priority follows backend order, but a
-/// definite answer waits at most `BACKEND_GRACE` for earlier backends. Returning
+/// at once, each in its own job. Priority follows backend order. A definite
+/// definition waits at most `BACKEND_GRACE` for earlier backends; references
+/// wait for earlier backends to finish, retaining their exact list. Returning
 /// cancels remaining jobs, so a late answer cannot replace an accepted landing.
 /// Mentions answer only when no backend finds definitions; errors are reported
 /// only when no backend answers. No locations means no backend found any.
@@ -315,7 +327,7 @@ pub(crate) fn find(
 /// How often the search checks its backends' jobs.
 const BACKEND_POLL: Duration = Duration::from_millis(2);
 
-/// Keep backend priority briefly without making a definite project answer wait
+/// Keep definition backend priority briefly without making a project answer wait
 /// for a cold or stalled language server's full request budgets.
 const BACKEND_GRACE: Duration = Duration::from_millis(250);
 
@@ -324,6 +336,16 @@ fn ask(
     backends: impl Iterator<Item = &'static dyn XrefBackend>,
     query: &XrefQuery,
     permit: &WorkerPermit,
+) -> Result<Found, String> {
+    ask_with_grace(search, backends, query, permit, search.grace())
+}
+
+fn ask_with_grace(
+    search: Search,
+    backends: impl Iterator<Item = &'static dyn XrefBackend>,
+    query: &XrefQuery,
+    permit: &WorkerPermit,
+    grace: Option<Duration>,
 ) -> Result<Found, String> {
     let query = Arc::new(query.clone());
     // Starting every backend at once spares a later one the wait for an
@@ -356,7 +378,9 @@ fn ask(
                     if definite.as_ref().is_none_or(|(first, _)| index < *first) {
                         definite = Some((index, locations));
                     }
-                    grace_end.get_or_insert_with(|| Instant::now() + BACKEND_GRACE);
+                    if let Some(grace) = grace {
+                        grace_end.get_or_insert_with(|| Instant::now() + grace);
+                    }
                 }
                 Ok(Answer::Mentions(locations)) if !locations.is_empty() => {
                     if mentions.as_ref().is_none_or(|(first, _)| index < *first) {
@@ -496,6 +520,10 @@ mod tests {
                 None => Ok(Answer::Pass),
             }
         }
+
+        fn references(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
+            self.definitions(query, permit)
+        }
     }
 
     static PASSES: Fixed = Fixed("xref-passes", None);
@@ -518,6 +546,10 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(5));
             }
             LATER.definitions(query, permit)
+        }
+
+        fn references(&self, query: &XrefQuery, permit: &WorkerPermit) -> Result<Answer, String> {
+            self.definitions(query, permit)
         }
     }
 
@@ -582,7 +614,29 @@ mod tests {
 
     #[test]
     fn a_higher_priority_answer_inside_the_grace_wins() {
-        let found = ask_definitions(&[&DELAYED, &FINDS]).unwrap();
+        let chain: [&'static dyn XrefBackend; 2] = [&DELAYED, &FINDS];
+        let found = ask_with_grace(
+            Search::Definitions,
+            chain.into_iter(),
+            &query(&RUST_MODE),
+            &WorkerPermit::for_test(),
+            Some(Duration::from_secs(10)),
+        )
+        .unwrap();
+        assert_eq!(found.locations[0].line, 9);
+        assert!(!found.mentions);
+    }
+
+    #[test]
+    fn references_wait_for_a_stalled_higher_priority_backend() {
+        let chain: [&'static dyn XrefBackend; 2] = [&SLOW, &FINDS];
+        let found = ask(
+            Search::References,
+            chain.into_iter(),
+            &query(&RUST_MODE),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
         assert_eq!(found.locations[0].line, 9);
         assert!(!found.mentions);
     }

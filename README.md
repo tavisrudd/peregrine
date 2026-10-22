@@ -2527,9 +2527,10 @@ definitions or mentions. Source modes ask these backends:
   definition. This backend supplies definitions only.
 
 `M-k` (`core/xref-find-references`) lists the places that use the symbol at
-point, its definition included, with the same backends and the same rules: the
-uses of a local binding by scope, everything the warm language server knows for
-Rust, otherwise every line naming the symbol as a whole word, outside comments
+point, its definition included, with the same backends. References wait in
+priority order without a grace, preserving the language server's exact list.
+Results are the uses of a local binding by scope, everything the warm language
+server knows for Rust, otherwise every line naming the symbol as a whole word, outside comments
 and strings, in the project's files of the same language (lexical, so it can
 include unrelated uses of the same name). The list reads in order, the current file first; a single use opens
 directly.
